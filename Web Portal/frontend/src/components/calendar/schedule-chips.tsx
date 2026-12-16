@@ -2,7 +2,8 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import type { SpanItem } from '../../lib/calendar-span';
 import type { CalBlock, CalReminder } from '../../api/calendar';
 import { startDrag, endDrag, type DragPayload } from '../../lib/calendar-dnd';
-import { STATUS_META, dayLabel, itemName } from './calendar-ui';
+import { STATUS_META, dayLabel, itemName, listJoin } from './calendar-ui';
+import { plural, t } from '../../lib/i18n';
 import { TaskKey } from '../TaskKey';
 import { statusClass } from '../../lib/colour-classes';
 import { WaitingIcon } from '../approvals/ApprovalChip';
@@ -57,17 +58,22 @@ export const HATCH_STYLE = { backgroundImage: 'repeating-linear-gradient(135deg,
 
 /** "Thu 12 Nov" or "Thu 12 Nov – Mon 16 Nov". */
 function spanWords(item: SpanItem): string {
-  if (item.mode === 'bar' || item.mode === 'markers') return `from ${dayLabel(item.start!)} to ${dayLabel(item.due!)}`;
-  if (item.mode === 'start') return `starts ${dayLabel(item.start!)}`;
-  return `due ${dayLabel(item.due!)}`;
+  if (item.mode === 'bar' || item.mode === 'markers') return t('from {start} to {due}', { start: dayLabel(item.start!), due: dayLabel(item.due!) });
+  if (item.mode === 'start') return t('starts {day}', { day: dayLabel(item.start!) });
+  return t('due {day}', { day: dayLabel(item.due!) });
 }
 
 /** The words a screen reader hears for a task's bar or mark: its name (number, title, status…), then where it runs. */
 export function barName(item: SpanItem, role: 'bar' | 'start' | 'due' | 'single'): string {
   // A one-day mark sits on its own day: its name needs no date (the day's own button says it).
   if (role === 'single') return itemName(item);
-  const where = role === 'start' && item.mode === 'markers' ? `starts ${dayLabel(item.start!)}` : role === 'due' && item.mode === 'markers' ? `due ${dayLabel(item.due!)}` : spanWords(item);
-  return `${itemName(item)}, ${where}`;
+  const where =
+    role === 'start' && item.mode === 'markers'
+      ? t('starts {day}', { day: dayLabel(item.start!) })
+      : role === 'due' && item.mode === 'markers'
+        ? t('due {day}', { day: dayLabel(item.due!) })
+        : spanWords(item);
+  return listJoin([itemName(item), where]);
 }
 
 /** Keys that move a focused task, block or meeting (with the same Undo as a drag). */
@@ -165,7 +171,7 @@ export function TaskBar({
       data-role={role}
       draggable={draggable || undefined}
       aria-label={name}
-      title={`${item.task.key} · ${item.task.title}${item.start && item.due ? ` · ${dayLabel(item.start)} – ${dayLabel(item.due)}` : ''}`}
+      title={`${item.task.key} · ${item.task.title}${item.start && item.due ? ` · ${t('{from} – {to}', { from: dayLabel(item.start), to: dayLabel(item.due) })}` : ''}`}
       onDragStart={(e) => startDrag(e, { kind: 'task', id: item.task.id, grip: 'body', grabDay: grabDayAt(e.clientX, e.currentTarget) })}
       onDragEnd={endDrag}
       onClick={() => onOpen(item)}
@@ -185,7 +191,7 @@ export function TaskBar({
       className={`group/bar flex w-full min-w-0 items-center gap-1 rounded-md border border-s-[3px] text-start text-xs leading-4 transition-colors hover:brightness-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${detailed ? 'min-h-6 py-[3px]' : lines === 3 ? 'h-[52px] py-[2px]' : lines === 2 ? 'h-[38px] py-[2px]' : 'h-6'} touch-wide:min-h-[28px] ${s.chip} ${draggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
     >
       {showStart ? (
-        draggable ? <Grip edge="start" overdue={false} label="Drag to change the start date" payload={{ kind: 'task', id: item.task.id, grip: 'start', grabDay: item.start ?? '' }} /> : <span className="ps-1"><StartIcon /></span>
+        draggable ? <Grip edge="start" overdue={false} label={t('Drag to change the start date')} payload={{ kind: 'task', id: item.task.id, grip: 'start', grabDay: item.start ?? '' }} /> : <span className="ps-1"><StartIcon /></span>
       ) : (
         <span className="w-1 flex-none" />
       )}
@@ -201,14 +207,14 @@ export function TaskBar({
         </span>
         {/* Waiting for approval: an hourglass, as on the board (its words are in the name, and on hover). */}
         {item.kind === 'task' && item.status !== 'done' && isWaitingForApproval(item.task) ? (
-          <span data-mark="waiting" className="flex-none [&_svg]:!text-warning" title="Waiting for approval">
+          <span data-mark="waiting" className="flex-none [&_svg]:!text-warning" title={t('Waiting for approval')}>
             <WaitingIcon size={12} />
           </span>
         ) : null}
-        {item.recurring ? <span className="flex-none opacity-70" title="Repeats">{STATUS_META.projected.icon}</span> : null}
+        {item.recurring ? <span className="flex-none opacity-70" title={t('Repeats')}>{STATUS_META.projected.icon}</span> : null}
       </span>
       {showDue ? (
-        draggable ? <Grip edge="due" overdue={overdue} label="Drag to change the due date" payload={{ kind: 'task', id: item.task.id, grip: 'due', grabDay: item.due ?? '' }} /> : <span className={`pe-1 ${overdue ? 'text-overdue' : ''}`}><DueIcon /></span>
+        draggable ? <Grip edge="due" overdue={overdue} label={t('Drag to change the due date')} payload={{ kind: 'task', id: item.task.id, grip: 'due', grabDay: item.due ?? '' }} /> : <span className={`pe-1 ${overdue ? 'text-overdue' : ''}`}><DueIcon /></span>
       ) : (
         <span className="w-1 flex-none" />
       )}
@@ -223,9 +229,9 @@ export function blockTimes(b: { startAt: string; endAt: string }, timeZone: stri
 
 /** The words a screen reader hears for a work block. */
 export function blockName(b: CalBlock, timeZone: string): string {
-  const who = b.mine ? '' : ` for ${b.userName}`;
-  const by = b.plannedById !== b.userId ? `, planned by ${b.plannedByName}` : '';
-  return `Planned${who}: ${b.taskKey} ${b.taskTitle}, ${dayLabel(zonedClock(new Date(b.startAt), timeZone).day)} ${blockTimes(b, timeZone)}${by}`;
+  const values = { key: b.taskKey, title: b.taskTitle, day: dayLabel(zonedClock(new Date(b.startAt), timeZone).day), time: blockTimes(b, timeZone), name: b.userName };
+  const what = b.mine ? t('Planned: {key} {title}, {day} {time}', values) : t('Planned for {name}: {key} {title}, {day} {time}', values);
+  return b.plannedById !== b.userId ? listJoin([what, t('planned by {name}', { name: b.plannedByName })]) : what;
 }
 
 /** Planned time (a work block) in a list or a month day: hatched, "Planned · 09:00–10:00 RIG-12 …". */
@@ -249,7 +255,7 @@ export function BlockChip({ block, timeZone, onOpen, draggable, onKeyMove, tall 
       style={HATCH_STYLE}
       className={`flex h-6 w-full min-w-0 items-center gap-1 rounded-md border border-dashed border-brand/50 bg-surface px-1.5 text-start text-[11px] leading-4 text-ink transition-colors hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${tall ? 'touch-wide:!h-11' : 'touch-wide:min-h-[28px]'} ${block.done ? 'opacity-60' : ''} ${draggable ? 'cursor-grab' : ''}`}
     >
-      <span className="flex-none font-semibold text-brand">Planned</span>
+      <span className="flex-none font-semibold text-brand">{t('Planned', undefined, 'legend')}</span>
       <span className="flex-none tabular-nums text-ink-2">{blockTimes(block, timeZone).split('–')[0]}</span>
       <span dir="auto" className="min-w-0 truncate font-medium">
         {block.mine ? '' : `${block.userName.split(' ')[0]}: `}
@@ -262,8 +268,14 @@ export function BlockChip({ block, timeZone, onOpen, draggable, onKeyMove, tall 
 /** A reminder in words for a screen reader. */
 export function reminderName(r: CalReminder, timeZone: string): string {
   const { day, minutes } = zonedClock(new Date(r.fireAt), timeZone);
-  const state = r.state === 'muted' ? ', muted' : r.state === 'sent' ? ', sent' : r.state === 'missed' ? ', missed' : '';
-  return `Reminder ${dayLabel(day)} ${timeLabel(minutes)}: ${r.taskKey} ${r.taskTitle}${r.setByName ? `, set by ${r.setByName}` : ''}${state}`;
+  const state = r.state === 'muted' ? t('muted') : r.state === 'sent' ? t('sent') : r.state === 'missed' ? t('missed') : null;
+  return listJoin(
+    [
+      t('Reminder {day} {time}: {key} {title}', { day: dayLabel(day), time: timeLabel(minutes), key: r.taskKey, title: r.taskTitle }),
+      r.setByName ? t('set by {name}', { name: r.setByName }) : null,
+      state,
+    ].filter((x): x is string => !!x),
+  );
 }
 
 /** A day's reminders as one bell with their number (a month day's corner). */
@@ -274,7 +286,7 @@ export function ReminderBell({ reminders, timeZone, onOpen, day }: { reminders: 
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${reminders.length} ${reminders.length === 1 ? 'reminder' : 'reminders'} on ${dayLabel(day)}`}
+      aria-label={plural(reminders.length, { one: '{count} reminder on {day}', other: '{count} reminders on {day}' }, { day: dayLabel(day) })}
       title={reminders.map((r) => reminderName(r, timeZone)).join('\n')}
       data-touch-dense=""
       data-reminders={reminders.length}
@@ -289,7 +301,7 @@ export function ReminderBell({ reminders, timeZone, onOpen, day }: { reminders: 
 /** A small "Holiday name" tag on a day off (a weekend day is shaded only). */
 export function DayOffTag({ name, className = '' }: { name: string; className?: string }): ReactNode {
   return (
-    <span title={`${name} — a day off`} className={`min-w-0 truncate rounded px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-2 ${className}`}>
+    <span title={t('{name} — a day off', { name })} className={`min-w-0 truncate rounded px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-2 ${className}`}>
       {name}
     </span>
   );

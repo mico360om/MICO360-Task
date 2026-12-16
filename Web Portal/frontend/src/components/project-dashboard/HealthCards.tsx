@@ -7,14 +7,16 @@ import type { ProjectCompletion } from '../../api/projects';
 import { completionText } from '../../lib/project-health';
 import { ACTION_TONE, ACTION_VERB, PROJECT_LINES, detailOf, titleOf } from '../../lib/activity-lines';
 import { relativeTime } from '../../lib/relative-time';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/day-words-local';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Avatar } from '../ui/Avatar';
 import { LoadError } from '../ui/LoadError';
 import { TaskKey, TaskKeyButton } from '../TaskKey';
 import { HealthBadge } from '../projects/HealthBadge';
 import { PrioritiesWidget } from '../dashboard/PrioritiesWidget';
-import { EmptyNote, LinkButton, ProgressBar, SectionCard, dayText } from './parts';
+import { EmptyNote, LinkButton, ProgressBar, SectionCard } from './parts';
+import { dayWords as dayText } from './words';
+import { t } from '../../lib/i18n';
 import { HEALTH_CLASS, healthClass } from '../../lib/colour-classes';
 
 /** The Overview's Risks card shows this many, then "Show all". */
@@ -57,14 +59,14 @@ function People({ people, empty = '—' }: { people: HealthPerson[]; empty?: str
 export function HealthCard({ projectId, completion }: { projectId: string; completion: ProjectCompletion | null }) {
   const { q, detail } = useProjectHealth(projectId);
   return (
-    <SectionCard id="pd-health" title="Health" action={detail ? <HealthBadge rag={detail.rag} reasons={detail.reasons} /> : null}>
+    <SectionCard id="pd-health" title={t('Health')} action={detail ? <HealthBadge rag={detail.rag} reasons={detail.reasons} /> : null}>
       {q.isLoading ? (
-        <Loading label="Loading the project’s health" />
+        <Loading label={t('Loading the project’s health')} />
       ) : !detail ? (
-        <LoadError what="the project’s health" onRetry={() => void q.refetch()} className="py-2 text-center" />
+        <LoadError what={t('the project’s health')} onRetry={() => void q.refetch()} className="py-2 text-center" />
       ) : (
         <>
-          <ul className="flex flex-col gap-1.5" aria-label="Why">
+          <ul className="flex flex-col gap-1.5" aria-label={t('Why')}>
             {detail.reasons.map((r) => (
               <li key={r.code + r.text} className={`flex items-start gap-2 text-sm ${r.level === 'RED' ? 'font-medium ' : ''}${(healthClass(r.level) ?? HEALTH_CLASS.ON_TRACK).text}`}>
                 <span aria-hidden="true" className={`mt-1.5 h-2 w-2 flex-none rounded-full ${(healthClass(r.level) ?? HEALTH_CLASS.ON_TRACK).dot}`} />
@@ -75,11 +77,11 @@ export function HealthCard({ projectId, completion }: { projectId: string; compl
           {completion ? (
             <div className="mt-4 border-t border-line pt-3">
               <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
-                <span className="font-semibold text-ink">Completion</span>
+                <span className="font-semibold text-ink">{t('Completion')}</span>
                 <span data-testid="health-completion" className="tabular-nums text-ink-2">{completionText(completion)}</span>
               </div>
-              <ProgressBar value={completion.pct} label={completion.mode === 'WEIGHT' ? 'Completion by weight' : 'Completion'} tone="success" />
-              {detail.timeUsedPct !== null ? <p className="mt-1.5 text-xs text-ink-2">{detail.timeUsedPct}% of the planned time used</p> : null}
+              <ProgressBar value={completion.pct} label={completion.mode === 'WEIGHT' ? t('Completion by weight') : t('Completion')} tone="success" />
+              {detail.timeUsedPct !== null ? <p className="mt-1.5 text-xs text-ink-2">{t('{pct}% of the planned time used', { pct: detail.timeUsedPct })}</p> : null}
             </div>
           ) : null}
         </>
@@ -93,21 +95,21 @@ function RiskItem({ r, onOpenTask }: { r: ProjectRisk; onOpenTask: (taskId: stri
   return (
     <li className={`rounded-lg border-s-4 bg-ground/60 px-3 py-2 ${red ? 'border-danger' : 'border-warning'}`}>
       <p className={`text-sm font-semibold ${red ? 'text-danger' : 'text-warning'}`}>
-        <span className="sr-only">{red ? 'Serious risk: ' : 'Risk: '}</span>
+        <span className="sr-only">{red ? t('Serious risk:') : t('Risk:')} </span>
         <bdi>{r.title}</bdi>
       </p>
-      <p className="mt-0.5 text-xs text-ink-2">{r.detail}</p>
+      <p dir="auto" className="mt-0.5 text-xs text-ink-2">{r.detail}</p>
       {r.tasks.length ? (
         <p className="mt-1.5 flex flex-wrap gap-1">
           {r.tasks.slice(0, 4).map((t) => (
             <TaskKeyButton key={t.id} value={t.key} title={t.title} onClick={() => onOpenTask(t.id)} />
           ))}
-          {r.tasks.length > 4 ? <span className="text-xs text-ink-3">+{r.tasks.length - 4} more</span> : null}
+          {r.tasks.length > 4 ? <span className="text-xs text-ink-3">{t('+{count} more', { count: r.tasks.length - 4 })}</span> : null}
         </p>
       ) : null}
       <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
-        <span className="font-semibold uppercase tracking-wide text-ink-3">Accountable</span>
-        <People people={r.accountable} empty="No one named" />
+        <span className="font-semibold uppercase tracking-wide text-ink-3">{t('Accountable')}</span>
+        <People people={r.accountable} empty={t('No one named')} />
       </div>
     </li>
   );
@@ -122,15 +124,15 @@ export function RisksCard({ projectId, onOpenTask }: { projectId: string; onOpen
   return (
     <SectionCard
       id="pd-risks"
-      title={detail ? `Risks · ${risks.length}` : 'Risks'}
-      action={risks.length > RISKS_SHOWN ? <LinkButton onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all (${risks.length})`}</LinkButton> : null}
+      title={detail ? t('Risks · {count}', { count: risks.length }) : t('Risks')}
+      action={risks.length > RISKS_SHOWN ? <LinkButton onClick={() => setAll((a) => !a)}>{all ? t('Show fewer') : t('Show all ({count})', { count: risks.length })}</LinkButton> : null}
     >
       {q.isLoading ? (
-        <Loading label="Loading the project’s risks" />
+        <Loading label={t('Loading the project’s risks')} />
       ) : !detail ? (
-        <LoadError what="the project’s risks" onRetry={() => void q.refetch()} className="py-2 text-center" />
+        <LoadError what={t('the project’s risks')} onRetry={() => void q.refetch()} className="py-2 text-center" />
       ) : risks.length === 0 ? (
-        <EmptyNote>No risks spotted — nothing late, held up or overloaded.</EmptyNote>
+        <EmptyNote>{t('No risks spotted — nothing late, held up or overloaded.')}</EmptyNote>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {shown.map((r) => (
@@ -146,26 +148,26 @@ export function RisksCard({ projectId, onOpenTask }: { projectId: string; onOpen
 export function OwnersCard({ projectId, onOpenTask }: { projectId: string; onOpenTask: (taskId: string) => void }) {
   const { q, detail } = useProjectHealth(projectId);
   return (
-    <SectionCard id="pd-owners" title="Accountable owners">
+    <SectionCard id="pd-owners" title={t('Accountable owners')}>
       {q.isLoading ? (
-        <Loading label="Loading the accountable owners" />
+        <Loading label={t('Loading the accountable owners')} />
       ) : !detail ? (
-        <LoadError what="the accountable owners" onRetry={() => void q.refetch()} className="py-2 text-center" />
+        <LoadError what={t('the accountable owners')} onRetry={() => void q.refetch()} className="py-2 text-center" />
       ) : (
         <dl className="flex flex-col gap-3">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">Project owner</dt>
-            <dd className="mt-1">{detail.owners.owner ? <People people={[detail.owners.owner]} /> : <span className="text-sm text-ink-3">No owner</span>}</dd>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">{t('Project owner')}</dt>
+            <dd className="mt-1">{detail.owners.owner ? <People people={[detail.owners.owner]} /> : <span className="text-sm text-ink-3">{t('No owner')}</span>}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">{detail.owners.managers.length === 1 ? 'Manager' : 'Managers'}</dt>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">{detail.owners.managers.length === 1 ? t('Manager') : t('Managers')}</dt>
             <dd className="mt-1">
-              <People people={detail.owners.managers} empty="No manager named" />
+              <People people={detail.owners.managers} empty={t('No manager named')} />
             </dd>
           </div>
           {detail.owners.milestones.length ? (
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">Open milestones</dt>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-ink-3">{t('Open milestones')}</dt>
               <dd>
                 <ul className="mt-1 flex flex-col gap-2">
                   {detail.owners.milestones.map((m) => (
@@ -176,7 +178,7 @@ export function OwnersCard({ projectId, onOpenTask }: { projectId: string; onOpe
                         {m.due ? <span className="flex-none text-xs text-ink-2">· {dayText(m.due)}</span> : null}
                       </button>
                       <div className="mt-0.5">
-                        <People people={m.owners} empty="No one assigned" />
+                        <People people={m.owners} empty={t('No one assigned')} />
                       </div>
                     </li>
                   ))}
@@ -198,10 +200,10 @@ export function NextActionsCard({ projectId, onOpenTask }: { projectId: string; 
       list={{
         queryKey: nextActionsKey(projectId),
         fetch: (fresh) => projectHealthApi(apiClient).nextActions(projectId, fresh),
-        title: 'Next actions',
+        title: t('Next actions'),
         headingId: 'pd-next-actions-heading',
-        empty: 'Nothing to do next — nothing late, due this week, blocked or waiting for someone.',
-        what: 'the next actions',
+        empty: t('Nothing to do next — nothing late, due this week, blocked or waiting for someone.'),
+        what: t('the next actions'),
         first: NEXT_ACTIONS_SHOWN,
         chips: false,
         // The project page listens to its project and reads the list again (ProjectDetailPage).
@@ -220,19 +222,19 @@ function ActivityLine({ a, onOpenTask }: { a: ApiActivity; onOpenTask: (taskId: 
       <Avatar name={a.actor?.name ?? '?'} src={a.actor?.avatarUrl} size="sm" decorative />
       <div className="min-w-0 flex-1">
         <p className="leading-snug text-ink">
-          <bdi className="font-semibold">{a.actor?.name ?? 'Someone'}</bdi> <span className={ACTION_TONE[a.action] ?? 'text-ink-2'}>{ACTION_VERB[a.action] ?? a.action.toLowerCase().replace(/_/g, ' ')}</span>{' '}
+          <bdi className="font-semibold">{a.actor?.name ?? t('Someone')}</bdi> <span className={ACTION_TONE[a.action] ?? 'text-ink-2'}>{ACTION_VERB[a.action] ? t(ACTION_VERB[a.action]!) : a.action.toLowerCase().replace(/_/g, ' ')}</span>{' '}
           {a.task ? (
             <TaskKeyButton value={a.task.key} onClick={() => onOpenTask(a.task!.id)} className="align-middle" />
           ) : PROJECT_LINES.has(a.action) && a.project ? (
             <bdi className="font-medium text-ink">{a.project.name}</bdi>
           ) : (
-            <span className="text-ink-2">a task</span>
+            <span className="text-ink-2">{t('a task')}</span>
           )}
         </p>
         {title || detail ? (
           <p className="line-clamp-2 text-xs text-ink-2 sm:line-clamp-1" title={[title, detail].filter(Boolean).join(' · ')}>
             {title ? <bdi>{title}</bdi> : null}
-            {detail ? <span className="text-ink-3">{title ? ' · ' : ''}{detail}</span> : null}
+            {detail ? <span dir="auto" className="text-ink-3">{title ? ' · ' : ''}{detail}</span> : null}
           </p>
         ) : null}
         <time className="text-[11px] text-ink-3" dateTime={a.createdAt} title={dateTimeText(a.createdAt)}>
@@ -248,13 +250,13 @@ export function RecentActivityCard({ projectId, onOpenTask }: { projectId: strin
   const q = useQuery({ queryKey: projectActivityKey(projectId), queryFn: () => projectHealthApi(apiClient).activity(projectId), enabled: !!projectId, staleTime: 15_000 });
   const rows = Array.isArray(q.data) ? q.data : null;
   return (
-    <SectionCard id="pd-activity" title="Recent activity">
+    <SectionCard id="pd-activity" title={t('Recent activity')}>
       {q.isLoading ? (
-        <Loading label="Loading recent activity" />
+        <Loading label={t('Loading recent activity')} />
       ) : !rows ? (
-        <LoadError what="recent activity" onRetry={() => void q.refetch()} className="py-2 text-center" />
+        <LoadError what={t('recent activity')} onRetry={() => void q.refetch()} className="py-2 text-center" />
       ) : rows.length === 0 ? (
-        <EmptyNote>No activity yet — new, moved and finished tasks show up here.</EmptyNote>
+        <EmptyNote>{t('No activity yet — new, moved and finished tasks show up here.')}</EmptyNote>
       ) : (
         <ul className="flex flex-col gap-3">
           {rows.map((a) => (

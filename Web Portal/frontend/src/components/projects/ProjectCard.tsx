@@ -10,6 +10,8 @@ import { nextDueLabel, progressOf, targetLabel, updatedLabel } from '../../lib/p
 import { HealthBadge } from './HealthBadge';
 import { HEALTH_CLASS, healthClass } from '../../lib/colour-classes';
 
+import { plural, t } from '../../lib/i18n';
+
 export interface ProjectCardProps {
   /** 1.23.5: with its health when the server sends it. */
   project: ProjectOverviewWithHealth;
@@ -56,24 +58,28 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
   // 1.23.5: completion in the project's own mode (by weight when it counts by weight; the count as before otherwise).
   const byWeight = p.health?.completion.mode === 'WEIGHT' && p.stats.total > 0;
   const counted = progressOf(p.stats);
-  const progress = byWeight ? { pct: p.health!.completion.pct, text: `${p.health!.completion.pct}% by weight · ${counted.text.replace(/^\d+% done · /, '')}` } : counted;
+  const progress = byWeight
+    ? { pct: p.health!.completion.pct, text: plural(p.stats.total, { one: '{pct}% by weight · {done} of {count} task', other: '{pct}% by weight · {done} of {count} tasks' }, { pct: p.health!.completion.pct, done: p.stats.done }) }
+    : counted;
   const risk = p.health?.topRisk ?? null;
   const accountable = p.health?.accountable ?? null;
   const target = targetLabel(p, today, timeZone);
   const next = nextDueLabel(p.stats.nextDue, today);
   const meta: ReactNode[] = [
     <span key="code" className="rounded bg-ground px-1.5 py-px font-mono text-[11px] text-ink-2">{p.code}</span>,
-    ...(p.number ? [<span key="number">No. <bdi>{p.number}</bdi></span>] : []),
+    ...(p.number ? [<span key="number">{t('No.')} <bdi>{p.number}</bdi></span>] : []),
     ...(p.clientName ? [<bdi key="client">{p.clientName}</bdi>] : []),
   ];
   const faces = p.team.slice(0, FACES);
   const more = Math.max(0, p.teamCount - faces.length);
-  const teamText = `Team: ${faces.map((m) => m.name).join(', ')}${more ? ` and ${more} more` : ''}`;
+  const teamText = more
+    ? plural(more, { one: 'Team: {names} and {count} more', other: 'Team: {names} and {count} more' }, { names: faces.map((m) => m.name).join(t(', ', undefined, 'list')) })
+    : t('Team: {names}', { names: faces.map((m) => m.name).join(t(', ', undefined, 'list')) });
 
   const actions: ActionMenuItem[] = [];
-  if (onEdit) actions.push({ label: 'Edit', onSelect: () => onEdit(p) });
-  actions.push({ label: 'Open board', onSelect: () => navigate(`/board?project=${encodeURIComponent(p.id)}`) });
-  if (onArchive && p.status !== 'ARCHIVED') actions.push({ label: 'Archive…', danger: true, onSelect: () => onArchive(p) });
+  if (onEdit) actions.push({ label: t('Edit'), onSelect: () => onEdit(p) });
+  actions.push({ label: t('Open board'), onSelect: () => navigate(`/board?project=${encodeURIComponent(p.id)}`) });
+  if (onArchive && p.status !== 'ARCHIVED') actions.push({ label: t('Archive…'), danger: true, onSelect: () => onArchive(p) });
 
   return (
     <article
@@ -118,7 +124,7 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
           </div>
         </div>
         <div className="relative z-10 -me-1 flex flex-none items-center">
-          <ActionMenu label={`More actions for ${p.name}`} items={actions} buttonClassName={MORE_BUTTON} />
+          <ActionMenu label={t('More actions for {name}', { name: p.name })} items={actions} buttonClassName={MORE_BUTTON} />
         </div>
       </div>
 
@@ -128,14 +134,7 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
         </div>
         <p className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-ink-2">
           <span data-testid="project-progress">
-            {p.stats.total ? (
-              <>
-                <span className="font-semibold text-ink">{progress.pct}%</span>
-                {progress.text.replace(/^\d+%/, '')}
-              </>
-            ) : (
-              progress.text
-            )}
+            {p.stats.total ? <ProgressText text={progress.text} pct={progress.pct} /> : progress.text}
           </span>
           <span>{updatedLabel(p.stats.lastActivityAt, now, timeZone)}</span>
         </p>
@@ -143,7 +142,7 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
         {risk ? (
           <p data-testid="project-risk" title={risk.title} className={`mt-1.5 flex min-w-0 items-center gap-1.5 text-xs font-medium ${healthClass(risk.level)?.text ?? HEALTH_CLASS.AT_RISK.text}`}>
             <RiskIcon />
-            <span className="sr-only">Top risk: </span>
+            <span className="sr-only">{t('Top risk:')} </span>
             <bdi className="min-w-0 truncate">{risk.title}</bdi>
             {p.health!.riskCount > 1 ? <span className="flex-none text-ink-2">+{p.health!.riskCount - 1}</span> : null}
           </p>
@@ -151,9 +150,9 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
       </div>
 
       <dl className="grid grid-cols-3 divide-x divide-line border-y border-line rtl:divide-x-reverse">
-        <Figure label="Open">{p.stats.open}</Figure>
-        <Figure label="Overdue" late={p.stats.overdue > 0}>{p.stats.overdue}</Figure>
-        <Figure label="Next due">
+        <Figure label={t('Open', undefined, 'status')}>{p.stats.open}</Figure>
+        <Figure label={t('Overdue')} late={p.stats.overdue > 0}>{p.stats.overdue}</Figure>
+        <Figure label={t('Next due')}>
           <span aria-hidden="true">{next.short}</span>
           <span className="sr-only">{next.long}</span>
         </Figure>
@@ -182,15 +181,15 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
             <>
               <Avatar name={accountable.name} src={accountable.avatarUrl} size="sm" />
               <span className="min-w-0 truncate">
-                {accountable.role === 'MANAGER' ? 'Manager' : 'Owner'} · <bdi className="font-medium text-ink">{accountable.name}</bdi>
+                {accountable.role === 'MANAGER' ? t('Manager') : t('Owner')} · <bdi className="font-medium text-ink">{accountable.name}</bdi>
               </span>
             </>
           ) : p.owner ? (
             <>
-              Owner · <bdi className="font-medium text-ink">{p.owner.name}</bdi>
+              {t('Owner')} · <bdi className="font-medium text-ink">{p.owner.name}</bdi>
             </>
           ) : (
-            <span className="text-ink-3">No owner</span>
+            <span className="text-ink-3">{t('No owner')}</span>
           )}
         </span>
         <span data-late={String(target.late)} className={`ms-auto whitespace-nowrap ${target.late ? `font-semibold ${HEALTH_CLASS.LATE.text}` : ''}`}>
@@ -198,6 +197,20 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
         </span>
       </div>
     </article>
+  );
+}
+
+/** "63% done · 25 of 40 tasks" with its first figure in bold (wherever the language puts it). */
+function ProgressText({ text, pct }: { text: string; pct: number }) {
+  const figure = `${pct}%`;
+  const at = text.indexOf(figure);
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="font-semibold text-ink">{figure}</span>
+      {text.slice(at + figure.length)}
+    </>
   );
 }
 

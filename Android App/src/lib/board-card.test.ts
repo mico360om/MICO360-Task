@@ -124,8 +124,9 @@ describe('the cards follow the website’s card rules (drift)', () => {
     // Since 30 Oct (approvals ruling 45) the website never flags a task waiting for approval as
     // overdue; neither does this app's card (cardView, waiting-never-late.test.ts).
     expect(card).toMatch(/const overdue = !task\.done && !task\.awaitingApproval && isOverdue\(task\.dueDate, timeZone\);/);
-    expect(card).toMatch(/const dueText = formatDueDay\(task\.dueDate, timeZone\) \|\| 'No due date';/);
-    expect(card).toMatch(/\{overdue \? `Overdue · \$\{dueText\}` : dueText\}/);
+    // Arabic version (Dec 2026): the website words its due day and labels in the language in force (lib/day-words-local, t()).
+    expect(card).toMatch(/const dueText = dueDayText\(task\.dueDate, timeZone\) \|\| t\('No due date'\);/);
+    expect(card).toMatch(/\{overdue \? t\('Overdue · \{dates\}', \{ dates: dueText \}\)/);
     // 1.23.8 (website only): Detailed cards show everyone; otherwise three faces and +N, as here. Board search
     // (website only, 10 Nov): the same people, those the search found first — still three faces and +N.
     expect(card).toMatch(/const people = found\?\.people\.length \? \[\.\.\.task\.assignees\]\.sort\(.*\) : task\.assignees;/);

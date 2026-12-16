@@ -1,12 +1,13 @@
 import type { KanbanColumnData } from '../components/KanbanColumn';
 import { dropIndex } from './board';
+import { msg, t } from './i18n';
 
 /**
  * 12 Dec 2026 (owner): the Kanban board with the keyboard and a screen reader. What is said, in plain words, as a
  * card is picked up, moved, dropped or put back (a polite live region on the board), and how to move one (read when
  * a card gets focus).
  */
-export const BOARD_INSTRUCTIONS = 'Press Space to pick up. Use arrow keys to move. Space to drop, Escape to cancel.';
+export const BOARD_INSTRUCTIONS = msg('Press Space to pick up. Use arrow keys to move. Space to drop, Escape to cancel.');
 
 /** Where a lifted card is, or would land: its column and place in it ("position 2 of 5"). */
 export interface BoardSpot {
@@ -39,14 +40,14 @@ export function spotOf(columns: KanbanColumnData[], activeKey: string, overId: s
 }
 
 export const pickedUpText = (task: { key: string; title: string }, spot: BoardSpot) =>
-  `Picked up task ${task.key} ${task.title}. Column ${spot.column}, position ${spot.position} of ${spot.total}.`;
-export const movedText = (spot: BoardSpot) => `Moved to ${spot.column}, position ${spot.position} of ${spot.total}.`;
-export const droppedText = (column: string) => `Dropped in ${column}.`;
-export const cancelledText = (column: string) => `Cancelled. Back in ${column}.`;
+  t('Picked up task {key} {title}. Column {column}, position {position} of {total}.', { key: task.key, title: task.title, column: spot.column, position: spot.position, total: spot.total });
+export const movedText = (spot: BoardSpot) => t('Moved to {column}, position {position} of {total}.', { column: spot.column, position: spot.position, total: spot.total });
+export const droppedText = (column: string) => t('Dropped in {column}.', { column });
+export const cancelledText = (column: string) => t('Cancelled. Back in {column}.', { column });
 /** Dropped in its own column where cards keep their own order (All projects, a filtered board, Month view). */
-export const keepsOrderText = (column: string) => `Back in ${column}. Cards keep their own order here.`;
-export const cantMoveText = (task: { key: string; title: string }, reason: string) => `${task.key} can’t be moved. ${reason}`;
+export const keepsOrderText = (column: string) => t('Back in {column}. Cards keep their own order here.', { column });
+export const cantMoveText = (task: { key: string; title: string }, reason: string) => t('{key} can’t be moved. {reason}', { key: task.key, reason });
 /** Read when a card that can't be moved gets focus. */
-export const cantMoveHint = (reason: string) => `Can’t be moved. ${reason}`;
+export const cantMoveHint = (reason: string) => t('Can’t be moved. {reason}', { reason });
 /** A read-only board's reason when the page gives none. */
-export const DEFAULT_LOCKED_REASON = 'Cards on this board can’t be moved.';
+export const DEFAULT_LOCKED_REASON = msg('Cards on this board can’t be moved.');

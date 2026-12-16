@@ -37,6 +37,8 @@ import {
   type CellTone,
 } from '../lib/workload';
 import { OVERDUE_CLASS } from '../lib/colour-classes';
+import { t } from '../lib/i18n';
+import { fmtDate } from '../lib/i18n/format';
 
 const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11';
@@ -56,25 +58,24 @@ const CELL = 'relative inline-grid h-9 w-11 touch-wide:h-11 place-items-center r
 
 function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) return err.message.replace(/\.$/, '');
-  if (err instanceof TypeError) return 'the server couldn’t be reached';
-  return 'the server had a problem';
+  if (err instanceof TypeError) return t('the server couldn’t be reached');
+  return t('the server had a problem');
 }
 
 /** "Thursday 29 October". */
-const longDay = (key: string) =>
-  new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${key}T12:00:00.000Z`)).replace(',', '');
+const longDay = (key: string) => fmtDate(`${key}T12:00:00.000Z`, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
 
 function Legend() {
   const mini = 'inline-grid h-5 w-7 place-items-center rounded-md text-[11px] font-bold';
   return (
-    <ul aria-label="Legend" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line bg-surface-2 px-4 py-2.5 text-xs text-ink-2">
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} text-ink-3`}>0</span>none</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.below}`}>3</span>below the limit</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.at}`}>5</span>at the limit</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.over}`}>7</span>! over the limit</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} hatch-off text-ink-3`}>Off</span>not a working day (Meeting hours) or a holiday</li>
-      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.offdue}`}>2</span>due on a day off</li>
-      <li className="ms-auto">Click a number to see the tasks and rebalance.</li>
+    <ul aria-label={t('Legend')} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line bg-surface-2 px-4 py-2.5 text-xs text-ink-2">
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} text-ink-3`}>0</span>{t('none')}</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.below}`}>3</span>{t('below the limit')}</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.at}`}>5</span>{t('at the limit')}</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.over}`}>7</span>{t('! over the limit')}</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} hatch-off text-ink-3`}>{t('Off', undefined, 'day off')}</span>{t('not a working day (Meeting hours) or a holiday')}</li>
+      <li className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={`${mini} ${TONE.offdue}`}>2</span>{t('due on a day off')}</li>
+      <li className="ms-auto">{t('Click a number to see the tasks and rebalance.')}</li>
     </ul>
   );
 }
@@ -156,7 +157,7 @@ export function WorkloadPage() {
     onMutate: () => setNotice(null),
     onSuccess: (_d, { task }) => {
       const s = task.suggestion!;
-      setNotice({ tone: 'done', text: s.kind === 'reassign' ? `Gave ${task.key} to ${s.to.name}.` : `Moved ${task.key} to ${longDay(s.date)}.` });
+      setNotice({ tone: 'done', text: s.kind === 'reassign' ? t('Gave {key} to {name}.', { key: task.key, name: s.to.name }) : t('Moved {key} to {day}.', { key: task.key, day: longDay(s.date) }) });
     },
     onError: (err, { task, person }) => {
       setNotice({
@@ -182,34 +183,34 @@ export function WorkloadPage() {
 
   const days = data?.days ?? [];
   const lead =
-    data?.scope === 'teams' ? ' You see the people on the projects you manage, and only those projects’ tasks.' : data?.scope === 'self' ? ' You see your own tasks.' : '';
+    data?.scope === 'teams' ? ` ${t('You see the people on the projects you manage, and only those projects’ tasks.')}` : data?.scope === 'self' ? ` ${t('You see your own tasks.')}` : '';
 
   return (
     <div>
       <div className="relative z-20 mb-1 flex items-start justify-between gap-3 animate-fade-in-up">
-        <PageTitle eyebrow="Workspace" title="Workload" />
+        <PageTitle eyebrow={t('Workspace')} title={t('Workload')} />
         {/* 1.24.3: the week, project and "Find a person" words shown. */}
         <DownloadPdfButton make={() => pagePdfApi(apiClient).workload({ week, projectId: projectId || undefined, q })} fallbackName={`Workload ${week}.pdf`} disabled={!data} />
       </div>
       <p className="mb-4 text-sm text-ink-2">
-        Open tasks due each day, per person. <span role="status">{data && !query.isError ? summaryLine(people, week === thisWeek) : ''}</span>
+        {t('Open tasks due each day, per person.')} <span role="status">{data && !query.isError ? summaryLine(people, week === thisWeek) : ''}</span>
         {lead}
       </p>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => goToWeek(shiftDayKey(week, -7))} aria-label="Previous week" title="Previous week" className={iconButton}>
+          <button type="button" onClick={() => goToWeek(shiftDayKey(week, -7))} aria-label={t('Previous week')} title={t('Previous week')} className={iconButton}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
-          <button type="button" onClick={() => goToWeek(thisWeek)} title="Back to this week" className="h-9 touch-wide:h-11 whitespace-nowrap rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink transition-colors hover:border-brand hover:text-brand">
+          <button type="button" onClick={() => goToWeek(thisWeek)} title={t('Back to this week')} className="h-9 touch-wide:h-11 whitespace-nowrap rounded-xl border border-line bg-surface px-3 text-sm font-bold text-ink transition-colors hover:border-brand hover:text-brand">
             {weekLabel(week, today)}
           </button>
-          <button type="button" onClick={() => goToWeek(shiftDayKey(week, 7))} aria-label="Next week" title="Next week" className={iconButton}>
+          <button type="button" onClick={() => goToWeek(shiftDayKey(week, 7))} aria-label={t('Next week')} title={t('Next week')} className={iconButton}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M9 18l6-6-6-6" /></svg>
           </button>
         </div>
         <div className={`${BOX} flex-[1_1_10rem] sm:flex-none`}>
-          <label htmlFor="wl-project" className="flex-none text-ink-2">Project</label>
+          <label htmlFor="wl-project" className="flex-none text-ink-2">{t('Project')}</label>
           <select
             id="wl-project"
             value={projectId}
@@ -219,7 +220,7 @@ export function WorkloadPage() {
             }}
             className={`${SELECT} flex-1 sm:max-w-[12rem]`}
           >
-            <option value="">All</option>
+            <option value="">{t('All')}</option>
             {(data?.projects ?? []).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -232,37 +233,37 @@ export function WorkloadPage() {
           <input
             type="search"
             data-page-search
-            aria-label="Find a person"
+            aria-label={t('Find a person')}
             dir="auto"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Find a person…"
+            placeholder={t('Find a person…')}
             className="h-9 touch-wide:h-11 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
         </div>
         {data ? (
           data.canChangeLimit ? (
             <div className={`${BOX} ms-auto`}>
-              <label htmlFor="wl-limit" className="flex-none text-ink-2">Daily limit</label>
-              <select id="wl-limit" value={limit} disabled={setLimit.isPending} onChange={(e) => setLimit.mutate(Number(e.target.value))} className={SELECT} title="Open tasks a person may have due on one working day — for everyone">
+              <label htmlFor="wl-limit" className="flex-none text-ink-2">{t('Daily limit')}</label>
+              <select id="wl-limit" value={limit} disabled={setLimit.isPending} onChange={(e) => setLimit.mutate(Number(e.target.value))} className={SELECT} title={t('Open tasks a person may have due on one working day — for everyone')}>
                 {limitOptions(limit).map((n) => (
                   <option key={n} value={n}>{n}</option>
                 ))}
               </select>
             </div>
           ) : (
-            <div className="ms-auto flex h-9 touch-wide:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink-2" title="Set by an administrator">
-              <span>Daily limit</span> <b className="text-ink">{data.limit}</b>
+            <div className="ms-auto flex h-9 touch-wide:h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-sm text-ink-2" title={t('Set by an administrator')}>
+              <span>{t('Daily limit')}</span> <b className="text-ink">{data.limit}</b>
             </div>
           )
         ) : null}
       </div>
       {setLimit.isError ? (
-        <p role="alert" className="mb-3 text-sm text-danger">Couldn’t change the daily limit: {reasonOf(setLimit.error)}.</p>
+        <p role="alert" className="mb-3 text-sm text-danger">{t('Couldn’t change the daily limit: {reason}.', { reason: reasonOf(setLimit.error) })}</p>
       ) : null}
 
       {query.isLoading ? (
-        <div className="card card-pad" aria-busy="true" role="status" aria-label="Loading the workload">
+        <div className="card card-pad" aria-busy="true" role="status" aria-label={t('Loading the workload')}>
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="flex items-center gap-3 py-3">
               <div className="skeleton h-8 w-8 flex-none rounded-full" />
@@ -272,23 +273,23 @@ export function WorkloadPage() {
           ))}
         </div>
       ) : query.isError ? (
-        <LoadError what="the workload" onRetry={() => void query.refetch()} />
+        <LoadError what={t('the workload')} onRetry={() => void query.refetch()} />
       ) : data ? (
         <div>
           {/* On a phone the days don't fit beside the names: the names stay put while the days scroll. */}
-          <p className="mb-2 text-xs text-ink-2 sm:hidden">Swipe the table sideways to see each day.</p>
+          <p className="mb-2 text-xs text-ink-2 sm:hidden">{t('Swipe the table sideways to see each day.')}</p>
           <div className="card overflow-hidden">
             {/* Focusable, so the table can be scrolled from the keyboard even when no cell has a button (an empty week). */}
-            <div tabIndex={0} role="region" aria-label="Workload table" className="relative table-scroll overflow-x-auto rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40">
+            <div tabIndex={0} role="region" aria-label={t('Workload table')} className="relative table-scroll overflow-x-auto rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40">
               <table className="w-full min-w-[42rem] border-separate border-spacing-0 text-sm sm:min-w-[48rem]">
-                <caption className="sr-only">Open tasks due each day, per person — {weekLabel(week, today)}</caption>
+                <caption className="sr-only">{t('Open tasks due each day, per person — {week}', { week: weekLabel(week, today) })}</caption>
                 <thead>
                   <tr className="bg-surface-2 text-[11.5px] font-bold uppercase tracking-wide text-ink-2">
                     <th scope="col" className="sticky start-0 z-[2] w-36 border-b border-e border-line bg-surface-2 px-3 py-2.5 text-start font-bold sm:w-72 sm:border-e-0 sm:px-4">
                       {/* 1.34.1 (review 7 Dec 2026, row 67 item 7): another week is "that week", as the summary says. */}
-                      Person · {week === thisWeek ? 'this week' : 'that week'}
+                      {week === thisWeek ? t('Person · this week') : t('Person · that week')}
                     </th>
-                    <th scope="col" className="border-b border-line px-1 py-2.5 text-center font-bold">Overdue</th>
+                    <th scope="col" className="border-b border-line px-1 py-2.5 text-center font-bold">{t('Overdue')}</th>
                     {days.map((d) => (
                       <th key={d.date} scope="col" className={`border-b border-line px-1 py-2.5 text-center font-bold ${d.date === today ? 'bg-brand/[0.05] text-brand' : ''}`}>
                         {dayHeading(d.date, today)}
@@ -308,9 +309,9 @@ export function WorkloadPage() {
                             <span className="hidden flex-none sm:block"><Avatar name={p.name} src={p.avatarUrl} size="md" /></span>
                             <span className="min-w-0 max-sm:w-[7.5rem]">
                               {/* Project KPIs: the person's performance (yours, or as their manager or an administrator — the rows shown are those you may see). */}
-                              <Link to={p.id === myId ? '/performance' : `/performance/${encodeURIComponent(p.id)}`} state={p.id === myId ? undefined : kpiLinkState('/workload')} title={`${p.name}: performance`} className="block truncate font-bold text-ink hover:text-brand hover:underline touch-wide:min-h-11 touch-wide:leading-[2.75rem]">
-                                <span data-person-name>{p.name}</span>
-                                <span className="sr-only">, open performance</span>
+                              <Link to={p.id === myId ? '/performance' : `/performance/${encodeURIComponent(p.id)}`} state={p.id === myId ? undefined : kpiLinkState('/workload')} title={t('{name}: performance', { name: p.name })} className="block truncate font-bold text-ink hover:text-brand hover:underline touch-wide:min-h-11 touch-wide:leading-[2.75rem]">
+                                <span data-person-name dir="auto">{p.name}</span>
+                                <span className="sr-only">{t(', open performance')}</span>
                               </Link>
                               <span aria-hidden="true" className="mt-1 block h-1.5 w-full overflow-hidden rounded-full bg-ground sm:w-36">
                                 <span className={`block h-full rounded-full ${BAR[bar.tone]}`} style={{ width: `${bar.pct}%` }} />
@@ -330,7 +331,7 @@ export function WorkloadPage() {
                           return (
                             <td key={c.date} className={`border-b border-line-2 px-1 py-2 text-center ${c.date === today ? 'bg-brand/[0.04]' : ''}`}>
                               {tone === 'off' ? (
-                                <span className={`${CELL} hatch-off text-[11.5px] text-ink-3`}>Off</span>
+                                <span className={`${CELL} hatch-off text-[11.5px] text-ink-3`}>{t('Off', undefined, 'day off')}</span>
                               ) : tone === 'none' ? (
                                 <span className={`${CELL} text-ink-3`} {...(c.plannedMinutes ? { role: 'img', 'aria-label': cellLabel(p.name, c) } : {})}>0</span>
                               ) : (
@@ -379,7 +380,7 @@ export function WorkloadPage() {
                   {shown.length === 0 ? (
                     <tr>
                       <td colSpan={2 + days.length} className="px-4 py-8 text-center text-ink-2">
-                        {q.trim() ? `Nobody matches “${q.trim()}”.` : `Nobody to show for ${week === thisWeek ? 'this week' : 'that week'}.`}
+                        {q.trim() ? t('Nobody matches “{q}”.', { q: q.trim() }) : week === thisWeek ? t('Nobody to show for this week.') : t('Nobody to show for that week.')}
                       </td>
                     </tr>
                   ) : null}
@@ -393,8 +394,8 @@ export function WorkloadPage() {
 
       <p className="mt-3 text-sm text-ink-2">
         {data?.scope === 'self'
-          ? 'Suggestions name the next lighter day. Nothing changes until you click.'
-          : 'Suggestions name the least-busy teammate on the project for that day, or the next lighter day. Nothing changes until you click.'}
+          ? t('Suggestions name the next lighter day. Nothing changes until you click.')
+          : t('Suggestions name the least-busy teammate on the project for that day, or the next lighter day. Nothing changes until you click.')}
       </p>
       {taskId ? <TaskDrawerContainer taskId={taskId} onClose={() => setTaskId(null)} /> : null}
     </div>

@@ -3,6 +3,7 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import type { KanbanColumnData } from '../KanbanColumn';
+import { t } from '../../lib/i18n';
 
 /**
  * 12 Dec 2026 (owner): "Move to column…" from a card's ⋯ menu — the board's columns as buttons, a way to move a card
@@ -19,9 +20,9 @@ export function MoveToColumnDialog({ taskKey, columns, onChoose, onClose }: { ta
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`card relative ${dialogPanel('confirm')} animate-scale-in overflow-y-auto p-5`}>
           <h2 id={titleId} className="font-display text-lg font-semibold text-ink">
-            Move {taskKey} to…
+            {t('Move {key} to…', { key: taskKey })}
           </h2>
-          <ul className="mt-3 flex flex-col gap-1.5" aria-label="Columns">
+          <ul className="mt-3 flex flex-col gap-1.5" aria-label={t('Columns')}>
             {columns.map((column) => {
               const isHere = column.id === here;
               return (
@@ -34,7 +35,7 @@ export function MoveToColumnDialog({ taskKey, columns, onChoose, onClose }: { ta
                   >
                     <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: column.color }} aria-hidden="true" />
                     <span dir="auto" className="min-w-0 flex-1 break-words">{column.name}</span>
-                    {isHere ? <span className="flex-none text-xs text-ink-3">(here now)</span> : null}
+                    {isHere ? <span className="flex-none text-xs text-ink-3">{t('(here now)')}</span> : null}
                   </button>
                 </li>
               );
@@ -42,7 +43,7 @@ export function MoveToColumnDialog({ taskKey, columns, onChoose, onClose }: { ta
           </ul>
           <div className="mt-5 flex justify-end">
             <Button variant="secondary" onClick={onClose} shortcut="cancel">
-              Cancel
+              {t('Cancel')}
             </Button>
           </div>
         </div>

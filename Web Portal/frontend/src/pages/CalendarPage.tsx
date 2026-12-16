@@ -33,7 +33,7 @@ import { MeetingFormModal } from '../components/MeetingFormModal';
 import { useCurrentProject } from '../components/CurrentProject';
 import { useShortcut } from '../components/shortcuts/ShortcutProvider';
 import { CalendarFilterBar, CalendarToolbar, ShowMenu } from '../components/calendar/CalendarToolbar';
-import { LegendButton, dayLabel, fullDayLabel, useMediaQuery } from '../components/calendar/calendar-ui';
+import { LegendButton, PRIORITY_LABEL, dayLabel, fullDayLabel, listJoin, useMediaQuery } from '../components/calendar/calendar-ui';
 import { Button } from '../components/ui/Button';
 import { TOUCH_TALL } from '../lib/touch';
 import { calendarOrder } from '../lib/calendar-order';
@@ -57,6 +57,7 @@ import { calendarFromCopy, meetingsFromCopy, orFromCopy, overdueFromCopy } from 
 import type { ApiColumn } from '../api/columns';
 import { NeedsInternetArea } from '../components/offline/NeedsInternet';
 import { NEEDS_INTERNET_NOW, useNeedsInternet } from '../lib/offline/online-only';
+import { currentLang, msg, plural, t, t as tx, useLanguage } from '../lib/i18n';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -66,14 +67,14 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00
 
 /** The period a view shows, e.g. "October 2026", "4 – 10 Oct 2026" or "Thursday 12 November 2026". */
 function periodLabel(view: CalendarView, cursor: string, weekStart: 0 | 1 | 6): string {
-  if (view === 'day') return `${dayLabel(cursor, { weekday: 'long', day: 'numeric', month: 'long' })} ${cursor.slice(0, 4)}`;
+  if (view === 'day') return currentLang() === 'en' ? `${dayLabel(cursor, { weekday: 'long', day: 'numeric', month: 'long' })} ${cursor.slice(0, 4)}` : dayLabel(cursor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   if (view !== 'week') return dayLabel(cursor, { month: 'long', year: 'numeric' });
   const days = weekDays(cursor, weekStart);
   const [a, b] = [days[0]!, days[6]!];
   const sameYear = a.slice(0, 4) === b.slice(0, 4);
   const sameMonth = sameYear && a.slice(0, 7) === b.slice(0, 7);
   const start = dayLabel(a, sameMonth ? { day: 'numeric' } : sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
-  return `${start} – ${dayLabel(b, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  return t('{from} – {to}', { from: start, to: dayLabel(b, { day: 'numeric', month: 'short', year: 'numeric' }) });
 }
 
 type Toast = { tone: 'moved' | 'error'; text: string; undo?: () => void };
@@ -117,10 +118,11 @@ const patchTask = (t: ApiTask, patch: DatesPayload | ApiTask): ApiTask => {
 const dayOfValue = (value: string, timeZone: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) || value.endsWith('T00:00:00.000Z') ? value.slice(0, 10) : minutesAt(value, timeZone).day);
 
 /** 1.24.3: a status filter in words, for the PDF's header. */
-const PDF_STATUS_WORDS: Record<string, string> = { overdue: 'Overdue', todo: 'To do', 'in-progress': 'In progress', blocked: 'Blocked', done: 'Done' };
+const PDF_STATUS_WORDS: Record<string, string> = { overdue: msg('Overdue'), todo: msg('To do'), 'in-progress': msg('In progress'), blocked: msg('Blocked'), done: msg('Done') };
 
 export function CalendarPage() {
   const qc = useQueryClient();
+  const lang = useLanguage();
   const myId = useAuthStore((s) => s.user?.id ?? '');
   const [params, setParams] = useSearchParams();
   const { timeZone, ownTimeZone, weekStart } = useDateSettings();
@@ -284,11 +286,11 @@ export function CalendarPage() {
     return applyFilters(list, filters, { myId });
   }, [overdueQ.data, today, timeZone, projectStatus, filters, myId, show.tasks]);
 
-  const projectOptions = useMemo(() => [{ value: '', label: 'All projects' }, ...projects.map(projectOption)], [projects]);
+  const projectOptions = useMemo(() => [{ value: '', label: t('All projects') }, ...projects.map(projectOption)], [projects, lang]);
   const assigneeOptions = useMemo(() => {
     const list = Array.isArray(dirQ.data) ? dirQ.data : [];
-    return [{ value: '', label: 'Everyone' }, ...list.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() || u.username, hint: `@${u.username}` }))];
-  }, [dirQ.data]);
+    return [{ value: '', label: t('Everyone') }, ...list.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() || u.username, hint: `@${u.username}` }))];
+  }, [dirQ.data, lang]);
 
   // ── The chosen day (the split view's list; the list under the calendar on a tablet or phone) ──
   const [chosen, setChosen] = useState<string | null>(null);
@@ -367,7 +369,7 @@ export function CalendarPage() {
       });
     } catch (err) {
       if (snapshot) qc.setQueryData(rangeKey, snapshot);
-      fail(opts.undoable === false ? `Couldn’t undo the move of ${task.key} — ${reasonOf(err)}.` : `Couldn’t move ${task.key} — ${reasonOf(err)}. It’s back where it was.`);
+      fail(opts.undoable === false ? t('Couldn’t undo the move of {key} — {reason}.', { key: task.key, reason: reasonOf(err) }) : t('Couldn’t move {key} — {reason}. It’s back where it was.', { key: task.key, reason: reasonOf(err) }));
     }
   }
 
@@ -375,14 +377,28 @@ export function CalendarPage() {
   const movedWords = (item: SpanItem, payload: DatesPayload, scope: MoveScope) => {
     const nextStart = payload.startDate !== undefined ? (payload.startDate ? dayOfValue(payload.startDate, timeZone) : null) : item.start;
     // 1.34.1 (review 7 Dec 2026, row 21): a cleared due date is said as cleared.
-    if (payload.dueDate === null) return `${item.task.key} has no due date now${nextStart ? ` (it starts ${dayLabel(nextStart)})` : ''}.`;
+    if (payload.dueDate === null)
+      return nextStart ? t('{key} has no due date now (it starts {day}).', { key: item.task.key, day: dayLabel(nextStart) }) : t('{key} has no due date now.', { key: item.task.key });
     const nextDue = payload.dueDate ? dayOfValue(payload.dueDate, timeZone) : item.due;
-    const where = nextStart && nextDue && nextStart !== nextDue ? `${dayLabel(nextStart)} – ${dayLabel(nextDue)}` : nextDue ? dayLabel(nextDue) : nextStart ? `start ${dayLabel(nextStart)}` : '';
-    const rep = item.task.recurrenceRule && payload.recurrenceRule ? (scope === 'series' ? ' (and the occurrences after it)' : ' (this occurrence only)') : '';
+    const where =
+      nextStart && nextDue && nextStart !== nextDue
+        ? t('{from} – {to}', { from: dayLabel(nextStart), to: dayLabel(nextDue) })
+        : nextDue
+          ? dayLabel(nextDue)
+          : nextStart
+            ? t('start {day}', { day: dayLabel(nextStart) })
+            : '';
+    const repeats = item.task.recurrenceRule && payload.recurrenceRule ? scope : null;
+    const moved =
+      repeats === 'series'
+        ? t('Moved {key} to {where} (and the occurrences after it).', { key: item.task.key, where })
+        : repeats
+          ? t('Moved {key} to {where} (this occurrence only).', { key: item.task.key, where })
+          : t('Moved {key} to {where}.', { key: item.task.key, where });
     const wait = payload.startDate !== undefined ? waitWords(item.task, nextStart, today) : null;
-    return `Moved ${item.task.key} to ${where}${rep}.${wait ? ` ${wait}` : ''}`;
+    return wait ? `${moved} ${wait}` : moved;
   };
-  const backWords = (item: SpanItem) => `${item.task.key} is back where it was.`;
+  const backWords = (item: SpanItem) => t('{key} is back where it was.', { key: item.task.key });
 
   /** A repeating newest copy whose due day moves asks "this occurrence / the series" first. */
   const withScope = (item: SpanItem, toDue: string | null, run: (scope: MoveScope) => void) => {
@@ -402,7 +418,7 @@ export function CalendarPage() {
     if ((edge === 'start' ? item.start : item.due) === toDay) return;
     withScope(item, edge === 'due' ? toDay : null, (scope) => {
       const payload = planEdge(item.task, edge, toDay, timeZone, scope);
-      if (!payload) return fail(edge === 'start' ? 'The start can’t be after the due date.' : 'The due date can’t be before the start.');
+      if (!payload) return fail(edge === 'start' ? t('The start can’t be after the due date.') : t('The due date can’t be before the start.'));
       void saveDates(item.task, payload, { done: movedWords(item, payload, scope), back: backWords(item) });
     });
   }
@@ -412,7 +428,7 @@ export function CalendarPage() {
   const taskOf = (id: string) => items.find((i) => i.kind === 'task' && i.task.id === id)?.task ?? null;
   const remindTaskOf = (r: CalReminder) => taskOf(r.taskId) ?? { id: r.taskId, key: r.taskKey, title: r.taskTitle, startDate: null, dueDate: null };
   const blockWords = (b: { startAt: string; endAt: string }) =>
-    `${dayLabel(minutesAt(b.startAt, timeZone).day)}, ${timeLabel(minutesAt(b.startAt, timeZone).minutes)}–${timeLabel(minutesAt(b.endAt, timeZone).minutes)}`;
+    t('{day}, {from}–{to}', { day: dayLabel(minutesAt(b.startAt, timeZone).day), from: timeLabel(minutesAt(b.startAt, timeZone).minutes), to: timeLabel(minutesAt(b.endAt, timeZone).minutes) });
   const afterBlocks = (taskId: string) => {
     void qc.invalidateQueries({ queryKey: ['calendar'] });
     void qc.invalidateQueries({ queryKey: ['task-blocks', taskId] });
@@ -423,26 +439,26 @@ export function CalendarPage() {
       const b = await sched.addBlock(taskId, body);
       afterBlocks(taskId);
       if (opts.quiet) {
-        setToast({ tone: 'moved', text: `The planned time for ${key} is back.` });
+        setToast({ tone: 'moved', text: t('The planned time for {key} is back.', { key }) });
         return null;
       }
       setToast({
         tone: 'moved',
-        text: `Planned ${key}: ${blockWords(b)}${b.userId !== myId ? ` for ${b.userName}` : ''}.`,
+        text: b.userId !== myId ? t('Planned {key}: {when} for {name}.', { key, when: blockWords(b), name: b.userName }) : t('Planned {key}: {when}.', { key, when: blockWords(b) }),
         undo: () => {
           setToast(null);
           void sched
             .removeBlock(taskId, b.id)
             .then(() => {
               afterBlocks(taskId);
-              setToast({ tone: 'moved', text: `The planned time for ${key} is removed.` });
+              setToast({ tone: 'moved', text: t('The planned time for {key} is removed.', { key }) });
             })
-            .catch((err) => fail(`Couldn’t remove the planned time — ${reasonOf(err)}.`));
+            .catch((err) => fail(t('Couldn’t remove the planned time — {reason}.', { reason: reasonOf(err) })));
         },
       });
       return null;
     } catch (err) {
-      return `Couldn’t plan the time — ${reasonOf(err)}.`;
+      return t('Couldn’t plan the time — {reason}.', { reason: reasonOf(err) });
     }
   }
   async function moveBlock(b: CalBlock, next: { startAt: string; endAt: string }, opts: { quiet?: boolean } = {}) {
@@ -453,10 +469,10 @@ export function CalendarPage() {
     try {
       await sched.moveBlock(b.taskId, b.id, next);
       afterBlocks(b.taskId);
-      if (opts.quiet) return setToast({ tone: 'moved', text: `The planned time for ${b.taskKey} is back where it was.` });
+      if (opts.quiet) return setToast({ tone: 'moved', text: t('The planned time for {key} is back where it was.', { key: b.taskKey }) });
       setToast({
         tone: 'moved',
-        text: `Planned time for ${b.taskKey}: ${blockWords(next)}.`,
+        text: t('Planned time for {key}: {when}.', { key: b.taskKey, when: blockWords(next) }),
         undo: () => {
           setToast(null);
           void moveBlock({ ...b, ...next }, { startAt: b.startAt, endAt: b.endAt }, { quiet: true });
@@ -464,7 +480,7 @@ export function CalendarPage() {
       });
     } catch (err) {
       if (snapshot) qc.setQueryData(rangeKey, snapshot);
-      fail(`Couldn’t move the planned time — ${reasonOf(err)}.`);
+      fail(t('Couldn’t move the planned time — {reason}.', { reason: reasonOf(err) }));
     }
   }
   async function removeBlock(b: CalBlock) {
@@ -473,14 +489,14 @@ export function CalendarPage() {
       afterBlocks(b.taskId);
       setToast({
         tone: 'moved',
-        text: `Removed the planned time for ${b.taskKey} (${blockWords(b)}).`,
+        text: t('Removed the planned time for {key} ({when}).', { key: b.taskKey, when: blockWords(b) }),
         undo: () => {
           setToast(null);
           void addBlock(b.taskId, { userId: b.userId, startAt: b.startAt, endAt: b.endAt }, b.taskKey, { quiet: true }).then((err) => err && fail(err));
         },
       });
     } catch (err) {
-      fail(`Couldn’t remove the planned time — ${reasonOf(err)}.`);
+      fail(t('Couldn’t remove the planned time — {reason}.', { reason: reasonOf(err) }));
     }
   }
   /** A task dropped into an hour: an hour of my time on it — or, when I'm not on it, ask whom it is for. */
@@ -501,26 +517,27 @@ export function CalendarPage() {
       await meetingsApi(apiClient).update(m.id, hadEnd && next.endAt ? next : { startAt: next.startAt });
       void qc.invalidateQueries({ queryKey: ['meetings'] });
       const count = full?.attendeeCount ?? 0;
-      const sent = full?.invitesSentAt ? ` The updated invitation went to ${count} ${count === 1 ? 'person' : 'people'}.` : '';
-      const when = (x: { startAt: string; endAt: string | null }) => (x.endAt ? blockWords({ startAt: x.startAt, endAt: x.endAt }) : `${dayLabel(minutesAt(x.startAt, timeZone).day)}, ${timeLabel(minutesAt(x.startAt, timeZone).minutes)}`);
-      if (opts.undo) return setToast({ tone: 'moved', text: `${m.title} is back at ${when(next)}.${sent}` });
+      const sent = full?.invitesSentAt ? plural(count, { one: 'The updated invitation went to {count} person.', other: 'The updated invitation went to {count} people.' }) : '';
+      const when = (x: { startAt: string; endAt: string | null }) => (x.endAt ? blockWords({ startAt: x.startAt, endAt: x.endAt }) : t('{day}, {time}', { day: dayLabel(minutesAt(x.startAt, timeZone).day), time: timeLabel(minutesAt(x.startAt, timeZone).minutes) }));
+      const withSent = (s: string) => (sent ? `${s} ${sent}` : s);
+      if (opts.undo) return setToast({ tone: 'moved', text: withSent(t('{title} is back at {when}.', { title: m.title, when: when(next) })) });
       setToast({
         tone: 'moved',
-        text: `Moved ${m.title} to ${when(next)}.${sent}`,
+        text: withSent(t('Moved {title} to {when}.', { title: m.title, when: when(next) })),
         undo: () => {
           setToast(null);
           void moveMeeting({ ...m, startAt: next.startAt }, hadEnd ? before : { startAt: before.startAt, endAt: null }, { undo: true });
         },
       });
     } catch (err) {
-      fail(`Couldn’t move ${m.title} — ${reasonOf(err)}.`);
+      fail(t('Couldn’t move {title} — {reason}.', { title: m.title, reason: reasonOf(err) }));
     }
   }
   const askMeetingMove = (m: CalMeeting, startAt: string) => {
     if (needsInternet || !canDragMeeting(m, myId, now)) return;
     const end = meetingById.get(m.id)?.endAt ?? null;
     const next = meetingMovePlan({ startAt: m.startAt, endAt: end }, startAt);
-    if (Date.parse(next.startAt) <= Date.now()) return fail('A meeting moves to a time still to come.');
+    if (Date.parse(next.startAt) <= Date.now()) return fail(t('A meeting moves to a time still to come.'));
     setMeetingMove({ m, startAt: next.startAt, endAt: next.endAt, hasEnd: !!end });
   };
 
@@ -561,7 +578,7 @@ export function CalendarPage() {
       if (payload.grip === 'end') {
         const next = blockResizePlan(b, instantAt(day, minutes + 15, timeZone));
         if (next) void moveBlock(b, next);
-        else fail('Planned time is at least 15 minutes.');
+        else fail(t('Planned time is at least 15 minutes.'));
         return;
       }
       void moveBlock(b, blockMovePlan(b, instantAt(day, minutes, timeZone)));
@@ -582,7 +599,7 @@ export function CalendarPage() {
     if (move.edge === 'end') {
       const next = blockResizePlan(b, new Date(Date.parse(b.endAt) + move.minutes * 60_000).toISOString());
       if (next) void moveBlock(b, next);
-      else fail('Planned time is at least 15 minutes.');
+      else fail(t('Planned time is at least 15 minutes.'));
       return;
     }
     void moveBlock(b, blockMovePlan(b, new Date(Date.parse(b.startAt) + (move.days * 24 * 60 + move.minutes) * 60_000).toISOString()));
@@ -597,12 +614,12 @@ export function CalendarPage() {
       const cached = wouldQueue() ? qc.getQueryData<ApiColumn[]>(['columns', t.projectId]) : undefined;
       const columns = cached ?? (await columnsApi(apiClient).list(t.projectId));
       const done = columns.find((c) => c.category === 'DONE');
-      if (!done) return fail(`${t.key}’s project has no Done column.`);
+      if (!done) return fail(tx('{key}’s project has no Done column.', { key: t.key }));
       // Offline app: mark-done waits in the outbox; a task that needs approval is moved online only.
       const online = () => moveTaskOnline(tasksApi(apiClient), t.id, done.id);
       const result = t.needsApproval ? await online() : await runOrQueue(taskMoveAction(t.id, done.id, online));
       if (result === 'queued') {
-        setToast({ tone: 'moved', text: `Completed ${t.key}.` });
+        setToast({ tone: 'moved', text: tx('Completed {key}.', { key: t.key }) });
         return;
       }
       const moved = result;
@@ -610,7 +627,7 @@ export function CalendarPage() {
       const waits = approvalNotice(done.id, moved);
       setToast({
         tone: 'moved',
-        text: waits ?? `Completed ${t.key}.`,
+        text: waits ?? tx('Completed {key}.', { key: t.key }),
         undo:
           moved.columnId === t.columnId
             ? undefined
@@ -621,13 +638,13 @@ export function CalendarPage() {
                 void moveTaskOnline(tasksApi(apiClient), t.id, t.columnId)
                   .then(() => {
                     refresh();
-                    setToast({ tone: 'moved', text: `${t.key} is open again.` });
+                    setToast({ tone: 'moved', text: tx('{key} is open again.', { key: t.key }) });
                   })
-                  .catch((err) => fail(`Couldn’t reopen ${t.key} — ${reasonOf(err)}.`));
+                  .catch((err) => fail(tx('Couldn’t reopen {key} — {reason}.', { key: t.key, reason: reasonOf(err) })));
               },
       });
     } catch (err) {
-      fail(`Couldn’t complete ${t.key} — ${reasonOf(err)}.`);
+      fail(tx('Couldn’t complete {key} — {reason}.', { key: t.key, reason: reasonOf(err) }));
     }
   }
   async function rsvp(m: PanelMeeting, response: 'ACCEPTED' | 'TENTATIVE' | 'DECLINED' | 'PENDING') {
@@ -636,7 +653,7 @@ export function CalendarPage() {
       await meetingsApi(apiClient).updateAttendee(m.id, m.myAttendeeId, { response });
       void qc.invalidateQueries({ queryKey: ['meetings'] });
     } catch (err) {
-      fail(`Couldn’t save your answer — ${reasonOf(err)}.`);
+      fail(t('Couldn’t save your answer — {reason}.', { reason: reasonOf(err) }));
     }
   }
 
@@ -681,28 +698,28 @@ export function CalendarPage() {
   const meta = (item: CalItem) => {
     const p = projectById.get(item.task.projectId);
     const who = item.task.assignees?.map((a) => a.name).join(', ');
-    return [item.kind === 'task' ? null : 'Not created yet', item.key.endsWith(':start') ? 'Starts' : null, p?.name, who].filter(Boolean).join(' · ');
+    return [item.kind === 'task' ? null : t('Not created yet'), item.key.endsWith(':start') ? t('Starts') : null, p?.name, who].filter(Boolean).join(' · ');
   };
 
   const label = periodLabel(view, cursor, weekStart);
   const filtered = activeFilterCount(filters) > 0;
   const nothingShown = shown.length === 0 && shownMeetings.length === 0 && blocks.length === 0 && reminders.length === 0 && [...checklistByDay.values()].every((l) => l.length === 0);
-  const nothingText = filtered ? `No tasks match these filters in ${label}.` : `Nothing is due in ${label}.`;
+  const nothingText = filtered ? t('No tasks match these filters in {period}.', { period: label }) : t('Nothing is due in {period}.', { period: label });
   const clearButton = (
     <button type="button" onClick={() => navigate({ filters: DEFAULT_FILTERS })} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-brand hover:border-brand">
-      Clear filters
+      {t('Clear filters')}
     </button>
   );
   // 1.23.29: the Agenda's own empty page — its days can't be clicked, so its words say so plainly and it
   // offers New task (the toolbar's "+ Task" is hidden on phones). Month, Week and Day keep their bar below.
   const nothing = (
     <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-10 text-center">
-      <p className="font-semibold text-ink">{filtered ? nothingText : 'Nothing planned in these days.'}</p>
+      <p className="font-semibold text-ink">{filtered ? nothingText : t('Nothing planned in these days.')}</p>
       {filtered ? (
         <div className="mt-3">{clearButton}</div>
       ) : canCreate ? (
         <div className="mt-3">
-          <Button onClick={() => setCreateOn(split ? selected : cursor)} className={TOUCH_TALL}>New task</Button>
+          <Button onClick={() => setCreateOn(split ? selected : cursor)} className={TOUCH_TALL}>{t('New task')}</Button>
         </div>
       ) : null}
     </div>
@@ -711,7 +728,7 @@ export function CalendarPage() {
     <div className="flex flex-none flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-dashed border-line bg-surface px-4 py-1.5 text-sm">
       <p className="font-semibold text-ink">
         {nothingText}
-        {!filtered && canCreate ? <span className="ms-1.5 font-normal text-ink-2">Click a day to add a task on it.</span> : null}
+        {!filtered && canCreate ? <span className="ms-1.5 font-normal text-ink-2">{t('Click a day to add a task on it.')}</span> : null}
       </p>
       {filtered ? clearButton : null}
     </div>
@@ -837,13 +854,13 @@ export function CalendarPage() {
 
   // Pending: loading, or waiting for the person's choices (the Team view changes what is asked).
   const calendar = rangeQ.isPending ? (
-    <div role="status" aria-label="Loading the calendar" className={`grid grid-cols-7 gap-1.5 ${fit ? 'min-h-0 flex-1 grid-rows-5' : ''}`}>
+    <div role="status" aria-label={t('Loading the calendar')} className={`grid grid-cols-7 gap-1.5 ${fit ? 'min-h-0 flex-1 grid-rows-5' : ''}`}>
       {Array.from({ length: 35 }).map((_, i) => <div key={i} className={`skeleton rounded-lg ${fit ? 'min-h-0' : 'h-24'}`} />)}
     </div>
   ) : rangeQ.isError && !rangeQ.data ? (
     <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-6 text-center text-sm text-danger">
-      Couldn’t load the calendar.{' '}
-      <button type="button" onClick={() => void rangeQ.refetch()} className="font-semibold underline">Retry</button>
+      {t('Couldn’t load the calendar.')}{' '}
+      <button type="button" onClick={() => void rangeQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
     </div>
   ) : (
     <div className={`flex flex-col gap-2.5 transition-opacity ${fit ? 'min-h-0 flex-1' : ''} ${rangeQ.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={rangeQ.isFetching || undefined}>
@@ -916,18 +933,18 @@ export function CalendarPage() {
     }
     const word = (list: { value: string; label: string }[], v: string) => list.find((o) => o.value === v)?.label ?? v;
     const filterWords = [
-      filters.projectId ? `Project: ${word(projectOptions, filters.projectId)}` : '',
-      filters.assigneeId ? `Assignee: ${word(assigneeOptions, filters.assigneeId)}` : '',
-      filters.mine ? 'My tasks' : '',
-      filters.q.trim() ? `Search: “${filters.q.trim()}”` : '',
-      filters.statuses.length ? `Status: ${filters.statuses.map((x) => PDF_STATUS_WORDS[x]).join(', ')}` : '',
-      filters.priorities.length ? `Priority: ${filters.priorities.map((x) => x.charAt(0) + x.slice(1).toLowerCase()).join(', ')}` : '',
-      filters.showCompleted ? '' : 'Completed hidden',
-      filters.showArchived ? 'With archived projects' : '',
-      filters.showProjected ? '' : 'Repeats to come hidden',
-      show.tasks ? '' : 'Tasks hidden',
-      show.meetings && filters.showMeetings ? '' : 'Meetings hidden',
-      team && range.team?.available ? 'Team view' : '',
+      filters.projectId ? t('Project: {name}', { name: word(projectOptions, filters.projectId) }) : '',
+      filters.assigneeId ? t('Assignee: {name}', { name: word(assigneeOptions, filters.assigneeId) }) : '',
+      filters.mine ? t('My tasks') : '',
+      filters.q.trim() ? t('Search: “{words}”', { words: filters.q.trim() }) : '',
+      filters.statuses.length ? t('Status: {list}', { list: listJoin(filters.statuses.map((x) => t(PDF_STATUS_WORDS[x] ?? x))) }) : '',
+      filters.priorities.length ? t('Priority: {list}', { list: listJoin(filters.priorities.map((x) => (currentLang() === 'en' ? x.charAt(0) + x.slice(1).toLowerCase() : t(PRIORITY_LABEL[x as keyof typeof PRIORITY_LABEL] ?? x)))) }) : '',
+      filters.showCompleted ? '' : t('Completed hidden'),
+      filters.showArchived ? t('With archived projects') : '',
+      filters.showProjected ? '' : t('Repeats to come hidden'),
+      show.tasks ? '' : t('Tasks hidden'),
+      show.meetings && filters.showMeetings ? '' : t('Meetings hidden'),
+      team && range.team?.available ? t('Team view') : '',
     ].filter(Boolean);
     return { view, from, to, team: !!(team && range.team?.available), filters: filterWords, days };
   };
@@ -940,7 +957,7 @@ export function CalendarPage() {
     >
       {/* The title, the period and its controls on one line; the filters, Show and the legend on the next. */}
       <div className="relative z-20 flex flex-none flex-wrap items-center gap-x-4 gap-y-2 animate-fade-in-up">
-        <PageTitle eyebrow="Workspace" title="Calendar" learn="calendar" className="flex-none" />
+        <PageTitle eyebrow={t('Workspace')} title={t('Calendar')} learn="calendar" className="flex-none" />
         <CalendarToolbar
           view={view}
           onView={(v) => navigate({ view: v, ...(v === 'day' && chosen ? { date: selected } : {}) })}
@@ -978,7 +995,7 @@ export function CalendarPage() {
               <NeedsInternetArea>
               <ShowMenu show={show} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
               </NeedsInternetArea>
-              <LegendButton timeNote={ownTimeZone ? `Dates in ${ownTimeZone} (your setting)` : `Dates in ${timeZone} (company time)`} />
+              <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: ownTimeZone }) : t('Dates in {zone} (company time)', { zone: timeZone })} />
             </div>
           }
         />
@@ -987,7 +1004,7 @@ export function CalendarPage() {
       {split ? (
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_22rem] gap-3 2xl:grid-cols-[minmax(0,1fr)_25rem]">
           <div className="flex min-h-0 flex-col">{calendar}</div>
-          <aside aria-label="The chosen day" className="-me-1 min-h-0 overflow-y-auto overscroll-contain pe-1">
+          <aside aria-label={t('The chosen day')} className="-me-1 min-h-0 overflow-y-auto overscroll-contain pe-1">
             {panelFor(selected)}
           </aside>
         </div>
@@ -998,7 +1015,7 @@ export function CalendarPage() {
       {openDay ? (
         <Shell label={fullDayLabel(openDay)} onClose={closeDay} wide>
           <div className="flex flex-none items-center justify-end border-b border-line px-3 py-2">
-            <button type="button" onClick={closeDay} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
+            <button type="button" onClick={closeDay} aria-label={t('Close')} className="grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -1015,14 +1032,14 @@ export function CalendarPage() {
           onMove={(toDay, scope) => {
             setPreviewKey(null);
             const payload = planEdge(preview.task, 'due', toDay, timeZone, scope);
-            if (!payload) return fail('The due date can’t be before the start.');
+            if (!payload) return fail(t('The due date can’t be before the start.'));
             void saveDates(preview.task, payload, { done: movedWords(preview, payload, scope), back: backWords(preview) });
           }}
           onMoveDates={(startDay, dueDay, scope) => {
             setPreviewKey(null);
             // 1.34.1 (review 7 Dec 2026, rows 21 + 25): one planner, tested in calendar-plan.test.ts.
             const payload = planDateChange(preview, startDay, dueDay, timeZone, scope);
-            if (!payload) return fail('The start can’t be after the due date.');
+            if (!payload) return fail(t('The start can’t be after the due date.'));
             void saveDates(preview.task, payload, { done: movedWords(preview, payload, scope), back: backWords(preview) });
           }}
           waitNote={(startDay) => waitWords(preview.task, startDay, today)}
@@ -1148,9 +1165,9 @@ export function CalendarPage() {
           >
             <span id="calendar-toast-text" className="min-w-0 flex-1">{toast.text}</span>
             {toast.undo ? (
-              <button type="button" onClick={toast.undo} className="rounded-lg px-2 py-1 font-semibold text-brand hover:bg-brand/10">Undo</button>
+              <button type="button" onClick={toast.undo} className="rounded-lg px-2 py-1 font-semibold text-brand hover:bg-brand/10">{t('Undo')}</button>
             ) : null}
-            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink">✕</button>
+            <button type="button" onClick={() => setToast(null)} aria-label={t('Dismiss')} className="text-ink-2 hover:text-ink">✕</button>
           </div>
         </div>
       ) : null}

@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { Rag, RagReason } from '../../api/management';
-import { RAG_WORD } from '../../lib/management';
-import { healthSummary } from '../../lib/project-health';
+import { healthSummary, ragWord } from '../../lib/project-health';
+import { t } from '../../lib/i18n';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { HEALTH_CLASS } from '../../lib/colour-classes';
 
@@ -31,18 +31,18 @@ export function HealthBadge({ rag, reasons, projectName, className = '' }: { rag
         data-rag={rag}
         data-health-badge
         title={summary}
-        aria-label={projectName ? `${summary}. ${projectName}` : summary}
+        aria-label={projectName ? t('{summary}. {project}', { summary, project: projectName }) : summary}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={`inline-flex flex-none items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold transition-[filter] hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 touch-wide:!min-h-11 ${look.chip} ${className}`}
       >
         <span aria-hidden="true" className={`h-2 w-2 rounded-full ${look.dot}`} />
-        {RAG_WORD[rag]}
+        {ragWord(rag)}
       </button>
       {open ? (
         <AnchoredPopover anchor={anchor} labelledBy={heading} onClose={() => setOpen(false)} className="w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-3 shadow-lift">
           <p id={heading} data-popover-heading tabIndex={-1} className="text-xs font-semibold uppercase tracking-wide text-ink-2 outline-none">
-            Health · {RAG_WORD[rag]}
+            {t('Health · {rag}', { rag: ragWord(rag) })}
           </p>
           <ul className="mt-1.5 space-y-1 text-sm">
             {reasons.map((r) => (

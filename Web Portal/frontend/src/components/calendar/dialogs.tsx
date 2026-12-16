@@ -12,10 +12,12 @@ import { ApprovalChip } from '../approvals/ApprovalChip';
 import { isWaitingForApproval } from '../../lib/approvals';
 import { TaskKey } from '../TaskKey';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { currentLang, plural, t, t as tx } from '../../lib/i18n';
+import { fmtRelative } from '../../lib/i18n/format';
 
 /** The line under a task in a day's list: who has it (its number is the chip before the title, 1.22.3); a repeat not created yet says so. */
 const dayMeta = (item: CalItem): string | undefined =>
-  [item.kind === 'task' ? null : 'Not created yet', item.task.assignees?.map((a) => a.name).join(', ')].filter(Boolean).join(' · ') || undefined;
+  [item.kind === 'task' ? null : t('Not created yet'), item.task.assignees?.map((a) => a.name).join(', ')].filter(Boolean).join(' · ') || undefined;
 
 export function Shell({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useDialog(onClose, { initialFocus: 'container' });
@@ -45,7 +47,7 @@ export function Header({ title, onClose, sub }: { title: ReactNode; onClose: () 
         <h2 className="font-display text-lg font-bold leading-snug text-ink [overflow-wrap:anywhere]">{title}</h2>
         {sub ? <div className="mt-0.5 text-xs text-ink-2">{sub}</div> : null}
       </div>
-      <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
+      <button type="button" onClick={onClose} aria-label={t('Close')} className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
       </button>
     </div>
@@ -76,11 +78,11 @@ export function DayDialog({ day, items, meetings = [], steps = [], today = '', o
         title={label}
         sub={
           items.length === 0 && meetings.length === 0 && steps.length === 0
-            ? 'Nothing due'
+            ? t('Nothing due')
             : [
-                meetings.length ? `${meetings.length} ${meetings.length === 1 ? 'meeting' : 'meetings'}` : '',
-                items.length ? `${items.length} ${items.length === 1 ? 'task' : 'tasks'}` : '',
-                steps.length ? `${steps.length} ${steps.length === 1 ? 'checklist item' : 'checklist items'}` : '',
+                meetings.length ? plural(meetings.length, { one: '{count} meeting', other: '{count} meetings' }) : '',
+                items.length ? plural(items.length, { one: '{count} task', other: '{count} tasks' }) : '',
+                steps.length ? plural(steps.length, { one: '{count} checklist item', other: '{count} checklist items' }) : '',
               ]
                 .filter(Boolean)
                 .join(' · ')
@@ -89,7 +91,7 @@ export function DayDialog({ day, items, meetings = [], steps = [], today = '', o
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
         {items.length === 0 && meetings.length === 0 && steps.length === 0 ? (
-          <p className="py-4 text-center text-sm text-ink-2">Nothing is due on this day{canCreate ? '.' : ' with these filters.'}</p>
+          <p className="py-4 text-center text-sm text-ink-2">{canCreate ? t('Nothing is due on this day.') : t('Nothing is due on this day with these filters.')}</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {meetings.map((m) => (
@@ -112,8 +114,8 @@ export function DayDialog({ day, items, meetings = [], steps = [], today = '', o
       </div>
       {canCreate ? (
         <div className="flex-none border-t border-line px-5 py-3">
-          <button type="button" onClick={() => onAdd(day)} aria-label={`Add a task on ${dayLabel(day)}`} className="w-full rounded-xl bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-brand">
-            + Add a task on this day
+          <button type="button" onClick={() => onAdd(day)} aria-label={t('Add a task on {day}', { day: dayLabel(day) })} className="w-full rounded-xl bg-brand-gradient px-4 py-2.5 text-sm font-semibold text-white shadow-brand">
+            {t('+ Add a task on this day')}
           </button>
         </div>
       ) : null}
@@ -123,12 +125,12 @@ export function DayDialog({ day, items, meetings = [], steps = [], today = '', o
 
 function ScopeChoice({ value, onChange }: { value: MoveScope; onChange: (v: MoveScope) => void }) {
   const options: { v: MoveScope; label: string; hint: string }[] = [
-    { v: 'occurrence', label: 'This occurrence', hint: 'Only this copy moves; the next ones stay on their days.' },
-    { v: 'series', label: 'This and future occurrences', hint: 'The schedule moves to the new day from here on.' },
+    { v: 'occurrence', label: t('This occurrence'), hint: t('Only this copy moves; the next ones stay on their days.') },
+    { v: 'series', label: t('This and future occurrences'), hint: t('The schedule moves to the new day from here on.') },
   ];
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-semibold text-ink">Which occurrences?</legend>
+      <legend className="mb-1 text-sm font-semibold text-ink">{t('Which occurrences?')}</legend>
       {options.map((o) => (
         <label key={o.v} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${value === o.v ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/50'}`}>
           <input type="radio" name="move-scope" value={o.v} checked={value === o.v} onChange={() => onChange(o.v)} className="mt-1 accent-[rgb(var(--c-brand))]" />
@@ -146,15 +148,15 @@ function ScopeChoice({ value, onChange }: { value: MoveScope; onChange: (v: Move
 export function MoveChoiceDialog({ item, to, onMove, onClose }: { item: CalItem; to: string; onMove: (scope: MoveScope) => void; onClose: () => void }) {
   const [scope, setScope] = useState<MoveScope>('occurrence');
   return (
-    <Shell label="Move a repeating task" onClose={onClose}>
-      <Header title="Move a repeating task" sub={`${item.task.key} · from ${dayLabel(item.date)} to ${dayLabel(to)}`} onClose={onClose} />
+    <Shell label={t('Move a repeating task')} onClose={onClose}>
+      <Header title={t('Move a repeating task')} sub={`${item.task.key} · ${t('from {start} to {due}', { start: dayLabel(item.date), due: dayLabel(to) })}`} onClose={onClose} />
       <div className="flex flex-col gap-4 px-5 py-4">
         <p dir="auto" className="text-sm text-ink">{item.task.title}</p>
         <ScopeChoice value={scope} onChange={setScope} />
       </div>
       <div className="flex flex-none flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
-        <button type="button" onClick={onClose} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-ground">Cancel</button>
-        <button type="button" onClick={() => onMove(scope)} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">Move</button>
+        <button type="button" onClick={onClose} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:bg-ground">{t('Cancel')}</button>
+        <button type="button" onClick={() => onMove(scope)} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">{t('Move')}</button>
       </div>
     </Shell>
   );
@@ -172,6 +174,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 /** How far a day is from today, in words. */
 function relative(day: string, today: string): string {
   const d = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  if (currentLang() !== 'en') return fmtRelative(d, 'day');
   if (d === 0) return 'today';
   if (d === 1) return 'tomorrow';
   if (d === -1) return 'yesterday';
@@ -245,46 +248,48 @@ export function TaskPreview({
           <p className="mb-3 flex items-start gap-2 rounded-xl border border-dashed border-ink-3/60 bg-ground px-3 py-2 text-sm text-ink">
             <span className="mt-0.5 text-ink-2">{STATUS_META.projected.icon}</span>
             <span>
-              This copy will be created {rule?.createNext === 'ON_SCHEDULE' ? `on ${dayLabel(item.date)}` : 'when the current one is completed'} — it isn’t a task yet.
-              The current copy is due {t.dueDate ? dayLabel(t.dueDate.slice(0, 10)) : 'without a date'}.
+              {rule?.createNext === 'ON_SCHEDULE'
+                ? tx('This copy will be created on {day} — it isn’t a task yet.', { day: dayLabel(item.date) })
+                : tx('This copy will be created when the current one is completed — it isn’t a task yet.')}{' '}
+              {t.dueDate ? tx('The current copy is due {day}.', { day: dayLabel(t.dueDate.slice(0, 10)) }) : tx('The current copy is due without a date.')}
             </span>
           </p>
         ) : null}
         <dl className="divide-y divide-line">
-          <Row label="Status">
+          <Row label={tx('Status')}>
             <span className="inline-flex flex-wrap items-center gap-1.5">
               <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${s.chip}`}>
                 {s.icon}
-                <span>{s.label}</span>
+                <span>{tx(s.label)}</span>
               </span>
               {/* Finished, waiting for approval: never overdue while it waits (owner, 30 Oct). */}
               {item.kind === 'task' && item.status !== 'done' && isWaitingForApproval(t) ? <ApprovalChip /> : null}
             </span>
           </Row>
           {startOf ? (
-            <Row label="Starts">
+            <Row label={tx('Starts')}>
               <span>{fullDayLabel(startOf)}</span>
             </Row>
           ) : null}
-          <Row label="Due">
+          <Row label={tx('Due')}>
             {/* 1.34.1 (review 7 Dec 2026, row 11): its calendar day is its start, not a due day. */}
             {dueOf ? (
               <>
                 <span>{fullDayLabel(dueOf)}</span>
-                {time ? <span> at {time}</span> : null}
+                {time ? <span> {tx('at {time}', { time })}</span> : null}
                 <span className={`ms-2 text-xs ${item.status === 'overdue' ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>({relative(item.date, today)})</span>
               </>
             ) : (
-              <span className="text-ink-2">No due date</span>
+              <span className="text-ink-2">{tx('No due date')}</span>
             )}
           </Row>
-          <Row label="Project">
+          <Row label={tx('Project')}>
             <span className="inline-flex items-center gap-2">
               {project ? <ProjectAvatar project={project} size="sm" /> : <span className="h-2.5 w-2.5 flex-none rounded-full bg-ink-3" aria-hidden="true" />}
-              <span dir="auto">{project?.name ?? 'Project'}</span>
+              <span dir="auto">{project?.name ?? tx('Project')}</span>
             </span>
           </Row>
-          <Row label="Assignees">
+          <Row label={tx('Assignees')}>
             {t.assignees?.length ? (
               <ul className="flex flex-wrap gap-1.5">
                 {t.assignees.map((a) => (
@@ -292,14 +297,14 @@ export function TaskPreview({
                 ))}
               </ul>
             ) : (
-              <span className="text-ink-2">Unassigned</span>
+              <span className="text-ink-2">{tx('Unassigned')}</span>
             )}
           </Row>
-          <Row label="Priority">{PRIORITY_LABEL[t.priority]}</Row>
+          <Row label={tx('Priority')}>{tx(PRIORITY_LABEL[t.priority])}</Row>
           {rule || t.recurrenceParentId ? (
-            <Row label="Repeat">
-              {rule ? recurrenceSummary(rule) : 'An earlier copy of a repeating task'}
-              {rule?.resumeFrom ? <span className="block text-xs text-ink-2">This copy was moved from {dayLabel(rule.resumeFrom)}; the series stays on schedule.</span> : null}
+            <Row label={tx('Repeat')}>
+              {rule ? recurrenceSummary(rule) : tx('An earlier copy of a repeating task')}
+              {rule?.resumeFrom ? <span className="block text-xs text-ink-2">{tx('This copy was moved from {day}; the series stays on schedule.', { day: dayLabel(rule.resumeFrom) })}</span> : null}
             </Row>
           ) : null}
         </dl>
@@ -317,7 +322,7 @@ export function TaskPreview({
             <div className={both ? 'grid gap-3 sm:grid-cols-2' : ''}>
               {both ? (
                 <label className="flex flex-col gap-1 text-sm font-medium text-ink">
-                  Start date
+                  {tx('Start date')}
                   <input type="date" value={startTo} max={to || undefined} onChange={(e) => {
                       setStartTo(e.target.value);
                       setStartFollows(false);
@@ -325,7 +330,7 @@ export function TaskPreview({
                 </label>
               ) : null}
               <label className="flex flex-col gap-1 text-sm font-medium text-ink">
-                New due date
+                {tx('New due date')}
                 <input
                   type="date"
                   value={to}
@@ -343,11 +348,11 @@ export function TaskPreview({
               </label>
             </div>
             {wait ? <p className="text-xs text-ink-2">{wait}</p> : null}
-            {badOrder ? <p role="alert" className="text-xs text-danger">The start can’t be after the due date.</p> : null}
+            {badOrder ? <p role="alert" className="text-xs text-danger">{tx('The start can’t be after the due date.')}</p> : null}
             {rule && to !== dueOf ? <ScopeChoice value={scope} onChange={setScope} /> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface">Cancel</button>
-              <button type="submit" disabled={!changed || badOrder} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{both ? 'Save dates' : 'Save date'}</button>
+              <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-2 text-sm font-medium text-ink-2 hover:bg-surface">{tx('Cancel')}</button>
+              <button type="submit" disabled={!changed || badOrder} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{both ? tx('Save dates') : tx('Save date')}</button>
             </div>
           </form>
         ) : null}
@@ -355,21 +360,21 @@ export function TaskPreview({
       <div className="flex flex-none flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">
         {onRemind ? (
           <button type="button" onClick={onRemind} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
-            Remind me
+            {tx('Remind me')}
           </button>
         ) : null}
         {onPlanTime ? (
           <button type="button" onClick={onPlanTime} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
-            Plan time
+            {tx('Plan time')}
           </button>
         ) : null}
         {movable && !editing ? (
           <button type="button" onClick={() => setEditing(true)} className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:min-h-11">
-            {onMoveDates ? 'Change dates' : 'Change date'}
+            {onMoveDates ? tx('Change dates') : tx('Change date')}
           </button>
         ) : null}
         <button type="button" onClick={() => onOpenTask(t.id)} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white">
-          {item.kind === 'projected' ? 'Open the current copy' : 'Open task'}
+          {item.kind === 'projected' ? tx('Open the current copy') : tx('Open task')}
         </button>
       </div>
     </Shell>

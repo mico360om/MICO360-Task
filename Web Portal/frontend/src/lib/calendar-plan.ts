@@ -13,6 +13,8 @@ import { dueDayKey, shiftDayKey } from './due-date';
 import { zonedClock, zonedInstant } from './working-days';
 import { shiftRule, type MoveScope } from './calendar-reschedule';
 import { chosenStart } from './calendar-span';
+import { currentLang, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 export interface DatesPayload {
   startDate?: string | null;
@@ -126,6 +128,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** "Fri 20 Nov" (with the year when it isn't this year's). */
 export function dayWords(day: string, today: string): string {
   const d = new Date(`${day}T12:00:00Z`);
+  if (currentLang() !== 'en') return fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' });
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${day.slice(0, 4) !== today.slice(0, 4) ? ` ${day.slice(0, 4)}` : ''}`;
 }
 
@@ -136,7 +139,7 @@ export function dayWords(day: string, today: string): string {
 export function waitWords(task: Pick<ApiTask, 'columnCategory' | 'completedAt' | 'approvalRequestedAt'>, newStart: string | null, today: string): string | null {
   const notStarted = !task.completedAt && !task.approvalRequestedAt && ['BACKLOG', 'TODO'].includes(task.columnCategory ?? 'TODO');
   if (!notStarted || !newStart || newStart <= today) return null;
-  return `It will wait until ${dayWords(newStart, today)}.`;
+  return t('It will wait until {day}.', { day: dayWords(newStart, today) });
 }
 
 // ── Work blocks and meetings ───────────────────────────────────────────────

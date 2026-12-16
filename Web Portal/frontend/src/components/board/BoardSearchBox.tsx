@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_QUERY_LETTERS } from '../../lib/search-highlight';
 import { SEARCH_DELAY_MS } from './useBoardSearch';
+import { plural, t } from '../../lib/i18n';
 
 /**
  * Board search (owner, 10 Nov): the board's search box. It finds cards by number, title, description, person,
@@ -68,9 +69,9 @@ export function BoardSearchBox({
           type="search"
           data-page-search
           dir="auto"
-          aria-label="Search this board"
-          title="Search by number, title, description, person, project, tag, guest or category"
-          placeholder="Search this board…"
+          aria-label={t('Search this board')}
+          title={t('Search by number, title, description, person, project, tag, guest or category')}
+          placeholder={t('Search this board…')}
           maxLength={MAX_QUERY_LETTERS}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -88,8 +89,8 @@ export function BoardSearchBox({
           <button
             type="button"
             onClick={clear}
-            aria-label="Clear search"
-            title="Clear search (Esc)"
+            aria-label={t('Clear search')}
+            title={t('Clear search (Esc)')}
             className="absolute end-0.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand touch-wide:end-0 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -99,7 +100,7 @@ export function BoardSearchBox({
         ) : null}
       </div>
       <p className="flex-none whitespace-nowrap text-xs tabular-nums text-ink-2" aria-live="polite">
-        {searching ? `${shown} of ${total} ${total === 1 ? 'card' : 'cards'}` : ''}
+        {searching ? plural(total, { one: '{shown} of {count} card', other: '{shown} of {count} cards' }, { shown }) : ''}
       </p>
     </div>
   );

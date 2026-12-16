@@ -10,6 +10,7 @@ import { BOARD_ROLE_LABEL, boardPeople, facesOf } from '../../lib/board-people';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Avatar } from '../ui/Avatar';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
+import { plural, t } from '../../lib/i18n';
 
 /** A phone (below the sm width): three faces. */
 const PHONE = '(max-width: 39.9375em)';
@@ -42,10 +43,10 @@ export function BoardPeople({ project }: { project: ApiProject }) {
       <button
         ref={trigger}
         type="button"
-        aria-label={`People on this project: ${people.length}`}
+        aria-label={t('People on this project: {count}', { count: people.length })}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title="Who can open this board"
+        title={t('Who can open this board')}
         onClick={() => setOpen((o) => !o)}
         className="inline-flex h-9 flex-none items-center rounded-full border border-line bg-surface py-1 pe-2 ps-1.5 transition-colors hover:border-brand/40 touch-wide:h-11"
       >
@@ -57,16 +58,16 @@ export function BoardPeople({ project }: { project: ApiProject }) {
           ))}
         </span>
         {more > 0 ? <span className="ms-1.5 text-xs font-semibold tabular-nums text-ink-2" aria-hidden="true">+{more}</span> : null}
-        {people.length === 0 ? <span className="px-1 text-xs font-medium text-ink-2" aria-hidden="true">No one yet</span> : null}
+        {people.length === 0 ? <span className="px-1 text-xs font-medium text-ink-2" aria-hidden="true">{t('No one yet')}</span> : null}
       </button>
       {open ? (
         <AnchoredPopover anchor={trigger} labelledBy={titleId} onClose={() => setOpen(false)} className="w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-line bg-surface p-3 shadow-lift">
           <h3 id={titleId} tabIndex={-1} data-popover-heading className="text-sm font-bold text-ink outline-none">
-            People on this project
+            {t('People on this project')}
           </h3>
-          <p className="mb-2 text-xs text-ink-2">{people.length === 1 ? '1 person can open this board.' : `${people.length} people can open this board.`}</p>
+          <p className="mb-2 text-xs text-ink-2">{plural(people.length, { one: '{count} person can open this board.', other: '{count} people can open this board.' })}</p>
           {/* A long team scrolls here: Tab reaches it, so the arrow keys scroll it too. */}
-          <ul tabIndex={0} aria-label="People" className="-mx-1 flex max-h-[min(22rem,50vh)] flex-col overflow-y-auto overscroll-contain rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+          <ul tabIndex={0} aria-label={t('People')} className="-mx-1 flex max-h-[min(22rem,50vh)] flex-col overflow-y-auto overscroll-contain rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             {people.map((p) => (
               <li key={p.id} className="flex min-h-[2.5rem] items-center gap-2.5 rounded-lg px-1 py-1">
                 <Avatar name={p.name} src={p.avatarUrl} size="md" />
@@ -74,19 +75,19 @@ export function BoardPeople({ project }: { project: ApiProject }) {
                 <span
                   className={`flex-none rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${p.role === 'MEMBER' ? 'bg-ground text-ink-2' : 'bg-brand/10 text-brand'}`}
                 >
-                  {BOARD_ROLE_LABEL[p.role]}
+                  {t(BOARD_ROLE_LABEL[p.role])}
                 </span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 border-t border-line pt-2 text-xs text-ink-2">Administrators can open every board.</p>
+          <p className="mt-2 border-t border-line pt-2 text-xs text-ink-2">{t('Administrators can open every board.')}</p>
           {canManage ? (
             <Link
               to={`/projects/${encodeURIComponent(project.id)}?tab=team`}
               data-popover-action
               className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-sm font-semibold text-brand transition-colors hover:border-brand touch-wide:!min-h-11"
             >
-              Manage team
+              {t('Manage team')}
             </Link>
           ) : null}
         </AnchoredPopover>

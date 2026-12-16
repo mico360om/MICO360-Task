@@ -36,6 +36,7 @@ import { CompanyChipsField } from '../company/CompanyChipsField';
 import { projectCompaniesOf, useTeamCandidateState } from '../company/team-candidates';
 import { NeedsInternetArea } from '../offline/NeedsInternet';
 import { TaskFieldsEditor } from '../task-fields/TaskFieldsEditor';
+import { msg, plural, t } from '../../lib/i18n';
 
 const NAME_MAX = 191;
 const DESCRIPTION_MAX = 20_000;
@@ -69,12 +70,12 @@ interface Draft {
 
 /** 1.23.5: the four defaults by priority, in the form's order. */
 const WEIGHT_FIELDS = [
-  { key: 'weightUrgent', label: 'Urgent' },
-  { key: 'weightHigh', label: 'High' },
-  { key: 'weightNormal', label: 'Normal' },
-  { key: 'weightLow', label: 'Low' },
+  { key: 'weightUrgent', label: msg('Urgent') },
+  { key: 'weightHigh', label: msg('High') },
+  { key: 'weightNormal', label: msg('Normal') },
+  { key: 'weightLow', label: msg('Low') },
 ] as const;
-const WEIGHT_OPTIONS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} ${i ? 'points' : 'point'}` }));
+const weightOptions = () => Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: plural(i + 1, { one: '{count} point', other: '{count} points' }) }));
 
 /** A project's draft; a new one is owned by the person creating it unless they pick someone else. */
 const draftOf = (p?: ApiProject | null, newOwner = ''): Draft => ({
@@ -138,16 +139,16 @@ function useDebounced<T>(value: T, ms: number): T {
 const COMPANY_REFUSALS = new Set(['NO_COMPANY', 'NOT_YOUR_COMPANY', 'COMPANY_ARCHIVED', 'WOULD_LOSE_ACCESS']);
 const companyRefusal = (err: unknown): string | null => (err instanceof ApiError && COMPANY_REFUSALS.has(err.code) && err.message ? err.message : null);
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
-const lockedTitle = (name: string) => `Only an administrator or a member of ${name} can change this.`;
+const lockedTitle = (name: string) => t('Only an administrator or a member of {name} can change this.', { name });
 
-const reason = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? 'The server couldn’t be reached.' : 'Please try again.');
+const reason = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Please try again.'));
 
 function Label({ htmlFor, required, optional, children }: { htmlFor: string; required?: boolean; optional?: boolean; children: ReactNode }) {
   return (
     <label htmlFor={htmlFor} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">
       {children}
       {required ? <span aria-hidden="true" className="text-danger">*</span> : null}
-      {optional ? <span className="text-xs font-normal text-ink-2">(optional)</span> : null}
+      {optional ? <span className="text-xs font-normal text-ink-2">{t('(optional)')}</span> : null}
     </label>
   );
 }
@@ -281,14 +282,14 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   // Whoever owned it stays on its team as a manager when the owner changes (the server does it, for
   // anyone making the change): say so before saving.
   const previousOwner = editing && initial.ownerId && draft.ownerId !== initial.ownerId ? initial.ownerId : null;
-  const previousOwnerName = previousOwner ? personName(directory.find((u) => u.id === previousOwner) ?? { firstName: '', lastName: '', username: 'The previous owner' }) : '';
+  const previousOwnerName = previousOwner ? personName(directory.find((u) => u.id === previousOwner) ?? { firstName: '', lastName: '', username: t('The previous owner') }) : '';
   const handingOver = previousOwner !== null;
   const statusOptions = (['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', ...(initial.status === 'ARCHIVED' ? ['ARCHIVED'] : [])] as ProjectStatus[]).map((s) => ({
     value: s,
-    label: projectStatusLabel(s),
+    label: t(projectStatusLabel(s), undefined, 'project'),
     icon: <span className={`h-2.5 w-2.5 rounded-full ${STATUS_DOT[s]}`} />,
   }));
-  const priorities = priorityOptions();
+  const priorities = priorityOptions().map((o) => ({ ...o, label: t(o.label) }));
 
   // Code: suggested from the name until it is typed in; checked as it changes (new projects only).
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -312,9 +313,9 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
     staleTime: 10_000,
   });
   const check = !editing && codeQ.data && codeQ.data.code === draft.code ? codeQ.data : null;
-  const codeError = errors.code ?? formatProblem ?? (check && !check.available ? `${draft.code} is already used by another project.` : null);
+  const codeError = errors.code ?? formatProblem ?? (check && !check.available ? t('{code} is already used by another project.', { code: draft.code }) : null);
 
-  const look = { name: draft.name || 'New project', color: draft.color, icon: draft.icon, imageUrl: image.kind === 'new' ? image.previewUrl : image.kind === 'remove' ? null : saved?.imageUrl ?? null };
+  const look = { name: draft.name || t('New project'), color: draft.color, icon: draft.icon, imageUrl: image.kind === 'new' ? image.previewUrl : image.kind === 'remove' ? null : saved?.imageUrl ?? null };
 
   async function uploadPicture(id: string): Promise<ApiProject | null> {
     if (image.kind === 'new') {
@@ -343,23 +344,23 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
     e.preventDefault();
     if (busy.current) return;
     const problems: { name?: string; code?: string } = {};
-    if (!draft.name.trim()) problems.name = 'Give the project a name.';
+    if (!draft.name.trim()) problems.name = t('Give the project a name.');
     if (!editing) {
       const p = codeProblem(draft.code);
       if (p) problems.code = p;
-      else if (check && !check.available) problems.code = `${draft.code} is already used by another project.`;
+      else if (check && !check.available) problems.code = t('{code} is already used by another project.', { code: draft.code });
     }
     setErrors(problems);
     if (problems.name) return nameRef.current?.focus();
     if (problems.code) return codeRef.current?.focus();
     if (showCompanies && companyIds.length === 0) {
-      setCompanyError('Choose at least one company for this project.');
+      setCompanyError(t('Choose at least one company for this project.'));
       companiesRef.current?.scrollIntoView?.({ block: 'nearest' });
       companiesRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
       return;
     }
     if (!saved && template && !isWholeDate(template.startDate)) {
-      setBanner('Choose the day the project starts: the template’s due dates count from it.');
+      setBanner(t('Choose the day the project starts: the template’s due dates count from it.'));
       return;
     }
 
@@ -368,13 +369,13 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
     setBanner(null);
     setCompanyError(null);
     // A refusal of the companies, in the server's words: under the field (in the banner when it's hidden).
-    const refusedCompanies = (err: unknown, prefix: string) => {
+    const refusedCompanies = (err: unknown, sentence: (reason: string) => string) => {
       const words = companyRefusal(err);
       if (!words) return false;
       if (showCompanies) {
         setCompanyError(words);
         companiesRef.current?.scrollIntoView?.({ block: 'nearest' });
-      } else setBanner(`${prefix} ${words}`);
+      } else setBanner(sentence(words));
       return true;
     };
     try {
@@ -422,14 +423,14 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
               setTemplate((t) => (t ? { ...t, roles: Object.fromEntries(Object.entries(t.roles).filter(([roleId]) => still.has(roleId))) } : t));
             });
             void qc.invalidateQueries({ queryKey: ['templates', 'projects'] });
-            setBanner(err.status === 404 ? 'That template no longer exists. Choose another one, or start a blank project.' : err.message);
-          } else if (refusedCompanies(err, 'Couldn’t create the project.')) {
+            setBanner(err.status === 404 ? t('That template no longer exists. Choose another one, or start a blank project.') : err.message);
+          } else if (refusedCompanies(err, (why) => t('Couldn’t create the project. {reason}', { reason: why }))) {
             // Shown at the companies.
           } else if (err instanceof ApiError && err.status === 409) {
-            setErrors({ code: err.message || `${draft.code} is already used by another project.` });
+            setErrors({ code: err.message || t('{code} is already used by another project.', { code: draft.code }) });
             codeRef.current?.focus();
           } else {
-            setBanner(`Couldn’t create the project. ${reason(err)}`);
+            setBanner(t('Couldn’t create the project. {reason}', { reason: reason(err) }));
           }
           return;
         }
@@ -443,7 +444,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           setInitial(draftOf(created));
           setDraft(draftOf(created));
           void qc.invalidateQueries({ queryKey: ['projects'] });
-          setBanner(`The project was created, but its picture wasn’t saved: ${reason(err)} Try again, or remove the picture and save.`);
+          setBanner(t('The project was created, but its picture wasn’t saved: {reason} Try again, or remove the picture and save.', { reason: reason(err) }));
         }
         return;
       }
@@ -452,7 +453,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
       try {
         result = Object.keys(patch).length ? await projectsApi(apiClient).update(saved.id, patch) : saved;
       } catch (err) {
-        if (!refusedCompanies(err, 'Couldn’t save the changes.')) setBanner(`Couldn’t save the changes. ${reason(err)}`);
+        if (!refusedCompanies(err, (why) => t('Couldn’t save the changes. {reason}', { reason: why }))) setBanner(t('Couldn’t save the changes. {reason}', { reason: reason(err) }));
         return;
       }
       // The details are saved: a retry only sends the picture.
@@ -467,7 +468,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           void qc.invalidateQueries({ queryKey: ['projects'] });
           void qc.invalidateQueries({ queryKey: ['project', saved.id] });
         }
-        setBanner(detailsSaved ? `The other changes were saved, but the picture wasn’t: ${reason(err)}` : `Couldn’t save the picture. ${reason(err)}`);
+        setBanner(detailsSaved ? t('The other changes were saved, but the picture wasn’t: {reason}', { reason: reason(err) }) : t('Couldn’t save the picture. {reason}', { reason: reason(err) }));
       }
     } finally {
       busy.current = false;
@@ -495,7 +496,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   const identityField = (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
       <div className="flex items-center gap-3 sm:flex-col sm:items-center">
-        <span role="img" aria-label="Project picture preview" className="inline-flex">
+        <span role="img" aria-label={t('Project picture preview')} className="inline-flex">
           <ProjectAvatar project={look} size="2xl" />
         </span>
         <button
@@ -504,13 +505,13 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           aria-expanded={appearanceOpen}
           className={`rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_TALL}`}
         >
-          Change icon or image
+          {t('Change icon or image')}
         </button>
       </div>
       {/* Two columns: the narrower column puts the code under the name, so the name reads in full. */}
       <div className={twoColumns ? 'grid min-w-0 flex-1 gap-4' : 'grid min-w-0 flex-1 gap-4 sm:grid-cols-[minmax(0,1fr)_9.5rem]'}>
         <div>
-          <Label htmlFor={ids.name} required>Name</Label>
+          <Label htmlFor={ids.name} required>{t('Name')}</Label>
           <input
             id={ids.name}
             ref={nameRef}
@@ -521,13 +522,13 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
             aria-required="true"
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={errors.name ? `${ids.name}-err` : undefined}
-            placeholder="e.g. Rig Inspection Portal"
+            placeholder={t('e.g. Rig Inspection Portal')}
             className={input(!!errors.name)}
           />
           {errors.name ? <p id={`${ids.name}-err`} className="mt-1 text-xs font-medium text-danger">{errors.name}</p> : null}
         </div>
         <div>
-          <Label htmlFor={ids.code} required>Code</Label>
+          <Label htmlFor={ids.code} required>{t('Code')}</Label>
           <input
             id={ids.code}
             ref={codeRef}
@@ -541,11 +542,12 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
             aria-invalid={codeError ? true : undefined}
             aria-describedby={ids.codeNote}
             placeholder="RIP"
+            translate="no"
             className={`${input(!!codeError)} font-mono uppercase tracking-wide ${editing ? 'cursor-not-allowed bg-ground text-ink-2' : ''}`}
           />
           <div id={ids.codeNote} aria-live="polite" className="mt-1 min-h-[1rem] text-xs">
             {editing ? (
-              <span className="text-ink-2">Task keys use this code, so it can’t be changed.</span>
+              <span className="text-ink-2">{t('Task keys use this code, so it can’t be changed.')}</span>
             ) : codeError ? (
               <span className="font-medium text-danger">
                 {codeError}
@@ -553,17 +555,17 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                   <>
                     {' '}
                     <button type="button" onClick={() => onCode(check.suggestion!)} className="font-semibold text-brand underline-offset-2 hover:underline">
-                      Use {check.suggestion}
+                      {t('Use {code}', { code: check.suggestion })}
                     </button>
                   </>
                 ) : null}
               </span>
             ) : check?.available ? (
-              <span className="text-success">{draft.code} is free.</span>
+              <span className="text-success">{t('{code} is free.', { code: draft.code })}</span>
             ) : draft.code ? (
-              <span className="text-ink-2">Task keys look like {draft.code}-12.</span>
+              <span className="text-ink-2">{t('Task keys look like {key}.', { key: `${draft.code}-12` })}</span>
             ) : (
-              <span className="text-ink-2">Suggested from the name — you can change it.</span>
+              <span className="text-ink-2">{t('Suggested from the name — you can change it.')}</span>
             )}
           </div>
         </div>
@@ -583,7 +585,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   const clientFields = (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <Label htmlFor={ids.client} optional>Client</Label>
+        <Label htmlFor={ids.client} optional>{t('Client')}</Label>
         <input
           id={ids.client}
           list={ids.clients}
@@ -591,13 +593,13 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           onChange={(e) => set({ clientName: e.target.value })}
           dir="auto"
           maxLength={NAME_MAX}
-          placeholder={clients.length ? 'Type or pick a client' : 'e.g. Northwind Trading'}
+          placeholder={clients.length ? t('Type or pick a client') : t('e.g. Northwind Trading')}
           className={input(false)}
         />
         <datalist id={ids.clients}>{clients.map((c) => <option key={c} value={c} />)}</datalist>
       </div>
       <div>
-        <Label htmlFor={ids.number} optional>Project number</Label>
+        <Label htmlFor={ids.number} optional>{t('Project number')}</Label>
         <input
           id={ids.number}
           value={draft.number}
@@ -605,10 +607,10 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           maxLength={PROJECT_NUMBER_MAX}
           spellCheck={false}
           aria-describedby={ids.numberNote}
-          placeholder="e.g. NWT-2026-014"
+          placeholder={t('e.g. {example}', { example: 'NWT-2026-014' })}
           className={`${input(false)} font-mono`}
         />
-        <p id={ids.numberNote} className="mt-1 text-xs text-ink-2">The client’s job or contract number, if there is one.</p>
+        <p id={ids.numberNote} className="mt-1 text-xs text-ink-2">{t('The client’s job or contract number, if there is one.')}</p>
       </div>
     </div>
   );
@@ -628,7 +630,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   ) : null;
   const descriptionField = (
     <div>
-      <Label htmlFor={ids.desc} optional>Description</Label>
+      <Label htmlFor={ids.desc} optional>{t('Description')}</Label>
       <textarea
         id={ids.desc}
         value={draft.description}
@@ -636,7 +638,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
         dir="auto"
         rows={4}
         maxLength={DESCRIPTION_MAX}
-        placeholder="What the project is for, its scope and goals"
+        placeholder={t('What the project is for, its scope and goals')}
         className={`${input(false)} min-h-[6.5rem] resize-y leading-relaxed`}
       />
     </div>
@@ -644,34 +646,34 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   const statusFields = (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <span className="mb-1.5 block text-sm font-semibold text-ink">Status</span>
-        <SearchableSelect ariaLabel="Status" options={statusOptions} value={draft.status} onChange={(v) => set({ status: v as ProjectStatus })} />
+        <span className="mb-1.5 block text-sm font-semibold text-ink">{t('Status')}</span>
+        <SearchableSelect ariaLabel={t('Status')} options={statusOptions} value={draft.status} onChange={(v) => set({ status: v as ProjectStatus })} />
       </div>
       <div>
-        <span className="mb-1.5 block text-sm font-semibold text-ink">Priority</span>
-        <SearchableSelect ariaLabel="Priority" options={priorities} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
+        <span className="mb-1.5 block text-sm font-semibold text-ink">{t('Priority')}</span>
+        <SearchableSelect ariaLabel={t('Priority')} options={priorities} value={draft.priority} onChange={(v) => set({ priority: v as Priority })} />
       </div>
     </div>
   );
   const ownerField = (
     <div>
       <span className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">
-        Owner {isAdmin || editing ? <span className="text-xs font-normal text-ink-2">(optional)</span> : null}
+        {t('Owner')} {isAdmin || editing ? <span className="text-xs font-normal text-ink-2">{t('(optional)')}</span> : null}
       </span>
       <SearchableSelect
-        ariaLabel="Owner"
-        placeholder={isAdmin || editing ? 'No owner' : 'Choose the owner'}
+        ariaLabel={t('Owner')}
+        placeholder={isAdmin || editing ? t('No owner') : t('Choose the owner')}
         options={ownerOptions}
         value={draft.ownerId}
         onChange={(v) => set({ ownerId: v })}
         describedBy={handingOver ? `${ids.owner} ${ids.handover}` : ids.owner}
       />
       <p id={ids.owner} className="mt-1.5 text-xs text-ink-2">
-        New tasks in this project are assigned to the owner unless you pick someone else — and anyone can reassign a task later.
+        {t('New tasks in this project are assigned to the owner unless you pick someone else — and anyone can reassign a task later.')}
       </p>
       {handingOver ? (
         <p id={ids.handover} className="mt-1 text-xs font-medium text-ink">
-          {previousOwner === me ? 'You’ll stay on the team as a manager, so you can still run it.' : `${previousOwnerName} stays on the team as a manager.`}
+          {previousOwner === me ? t('You’ll stay on the team as a manager, so you can still run it.') : t('{name} stays on the team as a manager.', { name: previousOwnerName })}
         </p>
       ) : null}
     </div>
@@ -679,22 +681,22 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   const teamField = !editing ? (
     <div>
       <span id={ids.team} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">
-        Team <span className="text-xs font-normal text-ink-2">(optional)</span>
+        {t('Team')} <span className="text-xs font-normal text-ink-2">{t('(optional)')}</span>
       </span>
       <div role="group" aria-labelledby={ids.team} aria-describedby={ids.teamNote}>
         <AssigneeSelect
           people={teamPeople}
           value={teamIds}
           onChange={setTeamIds}
-          listLabel="Team"
-          addLabel="Add people to the team"
-          noPeopleText="There’s no one else to add yet"
-          allChosenText="Everyone is on the team."
+          listLabel={t('Team')}
+          addLabel={t('Add people to the team')}
+          noPeopleText={t('There’s no one else to add yet')}
+          allChosenText={t('Everyone is on the team.')}
           noteId={ids.teamNote}
           note={
             isAdmin
-              ? 'The owner joins the team too. You can add or remove people later on the Team tab.'
-              : 'You’ll be on the team as a manager, so you can keep running it. The owner joins the team too.'
+              ? t('The owner joins the team too. You can add or remove people later on the Team tab.')
+              : t('You’ll be on the team as a manager, so you can keep running it. The owner joins the team too.')
           }
         />
       </div>
@@ -703,48 +705,48 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
   // How the project's tasks behave: carry-forward and a default due date.
   const tasksField = (
     <fieldset className="rounded-2xl border border-line px-4 pb-1 pt-1">
-      <legend className="px-1 text-sm font-semibold text-ink">Tasks</legend>
+      <legend className="px-1 text-sm font-semibold text-ink">{t('Tasks')}</legend>
       <div className="flex items-start justify-between gap-4 py-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Carry unfinished tasks forward</div>
-          <p id={ids.carryHelp} className="text-xs text-ink-2">Each night, unfinished tasks on past days move to today’s board.</p>
+          <div className="text-sm font-medium text-ink">{t('Carry unfinished tasks forward')}</div>
+          <p id={ids.carryHelp} className="text-xs text-ink-2">{t('Each night, unfinished tasks on past days move to today’s board.')}</p>
           {carryOffForCompany ? (
-            <p id={ids.carryOff} className="mt-1 text-xs font-medium text-warning">Carry-forward is turned off for the whole company in System Settings.</p>
+            <p id={ids.carryOff} className="mt-1 text-xs font-medium text-warning">{t('Carry-forward is turned off for the whole company in System Settings.')}</p>
           ) : null}
         </div>
         <Toggle
           on={draft.carryForward}
           onChange={() => set({ carryForward: !draft.carryForward })}
-          label="Carry unfinished tasks forward"
+          label={t('Carry unfinished tasks forward')}
           describedBy={carryOffForCompany ? `${ids.carryHelp} ${ids.carryOff}` : ids.carryHelp}
         />
       </div>
       <div className="flex items-start justify-between gap-4 border-t border-line py-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">New tasks are due today</div>
-          <p id={ids.dueHelp} className="text-xs text-ink-2">A task added without a due date gets today’s date. Dates people choose are kept.</p>
+          <div className="text-sm font-medium text-ink">{t('New tasks are due today')}</div>
+          <p id={ids.dueHelp} className="text-xs text-ink-2">{t('A task added without a due date gets today’s date. Dates people choose are kept.')}</p>
         </div>
-        <Toggle on={draft.defaultDueToday} onChange={() => set({ defaultDueToday: !draft.defaultDueToday })} label="New tasks are due today" describedBy={ids.dueHelp} />
+        <Toggle on={draft.defaultDueToday} onChange={() => set({ defaultDueToday: !draft.defaultDueToday })} label={t('New tasks are due today')} describedBy={ids.dueHelp} />
       </div>
       <div className="flex items-start justify-between gap-4 border-t border-line py-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">New tasks in this project need approval</div>
-          <p id={ids.approvalHelp} className="text-xs text-ink-2">Ticks “Needs approval” on new tasks: a project manager must approve each one before it counts as done. It can be changed on any task.</p>
+          <div className="text-sm font-medium text-ink">{t('New tasks in this project need approval')}</div>
+          <p id={ids.approvalHelp} className="text-xs text-ink-2">{t('Ticks “Needs approval” on new tasks: a project manager must approve each one before it counts as done. It can be changed on any task.')}</p>
         </div>
         <Toggle
           on={draft.newTasksNeedApproval}
           onChange={() => set({ newTasksNeedApproval: !draft.newTasksNeedApproval })}
-          label="New tasks in this project need approval"
+          label={t('New tasks in this project need approval')}
           describedBy={ids.approvalHelp}
         />
       </div>
       {/* 1.23.5: how its completion is counted — the number of tasks, or their weight (defaults by priority). */}
       <fieldset className="border-t border-line py-2.5" aria-describedby={ids.completionHelp}>
-        <legend className="float-left w-full text-sm font-medium text-ink">Count completion by</legend>
-        <p id={ids.completionHelp} className="clear-left text-xs text-ink-2">
-          By weight, a task counts its points (1–10) instead of one each — give milestones and big jobs more. A task without its own weight counts its priority’s default.
+        <legend className="float-start w-full text-sm font-medium text-ink">{t('Count completion by')}</legend>
+        <p id={ids.completionHelp} className="clear-start text-xs text-ink-2">
+          {t('By weight, a task counts its points (1–10) instead of one each — give milestones and big jobs more. A task without its own weight counts its priority’s default.')}
         </p>
-        <div className="mt-2 inline-flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="Count completion by">
+        <div className="mt-2 inline-flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label={t('Count completion by')}>
           {(['COUNT', 'WEIGHT'] as const).map((mode) => (
             <label
               key={mode}
@@ -753,16 +755,16 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
               }`}
             >
               <input type="radio" name={ids.completionHelp} value={mode} checked={draft.completionMode === mode} onChange={() => set({ completionMode: mode })} className="sr-only" />
-              {mode === 'COUNT' ? 'Number of tasks' : 'Weight'}
+              {mode === 'COUNT' ? t('Number of tasks') : t('Weight')}
             </label>
           ))}
         </div>
         {draft.completionMode === 'WEIGHT' ? (
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label="Default weight by priority">
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" role="group" aria-label={t('Default weight by priority')}>
             {WEIGHT_FIELDS.map(({ key, label }) => (
               <div key={key} className="min-w-0">
-                <div className="mb-1 text-xs font-medium text-ink-2">{label}</div>
-                <SearchableSelect ariaLabel={`Default weight for ${label.toLowerCase()} priority`} options={WEIGHT_OPTIONS} value={String(draft[key])} onChange={(v) => set({ [key]: Number(v) } as Partial<Draft>)} />
+                <div className="mb-1 text-xs font-medium text-ink-2">{t(label)}</div>
+                <SearchableSelect ariaLabel={t('Default weight for {priority} priority', { priority: t(label).toLowerCase() })} options={weightOptions()} value={String(draft[key])} onChange={(v) => set({ [key]: Number(v) } as Partial<Draft>)} />
               </div>
             ))}
           </div>
@@ -778,7 +780,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
       <CategoriesEditor projectId={saved!.id} />
     </NeedsInternetArea>
   ) : (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-ink-2">Categories are added once the project is saved.</p>
+    <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-ink-2">{t('Categories are added once the project is saved.')}</p>
   );
 
   // Custom task fields (15 Dec 2026): the project's extra task fields, saved one change at a time like categories.
@@ -796,12 +798,12 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={editing ? 'Edit project' : 'New project'}
+          aria-label={editing ? t('Edit project') : t('New project')}
           className={`keyboard-flow-cramped card relative flex flex-col overflow-hidden shadow-lift animate-scale-in ${dialogPanel('wide')}`}
         >
           <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3.5 sm:px-6">
-            <h2 id={ids.title} className="flex-1 font-display text-xl font-bold text-ink">{editing ? 'Edit project' : 'New project'}</h2>
-            <button type="button" onClick={requestClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <h2 id={ids.title} className="flex-1 font-display text-xl font-bold text-ink">{editing ? t('Edit project') : t('New project')}</h2>
+            <button type="button" onClick={requestClose} aria-label={t('Close')} title={t('Close (Esc)')} className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -848,16 +850,16 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
 
             <div className="flex flex-none flex-col gap-2 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
               {progress !== null ? (
-                <div role="progressbar" aria-label="Uploading the picture" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="h-1 overflow-hidden rounded-full bg-line">
+                <div role="progressbar" aria-label={t('Uploading the picture')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} className="h-1 overflow-hidden rounded-full bg-line">
                   <div className="h-full bg-brand transition-[width]" style={{ width: `${Math.max(5, Math.round(progress * 100))}%` }} />
                 </div>
               ) : null}
               <div className="flex gap-2 sm:justify-end">
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={requestClose} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                  Cancel
+                <button type="button" title={t('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={requestClose} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
+                  {t('Cancel')}
                 </button>
                 <Button type="submit" shortcut={editing ? 'save' : 'submit'} showShortcut loading={saving} className="!min-h-[44px] flex-[2] sm:flex-none sm:min-w-[10rem]">
-                  {saving ? (editing ? 'Saving…' : 'Creating…') : editing ? 'Save changes' : 'Create project'}
+                  {saving ? (editing ? t('Saving…') : t('Creating…')) : editing ? t('Save changes') : t('Create project')}
                 </Button>
               </div>
             </div>
@@ -865,8 +867,8 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
         </div>
       </div>
       {confirmClose ? (
-        <ConfirmDialog title="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" onConfirm={() => { setConfirmClose(false); onClose(); }} onClose={() => setConfirmClose(false)}>
-          What you entered for this project hasn’t been saved.
+        <ConfirmDialog title={t('Discard your changes?')} confirmLabel={t('Discard')} keepLabel={t('Keep editing')} onConfirm={() => { setConfirmClose(false); onClose(); }} onClose={() => setConfirmClose(false)}>
+          {t('What you entered for this project hasn’t been saved.')}
         </ConfirmDialog>
       ) : null}
     </ModalPortal>

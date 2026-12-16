@@ -1,3 +1,4 @@
+import { msg } from '../../lib/i18n';
 import type { ApiTask } from '../../api/tasks';
 
 /** What a card dropped in another column sends: the move, then its column's new order. */
@@ -13,7 +14,7 @@ export interface MoveResult {
 }
 
 /** Said when the card moved but its place in the column couldn't be saved. */
-export const ORDER_NOT_SAVED = 'Moved, but its place in the column wasn’t saved. Drag it again to put it in place.';
+export const ORDER_NOT_SAVED = msg('Moved, but its place in the column wasn’t saved. Drag it again to put it in place.');
 
 /**
  * Move a card to another column, then re-sequence that column so the card stays where it was dropped.

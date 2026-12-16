@@ -1,6 +1,7 @@
 import { COMPACT_MEDIA, useDensity, useSetDensity, type Density } from '../lib/density';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { ChoiceMenu } from './ui/ChoiceMenu';
+import { t } from '../lib/i18n';
 import { DENSITY_OPTIONS, DENSITY_WORDS } from './settings/DensitySetting';
 
 const ICON: Record<Density, JSX.Element> = {
@@ -27,24 +28,26 @@ export function DensityButton({ className = '', size = 'md' }: { className?: str
   const { change, failed } = useSetDensity();
   const canCompact = useMediaQuery(COMPACT_MEDIA, true);
   const shown = DENSITY_OPTIONS.find((o) => o.value === density)!;
-  const label = `${DENSITY_WORDS.label}: ${shown.label}${density === 'compact' && !canCompact ? ' (comfortable on this screen)' : ''}`;
+  // Arabic version (Dec 2026): the words in t() (lane d marks DENSITY_WORDS / DENSITY_OPTIONS with msg()).
+  const words = { label: t(DENSITY_WORDS.label), name: t(shown.label) };
+  const label = density === 'compact' && !canCompact ? t('{label}: {name} (comfortable on this screen)', words) : t('{label}: {name}', words);
   return (
     <span data-density-button className={`relative inline-flex flex-none items-center ${className}`}>
       <span className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5">
         <ChoiceMenu<Density>
           label={label}
-          menuLabel={DENSITY_WORDS.label}
+          menuLabel={t(DENSITY_WORDS.label)}
           value={density}
           size={size}
           icon={<Icon d={density === 'compact' && !canCompact ? 'comfortable' : density} />}
-          choices={DENSITY_OPTIONS.map((o) => ({ value: o.value, label: o.label, icon: <Icon d={o.value} size={15} />, hint: o.value === 'compact' && !canCompact ? DENSITY_WORDS.computersOnly : undefined }))}
+          choices={DENSITY_OPTIONS.map((o) => ({ value: o.value, label: t(o.label), icon: <Icon d={o.value} size={15} />, hint: o.value === 'compact' && !canCompact ? t(DENSITY_WORDS.computersOnly) : undefined }))}
           onChoose={change}
         />
       </span>
       {/* Under the button, out of the toolbar's flow: a toolbar that doesn't wrap never widens the page. */}
       {failed ? (
         <span role="alert" className="absolute end-0 top-full z-10 mt-1 whitespace-nowrap rounded-lg border border-danger/30 bg-danger-soft px-2 py-1 text-xs font-medium text-danger shadow-soft">
-          {DENSITY_WORDS.failed}
+          {t(DENSITY_WORDS.failed)}
         </span>
       ) : null}
     </span>

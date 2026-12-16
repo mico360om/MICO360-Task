@@ -163,7 +163,7 @@ describe.skipIf(!existsSync(webPage))('the same as the website', () => {
   const literal = (name: string): unknown => {
     const m = new RegExp(`const ${name}(?::[^=]+)? = ([\\[{][\\s\\S]*?[\\]}]);`).exec(src);
     if (!m) throw new Error(`${name} not found in ActivityPage.tsx`);
-    return new Function(`return (${m[1]});`)();
+    return new Function('msg', `return (${m[1]});`)((s: string) => s); // msg(): the website marks its words for translation
   };
   it('has the same verbs and filters', () => {
     expect(ACTION_VERB).toEqual(literal('ACTION_VERB'));
@@ -176,10 +176,10 @@ describe.skipIf(!existsSync(webPage))('the same as the website', () => {
   });
   it('words any other action the same way and says “Someone” and “a task” when they are gone', () => {
     expect(src).toContain(`a.action.toLowerCase().replace(/_/g, ' ')`);
-    expect(src).toContain(`a.actor?.name ?? 'Someone'`);
+    expect(src).toContain(`a.actor?.name ?? t('Someone')`); // Arabic version (Dec 2026): the website's words are in t()
     expect(src).toContain('a task');
-    expect(src).toContain('marked complete in ${to}');
-    expect(src).toContain('re-opened in ${to}');
+    expect(src).toContain("t('marked complete in {column}', { column: to })");
+    expect(src).toContain("t('re-opened in {column}', { column: to })");
     expect(src).toContain('No activity yet');
     expect(src).toContain('Task creations, moves, completions and assignments will show up here.');
   });

@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { PROJECT_STATUSES, projectStatusLabel, type ApiProject, type ProjectStatus } from '../../api/projects';
 import { Badge, badgeToneClass, type BadgeTone } from '../ui/Badge';
 import { useMenu } from '../task-drawer/menus';
+import { t } from '../../lib/i18n';
 
 /** Each project status's colour, the same as on the project's own page. */
 export const PROJECT_STATUS_TONE: Record<ProjectStatus, BadgeTone> = {
@@ -29,7 +30,7 @@ export function ProjectStatusMenu({
 }) {
   const { open, setOpen, wrap, trigger } = useMenu();
   const menuRef = useRef<HTMLDivElement>(null);
-  const label = projectStatusLabel(project.status);
+  const label = t(projectStatusLabel(project.status));
   const tone = PROJECT_STATUS_TONE[project.status];
 
   useEffect(() => {
@@ -73,8 +74,8 @@ export function ProjectStatusMenu({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Status: ${label}. Change the status of ${project.name}`}
-        title="Change the status"
+        aria-label={t('Status: {status}. Change the status of {name}', { status: label, name: project.name })}
+        title={t('Change the status')}
         className={`inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide transition-shadow hover:ring-1 hover:ring-current ${badgeToneClass(tone)}`}
       >
         <span className="h-1.5 w-1.5 flex-none rounded-full bg-current" aria-hidden="true" />
@@ -87,9 +88,9 @@ export function ProjectStatusMenu({
         <div
           ref={menuRef}
           role="menu"
-          aria-label={`Status of ${project.name}`}
+          aria-label={t('Status of {name}', { name: project.name })}
           onKeyDown={onKeyDown}
-          className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift"
+          className="absolute end-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift"
         >
           {PROJECT_STATUSES.map((s) => {
             const current = s === project.status;
@@ -104,7 +105,7 @@ export function ProjectStatusMenu({
                 className={`flex min-h-10 touch-wide:!min-h-11 w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-ground focus-visible:bg-ground focus-visible:outline-none sm:min-h-0 sm:py-1.5 ${current ? 'font-semibold text-ink' : 'text-ink'}`}
               >
                 <span className={`h-2 w-2 flex-none rounded-full ${DOT[s]}`} aria-hidden="true" />
-                {projectStatusLabel(s)}
+                {t(projectStatusLabel(s))}
                 {current ? (
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ms-auto text-brand">
                     <path d="M5 12.5 10 17l9-10" />

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { BulkActionType } from '../api/bulk';
+import { msg, plural, t } from './i18n';
 
 /**
  * Bulk task changes: the one selection model of every place tasks are ticked (My Tasks, a project's
@@ -13,8 +14,8 @@ import type { BulkActionType } from '../api/bulk';
 export const BULK_MAX = 500;
 /** The most tasks one bulk Duplicate takes. */
 export const DUPLICATE_MAX = 20;
-export const BULK_LIMIT_TEXT = 'Bulk changes take up to 500 tasks at a time';
-export const DUPLICATE_LIMIT_TEXT = 'Duplicate up to 20 tasks at a time';
+export const BULK_LIMIT_TEXT = msg('Bulk changes take up to 500 tasks at a time');
+export const DUPLICATE_LIMIT_TEXT = msg('Duplicate up to 20 tasks at a time');
 
 /** A selected task, as the place it was ticked in knew it ('' project: not known — a task brought back by id). */
 export interface SelRef {
@@ -28,7 +29,7 @@ export interface SelRef {
 export const taskRef = (t: { id: string; projectId: string; key: string; title: string }): SelRef => ({ id: t.id, projectId: t.projectId, key: t.key, title: t.title });
 
 /** A task's select box's name: "Select RIG-12 Pour the slab". */
-export const selectBoxName = (t: { key: string; title: string }): string => `Select ${t.key} ${t.title}`;
+export const selectBoxName = (task: { key: string; title: string }): string => t('Select {key} {title}', { key: task.key, title: task.title });
 
 export interface SelectionState {
   /** In the order they were ticked. */
@@ -108,19 +109,20 @@ export function selectAllState(state: SelectionState, matchingIds: readonly stri
 
 /** "12 selected" — and "(3 hidden by filters)" when some of them aren't shown. */
 export function selectedText(count: number, hidden: number): string {
-  return hidden > 0 ? `${count} selected (${hidden} hidden by filters)` : `${count} selected`;
+  return hidden > 0 ? plural(count, { one: '{count} selected ({hidden} hidden by filters)', other: '{count} selected ({hidden} hidden by filters)' }, { hidden }) : plural(count, { one: '{count} selected', other: '{count} selected' });
 }
 
 /** What a screen reader hears as the selection changes: "12 tasks selected, 3 hidden by filters". */
 export function selectedSpoken(count: number, hidden: number): string {
-  const head = `${count} task${count === 1 ? '' : 's'} selected`;
-  return hidden > 0 ? `${head}, ${hidden} hidden by filters` : head;
+  return hidden > 0
+    ? plural(count, { one: '{count} task selected, {hidden} hidden by filters', other: '{count} tasks selected, {hidden} hidden by filters' }, { hidden })
+    : plural(count, { one: '{count} task selected', other: '{count} tasks selected' });
 }
 
 /** Why a change can't be applied to this many tasks (null: it can). */
 export function limitReason(count: number, type: BulkActionType | 'merge' | 'project'): string | null {
-  if (count > BULK_MAX) return BULK_LIMIT_TEXT;
-  if (type === 'duplicate' && count > DUPLICATE_MAX) return DUPLICATE_LIMIT_TEXT;
+  if (count > BULK_MAX) return t(BULK_LIMIT_TEXT);
+  if (type === 'duplicate' && count > DUPLICATE_MAX) return t(DUPLICATE_LIMIT_TEXT);
   return null;
 }
 

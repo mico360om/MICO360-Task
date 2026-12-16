@@ -5,6 +5,7 @@ import { popoverSub, popoverTitle, suggestionLabel, suggestionText } from '../..
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { TaskKey } from '../TaskKey';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t as tx } from '../../lib/i18n';
 
 const ACTION = 'inline-flex min-h-[1.75rem] flex-none items-center whitespace-nowrap rounded-lg border border-info/40 bg-info-soft px-2 text-xs font-bold text-info transition-colors hover:border-info aria-disabled:cursor-wait aria-disabled:opacity-60';
 const QUIET = 'inline-flex min-h-[1.75rem] flex-none items-center whitespace-nowrap rounded-lg border border-line bg-surface px-2 text-xs font-bold text-ink transition-colors hover:border-brand/40';
@@ -45,8 +46,8 @@ export function WorkloadPopover({
   const listed = cell.over > 0 ? cell.tasks.slice(0, cell.over) : cell.tasks.slice(0, LISTED);
   const more = cell.count - listed.length;
   const rest = person.me
-    ? { to: '/my-tasks', label: 'Open in My Tasks' }
-    : { to: `/calendar?view=week&date=${cell.date}&assignee=${encodeURIComponent(person.id)}&done=0&meetings=0`, label: 'Open in Calendar' };
+    ? { to: '/my-tasks', label: tx('Open in My Tasks') }
+    : { to: `/calendar?view=week&date=${cell.date}&assignee=${encodeURIComponent(person.id)}&done=0&meetings=0`, label: tx('Open in Calendar') };
 
   return (
     <AnchoredPopover anchor={trigger} labelledBy={titleId} onClose={onClose} className="w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-line bg-surface p-3.5 text-[13px] font-normal shadow-lift">
@@ -57,7 +58,7 @@ export function WorkloadPopover({
           {listed.map((t) => (
             <li key={t.id} className="flex items-center gap-2 border-t border-line-2 py-1.5">
               <TaskKey value={t.key} />
-              <button type="button" onClick={() => onOpenTask(t.id)} title="Open the task" className="min-w-0 flex-1 truncate text-start text-ink hover:text-brand hover:underline">
+              <button type="button" onClick={() => onOpenTask(t.id)} title={tx('Open the task')} dir="auto" className="min-w-0 flex-1 truncate text-start text-ink hover:text-brand hover:underline">
                 {t.title}
               </button>
               {t.suggestion ? (
@@ -70,20 +71,20 @@ export function WorkloadPopover({
                   aria-label={suggestionLabel(t.suggestion, t.key)}
                   className={ACTION}
                 >
-                  {busyTaskId === t.id ? 'Saving…' : suggestionText(t.suggestion, week)}
+                  {busyTaskId === t.id ? tx('Saving…') : suggestionText(t.suggestion, week)}
                 </button>
                 </NeedsInternet>
               ) : cell.over > 0 ? (
-                <span className="flex-none text-xs text-ink-3">No room nearby</span>
+                <span className="flex-none text-xs text-ink-3">{tx('No room nearby')}</span>
               ) : null}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="border-t border-line-2 py-2 text-ink-2">Nothing due.</p>
+        <p className="border-t border-line-2 py-2 text-ink-2">{tx('Nothing due.')}</p>
       )}
       <div className="flex items-center gap-2 border-t border-line-2 pt-2">
-        <span className="text-xs text-ink-2">{more > 0 ? `+ ${more} more` : ''}</span>
+        <span className="text-xs text-ink-2">{more > 0 ? tx('+ {count} more', { count: more }) : ''}</span>
         <Link to={rest.to} className={`${QUIET} ms-auto`}>{rest.label}</Link>
       </div>
       <p aria-live="polite" className={`text-xs ${notice?.tone === 'problem' ? 'text-danger' : 'text-success'} ${notice ? 'mt-2' : ''}`}>

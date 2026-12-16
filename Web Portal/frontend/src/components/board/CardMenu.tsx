@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { t } from '../../lib/i18n';
 
 /** One action in a board card's menu; with `unavailable`, it is shown but can't be chosen, saying why. */
 export interface CardMenuItem {
@@ -18,7 +19,8 @@ const itemClass = 'flex w-full items-start gap-2 px-3 py-2 text-start text-sm te
  */
 export function CardMenu({ taskKey, items }: { taskKey: string; items: CardMenuItem[] }) {
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState<{ top: number; right: number } | null>(null);
+  // From the trigger's end edge: its right in a left-to-right page, its left in Arabic.
+  const [place, setPlace] = useState<{ top: number; right?: number; left?: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,8 @@ export function CardMenu({ taskKey, items }: { taskKey: string; items: CardMenuI
       return;
     }
     const r = trigger.current?.getBoundingClientRect();
-    setPlace({ top: (r?.bottom ?? 0) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) });
+    const rtl = trigger.current ? getComputedStyle(trigger.current).direction === 'rtl' : false;
+    setPlace(rtl ? { top: (r?.bottom ?? 0) + 4, left: Math.max(8, r?.left ?? 0) } : { top: (r?.bottom ?? 0) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) });
     setOpen(true);
   };
 
@@ -90,12 +93,12 @@ export function CardMenu({ taskKey, items }: { taskKey: string; items: CardMenuI
       <button
         ref={trigger}
         type="button"
-        aria-label={`More actions for ${taskKey}`}
-        title="More actions"
+        aria-label={t('More actions for {key}', { key: taskKey })}
+        title={t('More actions')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={toggle}
-        className="absolute right-1.5 top-1.5 z-[1] grid h-7 w-7 place-items-center rounded-md bg-surface/90 text-ink-2 opacity-0 transition-opacity hover:bg-ground hover:text-brand focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand group-hover/card:opacity-100 aria-expanded:opacity-100 touch-wide:right-0 touch-wide:top-0 touch-wide:h-11 touch-wide:w-11 [@media(pointer:coarse)]:opacity-100"
+        className="absolute end-1.5 top-1.5 z-[1] grid h-7 w-7 place-items-center rounded-md bg-surface/90 text-ink-2 opacity-0 transition-opacity hover:bg-ground hover:text-brand focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand group-hover/card:opacity-100 aria-expanded:opacity-100 touch-wide:end-0 touch-wide:top-0 touch-wide:h-11 touch-wide:w-11 [@media(pointer:coarse)]:opacity-100"
       >
         <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
           <circle cx="5" cy="12" r="1.8" />
@@ -108,9 +111,9 @@ export function CardMenu({ taskKey, items }: { taskKey: string; items: CardMenuI
             <div
               ref={menu}
               role="menu"
-              aria-label={`Actions for ${taskKey}`}
+              aria-label={t('Actions for {key}', { key: taskKey })}
               onKeyDown={onMenuKey}
-              style={{ top: place.top, right: place.right }}
+              style={{ top: place.top, right: place.right, left: place.left }}
               className="fixed z-50 w-64 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift"
             >
               {items.map((item) =>

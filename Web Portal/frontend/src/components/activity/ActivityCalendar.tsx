@@ -6,21 +6,32 @@ import { useAuthStore } from '../../stores/auth-store';
 import { readUserValue, writeUserValue } from '../../lib/user-storage';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { todayKey } from '../../lib/due-date';
-import { dayText } from '../../lib/day-words';
-import { weekdayLabels } from '../../lib/calendar';
+import { dayText } from '../../lib/day-words-local';
+import { currentLang, msg, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
+import { weekdayNames } from '../calendar/calendar-ui';
 import { ACTIVITY_PERIOD_PREF, calendarPeriod, changesText, periodText, shadeStep, stepCursor, type ActivityCalendarMode } from '../../lib/activity-calendar';
 import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 
 const MODES: { value: ActivityCalendarMode; label: string }[] = [
-  { value: 'month', label: 'Month' },
-  { value: 'week', label: 'Week' },
+  { value: 'month', label: msg('Month') },
+  { value: 'week', label: msg('Week') },
 ];
+
+/** "No created changes on this day." — each filter's own sentence (the page's filter labels, lower case, as before). */
+const KIND_NONE_ON_DAY: Partial<Record<string, string>> = {
+  CREATED: msg('No created changes on this day.'),
+  MOVED: msg('No moved changes on this day.'),
+  COMPLETED: msg('No completed changes on this day.'),
+  ASSIGNED: msg('No assigned changes on this day.'),
+};
 
 /** A day's look by how busy it was: none, then four steps of the brand colour (the busiest in white on it). */
 const SHADE = ['bg-surface', 'bg-brand/15', 'bg-brand/30', 'bg-brand/50', 'bg-brand/80 text-white'] as const;
 
-const fullDay = (key: string) => dayText(key, { weekday: 'long', month: 'long' });
+const fullDay = (key: string) =>
+  currentLang() === 'en' ? dayText(key, { weekday: 'long', month: 'long' }) : fmtDate(`${key}T12:00:00Z`, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 /**
  * The Activity calendar (1.22): a month or a week, each day with its number of changes, shaded from
@@ -30,7 +41,6 @@ const fullDay = (key: string) => dayText(key, { weekday: 'long', month: 'long' }
  */
 export function ActivityCalendar({
   kind,
-  kindLabel,
   renderRow,
 }: {
   kind: ActivityKind | '';
@@ -71,7 +81,8 @@ export function ActivityCalendar({
   });
   const rows = (dayQ.data?.pages ?? []).flatMap((p) => (Array.isArray(p.data) ? p.data : []));
 
-  const unit = mode === 'week' ? 'week' : 'month';
+  const prevWords = mode === 'week' ? t('Previous week') : t('Previous month');
+  const nextWords = mode === 'week' ? t('Next week') : t('Next month');
   const label = periodText(mode, at, weekStart);
   const headingId = useId();
   const dayHeadingId = useId();
@@ -86,29 +97,29 @@ export function ActivityCalendar({
             <button
               type="button"
               onClick={() => setCursor(stepCursor(mode, at, -1))}
-              aria-label={`Previous ${unit}`}
+              aria-label={prevWords}
               className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
             <button
               type="button"
               onClick={() => { setCursor(null); setPicked(null); }}
               className="h-8 rounded-lg px-2.5 text-sm font-medium text-ink transition-colors hover:bg-ground touch-wide:h-11"
             >
-              Today
+              {t('Today')}
             </button>
             <button
               type="button"
               onClick={() => setCursor(stepCursor(mode, at, 1))}
-              aria-label={`Next ${unit}`}
+              aria-label={nextWords}
               className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
             </button>
           </div>
           <h2 id={headingId} className="min-w-0 font-display text-base font-bold text-ink">{label}</h2>
-          <div role="group" aria-label="Calendar period" className="ms-auto inline-flex rounded-xl border border-line bg-surface p-0.5">
+          <div role="group" aria-label={t('Calendar period')} className="ms-auto inline-flex rounded-xl border border-line bg-surface p-0.5">
             {MODES.map((m) => (
               <button
                 key={m.value}
@@ -117,18 +128,18 @@ export function ActivityCalendar({
                 onClick={() => setMode(m.value)}
                 className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${mode === m.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
-                {m.label}
+                {t(m.label)}
               </button>
             ))}
           </div>
         </div>
 
         {countsQ.isError && !countsQ.data ? (
-          <LoadError what="the calendar" onRetry={() => void countsQ.refetch()} />
+          <LoadError what={t('the calendar')} onRetry={() => void countsQ.refetch()} />
         ) : (
           <div aria-busy={countsQ.isFetching || undefined} className={`transition-opacity ${countsQ.isPlaceholderData ? 'opacity-60' : ''}`}>
             <div className="mb-1 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-2" aria-hidden="true">
-              {weekdayLabels(weekStart).map((d) => <span key={d}>{d}</span>)}
+              {weekdayNames(weekStart).map((d) => <span key={d}>{d}</span>)}
             </div>
             <div className="flex flex-col gap-1">
               {period.weeks.map((week) => (
@@ -146,7 +157,11 @@ export function ActivityCalendar({
                         data-shade={step}
                         aria-pressed={chosen}
                         aria-current={isToday ? 'date' : undefined}
-                        aria-label={`${fullDay(cell.key)}: ${countsQ.data ? changesText(n) : 'loading'}${isToday ? ', today' : ''}`}
+                        aria-label={
+                          isToday
+                            ? t('{day}: {changes}, today', { day: fullDay(cell.key), changes: countsQ.data ? changesText(n) : t('loading') })
+                            : t('{day}: {changes}', { day: fullDay(cell.key), changes: countsQ.data ? changesText(n) : t('loading') })
+                        }
                         onClick={() => pick(cell.key)}
                         className={`relative flex !min-h-[2.75rem] flex-col items-center justify-between rounded-lg border px-1 py-1 text-center transition-colors sm:!min-h-[4.25rem] sm:items-stretch sm:p-1.5 ${SHADE[step]} ${
                           chosen ? 'border-brand ring-2 ring-brand/40' : 'border-line hover:border-brand/40'
@@ -165,9 +180,9 @@ export function ActivityCalendar({
               ))}
             </div>
             <p className="mt-2 flex items-center justify-end gap-1.5 text-[11px] text-ink-2">
-              <span>Quiet</span>
+              <span>{t('Quiet')}</span>
               {SHADE.slice(1).map((s) => <span key={s} aria-hidden="true" className={`inline-block h-3 w-3 rounded-sm border border-line ${s}`} />)}
-              <span>Busy</span>
+              <span>{t('Busy')}</span>
             </p>
           </div>
         )}
@@ -183,20 +198,20 @@ export function ActivityCalendar({
             {Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-lg" />)}
           </div>
         ) : dayQ.isError && rows.length === 0 ? (
-          <LoadError what="this day’s changes" onRetry={() => void dayQ.refetch()} />
+          <LoadError what={t('this day’s changes')} onRetry={() => void dayQ.refetch()} />
         ) : rows.length === 0 ? (
           <p className="rounded-lg border border-dashed border-line bg-surface px-3 py-4 text-center text-sm text-ink-2">
-            {kind && kindLabel ? `No ${kindLabel.toLowerCase()} changes on this day.` : 'No changes on this day.'}
+            {kind ? t(KIND_NONE_ON_DAY[kind] ?? 'No changes on this day.') : t('No changes on this day.')}
           </p>
         ) : (
           <>
-            <ol className="ml-2 flex flex-col gap-1.5 border-l border-line pl-5 compact:gap-1">
+            <ol className="ms-2 flex flex-col gap-1.5 border-s border-line ps-5 compact:gap-1">
               {rows.map((a) => renderRow(a, timeZone))}
             </ol>
             {dayQ.hasNextPage ? (
               <div className="mt-3 flex justify-center">
                 <Button variant="secondary" size="sm" onClick={() => void dayQ.fetchNextPage()} disabled={dayQ.isFetchingNextPage} className="touch-wide:!min-h-11">
-                  {dayQ.isFetchingNextPage ? 'Loading…' : 'Show more'}
+                  {dayQ.isFetchingNextPage ? t('Loading…') : t('Show more')}
                 </Button>
               </div>
             ) : null}

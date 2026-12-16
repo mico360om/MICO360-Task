@@ -13,17 +13,21 @@ import { describeReminder, localInputToIso, reminderChoices } from '../../lib/re
 import { TaskKey } from '../TaskKey';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NeedsInternetError } from '../../lib/offline/online-only';
+import { plural, t } from '../../lib/i18n';
 
 /** Plain words for a refused change (the server's own, else a general one). */
 export function reasonOf(err: unknown): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) return err.message.replace(/\.$/, '');
   // Fix round 1: refused offline by the api client (the safety net).
-  if (err instanceof NeedsInternetError) return 'it needs internet — it works when you’re back online';
-  if (err instanceof TypeError) return 'the server couldn’t be reached';
-  return 'the server had a problem';
+  if (err instanceof NeedsInternetError) return t('it needs internet — it works when you’re back online');
+  if (err instanceof TypeError) return t('the server couldn’t be reached');
+  return t('the server had a problem');
 }
 
-const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480].map((m) => ({ value: String(m), label: m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h` }));
+/** "45 min", "1 h 30 min", "2 h". */
+const lengthWords = (m: number) => (m < 60 ? t('{count} min', { count: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} h', { h: m / 60 }));
+const LENGTH_MINUTES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
+const lengthOptions = () => LENGTH_MINUTES.map((m) => ({ value: String(m), label: lengthWords(m) }));
 const field = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:min-h-11';
 const label = 'flex flex-col gap-1 text-sm font-medium text-ink';
 const primary = 'rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 touch-wide:min-h-11';
@@ -75,8 +79,8 @@ export function PlanTimeDialog({
   const startMinutes = /^\d{2}:\d{2}$/.test(start) ? Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) : NaN;
   const ok = !!taskId && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(startMinutes) && forPeople.length > 0 && !busy;
   return (
-    <Shell label="Plan time" onClose={onClose}>
-      <Header title="Plan time" sub={chosen ? <span className="inline-flex items-center gap-1"><TaskKey value={chosen.key} dense /> <bdi>{chosen.title}</bdi></span> : 'Time to work on a task — its dates stay as they are'} onClose={onClose} />
+    <Shell label={t('Plan time')} onClose={onClose}>
+      <Header title={t('Plan time')} sub={chosen ? <span className="inline-flex items-center gap-1"><TaskKey value={chosen.key} dense /> <bdi>{chosen.title}</bdi></span> : t('Time to work on a task — its dates stay as they are')} onClose={onClose} />
       <form
         className="flex flex-col gap-3 px-5 py-4"
         onSubmit={async (e) => {
@@ -93,34 +97,34 @@ export function PlanTimeDialog({
       >
         {task ? null : (
           <div className={label}>
-            <span id="plan-task-label">Task</span>
-            <SearchableSelect ariaLabel="Task" value={taskId} onChange={setTaskId} options={options.map((o) => ({ value: o.id, label: `${o.key} ${o.title}` }))} placeholder="Choose a task…" />
+            <span id="plan-task-label">{t('Task')}</span>
+            <SearchableSelect ariaLabel={t('Task')} value={taskId} onChange={setTaskId} options={options.map((o) => ({ value: o.id, label: `${o.key} ${o.title}` }))} placeholder={t('Choose a task…')} />
           </div>
         )}
-        {taskId && who.isSuccess && forPeople.length === 0 ? <p role="alert" className="text-sm text-danger">Only the people on this task plan time for it.</p> : null}
+        {taskId && who.isSuccess && forPeople.length === 0 ? <p role="alert" className="text-sm text-danger">{t('Only the people on this task plan time for it.')}</p> : null}
         {forPeople.length > 1 ? (
           <label className={label}>
-            For
+            {t('For')}
             <select value={forId} onChange={(e) => setForId(e.target.value)} className={field}>
               {forPeople.map((id) => (
-                <option key={id} value={id}>{people.get(id) ?? 'Someone'}</option>
+                <option key={id} value={id}>{people.get(id) ?? t('Someone')}</option>
               ))}
             </select>
           </label>
         ) : null}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <label className={`${label} col-span-2 sm:col-span-1`}>
-            Day
+            {t('Day')}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className={field} />
           </label>
           <label className={label}>
-            Start
+            {t('Start')}
             <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required className={field} />
           </label>
           <label className={label}>
-            Length
+            {t('Length')}
             <select value={length} onChange={(e) => setLength(e.target.value)} className={field}>
-              {LENGTHS.map((l) => (
+              {lengthOptions().map((l) => (
                 <option key={l.value} value={l.value}>{l.label}</option>
               ))}
             </select>
@@ -128,9 +132,9 @@ export function PlanTimeDialog({
         </div>
         {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <button type="button" onClick={onClose} className={secondary}>{t('Cancel')}</button>
           <NeedsInternet>
-          <button type="submit" disabled={!ok} className={primary}>{busy ? 'Saving…' : 'Plan time'}</button>
+          <button type="submit" disabled={!ok} className={primary}>{busy ? t('Saving…') : t('Plan time')}</button>
           </NeedsInternet>
         </div>
       </form>
@@ -144,17 +148,17 @@ export function BlockDialog({ block, timeZone, onClose, onMove, onRemove, onOpen
   const [date, setDate] = useState(at.day);
   const [start, setStart] = useState(timeLabel(at.minutes));
   const [length, setLength] = useState(String(Math.round((Date.parse(block.endAt) - Date.parse(block.startAt)) / 60_000)));
-  const lengths = LENGTHS.some((l) => l.value === length) ? LENGTHS : [...LENGTHS, { value: length, label: `${length} min` }];
+  const lengths = LENGTH_MINUTES.includes(Number(length)) ? lengthOptions() : [...lengthOptions(), { value: length, label: t('{count} min', { count: Number(length) }) }];
   const startMinutes = /^\d{2}:\d{2}$/.test(start) ? Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) : NaN;
   return (
-    <Shell label={`Planned: ${block.taskKey}`} onClose={onClose}>
+    <Shell label={t('Planned: {key}', { key: block.taskKey })} onClose={onClose}>
       <Header
-        title={<span className="inline-flex flex-wrap items-center gap-1.5">Planned time <TaskKey value={block.taskKey} dense /></span>}
+        title={<span className="inline-flex flex-wrap items-center gap-1.5">{t('Planned time')} <TaskKey value={block.taskKey} dense /></span>}
         sub={
           <>
             <bdi>{block.taskTitle}</bdi> · {dayLabel(at.day)} {blockTimes(block, timeZone)}
             {block.mine ? '' : ` · ${block.userName}`}
-            {block.plannedById !== block.userId ? ` · planned by ${block.plannedByName}` : ''}
+            {block.plannedById !== block.userId ? ` · ${t('planned by {name}', { name: block.plannedByName })}` : ''}
           </>
         }
         onClose={onClose}
@@ -171,15 +175,15 @@ export function BlockDialog({ block, timeZone, onClose, onMove, onRemove, onOpen
         {block.canChange ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <label className={`${label} col-span-2 sm:col-span-1`}>
-              Day
+              {t('Day')}
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className={field} />
             </label>
             <label className={label}>
-              Start
+              {t('Start')}
               <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required className={field} />
             </label>
             <label className={label}>
-              Length
+              {t('Length')}
               <select value={length} onChange={(e) => setLength(e.target.value)} className={field}>
                 {lengths.map((l) => (
                   <option key={l.value} value={l.value}>{l.label}</option>
@@ -188,17 +192,17 @@ export function BlockDialog({ block, timeZone, onClose, onMove, onRemove, onOpen
             </label>
           </div>
         ) : (
-          <p className="text-sm text-ink-2">Only its person, whoever planned it or whoever runs the project changes this planned time.</p>
+          <p className="text-sm text-ink-2">{t('Only its person, whoever planned it or whoever runs the project changes this planned time.')}</p>
         )}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onOpenTask} className={secondary}>Open task</button>
+          <button type="button" onClick={onOpenTask} className={secondary}>{t('Open task')}</button>
           {block.canChange ? (
             <>
               <NeedsInternet>
-              <button type="button" onClick={onRemove} className={`${secondary} text-danger`}>Remove</button>
+              <button type="button" onClick={onRemove} className={`${secondary} text-danger`}>{t('Remove')}</button>
               </NeedsInternet>
               <NeedsInternet>
-              <button type="submit" className={primary}>Save</button>
+              <button type="submit" className={primary}>{t('Save')}</button>
               </NeedsInternet>
             </>
           ) : null}
@@ -242,10 +246,9 @@ export function MeetingMoveDialog({
   const newStart = Number.isFinite(startMinutes) ? instantAt(date, startMinutes, timeZone) : startAt;
   const newEnd = new Date(Date.parse(newStart) + length).toISOString();
   const past = Date.parse(newStart) <= Date.now();
-  const who = `${people} ${people === 1 ? 'person' : 'people'}`;
   return (
-    <Shell label="Move the meeting" onClose={onClose}>
-      <Header title="Move the meeting" sub={<bdi>{title}</bdi>} onClose={onClose} />
+    <Shell label={t('Move the meeting')} onClose={onClose}>
+      <Header title={t('Move the meeting')} sub={<bdi>{title}</bdi>} onClose={onClose} />
       <form
         className="flex flex-col gap-3 px-5 py-4"
         onSubmit={(e) => {
@@ -255,24 +258,24 @@ export function MeetingMoveDialog({
       >
         <div className="grid grid-cols-2 gap-3">
           <label className={label}>
-            Day
+            {t('Day')}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required className={field} />
           </label>
           <label className={label}>
-            Start
+            {t('Start')}
             <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required className={field} />
           </label>
         </div>
         <p className="text-sm text-ink">
-          {dayLabel(minutesAt(newStart, timeZone).day)} {timeLabel(minutesAt(newStart, timeZone).minutes)}–{timeLabel(minutesAt(newEnd, timeZone).minutes)}.{' '}
-          {invitesSent ? <strong>Send the updated invitation to {who}?</strong> : 'Invitations haven’t gone out yet, so nobody is emailed.'}
+          {t('{day} {from}–{to}.', { day: dayLabel(minutesAt(newStart, timeZone).day), from: timeLabel(minutesAt(newStart, timeZone).minutes), to: timeLabel(minutesAt(newEnd, timeZone).minutes) })}{' '}
+          {invitesSent ? <strong>{plural(people, { one: 'Send the updated invitation to {count} person?', other: 'Send the updated invitation to {count} people?' })}</strong> : t('Invitations haven’t gone out yet, so nobody is emailed.')}
         </p>
-        {series ? <p className="text-xs text-ink-2">Only this meeting of the series moves; the others keep their times.</p> : null}
-        {past ? <p role="alert" className="text-sm text-danger">Choose a time still to come.</p> : null}
+        {series ? <p className="text-xs text-ink-2">{t('Only this meeting of the series moves; the others keep their times.')}</p> : null}
+        {past ? <p role="alert" className="text-sm text-danger">{t('Choose a time still to come.')}</p> : null}
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className={secondary}>Cancel</button>
+          <button type="button" onClick={onClose} className={secondary}>{t('Cancel')}</button>
           <NeedsInternet>
-          <button type="submit" disabled={past} className={primary}>{invitesSent ? 'Move and send' : 'Move'}</button>
+          <button type="submit" disabled={past} className={primary}>{invitesSent ? t('Move and send') : t('Move')}</button>
           </NeedsInternet>
         </div>
       </form>
@@ -295,9 +298,9 @@ export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at:
     };
     const click = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     document.addEventListener('keydown', key);
-    const t = setTimeout(() => document.addEventListener('mousedown', click), 0);
+    const timer = setTimeout(() => document.addEventListener('mousedown', click), 0);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       document.removeEventListener('keydown', key);
       document.removeEventListener('mousedown', click);
     };
@@ -306,12 +309,12 @@ export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at:
   const top = Math.min(at.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 130);
   const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus:bg-ground focus:outline-none touch-wide:min-h-11';
   return (
-    <div ref={ref} role="menu" aria-label={`${dayLabel(day)} ${timeLabel(minutes)}`} className="fixed z-50 w-56 rounded-xl border border-line bg-surface p-1 shadow-lift animate-scale-in" style={{ left: Math.max(8, left), top: Math.max(8, top) }}>
+    <div ref={ref} role="menu" aria-label={t('{day} {time}', { day: dayLabel(day), time: timeLabel(minutes) })} className="fixed z-50 w-56 rounded-xl border border-line bg-surface p-1 shadow-lift animate-scale-in" style={{ left: Math.max(8, left), top: Math.max(8, top) }}>
       <button type="button" role="menuitem" className={item} onClick={onMeeting}>
-        New meeting at {timeLabel(minutes)}
+        {t('New meeting at {time}', { time: timeLabel(minutes) })}
       </button>
       <button type="button" role="menuitem" className={item} onClick={onPlan}>
-        Plan time for a task…
+        {t('Plan time for a task…')}
       </button>
     </div>
   );
@@ -346,7 +349,7 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
       await refresh();
       onChanged?.(done);
     } catch (err) {
-      setProblem(`Couldn’t save — ${reasonOf(err)}.`);
+      setProblem(t('Couldn’t save — {reason}.', { reason: reasonOf(err) }));
     } finally {
       setBusy(false);
     }
@@ -360,7 +363,7 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
     <div className="flex flex-col gap-3">
       {q.isLoading ? <div className="skeleton h-10" /> : null}
       {list.length ? (
-        <ul aria-label="Reminders" className="flex flex-col gap-1.5">
+        <ul aria-label={t('Reminders')} className="flex flex-col gap-1.5">
           {list.map((r) => (
             <li key={r.id} className={`flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-sm ${r.muted ? 'opacity-75' : ''}`}>
               <span className="text-warning"><BellIcon size={13} muted={r.muted} /></span>
@@ -368,34 +371,34 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
                 <span className="block text-ink">{describeReminder(r, timeZone, timed(r.anchor))}</span>
                 <span className="block text-[11px] text-ink-2">
                   {[
-                    r.userId !== r.setById && r.canChange ? `For ${r.userName}` : null,
-                    r.canMute ? `Set by ${r.setByName}` : null,
-                    r.muted ? (r.canChange ? `Muted by ${r.userName}` : 'Muted') : null,
-                    r.snoozedUntil ? `Snoozed until ${describeReminder({ at: r.snoozedUntil, anchor: null, offsetMinutes: null, fireAt: null }, timeZone, false)}` : null,
-                    r.state === 'sent' ? 'Sent' : r.state === 'missed' ? 'Missed' : null,
+                    r.userId !== r.setById && r.canChange ? t('For {name}', { name: r.userName }) : null,
+                    r.canMute ? t('Set by {name}', { name: r.setByName }) : null,
+                    r.muted ? (r.canChange ? t('Muted by {name}', { name: r.userName }) : t('Muted')) : null,
+                    r.snoozedUntil ? t('Snoozed until {when}', { when: describeReminder({ at: r.snoozedUntil, anchor: null, offsetMinutes: null, fireAt: null }, timeZone, false) }) : null,
+                    r.state === 'sent' ? t('Sent') : r.state === 'missed' ? t('Missed') : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'Yours'}
+                    .join(' · ') || t('Yours')}
                 </span>
               </span>
               {r.canMute ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.mute(task.id, r.id, !r.muted), r.muted ? 'Reminder back on.' : 'Reminder muted for you.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
-                  {r.muted ? 'Unmute' : 'Mute'}
+                <button type="button" disabled={busy} onClick={() => run(() => api.mute(task.id, r.id, !r.muted), r.muted ? t('Reminder back on.') : t('Reminder muted for you.'))} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
+                  {r.muted ? t('Unmute') : t('Mute')}
                 </button>
                 </NeedsInternet>
               ) : null}
               {(r.canMute || (r.canChange && r.setById === r.userId)) && !r.muted && (r.state === 'sent' || r.state === 'send' || r.snoozedUntil) ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.snooze(task.id, r.id, r.snoozedUntil ? { until: null } : { minutes: 60 }), r.snoozedUntil ? 'Snooze cleared.' : 'Snoozed for an hour.')} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
-                  {r.snoozedUntil ? 'Unsnooze' : 'Snooze 1 h'}
+                <button type="button" disabled={busy} onClick={() => run(() => api.snooze(task.id, r.id, r.snoozedUntil ? { until: null } : { minutes: 60 }), r.snoozedUntil ? t('Snooze cleared.') : t('Snoozed for an hour.'))} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-ink-2 hover:text-ink touch-wide:min-h-11">
+                  {r.snoozedUntil ? t('Unsnooze') : t('Snooze 1 h')}
                 </button>
                 </NeedsInternet>
               ) : null}
               {r.canChange ? (
                 <NeedsInternet>
-                <button type="button" disabled={busy} onClick={() => run(() => api.removeReminder(task.id, r.id), 'Reminder removed.')} aria-label={`Remove the reminder ${describeReminder(r, timeZone, timed(r.anchor))}`} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 touch-wide:min-h-11">
-                  Remove
+                <button type="button" disabled={busy} onClick={() => run(() => api.removeReminder(task.id, r.id), t('Reminder removed.'))} aria-label={t('Remove the reminder {when}', { when: describeReminder(r, timeZone, timed(r.anchor)) })} className="rounded-md border border-line px-2 py-1 text-xs font-semibold text-danger hover:border-danger/50 touch-wide:min-h-11">
+                  {t('Remove')}
                 </button>
                 </NeedsInternet>
               ) : null}
@@ -403,7 +406,7 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
           ))}
         </ul>
       ) : q.isSuccess && !compact ? (
-        <p className="text-sm text-ink-2">No reminders yet.</p>
+        <p className="text-sm text-ink-2">{t('No reminders yet.')}</p>
       ) : null}
       {/* Nothing to add on an archived task (the server answers no one to remind: Release B x task archive). */}
       {q.isSuccess && forPeople.length === 0 ? null : (
@@ -414,16 +417,16 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
           const preset = choices.find((c) => c.key === choice);
           const at = choice === 'at' ? localInputToIso(atValue, timeZone) : null;
           if (!preset && !at) {
-            setProblem('Choose when.');
+            setProblem(t('Choose when.'));
             return;
           }
           const body = preset ? preset.timing : { at: at! };
           const userId = forId && forPeople.length > 1 ? forId : undefined;
-          void run(() => api.addReminder(task.id, { ...body, ...(userId ? { userId } : {}) }), userId ? `Reminder set for ${people.get(userId) ?? 'them'}.` : 'Reminder set.');
+          void run(() => api.addReminder(task.id, { ...body, ...(userId ? { userId } : {}) }), userId ? t('Reminder set for {name}.', { name: people.get(userId) ?? t('them') }) : t('Reminder set.'));
         }}
       >
         <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-sm font-semibold text-ink">Remind me</legend>
+          <legend className="mb-1 text-sm font-semibold text-ink">{t('Remind me')}</legend>
           {choices.map((c) => (
             <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface touch-wide:min-h-11">
               <input type="radio" name={`remind-${task.id}`} value={c.key} checked={choice === c.key} onChange={() => setChoice(c.key)} className="accent-[rgb(var(--c-brand))]" />
@@ -432,18 +435,18 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
           ))}
           <label className="flex cursor-pointer flex-wrap items-center gap-2 rounded-md px-1 text-sm text-ink hover:bg-surface touch-wide:min-h-11">
             <input type="radio" name={`remind-${task.id}`} value="at" checked={choice === 'at'} onChange={() => setChoice('at')} className="accent-[rgb(var(--c-brand))]" />
-            At a date and time
+            {t('At a date and time')}
             {choice === 'at' ? (
-              <input type="datetime-local" aria-label="Date and time" step={300} value={atValue} onChange={(e) => setAtValue(e.target.value)} className={`${field} w-auto py-1`} />
+              <input type="datetime-local" aria-label={t('Date and time')} step={300} value={atValue} onChange={(e) => setAtValue(e.target.value)} className={`${field} w-auto py-1`} />
             ) : null}
           </label>
         </fieldset>
         {forPeople.length > 1 ? (
           <label className={label}>
-            For
+            {t('For')}
             <select value={forId || forPeople[0]} onChange={(e) => setForId(e.target.value)} className={field}>
               {forPeople.map((id, i) => (
-                <option key={id} value={id}>{i === 0 ? 'Me' : (people.get(id) ?? 'Someone')}</option>
+                <option key={id} value={id}>{i === 0 ? t('Me') : (people.get(id) ?? t('Someone'))}</option>
               ))}
             </select>
           </label>
@@ -451,7 +454,7 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
         {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : null}
         <div className="flex justify-end">
           <NeedsInternet>
-          <button type="submit" disabled={busy} className={primary}>{busy ? 'Saving…' : 'Add reminder'}</button>
+          <button type="submit" disabled={busy} className={primary}>{busy ? t('Saving…') : t('Add reminder')}</button>
           </NeedsInternet>
         </div>
       </form>
@@ -463,8 +466,8 @@ export function ReminderEditor({ task, timeZone, people, onChanged, compact = fa
 /** "Remind me" from the calendar: the task's reminders, in a dialog. */
 export function RemindDialog({ task, timeZone, people, onClose, onChanged }: { task: { id: string; key: string; title: string; startDate: string | null; dueDate: string | null }; timeZone: string; people: Map<string, string>; onClose: () => void; onChanged: (text: string) => void }) {
   return (
-    <Shell label={`Reminders: ${task.key}`} onClose={onClose}>
-      <Header title="Reminders" sub={<span className="inline-flex items-center gap-1"><TaskKey value={task.key} dense /> <bdi>{task.title}</bdi></span>} onClose={onClose} />
+    <Shell label={t('Reminders: {key}', { key: task.key })} onClose={onClose}>
+      <Header title={t('Reminders')} sub={<span className="inline-flex items-center gap-1"><TaskKey value={task.key} dense /> <bdi>{task.title}</bdi></span>} onClose={onClose} />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <ReminderEditor task={task} timeZone={timeZone} people={people} onChanged={onChanged} />
       </div>

@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /**
  * Companies (spec §8): a project counts as archived when its own status is ARCHIVED, or when ALL of
  * its companies are archived (the server says so in `archived`; an older server leaves it out). Such
@@ -21,7 +23,12 @@ export function projectReadOnly(p: { status: string; archived?: boolean }): Proj
 }
 
 /** What a read-only board says, in the words of the archived notice ("This project is archived — reopen it first."). */
-export const READ_ONLY_NOTICE: Record<ProjectReadOnly, string> = {
-  archived: 'This project is archived — reopen it first.',
-  completed: 'This project is completed — reopen it first.',
+export const READ_ONLY_NOTICE: Readonly<Record<ProjectReadOnly, string>> = {
+  // Getters: read in the language in force when shown (Arabic version).
+  get archived() {
+    return t('This project is archived — reopen it first.');
+  },
+  get completed() {
+    return t('This project is completed — reopen it first.');
+  },
 };

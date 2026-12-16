@@ -3,8 +3,7 @@ import { Avatar } from './ui/Avatar';
 import { ProjectAvatar } from './ProjectAvatar';
 import { PriorityBadge, type Priority } from './ui/PriorityBadge';
 import { daysUntilDue, isOverdue } from '../lib/due-date';
-import { formatDueDay } from '../lib/due-display';
-import { instantDayText } from '../lib/day-words';
+import { dueDayText, instantDayText } from '../lib/day-words-local';
 import { DEFAULT_TIME_ZONE } from '../lib/company-clock';
 import { InspectionChip } from './inspections/inspection-ui';
 import { ApprovalChip } from './approvals/ApprovalChip';
@@ -19,6 +18,7 @@ import { DUE_SOON_CLASS, OVERDUE_CLASS, PRIORITY_CLASS, STATUS_CLASS } from '../
 import { DescriptionLine, PeopleLine, TagChips, type TagLike } from './DetailLines';
 import type { CardFound } from '../lib/board-search';
 import { Highlighted } from './ui/Highlighted';
+import { t } from '../lib/i18n';
 
 export interface TaskCardTask {
   key: string;
@@ -113,7 +113,7 @@ export function ClientEyeIcon({ size = 14 }: { size?: number }) {
 /** 1.23: "Client accepted · 30 Oct 2026" on a card — a tick in a circle, the day on hover. */
 function ClientAcceptedIcon({ at, timeZone }: { at: string; timeZone: string }) {
   const day = instantDayText(at, timeZone);
-  const label = day ? `Client accepted · ${day}` : 'Client accepted';
+  const label = day ? t('Client accepted · {date}', { date: day }) : t('Client accepted');
   return (
     <span className="text-success" role="img" aria-label={label} title={label}>
       <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -140,10 +140,10 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
   // Calendar-day rule in the company zone; finished work is never flagged overdue, nor work waiting
   // for approval (its badge says so instead: owner, 30 Oct).
   const overdue = !task.done && !task.awaitingApproval && isOverdue(task.dueDate, timeZone);
-  const dueText = formatDueDay(task.dueDate, timeZone) || 'No due date';
+  const dueText = dueDayText(task.dueDate, timeZone) || t('No due date');
   // 1.23.8: due today or tomorrow (not finished, not waiting): amber, in words too.
   const daysLeft = task.done || task.awaitingApproval ? null : daysUntilDue(task.dueDate, timeZone);
-  const soon = daysLeft === 0 ? 'Due today' : daysLeft === 1 ? 'Due tomorrow' : null;
+  const soon = daysLeft === 0 ? t('Due today') : daysLeft === 1 ? t('Due tomorrow') : null;
   // Detailed (1.23.8, lib/density): the whole title, the description's first line, the tags and everyone on it.
   const density = useDensity();
   const detailed = density === 'detailed';
@@ -178,14 +178,14 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       // Compact rows (1.23.0, lib/density): a third less padding and room inside, the title a step smaller.
       // One border for every card, overdue or not (owner, 10 Nov: the red edge went; the Overdue badge and
       // the status stripe say it). A blocked one's stripe is the Blocked red and its chip says so.
-      className="group relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface p-3 pl-3.5 text-left shadow-soft compact:gap-1.5 compact:p-2 compact:pl-2.5 outline-none transition-all duration-200 ease-emphasized hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card"
+      className="group relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface p-3 ps-3.5 text-start shadow-soft compact:gap-1.5 compact:p-2 compact:ps-2.5 outline-none transition-all duration-200 ease-emphasized hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-card"
     >
       {/* Status stripe in its status's colour, so a card always reads as belonging to its stage. */}
       {/* Super Urgent (owner, 11 Dec 2026): a red left edge in place of the project colour. */}
-      <span data-card-stripe data-super-urgent={task.priority === 'SUPER_URGENT' || undefined} className={`absolute inset-y-0 left-0 w-1 ${task.priority === 'SUPER_URGENT' ? PRIORITY_CLASS.SUPER_URGENT.dot : ''}`} style={task.priority === 'SUPER_URGENT' ? undefined : { background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
+      <span data-card-stripe data-super-urgent={task.priority === 'SUPER_URGENT' || undefined} className={`absolute inset-y-0 start-0 w-1 ${task.priority === 'SUPER_URGENT' ? PRIORITY_CLASS.SUPER_URGENT.dot : ''}`} style={task.priority === 'SUPER_URGENT' ? undefined : { background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
 
       {task.project ? (
-        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pr-7 touch-wide:pr-11' : ''}`}>
+        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pe-7 touch-wide:pe-11' : ''}`}>
           <ProjectAvatar project={task.project} size="xs" />
           <span dir="auto" title={task.project.name} className="truncate">
             {found?.project.length ? <Highlighted text={task.project.name} ranges={found.project} /> : task.project.name}
@@ -195,28 +195,28 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
 
       {/* The number never shrinks under the flags (a long one, e.g. TN2FF00336-2, once ran under the
           milestone flag): in a narrow column the flags and the priority wrap to the next line instead. */}
-      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${menuSpace && !task.project ? 'pr-7 touch-wide:pr-11' : ''}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${menuSpace && !task.project ? 'pe-7 touch-wide:pe-11' : ''}`}>
         <TaskKey value={task.key} dense="compact" marked={found?.key === true} />
         <div className="flex flex-none items-center gap-1.5">
           {task.blocked ? (
             <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${STATUS_CLASS.BLOCKED.chip}`}>
               <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M6 6l12 12" /></svg>
-              Blocked
+              {t('Blocked')}
             </span>
           ) : null}
           {task.milestone ? (
-            <span className="text-brand" role="img" aria-label="Milestone" title="Milestone">
+            <span className="text-brand" role="img" aria-label={t('Milestone')} title={t('Milestone')}>
               <MilestoneIcon size={13} />
             </span>
           ) : null}
           {task.clientVisible ? (
-            <span className="text-info" role="img" aria-label="Visible to client" title="Visible to client">
+            <span className="text-info" role="img" aria-label={t('Visible to client')} title={t('Visible to client')}>
               <ClientEyeIcon size={13} />
             </span>
           ) : null}
           {task.clientAcceptedAt ? <ClientAcceptedIcon at={task.clientAcceptedAt} timeZone={timeZone} /> : null}
           {task.recurring ? (
-            <span className="text-ink-3" role="img" aria-label="Repeats" title="Repeats">
+            <span className="text-ink-3" role="img" aria-label={t('Repeats')} title={t('Repeats')}>
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></svg>
             </span>
           ) : null}
@@ -275,24 +275,23 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
                 </>
               ) : (
                 <>
-                  {soon && !overdue ? `${soon} · ` : null}
-                  {overdue ? `Overdue · ${dueText}` : dueText}
+                  {overdue ? t('Overdue · {dates}', { dates: dueText }) : soon ? t('{when} · {date}', { when: soon, date: dueText }) : dueText}
                 </>
               )}
             </span>
           ) : null}
           {c && c.checklistTotal > 0 ? (
-            <CountBadge label="Subtasks done" value={`${c.checklistDone}/${c.checklistTotal}`}>
+            <CountBadge label={t('Subtasks done')} value={`${c.checklistDone}/${c.checklistTotal}`}>
               <path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
             </CountBadge>
           ) : null}
           {c && c.comments > 0 ? (
-            <CountBadge label="Comments" value={String(c.comments)}>
+            <CountBadge label={t('Comments')} value={String(c.comments)}>
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
             </CountBadge>
           ) : null}
           {c && c.attachments > 0 ? (
-            <CountBadge label="Attachments" value={String(c.attachments)}>
+            <CountBadge label={t('Attachments')} value={String(c.attachments)}>
               <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
             </CountBadge>
           ) : null}
@@ -301,10 +300,10 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-1 items-center gap-1.5">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-label={`Progress ${task.progress}%`}>
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-label={t('Progress {percent}%', { percent: task.progress })}>
             <div className="h-full rounded-full bg-brand-sheen transition-[width] duration-500 ease-emphasized" style={{ width: `${task.progress}%` }} />
           </div>
-          <span className="w-8 flex-none text-right text-[11px] tabular-nums text-ink-3">{task.progress}%</span>
+          <span className="w-8 flex-none text-end text-[11px] tabular-nums text-ink-3">{task.progress}%</span>
         </div>
         {task.assignees.length > 0 ? (
           <div className="flex flex-none items-center gap-1">
@@ -313,7 +312,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
                 {foundPerson(task.assignees[0]!.id) ? <Highlighted text={task.assignees[0]!.name} ranges={foundPerson(task.assignees[0]!.id)!.ranges} /> : task.assignees[0]!.name}
               </span>
             ) : null}
-            <div className={`flex ${detailed ? 'flex-wrap justify-end gap-y-0.5' : ''} -space-x-1.5 ${DENSE_STACK}`}>
+            <div className={`flex ${detailed ? 'flex-wrap justify-end gap-y-0.5' : ''} -space-x-1.5 rtl:space-x-reverse ${DENSE_STACK}`}>
               {shownAssignees.map((a) =>
                 foundPerson(a.id) ? (
                   // Found by this person's name: their face (photo or initials) is ringed in the found words' colour.

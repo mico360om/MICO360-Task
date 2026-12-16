@@ -9,12 +9,16 @@ import { WaitingIcon } from '../approvals/ApprovalChip';
 import { isWaitingForApproval } from '../../lib/approvals';
 import { TaskKey } from '../TaskKey';
 import { statusClass } from '../../lib/colour-classes';
+import { currentLang, msg, t, t as tx } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 /**
  * 'Sat 10 Oct' for a 'YYYY-MM-DD' day (formatted as that day, whatever the device's zone): the
  * parts asked for, always in the order weekday, day, month, year, with three-letter months.
  */
 export function dayLabel(key: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }): string {
+  // Arabic version: another language's own day words and order (English keeps its fixed order below).
+  if (currentLang() !== 'en') return fmtDate(new Date(`${key}T12:00:00.000Z`), { ...opts, timeZone: 'UTC' });
   const parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).formatToParts(new Date(`${key}T12:00:00.000Z`));
   const part = (type: string) => parts.find((p) => p.type === type)?.value;
   return ['weekday', 'day', 'month', 'year'].map(part).filter(Boolean).join(' ');
@@ -22,8 +26,21 @@ export function dayLabel(key: string, opts: Intl.DateTimeFormatOptions = { weekd
 
 /** 'Thu 15 Oct 2026' (the same words as dayLabel, with the year). */
 export function fullDayLabel(key: string): string {
+  if (currentLang() !== 'en') return dayLabel(key, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   return `${dayLabel(key)} ${key.slice(0, 4)}`;
 }
+
+/**
+ * The seven weekday names from the week's first day (0 Sunday, 1 Monday, 6 Saturday), in the language in force:
+ * "Sun", "Mon"… / "الأحد"… (`long`: "Sunday"…).
+ */
+export function weekdayNames(weekStart: number, weekday: 'short' | 'long' | 'narrow' = 'short'): string[] {
+  // 4 January 2026 is a Sunday.
+  return Array.from({ length: 7 }, (_, i) => dayLabel(`2026-01-${String(4 + ((weekStart + i) % 7)).padStart(2, '0')}`, { weekday }));
+}
+
+/** A list in words joined by the language's comma ("a, b" / "a، b"). */
+export const listJoin = (items: readonly string[]) => items.join(t(', ', undefined, 'list'));
 
 /** True while the screen matches the media query (false where the browser can't tell). */
 export function useMediaQuery(query: string): boolean {
@@ -55,45 +72,45 @@ function Svg({ children, size = 14 }: { children: ReactNode; size?: number }) {
  */
 export const STATUS_META: Record<CalStatus, { label: string; icon: ReactNode; chip: string; dot: string }> = {
   overdue: {
-    label: 'Overdue',
+    label: msg('Overdue'),
     icon: <Svg><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5h.01" /></Svg>,
     // The scheme's classes written out (lib/colour-classes): the Android app's drift test loads this file on its own.
     chip: 'border-overdue/60 bg-overdue-soft text-overdue',
     dot: 'bg-overdue',
   },
   blocked: {
-    label: 'Blocked',
+    label: msg('Blocked'),
     icon: <Svg><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></Svg>,
     chip: 'border-line bg-surface text-ink [&_svg]:text-status-blocked',
     dot: 'bg-status-blocked',
   },
   'in-progress': {
-    label: 'In progress',
+    label: msg('In progress'),
     icon: <Svg><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></Svg>,
     chip: 'border-line bg-surface text-ink [&_svg]:text-status-progress',
     dot: 'bg-status-progress',
   },
   todo: {
-    label: 'To do',
+    label: msg('To do'),
     icon: <Svg><circle cx="12" cy="12" r="9" /></Svg>,
     chip: 'border-line bg-surface text-ink [&_svg]:text-ink-2',
     dot: 'bg-status-todo',
   },
   done: {
-    label: 'Done',
+    label: msg('Done'),
     icon: <Svg><circle cx="12" cy="12" r="9" /><path d="m8 12.5 2.5 2.5L16 9.5" /></Svg>,
     chip: 'border-line bg-surface/60 text-ink-2 [&_svg]:text-status-done',
     dot: 'bg-status-done',
   },
   projected: {
-    label: 'Repeats (not created yet)',
+    label: msg('Repeats (not created yet)'),
     icon: <Svg><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></Svg>,
     chip: 'border-dashed border-ink-3/60 bg-transparent text-ink-2 [&_svg]:text-ink-2',
     dot: 'border border-dashed border-ink-2 bg-transparent',
   },
 };
 
-export const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+export const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: msg('Super Urgent'), URGENT: msg('Urgent'), HIGH: msg('High'), NORMAL: msg('Normal'), LOW: msg('Low') };
 
 const MEETING_ICON = <Svg><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 4.5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 6" /></Svg>;
 const MEETING_CHIP = 'border-brand/35 bg-brand/[0.07] text-ink [&_svg]:text-brand';
@@ -120,53 +137,53 @@ export function LegendButton({ timeNote }: { timeNote: string }) {
         className={`inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border bg-surface px-2.5 text-sm font-semibold transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:!min-w-11 ${open ? 'border-brand text-brand' : 'border-line text-ink-2'}`}
       >
         <Svg size={16}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.5h.01" /></Svg>
-        <span className="max-xl:sr-only">Legend</span>
+        <span className="max-xl:sr-only">{t('Legend')}</span>
       </button>
       {open ? (
         <div id="calendar-legend" className="absolute end-0 top-full z-30 mt-2 w-64 rounded-xl border border-line bg-surface p-3 shadow-lift animate-scale-in">
-          <ul aria-label="Legend" className="flex flex-col gap-1.5">
+          <ul aria-label={t('Legend')} className="flex flex-col gap-1.5">
             {order.map((s) => (
               <li key={s} className={`flex items-center gap-1.5 rounded-md border border-s-[3px] px-2 py-1 text-xs font-medium ${STATUS_META[s].chip}`}>
                 {STATUS_META[s].icon}
-                <span>{STATUS_META[s].label}</span>
+                <span>{t(STATUS_META[s].label)}</span>
               </li>
             ))}
             <li className={`flex items-center gap-1.5 rounded-md border border-s-[3px] px-2 py-1 text-xs font-medium ${MEETING_CHIP}`}>
               {MEETING_ICON}
-              <span>Meeting</span>
+              <span>{t('Meeting')}</span>
             </li>
             <li className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs font-medium text-ink">
               <span className="text-warning">
                 <WaitingIcon size={14} />
               </span>
-              <span>Waiting for approval</span>
+              <span>{t('Waiting for approval')}</span>
             </li>
             {/* Calendar scheduling: start and due marks, planned time, reminders and days off — shapes and words, never colour alone. */}
             <li className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs font-medium text-ink">
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" className="flex-none"><path d="M3 1.8v8.4L10 6z" fill="currentColor" /></svg>
-              <span className="flex-1">Start</span>
+              <span className="flex-1">{t('Start')}</span>
               <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" className="flex-none"><path d="M2.5 11V1.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /><path d="M3 1.8h6.5L8 4l1.5 2.2H3z" fill="currentColor" /></svg>
-              <span>Due (red when overdue)</span>
+              <span>{t('Due (red when overdue)')}</span>
             </li>
             <li
               className="flex items-center gap-1.5 rounded-md border border-dashed border-brand/50 px-2 py-1 text-xs font-medium text-ink"
               style={{ backgroundImage: 'repeating-linear-gradient(135deg, rgb(var(--c-brand) / 0.13) 0 5px, transparent 5px 10px)' }}
             >
-              <span className="font-semibold text-brand">Planned</span>
-              <span>time to work on a task</span>
+              <span className="font-semibold text-brand">{t('Planned', undefined, 'legend')}</span>
+              <span>{t('time to work on a task')}</span>
             </li>
             <li className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs font-medium text-ink">
               <span className="text-warning">
                 <Svg size={14}><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></Svg>
               </span>
-              <span>My reminder</span>
+              <span>{t('My reminder')}</span>
             </li>
             <li className="flex items-center gap-1.5 rounded-md border border-line bg-ground px-2 py-1 text-xs font-medium text-ink">
-              <span>Shaded: a day off (weekend or holiday)</span>
+              <span>{t('Shaded: a day off (weekend or holiday)')}</span>
             </li>
           </ul>
-          <p className="mt-2.5 text-[11px] leading-snug text-ink-2">The coloured edge is the project’s colour; the small dot is the task’s status.</p>
-          <p className="mt-1 text-[11px] leading-snug text-ink-2">Drag a task to move it, its ▶ or ⚑ to change that date, or into an hour to plan time. Keyboard: Alt + arrow keys move the item in focus (with Shift: its due date, or a block’s end).</p>
+          <p className="mt-2.5 text-[11px] leading-snug text-ink-2">{t('The coloured edge is the project’s colour; the small dot is the task’s status.')}</p>
+          <p className="mt-1 text-[11px] leading-snug text-ink-2">{t('Drag a task to move it, its ▶ or ⚑ to change that date, or into an hour to plan time. Keyboard: Alt + arrow keys move the item in focus (with Shift: its due date, or a block’s end).')}</p>
           <p className="mt-1 border-t border-line pt-2 text-xs text-ink-2">{timeNote}</p>
         </div>
       ) : null}
@@ -185,7 +202,7 @@ function StatusDot({ item, className = '' }: { item: CalItem; className?: string
 
 /** The words a screen reader hears for a meeting on the calendar. */
 export function meetingName(m: CalMeeting): string {
-  return [m.title, `meeting, ${m.time}`, m.cancelled ? 'cancelled' : null, m.recurring ? 'repeats' : null].filter(Boolean).join(', ');
+  return listJoin([m.title, t('meeting, {time}', { time: m.time }), m.cancelled ? t('cancelled') : null, m.recurring ? t('repeats') : null].filter((x): x is string => !!x));
 }
 
 /** A meeting on the calendar: its start time and title, the project's colour on its edge. Opens the meeting. */
@@ -207,7 +224,7 @@ export function MeetingChip({ meeting: m, color, meta, lines = 1 }: { meeting: C
         </span>
         {meta ? <span className="mt-0.5 block truncate text-[11px] font-normal text-ink-2">{meta}</span> : null}
       </span>
-      {m.recurring ? <span className="mt-px opacity-70" title="Repeats">{STATUS_META.projected.icon}</span> : null}
+      {m.recurring ? <span className="mt-px opacity-70" title={t('Repeats')}>{STATUS_META.projected.icon}</span> : null}
     </Link>
   );
 }
@@ -220,12 +237,12 @@ export function itemName(item: CalItem): string {
   const t = item.task;
   // A repeat not created yet has no number of its own (the series' is another task's).
   const parts = [item.kind === 'task' && t.key ? `${t.key} ${t.title}` : t.title];
-  if (item.kind === 'projected') parts.push(`repeat, not created yet, ${dayLabel(item.date)}`);
-  else parts.push(STATUS_META[item.status].label.toLowerCase());
-  if (item.kind === 'task' && item.recurring) parts.push('repeats');
-  if (waits(item)) parts.push('waiting for approval');
-  if (t.priority === 'SUPER_URGENT' || t.priority === 'URGENT' || t.priority === 'HIGH') parts.push(`${PRIORITY_LABEL[t.priority].toLowerCase()} priority`);
-  return parts.join(', ');
+  if (item.kind === 'projected') parts.push(tx('repeat, not created yet, {day}', { day: dayLabel(item.date) }));
+  else parts.push(tx(STATUS_META[item.status].label).toLowerCase());
+  if (item.kind === 'task' && item.recurring) parts.push(tx('repeats'));
+  if (waits(item)) parts.push(tx('waiting for approval'));
+  if (t.priority === 'SUPER_URGENT' || t.priority === 'URGENT' || t.priority === 'HIGH') parts.push(tx('{priority} priority', { priority: tx(PRIORITY_LABEL[t.priority]).toLowerCase() }));
+  return listJoin(parts);
 }
 
 /**
@@ -297,12 +314,12 @@ export function TaskChip({
       </span>
       {/* Waiting for approval: an hourglass, as on the board (its words are in the chip's name, and on hover). */}
       {waits(item) ? (
-        <span data-mark="waiting" className="mt-px flex-none [&_svg]:!text-warning" title="Waiting for approval">
+        <span data-mark="waiting" className="mt-px flex-none [&_svg]:!text-warning" title={t('Waiting for approval')}>
           <WaitingIcon size={13} />
         </span>
       ) : null}
       {item.kind === 'task' && item.recurring ? (
-        <span className="mt-px opacity-70" title="Repeats">{STATUS_META.projected.icon}</span>
+        <span className="mt-px opacity-70" title={t('Repeats')}>{STATUS_META.projected.icon}</span>
       ) : null}
     </button>
   );
@@ -310,7 +327,9 @@ export function TaskChip({
 
 /** The words a screen reader hears for a checklist item on the calendar (1.23.3). */
 export function checklistChipName(item: CalendarChecklistItem, late = false): string {
-  return `Checklist item “${item.text}” on ${item.taskKey}${item.done ? ', done' : late ? ', overdue' : ''}`;
+  if (item.done) return t('Checklist item “{text}” on {key}, done', { text: item.text, key: item.taskKey });
+  if (late) return t('Checklist item “{text}” on {key}, overdue', { text: item.text, key: item.taskKey });
+  return t('Checklist item “{text}” on {key}', { text: item.text, key: item.taskKey });
 }
 
 /**

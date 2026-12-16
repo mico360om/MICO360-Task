@@ -236,14 +236,14 @@ describe('the All projects board follows the website’s rules (drift)', () => {
 
   it('the website’s words for the filter, the notice and the board', () => {
     const filter = web('components/board/ProjectFilter.tsx');
-    expect(filter).toMatch(/'Projects: all' : `Projects: \$\{shownCount\} of \$\{projects\.length\}`/);
-    for (const w of [ALL_PROJECTS_TEXT.showAll, ALL_PROJECTS_TEXT.showNone, ALL_PROJECTS_TEXT.noMatch]) expect(filter).toContain(`>${w}<`);
-    expect(filter).toContain(`aria-label="${ALL_PROJECTS_TEXT.filterTitle}"`);
-    expect(filter).toContain(`placeholder="${ALL_PROJECTS_TEXT.find}"`);
+    expect(filter).toMatch(/t\('Projects: all'\) : t\('Projects: \{shown\} of \{total\}', \{ shown: shownCount, total: projects\.length \}\)/); // Arabic version (Dec 2026): in t()
+    for (const w of [ALL_PROJECTS_TEXT.showAll, ALL_PROJECTS_TEXT.showNone, ALL_PROJECTS_TEXT.noMatch]) expect(filter).toContain(`{t('${w}')}`);
+    expect(filter).toContain(`aria-label={t('${ALL_PROJECTS_TEXT.filterTitle}')}`);
+    expect(filter).toContain(`placeholder={t('${ALL_PROJECTS_TEXT.find}')}`);
     // 1.22.3: the board itself moved into components/board/Board.tsx (shared with the project page's Board tab).
     const board = web('components/board/Board.tsx');
-    expect(board).toMatch(/has no “\$\{STATUS_META\[status\]!\.label\}” column, so \$\{taskKey\} stayed where it was\./);
+    expect(board).toMatch(/has no “\{status\}” column, so \{key\} stayed where it was\./);
     const page = web('pages/BoardPage.tsx');
-    expect(page).toContain(`label: '${ALL_PROJECTS_TEXT.title}'`);
+    expect(page).toContain(`label: msg('${ALL_PROJECTS_TEXT.title}')`);
   });
 });

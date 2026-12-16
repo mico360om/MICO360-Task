@@ -1,3 +1,4 @@
+import { msg } from './i18n';
 /**
  * Who can open a project's board (1.22): its owner, its named manager and its team — each with a
  * face, a name and a role. Someone who can no longer open it is left out: a team member in none of
@@ -16,7 +17,7 @@ export interface BoardPerson {
   role: BoardRole;
 }
 
-export const BOARD_ROLE_LABEL: Record<BoardRole, string> = { OWNER: 'Owner', MANAGER: 'Manager', MEMBER: 'Member' };
+export const BOARD_ROLE_LABEL: Record<BoardRole, string> = { OWNER: msg('Owner'), MANAGER: msg('Manager'), MEMBER: msg('Member') };
 
 const nameOf = (u: { firstName?: string | null; lastName?: string | null; username?: string | null }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || '';
 const RANK: Record<BoardRole, number> = { OWNER: 0, MANAGER: 1, MEMBER: 2 };

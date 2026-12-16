@@ -27,15 +27,22 @@ import {
 import { BAR_TONE, ExpandButton, HEAT, HealthPill, ROW } from './parts';
 import { ChartTaskRows } from './TimelineTasks';
 import type { DaysOffRun } from '../../lib/days-off';
+import { plural, t } from '../../lib/i18n';
 
-/** Where a bar's words sit, against the bar (its width is 100%). */
+/** Arabic (right to left): a mask that fades the bar out towards its end on the left. */
+const FADE_END_RTL = 'rtl:[-webkit-mask-image:linear-gradient(270deg,#000_70%,transparent)] rtl:[mask-image:linear-gradient(270deg,#000_70%,transparent)]';
+
+/**
+ * Where a bar's words sit, against the bar (its width is 100%). Inline start/end (Arabic version): time runs right to
+ * left in a right-to-left page, like the calendar, so every position on the chart is measured from the inline start.
+ */
 const LABEL_AT: Record<LabelSpot, (fill: number) => CSSProperties> = {
-  inside: (fill) => ({ right: `calc(${100 - fill}% + 0.25rem)` }),
-  'after-fill': (fill) => ({ left: `calc(${fill}% + 0.25rem)` }),
-  'after-bar': () => ({ left: 'calc(100% + 0.375rem)' }),
-  'before-bar': () => ({ right: 'calc(100% + 0.375rem)' }),
-  end: () => ({ right: '0.25rem' }),
-  start: () => ({ left: '0.25rem' }),
+  inside: (fill) => ({ insetInlineEnd: `calc(${100 - fill}% + 0.25rem)` }),
+  'after-fill': (fill) => ({ insetInlineStart: `calc(${fill}% + 0.25rem)` }),
+  'after-bar': () => ({ insetInlineStart: 'calc(100% + 0.375rem)' }),
+  'before-bar': () => ({ insetInlineEnd: 'calc(100% + 0.375rem)' }),
+  end: () => ({ insetInlineEnd: '0.25rem' }),
+  start: () => ({ insetInlineStart: '0.25rem' }),
 };
 
 /** What a click on the chart opens: a project's details, a group of its milestones, or of its meetings. */
@@ -86,10 +93,10 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
   const backdrop = (
     <div aria-hidden="true" className="week-lines pointer-events-none absolute inset-0" style={{ backgroundSize: `${col}% 100%` }}>
       {daysOff.map((r) => (
-        <div key={r.start} data-day-off={r.holiday ? 'holiday' : 'weekend'} className="hatch-off absolute inset-y-0 opacity-50" style={{ left: `${pct(r.start)}%`, width: `${(r.days / total) * 100}%` }} />
+        <div key={r.start} data-day-off={r.holiday ? 'holiday' : 'weekend'} className="hatch-off absolute inset-y-0 opacity-50" style={{ insetInlineStart: `${pct(r.start)}%`, width: `${(r.days / total) * 100}%` }} />
       ))}
-      {weekX !== null ? <div className="absolute inset-y-0 bg-brand/[0.05]" style={{ left: `${weekX}%`, width: `${(7 / total) * 100}%` }} /> : null}
-      {todayX !== null ? <div className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-brand" style={{ left: `${todayX}%` }} /> : null}
+      {weekX !== null ? <div className="absolute inset-y-0 bg-brand/[0.05]" style={{ insetInlineStart: `${weekX}%`, width: `${(7 / total) * 100}%` }} /> : null}
+      {todayX !== null ? <div className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-brand rtl:translate-x-1/2" style={{ insetInlineStart: `${todayX}%` }} /> : null}
     </div>
   );
 
@@ -103,9 +110,9 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
       <div className="flex min-h-full min-w-[52rem] flex-col">
         <div data-timeline-head className={`${ROW} sticky top-0 z-30 border-b border-line bg-surface-2`}>
           <div className="flex items-end justify-between gap-2 pb-1.5 pe-3 ps-4">
-            <span className="pb-0.5 text-[11px] font-bold uppercase tracking-wider text-ink-2">Project</span>
+            <span className="pb-0.5 text-[11px] font-bold uppercase tracking-wider text-ink-2">{t('Project')}</span>
             <button type="button" onClick={onExpandAll} className="min-h-[1.5rem] rounded-md px-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-ground hover:text-brand">
-              {projects.every((p) => expanded.has(p.id)) ? 'Collapse all' : 'Expand all'}
+              {projects.every((p) => expanded.has(p.id)) ? t('Collapse all') : t('Expand all')}
             </button>
           </div>
           <div className="relative h-[4.25rem] border-s border-line">
@@ -119,7 +126,7 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
                   data-holiday={r.label}
                   title={r.label}
                   className="absolute bottom-0 z-[5] h-1.5 rounded-t-sm bg-warning/70"
-                  style={{ left: `${pct(r.start)}%`, width: `${(r.days / total) * 100}%` }}
+                  style={{ insetInlineStart: `${pct(r.start)}%`, width: `${(r.days / total) * 100}%` }}
                 />
               ))}
             <div aria-hidden="true">
@@ -128,7 +135,7 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
                   key={m.key}
                   className={`absolute top-1.5 whitespace-nowrap text-xs font-bold text-ink ${m.left > 85 ? 'pe-2' : 'ps-2'}`}
                   // A month that begins near the end keeps its label inside the edge.
-                  style={m.left > 85 ? { right: 0 } : { left: `${m.left}%` }}
+                  style={m.left > 85 ? { insetInlineEnd: 0 } : { insetInlineStart: `${m.left}%` }}
                 >
                   {m.label}
                 </span>
@@ -137,14 +144,14 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
                 <span
                   key={w}
                   className={`absolute top-6 text-center text-[11px] tabular-nums ${w === currentWeek ? 'font-bold text-brand' : 'text-ink-2'}`}
-                  style={{ left: `${i * col}%`, width: `${col}%` }}
+                  style={{ insetInlineStart: `${i * col}%`, width: `${col}%` }}
                 >
                   {Number(w.slice(8))}
                 </span>
               ))}
             </div>
             {todayX !== null ? (
-              <span className="absolute bottom-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-brand px-1.5 py-0.5 text-[10.5px] font-bold text-white" style={{ left: `${todayX}%` }}>
+              <span className="absolute bottom-1 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-brand px-1.5 py-0.5 text-[10.5px] font-bold text-white rtl:translate-x-1/2" style={{ insetInlineStart: `${todayX}%` }}>
                 {todayLabel(today)}
               </span>
             ) : null}
@@ -153,21 +160,20 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
 
         <div className={`${ROW} border-b border-line`}>
           <div className="px-4 py-2.5">
-            <p className="text-[13px] font-bold text-ink">Busy weeks</p>
-            <p className="truncate text-xs text-ink-2">Tasks due, all shown projects</p>
+            <p className="text-[13px] font-bold text-ink">{t('Busy weeks')}</p>
+            <p className="truncate text-xs text-ink-2">{t('Tasks due, all shown projects')}</p>
           </div>
-          <ol aria-label="Open tasks due each week" className="grid gap-1 border-s border-line p-1.5" style={{ gridTemplateColumns: `repeat(${range.weeks.length}, minmax(0, 1fr))` }}>
+          <ol aria-label={t('Open tasks due each week')} className="grid gap-1 border-s border-line p-1.5" style={{ gridTemplateColumns: `repeat(${range.weeks.length}, minmax(0, 1fr))` }}>
             {busy.map((n, i) => (
               <li key={range.weeks[i]} className={`flex flex-col items-center justify-center rounded-lg py-1 text-[13px] font-bold leading-tight ${HEAT[heatLevel(n, scale.size)]}`}>
-                <span className="sr-only">Week of {shortDay(range.weeks[i]!, today)}: </span>
-                {n}
-                {n ? <span className="text-[10px] font-semibold opacity-80">{n === 1 ? ' task' : ' tasks'}</span> : null}
+                <span className="sr-only">{t('Week of {day}: ', { day: shortDay(range.weeks[i]!, today) })}</span>
+                {n ? <BusyCount n={n} /> : n}
               </li>
             ))}
           </ol>
         </div>
 
-        <ul aria-label="Projects">
+        <ul aria-label={t('Projects')}>
           {projects.map((p) => (
             <ProjectRow
               key={p.id}
@@ -193,6 +199,15 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
       </div>
     </div>
   );
+}
+
+/** What a screen reader hears for a project's bar: "Apollo: at risk, 9% done, 45% of the time used. Details". */
+function barAria(p: TimelineProject, derived: boolean): string {
+  const parts = [t('{name}: {health}', { name: p.name, health: t(HEALTH_LABEL[p.health]).toLowerCase() }), t('{progress}% done', { progress: p.progress })];
+  if (p.timeUsed !== null && p.health !== 'late') parts.push(t('{used}% of the time used', { used: p.timeUsed }));
+  if (p.health === 'late') parts.push(plural(p.daysLate, { one: '{count} day late', other: '{count} days late' }));
+  if (derived) parts.push(t('dates from its tasks'));
+  return t('{text}. Details', { text: parts.reduce((a, b) => t('{a}, {b}', { a, b })) });
 }
 
 function ProjectRow({
@@ -245,7 +260,7 @@ function ProjectRow({
           <ExpandButton name={p.name} expanded={expanded} onToggle={onExpand} className="h-7 w-7" />
           <ProjectAvatar project={p} size="md" />
           <div className="min-w-0 flex-1">
-            <Link to={`/projects/${p.id}`} title={p.name} className="tap block truncate text-[13.5px] font-bold text-ink hover:text-brand">
+            <Link to={`/projects/${p.id}`} title={p.name} dir="auto" className="tap block truncate text-start text-[13.5px] font-bold text-ink hover:text-brand">
               {p.name}
             </Link>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
@@ -265,9 +280,9 @@ function ProjectRow({
                 onClick={onOpen(projectDetail)}
                 aria-haspopup="dialog"
                 aria-expanded={open === detailKey(projectDetail)}
-                aria-label={`${p.name}: ${HEALTH_LABEL[p.health].toLowerCase()}, ${p.progress}% done${p.timeUsed !== null && p.health !== 'late' ? `, ${p.timeUsed}% of the time used` : ''}${p.health === 'late' ? `, ${p.daysLate} ${p.daysLate === 1 ? 'day' : 'days'} late` : ''}${derived ? ', dates from its tasks' : ''}. Details`}
-                className={`absolute top-3 z-[1] h-6 rounded-md text-start transition-shadow hover:shadow-lift focus-visible:z-20 ${tone.track} ${bar.startsBefore ? 'rounded-s-none' : ''} ${bar.endsAfter ? 'rounded-e-none' : ''} ${bar.open ? 'fade-end' : ''}`}
-                style={{ left: `${bar.left}%`, width: `${bar.width}%` } as CSSProperties}
+                aria-label={barAria(p, derived)}
+                className={`absolute top-3 z-[1] h-6 rounded-md text-start transition-shadow hover:shadow-lift focus-visible:z-20 ${tone.track} ${bar.startsBefore ? 'rounded-s-none' : ''} ${bar.endsAfter ? 'rounded-e-none' : ''} ${bar.open ? `fade-end ${FADE_END_RTL}` : ''}`}
+                style={{ insetInlineStart: `${bar.left}%`, width: `${bar.width}%` } as CSSProperties}
               >
                 {/* Dates from its tasks: a dashed outline round the bar. */}
                 {derived ? <span aria-hidden="true" className="pointer-events-none absolute -inset-[3px] rounded-[7px] border-[1.5px] border-dashed border-ink-2/70" /> : null}
@@ -285,10 +300,10 @@ function ProjectRow({
               {after(projectDetail)}
             </>
           ) : null}
-          {over ? <span aria-hidden="true" className="hatch-late absolute top-3 h-6 rounded-e-md" style={{ left: `${over.left}%`, width: `${over.width}%` }} /> : null}
+          {over ? <span aria-hidden="true" className="hatch-late absolute top-3 h-6 rounded-e-md" style={{ insetInlineStart: `${over.left}%`, width: `${over.width}%` }} /> : null}
           {note ? (
-            // After the bar when it fits, else against the right edge.
-            <span className="absolute top-[2.55rem] whitespace-nowrap text-[11.5px] font-semibold text-health-late" style={lateNoteSpot(end, note) === 'after' ? { left: `calc(${end}% + 0.375rem)` } : { right: '0.375rem' }}>
+            // After the bar when it fits, else against the end edge.
+            <span className="absolute top-[2.55rem] whitespace-nowrap text-[11.5px] font-semibold text-health-late" style={lateNoteSpot(end, note) === 'after' ? { insetInlineStart: `calc(${end}% + 0.375rem)` } : { insetInlineEnd: '0.375rem' }}>
               {note}
             </span>
           ) : null}
@@ -302,8 +317,8 @@ function ProjectRow({
                   aria-haspopup="dialog"
                   aria-expanded={open === detailKey(detail)}
                   aria-label={milestoneMarkerLabel(g, today)}
-                  className="absolute top-6 z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm focus-visible:z-20"
-                  style={{ left: `${pct(g.first) + halfDay}%` }}
+                  className="absolute top-6 z-10 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-sm focus-visible:z-20 rtl:translate-x-1/2"
+                  style={{ insetInlineStart: `${pct(g.first) + halfDay}%` }}
                 >
                   <span aria-hidden="true" className={`h-2.5 w-2.5 rotate-45 ring-2 ring-ink ${g.done ? 'bg-ink' : 'bg-surface'}`} />
                   {g.items.length > 1 ? (
@@ -326,8 +341,8 @@ function ProjectRow({
                   aria-haspopup="dialog"
                   aria-expanded={open === detailKey(detail)}
                   aria-label={markerLabel(g)}
-                  className="absolute top-[2.45rem] z-10 flex h-6 min-w-[1.5rem] -translate-x-1/2 items-center justify-center gap-0.5 rounded-sm px-0.5"
-                  style={{ left: `${pct(g.first) + halfDay}%` }}
+                  className="absolute top-[2.45rem] z-10 flex h-6 min-w-[1.5rem] -translate-x-1/2 items-center justify-center gap-0.5 rounded-sm px-0.5 rtl:translate-x-1/2"
+                  style={{ insetInlineStart: `${pct(g.first) + halfDay}%` }}
                 >
                   {g.items.slice(0, 3).map((m) => (
                     <span key={m.id} aria-hidden="true" className="h-2 w-2 rounded-[2px] bg-meeting" />
@@ -341,5 +356,17 @@ function ProjectRow({
       </div>
       {expanded ? <ChartTaskRows projectId={p.id} name={p.name} range={range} today={today} backdrop={backdrop} onOpenTask={onOpenTask} /> : null}
     </li>
+  );
+}
+
+/** A week's count of tasks: the number big, the word beside it small, in the language's own plural form and order. */
+function BusyCount({ n }: { n: number }) {
+  const [before = '', after = ''] = plural(n, { one: '{count} task', other: '{count} tasks' }, undefined, 'busy week').split(String(n));
+  return (
+    <>
+      {before ? <span className="text-[10px] font-semibold opacity-80">{before}</span> : null}
+      {n}
+      {after ? <span className="text-[10px] font-semibold opacity-80">{after}</span> : null}
+    </>
   );
 }

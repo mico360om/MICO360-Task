@@ -1,5 +1,6 @@
 import { ApiError } from './api-client';
 import { readUserValue, writeUserValue } from './user-storage';
+import { msg, t } from './i18n';
 import { NEEDS_INTERNET_NOW, NeedsInternetError } from './offline/online-only';
 
 /**
@@ -97,20 +98,20 @@ export function dueMatches(row: { dueKey: string | null; late: boolean }, due: s
 }
 
 export const DUE_FILTER_OPTIONS = [
-  { value: '', label: 'Any due date' },
-  { value: 'overdue', label: 'Overdue' },
-  { value: 'today', label: 'Due today' },
-  { value: 'week', label: 'Due this week' },
-  { value: 'none', label: 'No due date' },
+  { value: '', label: msg('Any due date') },
+  { value: 'overdue', label: msg('Overdue') },
+  { value: 'today', label: msg('Due today') },
+  { value: 'week', label: msg('Due this week') },
+  { value: 'none', label: msg('No due date') },
 ];
 
 export const PRIORITY_FILTER_OPTIONS = [
-  { value: '', label: 'Any priority' },
-  { value: 'SUPER_URGENT', label: 'Super Urgent' },
-  { value: 'URGENT', label: 'Urgent' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'NORMAL', label: 'Normal' },
-  { value: 'LOW', label: 'Low' },
+  { value: '', label: msg('Any priority') },
+  { value: 'SUPER_URGENT', label: msg('Super Urgent') },
+  { value: 'URGENT', label: msg('Urgent') },
+  { value: 'HIGH', label: msg('High') },
+  { value: 'NORMAL', label: msg('Normal') },
+  { value: 'LOW', label: msg('Low') },
 ];
 
 /** The rows shown at first, and how many more each "Show 100 more" adds. */
@@ -154,15 +155,14 @@ export function writeTableMemory(userId: string | null | undefined, page: string
  * save — " and why (the server's own reason when it gave one).
  */
 export function saveFailureText(err: unknown): string {
-  const lead = 'Couldn’t save — ';
   if (err instanceof ApiError) {
-    if (err.status === 403) return `${lead}you don’t have permission to do that.`;
-    if (err.code === 'VERSION_CONFLICT') return `${lead}someone else changed it meanwhile. Try again.`;
-    if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return `${lead}${err.message}`;
-    return `${lead}please try again.`;
+    if (err.status === 403) return t('Couldn’t save — you don’t have permission to do that.');
+    if (err.code === 'VERSION_CONFLICT') return t('Couldn’t save — someone else changed it meanwhile. Try again.');
+    if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return t('Couldn’t save — {reason}', { reason: err.message });
+    return t('Couldn’t save — please try again.');
   }
   // Fix round 1: refused offline by the api client (the safety net).
-  if (err instanceof NeedsInternetError) return `${lead}${NEEDS_INTERNET_NOW}`;
-  if (err instanceof TypeError) return `${lead}check your connection and try again.`;
-  return `${lead}please try again.`;
+  if (err instanceof NeedsInternetError) return t('Couldn’t save — {reason}', { reason: t(NEEDS_INTERNET_NOW) });
+  if (err instanceof TypeError) return t('Couldn’t save — check your connection and try again.');
+  return t('Couldn’t save — please try again.');
 }

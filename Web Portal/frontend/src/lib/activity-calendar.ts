@@ -4,7 +4,9 @@
  */
 import { monthOf, monthWeeks, shiftMonth, weekDays, type DayCell, type WeekStart } from './calendar';
 import { shiftDayKey } from './due-date';
-import { dayText } from './day-words';
+import { dayText } from './day-words-local';
+import { currentLang, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 export type ActivityCalendarMode = 'month' | 'week';
 
@@ -43,13 +45,19 @@ export function shadeStep(count: number, max: number): 0 | 1 | 2 | 3 | 4 {
 
 /** "November 2026"; a week: "2 – 8 Nov 2026", "30 Nov – 6 Dec 2026", "28 Dec 2026 – 3 Jan 2027". */
 export function periodText(mode: ActivityCalendarMode, cursor: string, weekStart: WeekStart): string {
+  const en = currentLang() === 'en';
   if (mode === 'month') {
     const { year, month0 } = monthOf(cursor);
-    return `${MONTHS[month0]} ${year}`;
+    return en ? `${MONTHS[month0]} ${year}` : fmtDate(Date.UTC(year, month0, 15), { month: 'long', year: 'numeric', timeZone: 'UTC' });
   }
   const days = weekDays(cursor, weekStart);
   const first = days[0]!;
   const last = days[6]!;
+  if (!en) {
+    // Another language: its own day words (day-words.ts is fixed English, for PDFs and emails).
+    const at = (key: string, year: boolean) => fmtDate(`${key}T12:00:00Z`, { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+    return t('{from} – {to}', { from: first.slice(0, 4) !== last.slice(0, 4) ? at(first, true) : first.slice(0, 7) !== last.slice(0, 7) ? at(first, false) : String(Number(first.slice(8, 10))), to: at(last, true) });
+  }
   if (first.slice(0, 4) !== last.slice(0, 4)) return `${dayText(first)} – ${dayText(last)}`;
   if (first.slice(0, 7) !== last.slice(0, 7)) return `${dayText(first, { year: false })} – ${dayText(last)}`;
   return `${Number(first.slice(8, 10))} – ${dayText(last)}`;
@@ -57,5 +65,5 @@ export function periodText(mode: ActivityCalendarMode, cursor: string, weekStart
 
 /** "No changes", "1 change", "12 changes". */
 export function changesText(n: number): string {
-  return n === 0 ? 'No changes' : n === 1 ? '1 change' : `${n} changes`;
+  return n === 0 ? t('No changes') : plural(n, { one: '1 change', other: '{count} changes' });
 }
