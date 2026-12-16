@@ -108,3 +108,38 @@ describe('Door screens for a room with several doors', () => {
     expect(screen.getByText(/Each door’s screen needs its own name/)).toBeInTheDocument();
   });
 });
+
+// Room Display 1.3.0 (16 Dec 2026, owner: "make sure the new .apk is ready for the meeting rooms"): the door tablet
+// app is offered from the site's own /downloads, only when the site has the file (so never a "not found" link).
+describe('Door screens: the Room Display app download', () => {
+  const withConfig = (roomDisplayApp: unknown) => {
+    const base = vi.mocked(fetch);
+    const inner = base.getMockImplementation()!;
+    base.mockImplementation(async (url, init) => {
+      if (new URL(String(url), 'http://x').pathname === '/api/v1/config') return json({ data: { timeZone: 'Asia/Muscat', productName: 'P', companyName: 'C', serverTime: '2027-01-12T06:00:00Z', roomDisplayApp } });
+      return inner(url, init);
+    });
+  };
+
+  it('links to the hosted file with its version when the site has it', async () => {
+    withConfig({ url: '/downloads/MICO360-Room-Display.apk', version: '1.3.0' });
+    renderDialog();
+    const link = await screen.findByRole('link', { name: 'Download the Room Display app 1.3.0' });
+    expect(link).toHaveAttribute('href', '/downloads/MICO360-Room-Display.apk');
+    expect(link).toHaveAttribute('download');
+  });
+
+  it('shows no link when the site has no file (or the server is older)', async () => {
+    withConfig(null);
+    renderDialog();
+    await screen.findByRole('listitem', { name: 'North door' });
+    expect(screen.queryByRole('link', { name: /Room Display app/ })).toBeNull();
+  });
+
+  it('never links anywhere but the site’s own downloads', async () => {
+    withConfig({ url: 'https://elsewhere.example/app.apk', version: '9.9.9' });
+    renderDialog();
+    await screen.findByRole('listitem', { name: 'North door' });
+    expect(screen.queryByRole('link', { name: /Room Display app/ })).toBeNull();
+  });
+});

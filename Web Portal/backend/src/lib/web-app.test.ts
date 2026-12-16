@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync } from 'node:zlib';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { registerWebApp, isClientRoute, webAppCsp, cacheControlFor, androidAppLink, robotsTagFor, HOSTED_APK_PATH, HOSTED_EXTENSION_PATH, downloadsDirFor, emailDownloadLinks } from './web-app';
+import { registerWebApp, isClientRoute, webAppCsp, cacheControlFor, androidAppLink, robotsTagFor, HOSTED_APK_PATH, HOSTED_EXTENSION_PATH, HOSTED_ROOM_DISPLAY_APK_PATH, downloadsDirFor, emailDownloadLinks, roomDisplayApkPaths, roomDisplayAppLink } from './web-app';
 
 describe('isClientRoute', () => {
   it('accepts page routes and rejects server paths, files and non-GET requests', () => {
@@ -493,6 +493,70 @@ describe('the Android app in a downloads folder kept across deploys', () => {
       expect(androidAppLink('', root, downloads)).toBeNull();
       writeFileSync(join(downloads, 'MICO360-Tasks.apk'), 'PK');
       expect(androidAppLink('', root, downloads)).toBe(HOSTED_APK_PATH);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  // Room Display 1.3.0 (16 Dec 2026): the door tablet app's file was not on the list of downloads, so a copy put in
+  // the downloads folder (or the web root's downloads/) answered 404. It is served like the phone app now.
+  it('serves the Room Display app from the downloads folder, as a download, before the web root’s copy', async () => {
+    const { base, root, downloads } = site();
+    const app = await serve(root, downloads);
+    try {
+      expect(HOSTED_ROOM_DISPLAY_APK_PATH).toBe('/downloads/MICO360-Room-Display.apk');
+      expect((await app.inject({ method: 'HEAD', url: HOSTED_ROOM_DISPLAY_APK_PATH })).statusCode).toBe(404);
+      mkdirSync(join(root, 'downloads'));
+      writeFileSync(join(root, 'downloads', 'MICO360-Room-Display.apk'), Buffer.from('PK-door-in-the-build'));
+      expect((await app.inject({ method: 'GET', url: HOSTED_ROOM_DISPLAY_APK_PATH })).rawPayload.toString()).toBe('PK-door-in-the-build');
+      // Uploaded while the server runs: served at once, under its own name, always checked for a newer build.
+      writeFileSync(join(downloads, 'MICO360-Room-Display.apk'), Buffer.from('PK-door-kept'));
+      const res = await app.inject({ method: 'GET', url: HOSTED_ROOM_DISPLAY_APK_PATH });
+      expect(res.statusCode).toBe(200);
+      expect(res.rawPayload.toString()).toBe('PK-door-kept');
+      expect(res.headers['content-type']).toBe('application/vnd.android.package-archive');
+      expect(res.headers['content-disposition']).toBe('attachment; filename="MICO360-Room-Display.apk"');
+      expect(res.headers['cache-control']).toBe('no-cache');
+      // Other names stay refused (an old versioned file name is not served).
+      writeFileSync(join(downloads, 'MICO360-Room-Display-1.2.0.apk'), Buffer.from('PK-old'));
+      expect((await app.inject({ method: 'GET', url: '/downloads/MICO360-Room-Display-1.2.0.apk' })).statusCode).toBe(404);
+    } finally {
+      await app.close();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it('the web root alone (the Windows office server) serves the Room Display app too', async () => {
+    const { base, root } = site();
+    mkdirSync(join(root, 'downloads'));
+    writeFileSync(join(root, 'downloads', 'MICO360-Room-Display.apk'), Buffer.from('PK-door'));
+    const app = Fastify();
+    await registerWebApp(app, { root });
+    await app.ready();
+    try {
+      const res = await app.inject({ method: 'GET', url: HOSTED_ROOM_DISPLAY_APK_PATH });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-disposition']).toBe('attachment; filename="MICO360-Room-Display.apk"');
+    } finally {
+      await app.close();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it('roomDisplayAppLink says whether the site has the Room Display app (downloads folder or web root)', () => {
+    const { base, root, downloads } = site();
+    try {
+      expect(roomDisplayApkPaths(root, downloads)).toEqual([join(downloads, 'MICO360-Room-Display.apk'), join(root, 'downloads', 'MICO360-Room-Display.apk')]);
+      expect(roomDisplayApkPaths(null, null)).toEqual([]);
+      expect(roomDisplayAppLink(root, downloads)).toBeNull();
+      mkdirSync(join(root, 'downloads'));
+      writeFileSync(join(root, 'downloads', 'MICO360-Room-Display.apk'), 'PK');
+      expect(roomDisplayAppLink(root, downloads)).toBe(HOSTED_ROOM_DISPLAY_APK_PATH);
+      rmSync(join(root, 'downloads'), { recursive: true });
+      writeFileSync(join(downloads, 'MICO360-Room-Display.apk'), 'PK');
+      expect(roomDisplayAppLink(null, downloads)).toBe(HOSTED_ROOM_DISPLAY_APK_PATH);
+      // The phone app's link is not the door app's.
+      expect(androidAppLink('', root, downloads)).toBeNull();
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

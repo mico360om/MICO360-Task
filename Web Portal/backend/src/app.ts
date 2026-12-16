@@ -273,6 +273,11 @@ export interface AppDeps extends AuthRouteDeps {
     company?: () => Promise<{ weekStart: 0 | 1 | 6; weeklySummaryEnabled: boolean }>;
     /** 1.23: automatic Teams links are set up on this server (the website shows them only then). */
     microsoftTeams?: boolean;
+    /**
+     * The Room Display app (meeting-room door tablets) this site hosts: its address and the version inside the file,
+     * or null when the file isn't there. Read on each /config, so a file uploaded later shows without a restart.
+     */
+    roomDisplayApp?: () => { url: string; version: string | null } | null;
   };
   /**
    * Live account state for the auth guard (token version, status, current roles). When set, a
@@ -901,6 +906,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       collectBrowserErrors: deps.errorLog ? await deps.errorLog.collectingNow() : false,
       // 1.23: Teams links are set up here (Settings → Microsoft Teams and the meeting form's tick show then).
       microsoftTeams: deps.appConfig?.microsoftTeams ?? false,
+      // Room Display app (door tablets): Admin › Manage rooms → Door screens offers this site's own copy; null: none here.
+      roomDisplayApp: (() => {
+        try {
+          return deps.appConfig?.roomDisplayApp?.() ?? null;
+        } catch {
+          return null;
+        }
+      })(),
       // Dec 2026: System Settings → Meeting rooms on/off (the web app and the phone app hide Rooms when false).
       roomsEnabled: deps.roomsEnabled ? await deps.roomsEnabled().catch(() => true) : true,
       // Offline app (Dec 2026): whether the installed app may keep an offline copy, and for how many days (0 = no limit).

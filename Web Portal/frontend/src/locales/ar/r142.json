@@ -213,5 +213,8 @@
   "created the next repeat": "أنشأ التكرار التالي",
   "created the next repeat {key}": "أنشأ التكرار التالي {key}",
   "created this task because {key} repeats": "أنشأ هذه المهمة لأن {key} تتكرر",
-  "made the next repeat of": "أنشأ التكرار التالي لـ"
+  "made the next repeat of": "أنشأ التكرار التالي لـ",
+  "For a tablet fixed on the door, install the MICO360 Room Display app for Android:": "لجهاز لوحي مثبّت على الباب، ثبّت تطبيق MICO360 Room Display لنظام Android:",
+  "Download the Room Display app {version}": "تنزيل تطبيق Room Display {version}",
+  "Download the Room Display app": "تنزيل تطبيق Room Display"
 }

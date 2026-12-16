@@ -21,6 +21,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Door screens: each room has a Screen language (English or Arabic) in Manage rooms → Door screens; all 13 door designs work in Arabic.
 - Door screens: room facilities are now even tiles with an icon and a plain name (TV screen, Video calls, Coffee and tea…), with "+N more" when they don't all fit; the same names and icons show when booking a room, on room details, in Manage rooms and in approvals.
 - MICO AI answers in Arabic for people who chose Arabic (unless they write in another language).
+- Door screens (Admin › Manage rooms → Door screens) offer the MICO360 Room Display app for door tablets from the website itself (/downloads/MICO360-Room-Display.apk), with its version, once the file is on the site. Before, a Room Display file put in the site's downloads folder answered "not found". MICO360 Room Display 1.3.0 (the door tablet app, released separately as a new APK) carries the fixes listed under 1.34.1 for "Leave kiosk mode", a page refreshed after an offline start, one clock for dimming and waking, and a pairing that can't be saved
 
 ### Improvements
 - Board columns keep the names people gave them; the site's own starting names (To Do, In Progress, Review, Done…) show in Arabic for Arabic readers as long as nobody renamed them.

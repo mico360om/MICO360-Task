@@ -36,8 +36,32 @@ const APK_FILE = HOSTED_APK_PATH.slice(HOSTED_APK_PATH.lastIndexOf('/') + 1);
 export const HOSTED_EXTENSION_PATH = '/downloads/MICO360-Tasks-Chrome-Extension.zip';
 const EXTENSION_FILE = HOSTED_EXTENSION_PATH.slice(HOSTED_EXTENSION_PATH.lastIndexOf('/') + 1);
 
+/**
+ * The MICO360 Room Display app (the meeting-room door tablet app, Dec 2026), hosted like the phone app: one address
+ * for every release (a new build replaces the file), in the downloads folder kept across deploys or the web root's
+ * downloads/. Admin › Manage rooms → Door screens offers it. Before 1.42 this name was not on the list below, so a
+ * copy put in the downloads folder answered 404.
+ */
+export const HOSTED_ROOM_DISPLAY_APK_PATH = '/downloads/MICO360-Room-Display.apk';
+export const ROOM_DISPLAY_APK_FILE = HOSTED_ROOM_DISPLAY_APK_PATH.slice(HOSTED_ROOM_DISPLAY_APK_PATH.lastIndexOf('/') + 1);
+
 /** The only files served under /downloads/. */
-const DOWNLOAD_FILES = new Set([APK_FILE, EXTENSION_FILE]);
+const DOWNLOAD_FILES = new Set([APK_FILE, EXTENSION_FILE, ROOM_DISPLAY_APK_FILE]);
+
+/**
+ * Where this server keeps the Room Display app, in the order it is served (the downloads folder first, then the web
+ * root) — for /config, which says whether the site offers it and which version.
+ */
+export function roomDisplayApkPaths(webRoot: string | null, downloadsDir: string | null | undefined): string[] {
+  return [downloadsDir ? join(downloadsDir, ROOM_DISPLAY_APK_FILE) : null, webRoot ? join(webRoot, 'downloads', ROOM_DISPLAY_APK_FILE) : null].filter(
+    (p): p is string => !!p,
+  );
+}
+
+/** The Room Display app's address on this site when the file is there, else null (the website then shows no link). */
+export function roomDisplayAppLink(webRoot: string | null, downloadsDir: string | null | undefined): string | null {
+  return roomDisplayApkPaths(webRoot, downloadsDir).some((p) => existsSync(p)) ? HOSTED_ROOM_DISPLAY_APK_PATH : null;
+}
 
 /**
  * The "Download for Android" link: the configured one, else the APK this server hosts (in the
