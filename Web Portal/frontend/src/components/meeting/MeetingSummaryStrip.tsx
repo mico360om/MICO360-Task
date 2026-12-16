@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { FOCUSES, FOCUS_LABELS, type MeetingFocus, type MeetingSummary } from '../../lib/meeting-list';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Icon } from './kit';
+import { plural, t } from '../../lib/i18n';
 
 const LIST = (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -42,12 +43,11 @@ export function MeetingSummaryStrip({
   focus: MeetingFocus | undefined;
   onFocus: (focus: MeetingFocus | undefined) => void;
 }) {
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const hint: Partial<Record<MeetingFocus, string>> = {
-    actions: summary.actions ? `in ${plural(summary.actionMeetings, 'meeting', 'meetings')}` : undefined,
+    actions: summary.actions ? plural(summary.actionMeetings, { one: 'in {count} meeting', other: 'in {count} meetings' }) : undefined,
   };
   return (
-    <div role="group" aria-label="Meetings at a glance" className={STRIP_GRID}>
+    <div role="group" aria-label={t('Meetings at a glance')} className={STRIP_GRID}>
       {FOCUSES.map((key) => {
         const value = summary[key];
         const pressed = focus === key;
@@ -61,7 +61,7 @@ export function MeetingSummaryStrip({
                 <span className="font-display text-lg font-bold leading-none tabular-nums text-ink lg:text-2xl">{value}</span>
                 {hint[key] ? <span className="hidden whitespace-nowrap text-xs text-ink-3 lg:inline">{hint[key]}</span> : null}
               </span>
-              <span className="block min-w-0 text-xs font-medium leading-snug text-ink-2 lg:mt-1.5">{FOCUS_LABELS[key]}</span>
+              <span className="block min-w-0 text-xs font-medium leading-snug text-ink-2 lg:mt-1.5">{t(FOCUS_LABELS[key])}</span>
             </span>
             <span aria-hidden="true" className={`hidden h-9 w-9 flex-none place-items-center rounded-xl xl:grid ${value ? LOOK[key].bubble : 'bg-ground text-ink-3'}`}>{LOOK[key].icon}</span>
           </>
@@ -80,7 +80,7 @@ export function MeetingSummaryStrip({
             type="button"
             data-summary-tile
             aria-pressed={pressed}
-            title={pressed ? 'Show all meetings' : key === 'actions' ? 'Show the meetings with open action items' : `Show these meetings`}
+            title={pressed ? t('Show all meetings') : key === 'actions' ? t('Show the meetings with open action items') : t('Show these meetings')}
             onClick={() => onFocus(pressed ? undefined : key)}
             className={`${frame} ${TOUCH_TALL} shadow-soft transition-[border-color,background-color,box-shadow] ${
               pressed ? 'border-brand/60 bg-brand/[0.07] ring-1 ring-brand/30' : 'border-line bg-surface hover:border-brand/35 hover:shadow-lift'

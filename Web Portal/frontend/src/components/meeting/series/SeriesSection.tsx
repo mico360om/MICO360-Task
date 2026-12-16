@@ -15,6 +15,7 @@ import { Section, SectionError } from '../kit';
 import { meetingFailure } from '../meeting-actions';
 import { CarriedItems } from './CarriedItems';
 import { NeedsInternet } from '../../offline/NeedsInternet';
+import { plural, t } from '../../../lib/i18n';
 
 /** How many earlier and upcoming meetings show around this one before "Show all". */
 const AROUND = 3;
@@ -31,9 +32,9 @@ export function SeriesMeetingRow({ m, timeZone, now, current = false, actions }:
           <bdi>{m.title}</bdi>
         </span>
         <span className="flex flex-none flex-wrap items-center gap-1 empty:hidden">
-          {current ? <Badge tone="brand">This meeting</Badge> : null}
-          {m.status !== 'SCHEDULED' ? <Badge tone={meetingStatusTone(m.status)}>{MEETING_STATUS_LABELS[m.status]}</Badge> : null}
-          {m.minutesFinal ? <Badge tone="success">Minutes final</Badge> : null}
+          {current ? <Badge tone="brand">{t('This meeting')}</Badge> : null}
+          {m.status !== 'SCHEDULED' ? <Badge tone={meetingStatusTone(m.status)}>{t(MEETING_STATUS_LABELS[m.status])}</Badge> : null}
+          {m.minutesFinal ? <Badge tone="success">{t('Minutes final')}</Badge> : null}
         </span>
       </span>
     </>
@@ -60,7 +61,7 @@ export function useNewMeetingInSeries(seriesId: string | null) {
   return {
     open: () => load.mutate(),
     busy: load.isPending,
-    error: load.isError ? meetingFailure(load.error, 'Couldn’t start a new meeting in this series.') : null,
+    error: load.isError ? meetingFailure(load.error, t('Couldn’t start a new meeting in this series.')) : null,
     clearError: () => load.reset(),
     prefill,
     close: () => setPrefill(null),
@@ -100,11 +101,11 @@ export function SeriesSection({ context, meetingId, timeZone, canAddNew, now = n
   return (
     <Section
       id="series"
-      title="Series"
-      count={list.length > 1 ? `${list.length} meetings` : undefined}
+      title={t('Series')}
+      count={list.length > 1 ? plural(list.length, { one: '{count} meeting', other: '{count} meetings' }) : undefined}
       aside={
         <Link to={seriesHref(context.series.id)} className={`tap rounded text-sm font-medium text-brand hover:underline ${TOUCH_TALL}`}>
-          Open series
+          {t('Open series')}
         </Link>
       }
     >
@@ -113,19 +114,19 @@ export function SeriesSection({ context, meetingId, timeZone, canAddNew, now = n
       </p>
       <SectionError message={newMeeting.error} onDismiss={newMeeting.clearError} />
       <div className="flex flex-col gap-2">
-        {group('Earlier', earlier)}
-        {group('Coming up', upcoming)}
+        {group(t('Earlier'), earlier)}
+        {group(t('Coming up'), upcoming)}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
         {shown.length < list.length || all ? (
           <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)} aria-expanded={all}>
-            {all ? 'Show fewer' : `Show all ${list.length} meetings`}
+            {all ? t('Show fewer') : plural(list.length, { one: 'Show all {count} meetings', other: 'Show all {count} meetings' })}
           </Button>
         ) : null}
         {canAddNew ? (
           <NeedsInternet>
           <Button variant="secondary" size="sm" loading={newMeeting.busy} onClick={newMeeting.open} className="ms-auto">
-            + New meeting in this series
+            {t('+ New meeting in this series')}
           </Button>
           </NeedsInternet>
         ) : null}
@@ -148,7 +149,7 @@ export function useCarriedStatus(refreshKeys: ReadonlyArray<readonly unknown[]>)
       void qc.invalidateQueries({ queryKey: ['my-action-items'] });
       void qc.invalidateQueries({ queryKey: ['meetings'] });
     },
-    onError: (err) => setError(meetingFailure(err, 'Couldn’t change the action item.')),
+    onError: (err) => setError(meetingFailure(err, t('Couldn’t change the action item.'))),
   });
   return { change: (item: CarriedItem, status: ActionItemStatus) => mut.mutate({ item, status }), busy: mut.isPending, error, clearError: () => setError(null) };
 }
@@ -165,13 +166,13 @@ export function CarryOverSection({ context, meetingId, timeZone, editable, now =
   if (!hasEarlier && items.length === 0) return null;
   if (items.length === 0) {
     return (
-      <Section id="carry-over" title="Open from earlier meetings" compact aside={<p className="text-sm text-ink-3">Nothing open from the series’ earlier meetings</p>}>
+      <Section id="carry-over" title={t('Open from earlier meetings')} compact aside={<p className="text-sm text-ink-3">{t('Nothing open from the series’ earlier meetings')}</p>}>
         {null}
       </Section>
     );
   }
   return (
-    <Section id="carry-over" title="Open from earlier meetings" count={`${items.length} open`}>
+    <Section id="carry-over" title={t('Open from earlier meetings')} count={plural(items.length, { one: '{count} open', other: '{count} open' })}>
       <SectionError message={status.error} onDismiss={status.clearError} />
       <CarriedItems items={items} timeZone={timeZone} now={now} busy={status.busy} onStatus={editable ? status.change : undefined} />
     </Section>

@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
-import { ACTION_STATUS_LABELS, type ActionItemStatus } from '../../../api/meetings';
+import type { ActionItemStatus } from '../../../api/meetings';
 import type { CarriedItem } from '../../../api/meeting-series';
 import { SearchableSelect } from '../../ui/SearchableSelect';
-import { actionStatusClass } from '../../../lib/meetingFormat';
+import { actionStatusClass, actionStatusLabel } from '../../../lib/meetingFormat';
 import { dueDayKey } from '../../../lib/due-date';
-import { dayText } from '../../../lib/day-words';
+import { meetingDayText as dayText } from '../../../lib/meetingFormat';
+import { t } from '../../../lib/i18n';
 import { seriesDay } from '../../../lib/meeting-series';
 import { TOUCH_TALL } from '../../../lib/touch';
 import { Icon, TaskNumber } from '../kit';
@@ -50,26 +51,26 @@ export function CarriedItems({
               <Link
                 to={`/meetings/${encodeURIComponent(item.meeting.id)}`}
                 title={item.meeting.title}
-                aria-label={`from ${from}: ${item.meeting.title}`}
+                aria-label={t('from {day}: {title}', { day: from, title: item.meeting.title })}
                 className={`${CHIP} bg-ground text-ink-2 hover:text-brand ${TOUCH_TALL}`}
               >
-                from {from}
+                {t('from {day}', { day: from })}
               </Link>
               <span className={`${CHIP} bg-ground ${item.assigneeName ? 'text-ink' : 'text-ink-3'}`}>
-                <span className="sr-only">Owner: </span>
-                <bdi className="truncate">{item.assigneeName ?? 'Unassigned'}</bdi>
+                <span className="sr-only">{t('Owner:')} </span>
+                <bdi className="truncate">{item.assigneeName ?? t('Unassigned')}</bdi>
               </span>
               <span className={`${CHIP} ${item.overdue ? `${OVERDUE_CLASS.chip} font-semibold` : day ? 'bg-ground text-ink' : 'bg-ground text-ink-3'}`}>
-                {day ? <>Due {dayText(day)}</> : 'No due date'}
-                {item.overdue ? <span> · overdue</span> : null}
+                {day ? t('Due {date}', { date: dayText(day) }) : t('No due date')}
+                {item.overdue ? <span> · {t('overdue')}</span> : null}
               </span>
               {onStatus && offline ? (
                 // Offline app (Task 15): the carried status changes everywhere at once — it needs the server.
-                <span title={NEEDS_INTERNET} data-needs-internet data-carried-offline className="inline-flex">
+                <span title={t(NEEDS_INTERNET)} data-needs-internet data-carried-offline className="inline-flex">
                   <SearchableSelect
                     size="chip"
-                    ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]} (${NEEDS_INTERNET})`}
-                    options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
+                    ariaLabel={t('Status for {item}: {status} ({note})', { item: d, status: actionStatusLabel(item.status), note: t(NEEDS_INTERNET) })}
+                    options={STATUSES.map((s) => ({ value: s, label: actionStatusLabel(s) }))}
                     value={item.status}
                     disabled
                     onChange={() => {}}
@@ -79,21 +80,21 @@ export function CarriedItems({
               ) : onStatus ? (
                 <SearchableSelect
                   size="chip"
-                  ariaLabel={`Status for ${d}: ${ACTION_STATUS_LABELS[item.status]}`}
-                  options={STATUSES.map((s) => ({ value: s, label: ACTION_STATUS_LABELS[s] }))}
+                  ariaLabel={t('Status for {item}: {status}', { item: d, status: actionStatusLabel(item.status) })}
+                  options={STATUSES.map((s) => ({ value: s, label: actionStatusLabel(s) }))}
                   value={item.status}
                   disabled={busy}
                   onChange={(v) => onStatus(item, v as ActionItemStatus)}
                   chipClassName={actionStatusClass(item.status)}
                 />
               ) : (
-                <span className={`${CHIP} ${actionStatusClass(item.status)}`}>{ACTION_STATUS_LABELS[item.status]}</span>
+                <span className={`${CHIP} ${actionStatusClass(item.status)}`}>{actionStatusLabel(item.status)}</span>
               )}
               {item.taskId ? (
                 <Link to={`?task=${encodeURIComponent(item.taskId)}`} className={`group inline-flex min-h-7 items-center gap-1 rounded-md px-1 text-xs font-medium text-ink-2 hover:text-brand ${TOUCH_TALL}`}>
                   <span className="text-success">{Icon.task}</span>
                   <TaskNumber value={item.taskKey} />
-                  <span className="sr-only"> — open the linked task</span>
+                  <span className="sr-only"> {t('— open the linked task')}</span>
                 </Link>
               ) : null}
             </div>

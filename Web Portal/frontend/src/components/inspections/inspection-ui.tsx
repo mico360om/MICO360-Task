@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
-import type { ItemResult } from '../../lib/inspection-rules';
+import { Fragment, type ReactNode } from 'react';
+import { formatNumber, limitsText, type InspectionStatus, type ItemResult, type ReadingItem, type SignatureRole } from '../../lib/inspection-rules';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 /** Small shared pieces of the inspection screens: result chips, dates, icons. */
 
@@ -17,14 +19,29 @@ function parts(iso: string, timeZone: string) {
   return Object.fromEntries(f.formatToParts(d).map((p) => [p.type, p.value])) as Record<string, string>;
 }
 
+const arabic = () => currentLang() === 'ar';
+
+/** An Arabic date in the zone (the device's when the zone is unknown). */
+function arabicDate(iso: string, timeZone: string | undefined, options: Intl.DateTimeFormatOptions): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return fmtDate(d, { ...options, timeZone });
+  } catch {
+    return fmtDate(d, options);
+  }
+}
+
 /** "27 Oct 2026" in the company's time zone. */
 export function dayText(iso: string | null | undefined, timeZone: string): string {
+  if (iso && arabic()) return arabicDate(iso, timeZone, { day: 'numeric', month: 'short', year: 'numeric' });
   const p = iso ? parts(iso, timeZone) : null;
   return p ? `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}` : '';
 }
 
 /** "27 Oct 2026, 14:05" in the company's time zone. */
 export function dateTimeText(iso: string | null | undefined, timeZone: string): string {
+  if (iso && arabic()) return arabicDate(iso, timeZone, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const p = iso ? parts(iso, timeZone) : null;
   return p ? `${Number(p.day)} ${MONTHS[Number(p.month) - 1]} ${p.year}, ${p.hour}:${p.minute}` : '';
 }
@@ -32,6 +49,7 @@ export function dateTimeText(iso: string | null | undefined, timeZone: string): 
 /** 'YYYY-MM-DD' → "27 Oct 2026" (a calendar day, never shifted). */
 export function calendarDayText(key: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key);
+  if (m && arabic()) return arabicDate(`${m[1]}-${m[2]}-${m[3]}T12:00:00.000Z`, 'UTC', { day: 'numeric', month: 'short', year: 'numeric' });
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : key;
 }
 
@@ -85,26 +103,57 @@ export const InspectIcon = {
 };
 
 const RESULT_STYLE: Record<ItemResult, { text: string; cls: string; icon: ReactNode }> = {
-  PASS: { text: 'Pass', cls: 'bg-success-soft text-success', icon: InspectIcon.pass },
-  FAIL: { text: 'Fail', cls: 'bg-danger-soft text-danger', icon: InspectIcon.fail },
-  NA: { text: 'N/A', cls: 'bg-ground text-ink-2', icon: InspectIcon.na },
+  PASS: { text: msg('Pass'), cls: 'bg-success-soft text-success', icon: InspectIcon.pass },
+  FAIL: { text: msg('Fail'), cls: 'bg-danger-soft text-danger', icon: InspectIcon.fail },
+  NA: { text: msg('N/A'), cls: 'bg-ground text-ink-2', icon: InspectIcon.na },
 };
 
 /** A result in words with its own mark (never colour alone): ✓ Pass, ✕ Fail, – N/A. */
 export function ResultChip({ result, className = '' }: { result: ItemResult | null; className?: string }) {
-  if (!result) return <span className={`inline-flex items-center rounded-md bg-ground px-1.5 py-0.5 text-xs font-medium text-ink-3 ${className}`}>Not answered</span>;
+  if (!result) return <span className={`inline-flex items-center rounded-md bg-ground px-1.5 py-0.5 text-xs font-medium text-ink-3 ${className}`}>{t('Not answered')}</span>;
   const s = RESULT_STYLE[result];
   return (
     <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide ${s.cls} ${className}`}>
       {s.icon}
-      {s.text}
+      {t(s.text)}
     </span>
   );
 }
 
+/** An item's result in words: Pass, Fail, N/A. */
+export const resultWord = (r: ItemResult) => t(RESULT_STYLE[r].text);
+
+const SIGNER: Record<SignatureRole, string> = { INSPECTOR: msg('Inspector'), CLIENT: msg('Client'), SUPERVISOR: msg('Supervisor') };
+/** Who signs, in words: Inspector, Client, Supervisor. */
+export const signerWord = (role: SignatureRole) => t(SIGNER[role]);
+
+/** A reading's limits in words ("0–150 psi", "at least 0 psi"); '' without limits. */
+export function limitsWords(item: Pick<ReadingItem, 'min' | 'max' | 'unit'>): string {
+  const { min, max, unit } = item;
+  if (!arabic() || (min !== null && max !== null)) return limitsText(item);
+  if (min !== null) return t('at least {value}', { value: unit ? `${formatNumber(min)} ${unit}` : formatNumber(min) });
+  if (max !== null) return t('at most {value}', { value: unit ? `${formatNumber(max)} ${unit}` : formatNumber(max) });
+  return '';
+}
+
+/** "Passed", "2 failed", "All N/A"; while in progress "12 of 40 answered" (the server's words, in the language in force). */
+export function outcomeWords(status: InspectionStatus, c: { total: number; answered: number; passed: number; failed: number; na: number }): string {
+  if (status === 'FINISHED') {
+    if (c.failed > 0) return plural(c.failed, { one: '{count} failed', other: '{count} failed' }, undefined, 'inspection');
+    if (c.passed === 0 && c.na > 0) return t('All N/A');
+    return t('Passed');
+  }
+  const answered = t('{answered} of {total} answered', { answered: c.answered, total: c.total });
+  return c.failed ? plural(c.failed, { one: '{answered} · {count} failed', other: '{answered} · {count} failed' }, { answered }) : answered;
+}
+
+/** An inspection's result line: the server's words, or the same worked out in Arabic. */
+export const outcomeOf = (x: { status: InspectionStatus; counts: { total: number; answered: number; passed: number; failed: number; na: number }; result: string }) =>
+  arabic() ? outcomeWords(x.status, x.counts) : x.result;
+
 /** "Passed" / "2 failed" / "In progress" as a badge-like pill. */
 export function OutcomePill({ status, failed, result }: { status: 'IN_PROGRESS' | 'FINISHED'; failed: number; result: string }) {
-  if (status === 'IN_PROGRESS') return <span className="inline-flex items-center rounded-md bg-info-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-info">In progress</span>;
+  if (status === 'IN_PROGRESS') return <span className="inline-flex items-center rounded-md bg-info-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-info">{t('In progress')}</span>;
   const bad = failed > 0;
   return (
     <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${bad ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
@@ -112,6 +161,16 @@ export function OutcomePill({ status, failed, result }: { status: 'IN_PROGRESS' 
       {result}
     </span>
   );
+}
+
+/** A value that stands for the i-th element in a sentence: t('By {name}', { name: slot(0) }). */
+const MARK = String.fromCharCode(0);
+export const slot = (i: number) => `${MARK}${i}${MARK}`;
+
+/** A translated sentence with elements in it (a name in <bdi>, a link): its slot(i) values become nodes[i]. */
+export function fillIn(text: string, nodes: ReactNode[]): ReactNode {
+  const parts = text.split(new RegExp(`${MARK}(\\d+)${MARK}`));
+  return parts.map((p, i) => (i % 2 ? <Fragment key={i}>{nodes[Number(p)]}</Fragment> : p));
 }
 
 /** The words of a refused request (the server's, unless they are the generic fallback). */
@@ -127,18 +186,21 @@ export function followUpNotice(report: Array<{ itemId: string; status: 'created'
   if (!sorted.length) return '';
   if (sorted.every((r) => r.status === 'created')) {
     const keys = sorted.map((r) => r.taskKey).filter(Boolean).join(', ');
-    return sorted.length === 1 ? `Follow-up task made${keys ? `: ${keys}` : ''}.` : `${sorted.length} follow-up tasks made${keys ? `: ${keys}` : ''}.`;
+    if (sorted.length === 1) return keys ? t('Follow-up task made: {keys}.', { keys }) : t('Follow-up task made.');
+    return keys
+      ? plural(sorted.length, { one: '{count} follow-up task made: {keys}.', other: '{count} follow-up tasks made: {keys}.' }, { keys })
+      : plural(sorted.length, { one: '{count} follow-up task made.', other: '{count} follow-up tasks made.' });
   }
-  const label = (id: string) => order.find((i) => i.id === id)?.label ?? 'An item';
-  const what = (r: (typeof sorted)[number]) =>
-    r.status === 'created'
-      ? `made${r.taskKey ? ` (${r.taskKey})` : ''}`
-      : r.status === 'exists'
-        ? `already had one${r.taskKey ? ` (${r.taskKey})` : ''}`
-        : r.status === 'pending'
-          ? 'already being made'
-          : 'not made, it no longer fails';
-  return `Follow-up tasks: ${sorted.map((r) => `${label(r.itemId)}: ${what(r)}.`).join(' ')}`;
+  const label = (id: string) => order.find((i) => i.id === id)?.label ?? t('An item');
+  const what = (r: (typeof sorted)[number]) => {
+    const item = label(r.itemId);
+    const key = r.taskKey ?? '';
+    if (r.status === 'created') return key ? t('{item}: made ({key}).', { item, key }) : t('{item}: made.', { item });
+    if (r.status === 'exists') return key ? t('{item}: already had one ({key}).', { item, key }) : t('{item}: already had one.', { item });
+    if (r.status === 'pending') return t('{item}: already being made.', { item });
+    return t('{item}: not made, it no longer fails.', { item });
+  };
+  return t('Follow-up tasks: {list}', { list: sorted.map(what).join(' ') });
 }
 
 /**
@@ -148,14 +210,13 @@ export function followUpNotice(report: Array<{ itemId: string; status: 'created'
 export function InspectionChip({ size = 'xs' }: { size?: 'xs' | 'sm' }) {
   return (
     <span
-      title="Carried out with an inspection form"
+      title={t('Carried out with an inspection form')}
       className={`inline-flex flex-none items-center gap-1 rounded-md bg-brand/10 font-semibold text-brand ${size === 'xs' ? 'px-1 py-0.5 text-[11px]' : 'px-1.5 py-0.5 text-xs'}`}
     >
       <svg viewBox="0 0 24 24" width={size === 'xs' ? 11 : 12} height={size === 'xs' ? 11 : 12} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="5" y="4" width="14" height="17" rx="2" />
         <path d="M9 4V3h6v1M9 12l2 2 4-4" />
       </svg>
-      Inspection
-    </span>
+      {t('Inspection')}</span>
   );
 }

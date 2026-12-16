@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../../lib/i18n';
 
 /** The box grows with what is typed up to this height (px), then scrolls. */
 const MAX_BOX = 200;
@@ -60,7 +61,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   return (
     <form
-      aria-label="Ask MICO AI"
+      aria-label={t('Ask MICO AI')}
       className="mx-auto max-w-3xl px-4 sm:px-6"
       onSubmit={(e) => {
         e.preventDefault();
@@ -76,9 +77,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ref={box}
           rows={1}
           dir="auto"
-          aria-label="Ask MICO AI"
+          aria-label={t('Ask MICO AI')}
           enterKeyHint="send"
-          placeholder={!ready ? 'MICO AI isn’t set up yet' : wide ? 'Ask about tasks, projects, meetings or reports…' : 'Ask MICO AI…'}
+          placeholder={!ready ? t('MICO AI isn’t set up yet') : wide ? t('Ask about tasks, projects, meetings or reports…') : t('Ask MICO AI…')}
           disabled={!ready}
           maxLength={maxLength}
           value={draft}
@@ -96,25 +97,25 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             {pending ? (
               <span className="inline-flex items-center gap-1.5 font-medium text-ink-2">
                 <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" />
-                MICO AI is working…
+                {t('MICO AI is working…')}
               </span>
             ) : sending ? (
-              'Sending…'
+              t('Sending…')
             ) : ready ? (
-              'Enter to send · Shift+Enter for a new line'
+              t('Enter to send · Shift+Enter for a new line')
             ) : null}
           </p>
           {/* Keyed apart: Stop is removed (not turned into Send), so focus moves on to the answer. */}
           {pending ? (
             <button key="stop" type="button" onClick={onStop} className="inline-flex h-9 flex-none items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-ground">
               <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-ink" />
-              Stop
+              {t('Stop')}
             </button>
           ) : (
             <button
               key="send"
               type="submit"
-              aria-label="Send"
+              aria-label={t('Send')}
               disabled={!canAsk || !draft.trim()}
               className="grid h-9 w-9 flex-none place-items-center rounded-full bg-brand-gradient text-white shadow-brand transition-opacity disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
             >
@@ -129,7 +130,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           )}
         </div>
       </div>
-      <p className="mt-2 text-center text-xs leading-snug text-ink-3">MICO AI answers only from MICO360 data you can see, and links its sources. Check important figures before sharing.</p>
+      <p className="mt-2 text-center text-xs leading-snug text-ink-3">{t('MICO AI answers only from MICO360 data you can see, and links its sources. Check important figures before sharing.')}</p>
     </form>
   );
 });

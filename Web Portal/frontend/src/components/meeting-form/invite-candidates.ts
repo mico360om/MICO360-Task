@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client';
 import type { CompanyPersonOption } from '../../api/companies';
 import { meetingsApi } from '../../api/meetings';
 import { useMyCompanies } from '../../hooks/useMyCompanies';
+import { t } from '../../lib/i18n';
 
 const NOBODY: CompanyPersonOption[] = [];
 
@@ -61,6 +62,6 @@ export function invitablePeople<T extends { id: string }>(candidates: CompanyPer
 
 /** "Client · NWT" for a client (1.23), else "@username" — the hint beside a name in a people picker. */
 export function personHint(p: { username?: string; client?: boolean; organisation?: string | null }): string | undefined {
-  if (p.client) return p.organisation ? `Client · ${p.organisation}` : 'Client';
+  if (p.client) return p.organisation ? t('Client · {organisation}', { organisation: p.organisation }) : t('Client');
   return p.username ? `@${p.username}` : undefined;
 }

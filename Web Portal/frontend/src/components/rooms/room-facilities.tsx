@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { msg, t as tx } from '../../lib/i18n';
 
 /**
  * Owner, 4 Dec 2026: "Add option to select the facilities also, like select LCD, Conference System etc". The room's
@@ -35,22 +36,22 @@ export type FacilityIconId = keyof typeof ICONS;
 
 /** The common facilities, in the order they're listed and saved. */
 export const FACILITIES: ReadonlyArray<{ name: string; icon: FacilityIconId }> = [
-  { name: 'LCD / TV screen', icon: 'screen' },
-  { name: 'Projector', icon: 'projector' },
-  { name: 'Video conference system', icon: 'video' },
-  { name: 'Conference phone', icon: 'phone' },
-  { name: 'Microphones', icon: 'mic' },
-  { name: 'Speakers', icon: 'speaker' },
-  { name: 'Whiteboard', icon: 'whiteboard' },
-  { name: 'Flip chart', icon: 'flipchart' },
-  { name: 'Wi-Fi', icon: 'wifi' },
-  { name: 'HDMI / USB-C cable', icon: 'cable' },
-  { name: 'Power sockets', icon: 'socket' },
-  { name: 'Air conditioning', icon: 'snow' },
-  { name: 'Coffee / tea', icon: 'cup' },
-  { name: 'Water', icon: 'water' },
-  { name: 'Wheelchair access', icon: 'access' },
-  { name: 'Natural light', icon: 'sun' },
+  { name: msg('LCD / TV screen'), icon: 'screen' },
+  { name: msg('Projector'), icon: 'projector' },
+  { name: msg('Video conference system'), icon: 'video' },
+  { name: msg('Conference phone'), icon: 'phone' },
+  { name: msg('Microphones'), icon: 'mic' },
+  { name: msg('Speakers'), icon: 'speaker' },
+  { name: msg('Whiteboard'), icon: 'whiteboard' },
+  { name: msg('Flip chart'), icon: 'flipchart' },
+  { name: msg('Wi-Fi'), icon: 'wifi' },
+  { name: msg('HDMI / USB-C cable'), icon: 'cable' },
+  { name: msg('Power sockets'), icon: 'socket' },
+  { name: msg('Air conditioning'), icon: 'snow' },
+  { name: msg('Coffee / tea'), icon: 'cup' },
+  { name: msg('Water'), icon: 'water' },
+  { name: msg('Wheelchair access'), icon: 'access' },
+  { name: msg('Natural light'), icon: 'sun' },
 ];
 
 /** Other words people already use for a facility (compared in lower case, spaces and "/" tidied). */
@@ -129,15 +130,20 @@ export function FacilityIcon({ item, className = 'h-4 w-4' }: { item: string; cl
   );
 }
 
+/** A facility's name in the language in force (a common one is translated; anything typed in stays as typed). */
+export function facilityWords(item: string): string {
+  return ICON_OF.has(item) ? tx(item) : item;
+}
+
 /** A room's facilities as small chips with icons, the words as they are. */
-export function FacilityChips({ items, label = 'Facilities', className = '', chipClassName = '' }: { items: readonly string[]; label?: string; className?: string; chipClassName?: string }) {
+export function FacilityChips({ items, label, className = '', chipClassName = '' }: { items: readonly string[]; label?: string; className?: string; chipClassName?: string }) {
   if (!items.length) return null;
   return (
-    <ul aria-label={label} className={`flex flex-wrap gap-1.5 ${className}`}>
+    <ul aria-label={label ?? tx('Facilities')} className={`flex flex-wrap gap-1.5 ${className}`}>
       {items.map((e) => (
         <li key={e} className={`inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2 ${chipClassName}`}>
           <FacilityIcon item={e} className="h-3.5 w-3.5 text-ink-2" />
-          <span className="[overflow-wrap:anywhere]">{e}</span>
+          <span dir="auto" className="[overflow-wrap:anywhere]">{facilityWords(e)}</span>
         </li>
       ))}
     </ul>
@@ -180,10 +186,9 @@ export function FacilitiesPicker({
   return (
     <div className="space-y-3">
       <fieldset aria-describedby={`${idBase}-hint`}>
-        <legend className="mb-1.5 text-sm font-semibold text-ink">Facilities</legend>
+        <legend className="mb-1.5 text-sm font-semibold text-ink">{tx('Facilities')}</legend>
         <p id={`${idBase}-hint`} className="mb-2 text-xs text-ink-2">
-          Tick what the room has.
-        </p>
+          {tx('Tick what the room has.')}</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {FACILITIES.map((f) => {
             const on = ticked.includes(f.name);
@@ -194,7 +199,7 @@ export function FacilitiesPicker({
               >
                 <input type="checkbox" className="h-4 w-4 flex-none accent-brand" checked={on} onChange={() => toggle(f.name)} />
                 <FacilityIcon item={f.name} className={`h-5 w-5 ${on ? 'text-brand' : ''}`} />
-                <span className="min-w-0 font-medium leading-tight">{f.name}</span>
+                <span className="min-w-0 font-medium leading-tight">{tx(f.name)}</span>
               </label>
             );
           })}
@@ -202,23 +207,22 @@ export function FacilitiesPicker({
       </fieldset>
       <div className="space-y-1.5">
         <label htmlFor={inputId} className="block text-sm font-medium text-ink">
-          Add something else
-        </label>
+          {tx('Add something else')}</label>
         <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface p-1.5 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
           {extras.length ? (
-            <ul className="contents" aria-label="Other facilities">
+            <ul className="contents" aria-label={tx('Other facilities')}>
               {extras.map((e) => (
                 <li key={e} className="inline-flex items-center gap-1 rounded-full bg-ground py-0.5 pe-0.5 ps-2 text-xs font-medium text-ink">
                   <FacilityIcon item={e} className="h-3.5 w-3.5 text-ink-2" />
-                  {e}
-                  <button type="button" aria-label={`Remove ${e}`} onClick={() => onChange(equipmentList(ticked, extras.filter((x) => x !== e)))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink touch-wide:h-8 touch-wide:w-8">
+                  <bdi>{e}</bdi>
+                  <button type="button" aria-label={tx('Remove {item}', { item: e })} onClick={() => onChange(equipmentList(ticked, extras.filter((x) => x !== e)))} className="grid h-6 w-6 place-items-center rounded-full text-ink-2 hover:bg-line hover:text-ink touch-wide:h-8 touch-wide:w-8">
                     <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
                   </button>
                 </li>
               ))}
             </ul>
           ) : null}
-          <input id={inputId} value={draft} maxLength={60} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKey} onBlur={addDraft} placeholder="A plant wall, a piano… (Enter to add)" className="min-h-8 min-w-[12rem] flex-1 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-3 touch-wide:min-h-11" />
+          <input id={inputId} value={draft} maxLength={60} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKey} onBlur={addDraft} placeholder={tx('A plant wall, a piano… (Enter to add)')} className="min-h-8 min-w-[12rem] flex-1 bg-transparent px-1.5 text-sm text-ink outline-none placeholder:text-ink-3 touch-wide:min-h-11" />
         </div>
       </div>
     </div>

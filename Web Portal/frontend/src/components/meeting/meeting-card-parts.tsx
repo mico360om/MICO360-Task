@@ -2,12 +2,14 @@ import type { MeetingFace, MinutesState } from '../../api/meetings';
 import type { BadgeTone } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
 import { instantDayText } from '../../lib/day-words';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 /** How far a meeting's minutes are, as a badge (none when nothing was taken). */
 export const MINUTES: Record<MinutesState, { label: string; tone: BadgeTone } | null> = {
-  FINAL: { label: 'Final minutes', tone: 'success' },
-  DRAFT: { label: 'Minutes drafted', tone: 'info' },
-  NOTES: { label: 'Notes taken', tone: 'neutral' },
+  FINAL: { label: msg('Final minutes'), tone: 'success' },
+  DRAFT: { label: msg('Minutes drafted'), tone: 'info' },
+  NOTES: { label: msg('Notes taken'), tone: 'neutral' },
   NONE: null,
 };
 
@@ -23,7 +25,11 @@ const LEAF: Record<LeafTone, string> = {
 export function DateLeaf({ iso, timeZone, tone, className = '' }: { iso: string; timeZone: string; tone: LeafTone; className?: string }) {
   const d = new Date(iso);
   // "Wed 30 Sep" in the meeting's (company) time zone: three-letter months, never "Sept".
-  const [weekday, day, month] = instantDayText(d, timeZone, { weekday: 'short', year: false }).split(' ');
+  // Arabic: Intl's own weekday and month names (one word each in the company zone).
+  const [weekday, day, month] =
+    currentLang() === 'ar'
+      ? [fmtDate(d, { timeZone, weekday: 'short' }), fmtDate(d, { timeZone, day: 'numeric' }), fmtDate(d, { timeZone, month: 'short' })]
+      : instantDayText(d, timeZone, { weekday: 'short', year: false }).split(' ');
   return (
     <div aria-hidden="true" className={`flex w-14 flex-none flex-col items-center rounded-xl border py-1.5 ${LEAF[tone]} ${className}`}>
       <span className="text-[10px] font-bold uppercase tracking-wide">{weekday}</span>
@@ -41,7 +47,7 @@ export function People({ names: given = [], faces, count, className = '' }: { na
   const people: MeetingFace[] = faces?.length ? faces : given.map((name) => ({ name, avatarUrl: null }));
   const names = people.map((p) => p.name);
   const total = count ?? names.length;
-  if (!total) return <span className={`text-xs leading-6 text-ink-3 ${className}`}>No attendees yet</span>;
+  if (!total) return <span className={`text-xs leading-6 text-ink-3 ${className}`}>{t('No attendees yet')}</span>;
   const shown = people.slice(0, 3);
   const more = total - shown.length;
   return (
@@ -60,7 +66,7 @@ export function People({ names: given = [], faces, count, className = '' }: { na
           ) : null}
         </span>
       ) : null}
-      <span className="whitespace-nowrap">{total} {total === 1 ? 'person' : 'people'}</span>
+      <span className="whitespace-nowrap">{plural(total, { one: '{count} person', other: '{count} people' })}</span>
     </span>
   );
 }

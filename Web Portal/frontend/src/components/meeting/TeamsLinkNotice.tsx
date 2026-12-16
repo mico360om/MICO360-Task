@@ -7,8 +7,9 @@ import { useMicrosoftTeams } from '../../lib/useMicrosoftTeams';
 import { useAuthStore } from '../../stores/auth-store';
 import { Button } from '../ui/Button';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { msg, t } from '../../lib/i18n';
 
-export const TEAMS_FAILED_TEXT = 'The Teams link couldn’t be made — try again.';
+export const TEAMS_FAILED_TEXT = msg('The Teams link couldn’t be made — try again.');
 
 /**
  * 1.23: on a meeting waiting for its Teams link (Microsoft couldn't be reached when it was saved), its
@@ -17,7 +18,7 @@ export const TEAMS_FAILED_TEXT = 'The Teams link couldn’t be made — try agai
 export function TeamsLinkNotice({ meeting, onMade }: { meeting: Meeting; onMade: () => void }) {
   const me = useAuthStore((s) => s.user?.id ?? null);
   const { available } = useMicrosoftTeams();
-  const [message, setMessage] = useState(TEAMS_FAILED_TEXT);
+  const [message, setMessage] = useState<string>(TEAMS_FAILED_TEXT);
   const make = useMutation({
     mutationFn: () => microsoftApi(apiClient).makeTeamsLink(meeting.id),
     onSuccess: (r) => {
@@ -30,10 +31,10 @@ export function TeamsLinkNotice({ meeting, onMade }: { meeting: Meeting; onMade:
   if (!available || !waiting || meeting.organizerId !== me || make.data?.made) return null;
   return (
     <div role="status" className="mb-4 flex flex-col gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
-      <span>{message}</span>
+      <span>{message === TEAMS_FAILED_TEXT ? t(TEAMS_FAILED_TEXT) : message}</span>
       <NeedsInternet>
       <Button size="sm" variant="secondary" onClick={() => make.mutate()} loading={make.isPending} className="shrink-0 touch-wide:!min-h-11">
-        Make Teams link
+        {t('Make Teams link')}
       </Button>
       </NeedsInternet>
     </div>

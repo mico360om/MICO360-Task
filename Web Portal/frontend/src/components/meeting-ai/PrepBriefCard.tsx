@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { aiMeetingsApi } from '../../api/ai-meetings';
 import { ApiError } from '../../lib/api-client';
+import { t as tx } from '../../lib/i18n';
 
 /**
  * The meeting's prep brief (16 Dec 2026): what's still open from the previous meeting, the project's overdue tasks and
@@ -23,7 +24,7 @@ export function PrepBriefCard({ meetingId, aiOn }: { meetingId: string; aiOn: bo
   const summarize = useMutation({
     mutationFn: () => api.summarizeBrief(meetingId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['meeting', meetingId, 'prep-brief'] }),
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'Couldn’t ask the AI. Please try again.'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : tx('Couldn’t ask the AI. Please try again.')),
   });
   const b = q.data;
   const running = !!b?.ai && (b.ai.status === 'QUEUED' || b.ai.status === 'RUNNING') && !b.summary;
@@ -32,20 +33,20 @@ export function PrepBriefCard({ meetingId, aiOn }: { meetingId: string; aiOn: bo
   return (
     <section aria-labelledby="prep-brief-title" className="card card-pad" data-testid="prep-brief">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="prep-brief-title" className="font-display text-base font-semibold text-ink">Prep brief</h2>
+        <h2 id="prep-brief-title" className="font-display text-base font-semibold text-ink">{tx('Prep brief')}</h2>
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand hover:border-brand/40">
-          {open ? 'Hide' : 'Prep brief'}
+          {open ? tx('Hide') : tx('Prep brief')}
         </button>
       </div>
       {open ? (
         <div className="mt-3 flex flex-col gap-3">
-          {q.isLoading ? <p className="text-sm text-ink-2">Gathering the facts…</p> : null}
-          {q.isError ? <p role="alert" className="text-sm text-danger">{q.error instanceof ApiError ? q.error.message : 'Couldn’t load the prep brief.'}</p> : null}
+          {q.isLoading ? <p className="text-sm text-ink-2">{tx('Gathering the facts…')}</p> : null}
+          {q.isError ? <p role="alert" className="text-sm text-danger">{q.error instanceof ApiError ? q.error.message : tx('Couldn’t load the prep brief.')}</p> : null}
           {b ? (
             <>
               {b.summary ? (
                 <div dir={dir} className="rounded-xl bg-brand/10 px-3 py-2 text-start text-sm text-ink">
-                  <p className="mb-1 text-xs font-semibold text-brand">{b.locale === 'ar' ? 'ملخص الذكاء الاصطناعي' : 'AI summary'}</p>
+                  <p className="mb-1 text-xs font-semibold text-brand">{b.locale === 'ar' ? 'ملخص الذكاء الاصطناعي' : tx('AI summary')}</p>
                   <p className="whitespace-pre-wrap">{b.summary}</p>
                 </div>
               ) : null}
@@ -58,7 +59,7 @@ export function PrepBriefCard({ meetingId, aiOn }: { meetingId: string; aiOn: bo
               {!b.summary && !b.empty && aiOn ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => { setError(null); summarize.mutate(); }} disabled={summarize.isPending || running} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-brand-gradient px-3 text-sm font-semibold text-white shadow-brand disabled:opacity-60">
-                    {running || summarize.isPending ? 'Writing the summary…' : 'Summarize with AI'}
+                    {running || summarize.isPending ? tx('Writing the summary…') : tx('Summarize with AI')}
                   </button>
                   {b.ai?.status === 'FAILED' ? <span role="status" className="text-sm text-warning">{b.ai.error}</span> : null}
                 </div>
@@ -68,7 +69,7 @@ export function PrepBriefCard({ meetingId, aiOn }: { meetingId: string; aiOn: bo
           ) : null}
         </div>
       ) : (
-        <p className="mt-1 text-xs text-ink-3">Open items from the last meeting, overdue tasks and past decisions. Also in your morning email on the day.</p>
+        <p className="mt-1 text-xs text-ink-3">{tx('Open items from the last meeting, overdue tasks and past decisions. Also in your morning email on the day.')}</p>
       )}
     </section>
   );

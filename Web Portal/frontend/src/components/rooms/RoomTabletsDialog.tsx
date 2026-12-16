@@ -8,14 +8,18 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { fieldClass } from '../ui/Field';
 import { RoomViewDialog } from './RoomViewDialog';
+import { msg, t as tx } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 const STATE: Record<TabletRow['state'], { word: string; tone: 'success' | 'warning' | 'neutral' | 'danger' }> = {
-  WAITING: { word: 'Waiting to be paired', tone: 'neutral' },
-  ONLINE: { word: 'Online', tone: 'success' },
-  OFFLINE: { word: 'Offline', tone: 'warning' },
-  REVOKED: { word: 'Turned off', tone: 'neutral' },
+  WAITING: { word: msg('Waiting to be paired'), tone: 'neutral' },
+  ONLINE: { word: msg('Online'), tone: 'success' },
+  OFFLINE: { word: msg('Offline'), tone: 'warning' },
+  REVOKED: { word: msg('Turned off'), tone: 'neutral' },
 };
-const stamp = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso)) : '—');
+/** Text with one element in it: the parts before and after the `{name}` value. */
+const around = (text: (hole: string) => string) => text('\u0000').split('\u0000') as [string, string?];
+const stamp = (iso: string | null) => (iso ? new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso)) : '—');
 
 /** One screen's row: its state, last contact, battery and version; Rename, New code and Turn off. */
 function TabletItem({ t, onCode, onTurnOff, codeBusy }: { t: TabletRow; onCode: (t: TabletRow) => void; onTurnOff: (t: TabletRow) => void; codeBusy: boolean }) {
@@ -44,13 +48,13 @@ function TabletItem({ t, onCode, onTurnOff, codeBusy }: { t: TabletRow; onCode: 
             value={name}
             maxLength={80}
             autoFocus
-            aria-label={`New name for ${t.name}`}
+            aria-label={tx('New name for {name}', { name: t.name })}
+            dir="auto"
             onChange={(e) => setName(e.target.value)}
             className={fieldClass(!!rename.error, 'min-w-0 flex-1')}
           />
           <Button size="sm" type="submit" loading={rename.isPending} disabled={!name.trim()}>
-            Save
-          </Button>
+            {tx('Save')}</Button>
           <Button
             size="sm"
             variant="secondary"
@@ -60,37 +64,33 @@ function TabletItem({ t, onCode, onTurnOff, codeBusy }: { t: TabletRow; onCode: 
               rename.reset();
             }}
           >
-            Cancel
-          </Button>
+            {tx('Cancel')}</Button>
           {rename.error ? (
             <p role="alert" className="w-full rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-              {problemText(rename.error, 'That didn’t work. Please try again.')}
+              {problemText(rename.error, tx('That didn’t work. Please try again.'))}
             </p>
           ) : null}
         </form>
       ) : (
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 font-semibold text-ink [overflow-wrap:anywhere]">
-            {t.name} <Badge tone={STATE[t.state].tone}>{STATE[t.state].word}</Badge>
+            <bdi>{t.name}</bdi> <Badge tone={STATE[t.state].tone}>{tx(STATE[t.state].word)}</Badge>
           </p>
           <p className="text-xs text-ink-2">
-            Last seen {stamp(t.lastSeenAt)}
-            {t.battery != null ? ` · Battery ${t.battery}%` : ''}
+            {tx('Last seen {time}', { time: stamp(t.lastSeenAt) })}
+            {t.battery != null ? ` · ${tx('Battery {percent}%', { percent: t.battery })}` : ''}
             {t.appVersion ? ` · ${t.appVersion}` : ''}
           </p>
         </div>
       )}
       {t.state !== 'REVOKED' && !editing ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" onClick={() => setEditing(true)} aria-label={`Rename ${t.name}`}>
-            Rename
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => onCode(t)} disabled={codeBusy} aria-label={`New code for ${t.name}`}>
-            New code
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => onTurnOff(t)} aria-label={`Turn off ${t.name}`}>
-            Turn off
-          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setEditing(true)} aria-label={tx('Rename {name}', { name: t.name })}>
+            {tx('Rename')}</Button>
+          <Button size="sm" variant="secondary" onClick={() => onCode(t)} disabled={codeBusy} aria-label={tx('New code for {name}', { name: t.name })}>
+            {tx('New code')}</Button>
+          <Button size="sm" variant="secondary" onClick={() => onTurnOff(t)} aria-label={tx('Turn off {name}', { name: t.name })}>
+            {tx('Turn off')}</Button>
         </div>
       ) : null}
     </li>
@@ -140,42 +140,58 @@ export function RoomTabletsDialog({ room, onClose }: { room: AdminRoom; onClose:
   const all = list.data ?? [];
   const off = all.filter((t) => t.state === 'REVOKED');
   const shown = hideOff ? all.filter((t) => t.state !== 'REVOKED') : all;
+  const open = around((url) =>
+    tx(
+      'On the tablet, open {url} and type the pairing code. The screen keeps its own key — no one’s sign-in. A room with several doors can have a screen at each one. Each door’s screen needs its own name, such as North door or South door.',
+      { url },
+    ),
+  );
+  const unpair = around((button) =>
+    tx(
+      'To unpair a screen in the Room Display app, get a {button} for it here, then on the tablet hold the top-left corner for 3 seconds and type that code. To stop a lost tablet, or a screen in a browser, turn it off here.',
+      { button },
+    ),
+  );
   return (
-    <RoomViewDialog title={`Door screens — ${room.name}`} onClose={onClose}>
+    <RoomViewDialog title={tx('Door screens — {room}', { room: room.name })} onClose={onClose}>
       <p className="text-sm text-ink-2">
-        On the tablet, open <span className="font-medium text-ink">{doorUrl}</span> and type the pairing code. The screen keeps its own key — no one’s sign-in. A room with several doors can have a screen at each one. Each door’s screen needs its own name, such as North door or South door.
+        {open[0]}
+        <span dir="ltr" className="font-medium text-ink">
+          {doorUrl}
+        </span>
+        {open[1]}
       </p>
       <p className="text-sm text-ink-2">
-        To unpair a screen in the Room Display app, get a <span className="font-medium text-ink">New code</span> for it here, then on the tablet hold the top-left corner for 3 seconds and type that code. To stop a lost tablet, or a screen in a browser, turn it off here.
+        {unpair[0]}
+        <span className="font-medium text-ink">{tx('New code')}</span>
+        {unpair[1]}
       </p>
       {code ? (
         <div role="status" className="rounded-lg bg-success-soft px-3 py-2 text-success">
-          <p className="text-sm">Pairing code for {code.name} (until {stamp(code.expiresAt)}):</p>
+          <p className="text-sm">{tx('Pairing code for {name} (until {time}):', { name: code.name, time: stamp(code.expiresAt) })}</p>
           <p className="font-display text-3xl font-bold tracking-widest">{code.code}</p>
         </div>
       ) : null}
       {failed ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          {problemText(failed, 'That didn’t work. Please try again.')}
+          {problemText(failed, tx('That didn’t work. Please try again.'))}
         </p>
       ) : null}
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-medium text-ink">
-          New door screen
-          <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="North door" className={fieldClass(false, 'w-full')} />
+          {tx('New door screen')}<input value={name} dir="auto" maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={tx('North door')} className={fieldClass(false, 'w-full')} />
         </label>
         <Button type="submit" loading={add.isPending} disabled={!name.trim()}>
-          Add and get a code
-        </Button>
+          {tx('Add and get a code')}</Button>
       </form>
       {off.length ? (
         <label className="flex min-h-11 items-center gap-2 text-sm text-ink-2">
           <input type="checkbox" checked={hideOff} onChange={(e) => setHideOff(e.target.checked)} className="h-4 w-4 accent-brand" />
-          Hide turned-off screens ({off.length})
+          {tx('Hide turned-off screens ({count})', { count: off.length })}
         </label>
       ) : null}
       {list.isLoading ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{tx('Loading…')}</p>
       ) : shown.length ? (
         <ul className="divide-y divide-line">
           {shown.map((t) => (
@@ -183,21 +199,21 @@ export function RoomTabletsDialog({ room, onClose }: { room: AdminRoom; onClose:
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-ink-2">{all.length ? 'Only turned-off screens.' : 'No door screens yet.'}</p>
+        <p className="text-sm text-ink-2">{all.length ? tx('Only turned-off screens.') : tx('No door screens yet.')}</p>
       )}
       {turningOff ? (
         <ConfirmDialog
-          title={`Turn off ${turningOff.name}?`}
-          confirmLabel="Turn off"
+          title={tx('Turn off {name}?', { name: turningOff.name })}
+          confirmLabel={tx('Turn off')}
           busy={revoke.isPending}
-          error={revoke.error ? problemText(revoke.error, 'That didn’t work. Please try again.') : null}
+          error={revoke.error ? problemText(revoke.error, tx('That didn’t work. Please try again.')) : null}
           onConfirm={() => revoke.mutate(turningOff)}
           onClose={() => {
             setTurningOff(null);
             revoke.reset();
           }}
         >
-          It stops showing {room.name} at once. To use that tablet again, add it as a new door screen.
+          {tx('It stops showing {room} at once. To use that tablet again, add it as a new door screen.', { room: room.name })}
         </ConfirmDialog>
       ) : null}
     </RoomViewDialog>

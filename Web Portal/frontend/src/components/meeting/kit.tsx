@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DirectoryUser } from '../../api/users';
 import { TOUCH_TALL } from '../../lib/touch';
 import { TaskKey } from '../TaskKey';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t } from '../../lib/i18n';
 
 /**
  * A linked task's number (a note's task, an action item's task): the TaskKey chip, one look with the
@@ -10,12 +11,34 @@ import { NeedsInternet } from '../offline/NeedsInternet';
  * Inside a link or button with `group`, it lights up with it.
  */
 export function TaskNumber({ value }: { value: string | null | undefined }) {
-  return value ? <TaskKey value={value} dense="compact" className="transition-colors group-hover:text-brand group-hover:underline" /> : <span>Task</span>;
+  return value ? <TaskKey value={value} dense="compact" className="transition-colors group-hover:text-brand group-hover:underline" /> : <span>{t('Task')}</span>;
+}
+
+/** Arabic version: the marker a sentence's element goes in at — t('{title} repeats.', { title: HOLE }). */
+export const HOLE = '\u0000';
+
+/**
+ * A translated sentence with elements (a title, a link) put in where its HOLEs are, in order: one child per HOLE
+ * (`parts` when there are several).
+ */
+export function Sentence({ text, children, parts }: { text: string; children?: ReactNode; parts?: ReactNode[] }) {
+  const fill = parts ?? [children];
+  const pieces = text.split(HOLE);
+  return (
+    <>
+      {pieces.map((piece, i) => (
+        <Fragment key={i}>
+          {piece}
+          {i < pieces.length - 1 ? fill[i] : null}
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /** Offline app: a note, action item or attendance changed on this device and not sent yet. */
 export function WaitingMark() {
-  return <span data-offline-waiting className="inline-block text-xs font-medium text-ink-2">Waiting to send</span>;
+  return <span data-offline-waiting className="inline-block text-xs font-medium text-ink-2">{t('Waiting to send')}</span>;
 }
 
 /** A titled card section of the meeting page. `compact`: one line, the title and its aside side by side. */
@@ -103,7 +126,7 @@ export function isClientUser(dir: readonly MeetingPageUser[], id: string | null 
 
 /** A picker's people: "@username" beside each name, "Client" beside a client (someone known only from the roster: nothing). */
 export function peopleOptions(dir: MeetingPageUser[], emptyLabel?: string) {
-  const people = dir.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() || u.username, hint: u.client ? 'Client' : u.username ? `@${u.username}` : undefined }));
+  const people = dir.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() || u.username, hint: u.client ? t('Client') : u.username ? `@${u.username}` : undefined }));
   return emptyLabel ? [{ value: '', label: emptyLabel }, ...people] : people;
 }
 
@@ -137,8 +160,8 @@ export function ConfirmRemoveButton({ label, onConfirm, disabled }: { label: str
   return (
     <span
       role="group"
-      aria-label={`Confirm: ${label}`}
-      className="ml-1 inline-flex items-center gap-1 rounded-md bg-danger-soft px-1.5 py-0.5"
+      aria-label={t('Confirm: {label}', { label })}
+      className="ms-1 inline-flex items-center gap-1 rounded-md bg-danger-soft px-1.5 py-0.5"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
@@ -146,12 +169,12 @@ export function ConfirmRemoveButton({ label, onConfirm, disabled }: { label: str
         }
       }}
     >
-      <span className="text-xs font-medium text-danger">Delete?</span>
+      <span className="text-xs font-medium text-danger">{t('Delete?')}</span>
       <button type="button" onClick={() => { setAsking(false); onConfirm(); }} className="min-h-8 rounded bg-danger px-2 text-xs font-semibold text-white hover:brightness-95">
-        Delete
+        {t('Delete')}
       </button>
       <button type="button" ref={keepRef} onClick={() => setAsking(false)} className="min-h-8 rounded px-2 text-xs font-medium text-ink-2 hover:bg-surface">
-        Keep
+        {t('Keep')}
       </button>
     </span>
   );
@@ -160,8 +183,8 @@ export function ConfirmRemoveButton({ label, onConfirm, disabled }: { label: str
 export function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <p role="alert" className="text-sm text-danger">
-      Couldn’t load {what}.{' '}
-      <button type="button" onClick={onRetry} className="font-semibold underline">Retry</button>
+      {t('Couldn’t load {what}.', { what })}{' '}
+      <button type="button" onClick={onRetry} className="font-semibold underline">{t('Retry')}</button>
     </p>
   );
 }
@@ -172,7 +195,7 @@ export function SectionError({ message, onDismiss }: { message: string | null; o
   return (
     <div role="alert" className="mb-3 flex items-start justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
       <span>{message}</span>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss" className="shrink-0 opacity-80 hover:opacity-100">✕</button>
+      <button type="button" onClick={onDismiss} aria-label={t('Dismiss')} className="shrink-0 opacity-80 hover:opacity-100">✕</button>
     </div>
   );
 }

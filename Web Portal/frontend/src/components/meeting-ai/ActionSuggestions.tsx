@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { aiMeetingsApi, jobRunning, type ActionSuggestion } from '../../api/ai-meetings';
 import { ApiError } from '../../lib/api-client';
+import { currentLang, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 /**
  * Action items from notes (16 Dec 2026): suggestions read from the meeting's notes — by rules at once, by the AI
@@ -26,71 +28,69 @@ export function ActionSuggestions({ meetingId, notesCount, aiOn }: { meetingId: 
   const ask = useMutation({
     mutationFn: () => api.askAi(meetingId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['meeting', meetingId, 'action-suggestions-ai'] }),
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'Couldn’t ask the AI. Please try again.'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : t('Couldn’t ask the AI. Please try again.')),
   });
   const create = useMutation({
     mutationFn: (s: ActionSuggestion & { makeTask: boolean }) => api.create(meetingId, { text: s.text, ownerId: s.ownerId, due: s.due, noteId: s.noteId, makeTask: s.makeTask }),
     onSuccess: (out, s) => {
-      setMade((m) => ({ ...m, [s.key]: out.task ? `Added, with task ${out.task.key}.` : out.taskError ?? 'Added to the action items.' }));
+      setMade((m) => ({ ...m, [s.key]: out.task ? t('Added, with task {key}.', { key: out.task.key }) : out.taskError ?? t('Added to the action items.') }));
       void qc.invalidateQueries({ queryKey: ['meeting', meetingId, 'action-items'] });
       void qc.invalidateQueries({ queryKey: ['meeting', meetingId, 'history'] });
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'Couldn’t add it. Please try again.'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : t('Couldn’t add it. Please try again.')),
   });
 
   const aiItems = aiQ.data?.items ?? [];
   const seen = new Set(aiItems.map((s) => s.text.toLowerCase()));
   const list = [...aiItems, ...(q.data?.rules ?? []).filter((s) => !seen.has(s.text.toLowerCase()))].filter((s) => !hidden.has(s.key));
   const job = aiQ.data?.job ?? null;
-  const fmtDue = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC', numberingSystem: 'latn' });
+  const fmtDue = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(currentLang() === 'ar' ? intlLocale() : 'en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC', numberingSystem: 'latn' });
 
   if (!open) {
     return (
       <div className="flex justify-end">
-        <button type="button" onClick={() => setOpen(true)} disabled={notesCount === 0} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand hover:border-brand/40 disabled:opacity-50" title={notesCount === 0 ? 'Write some notes first' : undefined}>
-          Suggest action items from notes
-        </button>
+        <button type="button" onClick={() => setOpen(true)} disabled={notesCount === 0} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-brand hover:border-brand/40 disabled:opacity-50" title={notesCount === 0 ? t('Write some notes first') : undefined}>
+          {t('Suggest action items from notes')}</button>
       </div>
     );
   }
   return (
     <section aria-labelledby="action-suggestions-title" className="card card-pad" data-testid="action-suggestions">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="action-suggestions-title" className="font-display text-base font-semibold text-ink">Suggested action items</h2>
+        <h2 id="action-suggestions-title" className="font-display text-base font-semibold text-ink">{t('Suggested action items')}</h2>
         <div className="flex flex-wrap gap-2">
           {aiOn ? (
             <button type="button" onClick={() => { setError(null); ask.mutate(); }} disabled={ask.isPending || jobRunning(job)} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-brand-gradient px-3 text-sm font-semibold text-white shadow-brand disabled:opacity-60">
-              {jobRunning(job) || ask.isPending ? 'The AI is reading the notes…' : job ? 'Ask the AI again' : 'Ask the AI'}
+              {jobRunning(job) || ask.isPending ? t('The AI is reading the notes…') : job ? t('Ask the AI again') : t('Ask the AI')}
             </button>
           ) : null}
-          <button type="button" onClick={() => setOpen(false)} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line px-3 text-sm font-medium text-ink-2 hover:text-ink">Close</button>
+          <button type="button" onClick={() => setOpen(false)} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line px-3 text-sm font-medium text-ink-2 hover:text-ink">{t('Close')}</button>
         </div>
       </div>
-      <p className="mb-3 text-xs text-ink-3">Nothing is added until you click Create. Check who and when first.</p>
+      <p className="mb-3 text-xs text-ink-3">{t('Nothing is added until you click Create. Check who and when first.')}</p>
       {error ? <p role="alert" className="mb-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
       {job?.status === 'FAILED' ? <p role="status" className="mb-2 text-sm text-warning">{job.error}</p> : null}
-      {q.isLoading ? <p className="text-sm text-ink-2">Reading the notes…</p> : q.isError ? <p role="alert" className="text-sm text-danger">Couldn’t read the suggestions. Please try again.</p> : null}
-      {q.data && list.length === 0 ? <p className="text-sm text-ink-2">No action items found in the notes{aiOn ? ' — try “Ask the AI”.' : '.'}</p> : null}
+      {q.isLoading ? <p className="text-sm text-ink-2">{t('Reading the notes…')}</p> : q.isError ? <p role="alert" className="text-sm text-danger">{t('Couldn’t read the suggestions. Please try again.')}</p> : null}
+      {q.data && list.length === 0 ? <p className="text-sm text-ink-2">{aiOn ? t('No action items found in the notes — try “Ask the AI”.') : t('No action items found in the notes.')}</p> : null}
       <ul className="flex flex-col gap-2" aria-live="polite">
         {list.map((s) => (
           <li key={s.key} className="flex flex-col gap-2 rounded-xl border border-line bg-ground/50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p dir="auto" className="text-start text-sm font-medium text-ink"><bdi>{s.text}</bdi></p>
               <p className="text-xs text-ink-3">
-                {s.ownerName ? <bdi>{s.ownerName}</bdi> : 'No owner'} · {s.due ? fmtDue(s.due) : 'No date'}
-                {s.source === 'ai' ? ' · AI' : ''}
+                {s.ownerName ? <bdi>{s.ownerName}</bdi> : t('No owner')} · {s.due ? fmtDue(s.due) : t('No date')}
+                {s.source === 'ai' ? ` · ${t('AI')}` : ''}
               </p>
             </div>
             {made[s.key] ? (
               <p role="status" className="text-sm font-medium text-success">{made[s.key]}</p>
             ) : (
               <div className="flex shrink-0 gap-2">
-                <button type="button" onClick={() => { setError(null); create.mutate({ ...s, makeTask: !!q.data?.canMakeTasks }); }} disabled={create.isPending} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-brand-gradient px-3 text-sm font-semibold text-white shadow-brand disabled:opacity-60" aria-label={`Create: ${s.text}`}>
-                  {q.data?.canMakeTasks ? 'Create task' : 'Create'}
+                <button type="button" onClick={() => { setError(null); create.mutate({ ...s, makeTask: !!q.data?.canMakeTasks }); }} disabled={create.isPending} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-brand-gradient px-3 text-sm font-semibold text-white shadow-brand disabled:opacity-60" aria-label={t('Create: {text}', { text: s.text })}>
+                  {q.data?.canMakeTasks ? t('Create task') : t('Create')}
                 </button>
-                <button type="button" onClick={() => setHidden((h) => new Set(h).add(s.key))} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line px-3 text-sm text-ink-2 hover:text-ink" aria-label={`Dismiss: ${s.text}`}>
-                  Dismiss
-                </button>
+                <button type="button" onClick={() => setHidden((h) => new Set(h).add(s.key))} className="min-h-9 touch-wide:!min-h-11 rounded-lg border border-line px-3 text-sm text-ink-2 hover:text-ink" aria-label={t('Dismiss: {text}', { text: s.text })}>
+                  {t('Dismiss')}</button>
               </div>
             )}
           </li>

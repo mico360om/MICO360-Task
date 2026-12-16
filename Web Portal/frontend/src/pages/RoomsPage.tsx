@@ -24,6 +24,9 @@ import { bookingStartFor, hhmm, nowMinutes } from '../lib/room-slot';
 import { neighbourId, useFocusAfterRemove } from '../lib/focus-after-remove';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+import { currentLang, msg, plural, t as tx } from '../lib/i18n';
+import { intlLocale } from '../lib/i18n/format';
+import { seatsLabel } from '../lib/room-booking';
 
 // Room AI (16 Dec 2026): Rooms › Insights (administrators and Managers) — its own chunk.
 const RoomInsightsCard = lazy(() => import('../components/rooms/RoomInsightsPanel').then((m) => ({ default: m.RoomInsightsCard })));
@@ -32,9 +35,9 @@ const RoomNoShowsCard = lazy(() => import('../components/rooms/RoomInsightsPanel
 const ACTION = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_TALL}`;
 const SELECT = `rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${TOUCH_TALL}`;
 const tab = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${TOUCH_TALL} ${on ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`;
-const dayLabel = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
+const dayLabel = (iso: string, timeZone: string) => new Intl.DateTimeFormat(intlLocale(), { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '');
 const NAV = `grid h-10 w-10 flex-none place-items-center rounded-lg border border-line bg-surface text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`;
-const longDay = (key: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${key}T12:00:00Z`));
+const longDay = (key: string) => new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${key}T12:00:00Z`));
 const Chevron = ({ dir }: { dir: 'left' | 'right' }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100">
     <path d={dir === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
@@ -50,9 +53,12 @@ const ROOM_COL = 'w-[11rem] sm:w-[16rem] 2xl:w-[18rem]';
 // 1.29.1: the room's own Book button — brand-tinted, so it reads as the row's action.
 const BOOK = `inline-flex items-center gap-1 rounded-lg border border-brand/30 bg-brand/5 px-2 py-1 sm:px-2.5 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${TOUCH_TALL}`;
 /** Owner 4 Dec: finished bookings stay on the day, faded, saying how they ended. */
-const FINISHED_NOTE: Partial<Record<RoomBookingStatus, string>> = { ENDED_EARLY: 'Ended early', RELEASED: 'Released, nobody checked in' };
+const FINISHED_NOTE: Partial<Record<RoomBookingStatus, string>> = { ENDED_EARLY: msg('Ended early'), RELEASED: msg('Released, nobody checked in') };
 type View = 'find' | 'mine' | 'insights';
-const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+const hourLabel = (h: number) =>
+  currentLang() === 'ar'
+    ? new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', hour: 'numeric' }).format(Date.UTC(2000, 0, 1, h))
+    : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
  * 1.28 Rooms (staff): find a room for a day — each room's bookings on a 7 AM–8 PM timeline in its own time,
@@ -115,7 +121,7 @@ export function RoomsPage() {
   // Owner, 5 Dec 2026: a booking of mine can be changed before it starts, in a room I may still book.
   const changeable = (b: MyBooking): RoomOption | null =>
     !b.meetingId && b.status !== 'CHECKED_IN' && Date.parse(b.startAt) > Date.now() ? (all.data?.find((r) => r.id === b.roomId) ?? null) : null;
-  const labelOf = (b: MyBooking) => b.roomLabel ?? all.data?.find((r) => r.id === b.roomId)?.label ?? 'Room';
+  const labelOf = (b: MyBooking) => b.roomLabel ?? all.data?.find((r) => r.id === b.roomId)?.label ?? tx('Room');
   // The "now" line moves on its own: a tick each minute.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -135,9 +141,9 @@ export function RoomsPage() {
   );
   const HOURS = Array.from({ length: hours.to - hours.from }, (_, i) => hours.from + i);
   const TABS: ReadonlyArray<{ key: View; label: string }> = [
-    { key: 'find', label: 'Find a room' },
-    { key: 'mine', label: 'My bookings' },
-    ...(seesInsights ? [{ key: 'insights' as const, label: 'Insights' }] : []),
+    { key: 'find', label: tx('Find a room') },
+    { key: 'mine', label: tx('My bookings') },
+    ...(seesInsights ? [{ key: 'insights' as const, label: tx('Insights') }] : []),
   ];
   const show = (key: View, focus = false) => {
     setView(key);
@@ -150,8 +156,9 @@ export function RoomsPage() {
       e.preventDefault();
       show(TABS[(i + TABS.length) % TABS.length]!.key, true);
     };
-    if (e.key === 'ArrowRight') go(at + 1);
-    else if (e.key === 'ArrowLeft') go(at - 1);
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) go(at + 1);
+    else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) go(at - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(TABS.length - 1);
   }
@@ -181,12 +188,12 @@ export function RoomsPage() {
   return (
     <div className="w-full">
       <PageHeader
-        title="Rooms"
+        title={tx('Rooms')}
         learn="rooms"
-        subtitle="Find a free meeting room and book it — on its own, or for a meeting."
+        subtitle={tx('Find a free meeting room and book it — on its own, or for a meeting.')}
         actions={
           <>
-            <div role="tablist" aria-label="Rooms" onKeyDown={onTabKey} className="inline-flex gap-1 rounded-xl border border-line bg-surface p-1">
+            <div role="tablist" aria-label={tx('Rooms')} onKeyDown={onTabKey} className="inline-flex gap-1 rounded-xl border border-line bg-surface p-1">
               {TABS.map((t) => (
                 <button
                   key={t.key}
@@ -209,14 +216,12 @@ export function RoomsPage() {
             </div>
             {isAdmin ? (
               <Link to="/admin/rooms" className={buttonClass('secondary', 'md', TOUCH_TALL)}>
-                Manage rooms
-              </Link>
+                {tx('Manage rooms')}</Link>
             ) : null}
             {firstRoom ? (
               <Button type="button" className={TOUCH_TALL} onClick={() => setBooking({ room: firstRoom, choices: all.data ?? [firstRoom] })}>
                 <PlusIcon />
-                Book a room
-              </Button>
+                {tx('Book a room')}</Button>
             ) : null}
           </>
         }
@@ -225,7 +230,7 @@ export function RoomsPage() {
       <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div ref={panelRef} key={view} role="tabpanel" id={`${tabsId}-panel-${view}`} aria-labelledby={`${tabsId}-tab-${view}`} tabIndex={-1} className="min-w-0 outline-none">
           {view === 'insights' ? (
-            <Suspense fallback={<p className="text-sm text-ink-2">Loading…</p>}>
+            <Suspense fallback={<p className="text-sm text-ink-2">{tx('Loading…')}</p>}>
               <div className="grid gap-4">
                 <RoomInsightsCard />
                 <RoomNoShowsCard />
@@ -247,30 +252,27 @@ export function RoomsPage() {
               <div className="card mb-4 flex flex-wrap items-end gap-x-6 gap-y-3 p-3 sm:px-4">
                 <div className="flex min-w-0 flex-col gap-1">
                   <label htmlFor={dayId} className="text-xs font-semibold text-ink-2">
-                    Day
-                  </label>
+                    {tx('Day')}</label>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button type="button" aria-label="Previous day" title="Previous day" className={NAV} onClick={() => goTo(shiftDayKey(date, -1))}>
+                    <button type="button" aria-label={tx('Previous day')} title={tx('Previous day')} className={NAV} onClick={() => goTo(shiftDayKey(date, -1))}>
                       <Chevron dir="left" />
                     </button>
                     <input id={dayId} type="date" value={date} onChange={(e) => e.target.value && goTo(e.target.value)} className={SELECT} />
-                    <button type="button" aria-label="Next day" title="Next day" className={NAV} onClick={() => goTo(shiftDayKey(date, 1))}>
+                    <button type="button" aria-label={tx('Next day')} title={tx('Next day')} className={NAV} onClick={() => goTo(shiftDayKey(date, 1))}>
                       <Chevron dir="right" />
                     </button>
                     <button type="button" className={`${ACTION} min-h-10 px-3 text-sm`} onClick={() => goTo(today)}>
-                      Today
-                    </button>
+                      {tx('Today')}</button>
                   </div>
                 </div>
                 {buildings.length > 1 ? (
                   <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor={`${dayId}-b`} className="text-xs font-semibold text-ink-2">
-                      Building
-                    </label>
+                      {tx('Building')}</label>
                     <select id={`${dayId}-b`} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={SELECT}>
-                      <option value="">All buildings</option>
+                      <option value="">{tx('All buildings')}</option>
                       {buildings.map((b) => (
-                        <option key={b.id} value={b.id}>
+                        <option key={b.id} value={b.id} dir="auto">
                           {b.name}
                         </option>
                       ))}
@@ -280,24 +282,28 @@ export function RoomsPage() {
                 {date === today ? (
                   <label className={`inline-flex min-h-10 items-center gap-2 text-sm text-ink ${TOUCH_TALL}`}>
                     <input type="checkbox" checked={freeNow} onChange={(e) => setFreeNow(e.target.checked)} className="h-4 w-4 accent-brand" />
-                    Free now
-                  </label>
+                    {tx('Free now')}</label>
                 ) : null}
               </div>
               {day.isError ? (
-                <LoadError what="the rooms" onRetry={() => void day.refetch()} />
+                <LoadError what={tx('the rooms')} onRetry={() => void day.refetch()} />
               ) : day.isLoading ? (
-                <p className="text-sm text-ink-2">Loading rooms…</p>
+                <p className="text-sm text-ink-2">{tx('Loading rooms…')}</p>
               ) : !rooms.length ? (
                 <EmptyState
                   compact
-                  title={freeNow ? 'No room is free right now' : 'No rooms to book'}
-                  description={freeNow ? 'Untick “Free now” to see when they free up.' : isAdmin ? 'Add the meeting rooms people can book.' : 'Ask an administrator to add the meeting rooms (Admin › Manage rooms).'}
+                  title={freeNow ? tx('No room is free right now') : tx('No rooms to book')}
+                  description={
+                    freeNow
+                      ? tx('Untick “Free now” to see when they free up.')
+                      : isAdmin
+                        ? tx('Add the meeting rooms people can book.')
+                        : tx('Ask an administrator to add the meeting rooms (Admin › Manage rooms).')
+                  }
                   action={
                     !freeNow && isAdmin ? (
                       <Link to="/admin/rooms" className={buttonClass('primary', 'sm', TOUCH_TALL)}>
-                        Add rooms
-                      </Link>
+                        {tx('Add rooms')}</Link>
                     ) : undefined
                   }
                 />
@@ -307,18 +313,16 @@ export function RoomsPage() {
                     <h2 id={`${dayId}-h`} className="font-display text-base font-bold text-ink">
                       {longDay(date)}
                       <span className="ms-2 text-sm font-normal text-ink-3">
-                        {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+                        {plural(rooms.length, { one: '{count} room', other: '{count} rooms' })}
                       </span>
                     </h2>
                     <p className="flex items-center gap-3 text-xs text-ink-2">
                       <span className="inline-flex items-center gap-1.5">
                         <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-brand" />
-                        Your bookings
-                      </span>
+                        {tx('Your bookings')}</span>
                       <span className="inline-flex items-center gap-1.5">
                         <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-line" />
-                        Booked
-                      </span>
+                        {tx('Booked')}</span>
                     </p>
                   </div>
                   {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
@@ -342,30 +346,30 @@ export function RoomsPage() {
                             <div className={`${ROOM_COL} sticky start-0 z-10 flex flex-none items-center justify-between gap-2 bg-surface pe-3`}>
                               <div className="flex min-w-0 items-center gap-2">
                                 {/* 1.28.1 room details: the cover and name open the room's photos, plan and layout. */}
-                                <RoomDetailsButton room={r} label={`${r.name}: photos and details`} className="flex-none rounded-md max-sm:hidden">
+                                <RoomDetailsButton room={r} label={tx('{room}: photos and details', { room: r.name })} className="flex-none rounded-md max-sm:hidden">
                                   <RoomCover url={r.coverUrl} />
                                 </RoomDetailsButton>
                                 <div className="min-w-0">
                                 <RoomDetailsButton room={r} className="line-clamp-2 max-w-full break-words rounded-md text-start font-semibold leading-snug text-ink hover:text-brand">
-                                  {r.name}
+                                  <bdi>{r.name}</bdi>
                                 </RoomDetailsButton>
                                 <span className="line-clamp-2 text-xs text-ink-2">
-                                  {r.buildingName}
+                                  <bdi>{r.buildingName}</bdi>
                                   {r.capacity ? (
                                     <>
                                       {' · '}
-                                      <span>{r.capacity} seats</span>
+                                      <span>{seatsLabel(r.capacity)}</span>
                                     </>
                                   ) : null}
                                 </span>
                                 </div>
                               </div>
-                              <button type="button" className={`${BOOK} flex-none`} aria-label={`Book ${r.label}`} onClick={() => setBooking({ room: r })}>
+                              <button type="button" className={`${BOOK} flex-none`} aria-label={tx('Book {room}', { room: r.label })} onClick={() => setBooking({ room: r })}>
                                 {/* Phones: the word only, so the room's name keeps its room. */}
                                 <span className="hidden sm:inline-flex">
                                   <PlusIcon />
                                 </span>
-                                Book
+                                {tx('Book')}
                               </button>
                             </div>
                             {/* 1.29.1: click (or Enter on) an empty time to book the room then. */}
@@ -385,12 +389,12 @@ export function RoomsPage() {
                                   return (
                                     <BookingBlock
                                       key={b.id}
-                                      title={b.title ?? 'Booked'}
+                                      title={b.title ?? tx('Booked')}
                                       time={timeRange(b.startAt, b.endAt, r.timeZone)}
                                       mine={!!b.mine}
                                       left={at.left}
                                       width={at.width}
-                                      note={FINISHED_NOTE[b.status]}
+                                      note={FINISHED_NOTE[b.status] ? tx(FINISHED_NOTE[b.status]!) : undefined}
                                       finished={b.status in FINISHED_NOTE}
                                     />
                                   );
@@ -408,12 +412,12 @@ export function RoomsPage() {
           ) : mine.isError ? (
             <>
               <RoomChecks focusId={checkId} />
-              <LoadError what="your bookings" onRetry={() => void mine.refetch()} />
+              <LoadError what={tx('your bookings')} onRetry={() => void mine.refetch()} />
             </>
           ) : mine.isLoading ? (
-            <p className="text-sm text-ink-2">Loading your bookings…</p>
+            <p className="text-sm text-ink-2">{tx('Loading your bookings…')}</p>
           ) : !(mine.data ?? []).length ? (
-            <EmptyState compact title="No bookings" description="Rooms you book, on their own or for your meetings, are listed here." />
+            <EmptyState compact title={tx('No bookings')} description={tx('Rooms you book, on their own or for your meetings, are listed here.')} />
           ) : (
             <>
               <RoomChecks focusId={checkId} />
@@ -433,29 +437,27 @@ export function RoomsPage() {
         </div>
 
         {/* Design pass: a slim side column on wide screens (under the timeline below 1280px). */}
-        <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 2xl:grid-cols-1" aria-label="Your rooms">
+        <aside className="grid min-w-0 items-start gap-4 md:grid-cols-2 2xl:grid-cols-1" aria-label={tx('Your rooms')}>
           {view === 'find' && next.length ? (
             <section className="card card-pad" aria-labelledby={`${dayId}-next`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 id={`${dayId}-next`} className="font-display text-base font-bold text-ink">
-                  Your next bookings
-                </h2>
+                  {tx('Your next bookings')}</h2>
                 <button type="button" className={`rounded-md px-1.5 text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`} onClick={() => show('mine', true)}>
-                  See all
-                </button>
+                  {tx('See all')}</button>
               </div>
               <ul className="mt-2 divide-y divide-line">
                 {next.map((b) => {
                   const tz = tzOf(b);
                   return (
                     <li key={b.id} className="py-2">
-                      <p className="truncate text-sm font-semibold text-ink" title={b.title ?? 'Booked'}>
-                        {b.title ?? 'Booked'}
+                      <p dir="auto" className="truncate text-sm font-semibold text-ink" title={b.title ?? tx('Booked')}>
+                        {b.title ?? tx('Booked')}
                       </p>
                       <p className="text-xs text-ink-2">
                         {dayLabel(b.startAt, tz)} · {timeRange(b.startAt, b.endAt, tz)}
                       </p>
-                      <p className="truncate text-xs text-ink-3">{labelOf(b)}</p>
+                      <p dir="auto" className="truncate text-xs text-ink-3">{labelOf(b)}</p>
                     </li>
                   );
                 })}
@@ -485,15 +487,14 @@ export function RoomsPage() {
       ) : null}
       {cancelling ? (
         <ConfirmDialog
-          title={`Cancel “${cancelling.title ?? 'Booked'}”?`}
-          confirmLabel="Yes, cancel it"
+          title={tx('Cancel “{title}”?', { title: cancelling.title ?? tx('Booked') })}
+          confirmLabel={tx('Yes, cancel it')}
           busy={cancel.isPending}
-          error={cancel.isError ? 'Couldn’t cancel the booking. Please try again.' : undefined}
+          error={cancel.isError ? tx('Couldn’t cancel the booking. Please try again.') : undefined}
           onConfirm={() => cancel.mutate(cancelling)}
           onClose={() => setCancelling(null)}
         >
-          The room is free again for anyone to book.
-        </ConfirmDialog>
+          {tx('The room is free again for anyone to book.')}</ConfirmDialog>
       ) : null}
       {making ? (
         <MeetingFormModal

@@ -16,6 +16,7 @@ import { FieldLabel, fieldClass } from '../ui/Field';
 import { ModalPortal } from '../ui/ModalPortal';
 import { Toggle } from '../ui/Toggle';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { t as tx } from '../../lib/i18n';
 
 /**
  * 1.28 Admin › Rooms → Add room / Edit room; 1.29 redesign (owner, 4 Dec 2026: "Improve the design"): a wide
@@ -112,8 +113,9 @@ export function RoomEditDialog({
       e.preventDefault();
       open(ROOM_TABS[(i + ROOM_TABS.length) % ROOM_TABS.length]!.id, true);
     };
-    if (e.key === 'ArrowRight') go(at + 1);
-    else if (e.key === 'ArrowLeft') go(at - 1);
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) go(at + 1);
+    else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) go(at - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(ROOM_TABS.length - 1);
   }
@@ -185,8 +187,8 @@ export function RoomEditDialog({
     } catch (err) {
       setProblem(
         roomSaved
-          ? `The room was saved, but its pictures weren’t: ${problemText(err, 'please try again.')}`
-          : problemText(err, 'Couldn’t save the room. Please try again.'),
+          ? tx('The room was saved, but its pictures weren’t: {problem}', { problem: problemText(err, tx('please try again.')) })
+          : problemText(err, tx('Couldn’t save the room. Please try again.')),
       );
       if (roomSaved) open('photos');
     } finally {
@@ -198,7 +200,7 @@ export function RoomEditDialog({
     e.preventDefault();
     void save();
   };
-  const title = room ? 'Edit room' : 'Add room';
+  const title = room ? tx('Edit room') : tx('Add room');
   const errorId = `${id}-error`;
 
   const details = (
@@ -206,48 +208,45 @@ export function RoomEditDialog({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
           <FieldLabel htmlFor={`${id}-b`} required>
-            Building
-          </FieldLabel>
+            {tx('Building')}</FieldLabel>
           <select id={`${id}-b`} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className={fieldClass(false, 'w-full')}>
-            <option value="">Pick a building</option>
+            <option value="">{tx('Pick a building')}</option>
             {buildings.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} — {companiesWords(b.companies, companies)}
+                {tx('{building} — {companies}', { building: b.name, companies: companiesWords(b.companies, companies) })}
               </option>
             ))}
           </select>
         </div>
         <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
           <FieldLabel htmlFor={`${id}-n`} required>
-            Room name
-          </FieldLabel>
+            {tx('Room name')}</FieldLabel>
           <input id={`${id}-n`} dir="auto" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={fieldClass(false, 'w-full')} />
         </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor={`${id}-f`}>Floor</FieldLabel>
+          <FieldLabel htmlFor={`${id}-f`}>{tx('Floor')}</FieldLabel>
           <input id={`${id}-f`} dir="auto" value={floor} maxLength={60} onChange={(e) => setFloor(e.target.value)} className={fieldClass(false, 'w-full')} />
         </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor={`${id}-c`}>Seats</FieldLabel>
+          <FieldLabel htmlFor={`${id}-c`}>{tx('Seats')}</FieldLabel>
           <input id={`${id}-c`} inputMode="numeric" value={capacity} onChange={(e) => setCapacity(e.target.value.replace(/[^\d]/g, ''))} className={fieldClass(false, 'w-full')} />
         </div>
         <div className="space-y-1.5">
-          <FieldLabel htmlFor={`${id}-l`}>Default length (minutes)</FieldLabel>
+          <FieldLabel htmlFor={`${id}-l`}>{tx('Default length (minutes)')}</FieldLabel>
           <input id={`${id}-l`} inputMode="numeric" aria-describedby={`${id}-l-hint`} value={length} onChange={(e) => setLength(e.target.value.replace(/[^\d]/g, ''))} className={fieldClass(false, 'w-full')} />
           <p id={`${id}-l-hint`} className="text-xs text-ink-2">
-            Used when a meeting in this room has no end time.
-          </p>
+            {tx('Used when a meeting in this room has no end time.')}</p>
         </div>
       </div>
       {/* Owner, 4 Dec 2026: tick the room's facilities from a list (with icons); anything else is typed in. */}
       <FacilitiesPicker idBase={`${id}-e`} value={equipment} onChange={setEquipment} draft={thing} onDraft={setThing} />
       {/* QA 1.28 / 1.29: the switch with its label beside it, a clear gap between them. */}
       <div className="flex items-center gap-3">
-        <Toggle on={bookable} onChange={() => setBookable(!bookable)} label="People can book this room" describedBy={`${id}-bk`} />
+        <Toggle on={bookable} onChange={() => setBookable(!bookable)} label={tx('People can book this room')} describedBy={`${id}-bk`} />
         <div>
-          <span className="text-sm font-medium text-ink">Bookable</span>
+          <span className="text-sm font-medium text-ink">{tx('Bookable')}</span>
           <p id={`${id}-bk`} className="text-xs text-ink-2">
-            {bookable ? 'People can book this room.' : 'Hidden from booking (a store room, for example).'}
+            {bookable ? tx('People can book this room.') : tx('Hidden from booking (a store room, for example).')}
           </p>
         </div>
       </div>
@@ -257,11 +256,11 @@ export function RoomEditDialog({
   const who = (
     <>
       <fieldset>
-        <legend className={SECTION_TITLE}>Which companies</legend>
+        <legend className={SECTION_TITLE}>{tx('Which companies')}</legend>
         {(
           [
-            [false, 'Everyone in this building’s companies'],
-            [true, 'Only some of them'],
+            [false, tx('Everyone in this building’s companies')],
+            [true, tx('Only some of them')],
           ] as const
         ).map(([some, label]) => (
           <label key={label} className={OPTION_ROW}>
@@ -269,19 +268,19 @@ export function RoomEditDialog({
             {label}
           </label>
         ))}
-        {!onlySome && building ? <p className="ms-6 text-xs text-ink-2">{companiesWords(building.companies, companies)}</p> : null}
+        {!onlySome && building ? <p dir="auto" className="ms-6 text-xs text-ink-2">{companiesWords(building.companies, companies)}</p> : null}
         {onlySome ? (
           building ? (
             <div className="ms-6 grid sm:grid-cols-2">
               {inBuilding.map((c) => (
                 <label key={c.id} className={OPTION_ROW}>
                   <input type="checkbox" checked={chosen.includes(c.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, c.id] : chosen.filter((x) => x !== c.id))} className="h-4 w-4 accent-brand" />
-                  {c.name}
+                  <bdi>{c.name}</bdi>
                 </label>
               ))}
             </div>
           ) : (
-            <p className="ms-6 text-xs text-ink-2">Pick the building first (Details).</p>
+            <p className="ms-6 text-xs text-ink-2">{tx('Pick the building first (Details).')}</p>
           )
         ) : null}
       </fieldset>
@@ -298,11 +297,11 @@ export function RoomEditDialog({
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className={`keyboard-flow-cramped card relative flex flex-col overflow-hidden shadow-lift animate-scale-in ${dialogPanel('wide')} sm:min-h-[min(42rem,calc(var(--visible-height)-2rem))]`}>
           <div className="flex flex-none items-center gap-3 px-4 pb-2 pt-4 sm:px-6">
             <h2 className="flex-1 font-display text-xl font-bold text-ink">{title}</h2>
-            <button type="button" onClick={close} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={close} aria-label={tx('Close')} title={tx('Close (Esc)')} className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
-          <div role="tablist" aria-label={`${title}: parts`} onKeyDown={onTabKey} className="-mb-px flex flex-none gap-1 overflow-x-auto border-b border-line px-3 sm:px-5">
+          <div role="tablist" aria-label={tx('{title}: parts', { title })} onKeyDown={onTabKey} className="-mb-px flex flex-none gap-1 overflow-x-auto border-b border-line px-3 sm:px-5">
             {ROOM_TABS.map((t) => (
               <button
                 key={t.id}
@@ -319,11 +318,11 @@ export function RoomEditDialog({
                 onClick={() => open(t.id)}
                 className={`inline-flex min-h-11 flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm font-semibold transition-colors ${tab === t.id ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'}`}
               >
-                {t.label}
+                {tx(t.label)}
                 {flagged.has(t.id) ? (
                   <>
                     <span aria-hidden="true" data-problem-dot className="h-2 w-2 rounded-full bg-danger" />
-                    <span className="sr-only">(needs attention)</span>
+                    <span className="sr-only">{tx('(needs attention)')}</span>
                   </>
                 ) : null}
               </button>
@@ -348,15 +347,14 @@ export function RoomEditDialog({
               ) : null}
             </div>
             <div className="flex flex-none flex-col gap-2 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:px-6">
-              <p data-room-summary className="min-w-0 flex-1 truncate text-xs text-ink-2 sm:text-sm" title={summary}>
+              <p data-room-summary dir="auto" className="min-w-0 flex-1 truncate text-xs text-ink-2 sm:text-sm" title={summary}>
                 {summary}
               </p>
               <div className="flex gap-2">
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={close} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                  Cancel
-                </button>
+                <button type="button" title={tx('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={close} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
+                  {tx('Cancel')}</button>
                 <Button type="submit" loading={saving} className="!min-h-[44px] flex-[2] sm:min-w-[8rem] sm:flex-none">
-                  {saving ? 'Saving…' : 'Save'}
+                  {saving ? tx('Saving…') : tx('Save')}
                 </Button>
               </div>
             </div>

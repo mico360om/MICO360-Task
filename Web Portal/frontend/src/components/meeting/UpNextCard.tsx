@@ -6,6 +6,7 @@ import { MeetingProject, meetingPlace } from './MeetingCard';
 import { Icon } from './kit';
 import { formatClockTime, formatMeetingDay, formatMeetingTimes, safeMeetingHref } from '../../lib/meetingFormat';
 import { isUnderWay, startsLabel } from '../../lib/meeting-list';
+import { t } from '../../lib/i18n';
 
 /**
  * The next meeting (or the one under way), on top of the list: when it starts, where, who's coming,
@@ -14,12 +15,12 @@ import { isUnderWay, startsLabel } from '../../lib/meeting-list';
 export function UpNextCard({ meeting: m, timeZone, now, project }: { meeting: Meeting; timeZone: string; now: Date; project: ProjectLook | null }) {
   const live = isUnderWay(m, now);
   // Under way: until when (the badge already says it is on); otherwise when it starts.
-  const when = live ? (m.endAt ? `until ${formatClockTime(m.endAt, timeZone)}` : 'Happening now') : startsLabel(m, now, timeZone);
+  const when = live ? (m.endAt ? t('until {time}', { time: formatClockTime(m.endAt, timeZone) }) : t('Happening now')) : startsLabel(m, now, timeZone);
   const join = safeMeetingHref(m.onlineLink);
   const place = meetingPlace(m);
   return (
     <section
-      aria-label="Up next"
+      aria-label={t('Up next')}
       className={`mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border px-4 py-3 shadow-soft sm:px-5 ${live ? 'border-brand/50 bg-brand/[0.07]' : 'border-brand/25 bg-brand/[0.035]'}`}
     >
       <div className="min-w-0 flex-[1_1_20rem]">
@@ -31,7 +32,7 @@ export function UpNextCard({ meeting: m, timeZone, now, project }: { meeting: Me
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-brand" />
               </span>
             ) : null}
-            {live ? 'Under way' : 'Up next'}
+            {live ? t('Under way') : t('Up next')}
           </span>
           <span aria-hidden="true" className="text-ink-3">·</span>
           <span className="font-semibold text-ink">{when}</span>
@@ -62,15 +63,15 @@ export function UpNextCard({ meeting: m, timeZone, now, project }: { meeting: Me
             className="inline-flex items-center gap-1.5 rounded-xl bg-brand-gradient px-4 py-2 text-sm font-semibold text-white shadow-brand transition-shadow hover:shadow-lift"
           >
             {Icon.video}
-            Join
+            {t('Join')}
           </a>
         ) : null}
         <Link
           to={`/meetings/${m.id}`}
-          aria-label={`Open ${m.title}`}
+          aria-label={t('Open {title}', { title: m.title })}
           className={`inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${join ? 'border border-line bg-surface text-ink hover:border-brand/40' : 'bg-brand-gradient text-white shadow-brand hover:shadow-lift'}`}
         >
-          Open
+          {t('Open')}
         </Link>
       </div>
     </section>

@@ -2,17 +2,24 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import type { DayHours } from '../../lib/room-day';
 import { clockLabel, dragTimes, hourLabelStep, SLOT_STEP, type DragMode } from '../../lib/room-slot';
 import { lengthLabel } from '../../lib/room-booking';
+import { currentLang, msg, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 /** Owner, 5 Dec 2026 ("drag can be zoomed"): the views — the whole day, 6 hours, 2 hours (minutes; null = all). */
 const ZOOMS: Array<{ span: number | null; label: string }> = [
-  { span: null, label: 'Whole day' },
-  { span: 360, label: '6 hours' },
-  { span: 120, label: '2 hours' },
+  { span: null, label: msg('Whole day') },
+  { span: 360, label: msg('6 hours') },
+  { span: 120, label: msg('2 hours') },
 ];
 
 const ZBTN = 'inline-grid min-h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-sm font-semibold text-ink hover:bg-ground disabled:cursor-default disabled:opacity-40 touch-wide:min-h-11 touch-wide:min-w-11';
 
-const hourWords = (h: number) => (h === 24 || h === 0 ? '12 AM' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
+const hourWords = (h: number) =>
+  currentLang() === 'ar'
+    ? new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', hour: 'numeric' }).format(Date.UTC(2000, 0, 1, h % 24))
+    : h === 24 || h === 0
+      ? '12 AM'
+      : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /**
  * 1.29.1 (owner, 4 Dec): the booking window's timeline of the room's day, where the booking can be dragged.
@@ -156,7 +163,7 @@ export function BookingTimeline({
     return e1 > s1 ? [{ ...b, left: pct(s1), width: ((e1 - s1) / vs) * 100 }] : [];
   });
   const markWords = (m: number) => (m % 60 === 0 ? hourWords(m / 60) : clockLabel(m));
-  const words = has ? `${clockLabel(start!)} to ${clockLabel(end!)}, ${lengthLabel(end! - start!)}` : 'No time picked';
+  const words = has ? t('{from} to {to}, {length}', { from: clockLabel(start!), to: clockLabel(end!), length: lengthLabel(end! - start!) }) : t('No time picked');
 
   return (
     <div>
@@ -167,19 +174,19 @@ export function BookingTimeline({
         <div className="flex items-center gap-1.5">
           {zoomed ? (
             <>
-              <button type="button" className={ZBTN} aria-label="Earlier" title="Earlier" disabled={vf <= from} onClick={() => setViewStart(clampView(vf - vs / 2))}>
-                ‹
+              <button type="button" className={ZBTN} aria-label={t('Earlier', undefined, 'time')} title={t('Earlier', undefined, 'time')} disabled={vf <= from} onClick={() => setViewStart(clampView(vf - vs / 2))}>
+                <span aria-hidden="true" className="inline-block rtl:-scale-x-100">‹</span>
               </button>
-              <button type="button" className={ZBTN} aria-label="Later" title="Later" disabled={vf + vs >= from + span} onClick={() => setViewStart(clampView(vf + vs / 2))}>
-                ›
+              <button type="button" className={ZBTN} aria-label={t('Later')} title={t('Later')} disabled={vf + vs >= from + span} onClick={() => setViewStart(clampView(vf + vs / 2))}>
+                <span aria-hidden="true" className="inline-block rtl:-scale-x-100">›</span>
               </button>
             </>
           ) : null}
-          <button type="button" className={ZBTN} aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => setZoomTo(zoom - 1)}>
+          <button type="button" className={ZBTN} aria-label={t('Zoom out')} title={t('Zoom out')} disabled={zoom === 0} onClick={() => setZoomTo(zoom - 1)}>
             −
           </button>
-          <span className="min-w-[4.5rem] text-center text-xs font-semibold text-ink">{ZOOMS[zoom]!.label}</span>
-          <button type="button" className={ZBTN} aria-label="Zoom in" title="Zoom in" disabled={zoom === ZOOMS.length - 1 || Math.min(span, ZOOMS[zoom + 1]!.span ?? span) >= vs} onClick={() => setZoomTo(zoom + 1)}>
+          <span className="min-w-[4.5rem] text-center text-xs font-semibold text-ink">{t(ZOOMS[zoom]!.label)}</span>
+          <button type="button" className={ZBTN} aria-label={t('Zoom in')} title={t('Zoom in')} disabled={zoom === ZOOMS.length - 1 || Math.min(span, ZOOMS[zoom + 1]!.span ?? span) >= vs} onClick={() => setZoomTo(zoom + 1)}>
             +
           </button>
         </div>
@@ -206,7 +213,7 @@ export function BookingTimeline({
           <span
             key={b.id}
             aria-hidden="true"
-            title={`Booked ${b.time}`}
+            title={t('Booked {time}', { time: b.time })}
             data-other-booking
             className="absolute inset-y-1.5 rounded-md bg-line bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(var(--c-line-2)/0.9)_6px_9px)] ring-1 ring-inset ring-line"
             style={{ insetInlineStart: `${b.left}%`, width: `${b.width}%` }}
@@ -218,7 +225,7 @@ export function BookingTimeline({
             data-slot
             role="slider"
             tabIndex={0}
-            aria-label="Booking time"
+            aria-label={t('Booking time')}
             aria-valuemin={bounds.min}
             aria-valuemax={bounds.max}
             aria-valuenow={start!}
@@ -274,10 +281,9 @@ export function BookingTimeline({
             ))}
       </div>
       <p id={hintId} className="mt-1.5 text-xs text-ink-2">
-        Drag the booking to move it, or drag its edges to change how long. Keys: arrows move it 15 minutes, Shift + arrows change how long.
-      </p>
+        {t('Drag the booking to move it, or drag its edges to change how long. Keys: arrows move it 15 minutes, Shift + arrows change how long.')}</p>
       <p id={othersId} className="sr-only">
-        {others.length ? `Already booked: ${others.map((b) => b.time).join(', ')}.` : 'No other bookings in this room on this day.'}
+        {others.length ? t('Already booked: {times}.', { times: others.map((b) => b.time).join(currentLang() === 'ar' ? '، ' : ', ') }) : t('No other bookings in this room on this day.')}
       </p>
     </div>
   );

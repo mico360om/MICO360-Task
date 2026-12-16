@@ -5,6 +5,7 @@ import { useOpenNotification } from '../lib/notification-links';
 import { useNotificationRealtime } from '../lib/useNotificationRealtime';
 import { popupsAfter, popupsWithout, readLiveNotification } from '../lib/meeting-reminder-popup';
 import { Button } from './ui/Button';
+import { t } from '../lib/i18n';
 
 /**
  * The website's live pop-up for automatic meeting reminders ("Meeting in 15 minutes: …"), in the
@@ -59,14 +60,14 @@ export function MeetingReminderPopup() {
                     open(n);
                   }}
                 >
-                  Open meeting
+                  {t('Open meeting')}
                 </Button>
               </div>
             </div>
             <button
               type="button"
               onClick={() => dismiss(n.id)}
-              aria-label={`Dismiss: ${n.title}`}
+              aria-label={t('Dismiss: {title}', { title: n.title })}
               className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -25,8 +25,10 @@ import { ApiError } from '../lib/api-client';
 import { downloadBlob } from '../lib/download';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { AcceptNoteQuote, acceptedWords } from './MyAppreciationsPage';
+import { NAME_SPOT, WithName } from '../components/appreciation/AcceptNote';
 import { useCompanyTimeZone } from '../lib/company-clock';
 import { NeedsInternet } from '../components/offline/NeedsInternet';
+import { msg, plural, t } from '../lib/i18n';
 
 const api = appreciationsApi(apiClient);
 const KEYS = {
@@ -37,13 +39,13 @@ const KEYS = {
 };
 type Tab = 'send' | 'history' | 'templates';
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'send', label: 'Send' },
-  { key: 'history', label: 'Scheduled & history' },
-  { key: 'templates', label: 'Templates' },
+  { key: 'send', label: msg('Send') },
+  { key: 'history', label: msg('Scheduled & history') },
+  { key: 'templates', label: msg('Templates') },
 ];
-const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
+const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : t('Something went wrong. Please try again.'));
 const BLANK: AppreciationContent = { title: '', message: '', theme: 'ruby', icon: 'star', animation: 'confetti' };
-const contentOf = (t: AppreciationContent): AppreciationContent => ({ title: t.title, message: t.message, theme: t.theme, icon: t.icon, animation: t.animation });
+const contentOf = (c: AppreciationContent): AppreciationContent => ({ title: c.title, message: c.message, theme: c.theme, icon: c.icon, animation: c.animation });
 
 /**
  * Employee Appreciation (1.24.0): the Appreciations page (Admin) — administrators and Appreciation managers. Send
@@ -53,38 +55,38 @@ const contentOf = (t: AppreciationContent): AppreciationContent => ({ title: t.t
 export function AppreciationsPage() {
   const mine = useMyAppreciations();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = (TABS.find((t) => t.key === params.get('tab'))?.key ?? 'send') as Tab;
+  const tab: Tab = (TABS.find((x) => x.key === params.get('tab'))?.key ?? 'send') as Tab;
   const tabsId = useId();
-  if (mine.query.isPending) return <div role="status" aria-label="Loading" className="skeleton h-40 rounded-2xl" />;
-  if (mine.query.isError) return <LoadError what="appreciations" onRetry={() => void mine.query.refetch()} />;
+  if (mine.query.isPending) return <div role="status" aria-label={t('Loading')} className="skeleton h-40 rounded-2xl" />;
+  if (mine.query.isError) return <LoadError what={t('appreciations')} onRetry={() => void mine.query.refetch()} />;
   if (!mine.data?.canManage) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader eyebrow="Admin" title="Appreciations" />
-        <EmptyState titleAs="h2" title="Not available" description="Only administrators and Appreciation managers can send appreciations." />
+        <PageHeader eyebrow={t('Admin')} title={t('Appreciations')} />
+        <EmptyState titleAs="h2" title={t('Not available')} description={t('Only administrators and Appreciation managers can send appreciations.')} />
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow="Admin" title="Appreciations" subtitle="Thank your people on a day of your choice." />
-      <div role="tablist" aria-label="Appreciations" className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1 self-start">
-        {TABS.map((t) => (
+      <PageHeader eyebrow={t('Admin')} title={t('Appreciations')} subtitle={t('Thank your people on a day of your choice.')} />
+      <div role="tablist" aria-label={t('Appreciations')} className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1 self-start">
+        {TABS.map((x) => (
           <button
-            key={t.key}
-            id={`${tabsId}-${t.key}`}
+            key={x.key}
+            id={`${tabsId}-${x.key}`}
             role="tab"
             type="button"
-            aria-selected={tab === t.key}
+            aria-selected={tab === x.key}
             aria-controls={`${tabsId}-panel`}
             onClick={() => setParams((p) => {
               const n = new URLSearchParams(p);
-              n.set('tab', t.key);
+              n.set('tab', x.key);
               return n;
             }, { replace: true })}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${TOUCH_SQUARE} ${tab === t.key ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${TOUCH_SQUARE} ${tab === x.key ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
           >
-            {t.label}
+            {t(x.label)}
           </button>
         ))}
       </div>
@@ -93,6 +95,25 @@ export function AppreciationsPage() {
       </div>
     </div>
   );
+}
+
+/** Spots for the parts of a confirm sentence that keep their own element (a title as typed, a name). */
+const SPOT = { title: '\u0001', sender: '\u0002', recipient: '\u0003' } as const;
+
+/** A translated sentence with SPOT marks, each mark replaced by its element. */
+function Sentence({ text, parts }: { text: string; parts: Record<string, ReactNode> }) {
+  const bits: ReactNode[] = [];
+  let words = '';
+  for (const ch of text) {
+    if (!Object.prototype.hasOwnProperty.call(parts, ch)) {
+      words += ch;
+      continue;
+    }
+    bits.push(words, <Fragment key={bits.length}>{parts[ch]}</Fragment>);
+    words = '';
+  }
+  bits.push(words);
+  return <>{bits}</>;
 }
 
 // ── Scheduled & history ──────────────────────────────────────────────────────
@@ -139,52 +160,52 @@ function HistoryTab({ today }: { today: string }) {
     <div className="flex flex-col gap-4">
       <div className="card card-pad grid gap-3 sm:grid-cols-2 lg:grid-cols-7 lg:items-end">
         <div className="flex flex-col gap-1 lg:col-span-2">
-          <FieldLabel htmlFor={`${id}-person`}>Person</FieldLabel>
+          <FieldLabel htmlFor={`${id}-person`}>{t('Person')}</FieldLabel>
           <select id={`${id}-person`} className={fieldClass(false)} value={f.personId ?? ''} onChange={(e) => set('personId', e.target.value)}>
-            <option value="">Everyone</option>
+            <option value="">{t('Everyone')}</option>
             {(people.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-status`}>Status</FieldLabel>
+          <FieldLabel htmlFor={`${id}-status`}>{t('Status')}</FieldLabel>
           <select id={`${id}-status`} className={fieldClass(false)} value={f.status ?? ''} onChange={(e) => set('status', e.target.value)}>
-            <option value="">Any</option>
+            <option value="">{t('Any')}</option>
             {APPRECIATION_STATUSES.map((s) => (
-              <option key={s} value={s}>{STATUS_WORDS[s]}</option>
+              <option key={s} value={s}>{t(STATUS_WORDS[s])}</option>
             ))}
           </select>
         </div>
         {/* 15 Dec 2026: colleague appreciations (given by any staff member) or the ones sent from this page. */}
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-kind`}>Sent by</FieldLabel>
+          <FieldLabel htmlFor={`${id}-kind`}>{t('Sent by')}</FieldLabel>
           <select id={`${id}-kind`} className={fieldClass(false)} value={f.kind ?? ''} onChange={(e) => set('kind', e.target.value)}>
-            <option value="">Anyone</option>
-            <option value="colleague">Colleagues</option>
-            <option value="manager">This page</option>
+            <option value="">{t('Anyone')}</option>
+            <option value="colleague">{t('Colleagues')}</option>
+            <option value="manager">{t('This page')}</option>
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-tpl`}>Template</FieldLabel>
+          <FieldLabel htmlFor={`${id}-tpl`}>{t('Template')}</FieldLabel>
           <select id={`${id}-tpl`} className={fieldClass(false)} value={f.templateId ?? ''} onChange={(e) => set('templateId', e.target.value)}>
-            <option value="">Any</option>
-            {(templates.data ?? []).map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
+            <option value="">{t('Any')}</option>
+            {(templates.data ?? []).map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
             ))}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-from`}>From</FieldLabel>
+          <FieldLabel htmlFor={`${id}-from`}>{t('From', undefined, 'date')}</FieldLabel>
           <input id={`${id}-from`} type="date" className={fieldClass(false)} value={f.from ?? ''} onChange={(e) => set('from', e.target.value)} />
         </div>
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-to`}>To</FieldLabel>
+          <FieldLabel htmlFor={`${id}-to`}>{t('To', undefined, 'date')}</FieldLabel>
           <input id={`${id}-to`} type="date" className={fieldClass(false)} value={f.to ?? ''} onChange={(e) => set('to', e.target.value)} />
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-2" aria-live="polite">{data ? `${data.total} ${data.total === 1 ? 'appreciation' : 'appreciations'}` : ''}</p>
+        <p className="text-sm text-ink-2" aria-live="polite">{data ? plural(data.total, { one: '{count} appreciation', other: '{count} appreciations' }) : ''}</p>
         <NeedsInternet>
         <Button
           variant="secondary"
@@ -203,25 +224,25 @@ function HistoryTab({ today }: { today: string }) {
             }
           }}
         >
-          Export to Excel
+          {t('Export to Excel')}
         </Button>
         </NeedsInternet>
       </div>
       {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {f.id ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2" data-one-record>
-          Showing one appreciation.
-          <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={showAll}>Show all</Button>
+          {t('Showing one appreciation.')}
+          <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={showAll}>{t('Show all')}</Button>
         </div>
       ) : null}
       {list.isError ? (
-        <LoadError what="the history" onRetry={() => void list.refetch()} />
+        <LoadError what={t('the history')} onRetry={() => void list.refetch()} />
       ) : !data ? (
-        <div role="status" aria-label="Loading the history" className="skeleton h-40 rounded-2xl" />
+        <div role="status" aria-label={t('Loading the history')} className="skeleton h-40 rounded-2xl" />
       ) : data.rows.length === 0 ? (
-        <EmptyState titleAs="h2" title="Nothing here yet" description="Appreciations you send appear here, with their status." />
+        <EmptyState titleAs="h2" title={t('Nothing here yet')} description={t('Appreciations you send appear here, with their status.')} />
       ) : (
-        <ul className="flex flex-col gap-2" aria-label="Appreciations">
+        <ul className="flex flex-col gap-2" aria-label={t('Appreciations')}>
           {data.rows.map((r) => (
             <li key={r.id} className="card flex flex-wrap items-center gap-3 p-3" data-row={r.id} data-status={r.status}>
               <span className="ap-band grid h-10 w-10 flex-none place-items-center rounded-xl" style={themeStyle(r.theme)}>
@@ -231,54 +252,56 @@ function HistoryTab({ today }: { today: string }) {
                 <p className="flex flex-wrap items-center gap-x-2 text-sm">
                   <bdi className="font-semibold text-ink">{r.recipient.name}</bdi>
                   <span dir="auto" className="text-ink-2">{r.title}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status as AppreciationStatus]}`}>{STATUS_WORDS[r.status as AppreciationStatus]}</span>
-                  {r.colleague ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-2" data-colleague-badge>Colleague</span> : null}
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status as AppreciationStatus]}`}>{t(STATUS_WORDS[r.status as AppreciationStatus])}</span>
+                  {r.colleague ? <span className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-ink-2" data-colleague-badge>{t('Colleague')}</span> : null}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-2">
-                  {dayWords(r.day)} · <bdi>{r.company.name}</bdi> · by <bdi>{r.sender.name}</bdi>
-                  {r.acceptedAt ? <> · accepted {acceptedWords(r.acceptedAt, timeZone)}</> : null}
+                  {dayWords(r.day)} · <bdi>{r.company.name}</bdi> · <WithName text={t('by {name}', { name: NAME_SPOT })} name={r.sender.name} />
+                  {r.acceptedAt ? <> · {t('accepted {when}', { when: acceptedWords(r.acceptedAt, timeZone) })}</> : null}
                 </p>
-                {r.acceptNote ? <AcceptNoteQuote label={`Note from ${r.recipient.name}`} note={r.acceptNote} /> : null}
+                {r.acceptNote ? <AcceptNoteQuote label={t('Note from {name}', { name: r.recipient.name })} note={r.acceptNote} /> : null}
               </div>
               {r.status === 'SCHEDULED' ? (
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setEditing(r)} aria-label={`Edit the appreciation for ${r.recipient.name}`}>Edit</Button>
-                  <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={`Cancel the appreciation for ${r.recipient.name}`}>Cancel</Button>
+                  <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setEditing(r)} aria-label={t('Edit the appreciation for {name}', { name: r.recipient.name })}>{t('Edit')}</Button>
+                  <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={t('Cancel the appreciation for {name}', { name: r.recipient.name })}>{t('Cancel')}</Button>
                 </div>
               ) : r.colleague && r.status !== 'CANCELLED' ? (
                 // A colleague's appreciation starts at once: a manager may withdraw an unsuitable one on its day or after.
-                <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={`Withdraw the appreciation for ${r.recipient.name}`} data-withdraw>Withdraw</Button>
+                <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => { setProblem(null); setCancelling(r); }} aria-label={t('Withdraw the appreciation for {name}', { name: r.recipient.name })} data-withdraw>{t('Withdraw')}</Button>
               ) : null}
             </li>
           ))}
         </ul>
       )}
       {data && pages > 1 ? (
-        <nav aria-label="Pages" className="flex items-center justify-end gap-2">
-          <Button variant="secondary" size="sm" className={TOUCH_TALL} disabled={(f.page ?? 1) <= 1} onClick={() => setF((o) => ({ ...o, page: (o.page ?? 1) - 1 }))}>Previous</Button>
-          <span className="text-sm text-ink-2">Page {f.page ?? 1} of {pages}</span>
-          <Button variant="secondary" size="sm" className={TOUCH_TALL} disabled={(f.page ?? 1) >= pages} onClick={() => setF((o) => ({ ...o, page: (o.page ?? 1) + 1 }))}>Next</Button>
+        <nav aria-label={t('Pages')} className="flex items-center justify-end gap-2">
+          <Button variant="secondary" size="sm" className={TOUCH_TALL} disabled={(f.page ?? 1) <= 1} onClick={() => setF((o) => ({ ...o, page: (o.page ?? 1) - 1 }))}>{t('Previous')}</Button>
+          <span className="text-sm text-ink-2">{t('Page {page} of {pages}', { page: f.page ?? 1, pages })}</span>
+          <Button variant="secondary" size="sm" className={TOUCH_TALL} disabled={(f.page ?? 1) >= pages} onClick={() => setF((o) => ({ ...o, page: (o.page ?? 1) + 1 }))}>{t('Next')}</Button>
         </nav>
       ) : null}
       {editing ? <EditDialog row={editing} today={today} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} /> : null}
       {cancelling ? (
         <ConfirmDialog
-          title={cancelling.colleague ? 'Withdraw this appreciation?' : 'Cancel this appreciation?'}
-          confirmLabel={cancelling.colleague ? 'Withdraw appreciation' : 'Cancel appreciation'}
-          keepLabel="Keep it"
+          title={cancelling.colleague ? t('Withdraw this appreciation?') : t('Cancel this appreciation?')}
+          confirmLabel={cancelling.colleague ? t('Withdraw appreciation') : t('Cancel appreciation')}
+          keepLabel={t('Keep it')}
           busy={cancel.isPending}
           error={problem}
           onConfirm={() => cancel.mutate(cancelling.id)}
           onClose={() => setCancelling(null)}
         >
           {cancelling.colleague ? (
-            <>
-              “{cancelling.title}” from <bdi>{cancelling.sender.name}</bdi> is removed from <bdi>{cancelling.recipient.name}</bdi>’s day and their appreciations. They aren’t told.
-            </>
+            <Sentence
+              text={t('“{title}” from {sender} is removed from {recipient}’s day and their appreciations. They aren’t told.', { title: SPOT.title, sender: SPOT.sender, recipient: SPOT.recipient })}
+              parts={{ [SPOT.title]: <span dir="auto">{cancelling.title}</span>, [SPOT.sender]: <bdi>{cancelling.sender.name}</bdi>, [SPOT.recipient]: <bdi>{cancelling.recipient.name}</bdi> }}
+            />
           ) : (
-            <>
-              <bdi>{cancelling.recipient.name}</bdi> won’t see “{cancelling.title}” on {dayWords(cancelling.day)}.
-            </>
+            <Sentence
+              text={t('{recipient} won’t see “{title}” on {day}.', { recipient: SPOT.recipient, title: SPOT.title, day: dayWords(cancelling.day) })}
+              parts={{ [SPOT.title]: <span dir="auto">{cancelling.title}</span>, [SPOT.recipient]: <bdi>{cancelling.recipient.name}</bdi> }}
+            />
           )}
         </ConfirmDialog>
       ) : null}
@@ -293,19 +316,19 @@ function EditDialog({ row, today, onClose, onSaved }: { row: ApiManagedAppreciat
   const save = useMutation({ mutationFn: () => api.update(row.id, { ...content, day }), onSuccess: onSaved });
   return (
     <FormDialog
-      title={`Edit the appreciation for ${row.recipient.name}`}
+      title={t('Edit the appreciation for {name}', { name: row.recipient.name })}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className={TOUCH_TALL}>Close</Button>
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!content.title.trim() || !content.message.trim() || day < today} className={TOUCH_TALL}>Save</Button>
+          <Button variant="secondary" onClick={onClose} className={TOUCH_TALL}>{t('Close')}</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!content.title.trim() || !content.message.trim() || day < today} className={TOUCH_TALL}>{t('Save')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         {save.isError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problemOf(save.error)}</p> : null}
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-day`} required>Day</FieldLabel>
+          <FieldLabel htmlFor={`${id}-day`} required>{t('Day')}</FieldLabel>
           <input id={`${id}-day`} type="date" min={today} className={fieldClass(day < today)} value={day} onChange={(e) => setDay(e.target.value)} />
         </div>
         <ContentFields value={content} onChange={setContent} />
@@ -336,38 +359,38 @@ function TemplatesTab({ today }: { today: string }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm text-ink">
-          <Toggle on={archived} onChange={() => setArchived((v) => !v)} label="Show archived templates" />
-          <span>Show archived</span>
+          <Toggle on={archived} onChange={() => setArchived((v) => !v)} label={t('Show archived templates')} />
+          <span>{t('Show archived')}</span>
         </div>
-        <Button onClick={() => setEditing({ template: null })} className={TOUCH_TALL}>New template</Button>
+        <Button onClick={() => setEditing({ template: null })} className={TOUCH_TALL}>{t('New template')}</Button>
       </div>
       {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {templates.isError ? (
-        <LoadError what="the templates" onRetry={() => void templates.refetch()} />
+        <LoadError what={t('the templates')} onRetry={() => void templates.refetch()} />
       ) : templates.isPending ? (
-        <div role="status" aria-label="Loading the templates" className="skeleton h-40 rounded-2xl" />
+        <div role="status" aria-label={t('Loading the templates')} className="skeleton h-40 rounded-2xl" />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Templates">
-          {rows.map((t) => (
-            <li key={t.id} className="card flex flex-col overflow-hidden" data-template={t.id}>
-              <div className="ap-band flex items-center gap-3 px-4 py-3" style={themeStyle(t.theme)}>
-                <AppreciationIconSvg icon={t.icon} size={22} />
-                <h3 dir="auto" className="min-w-0 flex-1 truncate font-display font-semibold">{t.name}</h3>
-                {t.builtIn ? <span className="ap-chip rounded-full px-2 py-0.5 text-[11px] font-semibold">Built-in</span> : null}
-                {t.archived ? <span className="ap-chip rounded-full px-2 py-0.5 text-[11px] font-semibold">Archived</span> : null}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('Templates')}>
+          {rows.map((tpl) => (
+            <li key={tpl.id} className="card flex flex-col overflow-hidden" data-template={tpl.id}>
+              <div className="ap-band flex items-center gap-3 px-4 py-3" style={themeStyle(tpl.theme)}>
+                <AppreciationIconSvg icon={tpl.icon} size={22} />
+                <h3 dir="auto" className="min-w-0 flex-1 truncate font-display font-semibold">{tpl.name}</h3>
+                {tpl.builtIn ? <span className="ap-chip rounded-full px-2 py-0.5 text-[11px] font-semibold">{t('Built-in')}</span> : null}
+                {tpl.archived ? <span className="ap-chip rounded-full px-2 py-0.5 text-[11px] font-semibold">{t('Archived')}</span> : null}
               </div>
               <div className="flex flex-1 flex-col gap-2 p-4">
-                <p dir="auto" className="text-sm font-medium text-ink">{t.title}</p>
-                <p dir="auto" className="line-clamp-3 text-sm text-ink-2">{t.message}</p>
-                <p className="text-xs text-ink-2">Animation: {ANIMATION_LABEL[t.animation]}</p>
+                <p dir="auto" className="text-sm font-medium text-ink">{tpl.title}</p>
+                <p dir="auto" className="line-clamp-3 text-sm text-ink-2">{tpl.message}</p>
+                <p className="text-xs text-ink-2">{t('Animation: {animation}', { animation: t(ANIMATION_LABEL[tpl.animation]) })}</p>
                 <div className="mt-auto flex flex-wrap gap-2 pt-2">
-                  <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setEditing({ template: t })} aria-label={`${t.builtIn ? 'Open' : 'Edit'} ${t.name}`}>
-                    {t.builtIn ? 'Open' : 'Edit'}
+                  <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setEditing({ template: tpl })} aria-label={tpl.builtIn ? t('Open {name}', { name: tpl.name }) : t('Edit {name}', { name: tpl.name })}>
+                    {tpl.builtIn ? t('Open') : t('Edit')}
                   </Button>
-                  <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => act.mutate({ kind: 'copy', id: t.id })} aria-label={`Duplicate ${t.name}`}>Duplicate</Button>
-                  {!t.builtIn ? (
-                    <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => act.mutate({ kind: t.archived ? 'unarchive' : 'archive', id: t.id })} aria-label={`${t.archived ? 'Restore' : 'Archive'} ${t.name}`}>
-                      {t.archived ? 'Restore' : 'Archive'}
+                  <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => act.mutate({ kind: 'copy', id: tpl.id })} aria-label={t('Duplicate {name}', { name: tpl.name })}>{t('Duplicate')}</Button>
+                  {!tpl.builtIn ? (
+                    <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => act.mutate({ kind: tpl.archived ? 'unarchive' : 'archive', id: tpl.id })} aria-label={tpl.archived ? t('Restore {name}', { name: tpl.name }) : t('Archive {name}', { name: tpl.name })}>
+                      {tpl.archived ? t('Restore') : t('Archive')}
                     </Button>
                   ) : null}
                 </div>
@@ -384,7 +407,7 @@ function TemplatesTab({ today }: { today: string }) {
 function TemplateDialog({ template, today, onClose, onSaved }: { template: ApiAppreciationTemplate | null; today: string; onClose: () => void; onSaved: () => void }) {
   const id = useId();
   const builtIn = !!template?.builtIn;
-  const [name, setName] = useState(template ? (builtIn ? `${template.name} (copy)` : template.name) : '');
+  const [name, setName] = useState(template ? (builtIn ? t('{name} (copy)', { name: template.name }) : template.name) : '');
   const [content, setContent] = useState<AppreciationContent>(template ? contentOf(template) : BLANK);
   const save = useMutation({
     // A built-in is never changed: saving makes a copy (the owner's rule).
@@ -394,20 +417,20 @@ function TemplateDialog({ template, today, onClose, onSaved }: { template: ApiAp
   const valid = name.trim() && content.title.trim() && content.message.trim();
   return (
     <FormDialog
-      title={template ? (builtIn ? `${template.name} (built-in)` : `Edit ${template.name}`) : 'New template'}
+      title={template ? (builtIn ? t('{name} (built-in)', { name: template.name }) : t('Edit {name}', { name: template.name })) : t('New template')}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} className={TOUCH_TALL}>Close</Button>
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!valid} className={TOUCH_TALL}>{builtIn ? 'Save as a copy' : 'Save'}</Button>
+          <Button variant="secondary" onClick={onClose} className={TOUCH_TALL}>{t('Close')}</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!valid} className={TOUCH_TALL}>{builtIn ? t('Save as a copy') : t('Save')}</Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        {builtIn ? <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">Built-in templates can’t be changed. Your changes are saved as a new template.</p> : null}
+        {builtIn ? <p className="rounded-lg bg-info-soft px-3 py-2 text-sm text-info">{t('Built-in templates can’t be changed. Your changes are saved as a new template.')}</p> : null}
         {save.isError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{save.error instanceof ApiError ? save.error.message : problemOf(save.error)}</p> : null}
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={`${id}-name`} required>Template name</FieldLabel>
+          <FieldLabel htmlFor={`${id}-name`} required>{t('Template name')}</FieldLabel>
           <input id={`${id}-name`} className={fieldClass(false)} maxLength={LIMITS.name} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <ContentFields value={content} onChange={setContent} />

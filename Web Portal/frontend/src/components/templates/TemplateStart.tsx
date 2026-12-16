@@ -9,7 +9,10 @@ import { SearchableSelect } from '../ui/SearchableSelect';
 import { PriorityBadge } from '../ui/PriorityBadge';
 import { Avatar } from '../ui/Avatar';
 import { activePeople, personName } from '../project-form/owner-options';
-import { count, TemplateGlyph } from './TemplateCard';
+import { checklistItemCount, columnCount, taskCount, TemplateGlyph } from './TemplateCard';
+import { fillIn, slot } from '../inspections/inspection-ui';
+import { fmtDate, fmtList } from '../../lib/i18n/format';
+import { currentLang, plural, t as tx } from '../../lib/i18n';
 
 /** A new project's template, its start day and who fills each of its roles (role id → person id). */
 export interface TemplateChoice {
@@ -19,10 +22,20 @@ export interface TemplateChoice {
 }
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const listWords = (words: string[], joiner = 'and') => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${joiner} ${words[words.length - 1]}`);
+const arabic = () => currentLang() === 'ar';
+const atNoon = (key: string) => new Date(`${key.slice(0, 10)}T12:00:00.000Z`);
+/** A weekday's full name (0 = Sunday; 4 Jan 2026 was a Sunday). */
+const dayName = (d: number) => (arabic() ? fmtDate(atNoon(`2026-01-0${4 + d}`), { weekday: 'long', timeZone: 'UTC' }) : DAY_NAMES[d]!);
+const listWords = (words: string[], joiner = 'and') =>
+  arabic() ? fmtList(words, joiner === 'or' ? 'disjunction' : 'conjunction') : words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${joiner} ${words[words.length - 1]}`;
 
 /** "Sun 8 Nov" (the year too when it isn't this one). */
-const dueLabel = (key: string, today: string) => dayLabel(key, { year: key.slice(0, 4) !== today.slice(0, 4) });
+const dueLabel = (key: string, today: string) => {
+  const year = key.slice(0, 4) !== today.slice(0, 4);
+  return arabic() ? fmtDate(atNoon(key), { weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }) : dayLabel(key, { year });
+};
+/** A day's weekday ("Friday"). */
+const weekdayOf = (key: string) => (arabic() ? fmtDate(atNoon(key), { weekday: 'long', timeZone: 'UTC' }) : dayLabel(key, { only: 'weekday' }));
 
 /** The plan for the chosen template and start day (shared by the section and the form's submit). */
 export function useTemplatePlan(choice: TemplateChoice | null) {
@@ -64,15 +77,15 @@ export function TemplateStart({
   const listQ = useQuery({ queryKey: PROJECT_TEMPLATES_KEY, queryFn: () => templatesApi(apiClient).listProjects() });
   const templates = Array.isArray(listQ.data) ? listQ.data.filter((t) => t && typeof t.name === 'string' && typeof t.taskCount === 'number') : [];
   const options = [
-    { value: '', label: 'Blank project', hint: 'the usual board, no tasks' },
-    ...templates.map((t) => ({ value: t.id, label: t.name, hint: count(t.taskCount, 'task') })),
+    { value: '', label: tx('Blank project'), hint: tx('the usual board, no tasks') },
+    ...templates.map((t) => ({ value: t.id, label: t.name, hint: taskCount(t.taskCount) })),
     // The one asked for (e.g. from the Templates page) while the list loads.
     ...(choice && !templates.some((t) => t.id === choice.id) && plan?.template?.id === choice.id ? [{ value: choice.id, label: plan.template.name }] : []),
   ];
   const people = useMemo(() => activePeople(directory), [directory]);
   const personOptions = useMemo(
     () => [
-      { value: '', label: 'Nobody — the owner gets these tasks' },
+      { value: '', label: tx('Nobody — the owner gets these tasks') },
       ...people.map((u) => ({ value: u.id, label: personName(u), hint: `@${u.username}`, icon: <Avatar name={personName(u)} size="sm" src={u.avatarUrl} /> })),
     ],
     [people],
@@ -83,7 +96,7 @@ export function TemplateStart({
   };
   const current = plan && choice && plan.template?.id === choice.id ? plan : undefined;
   const roles = current?.template.roles ?? [];
-  const daysOff = current ? [0, 1, 2, 3, 4, 5, 6].filter((d) => !current.workingDays.includes(d)).map((d) => DAY_NAMES[d]!) : [];
+  const daysOff = current ? [0, 1, 2, 3, 4, 5, 6].filter((d) => !current.workingDays.includes(d)).map((d) => dayName(d)) : [];
   const ownerName = nameOf(ownerId);
 
   const choose = (id: string) => onChange(id ? { id, startDate: choice?.startDate || today, roles: {} } : null);
@@ -96,16 +109,16 @@ export function TemplateStart({
       <div className="mb-2 flex items-center gap-2">
         <span className="text-brand">{TemplateGlyph.project}</span>
         <h3 id={ids.heading} className="text-sm font-semibold text-ink">
-          Start from a template <span className="text-xs font-normal text-ink-2">(optional)</span>
+          {tx('Start from a template')} <span className="text-xs font-normal text-ink-2">{tx('(optional)')}</span>
         </h3>
       </div>
-      <SearchableSelect size="lg" ariaLabel="Template" options={options} value={choice?.id ?? ''} onChange={choose} placeholder={listQ.isLoading ? 'Loading…' : 'Blank project'} />
+      <SearchableSelect size="lg" ariaLabel={tx('Template')} options={options} value={choice?.id ?? ''} onChange={choose} placeholder={listQ.isLoading ? tx('Loading…') : tx('Blank project')} />
 
       {choice ? (
         <div className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:items-start">
             <div>
-              <label htmlFor={ids.start} className="mb-1.5 block text-sm font-semibold text-ink">Start date</label>
+              <label htmlFor={ids.start} className="mb-1.5 block text-sm font-semibold text-ink">{tx('Start date')}</label>
               <input
                 id={ids.start}
                 type="date"
@@ -116,20 +129,24 @@ export function TemplateStart({
               />
             </div>
             <p id={ids.startNote} className="text-xs text-ink-2 sm:pt-8">
-              Due dates count from this day.{' '}
-              {daysOff.length ? `A due day on a ${listWords(daysOff, 'or')} (${daysOff.length === 1 ? 'a day off' : 'days off'}) moves to the next working day.` : ''}
+              {tx('Due dates count from this day.')}{' '}
+              {daysOff.length
+                ? daysOff.length === 1
+                  ? tx('A due day on a {days} (a day off) moves to the next working day.', { days: listWords(daysOff, 'or') })
+                  : tx('A due day on a {days} (days off) moves to the next working day.', { days: listWords(daysOff, 'or') })
+                : ''}
             </p>
           </div>
 
           {roles.length ? (
             <fieldset aria-describedby={ids.roles}>
-              <legend className="mb-1.5 text-sm font-semibold text-ink">Who fills each role</legend>
+              <legend className="mb-1.5 text-sm font-semibold text-ink">{tx('Who fills each role')}</legend>
               <div className="grid gap-3 sm:grid-cols-2">
                 {roles.map((r) => (
                   <div key={r.id} className="min-w-0">
-                    <span className="mb-1 block text-xs font-semibold text-ink-2">{r.name}</span>
+                    <span dir="auto" className="mb-1 block text-xs font-semibold text-ink-2">{r.name}</span>
                     <SearchableSelect
-                      ariaLabel={`Person for ${r.name}`}
+                      ariaLabel={tx('Person for {role}', { role: r.name })}
                       options={personOptions}
                       value={choice.roles[r.id] ?? ''}
                       onChange={(v) => {
@@ -142,28 +159,29 @@ export function TemplateStart({
                   </div>
                 ))}
               </div>
-              <p id={ids.roles} className="mt-1.5 text-xs text-ink-2">The people you pick join the project’s team. One person can fill several roles.</p>
+              <p id={ids.roles} className="mt-1.5 text-xs text-ink-2">{tx('The people you pick join the project’s team. One person can fill several roles.')}</p>
             </fieldset>
           ) : null}
 
           {planError ? (
-            <p role="alert" className="text-sm text-danger">Couldn’t load the template’s tasks. <button type="button" onClick={onRetry} className="font-semibold underline">Retry</button></p>
+            <p role="alert" className="text-sm text-danger">{tx('Couldn’t load the template’s tasks.')}{' '}<button type="button" onClick={onRetry} className="font-semibold underline">{tx('Retry')}</button></p>
           ) : !current ? (
-            <div className="skeleton h-32 rounded-xl" role="status" aria-label="Loading the template’s tasks" />
+            <div className="skeleton h-32 rounded-xl" role="status" aria-label={tx('Loading the template’s tasks')} />
           ) : (
             <div>
               <p className="text-sm text-ink">
-                Creates {count(current.tasks.length, 'task')} on a board of {count(current.template.columns.length, 'column')}:{' '}
-                <span className="text-ink-2">{current.template.columns.map((c) => c.name).join(' · ')}</span>
-                {current.tasks.length ? <span className="text-ink-2">. The tasks start in {current.template.columns[current.startColumn]?.name ?? 'the first column'}.</span> : null}
+                {fillIn(tx('Creates {tasks} on a board of {columns}: {names}', { tasks: taskCount(current.tasks.length), columns: columnCount(current.template.columns.length), names: slot(0) }), [
+                  <span key="names" className="text-ink-2"><bdi>{current.template.columns.map((c) => c.name).join(' · ')}</bdi></span>,
+                ])}
+                {current.tasks.length ? <span className="text-ink-2">{tx('. The tasks start in {column}.', { column: current.template.columns[current.startColumn]?.name ?? tx('the first column') })}</span> : null}
               </p>
               {current.overdue ? (
                 <p role="status" className="mt-2 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
-                  {current.overdue === 1 ? '1 task will be overdue as soon as the project is created' : `${current.overdue} tasks will be overdue as soon as the project is created`}, because the start date is in the past.
+                  {plural(current.overdue, { one: '{count} task will be overdue as soon as the project is created, because the start date is in the past.', other: '{count} tasks will be overdue as soon as the project is created, because the start date is in the past.' })}
                 </p>
               ) : null}
               {current.tasks.length ? (
-                <ol aria-label="Tasks it will create" tabIndex={0} className="mt-2 max-h-72 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface">
+                <ol aria-label={tx('Tasks it will create')} tabIndex={0} className="mt-2 max-h-72 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface">
                   {current.tasks.map((t) => {
                     const role = t.roleId ? roles.find((r) => r.id === t.roleId) : undefined;
                     const filler = role ? nameOf(choice.roles[role.id]) : null;
@@ -175,26 +193,28 @@ export function TemplateStart({
                         <span className="flex-none text-xs text-ink-2">
                           {t.dueDate ? (
                             <>
-                              Due <time dateTime={t.dueDate} className={t.dueDate < current.today ? 'font-semibold text-danger' : ''}>{dueLabel(t.dueDate, current.today)}</time>
-                              {t.movedFrom ? <span className="text-ink-3"> (moved from {dayLabel(t.movedFrom, { only: 'weekday' })})</span> : null}
+                              {fillIn(tx('Due {day}', { day: slot(0) }), [
+                                <time key="due" dateTime={t.dueDate} className={t.dueDate < current.today ? 'font-semibold text-danger' : ''}>{dueLabel(t.dueDate, current.today)}</time>,
+                              ])}
+                              {t.movedFrom ? <span className="text-ink-3"> {tx('(moved from {day})', { day: weekdayOf(t.movedFrom) })}</span> : null}
                             </>
                           ) : (
-                            'No due date'
+                            tx('No due date')
                           )}
                         </span>
                         <span className="flex-none text-xs text-ink-2">
-                          <span className="sr-only">Done by </span>
+                          <span className="sr-only">{tx('Done by')}{' '}</span>
                           {filler ? (
                             <bdi className="font-medium text-ink">{filler}</bdi>
                           ) : ownerId ? (
                             // Nobody picked (or no role): the usual default, the project's owner.
-                            <span title="The project’s owner">Owner{ownerName ? ` (${ownerName})` : ''}</span>
+                            <span title={tx('The project’s owner')}>{ownerName ? tx('Owner ({name})', { name: ownerName }) : tx('Owner')}</span>
                           ) : (
-                            <span>Unassigned</span>
+                            <span>{tx('Unassigned')}</span>
                           )}
-                          {role ? <span className="text-ink-3"> · {role.name}</span> : null}
+                          {role ? <span className="text-ink-3"> · <bdi>{role.name}</bdi></span> : null}
                         </span>
-                        {t.checklistCount ? <span className="flex-none text-xs text-ink-3">{count(t.checklistCount, 'checklist item')}</span> : null}
+                        {t.checklistCount ? <span className="flex-none text-xs text-ink-3">{checklistItemCount(t.checklistCount)}</span> : null}
                       </li>
                     );
                   })}

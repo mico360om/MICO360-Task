@@ -15,7 +15,6 @@ import { useCompanyTimeZone } from '../lib/company-clock';
 import { usePageName } from '../lib/page-meta';
 import { detailView, type DraftView } from '../lib/inspection-outbox';
 import { refreshInspectionQueries, useInspectionDraft } from '../lib/inspection-sync';
-import { SIGNATURE_LABEL } from '../lib/inspection-rules';
 import { useProjectRealtime } from '../lib/useProjectRealtime';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { Button } from '../components/ui/Button';
@@ -25,10 +24,12 @@ import { InspectionItem, type ItemAnswer } from '../components/inspections/Inspe
 import { SyncAnnouncer, SyncBanner } from '../components/inspections/SyncBanner';
 import { SignFinishDialog } from '../components/inspections/SignFinishDialog';
 import { InspectionClientSwitch } from '../components/inspections/InspectionClientSwitch';
-import { dateTimeText, dayText, followUpNotice, InspectIcon, OutcomePill, problemText } from '../components/inspections/inspection-ui';
+import { dateTimeText, dayText, fillIn, followUpNotice, InspectIcon, outcomeOf, OutcomePill, problemText, signerWord, slot } from '../components/inspections/inspection-ui';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { TaskKey } from '../components/TaskKey';
 import { moveTaskOnline } from '../lib/offline-replay';
+import { currentLang, t } from '../lib/i18n';
+import { fmtList } from '../lib/i18n/format';
 
 const api = () => inspectionsApi(apiClient);
 type Confirm = 'reopen' | 'take-over' | 'delete' | 'discard' | null;
@@ -41,12 +42,24 @@ const noSignal = (e: unknown) => !(e instanceof ApiError) && (!onlineManager.isO
 function changedElsewhere(before: InspectionDetail | undefined, after: InspectionDetail | undefined, me: string | null): string | null {
   if (!before || !after || !me) return null;
   if (before.inspector.id === me && after.inspector.id !== me && after.status === 'IN_PROGRESS') {
-    return `${after.inspector.name} took this inspection over: only they can answer and sign it now. Anything still saved on this phone for it isn’t sent.`;
+    return t('{name} took this inspection over: only they can answer and sign it now. Anything still saved on this phone for it isn’t sent.', { name: after.inspector.name });
   }
   if ((after.revision ?? 0) > (before.revision ?? 0) && after.reopened && after.reopened.by.id !== me) {
-    return `${after.reopened.by.name} reopened this inspection: its answers can be changed again, and it is signed again when it’s finished.`;
+    return t('{name} reopened this inspection: its answers can be changed again, and it is signed again when it’s finished.', { name: after.reopened.by.name });
   }
   return null;
+}
+
+/** "The inspector signs, then the client (optional). After that…": who signs, in order. */
+function signingWords(allowed: InspectionDetail['signatureRoles']['allowed'], required: InspectionDetail['signatureRoles']['required']): string {
+  const others = allowed.slice(1).map((r) => {
+    const optional = !required.includes(r);
+    if (r === 'CLIENT') return optional ? t('the client (optional)') : t('the client');
+    return optional ? t('the supervisor (optional)') : t('the supervisor');
+  });
+  if (!others.length) return t('The inspector signs. After that it can’t be changed, and the report is made.');
+  const list = currentLang() === 'ar' ? fmtList(others) : others.join(' and ');
+  return t('The inspector signs, then {others}. After that it can’t be changed, and the report is made.', { others: list });
 }
 
 const memberName = (m: { firstName: string; lastName: string; username: string }) => [m.firstName, m.lastName].filter(Boolean).join(' ') || m.username;
@@ -113,7 +126,7 @@ export function InspectionPage() {
   const completedNote = useRef<string | null>(null);
   useEffect(() => {
     if (!completed || !ownerId) return;
-    completedNote.current = `Finished. Task ${completed.key} completed.`;
+    completedNote.current = t('Finished. Task {key} completed.', { key: completed.key });
     setNotice(completedNote.current);
     outbox.ackFinished(ownerId, id);
     // Every view of the task shows it done now (sent from here, or later from the outbox).
@@ -126,7 +139,7 @@ export function InspectionPage() {
   const waiting = shown?.finishedWaiting ?? null;
   useEffect(() => {
     if (!waiting || !ownerId) return;
-    completedNote.current = `Finished. Task ${waiting.key} needs approval, so it’s waiting for a project manager.`;
+    completedNote.current = t('Finished. Task {key} needs approval, so it’s waiting for a project manager.', { key: waiting.key });
     setNotice(completedNote.current);
     outbox.ackFinished(ownerId, id);
     void invalidateTaskQueries(qc);
@@ -165,19 +178,19 @@ export function InspectionPage() {
       if (result && ownerId) outbox.remember(ownerId, result);
       refresh();
     },
-    onError: (e) => setProblem(problemText(e, 'That didn’t work. Check your connection and try again.')),
+    onError: (e) => setProblem(problemText(e, t('That didn’t work. Check your connection and try again.'))),
   });
   const doneM = useMutation({
     mutationFn: (offer: NonNullable<DraftView['finishedOffer']>) => moveTaskOnline(tasksApi(apiClient), offer.id, offer.doneColumnId),
     onSuccess: (moved, offer) => {
       if (ownerId) outbox.ackFinished(ownerId, id);
       // A task that needs approval waits for a project manager instead of being done.
-      setNotice(approvalNotice(offer.doneColumnId, moved) ?? 'The task is marked done.');
+      setNotice(approvalNotice(offer.doneColumnId, moved) ?? t('The task is marked done.'));
       void invalidateTaskQueries(qc);
       void qc.invalidateQueries({ queryKey: ['task', offer.id] });
       void qc.invalidateQueries({ queryKey: ['task-inspections'] });
     },
-    onError: (e) => setProblem(problemText(e, 'Couldn’t mark the task done. You can do it from the task.')),
+    onError: (e) => setProblem(problemText(e, t('Couldn’t mark the task done. You can do it from the task.'))),
   });
 
   // Nothing to show: say which problem it is.
@@ -185,10 +198,10 @@ export function InspectionPage() {
     if (q.isError && noSignal(q.error)) {
       return (
         <PageProblem
-          title="No signal"
-          message="This inspection hasn’t been opened on this phone yet, so there’s no copy saved here. It opens once there’s a signal. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)"
+          title={t('No signal')}
+          message={t('This inspection hasn’t been opened on this phone yet, so there’s no copy saved here. It opens once there’s a signal. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)')}
           backTo="/projects"
-          backLabel="Back to projects"
+          backLabel={t('Back to projects')}
           onRetry={() => void q.refetch()}
           retrying={q.isFetching}
         />
@@ -198,16 +211,16 @@ export function InspectionPage() {
       const missing = isMissing(q.error);
       return (
         <PageProblem
-          title={missing ? 'Inspection not found' : 'Couldn’t load this inspection'}
-          message={missing ? 'It may have been deleted, or the link is wrong.' : 'Check your connection and try again. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)'}
+          title={missing ? t('Inspection not found') : t('Couldn’t load this inspection')}
+          message={missing ? t('It may have been deleted, or the link is wrong.') : t('Check your connection and try again. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)')}
           backTo="/projects"
-          backLabel="Back to projects"
+          backLabel={t('Back to projects')}
           onRetry={missing ? undefined : () => void q.refetch()}
           retrying={q.isFetching}
         />
       );
     }
-    return <div className="skeleton h-40 rounded-xl" role="status" aria-label="Loading inspection" />;
+    return <div className="skeleton h-40 rounded-xl" role="status" aria-label={t('Loading inspection')} />;
   }
 
   const p = d.permissions;
@@ -227,7 +240,7 @@ export function InspectionPage() {
       outbox.saveAnswer(ownerId, id, { itemId, ...value });
       sendSoon();
     } catch (e) {
-      setProblem(problemText(e, 'That answer couldn’t be saved.'));
+      setProblem(problemText(e, t('That answer couldn’t be saved.')));
     }
   };
 
@@ -236,7 +249,7 @@ export function InspectionPage() {
     try {
       outbox.queueFollowUps(ownerId, id, itemIds, assignee === '~default' ? undefined : assignee === '~nobody' ? null : assignee, d);
     } catch (e) {
-      setProblem(problemText(e, 'The follow-up tasks couldn’t be saved. Please try again.'));
+      setProblem(problemText(e, t('The follow-up tasks couldn’t be saved. Please try again.')));
       return;
     }
     // What became of each is said once they're sent (see the follow-up report above).
@@ -265,13 +278,13 @@ export function InspectionPage() {
       const waits = view?.finishedWaiting;
       setNotice(
         done
-          ? `Finished. Task ${done.key} completed.`
+          ? t('Finished. Task {key} completed.', { key: done.key })
           : waits
-            ? `Finished. Task ${waits.key} needs approval, so it’s waiting for a project manager.`
-            : (completedNote.current ?? 'Finished. The report is ready.'),
+            ? t('Finished. Task {key} needs approval, so it’s waiting for a project manager.', { key: waits.key })
+            : (completedNote.current ?? t('Finished. The report is ready.')),
       );
     }
-    else if (state === 'offline' || state === 'signed-out' || state === 'retry') setNotice('Signed on this phone. It finishes when it can reach the server, and the report is made then.');
+    else if (state === 'offline' || state === 'signed-out' || state === 'retry') setNotice(t('Signed on this phone. It finishes when it can reach the server, and the report is made then.'));
   };
 
   const download = async () => {
@@ -281,7 +294,7 @@ export function InspectionPage() {
       const blob = await api().reportPdf(id);
       downloadBlob(fileNameOf(blob) ?? 'inspection-report.pdf', blob);
     } catch (e) {
-      setProblem(problemText(e, 'Couldn’t download the report. Check your connection and try again.'));
+      setProblem(problemText(e, t('Couldn’t download the report. Check your connection and try again.')));
     } finally {
       setDownloading(false);
     }
@@ -295,8 +308,8 @@ export function InspectionPage() {
     <div className="mx-auto max-w-5xl">
       <Breadcrumbs
         items={[
-          { label: 'Projects', to: '/projects' },
-          { label: projectQ.data ? <bdi>{projectQ.data.name}</bdi> : 'Project', to: `/projects/${encodeURIComponent(d.projectId)}?tab=inspections` },
+          { label: t('Projects'), to: '/projects' },
+          { label: projectQ.data ? <bdi>{projectQ.data.name}</bdi> : t('Project'), to: `/projects/${encodeURIComponent(d.projectId)}?tab=inspections` },
           { label: <bdi>{d.title}</bdi> },
         ]}
       />
@@ -307,34 +320,32 @@ export function InspectionPage() {
             <h1 dir="auto" className="min-w-0 break-words font-display text-2xl font-bold text-ink">
               {d.title}
             </h1>
-            <OutcomePill status={shown.status} failed={shown.counts.failed} result={finished ? d.result : ''} />
-            {shown.locked ? <span className="inline-flex rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning">Signed · waiting to finish</span> : null}
+            <OutcomePill status={shown.status} failed={shown.counts.failed} result={finished ? outcomeOf({ status: 'FINISHED', counts: shown.counts, result: d.result }) : ''} />
+            {shown.locked ? <span className="inline-flex rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning">{t('Signed · waiting to finish')}</span> : null}
           </div>
           <p className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-ink-2">
             {d.place ? <span dir="auto">{d.place}</span> : null}
             {d.place ? <span aria-hidden="true">·</span> : null}
-            <span>Started {dateTimeText(d.startedAt, timeZone)}</span>
+            <span>{t('Started {date}', { date: dateTimeText(d.startedAt, timeZone) })}</span>
             <span aria-hidden="true">·</span>
-            <span>
-              Inspector: <bdi>{d.inspector.name}</bdi>
-            </span>
+            <span>{fillIn(t('Inspector: {name}', { name: slot(0) }), [<bdi key="name">{d.inspector.name}</bdi>])}</span>
             {d.task ? (
               <>
                 <span aria-hidden="true">·</span>
                 <Link to={`?task=${encodeURIComponent(d.task.id)}`} className={`tap gap-1 text-brand hover:underline ${TOUCH_TALL}`}>
-                  For <TaskKey value={d.task.key} />
+                  {fillIn(t('For {task}', { task: slot(0) }), [<TaskKey key="task" value={d.task.key} />])}
                 </Link>
               </>
             ) : d.erasedTask ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span dir="auto">Task erased ({d.erasedTask})</span>
+                <span dir="auto">{t('Task erased ({task})', { task: d.erasedTask })}</span>
               </>
             ) : null}
           </p>
           {d.reopened ? (
             <p className="mt-0.5 text-xs font-semibold text-ink-2">
-              Revision {(d.revision ?? 0) + 1} · reopened on {dayText(d.reopened.at, timeZone)} by <bdi>{d.reopened.by.name}</bdi>
+              {fillIn(t('Revision {n} · reopened on {date} by {name}', { n: (d.revision ?? 0) + 1, date: dayText(d.reopened.at, timeZone), name: slot(0) }), [<bdi key="by">{d.reopened.by.name}</bdi>])}
             </p>
           ) : null}
         </div>
@@ -342,23 +353,20 @@ export function InspectionPage() {
           {finished ? (
             <Button variant="secondary" size="sm" onClick={() => void download()} loading={downloading} className={TOUCH_TALL}>
               {InspectIcon.download}
-              <span className="ms-1">Report (PDF)</span>
+              <span className="ms-1">{t('Report (PDF)')}</span>
             </Button>
           ) : null}
           {p.canTakeOver ? (
             <Button variant="secondary" size="sm" onClick={() => setConfirm('take-over')} className={TOUCH_TALL}>
-              Take over
-            </Button>
+              {t('Take over')}</Button>
           ) : null}
           {p.canReopen ? (
             <Button variant="secondary" size="sm" onClick={() => setConfirm('reopen')} className={TOUCH_TALL}>
-              Reopen
-            </Button>
+              {t('Reopen')}</Button>
           ) : null}
           {p.canDelete ? (
             <Button variant="ghost" size="sm" onClick={() => setConfirm('delete')} className={`!text-danger hover:!text-danger ${TOUCH_TALL}`}>
-              Delete
-            </Button>
+              {t('Delete')}</Button>
           ) : null}
         </div>
       </div>
@@ -382,15 +390,14 @@ export function InspectionPage() {
         />
         {view && !q.data && (q.isError || q.failureCount > 0) ? (
           <p role="status" className="rounded-xl border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
-            No signal: showing the copy saved on this phone.
-          </p>
+            {t('No signal: showing the copy saved on this phone.')}</p>
         ) : null}
       </div>
 
       {changeNote ? (
         <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-warning">
           <span>{changeNote}</span>
-          <button type="button" onClick={() => setChangeNote(null)} aria-label="Dismiss" className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+          <button type="button" onClick={() => setChangeNote(null)} aria-label={t('Dismiss')} className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
             ✕
           </button>
         </p>
@@ -398,7 +405,7 @@ export function InspectionPage() {
       {problem ? (
         <p role="alert" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           <span>{problem}</span>
-          <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+          <button type="button" onClick={() => setProblem(null)} aria-label={t('Dismiss')} className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
             ✕
           </button>
         </p>
@@ -406,26 +413,27 @@ export function InspectionPage() {
       {notice ? (
         <p role="status" className="mt-3 flex items-start justify-between gap-3 rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+          <button type="button" onClick={() => setNotice(null)} aria-label={t('Dismiss')} className={`grid shrink-0 place-items-center rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
             ✕
           </button>
         </p>
       ) : null}
 
       {/* Progress */}
-      <section aria-label="Progress" className="card mt-4 p-4">
+      <section aria-label={t('Progress')} className="card mt-4 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-sm text-ink">
-            <span className="font-display text-xl font-bold">{shown.counts.answered}</span>
-            <span className="text-ink-2"> of {shown.counts.total} answered</span>
+          <p className="text-sm text-ink-2">
+            {fillIn(t('{answered} of {total} answered', { answered: slot(0), total: shown.counts.total }), [
+              <span key="answered" className="font-display text-xl font-bold text-ink">{shown.counts.answered}</span>,
+            ])}
           </p>
           <p className="flex flex-wrap gap-x-3 text-sm">
-            <span className="text-success">✓ {shown.counts.passed} passed</span>
-            <span className={shown.counts.failed ? 'font-semibold text-danger' : 'text-ink-2'}>✕ {shown.counts.failed} failed</span>
-            <span className="text-ink-2">– {shown.counts.na} N/A</span>
+            <span className="text-success">{t('✓ {count} passed', { count: shown.counts.passed })}</span>
+            <span className={shown.counts.failed ? 'font-semibold text-danger' : 'text-ink-2'}>{t('✕ {count} failed', { count: shown.counts.failed })}</span>
+            <span className="text-ink-2">{t('– {count} N/A', { count: shown.counts.na })}</span>
           </p>
         </div>
-        <div className="mt-2 h-2 overflow-hidden rounded-full bg-ground" role="progressbar" aria-label="Answered" aria-valuemin={0} aria-valuemax={shown.counts.total} aria-valuenow={shown.counts.answered}>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-ground" role="progressbar" aria-label={t('Answered')} aria-valuemin={0} aria-valuemax={shown.counts.total} aria-valuenow={shown.counts.answered}>
           <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${shown.counts.total ? (shown.counts.answered / shown.counts.total) * 100 : 0}%` }} />
         </div>
         {d.description ? (
@@ -439,24 +447,23 @@ export function InspectionPage() {
       {failedIds.length && p.canMakeFollowUps && !archived ? (
         <section aria-labelledby="followups-h" className="card mt-4 p-4">
           <h2 id="followups-h" className="text-sm font-semibold text-ink">
-            Failed items ({failedIds.length})
+            {t('Failed items ({count})', { count: failedIds.length })}
           </h2>
-          <p className="mt-0.5 text-xs text-ink-2">Each failed item can become a task in this project, linked back to this inspection.</p>
+          <p className="mt-0.5 text-xs text-ink-2">{t('Each failed item can become a task in this project, linked back to this inspection.')}</p>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <label className="flex flex-col text-xs text-ink-2">
-              Give new tasks to
-              <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className="mt-0.5 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-ink sm:h-9">
-                <option value="~default">The project owner{projectOwner ? ` (${memberName(projectOwner)})` : ''}</option>
+              {t('Give new tasks to')}<select value={assignee} onChange={(e) => setAssignee(e.target.value)} className="mt-0.5 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-ink sm:h-9">
+                <option value="~default">{projectOwner ? t('The project owner ({name})', { name: memberName(projectOwner) }) : t('The project owner')}</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {memberName(m)}
                   </option>
                 ))}
-                <option value="~nobody">Nobody yet</option>
+                <option value="~nobody">{t('Nobody yet')}</option>
               </select>
             </label>
             <Button size="sm" onClick={() => makeFollowUps(failedWithout)} disabled={!failedWithout.length} className={TOUCH_TALL}>
-              {failedWithout.length ? `Create tasks for all failed items (${failedWithout.length})` : 'Every failed item has a task'}
+              {failedWithout.length ? t('Create tasks for all failed items ({count})', { count: failedWithout.length }) : t('Every failed item has a task')}
             </Button>
           </div>
         </section>
@@ -494,39 +501,36 @@ export function InspectionPage() {
       {!finished && p.canFinish ? (
         <section aria-labelledby="finish-h" className="card mt-4 p-4">
           <h2 id="finish-h" className="text-sm font-semibold text-ink">
-            Finish
-          </h2>
+            {t('Finish')}</h2>
           {shown.locked ? (
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
-              <p>Signed on this phone. It finishes as soon as it reaches the server.</p>
+              <p>{t('Signed on this phone. It finishes as soon as it reaches the server.')}</p>
               <Button variant="secondary" size="sm" onClick={() => ownerId && outbox.cancelFinish(ownerId, id)} className={TOUCH_TALL}>
-                Take the signatures back
-              </Button>
+                {t('Take the signatures back')}</Button>
             </div>
           ) : (
             <>
               <p className="mt-0.5 text-xs text-ink-2">
-                The inspector signs{d.signatureRoles.allowed.length > 1 ? `, then ${d.signatureRoles.allowed.slice(1).map((r) => `the ${SIGNATURE_LABEL[r].toLowerCase()}${d.signatureRoles.required.includes(r) ? '' : ' (optional)'}`).join(' and ')}` : ''}. After that it can’t be changed, and the report is made.
+                {signingWords(d.signatureRoles.allowed, d.signatureRoles.required)}
               </p>
               {needAnswers ? (
                 <div role="alert" className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-                  <p className="font-semibold">Answer these first ({needAnswers.length}):</p>
+                  <p className="font-semibold">{t('Answer these first ({count}):', { count: needAnswers.length })}</p>
                   <ul className="mt-1 list-disc ps-5">
                     {needAnswers.slice(0, 8).map((itemId) => (
                       <li key={itemId}>
-                        <a href={`#item-${itemId}`} className="underline">
+                        <a href={`#item-${itemId}`} dir="auto" className="underline">
                           {items.find((i) => i.id === itemId)?.label}
                         </a>
                       </li>
                     ))}
-                    {needAnswers.length > 8 ? <li>and {needAnswers.length - 8} more</li> : null}
+                    {needAnswers.length > 8 ? <li>{t('and {count} more', { count: needAnswers.length - 8 })}</li> : null}
                   </ul>
                 </div>
               ) : null}
               <div className="mt-3">
                 <Button onClick={startSigning} disabled={!canAnswer} className={TOUCH_TALL}>
-                  Sign and finish
-                </Button>
+                  {t('Sign and finish')}</Button>
               </div>
             </>
           )}
@@ -537,14 +541,13 @@ export function InspectionPage() {
       {finished ? (
         <section aria-labelledby="sig-h" className="card mt-4 p-4">
           <h2 id="sig-h" className="text-sm font-semibold text-ink">
-            Signatures
-          </h2>
+            {t('Signatures')}</h2>
           <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {d.signatures.map((s) => (
               <li key={s.role} className="rounded-lg border border-line p-2">
                 <div className="grid h-20 place-items-center rounded-md bg-white">
                   {s.image ? (
-                    <img src={s.image} alt={`${SIGNATURE_LABEL[s.role]} signature of ${s.name}`} className="max-h-16 max-w-full object-contain" />
+                    <img src={s.image} alt={t('{role} signature of {name}', { role: signerWord(s.role), name: s.name })} className="max-h-16 max-w-full object-contain" />
                   ) : (
                     <span aria-hidden="true" dir="auto" className="font-serif text-xl italic text-[#1C1A17]">
                       {s.name}
@@ -552,11 +555,10 @@ export function InspectionPage() {
                   )}
                 </div>
                 <p className="mt-1 text-sm text-ink">
-                  <span className="font-semibold">{SIGNATURE_LABEL[s.role]}:</span> <bdi>{s.name}</bdi>
+                  <span className="font-semibold">{signerWord(s.role)}:</span> <bdi>{s.name}</bdi>
                 </p>
                 <p className="text-xs text-ink-2">
-                  Signed {dateTimeText(s.signedAt, timeZone)}
-                  {s.method === 'TYPED' ? ' · typed name' : ''}
+                  {s.method === 'TYPED' ? t('Signed {date} · typed name', { date: dateTimeText(s.signedAt, timeZone) }) : t('Signed {date}', { date: dateTimeText(s.signedAt, timeZone) })}
                 </p>
               </li>
             ))}
@@ -564,11 +566,11 @@ export function InspectionPage() {
               .filter((r) => !d.signatures.some((s) => s.role === r))
               .map((r) => (
                 <li key={r} className="rounded-lg border border-dashed border-line p-2 text-sm text-ink-2">
-                  <span className="font-semibold">{SIGNATURE_LABEL[r]}:</span> Not signed
+                  <span className="font-semibold">{signerWord(r)}:</span> {t('Not signed')}
                 </li>
               ))}
           </ul>
-          {d.finishedAt ? <p className="mt-2 text-xs text-ink-2">Finished {dateTimeText(d.finishedAt, timeZone)}</p> : null}
+          {d.finishedAt ? <p className="mt-2 text-xs text-ink-2">{t('Finished {date}', { date: dateTimeText(d.finishedAt, timeZone) })}</p> : null}
           <div className="mt-3">
             <InspectionClientSwitch inspectionId={id} clientVisible={d.clientVisible} canChange={p.canShowToClient} archived={archived} onChanged={refresh} />
           </div>
@@ -578,20 +580,19 @@ export function InspectionPage() {
       {d.earlierRevisions?.length ? (
         <section aria-labelledby="earlier-h" className="card mt-4 p-4">
           <h2 id="earlier-h" className="text-sm font-semibold text-ink">
-            Earlier signed revisions
-          </h2>
-          <p className="mt-0.5 text-xs text-ink-2">Signatures a reopen took off. Kept here and in the staff report; the client sees only the current one.</p>
+            {t('Earlier signed revisions')}</h2>
+          <p className="mt-0.5 text-xs text-ink-2">{t('Signatures a reopen took off. Kept here and in the staff report; the client sees only the current one.')}</p>
           <ul className="mt-2 flex flex-col gap-2">
             {d.earlierRevisions.map((r) => (
               <li key={r.number} className="rounded-lg border border-line px-3 py-2 text-sm">
                 <p className="font-semibold text-ink">
-                  Revision {r.number} <span className="font-normal text-ink-2">· reopened on {dayText(r.reopenedAt, timeZone)}</span>
+                  {t('Revision {n}', { n: r.number })} <span className="font-normal text-ink-2">{t('· reopened on {date}', { date: dayText(r.reopenedAt, timeZone) })}</span>
                 </p>
                 <ul className="mt-0.5 text-xs text-ink-2">
                   {r.signatures.map((s) => (
                     <li key={s.role}>
-                      {SIGNATURE_LABEL[s.role]}: <bdi>{s.name}</bdi> · signed {dateTimeText(s.signedAt, timeZone)}
-                      {s.method === 'TYPED' ? ' · typed name' : ''}
+                      {signerWord(s.role)}: <bdi>{s.name}</bdi> ·{' '}
+                      {s.method === 'TYPED' ? t('signed {date} · typed name', { date: dateTimeText(s.signedAt, timeZone) }) : t('signed {date}', { date: dateTimeText(s.signedAt, timeZone) })}
                     </li>
                   ))}
                 </ul>
@@ -616,37 +617,35 @@ export function InspectionPage() {
 
       {shown.finishedOffer ? (
         <ConfirmDialog
-          title={`Mark ${shown.finishedOffer.key} done?`}
-          confirmLabel="Mark it done"
-          keepLabel="Not now"
+          title={t('Mark {key} done?', { key: shown.finishedOffer.key })}
+          confirmLabel={t('Mark it done')}
+          keepLabel={t('Not now')}
           tone="primary"
           busy={doneM.isPending}
           onConfirm={() => doneM.mutate(shown.finishedOffer!)}
           onClose={() => ownerId && outbox.ackFinished(ownerId, id)}
         >
-          This inspection was carried out for the task <bdi>“{shown.finishedOffer.title}”</bdi>. It’s finished now — mark the task done too?
+          {fillIn(t('This inspection was carried out for the task “{title}”. It’s finished now — mark the task done too?', { title: slot(0) }), [<bdi key="title">{shown.finishedOffer.title}</bdi>])}
         </ConfirmDialog>
       ) : null}
 
       {confirm === 'reopen' ? (
-        <ConfirmDialog title="Reopen this inspection?" confirmLabel="Reopen" tone="primary" busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('reopen')} onClose={() => setConfirm(null)}>
-          Its answers can be changed again. The signatures come off (they’re kept as an earlier revision, and it is signed again when it’s finished), and it leaves the client page if it was shown there.
-        </ConfirmDialog>
+        <ConfirmDialog title={t('Reopen this inspection?')} confirmLabel={t('Reopen')} tone="primary" busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('reopen')} onClose={() => setConfirm(null)}>
+          {t('Its answers can be changed again. The signatures come off (they’re kept as an earlier revision, and it is signed again when it’s finished), and it leaves the client page if it was shown there.')}</ConfirmDialog>
       ) : null}
       {confirm === 'take-over' ? (
-        <ConfirmDialog title="Take over this inspection?" confirmLabel="Take over" tone="primary" busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('take-over')} onClose={() => setConfirm(null)}>
-          You become its inspector: only you can answer, sign and finish it. <bdi>{d.inspector.name}</bdi> can no longer change it (anything they still have on their phone isn’t sent).
+        <ConfirmDialog title={t('Take over this inspection?')} confirmLabel={t('Take over')} tone="primary" busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('take-over')} onClose={() => setConfirm(null)}>
+          {fillIn(t('You become its inspector: only you can answer, sign and finish it. {name} can no longer change it (anything they still have on their phone isn’t sent).', { name: slot(0) }), [<bdi key="name">{d.inspector.name}</bdi>])}
         </ConfirmDialog>
       ) : null}
       {confirm === 'delete' ? (
-        <ConfirmDialog title="Delete this inspection?" confirmLabel="Delete" busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('delete')} onClose={() => setConfirm(null)}>
-          Its answers, signatures and report go with it (follow-up tasks already made stay). This can’t be undone.
-        </ConfirmDialog>
+        <ConfirmDialog title={t('Delete this inspection?')} confirmLabel={t('Delete')} busy={actionM.isPending} error={problem} onConfirm={() => actionM.mutate('delete')} onClose={() => setConfirm(null)}>
+          {t('Its answers, signatures and report go with it (follow-up tasks already made stay). This can’t be undone.')}</ConfirmDialog>
       ) : null}
       {confirm === 'discard' ? (
         <ConfirmDialog
-          title="Throw away what’s on this phone?"
-          confirmLabel="Throw it away"
+          title={t('Throw away what’s on this phone?')}
+          confirmLabel={t('Throw it away')}
           onConfirm={() => {
             if (ownerId) outbox.discard(ownerId, id);
             setConfirm(null);
@@ -654,8 +653,7 @@ export function InspectionPage() {
           }}
           onClose={() => setConfirm(null)}
         >
-          The changes saved on this phone for this inspection are removed. Nothing on the server changes.
-        </ConfirmDialog>
+          {t('The changes saved on this phone for this inspection are removed. Nothing on the server changes.')}</ConfirmDialog>
       ) : null}
     </div>
   );

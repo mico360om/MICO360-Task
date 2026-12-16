@@ -1,5 +1,7 @@
 import { clockText, instantDayText, weekdayText } from '../../lib/day-words';
 import { LearnLink } from '../training/LearnLink';
+import { currentLang, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 import { useRef, useState, type ReactNode } from 'react';
 import type { ApiMessage, ConversationPrefs } from '../../api/chat';
 import { SearchableSelect, type SelectOption } from '../ui/SearchableSelect';
@@ -51,9 +53,10 @@ function when(iso: string): string {
   if (d.toDateString() === now.toDateString()) return clockText(d);
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  if (now.getTime() - d.getTime() < 6 * 864e5) return weekdayText(d);
-  return instantDayText(d, undefined, { year: false });
+  if (d.toDateString() === y.toDateString()) return t('Yesterday');
+  const ar = currentLang() === 'ar';
+  if (now.getTime() - d.getTime() < 6 * 864e5) return ar ? fmtDate(d, { weekday: 'long' }) : weekdayText(d);
+  return ar ? fmtDate(d, { day: 'numeric', month: 'short' }) : instantDayText(d, undefined, { year: false });
 }
 
 function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf, onOpen, onPrefs }: {
@@ -73,9 +76,9 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
   const unread = active ? 0 : row.unread; // the open conversation is being read right now
   const preview = previewOf(row.lastMessage, { myId, kind: row.kind, nameOf });
   const items: MenuItem[] = [
-    { label: row.prefs.favorite ? 'Remove from favorites' : 'Add to favorites', icon: <StarIcon size={16} filled={row.prefs.favorite} />, onSelect: () => onPrefs(row, { favorite: !row.prefs.favorite }) },
-    { label: row.prefs.muted ? 'Unmute notifications' : 'Mute notifications', icon: row.prefs.muted ? <BellIcon size={16} /> : <BellOffIcon size={16} />, onSelect: () => onPrefs(row, { muted: !row.prefs.muted }) },
-    { label: row.prefs.archived ? 'Move out of archive' : 'Archive', icon: <ArchiveIcon size={16} />, onSelect: () => onPrefs(row, { archived: !row.prefs.archived }) },
+    { label: row.prefs.favorite ? t('Remove from favorites') : t('Add to favorites'), icon: <StarIcon size={16} filled={row.prefs.favorite} />, onSelect: () => onPrefs(row, { favorite: !row.prefs.favorite }) },
+    { label: row.prefs.muted ? t('Unmute notifications') : t('Mute notifications'), icon: row.prefs.muted ? <BellIcon size={16} /> : <BellOffIcon size={16} />, onSelect: () => onPrefs(row, { muted: !row.prefs.muted }) },
+    { label: row.prefs.archived ? t('Move out of archive') : t('Archive'), icon: <ArchiveIcon size={16} />, onSelect: () => onPrefs(row, { archived: !row.prefs.archived }) },
   ];
   return (
     <li className="group/row relative">
@@ -102,11 +105,11 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
           </span>
           <span className="mt-0.5 flex items-center gap-1.5">
             <span dir="auto" className={`min-w-0 flex-1 truncate text-xs ${unread ? 'text-ink' : 'text-ink-2'}`}>
-              {preview || (row.kind === 'PROJECT' && !row.conversationId ? 'Project channel' : 'No messages yet')}
+              {preview || (row.kind === 'PROJECT' && !row.conversationId ? t('Project channel') : t('No messages yet'))}
             </span>
-            {row.prefs.muted ? <span title="Muted" aria-label="Muted" role="img" className="flex-none text-ink-2"><BellOffIcon size={13} /></span> : null}
+            {row.prefs.muted ? <span title={t('Muted')} aria-label={t('Muted')} role="img" className="flex-none text-ink-2"><BellOffIcon size={13} /></span> : null}
             {unread ? (
-              <span aria-label={`${unread} unread`} className={`min-w-[1.25rem] flex-none rounded-full px-1.5 py-px text-center text-[11px] font-bold tabular-nums ${row.prefs.muted ? 'bg-line text-ink' : 'bg-brand text-white'}`}>
+              <span aria-label={t('{n} unread', { n: unread })} className={`min-w-[1.25rem] flex-none rounded-full px-1.5 py-px text-center text-[11px] font-bold tabular-nums ${row.prefs.muted ? 'bg-line text-ink' : 'bg-brand text-white'}`}>
                 {unread > 99 ? '99+' : unread}
               </span>
             ) : null}
@@ -117,7 +120,7 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
         ref={moreRef}
         type="button"
         onClick={() => setMenu((m) => !m)}
-        aria-label={`More options for ${row.title}`}
+        aria-label={t('More options for {name}', { name: row.title })}
         aria-haspopup="menu"
         aria-expanded={menu}
         className={`absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-ink-2 transition-opacity hover:bg-surface hover:text-ink focus-visible:opacity-100 ${
@@ -126,7 +129,7 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
       >
         <MoreIcon size={16} />
       </button>
-      {menu ? <Menu anchor={moreRef.current} label={`Options for ${row.title}`} items={items} onClose={() => setMenu(false)} /> : null}
+      {menu ? <Menu anchor={moreRef.current} label={t('Options for {name}', { name: row.title })} items={items} onClose={() => setMenu(false)} /> : null}
     </li>
   );
 }
@@ -144,7 +147,7 @@ function Section({ id, title, count, unread, open, onToggle, children }: { id: S
         <span className={`transition-transform ${open ? '' : '-rotate-90 rtl:rotate-90'}`}><ChevronIcon size={14} /></span>
         <span className="flex-1">{title}</span>
         {unread > 0 ? (
-          <span aria-label={`${unread} unread`} className="rounded-full bg-brand px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-white tabular-nums">{unread}</span>
+          <span aria-label={t('{n} unread', { n: unread })} className="rounded-full bg-brand px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-white tabular-nums">{unread}</span>
         ) : (
           <span className="font-semibold normal-case tracking-normal text-ink-3">{count}</span>
         )}
@@ -166,17 +169,17 @@ export function ChatSidebar(p: ChatSidebarProps) {
   const nothingFound = searching && !p.messageSearch && p.sections.favorites.length + p.sections.channels.length + p.sections.directs.length + p.sections.archived.length === 0;
 
   return (
-    <aside aria-label="Conversations" className={`min-h-0 flex-col border-line bg-surface lg:border-e ${p.hidden ? 'hidden lg:flex' : 'flex'}`}>
+    <aside aria-label={t('Conversations')} className={`min-h-0 flex-col border-line bg-surface lg:border-e ${p.hidden ? 'hidden lg:flex' : 'flex'}`}>
       <div className="flex flex-none items-center gap-1 px-3 pb-2 pt-3">
-        <h1 className="flex-1 font-display text-xl font-bold text-ink">Chat</h1>
+        <h1 className="flex-1 font-display text-xl font-bold text-ink">{t('Chat')}</h1>
         {/* Training Center: Chat's course, when there is one. */}
         <LearnLink module="chat" compact />
         <button
           type="button"
           onClick={p.onToggleSound}
           aria-pressed={p.soundOn}
-          aria-label="Notification sound"
-          title={p.soundOn ? 'Notification sound is on' : 'Notification sound is off'}
+          aria-label={t('Notification sound')}
+          title={p.soundOn ? t('Notification sound is on') : t('Notification sound is off')}
           className={`${iconButton} ${p.soundOn ? 'text-brand hover:bg-brand/10' : 'text-ink-2 hover:bg-ground'}`}
         >
           {p.soundOn ? <VolumeIcon size={18} /> : <VolumeOffIcon size={18} />}
@@ -185,8 +188,8 @@ export function ChatSidebar(p: ChatSidebarProps) {
           type="button"
           onClick={p.onToggleDm}
           aria-expanded={p.dmOpen}
-          aria-label="New message"
-          title="New message"
+          aria-label={t('New message')}
+          title={t('New message')}
           className={`${iconButton} ${p.dmOpen ? 'bg-brand/10 text-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
         >
           {p.dmOpen ? <CloseIcon size={18} /> : <PlusIcon size={18} />}
@@ -195,7 +198,7 @@ export function ChatSidebar(p: ChatSidebarProps) {
       {p.dmOpen ? (
         <div className="flex-none px-3 pb-2">
           {/* 1.23.29: the action is "New message" (the "+" above, the empty page's button); this is just its people picker. */}
-          <SearchableSelect ariaLabel="Search people" value="" placeholder="Search people…" options={p.dmOptions} onChange={(v) => v && p.onStartDm(v)} />
+          <SearchableSelect ariaLabel={t('Search people')} value="" placeholder={t('Search people…')} options={p.dmOptions} onChange={(v) => v && p.onStartDm(v)} />
         </div>
       ) : null}
       <div className="flex-none px-3 pb-2">
@@ -207,8 +210,8 @@ export function ChatSidebar(p: ChatSidebarProps) {
             value={p.query}
             onChange={(e) => p.onQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && p.query.trim().length >= 2) p.onMessageSearch(true); }}
-            aria-label="Search conversations"
-            placeholder="Search conversations"
+            aria-label={t('Search conversations')}
+            placeholder={t('Search conversations')}
             className="w-full rounded-xl border border-line bg-ground py-2 pe-3 ps-9 text-sm text-ink outline-none transition-colors placeholder:text-ink-2 focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
           />
         </label>
@@ -218,7 +221,7 @@ export function ChatSidebar(p: ChatSidebarProps) {
         {p.messageSearch ? (
           <div>
             <button type="button" onClick={() => p.onMessageSearch(false)} className="mb-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand hover:bg-brand/10">
-              <BackIcon size={14} /> Back to conversations
+              <BackIcon size={14} /> {t('Back to conversations')}
             </button>
             <SearchResults q={p.query} titleOf={p.titleOf} nameOf={p.nameOf} onPick={p.onPickResult} />
           </div>
@@ -227,27 +230,27 @@ export function ChatSidebar(p: ChatSidebarProps) {
             {searching && p.query.trim().length >= 2 ? (
               <button type="button" onClick={() => p.onMessageSearch(true)} className="mb-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-start text-sm text-brand hover:bg-brand/10">
                 <SearchIcon size={16} />
-                <span dir="auto" className="min-w-0 truncate">{`Search messages for “${p.query.trim()}”`}</span>
+                <span dir="auto" className="min-w-0 truncate">{t('Search messages for “{q}”', { q: p.query.trim() })}</span>
               </button>
             ) : null}
-            {nothingFound ? <p className="px-3 py-2 text-xs text-ink-2">No conversations match “{p.query.trim()}”.</p> : null}
+            {nothingFound ? <p className="px-3 py-2 text-xs text-ink-2">{t('No conversations match “{q}”.', { q: p.query.trim() })}</p> : null}
 
             {p.sections.favorites.length > 0 ? (
-              <Section id="favorites" title="Favorites" count={p.sections.favorites.length} unread={unreadOf(p.sections.favorites)} open={isOpen('favorites')} onToggle={() => p.onToggleSection('favorites')}>
+              <Section id="favorites" title={t('Favorites')} count={p.sections.favorites.length} unread={unreadOf(p.sections.favorites)} open={isOpen('favorites')} onToggle={() => p.onToggleSection('favorites')}>
                 {rows(p.sections.favorites)}
               </Section>
             ) : null}
 
             {!searching || p.sections.channels.length > 0 ? (
-              <Section id="channels" title="Project channels" count={p.sections.channels.length} unread={unreadOf(p.sections.channels)} open={isOpen('channels')} onToggle={() => p.onToggleSection('channels')}>
+              <Section id="channels" title={t('Project channels')} count={p.sections.channels.length} unread={unreadOf(p.sections.channels)} open={isOpen('channels')} onToggle={() => p.onToggleSection('channels')}>
                 {p.projectsError ? (
                   <li role="alert" className="px-2.5 py-1 text-xs text-danger">
-                    Couldn’t load channels. <button type="button" onClick={p.projectsError} className="font-semibold underline">Retry</button>
+                    {t('Couldn’t load channels.')} <button type="button" onClick={p.projectsError} className="font-semibold underline">{t('Retry')}</button>
                   </li>
                 ) : p.loadingProjects ? (
-                  <li className="px-2.5 py-1 text-xs text-ink-2">Loading…</li>
+                  <li className="px-2.5 py-1 text-xs text-ink-2">{t('Loading…')}</li>
                 ) : p.sections.channels.length === 0 && !searching ? (
-                  <li className="px-2.5 py-1 text-xs text-ink-2">No project channels yet. Each project gets one.</li>
+                  <li className="px-2.5 py-1 text-xs text-ink-2">{t('No project channels yet. Each project gets one.')}</li>
                 ) : (
                   rows(p.sections.channels)
                 )}
@@ -255,22 +258,22 @@ export function ChatSidebar(p: ChatSidebarProps) {
             ) : null}
 
             {!searching || p.sections.directs.length > 0 ? (
-              <Section id="directs" title="Direct messages" count={p.sections.directs.length} unread={unreadOf(p.sections.directs)} open={isOpen('directs')} onToggle={() => p.onToggleSection('directs')}>
+              <Section id="directs" title={t('Direct messages')} count={p.sections.directs.length} unread={unreadOf(p.sections.directs)} open={isOpen('directs')} onToggle={() => p.onToggleSection('directs')}>
                 {p.inboxError ? (
                   <li role="alert" className="px-2.5 py-1 text-xs text-danger">
-                    Couldn’t load your conversations. <button type="button" onClick={p.inboxError} className="font-semibold underline">Retry</button>
+                    {t('Couldn’t load your conversations.')} <button type="button" onClick={p.inboxError} className="font-semibold underline">{t('Retry')}</button>
                   </li>
                 ) : p.loadingInbox ? (
-                  <li className="px-2.5 py-1 text-xs text-ink-2">Loading…</li>
+                  <li className="px-2.5 py-1 text-xs text-ink-2">{t('Loading…')}</li>
                 ) : p.sections.directs.length === 0 && !searching ? (
                   <li className="px-2.5 py-1 text-xs text-ink-2">
-                    No direct messages yet.
+                    {t('No direct messages yet.')}
                     {/* Only when there is someone to message (a new company may have just the one account). */}
                     {p.dmOptions.length ? (
                       <>
                         {' '}
                         {/* 1.23.29: the action's one name, as on the "+" above and the empty page's button. */}
-                        <button type="button" onClick={p.onToggleDm} className="font-semibold text-brand hover:underline">New message</button>
+                        <button type="button" onClick={p.onToggleDm} className="font-semibold text-brand hover:underline">{t('New message')}</button>
                       </>
                     ) : null}
                   </li>
@@ -281,7 +284,7 @@ export function ChatSidebar(p: ChatSidebarProps) {
             ) : null}
 
             {p.sections.archived.length > 0 ? (
-              <Section id="archived" title="Archived" count={p.sections.archived.length} unread={p.sections.archivedUnread} open={isOpen('archived')} onToggle={() => p.onToggleSection('archived')}>
+              <Section id="archived" title={t('Archived')} count={p.sections.archived.length} unread={p.sections.archivedUnread} open={isOpen('archived')} onToggle={() => p.onToggleSection('archived')}>
                 {rows(p.sections.archived)}
               </Section>
             ) : null}

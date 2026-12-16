@@ -13,9 +13,10 @@ import { EmptyState } from '../ui/EmptyState';
 import { LoadError } from '../ui/LoadError';
 import { ProjectFormDialog } from '../project-form/ProjectFormDialog';
 import { ProjectTemplateEditor } from './ProjectTemplateEditor';
-import { Chip, count, TemplateCard, TemplateGlyph } from './TemplateCard';
+import { Chip, columnCount, MadeBy, roleCount, TemplateCard, TemplateGlyph, taskCount } from './TemplateCard';
+import { t as tx } from '../../lib/i18n';
 
-const failure = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : 'Please try again.');
+const failure = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : tx('Please try again.'));
 
 /**
  * The Templates page's Projects tab: every project template (company-wide; everyone may use them).
@@ -45,33 +46,33 @@ export function ProjectTemplatesTab() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 max-w-2xl text-sm text-ink-2">
           {isAdmin
-            ? 'A template sets a new project’s board, its standard tasks and the roles that do them. Create one here, or save a project as a template from the project’s page.'
-            : 'A template sets a new project’s board, its standard tasks and the roles that do them. Anyone who runs a project can save it as a template from the project’s page.'}
+            ? tx('A template sets a new project’s board, its standard tasks and the roles that do them. Create one here, or save a project as a template from the project’s page.')
+            : tx('A template sets a new project’s board, its standard tasks and the roles that do them. Anyone who runs a project can save it as a template from the project’s page.')}
         </p>
         {/* An empty list offers the same button in its message: one call to action, not two. */}
         {isAdmin && !(listQ.isSuccess && templates.length === 0) ? (
           <Button onClick={() => setEditing('new')} className="!min-h-[44px]">
             {TemplateGlyph.plus}
-            New project template
+            {tx('New project template')}
           </Button>
         ) : null}
       </div>
 
       {listQ.isError ? (
-        <LoadError what="the project templates" onRetry={() => void listQ.refetch()} />
+        <LoadError what={tx('the project templates')} onRetry={() => void listQ.refetch()} />
       ) : listQ.isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading templates">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label={tx('Loading templates')}>
           {[0, 1, 2].map((i) => <div key={i} className="skeleton h-40 rounded-2xl" aria-hidden="true" />)}
         </div>
       ) : templates.length === 0 ? (
         <EmptyState
           icon={TemplateGlyph.project}
-          title="No project templates yet"
-          description={isAdmin ? 'Create the first one, or open a project and choose “Save as template”.' : 'Open a project you run and choose “Save as template” to make the first one.'}
-          action={isAdmin ? <Button onClick={() => setEditing('new')} className="!min-h-[44px]">New project template</Button> : undefined}
+          title={tx('No project templates yet')}
+          description={isAdmin ? tx('Create the first one, or open a project and choose “Save as template”.') : tx('Open a project you run and choose “Save as template” to make the first one.')}
+          action={isAdmin ? <Button onClick={() => setEditing('new')} className="!min-h-[44px]">{tx('New project template')}</Button> : undefined}
         />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Project templates">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={tx('Project templates')}>
           {templates.map((t) => (
             <li key={t.id} className="grid min-w-0">
               <TemplateCard
@@ -79,22 +80,19 @@ export function ProjectTemplatesTab() {
                   name={t.name}
                   description={t.description}
                   chips={[
-                    <Chip key="tasks">{count(t.taskCount, 'task')}</Chip>,
-                    <Chip key="roles">{count(t.roleCount, 'role')}</Chip>,
-                    <Chip key="columns">{count(t.columnCount, 'column')}</Chip>,
+                    <Chip key="tasks">{taskCount(t.taskCount)}</Chip>,
+                    <Chip key="roles">{roleCount(t.roleCount)}</Chip>,
+                    <Chip key="columns">{columnCount(t.columnCount)}</Chip>,
                   ]}
                   meta={
-                    <>
-                      {t.createdByName ? <>By <bdi>{t.createdByName}</bdi> · </> : null}
-                      Updated {formatDueDay(t.updatedAt, timeZone)}
-                    </>
+  <MadeBy by={t.createdByName} updated={formatDueDay(t.updatedAt, timeZone)} />
                   }
                   onUse={() => setUsing(t.id)}
                   actions={
                     t.canManage
                       ? [
-                          { label: 'Edit', icon: TemplateGlyph.edit, onSelect: () => setEditing(t.id) },
-                          { label: 'Delete', icon: TemplateGlyph.trash, danger: true, onSelect: () => { remove.reset(); setDeleting(t); } },
+                          { label: tx('Edit'), icon: TemplateGlyph.edit, onSelect: () => setEditing(t.id) },
+                          { label: tx('Delete'), icon: TemplateGlyph.trash, danger: true, onSelect: () => { remove.reset(); setDeleting(t); } },
                         ]
                       : []
                   }
@@ -108,16 +106,15 @@ export function ProjectTemplatesTab() {
       {using ? <ProjectFormDialog templateId={using} onClose={() => setUsing(null)} onSaved={(p) => navigate(`/projects/${p.id}`)} /> : null}
       {deleting ? (
         <ConfirmDialog
-          title={`Delete “${deleting.name}”?`}
-          confirmLabel="Delete template"
-          keepLabel="Keep it"
+          title={tx('Delete “{name}”?', { name: deleting.name })}
+          confirmLabel={tx('Delete template')}
+          keepLabel={tx('Keep it')}
           busy={remove.isPending}
-          error={remove.isError ? `Couldn’t delete it. ${failure(remove.error)}` : null}
+          error={remove.isError ? tx('Couldn’t delete it. {reason}', { reason: failure(remove.error) }) : null}
           onConfirm={() => remove.mutate(deleting.id)}
           onClose={() => setDeleting(null)}
         >
-          Projects already made from it stay as they are. This can’t be undone.
-        </ConfirmDialog>
+          {tx('Projects already made from it stay as they are. This can’t be undone.')}</ConfirmDialog>
       ) : null}
     </div>
   );

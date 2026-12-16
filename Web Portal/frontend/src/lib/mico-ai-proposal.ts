@@ -4,6 +4,11 @@
  * made, which the server checks again), the results and Undo summed up, and the Undo countdown.
  */
 import type { ConfirmBody, MeetingFields, ProposalChange, ProposalNeed } from '../api/mico-ai';
+import { currentLang, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
+
+/** ", " between the parts of a summary ("، " in Arabic). */
+const sep = () => (currentLang() === 'ar' ? '، ' : ', ');
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -14,15 +19,18 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  */
 export function shortDay(key: string | null | undefined, thisYear?: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key ?? '');
-  if (!m) return 'No date';
+  if (!m) return t('No date');
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (currentLang() === 'ar') {
+    return fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', ...(thisYear && m[1] !== thisYear ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  }
   const year = thisYear && m[1] !== thisYear ? ` ${m[1]}` : '';
   return `${DAYS[d.getUTCDay()]} ${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${year}`;
 }
 
 /** A time zone by its city: 'Asia/Muscat' → 'Muscat time', 'America/New_York' → 'New York time'. */
 export function zoneLabel(timeZone: string): string {
-  return `${(timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ')} time`;
+  return t('{city} time', { city: (timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ') });
 }
 
 /**
@@ -44,7 +52,6 @@ export function undoLeft(undoUntil: string | null, serverNow: string, receivedAt
   return Date.parse(undoUntil) - (now + (Number.isFinite(skew) ? skew : 0));
 }
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The card's heading: "3 new tasks", "2 task changes", "1 meeting to schedule", or "4 changes to make". */
 export function cardHeading(items: ProposalChange[]): string {
@@ -53,29 +60,29 @@ export function cardHeading(items: ProposalChange[]): string {
   if (types.size === 1) {
     switch (items[0]!.type) {
       case 'create_task':
-        return count(n, 'new task', 'new tasks');
+        return plural(n, { one: '{count} new task', other: '{count} new tasks' });
       case 'update_task':
-        return count(n, 'task change', 'task changes');
+        return plural(n, { one: '{count} task change', other: '{count} task changes' });
       case 'schedule_meeting':
-        return count(n, 'meeting to schedule', 'meetings to schedule');
+        return plural(n, { one: '{count} meeting to schedule', other: '{count} meetings to schedule' });
       case 'draft_minutes':
-        return n === 1 ? 'Final minutes draft' : `${n} final minutes drafts`;
+        return plural(n, { one: 'Final minutes draft', other: '{count} final minutes drafts' });
     }
   }
-  return count(n, 'change to make', 'changes to make');
+  return plural(n, { one: '{count} change to make', other: '{count} changes to make' });
 }
 
 /** What a change's tick box says. */
 export function changeLabel(item: ProposalChange): string {
   switch (item.type) {
     case 'create_task':
-      return `Create “${item.fields.title.trim() || 'a task'}”`;
+      return t('Create “{title}”', { title: item.fields.title.trim() || t('a task') });
     case 'update_task':
-      return `Change ${item.task.key}`;
+      return t('Change {key}', { key: item.task.key });
     case 'draft_minutes':
-      return `Draft the final minutes of ${item.meeting.title}`;
+      return t('Draft the final minutes of {meeting}', { meeting: item.meeting.title });
     case 'schedule_meeting':
-      return `Schedule “${item.fields.title.trim() || 'a meeting'}”`;
+      return t('Schedule “{title}”', { title: item.fields.title.trim() || t('a meeting') });
   }
 }
 
@@ -106,22 +113,26 @@ export function confirmBody(items: ProposalChange[], ticks: Record<string, boole
 export function resultSummary(items: ProposalChange[]): string {
   const n = (s: string) => items.filter((i) => i.result?.status === s).length;
   const done = n('done');
+  const refused = n('refused');
+  const failed = n('failed');
+  const skipped = n('skipped');
   const rest = [
-    [n('refused'), 'refused'],
-    [n('failed'), 'failed'],
-    [n('skipped'), 'skipped'],
-  ]
-    .filter(([c]) => Number(c) > 0)
-    .map(([c, w]) => `${c} ${w}`);
-  if (done === 0) return rest.length ? `Nothing was changed: ${rest.join(', ')}` : 'Nothing was changed';
-  return [`${done} done`, ...rest].join(', ');
+    refused ? plural(refused, { other: '{count} refused' }) : '',
+    failed ? plural(failed, { other: '{count} failed' }) : '',
+    skipped ? plural(skipped, { other: '{count} skipped' }) : '',
+  ].filter(Boolean);
+  if (done === 0) return rest.length ? t('Nothing was changed: {list}', { list: rest.join(sep()) }) : t('Nothing was changed');
+  return [plural(done, { other: '{count} done' }), ...rest].join(sep());
 }
 
 /** "1 put back, 1 left as it was". */
 export function undoSummary(items: ProposalChange[]): string {
   const back = items.filter((i) => i.undo?.status === 'undone').length;
   const left = items.filter((i) => i.undo && i.undo.status !== 'undone').length;
-  return [`${back} put back`, ...(left ? [`${left} left as ${left === 1 ? 'it was' : 'they were'}`] : [])].join(', ');
+  return [
+    plural(back, { other: '{count} put back' }),
+    ...(left ? [plural(left, { one: '{count} left as it was', other: '{count} left as they were' })] : []),
+  ].join(sep());
 }
 
 /** Time left on Undo: "14:32". */
@@ -142,7 +153,7 @@ export const textOf = (list: string[]): string => list.join('\n');
 export function lengthLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 min';
+  return [h ? t('{n} h', { n: h }) : '', m ? t('{n} min', { n: m }) : ''].filter(Boolean).join(' ') || t('{n} min', { n: 0 });
 }
 
 /**
@@ -151,9 +162,10 @@ export function lengthLabel(minutes: number): string {
  */
 export function meetingWhen(f: Pick<MeetingFields, 'date' | 'time' | 'minutes'>, opts: { zone?: string; thisYear?: string } = {}): string {
   const day = shortDay(f.date, opts.thisYear);
-  const t = /^(\d{2}):(\d{2})$/.exec(f.time ?? '');
-  if (!t) return `${day}, time to pick`;
-  const end = (Number(t[1]) * 60 + Number(t[2]) + f.minutes) % (24 * 60);
+  const hm = /^(\d{2}):(\d{2})$/.exec(f.time ?? '');
+  if (!hm) return t('{day}, time to pick', { day });
+  const end = (Number(hm[1]) * 60 + Number(hm[2]) + f.minutes) % (24 * 60);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${day}, ${f.time}–${pad(Math.floor(end / 60))}:${pad(end % 60)}${opts.zone ? ` (${zoneLabel(opts.zone)})` : ''}`;
+  const span = `${f.time}–${pad(Math.floor(end / 60))}:${pad(end % 60)}`;
+  return opts.zone ? t('{day}, {time} ({zone})', { day, time: span, zone: zoneLabel(opts.zone) }) : t('{day}, {time}', { day, time: span });
 }

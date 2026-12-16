@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.28.1 (owner): one booking on the Rooms page timeline. A short booking on a long day is a thin block that cuts
@@ -77,7 +78,7 @@ export function BookingBlock({
       <button
         ref={button}
         type="button"
-        aria-label={note ? `${title}, ${time}, ${note}` : `${title}, ${time}`}
+        aria-label={note ? t('{title}, {time}, {note}', { title, time, note }) : t('{title}, {time}', { title, time })}
         data-finished={finished ? 'true' : undefined}
         aria-describedby={open ? id : undefined}
         className={`block h-full w-full overflow-hidden rounded-md px-1.5 py-1 text-start text-[11px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
@@ -109,7 +110,7 @@ export function BookingBlock({
           setOpen((o) => (kind === 'mouse' ? true : !o));
         }}
       >
-        <span aria-hidden="true" className="block truncate font-semibold">
+        <span aria-hidden="true" dir="auto" className="block truncate font-semibold">
           {title}
         </span>
         <span aria-hidden="true" className="block truncate">
@@ -125,7 +126,7 @@ export function BookingBlock({
               className="pointer-events-none fixed z-[60] max-w-[16rem] rounded-lg bg-ink px-3 py-2 text-xs leading-snug text-white shadow-lift"
               style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: 'hidden' }}
             >
-              <p className="font-semibold">{title}</p>
+              <p dir="auto" className="font-semibold">{title}</p>
               <p className="tabular-nums opacity-90">{time}</p>
               {note ? <p className="mt-0.5 opacity-90">{note}</p> : null}
             </div>,

@@ -11,10 +11,12 @@ import { dueText, lateText, shortDay, upcomingText } from '../../lib/inspection-
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { dayText, InspectIcon, problemText } from './inspection-ui';
+import { dayText, fillIn, InspectIcon, problemText, slot } from './inspection-ui';
 import { isStaleSchedule, ScheduleDialog } from './ScheduleDialog';
 import { TOUCH_TALL } from '../../lib/touch';
 import { TaskKey } from '../TaskKey';
+import { currentLang, msg, t } from '../../lib/i18n';
+import { fmtList } from '../../lib/i18n/format';
 
 /** The query keys of a project's scheduled inspections (under the tab's own key, so they refresh with it). */
 export const scheduleKeys = {
@@ -22,16 +24,16 @@ export const scheduleKeys = {
   checks: (projectId: string) => ['project-inspections', projectId, 'checks'] as const,
 };
 
-const listNames = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const listNames = (names: string[]) => (currentLang() === 'ar' ? fmtList(names) : names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /** 44px tall on a touch screen (see lib/touch.ts for why it is forced). */
 const coarse = TOUCH_TALL;
 
 /** Who does the checks: their pictures, named for a screen reader. */
 function Inspectors({ people }: { people: Person[] }) {
-  if (!people.length) return <span className="text-ink-3">No inspector</span>;
+  if (!people.length) return <span className="text-ink-3">{t('No inspector')}</span>;
   return (
-    <span role="img" aria-label={`Inspectors: ${listNames(people.map((p) => p.name))}`} className="inline-flex items-center gap-1">
-      <span aria-hidden="true" className="flex -space-x-1.5">
+    <span role="img" aria-label={t('Inspectors: {names}', { names: listNames(people.map((p) => p.name)) })} className="inline-flex items-center gap-1">
+      <span aria-hidden="true" className="flex -space-x-1.5 rtl:space-x-reverse">
         {people.slice(0, 3).map((p) => (
           <Avatar key={p.id} name={p.name} src={p.avatarUrl} size="sm" />
         ))}
@@ -73,8 +75,7 @@ function Section({ title, count, action, children }: { title: string; count: num
     <section role="region" aria-labelledby={id} className="card card-pad sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id={id} className="eyebrow">
-          {title}
-          {count !== null ? ` (${count})` : ''}
+          {count !== null ? t('{title} ({count})', { title, count }) : title}
         </h2>
         {action}
       </div>
@@ -116,26 +117,22 @@ function CheckRow({ c, today, canStart, onOpenTask, onStart, starting }: { c: Du
               <Inspectors people={c.assignees} />
             </span>
             {c.inProgress ? (
-              <span className="text-info">
-                <bdi>{c.inProgress.inspector.name}</bdi> is doing it
-              </span>
+              <span className="text-info">{fillIn(t('{name} is doing it', { name: slot(0) }), [<bdi key="name">{c.inProgress.inspector.name}</bdi>])}</span>
             ) : null}
           </div>
-          {c.form.deleted ? <p className="mt-1 text-xs text-ink-2">Form deleted — this check can still be done.</p> : null}
+          {c.form.deleted ? <p className="mt-1 text-xs text-ink-2">{t('Form deleted — this check can still be done.')}</p> : null}
         </div>
         <div className="flex flex-none items-center gap-2">
           {c.inProgress ? (
             <Link
               to={`/inspections/${encodeURIComponent(c.inProgress.inspectionId)}`}
-              aria-label={`Continue ${c.title}`}
+              aria-label={t('Continue {name}', { name: c.title })}
               className={`inline-flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-brand/30 hover:bg-ground ${coarse}`}
             >
-              Continue
-            </Link>
+              {t('Continue')}</Link>
           ) : canStart ? (
-            <Button size="sm" onClick={() => onStart(c)} loading={starting} aria-label={`Start ${c.title}`} className={coarse}>
-              Start
-            </Button>
+            <Button size="sm" onClick={() => onStart(c)} loading={starting} aria-label={t('Start {name}', { name: c.title })} className={coarse}>
+              {t('Start', undefined, 'action')}</Button>
           ) : null}
         </div>
       </div>
@@ -169,18 +166,17 @@ export function DueChecksSection({ projectId, canStart, onOpenTask }: { projectI
     mutationFn: (c: DueCheck) => inspectionsApi(apiClient).start(projectId, { formId: c.form.id, taskId: c.taskId, place: c.place }),
     onMutate: () => setProblem(null),
     onSuccess: (started) => navigate(`/inspections/${encodeURIComponent(started.id)}`),
-    onError: (e) => setProblem(problemText(e, 'Couldn’t start it. Check your connection and try again.')),
+    onError: (e) => setProblem(problemText(e, t('Couldn’t start it. Check your connection and try again.'))),
   });
   const checks = q.data?.checks ?? [];
   return (
-    <Section title="Due checks" count={q.data ? q.data.total : null}>
-      {q.isLoading ? <div className="skeleton h-16 rounded-xl" role="status" aria-label="Loading due checks" /> : null}
+    <Section title={t('Due checks')} count={q.data ? q.data.total : null}>
+      {q.isLoading ? <div className="skeleton h-16 rounded-xl" role="status" aria-label={t('Loading due checks')} /> : null}
       {q.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {problemText(q.error, 'Couldn’t load the due checks.')}{' '}
+          {problemText(q.error, t('Couldn’t load the due checks.'))}{' '}
           <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>
-            Retry
-          </button>
+            {t('Retry')}</button>
         </p>
       ) : null}
       {problem ? (
@@ -188,24 +184,24 @@ export function DueChecksSection({ projectId, canStart, onOpenTask }: { projectI
           {problem}
         </p>
       ) : null}
-      {q.data && !checks.length ? <p className="text-sm text-ink-2">No checks are due. Scheduled checks appear here on their day.</p> : null}
+      {q.data && !checks.length ? <p className="text-sm text-ink-2">{t('No checks are due. Scheduled checks appear here on their day.')}</p> : null}
       {/* Late, due today, then upcoming: a check made ahead of its day (a schedule starting later) isn't due yet. */}
       {(
         [
-          ['Late', checks.filter((c) => c.state === 'LATE')],
-          ['Due today', checks.filter((c) => c.state !== 'LATE' && c.dueDate === today)],
-          ['Upcoming', checks.filter((c) => c.state !== 'LATE' && c.dueDate !== today)],
+          [msg('Late'), checks.filter((c) => c.state === 'LATE')],
+          [msg('Due today'), checks.filter((c) => c.state !== 'LATE' && c.dueDate === today)],
+          [msg('Upcoming'), checks.filter((c) => c.state !== 'LATE' && c.dueDate !== today)],
         ] as const
       ).map(([label, group]) =>
         group.length ? (
-          <CheckGroup key={label} label={label}>
+          <CheckGroup key={label} label={t(label)}>
             {group.map((c) => (
               <CheckRow key={c.taskId} c={c} today={today} canStart={canStart} onOpenTask={onOpenTask} onStart={(x) => startM.mutate(x)} starting={startM.isPending && startM.variables?.taskId === c.taskId} />
             ))}
           </CheckGroup>
         ) : null,
       )}
-      {q.data && q.data.total > checks.length ? <p className="mt-2 text-xs text-ink-2">Showing the first {checks.length} of {q.data.total}.</p> : null}
+      {q.data && q.data.total > checks.length ? <p className="mt-2 text-xs text-ink-2">{t('Showing the first {count} of {total}.', { count: checks.length, total: q.data.total })}</p> : null}
     </Section>
   );
 }
@@ -222,20 +218,18 @@ function ScheduleRow({ s, timeZone, canChange, onEdit, onStop }: { s: Inspection
           </p>
           <Facts>{[<FormName form={s.form} />, s.place ? <span dir="auto">{s.place}</span> : null, <span className="text-ink-2"><Inspectors people={s.assignees} /></span>]}</Facts>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 font-medium text-brand">{s.repeat}</span>
-            {s.nextDue ? <span>Next due {shortDay(s.nextDue)}</span> : s.paused ? <span>Paused</span> : s.onSchedule !== false ? <span>No more checks</span> : null}
-            <span>{s.lastDone ? `Last done ${dayText(s.lastDone, timeZone)}` : 'Not done yet'}</span>
-            {s.lateChecks > 0 ? <span className="rounded-md bg-danger-soft px-1.5 py-0.5 font-semibold text-danger">{s.lateChecks} late</span> : null}
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 font-medium text-brand" dir="auto">{s.repeat}</span>
+            {s.nextDue ? <span>{t('Next due {day}', { day: shortDay(s.nextDue) })}</span> : s.paused ? <span>{t('Paused')}</span> : s.onSchedule !== false ? <span>{t('No more checks')}</span> : null}
+            <span>{s.lastDone ? t('Last done {date}', { date: dayText(s.lastDone, timeZone) }) : t('Not done yet')}</span>
+            {s.lateChecks > 0 ? <span className="rounded-md bg-danger-soft px-1.5 py-0.5 font-semibold text-danger">{t('{count} late', { count: s.lateChecks })}</span> : null}
           </div>
         </div>
         {canChange ? (
           <div className="flex flex-none items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={onEdit} aria-label={`Edit ${s.title}`} className={coarse}>
-              Edit
-            </Button>
-            <Button size="sm" variant="ghost" onClick={onStop} aria-label={`Stop ${s.title}`} className={`!text-danger hover:!text-danger ${coarse}`}>
-              Stop
-            </Button>
+            <Button size="sm" variant="secondary" onClick={onEdit} aria-label={t('Edit {name}', { name: s.title })} className={coarse}>
+              {t('Edit')}</Button>
+            <Button size="sm" variant="ghost" onClick={onStop} aria-label={t('Stop {name}', { name: s.title })} className={`!text-danger hover:!text-danger ${coarse}`}>
+              {t('Stop')}</Button>
           </div>
         ) : null}
       </div>
@@ -251,14 +245,14 @@ export function SchedulesSection({ projectId, canChange }: { projectId: string; 
   const [editing, setEditing] = useState<{ schedule: InspectionSchedule | null } | null>(null);
   const [stopping, setStopping] = useState<InspectionSchedule | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const STALE = 'This schedule changed — check it again.';
+  const STALE = t('This schedule changed — check it again.');
   const stopM = useMutation({
     // Only on the series' newest copy, as the list showed it: a row that is out of date (the repeat
     // moved on, or someone changed it) is refused.
     mutationFn: (s: InspectionSchedule) => tasksApi(apiClient).update(s.taskId, { recurrenceRule: null, expectedVersion: s.version, requireNewest: true }),
     onSuccess: (_r, s) => {
       setStopping(null);
-      setNotice(`Stopped “${s.title}”. Checks already made stay.`);
+      setNotice(t('Stopped “{name}”. Checks already made stay.', { name: s.title }));
       void invalidateTaskQueries(qc);
       void qc.invalidateQueries({ queryKey: ['project-inspections', projectId] });
     },
@@ -273,13 +267,12 @@ export function SchedulesSection({ projectId, canChange }: { projectId: string; 
   const workingDays = q.data?.workingDays ?? [0, 1, 2, 3, 4];
   return (
     <Section
-      title="Schedules"
+      title={t('Schedules')}
       count={q.data ? list.length : null}
       action={
         canChange ? (
           <Button size="sm" variant="secondary" onClick={() => { setNotice(null); setEditing({ schedule: null }); }} className={coarse}>
-            Schedule an inspection
-          </Button>
+            {t('Schedule an inspection')}</Button>
         ) : null
       }
     >
@@ -288,18 +281,17 @@ export function SchedulesSection({ projectId, canChange }: { projectId: string; 
           {notice}
         </p>
       ) : null}
-      {q.isLoading ? <div className="skeleton h-16 rounded-xl" role="status" aria-label="Loading schedules" /> : null}
+      {q.isLoading ? <div className="skeleton h-16 rounded-xl" role="status" aria-label={t('Loading schedules')} /> : null}
       {q.isError ? (
         <p role="alert" className="text-sm text-danger">
-          {problemText(q.error, 'Couldn’t load the schedules.')}{' '}
+          {problemText(q.error, t('Couldn’t load the schedules.'))}{' '}
           <button type="button" className="font-semibold underline" onClick={() => void q.refetch()}>
-            Retry
-          </button>
+            {t('Retry')}</button>
         </p>
       ) : null}
       {q.data && !list.length ? (
         <p className="text-sm text-ink-2">
-          No schedules yet. {canChange ? 'Schedule an inspection to have each check arrive as a task on its day, for its inspectors.' : ''}
+          {t('No schedules yet.')}{' '}{canChange ? t('Schedule an inspection to have each check arrive as a task on its day, for its inspectors.') : ''}
         </p>
       ) : null}
       {list.length ? (
@@ -315,21 +307,21 @@ export function SchedulesSection({ projectId, canChange }: { projectId: string; 
           workingDays={workingDays}
           schedule={editing.schedule}
           onClose={() => setEditing(null)}
-          onSaved={() => setNotice(editing.schedule ? 'Saved. The checks made from now on follow the new schedule.' : 'Scheduled. The first check is on its way to the inspectors.')}
+          onSaved={() => setNotice(editing.schedule ? t('Saved. The checks made from now on follow the new schedule.') : t('Scheduled. The first check is on its way to the inspectors.'))}
           onStale={() => setNotice(STALE)}
         />
       ) : null}
       {stopping ? (
         <ConfirmDialog
-          title="Stop scheduling?"
-          confirmLabel="Stop scheduling"
-          keepLabel="Keep it"
+          title={t('Stop scheduling?')}
+          confirmLabel={t('Stop scheduling')}
+          keepLabel={t('Keep it')}
           busy={stopM.isPending}
-          error={stopM.isError && !isStaleSchedule(stopM.error) ? problemText(stopM.error, 'Couldn’t stop it. Check your connection and try again.') : null}
+          error={stopM.isError && !isStaleSchedule(stopM.error) ? problemText(stopM.error, t('Couldn’t stop it. Check your connection and try again.')) : null}
           onConfirm={() => stopM.mutate(stopping)}
           onClose={() => setStopping(null)}
         >
-          No more checks of “<bdi>{stopping.title}</bdi>” will be made. Checks already created stay.
+          {fillIn(t('No more checks of “{name}” will be made. Checks already created stay.', { name: slot(0) }), [<bdi key="name">{stopping.title}</bdi>])}
         </ConfirmDialog>
       ) : null}
     </Section>

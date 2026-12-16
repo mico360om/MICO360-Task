@@ -5,6 +5,7 @@ import type { AiAgendaItem } from '../../api/ai';
 import { AgendaDraftReview } from './AgendaDraftReview';
 import { aiMessage } from './ai-message';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t } from '../../lib/i18n';
 
 /** An agenda item in the new-meeting form, before the meeting is saved. */
 export interface AgendaDraft {
@@ -55,7 +56,7 @@ export function AgendaField({
     try {
       setDrafted(await onDraft());
     } catch (err) {
-      setDraftError(aiMessage(err, 'Couldn’t draft an agenda. Try again, or add the items yourself.'));
+      setDraftError(aiMessage(err, t('Couldn’t draft an agenda. Try again, or add the items yourself.')));
     } finally {
       setDrafting(false);
     }
@@ -71,7 +72,7 @@ export function AgendaField({
     onChange(next);
   };
   const add = () => {
-    if (!title.trim()) return setProblem('Enter an agenda item.');
+    if (!title.trim()) return setProblem(t('Enter an agenda item.'));
     setProblem(null);
     onChange([...value, { key: newAgendaKey(), title: title.trim(), ownerId: null, minutes: null }]);
     setTitle('');
@@ -83,8 +84,8 @@ export function AgendaField({
   };
 
   return (
-    <fieldset role="group" aria-label="Agenda" className="flex flex-col gap-2 rounded-2xl border border-line p-3.5">
-      <legend className="px-1 text-sm font-semibold text-ink">Agenda</legend>
+    <fieldset role="group" aria-label={t('Agenda')} className="flex flex-col gap-2 rounded-2xl border border-line p-3.5">
+      <legend className="px-1 text-sm font-semibold text-ink">{t('Agenda')}</legend>
       {value.length ? (
         <>
           <ol className="flex flex-col gap-2">
@@ -92,28 +93,28 @@ export function AgendaField({
               const n = index + 1;
               return (
                 <li key={item.key} className="flex flex-col gap-1.5 rounded-xl border border-line bg-ground/40 p-2">
-                  <input aria-label={`Agenda item ${n}`} dir="auto" value={item.title} onChange={(e) => patch(item.key, { title: e.target.value })} className={fieldClass(!item.title.trim())} />
+                  <input aria-label={t('Agenda item {n}', { n })} dir="auto" value={item.title} onChange={(e) => patch(item.key, { title: e.target.value })} className={fieldClass(!item.title.trim())} />
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <select aria-label={`Lead for item ${n}`} value={item.ownerId ?? ''} onChange={(e) => patch(item.key, { ownerId: e.target.value || null })} className={`${fieldClass(false)} min-w-0 flex-1`}>
-                      <option value="">No lead</option>
+                    <select aria-label={t('Lead for item {n}', { n })} value={item.ownerId ?? ''} onChange={(e) => patch(item.key, { ownerId: e.target.value || null })} className={`${fieldClass(false)} min-w-0 flex-1`}>
+                      <option value="">{t('No lead')}</option>
                       {leads.map((l) => (
                         <option key={l.id} value={l.id}>{l.name}</option>
                       ))}
                     </select>
                     <input
-                      aria-label={`Minutes for item ${n}`}
+                      aria-label={t('Minutes for item {n}', { n })}
                       type="number"
                       inputMode="numeric"
                       min={1}
                       max={600}
                       value={item.minutes ?? ''}
                       onChange={(e) => patch(item.key, { minutes: minutesValue(e.target.value) })}
-                      placeholder="min"
+                      placeholder={t('min')}
                       className={`${fieldClass(false)} w-20`}
                     />
-                    <button type="button" aria-label={`Move item ${n} up`} disabled={index === 0} onClick={() => move(index, -1)} className={iconButton}>{Icon.up}</button>
-                    <button type="button" aria-label={`Move item ${n} down`} disabled={index === value.length - 1} onClick={() => move(index, 1)} className={iconButton}>{Icon.down}</button>
-                    <button type="button" aria-label={`Remove item ${n}`} onClick={() => onChange(value.filter((i) => i.key !== item.key))} className={iconButton}>
+                    <button type="button" aria-label={t('Move item {n} up', { n })} disabled={index === 0} onClick={() => move(index, -1)} className={iconButton}>{Icon.up}</button>
+                    <button type="button" aria-label={t('Move item {n} down', { n })} disabled={index === value.length - 1} onClick={() => move(index, 1)} className={iconButton}>{Icon.down}</button>
+                    <button type="button" aria-label={t('Remove item {n}', { n })} onClick={() => onChange(value.filter((i) => i.key !== item.key))} className={iconButton}>
                       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                     </button>
                   </div>
@@ -121,14 +122,13 @@ export function AgendaField({
               );
             })}
           </ol>
-          <p className={`text-xs ${over ? 'font-medium text-warning' : 'text-ink-2'}`}>{`Total ${planned} of ${minutes} minutes`}</p>
+          <p className={`text-xs ${over ? 'font-medium text-warning' : 'text-ink-2'}`}>{t('Total {planned} of {minutes} minutes', { planned, minutes })}</p>
         </>
       ) : null}
       <div className="flex gap-2">
-        <input aria-label="New agenda item" dir="auto" value={title} onChange={(e) => { setTitle(e.target.value); setProblem(null); }} onKeyDown={onEnter} placeholder="Add a topic…" className={`${fieldClass(!!problem)} min-w-0 flex-1`} />
+        <input aria-label={t('New agenda item')} dir="auto" value={title} onChange={(e) => { setTitle(e.target.value); setProblem(null); }} onKeyDown={onEnter} placeholder={t('Add a topic…')} className={`${fieldClass(!!problem)} min-w-0 flex-1`} />
         <button type="button" onClick={add} className="!min-h-[44px] flex-none rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-ground">
-          Add item
-        </button>
+          {t('Add item')}</button>
       </div>
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
       {onDraft ? (
@@ -143,7 +143,7 @@ export function AgendaField({
               className="inline-flex min-h-9 touch-wide:!min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand/10 disabled:opacity-50"
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2z" /></svg>
-              {drafting ? 'Drafting…' : 'Draft agenda'}
+              {drafting ? t('Drafting…') : t('Draft agenda')}
             </button>
             </NeedsInternet>
             {draftHint ? <span className="text-xs text-ink-2">{draftHint}</span> : null}

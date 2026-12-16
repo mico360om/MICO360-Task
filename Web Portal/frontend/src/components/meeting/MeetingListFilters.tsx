@@ -3,6 +3,7 @@ import { MEETING_STATUS_LABELS, type MeetingStatus } from '../../api/meetings';
 import { fieldClass } from '../ui/Field';
 import { DATE_RANGES, SORTS, type FilterChip, type MeetingFilters, type MeetingSort } from '../../lib/meeting-list';
 import { useDismiss } from '../../lib/useDismiss';
+import { t } from '../../lib/i18n';
 
 const STATUSES: MeetingStatus[] = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'DRAFT', 'CANCELLED'];
 
@@ -54,21 +55,21 @@ export function FiltersButton({
         className={`inline-flex h-10 items-center gap-1.5 rounded-xl border bg-surface px-3 text-sm font-semibold transition-colors hover:border-brand ${open || count ? 'border-brand/60 text-brand' : 'border-line text-ink'}`}
       >
         {FUNNEL}
-        Filters{count ? ` (${count})` : ''}
+        {count ? t('Filters ({count})', { count }) : t('Filters')}
       </button>
       {open ? (
         <div
           id="meeting-filters"
           role="group"
-          aria-label="Filter meetings"
+          aria-label={t('Filter meetings')}
           className="absolute start-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-3 shadow-lift animate-scale-in"
         >
           <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
             <div className="col-span-2 flex flex-col gap-1">
-              <label htmlFor="ml-project" className="text-xs font-medium text-ink-2">Project</label>
+              <label htmlFor="ml-project" className="text-xs font-medium text-ink-2">{t('Project')}</label>
               <select ref={firstRef} id="ml-project" value={filters.projectId} onChange={(e) => onChange({ project: e.target.value })} className={fieldClass(false)}>
-                <option value="">All projects</option>
-                <option value="none">Standalone only</option>
+                <option value="">{t('All projects')}</option>
+                <option value="none">{t('Standalone only')}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
@@ -76,9 +77,9 @@ export function FiltersButton({
             </div>
             {series.length || filters.seriesId ? (
               <div className="col-span-2 flex flex-col gap-1">
-                <label htmlFor="ml-series" className="text-xs font-medium text-ink-2">Series</label>
+                <label htmlFor="ml-series" className="text-xs font-medium text-ink-2">{t('Series')}</label>
                 <select id="ml-series" value={filters.seriesId ?? ''} onChange={(e) => onChange({ series: e.target.value || undefined })} className={fieldClass(false)}>
-                  <option value="">All series</option>
+                  <option value="">{t('All series')}</option>
                   {series.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
@@ -86,49 +87,49 @@ export function FiltersButton({
               </div>
             ) : null}
             <div className="flex flex-col gap-1">
-              <label htmlFor="ml-date" className="text-xs font-medium text-ink-2">Date</label>
+              <label htmlFor="ml-date" className="text-xs font-medium text-ink-2">{t('Date')}</label>
               <select id="ml-date" value={filters.range} onChange={(e) => onChange({ date: e.target.value })} className={fieldClass(false)}>
                 {DATE_RANGES.map((r) => (
-                  <option key={r.value} value={r.value}>{r.label}</option>
+                  <option key={r.value} value={r.value}>{t(r.label)}</option>
                 ))}
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label htmlFor="ml-status" className="text-xs font-medium text-ink-2">Status</label>
+              <label htmlFor="ml-status" className="text-xs font-medium text-ink-2">{t('Status')}</label>
               <select id="ml-status" value={filters.status} onChange={(e) => onChange({ status: e.target.value })} className={fieldClass(false)}>
-                <option value="ALL">All statuses</option>
+                <option value="ALL">{t('All statuses')}</option>
                 {STATUSES.map((s) => (
-                  <option key={s} value={s}>{MEETING_STATUS_LABELS[s]}</option>
+                  <option key={s} value={s}>{t(MEETING_STATUS_LABELS[s])}</option>
                 ))}
               </select>
             </div>
             {filters.range === 'custom' ? (
               <>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="ml-from" className="text-xs font-medium text-ink-2">From</label>
+                  <label htmlFor="ml-from" className="text-xs font-medium text-ink-2">{t('From')}</label>
                   <input id="ml-from" type="date" value={filters.from ?? ''} onChange={(e) => onChange({ from: e.target.value })} className={fieldClass(false)} />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="ml-to" className="text-xs font-medium text-ink-2">To</label>
+                  <label htmlFor="ml-to" className="text-xs font-medium text-ink-2">{t('To')}</label>
                   <input id="ml-to" type="date" value={filters.to ?? ''} min={filters.from} onChange={(e) => onChange({ to: e.target.value })} className={fieldClass(false)} />
                 </div>
               </>
             ) : null}
             <div className="col-span-2 flex flex-col gap-1">
-              <label htmlFor="ml-sort" className="text-xs font-medium text-ink-2">Sort by</label>
+              <label htmlFor="ml-sort" className="text-xs font-medium text-ink-2">{t('Sort by')}</label>
               <select id="ml-sort" value={sort} onChange={(e) => onChange({ sort: e.target.value })} className={fieldClass(false)}>
                 {SORTS.map((s) => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
+                  <option key={s.value} value={s.value}>{t(s.label)}</option>
                 ))}
               </select>
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2.5">
             <button type="button" onClick={onClearAll} className="rounded-lg px-2 py-1.5 text-sm font-medium text-ink-2 hover:text-brand">
-              Reset
+              {t('Reset')}
             </button>
             <button type="button" onClick={() => setOpen(false)} className="rounded-lg bg-brand-gradient px-4 py-1.5 text-sm font-semibold text-white shadow-brand">
-              Done
+              {t('Done', undefined, 'button')}
             </button>
           </div>
         </div>
@@ -142,11 +143,11 @@ export function FilterChips({ chips, summary, onRemove, onClearAll }: { chips: F
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {chips.length ? (
-        <ul aria-label="Filters in use" className="flex flex-wrap items-center gap-1.5">
+        <ul aria-label={t('Filters in use')} className="flex flex-wrap items-center gap-1.5">
           {chips.map((c) => (
             <li key={c.key} className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/[0.06] py-0.5 pe-1 ps-3 text-xs font-medium text-ink">
               <span>{c.label}</span>
-              <button type="button" onClick={() => onRemove(c.key)} aria-label={`Remove ${c.label}`} className="grid h-5 w-5 place-items-center rounded-full text-ink-2 hover:bg-brand/15 hover:text-brand">
+              <button type="button" onClick={() => onRemove(c.key)} aria-label={t('Remove {label}', { label: c.label })} className="grid h-5 w-5 place-items-center rounded-full text-ink-2 hover:bg-brand/15 hover:text-brand">
                 <span aria-hidden="true">✕</span>
               </button>
             </li>
@@ -155,7 +156,7 @@ export function FilterChips({ chips, summary, onRemove, onClearAll }: { chips: F
       ) : null}
       <p aria-live="polite" className="text-sm text-ink-2">{summary}</p>
       <button type="button" onClick={onClearAll} className="rounded-md px-1.5 text-sm font-medium text-brand hover:underline">
-        Clear all
+        {t('Clear all')}
       </button>
     </div>
   );

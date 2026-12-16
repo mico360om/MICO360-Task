@@ -21,8 +21,19 @@ import { noteAddAction, noteEditAction, type NoteSeen } from '../../lib/offline/
 import { NoteFiles, useMeetingFiles, useNoteFileActions } from './MeetingFiles';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 import { AiTranslate } from '../ai-files/ai-files';
+import { msg, t as tx } from '../../lib/i18n';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
+
+/** The new note's box, by category ("Ctrl+Enter to add", as this keyboard has it). */
+const WRITE_HINT: Record<MeetingNoteType, string> = {
+  DISCUSSION: msg('Write a discussion… ({keys} to add)'),
+  DECISION: msg('Write a decision… ({keys} to add)'),
+  ACTION: msg('Write a action item… ({keys} to add)'),
+  ISSUE: msg('Write a issue… ({keys} to add)'),
+  QUESTION: msg('Write a question… ({keys} to add)'),
+  INFORMATION: msg('Write a information… ({keys} to add)'),
+};
 
 /** Each category's colour: chip when picked, and the stripe on its notes. */
 const TYPE_STYLE: Record<MeetingNoteType, { chip: string; stripe: string; text: string }> = {
@@ -45,7 +56,7 @@ function TypePicker({ value, onChange, name, label }: { value: MeetingNoteType; 
           }`}
         >
           <input type="radio" name={name} value={t} checked={value === t} onChange={() => onChange(t)} className="sr-only" />
-          {NOTE_TYPE_LABELS[t]}
+          {tx(NOTE_TYPE_LABELS[t])}
         </label>
       ))}
     </div>
@@ -119,7 +130,7 @@ export function NotesSection({
     onSuccess: (r) => {
       if (r !== 'queued') void refresh();
     },
-    onError: (err) => setOpError(meetingFailure(err, 'Couldn’t change the key point.')),
+    onError: (err) => setOpError(meetingFailure(err, tx('Couldn’t change the key point.'))),
   });
   // Deleted notes can be brought back for a few seconds (the server keeps them, MTG-07).
   const [undoNoteId, setUndoNoteId] = useState<string | null>(null);
@@ -134,7 +145,7 @@ export function NotesSection({
       setUndoNoteId(noteId);
       void refresh();
     },
-    onError: (err) => setOpError(meetingFailure(err, 'Couldn’t delete the note.')),
+    onError: (err) => setOpError(meetingFailure(err, tx('Couldn’t delete the note.'))),
   });
   const restoreMut = useMutation({
     mutationFn: (noteId: string) => meetingsApi(apiClient).restoreNote(meetingId, noteId),
@@ -142,7 +153,7 @@ export function NotesSection({
       setUndoNoteId(null);
       void refresh();
     },
-    onError: (err) => setOpError(meetingFailure(err, 'Couldn’t restore the note.')),
+    onError: (err) => setOpError(meetingFailure(err, tx('Couldn’t restore the note.'))),
   });
 
   // 1.34.1 (review 7 Dec 2026, row 19): one save at a time. Ctrl+Enter pressed twice (or held) on a slow connection
@@ -155,7 +166,7 @@ export function NotesSection({
     e?.preventDefault();
     if (adding.current) return;
     if (!body) {
-      compose.fail('Write the note first.');
+      compose.fail(tx('Write the note first.'));
       return;
     }
     // The text stays until the server has it, so a failed save loses nothing.
@@ -166,7 +177,7 @@ export function NotesSection({
     const ok = await compose
       .run(async () => {
         const r = await runOrQueue(noteAddAction(meetingId, input, clientId, () => meetingsApi(apiClient).addNote(meetingId, input, clientId))).catch((err) => {
-          throw new Error(meetingFailure(err, 'Couldn’t save the note — it’s still here, so you can try again.'));
+          throw new Error(meetingFailure(err, tx('Couldn’t save the note — it’s still here, so you can try again.')));
         });
         queued = r === 'queued';
       })
@@ -182,53 +193,51 @@ export function NotesSection({
     }
   }
   const filters: { key: MeetingNoteType | 'ALL' | 'KEY'; label: string; n: number }[] = [
-    { key: 'ALL', label: 'All', n: notes.length },
-    ...(keyCount ? [{ key: 'KEY' as const, label: 'Key points', n: keyCount }] : []),
-    ...NOTE_TYPES.filter((t) => counts.get(t)).map((t) => ({ key: t, label: NOTE_TYPE_LABELS[t], n: counts.get(t)! })),
+    { key: 'ALL', label: tx('All'), n: notes.length },
+    ...(keyCount ? [{ key: 'KEY' as const, label: tx('Key points'), n: keyCount }] : []),
+    ...NOTE_TYPES.filter((t) => counts.get(t)).map((t) => ({ key: t, label: tx(NOTE_TYPE_LABELS[t]), n: counts.get(t)! })),
   ];
 
   // A finished meeting with no notes: one line, until someone adds what was discussed.
   if (ended && !opened && notesQ.isSuccess && notes.length === 0) {
-    return <ShrunkSection id="notes" title="Live notes" empty="No notes" addLabel="Add a note" onAdd={() => setOpened(true)} />;
+    return <ShrunkSection id="notes" title={tx('Live notes')} empty={tx('No notes')} addLabel={tx('Add a note')} onAdd={() => setOpened(true)} />;
   }
 
   return (
-    <Section id="notes" title="Live notes" count={notes.length || undefined}>
+    <Section id="notes" title={tx('Live notes')} count={notes.length || undefined}>
       {/* Composer — pick a category, write (with formatting), ⌘/Ctrl+Enter to add. */}
       <form onSubmit={(e) => void submitAdd(e)} className="mb-4 flex flex-col gap-2 rounded-xl border border-line bg-ground/40 p-3">
-        <TypePicker value={type} onChange={setType} name="note-type" label="Note category" />
+        <TypePicker value={type} onChange={setType} name="note-type" label={tx('Note category')} />
         <RichTextEditor
           value={body}
           onChange={setBody}
           onSubmit={() => void submitAdd()}
-          ariaLabel="New note"
-          placeholder={`Write a ${NOTE_TYPE_LABELS[type].toLowerCase()}… (${submitKeys} to add)`}
+          ariaLabel={tx('New note')}
+          placeholder={tx(WRITE_HINT[type], { keys: submitKeys })}
           invalid={compose.state.status === 'error'}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex min-h-9 items-center gap-1.5 text-sm text-ink-2">
             <input type="checkbox" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} className="h-4 w-4 accent-[color:rgb(var(--c-brand))]" />
-            Mark as a key point
-          </label>
+            {tx('Mark as a key point')}</label>
           <div className="flex items-center gap-2">
             <SaveIndicator state={compose.state} />
-            <Button type="submit" size="sm" loading={compose.busy}>Add note</Button>
+            <Button type="submit" size="sm" loading={compose.busy}>{tx('Add note')}</Button>
           </div>
         </div>
       </form>
 
       <SectionError message={opError} onDismiss={() => setOpError(null)} />
       {undoNoteId ? (
-        <div role="status" aria-label="Note deleted" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink-2">
-          <span>Note deleted.</span>
+        <div role="status" aria-label={tx('Note deleted')} className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink-2">
+          <span>{tx('Note deleted.')}</span>
           <button type="button" onClick={() => restoreMut.mutate(undoNoteId)} disabled={restoreMut.isPending} className="min-h-8 rounded-md px-2 font-semibold text-brand hover:bg-surface disabled:opacity-60">
-            Undo
-          </button>
+            {tx('Undo')}</button>
         </div>
       ) : null}
 
       {notes.length > 0 ? (
-        <div role="group" aria-label="Show notes" className="mb-3 flex flex-wrap gap-1.5">
+        <div role="group" aria-label={tx('Show notes')} className="mb-3 flex flex-wrap gap-1.5">
           {filters.map((f) => (
             <button
               key={f.key}
@@ -246,19 +255,21 @@ export function NotesSection({
       {notesQ.isLoading ? (
         <div className="skeleton h-20 w-full" />
       ) : notesQ.isError ? (
-        <LoadError what="the notes" onRetry={() => void notesQ.refetch()} />
+        <LoadError what={tx('the notes')} onRetry={() => void notesQ.refetch()} />
       ) : shown.length === 0 ? (
         <p className="text-sm text-ink-2">{notes.length === 0
             ? ended
-              ? `No notes were taken.${canEdit ? ' Add what was discussed, decided and agreed: the Final MOM above can be drafted from them.' : ''}`
-              : 'No notes yet. Capture discussion, decisions and actions as the meeting unfolds.'
-            : 'No notes in this category.'}</p>
+              ? canEdit
+                ? tx('No notes were taken. Add what was discussed, decided and agreed: the Final MOM above can be drafted from them.')
+                : tx('No notes were taken.')
+              : tx('No notes yet. Capture discussion, decisions and actions as the meeting unfolds.')
+            : tx('No notes in this category.')}</p>
       ) : (
         // Compact rows (1.23.0, lib/density): less padding and room between notes, the words a step smaller.
         <ul className="flex flex-col gap-2 compact:gap-1">
           {shown.map((note) => (
-            <li key={note.id} id={`note-${note.id}`} className={`relative scroll-mt-24 overflow-hidden rounded-xl border pl-4 pr-3 py-2.5 compact:py-1.5 ${note.highlighted ? 'border-warning/50 bg-warning-soft/30' : 'border-line bg-surface'}`}>
-              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${TYPE_STYLE[note.type].stripe}`} />
+            <li key={note.id} id={`note-${note.id}`} className={`relative scroll-mt-24 overflow-hidden rounded-xl border ps-4 pe-3 py-2.5 compact:py-1.5 ${note.highlighted ? 'border-warning/50 bg-warning-soft/30' : 'border-line bg-surface'}`}>
+              <span aria-hidden="true" className={`absolute inset-y-0 start-0 w-1 ${TYPE_STYLE[note.type].stripe}`} />
               {editingId === note.id ? (
                 <NoteEditor
                   meetingId={meetingId}
@@ -275,15 +286,15 @@ export function NotesSection({
               ) : (
                 <>
                   <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs compact:mb-0.5">
-                    <span className={`font-semibold uppercase tracking-wide ${TYPE_STYLE[note.type].text}`}>{NOTE_TYPE_LABELS[note.type]}</span>
-                    {note.highlighted ? <span className="inline-flex items-center gap-0.5 font-medium text-warning">{Icon.star(true)} Key point</span> : null}
-                    <span className="text-ink-2"><bdi>{userName(directory, note.authorId) ?? 'Someone'}</bdi></span>
+                    <span className={`font-semibold uppercase tracking-wide ${TYPE_STYLE[note.type].text}`}>{tx(NOTE_TYPE_LABELS[note.type])}</span>
+                    {note.highlighted ? <span className="inline-flex items-center gap-0.5 font-medium text-warning">{Icon.star(true)} {tx('Key point')}</span> : null}
+                    <span className="text-ink-2"><bdi>{userName(directory, note.authorId) ?? tx('Someone')}</bdi></span>
                     <span className="text-ink-3">· {formatClockTime(note.createdAt, timeZone)}{note.editedAt ? editedMark(note, directory) : ''}</span>
                     {note.offlinePending ? <WaitingMark /> : null}
                     {note.taskId ? (
                       <button type="button" onClick={() => openTask(note.taskId!)} className={`group inline-flex min-h-7 items-center compact:min-h-6 gap-1 rounded-md px-1 font-medium text-ink-2 hover:text-brand ${TOUCH_TALL}`}>
                         <span className="text-success">{Icon.task}</span>
-                        <TaskNumber value={taskKeyOf(note)} /> <span className="sr-only">— open the task made from this note</span>
+                        <TaskNumber value={taskKeyOf(note)} /> <span className="sr-only">{tx('— open the task made from this note')}</span>
                       </button>
                     ) : null}
                   </div>
@@ -302,12 +313,12 @@ export function NotesSection({
                   <div className="mt-1.5 flex flex-wrap items-center gap-1 compact:mt-1">
                     {!note.taskId && note.type === 'ACTION' ? (
                       <button type="button" onClick={() => setTaskForNote(note)} className="inline-flex min-h-8 items-center gap-1 rounded-md border border-brand/30 px-2 text-xs font-medium text-brand hover:bg-brand/10 compact:min-h-7">
-                        {Icon.task} Make it a task
+                        {Icon.task} {tx('Make it a task')}
                       </button>
                     ) : null}
-                    <div className="ml-auto flex items-center">
+                    <div className="ms-auto flex items-center">
                       {!note.taskId && note.type !== 'ACTION' ? (
-                        <button type="button" onClick={() => setTaskForNote(note)} aria-label="Create task from note" title="Create task from note" className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-brand sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.task}</button>
+                        <button type="button" onClick={() => setTaskForNote(note)} aria-label={tx('Create task from note')} title={tx('Create task from note')} className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-brand sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.task}</button>
                       ) : null}
                       {canManage(note) ? (
                         <>
@@ -315,14 +326,14 @@ export function NotesSection({
                             type="button"
                             onClick={() => highlightMut.mutate(note)}
                             aria-pressed={note.highlighted}
-                            aria-label={note.highlighted ? 'Unmark key point' : 'Mark as key point'}
-                            title={note.highlighted ? 'Unmark key point' : 'Mark as key point'}
+                            aria-label={note.highlighted ? tx('Unmark key point') : tx('Mark as key point')}
+                            title={note.highlighted ? tx('Unmark key point') : tx('Mark as key point')}
                             className={`grid h-9 w-9 place-items-center rounded-md hover:bg-ground sm:h-8 sm:w-8 compact:h-7 compact:w-7 ${note.highlighted ? 'text-warning' : 'text-ink-3'}`}
                           >
                             {Icon.star(note.highlighted)}
                           </button>
-                          <button type="button" onClick={() => setEditingId(note.id)} aria-label="Edit note" title="Edit note" className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.edit}</button>
-                          <ConfirmRemoveButton label="Delete note" onConfirm={() => removeMut.mutate(note.id)} disabled={removeMut.isPending} />
+                          <button type="button" onClick={() => setEditingId(note.id)} aria-label={tx('Edit note')} title={tx('Edit note')} className="grid h-9 w-9 place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 sm:w-8 compact:h-7 compact:w-7">{Icon.edit}</button>
+                          <ConfirmRemoveButton label={tx('Delete note')} onConfirm={() => removeMut.mutate(note.id)} disabled={removeMut.isPending} />
                         </>
                       ) : null}
                     </div>
@@ -354,8 +365,8 @@ export function NotesSection({
 
 /** " · edited", or " · edited by Khurram Admin" when someone other than its author changed it (1.22.1). */
 function editedMark(note: MeetingNote, directory: DirectoryUser[]): string {
-  if (!note.editedById || note.editedById === note.authorId) return ' · edited';
-  return ` · edited by ${userName(directory, note.editedById) ?? 'someone else'}`;
+  if (!note.editedById || note.editedById === note.authorId) return ` · ${tx('edited')}`;
+  return ` · ${tx('edited by {name}', { name: userName(directory, note.editedById) ?? tx('someone else') })}`;
 }
 
 function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: MeetingNote; onDone: (saved?: MeetingNote | 'queued') => void }) {
@@ -369,14 +380,14 @@ function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: Meet
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     if (!body) {
-      save.fail('A note can’t be empty.');
+      save.fail(tx('A note can’t be empty.'));
       return;
     }
     let saved: MeetingNote | 'queued' | undefined;
     const patch = { body, format: 'RICH' as const, type };
     const ok = await save.run(async () => {
       saved = await runOrQueue(noteEditAction(meetingId, note.id, patch, seen, () => meetingsApi(apiClient).updateNote(meetingId, note.id, patch))).catch((err) => {
-        throw new Error(meetingFailure(err, 'Couldn’t save your changes — they’re still here, so you can try again.'));
+        throw new Error(meetingFailure(err, tx('Couldn’t save your changes — they’re still here, so you can try again.')));
       });
     });
     if (ok) onDone(saved);
@@ -392,11 +403,11 @@ function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: Meet
       }}
       className="flex flex-col gap-2"
     >
-      <TypePicker value={type} onChange={setType} name={`note-type-${note.id}`} label="Category" />
-      <RichTextEditor value={body} onChange={setBody} onSubmit={() => void submit()} ariaLabel="Edit note" autoFocus invalid={save.state.status === 'error'} />
+      <TypePicker value={type} onChange={setType} name={`note-type-${note.id}`} label={tx('Category')} />
+      <RichTextEditor value={body} onChange={setBody} onSubmit={() => void submit()} ariaLabel={tx('Edit note')} autoFocus invalid={save.state.status === 'error'} />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" loading={save.busy}>Save</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => onDone()} disabled={save.busy}>Cancel</Button>
+        <Button type="submit" size="sm" loading={save.busy}>{tx('Save')}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => onDone()} disabled={save.busy}>{tx('Cancel')}</Button>
         <SaveIndicator state={save.state} />
       </div>
     </form>

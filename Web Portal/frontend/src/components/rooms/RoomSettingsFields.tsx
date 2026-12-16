@@ -5,6 +5,7 @@ import { usersApi } from '../../api/users';
 import type { RoomSettings } from '../../api/rooms';
 import { fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
+import { msg, plural, t } from '../../lib/i18n';
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   openFrom: null,
@@ -26,11 +27,11 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   privateAllowed: true,
 };
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
+const DAY_NAMES = [msg('Sunday'), msg('Monday'), msg('Tuesday'), msg('Wednesday'), msg('Thursday'), msg('Friday'), msg('Saturday')];
 const ROLES: Array<[string, string]> = [
-  ['ADMIN', 'Administrators'],
-  ['EMPLOYEE', 'Employees'],
+  ['ADMIN', msg('Administrators')],
+  ['EMPLOYEE', msg('Employees')],
 ];
 const toTime = (m: number | null, fallback: string) => (m == null ? fallback : `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
 const fromTime = (v: string) => {
@@ -83,12 +84,12 @@ export function WhoMayBookFields({ value, onChange }: FieldsProps) {
   return (
     <>
       <fieldset>
-        <legend className={SECTION_TITLE}>Who may book it</legend>
+        <legend className={SECTION_TITLE}>{t('Who may book it')}</legend>
         {(
           [
-            ['everyone', 'Everyone in the companies above'],
-            ['people', 'Chosen people'],
-            ['roles', 'Chosen roles'],
+            ['everyone', t('Everyone in the companies above')],
+            ['people', t('Chosen people')],
+            ['roles', t('Chosen roles')],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className={OPTION_ROW}>
@@ -98,16 +99,16 @@ export function WhoMayBookFields({ value, onChange }: FieldsProps) {
         ))}
         {value.whoMayBook === 'people' ? (
           <div className="ms-6 mt-1 space-y-1">
-            <input aria-label="Find people" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find people…" className={fieldClass(false, 'w-full')} />
+            <input aria-label={t('Find people')} value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('Find people…')} className={fieldClass(false, 'w-full')} />
             <div className="max-h-48 overflow-y-auto">
               {shownPeople.map((p) => (
                 <label key={p.id} className={OPTION_ROW}>
                   <input type="checkbox" className={CHECK} checked={value.bookerIds.includes(p.id)} onChange={(e) => set({ bookerIds: e.target.checked ? [...value.bookerIds, p.id] : value.bookerIds.filter((x) => x !== p.id) })} />
-                  {`${p.firstName} ${p.lastName}`.trim() || p.username}
+                  <bdi>{`${p.firstName} ${p.lastName}`.trim() || p.username}</bdi>
                 </label>
               ))}
             </div>
-            <p className="text-xs text-ink-2">{value.bookerIds.length} chosen. Administrators can always book.</p>
+            <p className="text-xs text-ink-2">{plural(value.bookerIds.length, { one: '{count} chosen. Administrators can always book.', other: '{count} chosen. Administrators can always book.' })}</p>
           </div>
         ) : null}
         {value.whoMayBook === 'roles' ? (
@@ -115,14 +116,14 @@ export function WhoMayBookFields({ value, onChange }: FieldsProps) {
             {ROLES.map(([role, label]) => (
               <label key={role} className={OPTION_ROW}>
                 <input type="checkbox" className={CHECK} checked={value.bookerRoles.includes(role)} onChange={(e) => set({ bookerRoles: e.target.checked ? [...value.bookerRoles, role] : value.bookerRoles.filter((x) => x !== role) })} />
-                {label}
+                {t(label)}
               </label>
             ))}
           </div>
         ) : null}
       </fieldset>
       <div className="border-t border-line pt-1">
-        <SwitchRow id={`${id}-appr`} on={value.needsApproval} onChange={() => set({ needsApproval: !value.needsApproval })} label="Bookings need an administrator’s approval" hint="The room is held until an administrator approves. Administrators’ own bookings never wait." />
+        <SwitchRow id={`${id}-appr`} on={value.needsApproval} onChange={() => set({ needsApproval: !value.needsApproval })} label={t('Bookings need an administrator’s approval')} hint={t('The room is held until an administrator approves. Administrators’ own bookings never wait.')} />
       </div>
     </>
   );
@@ -142,24 +143,22 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
       <div>
         <label className={OPTION_ROW}>
           <input type="checkbox" className={CHECK} checked={limitedHours} onChange={(e) => set(e.target.checked ? { openFrom: 8 * 60, openUntil: 18 * 60 } : { openFrom: null, openUntil: null })} />
-          Only during set hours
-        </label>
+          {t('Only during set hours')}</label>
         {limitedHours ? (
           <div className="ms-6 flex flex-wrap items-center gap-2 text-sm text-ink">
-            <label htmlFor={`${id}-from`}>From</label>
+            <label htmlFor={`${id}-from`}>{t('From')}</label>
             <input id={`${id}-from`} type="time" value={toTime(value.openFrom, '08:00')} onChange={(e) => set({ openFrom: fromTime(e.target.value) })} className={fieldClass(false, 'w-32')} />
-            <label htmlFor={`${id}-until`}>to</label>
+            <label htmlFor={`${id}-until`}>{t('to')}</label>
             <input id={`${id}-until`} type="time" value={toTime(value.openUntil, '18:00')} onChange={(e) => set({ openUntil: e.target.value === '00:00' ? 1440 : fromTime(e.target.value) })} className={fieldClass(false, 'w-32')} />
-            <span className="text-xs text-ink-2">in the building’s time</span>
+            <span className="text-xs text-ink-2">{t('in the building’s time')}</span>
           </div>
         ) : (
-          <p className="ms-6 text-xs text-ink-2">Any time of day.</p>
+          <p className="ms-6 text-xs text-ink-2">{t('Any time of day.')}</p>
         )}
       </div>
       <div>
         <p id={`${id}-days`} className={`${SECTION_TITLE} mb-1.5`}>
-          Days it can be booked
-        </p>
+          {t('Days it can be booked')}</p>
         <div role="group" aria-labelledby={`${id}-days`} className="flex flex-wrap gap-1.5">
           {DAYS.map((d, i) => {
             const on = days.includes(i);
@@ -168,7 +167,7 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
                 key={d}
                 type="button"
                 aria-pressed={on}
-                aria-label={DAY_NAMES[i]}
+                aria-label={t(DAY_NAMES[i]!)}
                 data-on={on}
                 onClick={() => {
                   const next = on ? days.filter((x) => x !== i) : [...days, i].sort();
@@ -181,26 +180,26 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
                     <path d="M5 12.5 10 17 19 7" />
                   </svg>
                 ) : null}
-                {d}
+                {t(d)}
               </button>
             );
           })}
         </div>
-        <p className="mt-1 text-xs text-ink-2">{days.length === 7 ? 'Every day.' : `${days.length} of 7 days. Tap a day to turn it on or off.`}</p>
+        <p className="mt-1 text-xs text-ink-2">{days.length === 7 ? t('Every day.') : plural(days.length, { one: '{count} of 7 days. Tap a day to turn it on or off.', other: '{count} of 7 days. Tap a day to turn it on or off.' })}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {(
           [
-            ['minLength', 'Shortest booking (minutes)'],
-            ['maxLength', 'Longest booking (minutes)'],
-            ['bookAheadDays', 'Book up to (days ahead)'],
+            ['minLength', t('Shortest booking (minutes)')],
+            ['maxLength', t('Longest booking (minutes)')],
+            ['bookAheadDays', t('Book up to (days ahead)')],
           ] as const
         ).map(([key, label]) => (
           <div key={key} className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-${key}`} className="text-sm font-medium text-ink">
               {label}
             </label>
-            <input id={`${id}-${key}`} inputMode="numeric" value={value[key] ?? ''} placeholder="No limit" onChange={(e) => set({ [key]: numberOrNull(e.target.value) } as Partial<RoomSettings>)} className={fieldClass(false, 'w-full')} />
+            <input id={`${id}-${key}`} inputMode="numeric" value={value[key] ?? ''} placeholder={t('No limit')} onChange={(e) => set({ [key]: numberOrNull(e.target.value) } as Partial<RoomSettings>)} className={fieldClass(false, 'w-full')} />
           </div>
         ))}
       </div>
@@ -209,16 +208,16 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
 }
 
 const DOOR_ACTIONS = [
-  ['doorBookNow', 'Book now', 'Book the free room at the door for 15, 30 or 60 minutes.'],
-  ['doorCheckIn', 'Check in', 'People check in at the door; the room is freed if nobody does.'],
-  ['doorEndEarly', 'End early', 'Free the room when a meeting finishes early.'],
-  ['doorExtend', 'Extend', 'Add 15 or 30 minutes when the room is free after.'],
+  ['doorBookNow', msg('Book now'), msg('Book the free room at the door for 15, 30 or 60 minutes.')],
+  ['doorCheckIn', msg('Check in'), msg('People check in at the door; the room is freed if nobody does.')],
+  ['doorEndEarly', msg('End early'), msg('Free the room when a meeting finishes early.')],
+  ['doorExtend', msg('Extend'), msg('Add 15 or 30 minutes when the room is free after.')],
 ] as const;
 
 const IDENTIFY = [
-  ['PIN', 'Name and PIN', 'Tap their name, then their room PIN (everyone starts with 1234).'],
-  ['QR', 'QR code', 'Scan a code with their signed-in phone.'],
-  ['ANYONE', 'Anyone', 'No one needs to say who they are.'],
+  ['PIN', msg('Name and PIN'), msg('Tap their name, then their room PIN (everyone starts with 1234).')],
+  ['QR', msg('QR code'), msg('Scan a code with their signed-in phone.')],
+  ['ANYONE', msg('Anyone'), msg('No one needs to say who they are.')],
 ] as const;
 
 /**
@@ -232,24 +231,23 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
   return (
     <>
       <div>
-        <p className={SECTION_TITLE}>Buttons on the screen</p>
+        <p className={SECTION_TITLE}>{t('Buttons on the screen')}</p>
         <div className="divide-y divide-line">
           {DOOR_ACTIONS.map(([key, label, hint]) => (
-            <SwitchRow key={key} id={`${id}-${key}`} on={value[key]} onChange={() => set({ [key]: !value[key] } as Partial<RoomSettings>)} label={label} hint={hint} />
+            <SwitchRow key={key} id={`${id}-${key}`} on={value[key]} onChange={() => set({ [key]: !value[key] } as Partial<RoomSettings>)} label={t(label)} hint={t(hint)} />
           ))}
         </div>
-        <p className="text-xs text-ink-2">{noDoorButtons ? 'Display only: the screen shows the room’s day, with no buttons.' : value.needsApproval && value.doorBookNow ? 'Book now isn’t shown while bookings need approval.' : 'Turn them all off for Display only.'}</p>
+        <p className="text-xs text-ink-2">{noDoorButtons ? t('Display only: the screen shows the room’s day, with no buttons.') : value.needsApproval && value.doorBookNow ? t('Book now isn’t shown while bookings need approval.') : t('Turn them all off for Display only.')}</p>
       </div>
       {value.doorCheckIn ? (
         <div className="flex flex-col gap-1.5 sm:w-72">
           <label htmlFor={`${id}-grace`} className="text-sm font-medium text-ink">
-            Minutes to check in after the start
-          </label>
+            {t('Minutes to check in after the start')}</label>
           <input id={`${id}-grace`} inputMode="numeric" value={value.checkInGrace} onChange={(e) => set({ checkInGrace: numberOrNull(e.target.value) ?? 0 })} className={fieldClass(false, 'w-full')} />
         </div>
       ) : null}
       <fieldset>
-        <legend className={`${SECTION_TITLE} mb-1.5`}>How people say who they are at the door</legend>
+        <legend className={`${SECTION_TITLE} mb-1.5`}>{t('How people say who they are at the door')}</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {IDENTIFY.map(([key, label, hint]) => {
             const on = value.doorIdentify === key;
@@ -260,10 +258,10 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
               >
                 <span className="flex items-center gap-2 font-semibold text-ink">
                   <input type="radio" name={`${id}-ident`} className={CHECK} checked={on} onChange={() => set({ doorIdentify: key })} aria-describedby={`${id}-ident-${key}`} />
-                  {label}
+                  {t(label)}
                 </span>
                 <span id={`${id}-ident-${key}`} className="ps-6 text-xs text-ink-2">
-                  {hint}
+                  {t(hint)}
                 </span>
               </label>
             );
@@ -271,7 +269,7 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
         </div>
       </fieldset>
       <div className="border-t border-line pt-1">
-        <SwitchRow id={`${id}-priv`} on={value.privateAllowed} onChange={() => set({ privateAllowed: !value.privateAllowed })} label="Allow Private bookings" hint="A private booking shows only “Booked” on the screen." />
+        <SwitchRow id={`${id}-priv`} on={value.privateAllowed} onChange={() => set({ privateAllowed: !value.privateAllowed })} label={t('Allow Private bookings')} hint={t('A private booking shows only “Booked” on the screen.')} />
       </div>
     </>
   );

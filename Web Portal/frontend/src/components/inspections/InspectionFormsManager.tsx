@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { EmptyState } from '../ui/EmptyState';
 import { FieldError, FieldLabel, fieldClass } from '../ui/Field';
 import { TemplateGlyph } from '../templates/TemplateCard';
-import { InspectIcon } from './inspection-ui';
+import { fillIn, InspectIcon, slot } from './inspection-ui';
 import {
   addItem,
   addSection,
@@ -32,6 +32,8 @@ import {
   type Problems,
 } from './form-editor';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 /**
  * What deleting a form does to its scheduled checks, in words (null when nothing uses it):
@@ -39,8 +41,8 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
  */
 export function formUsageText(u: { schedules: number; openChecks: number }): string | null {
   const parts = [
-    u.schedules ? (u.schedules === 1 ? '1 schedule uses this form; it’ll stop.' : `${u.schedules} schedules use this form; they’ll stop.`) : '',
-    u.openChecks ? `${u.openChecks} ${u.openChecks === 1 ? 'check' : 'checks'} already created can still be done.` : '',
+    u.schedules ? plural(u.schedules, { one: '{count} schedule uses this form; it’ll stop.', other: '{count} schedules use this form; they’ll stop.' }) : '',
+    u.openChecks ? plural(u.openChecks, { one: '{count} check already created can still be done.', other: '{count} checks already created can still be done.' }) : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' ') : null;
 }
@@ -48,7 +50,7 @@ export function formUsageText(u: { schedules: number; openChecks: number }): str
 /** How much a form is used, while its delete is being confirmed. */
 function DeleteUsage({ formId }: { formId: string }) {
   const q = useQuery({ queryKey: ['inspection-form-usage', formId], queryFn: () => inspectionsApi(apiClient).formUsage(formId), staleTime: 0 });
-  if (q.isLoading) return <p className="mb-2 text-ink-3">Checking where it’s used…</p>;
+  if (q.isLoading) return <p className="mb-2 text-ink-3">{t('Checking where it’s used…')}</p>;
   const text = q.data ? formUsageText(q.data) : null;
   return text ? <p className="mb-2 font-medium text-ink">{text}</p> : null;
 }
@@ -59,17 +61,21 @@ export const INSPECTION_FORMS_KEY = ['inspection-forms'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  if (Number.isNaN(d.getTime())) return '';
+  if (currentLang() === 'ar') return fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 };
 const reason = (err: unknown, fallback: string) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : fallback);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const sectionsText = (n: number) => plural(n, { one: '{count} section', other: '{count} sections' });
+const itemsText = (n: number) => plural(n, { one: '{count} item', other: '{count} items' });
 
-const SIGNATURE_WORDS: Record<SignatureRule, string> = { NONE: 'Not asked for', OPTIONAL: 'Asked for, optional', REQUIRED: 'Required to finish' };
+const SIGNATURE_WORDS: Record<SignatureRule, string> = { NONE: msg('Not asked for'), OPTIONAL: msg('Asked for, optional'), REQUIRED: msg('Required to finish') };
 
 /** "Inspector signs; client’s signature optional; supervisor’s signature required". */
 export function signatureSummary(s: Pick<FormStructure, 'clientSignature' | 'supervisorSignature'>): string {
-  const part = (who: string, rule: SignatureRule) => (rule === 'OPTIONAL' ? `${who}’s signature optional` : rule === 'REQUIRED' ? `${who}’s signature required` : null);
-  return ['Inspector signs', part('client', s.clientSignature), part('supervisor', s.supervisorSignature)].filter(Boolean).join('; ');
+  const client = s.clientSignature === 'OPTIONAL' ? t('client’s signature optional') : s.clientSignature === 'REQUIRED' ? t('client’s signature required') : null;
+  const supervisor = s.supervisorSignature === 'OPTIONAL' ? t('supervisor’s signature optional') : s.supervisorSignature === 'REQUIRED' ? t('supervisor’s signature required') : null;
+  return [t('Inspector signs'), client, supervisor].filter(Boolean).join(currentLang() === 'ar' ? '؛ ' : '; ');
 }
 
 /** A small square icon button; bigger under a finger. */
@@ -119,13 +125,13 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
     onMutate: () => setDeleteProblem(null),
     onSuccess: (_r, form) => {
       setDeleting(null);
-      setNotice(`Deleted “${form.title}”.`);
+      setNotice(t('Deleted “{name}”.', { name: form.title }));
       void qc.invalidateQueries({ queryKey: INSPECTION_FORMS_KEY });
       // Its schedules stopped: every project's Inspections tab, and the tasks they are, change.
       void qc.invalidateQueries({ queryKey: ['project-inspections'] });
       void qc.invalidateQueries({ queryKey: ['task'] });
     },
-    onError: (err) => setDeleteProblem(reason(err, 'Couldn’t delete the form. Please try again.')),
+    onError: (err) => setDeleteProblem(reason(err, t('Couldn’t delete the form. Please try again.'))),
   });
 
   const newForm = (
@@ -137,7 +143,7 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
       className="!min-h-[44px]"
     >
       {TemplateGlyph.plus}
-      New form
+      {t('New form')}
     </Button>
   );
 
@@ -145,36 +151,33 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
     <div className={`flex flex-col gap-4 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm leading-relaxed text-ink-2">
-          Checklists for inspections: sections of Pass / Fail / N/A items and readings with limits (a reading outside its limits fails), and the signatures each one asks for.
-          Editing a form never changes inspections already started from it.
-          {!formsQ.isLoading && formsQ.data && !canCreate ? ' Administrators and people who run a project can create forms.' : ''}
+          {t('Checklists for inspections: sections of Pass / Fail / N/A items and readings with limits (a reading outside its limits fails), and the signatures each one asks for. Editing a form never changes inspections already started from it.')}{!formsQ.isLoading && formsQ.data && !canCreate ? ` ${t('Administrators and people who run a project can create forms.')}` : ''}
         </p>
         {canCreate && forms.length > 0 ? newForm : null}
       </div>
 
       {notice ? (
-        <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
+        <p role="status" dir="auto" className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
           {notice}
         </p>
       ) : null}
 
       {formsQ.isLoading ? (
-        <div className="flex flex-col gap-2" aria-label="Loading forms" role="status">
+        <div className="flex flex-col gap-2" aria-label={t('Loading forms')} role="status">
           <span className="skeleton h-16 rounded-xl" />
           <span className="skeleton h-16 rounded-xl" />
         </div>
       ) : formsQ.isError ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          Couldn’t load the forms.{' '}
+          {t('Couldn’t load the forms.')}{' '}
           <button type="button" className="font-semibold underline" onClick={() => void formsQ.refetch()}>
-            Retry
-          </button>
+            {t('Retry')}</button>
         </p>
       ) : forms.length === 0 ? (
         <EmptyState
           icon={<span className="[&>svg]:h-6 [&>svg]:w-6">{InspectIcon.clipboard}</span>}
-          title="No inspection forms yet"
-          description={canCreate ? 'Make the first checklist: its sections, the items to check and the readings to take.' : 'Administrators and people who run a project can create forms.'}
+          title={t('No inspection forms yet')}
+          description={canCreate ? t('Make the first checklist: its sections, the items to check and the readings to take.') : t('Administrators and people who run a project can create forms.')}
           action={canCreate ? newForm : undefined}
         />
       ) : (
@@ -186,8 +189,8 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
                 <p dir="auto" className="break-words font-semibold text-ink">{f.title}</p>
                 {f.description ? <p dir="auto" className="mt-0.5 line-clamp-2 text-sm text-ink-2">{f.description}</p> : null}
                 <p className="mt-1 text-xs text-ink-2">
-                  {plural(f.sectionCount, 'section')} · {plural(f.itemCount, 'item')}
-                  {f.createdBy ? <> · Made by <bdi>{f.createdBy.name}</bdi></> : null} · Changed {day(f.updatedAt)}
+                  {sectionsText(f.sectionCount)} · {itemsText(f.itemCount)}
+                  {f.createdBy ? <> · {fillIn(t('Made by {name}', { name: slot(0) }), [<bdi key="by">{f.createdBy.name}</bdi>])}</> : null} · {t('Changed {date}', { date: day(f.updatedAt) })}
                 </p>
                 <p className="text-xs text-ink-3">{signatureSummary(f.structure)}</p>
               </div>
@@ -197,27 +200,25 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
                     size="sm"
                     variant="secondary"
                     className="touch-wide:!min-h-11"
-                    aria-label={`Edit ${f.title}`}
+                    aria-label={t('Edit {name}', { name: f.title })}
                     onClick={() => {
                       setNotice(null);
                       setEditing({ form: f });
                     }}
                   >
-                    Edit
-                  </Button>
+                    {t('Edit')}</Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     className="!text-danger hover:!text-danger touch-wide:!min-h-11"
-                    aria-label={`Delete ${f.title}`}
+                    aria-label={t('Delete {name}', { name: f.title })}
                     onClick={() => {
                       setNotice(null);
                       setDeleteProblem(null);
                       setDeleting(f);
                     }}
                   >
-                    Delete
-                  </Button>
+                    {t('Delete')}</Button>
                 </div>
               ) : null}
             </li>
@@ -231,24 +232,23 @@ export function InspectionFormsManager({ className = '' }: { className?: string 
           onClose={() => setEditing(null)}
           onSaved={(title) => {
             setEditing(null);
-            setNotice(`Saved “${title}”.`);
+            setNotice(t('Saved “{name}”.', { name: title }));
             void qc.invalidateQueries({ queryKey: INSPECTION_FORMS_KEY });
           }}
         />
       ) : null}
       {deleting ? (
         <ConfirmDialog
-          title={`Delete “${deleting.title}”?`}
-          confirmLabel="Delete form"
-          keepLabel="Keep it"
+          title={t('Delete “{name}”?', { name: deleting.title })}
+          confirmLabel={t('Delete form')}
+          keepLabel={t('Keep it')}
           busy={deleteM.isPending}
           error={deleteProblem}
           onConfirm={() => deleteM.mutate(deleting)}
           onClose={() => setDeleting(null)}
         >
           <DeleteUsage formId={deleting.id} />
-          Nobody can start a new inspection from it. Inspections already made from it are kept, with their answers, signatures and reports.
-        </ConfirmDialog>
+          {t('Nobody can start a new inspection from it. Inspections already made from it are kept, with their answers, signatures and reports.')}</ConfirmDialog>
       ) : null}
     </div>
   );
@@ -280,7 +280,7 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
     },
     onMutate: () => setServerProblem(null),
     onSuccess: (saved) => onSaved(saved.title),
-    onError: (err) => setServerProblem(reason(err, 'Couldn’t save the form. Please try again.')),
+    onError: (err) => setServerProblem(reason(err, t('Couldn’t save the form. Please try again.'))),
   });
 
   const dirty = () => JSON.stringify(draft) !== savedSnapshot.current;
@@ -320,9 +320,9 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
         >
           <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-3 pt-4 sm:px-5">
             <h2 id={titleId} className="font-display text-lg font-semibold text-ink">
-              {form ? 'Edit inspection form' : 'New inspection form'}
+              {form ? t('Edit inspection form') : t('New inspection form')}
             </h2>
-            <button type="button" onClick={requestClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={requestClose} aria-label={t('Close')} className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
@@ -332,14 +332,12 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
           <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 sm:px-5">
             {form ? (
               <p className="rounded-lg bg-ground px-3 py-2 text-xs leading-relaxed text-ink-2">
-                Inspections already started from this form keep the checklist they started with. Your changes apply to inspections started from now on.
-              </p>
+                {t('Inspections already started from this form keep the checklist they started with. Your changes apply to inspections started from now on.')}</p>
             ) : null}
 
             <div className="flex flex-col gap-1">
               <FieldLabel htmlFor={fieldId('title')} required>
-                Title
-              </FieldLabel>
+                {t('Title')}</FieldLabel>
               <input
                 id={fieldId('title')}
                 dir="auto"
@@ -355,7 +353,7 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
             </div>
 
             <div className="flex flex-col gap-1">
-              <FieldLabel htmlFor={fieldId('description')}>Description (optional)</FieldLabel>
+              <FieldLabel htmlFor={fieldId('description')}>{t('Description (optional)')}</FieldLabel>
               <textarea
                 id={fieldId('description')}
                 dir="auto"
@@ -370,19 +368,18 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
             </div>
 
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-sm font-medium text-ink">Signatures</legend>
+              <legend className="mb-1 text-sm font-medium text-ink">{t('Signatures')}</legend>
               <p id={`${uid}-sig-hint`} className="text-xs text-ink-2">
-                The inspector always signs. A client’s or a supervisor’s signature can be asked for too, drawn on the same screen.
-              </p>
+                {t('The inspector always signs. A client’s or a supervisor’s signature can be asked for too, drawn on the same screen.')}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {(
                   [
-                    ['clientSignature', 'Client’s signature'],
-                    ['supervisorSignature', 'Supervisor’s signature'],
+                    ['clientSignature', msg('Client’s signature')],
+                    ['supervisorSignature', msg('Supervisor’s signature')],
                   ] as const
                 ).map(([field, label]) => (
                   <div key={field} className="flex flex-col gap-1">
-                    <FieldLabel htmlFor={fieldId(field)}>{label}</FieldLabel>
+                    <FieldLabel htmlFor={fieldId(field)}>{t(label)}</FieldLabel>
                     <select
                       id={fieldId(field)}
                       aria-describedby={`${uid}-sig-hint`}
@@ -392,7 +389,7 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
                     >
                       {(['NONE', 'OPTIONAL', 'REQUIRED'] as const).map((rule) => (
                         <option key={rule} value={rule}>
-                          {SIGNATURE_WORDS[rule]}
+                          {t(SIGNATURE_WORDS[rule])}
                         </option>
                       ))}
                     </select>
@@ -403,9 +400,9 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
 
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold text-ink">Checklist</h3>
+                <h3 className="text-sm font-semibold text-ink">{t('Checklist')}</h3>
                 <p className="text-xs text-ink-2">
-                  {plural(draft.sections.length, 'section')} · {plural(count, 'item')} (at most {L.itemsMax})
+                  {t('{sections} · {items} (at most {max})', { sections: sectionsText(draft.sections.length), items: itemsText(count), max: L.itemsMax })}
                 </p>
               </div>
               {draft.sections.map((s, si) => (
@@ -423,9 +420,8 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
               ))}
               <div>
                 <Button variant="secondary" size="sm" onClick={() => setDraft(addSection(draft))} disabled={draft.sections.length >= L.sectionsMax || count >= L.itemsMax} className="touch-wide:!min-h-11">
-                  Add a section
-                </Button>
-                {draft.sections.length >= L.sectionsMax ? <p className="mt-1 text-xs text-ink-2">A form can have at most {L.sectionsMax} sections.</p> : null}
+                  {t('Add a section')}</Button>
+                {draft.sections.length >= L.sectionsMax ? <p className="mt-1 text-xs text-ink-2">{t('A form can have at most {max} sections.', { max: L.sectionsMax })}</p> : null}
               </div>
               <FieldError>{shown('form')}</FieldError>
             </div>
@@ -434,38 +430,35 @@ function FormEditorDialog({ form, onClose, onSaved }: { form: InspectionForm | n
           <div className="flex flex-col gap-2 border-t border-line px-4 py-3 sm:px-5">
             {attempted && problemCount > 0 ? (
               <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-                Fix {plural(problemCount, 'problem')} before saving: they are marked above.
+                {plural(problemCount, { one: 'Fix {count} problem before saving: they are marked above.', other: 'Fix {count} problems before saving: they are marked above.' })}
               </p>
             ) : null}
             {serverProblem ? (
-              <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+              <p role="alert" dir="auto" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
                 {serverProblem}
               </p>
             ) : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={requestClose} disabled={saveM.isPending} className="touch-wide:!min-h-11">
-                Cancel
-              </Button>
+                {t('Cancel')}</Button>
               <Button onClick={save} loading={saveM.isPending} className="touch-wide:!min-h-11">
-                Save form
-              </Button>
+                {t('Save form')}</Button>
             </div>
           </div>
         </div>
       </div>
       {askDiscard ? (
         <ConfirmDialog
-          title="Discard this form?"
-          confirmLabel="Discard"
-          keepLabel="Keep editing"
+          title={t('Discard this form?')}
+          confirmLabel={t('Discard')}
+          keepLabel={t('Keep editing')}
           onConfirm={() => {
             setAskDiscard(false);
             onClose();
           }}
           onClose={() => setAskDiscard(false)}
         >
-          Your changes haven’t been saved.
-        </ConfirmDialog>
+          {t('Your changes haven’t been saved.')}</ConfirmDialog>
       ) : null}
     </ModalPortal>
   );
@@ -479,17 +472,16 @@ interface PartProps {
 }
 
 function SectionEditor({ section: s, index, total, full, draft, onChange, shown, fieldId }: PartProps & { section: DraftSection; index: number; total: number; full: boolean }) {
-  const name = s.title.trim() || `Section ${index + 1}`;
+  const name = s.title.trim() || t('Section {n}', { n: index + 1 });
   const titleKey = `section:${s.key}:title`;
   const add = (kind: ItemKind) => onChange(addItem(draft, s.key, kind));
   return (
     <fieldset className="flex flex-col gap-3 rounded-2xl border border-line bg-ground/40 p-3 sm:p-4">
-      <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">Section {index + 1}</legend>
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{t('Section {n}', { n: index + 1 })}</legend>
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-[12rem] flex-1 flex-col gap-1">
           <FieldLabel htmlFor={fieldId(titleKey)} required>
-            Section name
-          </FieldLabel>
+            {t('Section name')}</FieldLabel>
           <input
             id={fieldId(titleKey)}
             dir="auto"
@@ -503,13 +495,13 @@ function SectionEditor({ section: s, index, total, full, draft, onChange, shown,
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <IconButton label={`Move section up: ${name}`} onClick={() => onChange(moveSection(draft, s.key, -1))} disabled={index === 0}>
+          <IconButton label={t('Move section up: {name}', { name })} onClick={() => onChange(moveSection(draft, s.key, -1))} disabled={index === 0}>
             {UP}
           </IconButton>
-          <IconButton label={`Move section down: ${name}`} onClick={() => onChange(moveSection(draft, s.key, 1))} disabled={index === total - 1}>
+          <IconButton label={t('Move section down: {name}', { name })} onClick={() => onChange(moveSection(draft, s.key, 1))} disabled={index === total - 1}>
             {DOWN}
           </IconButton>
-          <IconButton label={`Remove section: ${name}`} onClick={() => onChange(removeSection(draft, s.key))} disabled={total === 1} danger>
+          <IconButton label={t('Remove section: {name}', { name })} onClick={() => onChange(removeSection(draft, s.key))} disabled={total === 1} danger>
             {BIN}
           </IconButton>
         </div>
@@ -525,11 +517,9 @@ function SectionEditor({ section: s, index, total, full, draft, onChange, shown,
 
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" onClick={() => add('CHECK')} disabled={full} className="touch-wide:!min-h-11">
-          Add a Pass / Fail / N/A item
-        </Button>
+          {t('Add a Pass / Fail / N/A item')}</Button>
         <Button variant="secondary" size="sm" onClick={() => add('READING')} disabled={full} className="touch-wide:!min-h-11">
-          Add a reading
-        </Button>
+          {t('Add a reading')}</Button>
       </div>
     </fieldset>
   );
@@ -537,7 +527,7 @@ function SectionEditor({ section: s, index, total, full, draft, onChange, shown,
 
 function ItemEditor({ item: it, sectionKey, index, total, draft, onChange, shown, fieldId }: PartProps & { item: DraftItem; sectionKey: string; index: number; total: number }) {
   const key = (field: string) => `item:${it.key}:${field}`;
-  const name = it.label.trim() || `Item ${index + 1}`;
+  const name = it.label.trim() || t('Item {n}', { n: index + 1 });
   const set = (patch: Partial<DraftItem>) => onChange(updateItem(draft, it.key, patch));
   const preview = it.kind === 'READING' ? limitsPreview(it) : null;
   const text = (field: 'label' | 'help' | 'unit' | 'min' | 'max', label: string, opts: { required?: boolean; max?: number; className?: string; hint?: string } = {}) => {
@@ -572,36 +562,36 @@ function ItemEditor({ item: it, sectionKey, index, total, draft, onChange, shown
   };
   return (
     <fieldset className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
-      <legend className="px-1 text-xs font-semibold text-ink-2">Item {index + 1}</legend>
+      <legend className="px-1 text-xs font-semibold text-ink-2">{t('Item {n}', { n: index + 1 })}</legend>
       <div className="grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor={fieldId(key('kind'))}>Type</FieldLabel>
+          <FieldLabel htmlFor={fieldId(key('kind'))}>{t('Type')}</FieldLabel>
           <select id={fieldId(key('kind'))} value={it.kind} onChange={(e) => set({ kind: e.target.value as ItemKind })} className={fieldClass(false, 'w-full')}>
-            <option value="CHECK">Pass / Fail / N/A</option>
-            <option value="READING">Reading (a number)</option>
+            <option value="CHECK">{t('Pass / Fail / N/A')}</option>
+            <option value="READING">{t('Reading (a number)')}</option>
           </select>
         </div>
-        {text('label', 'What to check', { required: true, max: L.labelMax })}
+        {text('label', t('What to check'), { required: true, max: L.labelMax })}
       </div>
       {it.kind === 'READING' ? (
         <>
           <div className="grid gap-2 sm:grid-cols-3">
-            {text('unit', 'Unit (optional)', { max: L.unitMax, hint: 'psi, bar, °C, mm…' })}
-            {text('min', 'Lowest allowed', { hint: 'Empty: no lowest' })}
-            {text('max', 'Highest allowed', { hint: 'Empty: no highest' })}
+            {text('unit', t('Unit (optional)'), { max: L.unitMax, hint: t('psi, bar, °C, mm…') })}
+            {text('min', t('Lowest allowed'), { hint: t('Empty: no lowest') })}
+            {text('max', t('Highest allowed'), { hint: t('Empty: no highest') })}
           </div>
-          {preview ? <p className="text-xs font-medium text-ink-2">{preview}</p> : null}
+          {preview ? <p dir="auto" className="text-xs font-medium text-ink-2">{preview}</p> : null}
         </>
       ) : null}
-      {text('help', 'Hint for the inspector (optional)', { max: L.helpMax })}
+      {text('help', t('Hint for the inspector (optional)'), { max: L.helpMax })}
       <div className="flex items-center justify-end gap-1.5">
-        <IconButton label={`Move item up: ${name}`} onClick={() => onChange(moveItem(draft, sectionKey, it.key, -1))} disabled={index === 0}>
+        <IconButton label={t('Move item up: {name}', { name })} onClick={() => onChange(moveItem(draft, sectionKey, it.key, -1))} disabled={index === 0}>
           {UP}
         </IconButton>
-        <IconButton label={`Move item down: ${name}`} onClick={() => onChange(moveItem(draft, sectionKey, it.key, 1))} disabled={index === total - 1}>
+        <IconButton label={t('Move item down: {name}', { name })} onClick={() => onChange(moveItem(draft, sectionKey, it.key, 1))} disabled={index === total - 1}>
           {DOWN}
         </IconButton>
-        <IconButton label={`Remove item: ${name}`} onClick={() => onChange(removeItem(draft, it.key))} danger>
+        <IconButton label={t('Remove item: {name}', { name })} onClick={() => onChange(removeItem(draft, it.key))} danger>
           {BIN}
         </IconButton>
       </div>

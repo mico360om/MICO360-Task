@@ -12,18 +12,23 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { RoomFormDialog } from '../components/rooms/RoomFormDialog';
 import { RoomCover, RoomDetailsButton } from '../components/rooms/RoomDetailsDialog';
 import { seatingStyleLabel } from '../components/rooms/seating-styles';
-import { FacilityIcon } from '../components/rooms/room-facilities';
+import { FacilityIcon, facilityWords } from '../components/rooms/room-facilities';
+import { currentLang, plural, t as tx } from '../lib/i18n';
+import { intlLocale } from '../lib/i18n/format';
+import { seatsLabel } from '../lib/room-booking';
 
 const APPROVALS_KEY = [...ROOMS_KEY, 'approvals'] as const;
+/** The clock's locale: en-US for English (as before), the language's own otherwise. */
+const clockLocale = () => (currentLang() === 'ar' ? intlLocale() : 'en-US');
 const when = (b: PendingBooking) => {
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: b.timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(b.startAt));
-  const t = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+  const day = new Intl.DateTimeFormat(intlLocale(), { timeZone: b.timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(b.startAt));
+  const t = (iso: string) => new Intl.DateTimeFormat(clockLocale(), { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
   return `${day}, ${t(b.startAt)} – ${t(b.endAt)}`;
 };
 const dayOf = (b: PendingBooking) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: b.timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(b.startAt));
+  new Intl.DateTimeFormat(intlLocale(), { timeZone: b.timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(b.startAt));
 const timesOf = (b: PendingBooking) => {
-  const t = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+  const t = (iso: string) => new Intl.DateTimeFormat(clockLocale(), { timeZone: b.timeZone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
   return `${t(b.startAt)} – ${t(b.endAt)}`;
 };
 /** "30 minutes", "1 hour", "1 hour 30 minutes", "2 hours". */
@@ -31,12 +36,12 @@ export function lengthText(startAt: string, endAt: string): string {
   const mins = Math.max(0, Math.round((Date.parse(endAt) - Date.parse(startAt)) / 60_000));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  const hours = h ? `${h} hour${h === 1 ? '' : 's'}` : '';
-  const minutes = m || !h ? `${m} minute${m === 1 ? '' : 's'}` : '';
-  return [hours, minutes].filter(Boolean).join(' ');
+  const hours = h ? plural(h, { one: '{count} hour', other: '{count} hours' }) : '';
+  const minutes = m || !h ? plural(m, { one: '{count} minute', other: '{count} minutes' }) : '';
+  return hours && minutes ? tx('{hours} {minutes}', { hours, minutes }, 'duration') : hours || minutes;
 }
 const askedOn = (b: PendingBooking) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: b.timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(b.requestedAt));
+  new Intl.DateTimeFormat(intlLocale(), { timeZone: b.timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(b.requestedAt));
 const SHOWN_EQUIPMENT = 4;
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -53,25 +58,25 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
   const r = b.room;
   const seating = seatingStyleLabel(r.seatingStyle);
   const tooMany = b.invited != null && r.capacity != null && b.invited > r.capacity;
-  const facts = [r.floor ? `Floor ${r.floor}` : null, r.capacity ? `${r.capacity} seats` : null, seating ? `${seating} seating` : null].filter(Boolean) as string[];
+  const facts = [r.floor ? tx('Floor {floor}', { floor: r.floor }) : null, r.capacity ? seatsLabel(r.capacity) : null, seating ? tx('{style} seating', { style: seating }) : null].filter(Boolean) as string[];
   const extra = r.equipment.length - SHOWN_EQUIPMENT;
   return (
-    <li aria-label={`${b.title}, ${b.roomLabel}`} className="card flex flex-col overflow-hidden">
+    <li aria-label={tx('{title}, {room}', { title: b.title, room: b.roomLabel })} className="card flex flex-col overflow-hidden">
       <div className="flex gap-3 border-b border-line bg-surface-2 p-4">
         <RoomCover url={r.coverUrl} className="h-16 w-24 sm:h-20 sm:w-28" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</p>
-          <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
-          {facts.length ? <p className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
+          <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</p>
+          <p dir="auto" className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
+          {facts.length ? <p dir="auto" className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
           {r.equipment.length ? (
-            <ul aria-label="Facilities" className="mt-2 flex flex-wrap gap-1.5">
+            <ul aria-label={tx('Facilities')} className="mt-2 flex flex-wrap gap-1.5">
               {r.equipment.slice(0, SHOWN_EQUIPMENT).map((item) => (
                 <li key={item} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-ink-2">
                   <FacilityIcon item={item} className="h-3.5 w-3.5 text-ink-2" />
-                  <span className="[overflow-wrap:anywhere]">{item}</span>
+                  <span dir="auto" className="[overflow-wrap:anywhere]">{facilityWords(item)}</span>
                 </li>
               ))}
-              {extra > 0 ? <li className="rounded-full px-1 py-0.5 text-xs text-ink-3">+{extra} more</li> : null}
+              {extra > 0 ? <li className="rounded-full px-1 py-0.5 text-xs text-ink-3">{tx('+{count} more', { count: extra })}</li> : null}
             </ul>
           ) : null}
         </div>
@@ -79,55 +84,53 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
       <div className="flex flex-1 flex-col gap-3 p-4">
         <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">
           {b.meetingId ? (
-            <Link to={`/meetings/${b.meetingId}`} className="hover:underline [overflow-wrap:anywhere]">
+            <Link to={`/meetings/${b.meetingId}`} dir="auto" className="hover:underline [overflow-wrap:anywhere]">
               {b.title}
             </Link>
           ) : (
-            <span className="[overflow-wrap:anywhere]">{b.title}</span>
+            <span dir="auto" className="[overflow-wrap:anywhere]">{b.title}</span>
           )}
-          {b.repeating ? <Badge tone="neutral">Repeating</Badge> : null}
-          {b.private ? <Badge tone="info">Private</Badge> : null}
+          {b.repeating ? <Badge tone="neutral">{tx('Repeating')}</Badge> : null}
+          {b.private ? <Badge tone="info">{tx('Private')}</Badge> : null}
         </p>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-          <Fact label="When">
+          <Fact label={tx('When')}>
             {dayOf(b)}
             <br />
             <span className="text-ink-2">
               {timesOf(b)} · {lengthText(b.startAt, b.endAt)}
             </span>
           </Fact>
-          <Fact label="Organizer">
-            {b.organizerName}
+          <Fact label={tx('Organizer')}>
+            <bdi>{b.organizerName}</bdi>
             {b.organizerJobTitle ? (
               <>
                 <br />
-                <span className="text-ink-2">{b.organizerJobTitle}</span>
+                <bdi className="text-ink-2">{b.organizerJobTitle}</bdi>
               </>
             ) : null}
           </Fact>
           {b.invited != null ? (
-            <Fact label="People">
-              {b.invited === 1 ? '1 person invited' : `${b.invited} people invited`}
+            <Fact label={tx('People')}>
+              {plural(b.invited, { one: '1 person invited', other: '{count} people invited' })}
               {tooMany ? (
                 <>
                   <br />
-                  <span className="font-medium text-warning">More people than seats ({r.capacity})</span>
+                  <span className="font-medium text-warning">{tx('More people than seats ({count})', { count: r.capacity })}</span>
                 </>
               ) : null}
             </Fact>
           ) : null}
-          <Fact label="Asked for">{askedOn(b)}</Fact>
+          <Fact label={tx('Asked for')}>{askedOn(b)}</Fact>
         </dl>
         <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <Button size="sm" onClick={onApprove} disabled={busy} aria-label={`Approve ${b.title} on ${when(b)}`}>
-            Approve
-          </Button>
-          <Button size="sm" variant="secondary" onClick={onDecline} disabled={busy} aria-label={`Decline ${b.title} on ${when(b)}`}>
-            Decline
-          </Button>
+          <Button size="sm" onClick={onApprove} disabled={busy} aria-label={tx('Approve {title} on {when}', { title: b.title, when: when(b) })}>
+            {tx('Approve')}</Button>
+          <Button size="sm" variant="secondary" onClick={onDecline} disabled={busy} aria-label={tx('Decline {title} on {when}', { title: b.title, when: when(b) })}>
+            {tx('Decline')}</Button>
           <RoomDetailsButton room={{ id: r.id, label: b.roomLabel, coverUrl: r.coverUrl }} className="ms-auto inline-flex min-h-[2.25rem] items-center rounded-lg px-3 text-sm font-medium text-brand hover:bg-brand/10">
-            <span aria-hidden="true">Room details</span>
-            <span className="sr-only">Room details: {b.roomLabel}</span>
+            <span aria-hidden="true">{tx('Room details')}</span>
+            <span className="sr-only">{tx('Room details: {room}', { room: b.roomLabel })}</span>
           </RoomDetailsButton>
         </div>
       </div>
@@ -165,23 +168,23 @@ export function RoomApprovalsPage() {
   return (
     <div className="w-full">
       <PageHeader
-        title="Room approvals"
+        title={tx('Room approvals')}
         learn="rooms"
         learnFor="admins"
-        subtitle="Bookings of rooms that need an administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined."
-        actions={rows.length > 1 ? <Button onClick={() => decide.mutate({ ids: rows.map((r) => r.id), decision: 'approve' })} loading={decide.isPending && !declining}>Approve all {rows.length}</Button> : undefined}
+        subtitle={tx('Bookings of rooms that need an administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined.')}
+        actions={rows.length > 1 ? <Button onClick={() => decide.mutate({ ids: rows.map((r) => r.id), decision: 'approve' })} loading={decide.isPending && !declining}>{tx('Approve all {count}', { count: rows.length })}</Button> : undefined}
       />
       {decide.isError && !declining ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          {problemText(decide.error, 'Couldn’t save the decision. Please try again.')}
+          {problemText(decide.error, tx('Couldn’t save the decision. Please try again.'))}
         </p>
       ) : null}
       {list.isError ? (
-        <LoadError what="the bookings waiting for approval" onRetry={() => void list.refetch()} />
+        <LoadError what={tx('the bookings waiting for approval')} onRetry={() => void list.refetch()} />
       ) : list.isLoading ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{tx('Loading…')}</p>
       ) : !rows.length ? (
-        <EmptyState title="Nothing waiting" description="Bookings of rooms that need approval appear here." />
+        <EmptyState title={tx('Nothing waiting')} description={tx('Bookings of rooms that need approval appear here.')} />
       ) : (
         <ul className="grid gap-4 xl:grid-cols-2">
           {rows.map((b) => (
@@ -200,23 +203,22 @@ export function RoomApprovalsPage() {
       )}
       {declining ? (
         <RoomFormDialog
-          title="Decline the booking"
+          title={tx('Decline the booking')}
           saving={decide.isPending}
-          saveLabel="Decline"
-          error={problem ?? (decide.isError ? problemText(decide.error, 'Couldn’t decline the booking.') : null)}
+          saveLabel={tx('Decline')}
+          error={problem ?? (decide.isError ? problemText(decide.error, tx('Couldn’t decline the booking.')) : null)}
           onClose={() => {
             setDeclining(null);
             decide.reset();
           }}
           onSubmit={() => {
-            if (reason.trim().length < 3) return setProblem('Say why the booking is declined.');
+            if (reason.trim().length < 3) return setProblem(tx('Say why the booking is declined.'));
             setProblem(null);
             decide.mutate({ ids: declining, decision: 'decline', reason: reason.trim() });
           }}
         >
           <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
-            Reason (the organizer sees it)
-            <textarea value={reason} maxLength={300} rows={3} onChange={(e) => setReason(e.target.value)} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
+            {tx('Reason (the organizer sees it)')}<textarea value={reason} maxLength={300} rows={3} onChange={(e) => setReason(e.target.value)} dir="auto" className="rounded-lg border border-line bg-surface px-3 py-2 text-sm" />
           </label>
         </RoomFormDialog>
       ) : null}

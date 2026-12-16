@@ -1,3 +1,5 @@
+import { currentLang } from './i18n';
+import { intlLocale } from './i18n/format';
 import { fromLocalInputValue, toLocalInputValue } from './meetingFormat';
 
 /**
@@ -70,7 +72,7 @@ export function blockOf(
 
 /** "10:00 AM–11:00 AM" in the time zone. */
 export function timeRange(startAt: string, endAt: string, timeZone: string): string {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
+  const f = new Intl.DateTimeFormat(currentLang() === 'ar' ? intlLocale() : 'en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
   return `${f.format(new Date(startAt))}–${f.format(new Date(endAt))}`;
 }
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { MeetingSeriesContext, SeriesNeighbour } from '../../../api/meeting-series';
 import { seriesDay, seriesHref } from '../../../lib/meeting-series';
 import { TOUCH_TALL } from '../../../lib/touch';
+import { t } from '../../../lib/i18n';
 
 const SERIES_ICON = (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -18,9 +19,9 @@ const linkClass = `tap inline-flex items-center gap-1 rounded font-medium text-b
 
 function Neighbour({ which, to, timeZone, now }: { which: 'previous' | 'next'; to: SeriesNeighbour; timeZone: string; now: Date }) {
   const day = seriesDay(to.startAt, timeZone, now);
-  const word = which === 'previous' ? 'Previous' : 'Next';
+  const word = which === 'previous' ? t('Previous') : t('Next');
   return (
-    <Link to={`/meetings/${encodeURIComponent(to.id)}`} className={linkClass} aria-label={`${word} (${day}): ${to.title}`} title={to.title}>
+    <Link to={`/meetings/${encodeURIComponent(to.id)}`} className={linkClass} aria-label={t('{which} ({day}): {title}', { which: word, day, title: to.title })} title={to.title}>
       {which === 'previous' ? <span aria-hidden="true" className="rtl:rotate-180">‹</span> : null}
       <span>
         {word} <span className="font-normal text-ink-2">({day})</span>
@@ -45,15 +46,15 @@ export function SeriesLine({ context, timeZone, now = new Date() }: { context: M
     </span>
   );
   return (
-    <nav aria-label="Meeting series" className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+    <nav aria-label={t('Meeting series')} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <span className="flex-none text-ink-3">{SERIES_ICON}</span>
-        <span>Series:</span>{' '}
+        <span>{t('Series:')}</span>{' '}
         <Link to={seriesHref(series.id)} className={`${linkClass} min-w-0 font-semibold`}>
           <bdi className="truncate">{series.name}</bdi>
         </Link>
       </span>{' '}
-      {position !== null && total > 1 ? part('position', <span className="tabular-nums">{position} of {total}</span>) : null}{' '}
+      {position !== null && total > 1 ? part('position', <span className="tabular-nums">{t('{position} of {total}', { position, total })}</span>) : null}{' '}
       {previous ? part('previous', <Neighbour which="previous" to={previous} timeZone={timeZone} now={now} />) : null}{' '}
       {next ? part('next', <Neighbour which="next" to={next} timeZone={timeZone} now={now} />) : null}
     </nav>

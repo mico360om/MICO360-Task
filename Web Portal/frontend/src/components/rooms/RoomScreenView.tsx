@@ -13,6 +13,8 @@ import { OrientationToggle } from './door/OrientationToggle';
 import { LazyDoorScreen, TABLET_SIZES } from './door/DoorPreviewFrame';
 import { templateLabel } from './door/door-templates';
 import type { DoorOrientation } from './door/door-kit';
+import { currentLang, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 /**
  * Owner request (4 Dec 2026): Manage rooms → "View tablet screen" — exactly what the room's tablet shows now: its
@@ -103,7 +105,7 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
     confirm: (p) =>
       p.action !== 'END_EARLY'
         ? Promise.resolve(true)
-        : new Promise<boolean>((resolve) => setAsking({ title: q.data?.current?.private ? 'Booked' : (q.data?.current?.title ?? 'this booking'), answer: resolve })),
+        : new Promise<boolean>((resolve) => setAsking({ title: q.data?.current?.private ? t('Booked') : (q.data?.current?.title ?? t('this booking')), answer: resolve })),
     week: () => roomsApi(apiClient).admin.doorWeek(roomId),
     onDone: () => void q.refetch(),
   };
@@ -136,23 +138,27 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
     };
   }, [full]);
 
-  if (q.isError) return <LoadError what="the room’s tablet screen" onRetry={() => void q.refetch()} />;
+  if (q.isError) return <LoadError what={t('the room’s tablet screen')} onRetry={() => void q.refetch()} />;
   // A status without its room (an old or partial answer) waits like loading, never crashes the door.
-  if (!q.data?.room) return <p className="text-sm text-ink-2">Loading…</p>;
-  const updated = q.dataUpdatedAt ? new Date(q.dataUpdatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : null;
+  if (!q.data?.room) return <p className="text-sm text-ink-2">{t('Loading…')}</p>;
+  const updated = q.dataUpdatedAt ? new Date(q.dataUpdatedAt).toLocaleTimeString(currentLang() === 'ar' ? intlLocale() : [], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : null;
+
+  const [beforeTemplate, afterTemplate] = t('Template: {name}', { name: '\u0000' }).split('\u0000');
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-none flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-sm text-ink-2">
           <p>
-            Template: <span className="font-semibold text-ink" data-preview-template>{templateLabel(q.data.template)}</span>
+            {beforeTemplate}
+            <span className="font-semibold text-ink" data-preview-template>{templateLabel(q.data.template)}</span>
+            {afterTemplate}
           </p>
           <p className="inline-flex items-center gap-1.5 text-xs">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
-            Live — updates by itself{updated ? ` · ${updated}` : ''}
+            {t('Live — updates by itself')}{updated ? ` · ${updated}` : ''}
           </p>
-          <p className="text-xs font-medium text-warning">The buttons work: they change the real room, as you.</p>
+          <p className="text-xs font-medium text-warning">{t('The buttons work: they change the real room, as you.')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OrientationToggle value={orientation} onChange={setOrientation} />
@@ -160,39 +166,36 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
             </svg>
-            Full screen
-          </button>
+            {t('Full screen')}</button>
           {newTab ? (
             <a href={`/admin/rooms/${encodeURIComponent(roomId)}/screen`} target="_blank" rel="noopener noreferrer" className={TOOL}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
               </svg>
-              Open in new tab
-              <span className="sr-only">(opens a new tab)</span>
+              {t('Open in new tab')}
+              <span className="sr-only">{t('(opens a new tab)')}</span>
             </a>
           ) : null}
         </div>
       </div>
       <div className="min-h-[16rem] flex-1 rounded-xl bg-ground p-2" data-room-screen-stage data-full-screen="false">
-        {full ? <p className="grid h-full place-items-center text-sm text-ink-2">Shown full screen</p> : <ScaledScreen status={q.data} orientation={orientation} desk={desk} />}
+        {full ? <p className="grid h-full place-items-center text-sm text-ink-2">{t('Shown full screen')}</p> : <ScaledScreen status={q.data} orientation={orientation} desk={desk} />}
       </div>
       {full ? (
         <ModalPortal>
-          <div ref={fullRef} className="fixed inset-0 z-[70] bg-[#1C1917] p-3" data-room-screen-stage data-full-screen="true" aria-label="Tablet screen, full screen" role="region">
+          <div ref={fullRef} className="fixed inset-0 z-[70] bg-[#1C1917] p-3" data-room-screen-stage data-full-screen="true" aria-label={t('Tablet screen, full screen')} role="region">
             <ScaledScreen status={q.data} orientation={orientation} desk={desk} />
-            <button type="button" onClick={() => setFull(false)} className="absolute right-3 top-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-black/60 px-3 text-sm font-semibold text-white hover:bg-black/75">
+            <button type="button" onClick={() => setFull(false)} className="absolute end-3 top-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-black/60 px-3 text-sm font-semibold text-white hover:bg-black/75">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
-              Exit full screen
-            </button>
+              {t('Exit full screen')}</button>
           </div>
         </ModalPortal>
       ) : null}
       {asking ? (
-        <ConfirmDialog title={`End “${asking.title}” now?`} confirmLabel="Yes, end it now" onConfirm={() => answer(true)} onClose={() => answer(false)}>
-          The room is freed at once and can’t be given back to this booking.
-        </ConfirmDialog>
+        <ConfirmDialog title={t('End “{title}” now?', { title: asking.title })} confirmLabel={t('Yes, end it now')} onConfirm={() => answer(true)} onClose={() => answer(false)}>
+          {t('The room is freed at once and can’t be given back to this booking.')}</ConfirmDialog>
       ) : null}
     </div>
   );
@@ -201,7 +204,7 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
 /** A large window: the screen scaled to fit, the toolbar above it. */
 export function RoomScreenDialog({ roomId, roomName, onClose }: { roomId: string; roomName: string; onClose: () => void }) {
   const dialogRef = useDialog(onClose);
-  const title = `Tablet screen — ${roomName}`;
+  const title = t('Tablet screen — {name}', { name: roomName });
   return (
     <ModalPortal>
       <div className={dialogLayer('wide')}>
@@ -226,8 +229,8 @@ export function RoomScreenDialog({ roomId, roomName, onClose }: { roomId: string
 function DialogTitle({ title, onClose }: { title: string; onClose: () => void }): ReactNode {
   return (
     <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3 sm:px-6">
-      <h2 className="min-w-0 flex-1 truncate font-display text-xl font-bold text-ink">{title}</h2>
-      <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+      <h2 dir="auto" className="min-w-0 flex-1 truncate font-display text-xl font-bold text-ink">{title}</h2>
+      <button type="button" onClick={onClose} aria-label={t('Close')} title={t('Close (Esc)')} className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>

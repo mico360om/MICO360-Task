@@ -7,6 +7,7 @@ import { fieldClass } from '../ui/Field';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { invitablePeople, personHint, useClientInvitees, useInviteCandidates } from './invite-candidates';
 import { colleaguesOf } from '../../lib/people';
+import { t } from '../../lib/i18n';
 
 /** Someone invited from the new-meeting form: a portal user, or an outside guest by email. */
 export type MeetingPerson = { kind: 'user'; id: string; name: string; /** 1.26: the organizer's rights. */ coOrganizer?: boolean } | { kind: 'guest'; email: string; name: string };
@@ -55,8 +56,8 @@ export function PeopleField({
   };
   const addGuest = () => {
     const e = email.trim();
-    if (!EMAIL_RE.test(e)) return setProblem('Enter a valid email address, for example name@company.com.');
-    if (chosen.has(`e:${e.toLowerCase()}`)) return setProblem('That guest is already invited.');
+    if (!EMAIL_RE.test(e)) return setProblem(t('Enter a valid email address, for example name@company.com.'));
+    if (chosen.has(`e:${e.toLowerCase()}`)) return setProblem(t('That guest is already invited.'));
     setProblem(null);
     onChange([...value, { kind: 'guest', email: e, name: name.trim() || e.split('@')[0]! }]);
     setEmail('');
@@ -70,33 +71,32 @@ export function PeopleField({
   };
 
   return (
-    <fieldset role="group" aria-label="People" className="flex flex-col gap-2 rounded-2xl border border-line p-3.5">
-      <legend className="px-1 text-sm font-semibold text-ink">People</legend>
-      <p className="text-xs text-ink-2">You’re in as the organizer. Mark someone as co-organizer to let them run the meeting with you. Invitations go out when you send them from the meeting’s page.</p>
+    <fieldset role="group" aria-label={t('People')} className="flex flex-col gap-2 rounded-2xl border border-line p-3.5">
+      <legend className="px-1 text-sm font-semibold text-ink">{t('People')}</legend>
+      <p className="text-xs text-ink-2">{t('You’re in as the organizer. Mark someone as co-organizer to let them run the meeting with you. Invitations go out when you send them from the meeting’s page.')}</p>
       {value.length ? (
-        <ul aria-label="People invited" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t('People invited')} className="flex flex-wrap gap-1.5">
           {value.map((p) => (
-            <li key={personKey(p)} className="flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 pl-1 pr-0.5 text-sm">
+            <li key={personKey(p)} className="flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 ps-1 pe-0.5 text-sm">
               <Avatar size="sm" name={p.name} src={p.kind === 'user' ? (invitable.find((d) => d.id === p.id) ?? directory.find((d) => d.id === p.id))?.avatarUrl : null} />
               <bdi className="truncate text-ink">{p.name}</bdi>
-              {p.kind === 'user' && isClient(p.id) ? <span className="flex-none rounded bg-info-soft px-1.5 text-[11px] font-semibold text-info">Client</span> : null}
+              {p.kind === 'user' && isClient(p.id) ? <span className="flex-none rounded bg-info-soft px-1.5 text-[11px] font-semibold text-info">{t('Client')}</span> : null}
               {p.kind === 'guest' ? <span className="truncate text-xs text-ink-3" dir="ltr">{p.email}</span> : null}
               {/* 1.26: a team member (not a client) may be made a co-organizer — the organizer's rights. */}
               {p.kind === 'user' && !isClient(p.id) ? (
                 <button
                   type="button"
                   aria-pressed={!!p.coOrganizer}
-                  aria-label={`Co-organizer: ${p.name}`}
-                  title={p.coOrganizer ? 'Co-organizer — can run this meeting like you' : 'Make co-organizer'}
+                  aria-label={t('Co-organizer: {name}', { name: p.name })}
+                  title={p.coOrganizer ? t('Co-organizer — can run this meeting like you') : t('Make co-organizer')}
                   onClick={() => onChange(value.map((x) => (x.kind === 'user' && x.id === p.id ? { ...x, coOrganizer: !p.coOrganizer } : x)))}
                   className={`flex-none rounded-full px-2 text-[11px] font-semibold min-h-7 ${p.coOrganizer ? 'bg-brand/10 text-brand' : 'text-ink-3 hover:bg-ground hover:text-ink'}`}
                 >
-                  Co-organizer
-                </button>
+                  {t('Co-organizer')}</button>
               ) : null}
               <button
                 type="button"
-                aria-label={`Remove ${p.name}`}
+                aria-label={t('Remove {name}', { name: p.name })}
                 onClick={() => onChange(value.filter((x) => personKey(x) !== personKey(p)))}
                 className="grid h-8 w-8 flex-none place-items-center rounded-full text-ink-3 hover:bg-ground hover:text-ink"
               >
@@ -106,13 +106,12 @@ export function PeopleField({
           ))}
         </ul>
       ) : null}
-      <SearchableSelect ariaLabel="Add a team member" placeholder="Add a team member…" options={options} value="" onChange={addUser} emptyText="Everyone is already invited" />
+      <SearchableSelect ariaLabel={t('Add a team member')} placeholder={t('Add a team member…')} options={options} value="" onChange={addUser} emptyText={t('Everyone is already invited')} />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
-        <input aria-label="Guest email" type="email" inputMode="email" dir="ltr" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(null); }} onKeyDown={onEnter} placeholder="Guest email" className={fieldClass(!!problem)} />
-        <input aria-label="Guest name (optional)" dir="auto" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} placeholder="Guest name (optional)" className={fieldClass(false)} />
+        <input aria-label={t('Guest email')} type="email" inputMode="email" dir="ltr" value={email} onChange={(e) => { setEmail(e.target.value); setProblem(null); }} onKeyDown={onEnter} placeholder={t('Guest email')} className={fieldClass(!!problem)} />
+        <input aria-label={t('Guest name (optional)')} dir="auto" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} placeholder={t('Guest name (optional)')} className={fieldClass(false)} />
         <button type="button" onClick={addGuest} className="!min-h-[44px] rounded-xl border border-line px-4 text-sm font-semibold text-ink hover:bg-ground">
-          Add guest
-        </button>
+          {t('Add guest')}</button>
       </div>
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
     </fieldset>

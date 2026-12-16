@@ -1,19 +1,20 @@
 import { MEETING_STATUS_LABELS, type Meeting, type MeetingStatus } from '../api/meetings';
 import { shiftDayKey, todayKey, zonedDayKey } from './due-date';
-import { formatClockTime } from './meetingFormat';
-import { dayText } from './day-words';
+import { formatClockTime, meetingDayText as dayText } from './meetingFormat';
+import { msg, t } from './i18n';
+import { intlLocale } from './i18n/format';
 
 /** Date presets for the meetings list (days are counted in the company's time zone). */
 export type DateRange = 'any' | 'today' | 'next7' | 'last7' | 'month' | 'last30' | 'custom';
 
 export const DATE_RANGES: { value: DateRange; label: string }[] = [
-  { value: 'any', label: 'Any date' },
-  { value: 'today', label: 'Today' },
-  { value: 'next7', label: 'Next 7 days' },
-  { value: 'last7', label: 'Last 7 days' },
-  { value: 'month', label: 'This month' },
-  { value: 'last30', label: 'Last 30 days' },
-  { value: 'custom', label: 'Custom range…' },
+  { value: 'any', label: msg('Any date') },
+  { value: 'today', label: msg('Today') },
+  { value: 'next7', label: msg('Next 7 days') },
+  { value: 'last7', label: msg('Last 7 days') },
+  { value: 'month', label: msg('This month') },
+  { value: 'last30', label: msg('Last 30 days') },
+  { value: 'custom', label: msg('Custom range…') },
 ];
 
 /**
@@ -26,18 +27,18 @@ export const FOCUSES: MeetingFocus[] = ['week', 'actions', 'minutes', 'held'];
 
 /** What each number is called above the list… */
 export const FOCUS_LABELS: Record<MeetingFocus, string> = {
-  week: 'Next 7 days',
-  actions: 'Open action items',
-  minutes: 'Minutes to finish',
-  held: 'Held this month',
+  week: msg('Next 7 days'),
+  actions: msg('Open action items'),
+  minutes: msg('Minutes to finish'),
+  held: msg('Held this month'),
 };
 
 /** …and the chip that says the list shows only those meetings. */
 const FOCUS_CHIPS: Record<MeetingFocus, string> = {
-  week: 'Next 7 days',
-  actions: 'With open action items',
-  minutes: 'Minutes to finish',
-  held: 'Held this month',
+  week: msg('Next 7 days'),
+  actions: msg('With open action items'),
+  minutes: msg('Minutes to finish'),
+  held: msg('Held this month'),
 };
 
 export interface MeetingFilters {
@@ -60,9 +61,9 @@ export const EMPTY_FILTERS: MeetingFilters = { q: '', projectId: '', status: 'AL
 export type MeetingSort = 'date' | 'title' | 'updated';
 
 export const SORTS: { value: MeetingSort; label: string }[] = [
-  { value: 'date', label: 'Date' },
-  { value: 'title', label: 'Title (A–Z)' },
-  { value: 'updated', label: 'Recently updated' },
+  { value: 'date', label: msg('Date') },
+  { value: 'title', label: msg('Title (A–Z)') },
+  { value: 'updated', label: msg('Recently updated') },
 ];
 
 export interface ListContext {
@@ -147,7 +148,7 @@ export function groupMeetings(list: Meeting[], ctx: Pick<ListContext, 'timeZone'
     if (sort === 'updated') return [...items].sort(byUpdated);
     return key === 'past' ? [...items].sort(byStart).reverse() : [...items].sort(byStart);
   };
-  const labels: Record<GroupKey, string> = { today: 'Today', next7: 'Next 7 days', later: 'Later', drafts: 'Drafts', past: 'Past' };
+  const labels: Record<GroupKey, string> = { today: t('Today'), next7: t('Next 7 days'), later: t('Later'), drafts: t('Drafts'), past: t('Past') };
   return (['today', 'next7', 'later', 'drafts', 'past'] as GroupKey[])
     .filter((k) => buckets[k].length > 0)
     .map((k) => ({ key: k, label: labels[k], items: order(k, buckets[k]) }));
@@ -227,11 +228,11 @@ export function lastMeeting(list: Meeting[], now: Date): Meeting | null {
 export function whenItWas(iso: string, now: Date, timeZone: string): string {
   const today = todayKey(timeZone, now);
   const day = zonedDayKey(new Date(iso), timeZone);
-  if (day >= today) return 'earlier today';
-  if (day === shiftDayKey(today, -1)) return 'yesterday';
-  if (day >= shiftDayKey(today, -6)) return `on ${dayWords(day, { weekday: 'long' })}`;
-  if (day.slice(0, 4) === today.slice(0, 4)) return `on ${dayText(day, { weekday: 'short', year: false })}`;
-  return `on ${dayText(day)}`;
+  if (day >= today) return t('earlier today');
+  if (day === shiftDayKey(today, -1)) return t('yesterday');
+  if (day >= shiftDayKey(today, -6)) return t('on {day}', { day: dayWords(day, { weekday: 'long' }) });
+  if (day.slice(0, 4) === today.slice(0, 4)) return t('on {day}', { day: dayText(day, { weekday: 'short', year: false }) });
+  return t('on {day}', { day: dayText(day) });
 }
 
 /**
@@ -246,21 +247,21 @@ export function nextUpMeeting(list: Meeting[], now: Date): Meeting | null {
 }
 
 /** A weekday's full name ("Monday") for a 'YYYY-MM-DD' day; other day words come from lib/day-words ("Sep", never "Sept"). */
-const dayWords = (key: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${key}T12:00:00Z`));
+const dayWords = (key: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intlLocale(), { ...opts, timeZone: 'UTC' }).format(new Date(`${key}T12:00:00Z`));
 
 /** When the meeting starts, from now: "Happening now", "in 25 min", "Tomorrow at 10:00", "Tue 20 Oct at 10:00". */
 export function startsLabel(m: Pick<Meeting, 'status' | 'startAt' | 'endAt'>, now: Date, timeZone: string): string {
-  if (isUnderWay(m, now)) return 'Happening now';
+  if (isUnderWay(m, now)) return t('Happening now');
   const ms = new Date(m.startAt).getTime() - now.getTime();
-  if (ms < MINUTE) return 'Starting now';
-  if (ms < HOUR) return `in ${Math.floor(ms / MINUTE)} min`;
+  if (ms < MINUTE) return t('Starting now');
+  if (ms < HOUR) return t('in {minutes} min', { minutes: Math.floor(ms / MINUTE) });
   const today = todayKey(timeZone, now);
   const day = zonedDayKey(new Date(m.startAt), timeZone);
   const time = formatClockTime(m.startAt, timeZone);
-  if (day === today) return `Today at ${time}`;
-  if (day === shiftDayKey(today, 1)) return `Tomorrow at ${time}`;
-  if (day > today && day <= shiftDayKey(today, 6)) return `${dayWords(day, { weekday: 'long' })} at ${time}`;
-  return `${dayText(day, { weekday: 'short', year: false })} at ${time}`;
+  if (day === today) return t('Today at {time}', { time });
+  if (day === shiftDayKey(today, 1)) return t('Tomorrow at {time}', { time });
+  if (day > today && day <= shiftDayKey(today, 6)) return t('{day} at {time}', { day: dayWords(day, { weekday: 'long' }), time });
+  return t('{day} at {time}', { day: dayText(day, { weekday: 'short', year: false }), time });
 }
 
 export interface FilterChip {
@@ -273,17 +274,27 @@ const longDay = (key: string) => dayText(key);
 /** Each filter in use as a short label (and a sort other than by date), to show and remove one by one. */
 export function filterChips(f: MeetingFilters, sort: MeetingSort, ctx: Pick<ListContext, 'projectName' | 'seriesName'>): FilterChip[] {
   const chips: FilterChip[] = [];
-  if (f.projectId === 'none') chips.push({ key: 'project', label: 'Standalone meetings only' });
-  else if (f.projectId) chips.push({ key: 'project', label: `Project: ${ctx.projectName(f.projectId) ?? 'a project'}` });
+  if (f.projectId === 'none') chips.push({ key: 'project', label: t('Standalone meetings only') });
+  else if (f.projectId) chips.push({ key: 'project', label: t('Project: {name}', { name: ctx.projectName(f.projectId) ?? t('a project') }) });
   if (f.range === 'custom') {
-    const span = f.from && f.to ? `${longDay(f.from)} – ${longDay(f.to)}` : f.from ? `from ${longDay(f.from)}` : f.to ? `until ${longDay(f.to)}` : 'any';
-    chips.push({ key: 'date', label: `Date: ${span}` });
-  } else if (f.range !== 'any') chips.push({ key: 'date', label: `Date: ${DATE_RANGES.find((r) => r.value === f.range)?.label ?? f.range}` });
-  if (f.seriesId) chips.push({ key: 'series', label: `Series: ${ctx.seriesName?.(f.seriesId) ?? 'a series'}` });
-  if (f.status !== 'ALL') chips.push({ key: 'status', label: `Status: ${MEETING_STATUS_LABELS[f.status]}` });
-  if (f.focus) chips.push({ key: 'focus', label: FOCUS_CHIPS[f.focus] });
-  if (sort === 'title') chips.push({ key: 'sort', label: 'Sorted by title' });
-  if (sort === 'updated') chips.push({ key: 'sort', label: 'Recently updated first' });
+    const span =
+      f.from && f.to
+        ? t('{from} – {to}', { from: longDay(f.from), to: longDay(f.to) })
+        : f.from
+          ? t('from {day}', { day: longDay(f.from) })
+          : f.to
+            ? t('until {day}', { day: longDay(f.to) })
+            : t('any');
+    chips.push({ key: 'date', label: t('Date: {span}', { span }) });
+  } else if (f.range !== 'any') {
+    const label = DATE_RANGES.find((r) => r.value === f.range)?.label;
+    chips.push({ key: 'date', label: t('Date: {span}', { span: label ? t(label) : f.range }) });
+  }
+  if (f.seriesId) chips.push({ key: 'series', label: t('Series: {name}', { name: ctx.seriesName?.(f.seriesId) ?? t('a series') }) });
+  if (f.status !== 'ALL') chips.push({ key: 'status', label: t('Status: {status}', { status: t(MEETING_STATUS_LABELS[f.status]) }) });
+  if (f.focus) chips.push({ key: 'focus', label: t(FOCUS_CHIPS[f.focus]) });
+  if (sort === 'title') chips.push({ key: 'sort', label: t('Sorted by title') });
+  if (sort === 'updated') chips.push({ key: 'sort', label: t('Recently updated first') });
   return chips;
 }
 

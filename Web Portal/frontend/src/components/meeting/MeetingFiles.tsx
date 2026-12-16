@@ -8,6 +8,7 @@ import { NEEDS_INTERNET_TO_OPEN, WAITING_TO_UPLOAD, uploadNoteFileOrQueue, useFi
 import { API_ORIGIN, FilePreview, formatSize, KIND_STYLE, previewMode } from '../task-drawer/attachments';
 import { failureMessage } from '../task-drawer/save-state';
 import { ConfirmRemoveButton, Section } from './kit';
+import { t } from '../../lib/i18n';
 
 /**
  * Files on meetings (owner, 12 Dec 2026): drawings, site photos and documents on a meeting's notes (a decision is a
@@ -77,7 +78,7 @@ function FileTile({ f, canRemove, onRemove, needsInternet }: { f: MeetingFile; c
   return (
     <div className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-line bg-surface p-1.5 pe-1 sm:max-w-[18rem]">
       {mode ? (
-        <button type="button" onClick={() => setPreviewing(true)} aria-label={`Open ${f.filename}`} className="flex-none rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+        <button type="button" onClick={() => setPreviewing(true)} aria-label={t('Open {title}', { title: f.filename })} className="flex-none rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
           {face}
         </button>
       ) : (
@@ -94,19 +95,19 @@ function FileTile({ f, canRemove, onRemove, needsInternet }: { f: MeetingFile; c
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
           <span>{formatSize(f.sizeBytes)}</span>
           {f.offlinePending ? (
-            <span data-offline-waiting className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{WAITING_TO_UPLOAD}</span>
+            <span data-offline-waiting className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{t(WAITING_TO_UPLOAD)}</span>
           ) : unreachable ? (
-            <span>{NEEDS_INTERNET_TO_OPEN}</span>
+            <span>{t(NEEDS_INTERNET_TO_OPEN)}</span>
           ) : null}
         </span>
         {problem ? <span role="alert" className="block text-xs text-danger">{problem}</span> : null}
       </div>
       {canRemove && onRemove && !f.offlinePending ? (
         <ConfirmRemoveButton
-          label={`Delete file ${f.filename}`}
+          label={t('Delete file {name}', { name: f.filename })}
           onConfirm={() => {
             setProblem(null);
-            void Promise.resolve(onRemove(f.id)).catch((err: unknown) => setProblem(failureMessage(err, 'Couldn’t delete the file.')));
+            void Promise.resolve(onRemove(f.id)).catch((err: unknown) => setProblem(failureMessage(err, t('Couldn’t delete the file.'))));
           }}
         />
       ) : null}
@@ -154,7 +155,7 @@ export function NoteFiles({
       }
       sending.then(
         () => setUploads((u) => u.filter((x) => x.key !== key)),
-        (err: unknown) => update({ error: failureMessage(err, 'Couldn’t upload the file.') }),
+        (err: unknown) => update({ error: failureMessage(err, t('Couldn’t upload the file.')) }),
       );
     }
   };
@@ -168,7 +169,7 @@ export function NoteFiles({
   return (
     <div className="mt-1.5">
       {shown.length ? (
-        <ul aria-label="Files on this note" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t('Files on this note')} className="flex flex-wrap gap-1.5">
           {shown.map((f) => (
             <li key={f.id} className="min-w-0 max-w-full">
               <FileTile f={f} canRemove={canEdit} onRemove={onRemove} needsInternet={needsInternet} />
@@ -177,18 +178,29 @@ export function NoteFiles({
         </ul>
       ) : null}
       {uploads.length ? (
-        <ul aria-label="Uploading" className="mt-1.5 flex flex-col gap-1">
+        <ul aria-label={t('Uploading')} className="mt-1.5 flex flex-col gap-1">
           {uploads.map((u) => (
             <li key={u.key} className="flex items-center gap-2 text-xs">
               {u.error ? (
                 <>
                   <span role="alert" className="min-w-0 flex-1 text-danger"><bdi>{u.name}</bdi>: {u.error}</span>
-                  <button type="button" onClick={() => setUploads((x) => x.filter((y) => y.key !== u.key))} className={`rounded px-2 font-medium text-ink-2 hover:bg-ground ${TAP}`}>Dismiss</button>
+                  <button type="button" onClick={() => setUploads((x) => x.filter((y) => y.key !== u.key))} className={`rounded px-2 font-medium text-ink-2 hover:bg-ground ${TAP}`}>{t('Dismiss')}</button>
                 </>
               ) : (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-ink-2">Uploading <bdi>{u.name}</bdi>…</span>
-                  <progress max={1} value={u.fraction} aria-label={`Uploading ${u.name}`} className="h-1.5 w-24" />
+                  <span className="min-w-0 flex-1 truncate text-ink-2">
+                    {(() => {
+                      const [before, after] = t('Uploading {name}…', { name: '\u0000' }).split('\u0000');
+                      return (
+                        <>
+                          {before}
+                          <bdi>{u.name}</bdi>
+                          {after}
+                        </>
+                      );
+                    })()}
+                  </span>
+                  <progress max={1} value={u.fraction} aria-label={t('Uploading {name}', { name: u.name })} className="h-1.5 w-24" />
                 </>
               )}
             </li>
@@ -197,16 +209,16 @@ export function NoteFiles({
       ) : null}
       {mayAdd ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <input ref={pickRef} id={`${ids}-pick`} type="file" multiple tabIndex={-1} className="sr-only" aria-label="Add files to this note" onChange={(e) => picked(e.currentTarget)} />
-          <input ref={cameraRef} id={`${ids}-camera`} type="file" accept="image/*" capture="environment" tabIndex={-1} className="sr-only" aria-label="Take a photo for this note" onChange={(e) => picked(e.currentTarget)} />
+          <input ref={pickRef} id={`${ids}-pick`} type="file" multiple tabIndex={-1} className="sr-only" aria-label={t('Add files to this note')} onChange={(e) => picked(e.currentTarget)} />
+          <input ref={cameraRef} id={`${ids}-camera`} type="file" accept="image/*" capture="environment" tabIndex={-1} className="sr-only" aria-label={t('Take a photo for this note')} onChange={(e) => picked(e.currentTarget)} />
           <button type="button" onClick={() => pickRef.current?.click()} className={`inline-flex items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-brand ${TAP}`}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
-            Add files
+            {t('Add files')}
           </button>
           {/* A phone or tablet: straight to the camera (a computer picks a file with Add files). */}
           <button type="button" onClick={() => cameraRef.current?.click()} className={`hidden items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-brand [@media(pointer:coarse)]:inline-flex ${TAP}`}>
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z" /><circle cx="12" cy="13" r="3" /></svg>
-            Take photo
+            {t('Take photo')}
           </button>
         </div>
       ) : null}
@@ -216,10 +228,10 @@ export function NoteFiles({
 
 /** "Decision: Use the north gate…" — the note a file is on, in a few words. */
 export function noteLabel(note: Pick<MeetingNote, 'type' | 'body'> | undefined): string {
-  if (!note) return 'A note';
+  if (!note) return t('A note');
   const words = note.body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const cut = words.length > 48 ? `${words.slice(0, 47).replace(/\s+\S*$/, '')}…` : words;
-  return `${NOTE_TYPE_LABELS[note.type] ?? 'Note'}: ${cut}`;
+  return t('{type}: {text}', { type: NOTE_TYPE_LABELS[note.type] ? t(NOTE_TYPE_LABELS[note.type]) : t('Note'), text: cut });
 }
 
 /** Every file of the meeting, newest first, each with the note it is on (a link down to it). */
@@ -229,23 +241,23 @@ export function MeetingFilesSection({ meetingId, notes, pollMs }: { meetingId: s
   const files = [...(Array.isArray(filesQ.data) ? filesQ.data : [])].sort((a, b) => byTime(b.createdAt, a.createdAt));
   const noteOf = new Map(notes.map((n) => [n.id, n]));
   return (
-    <Section id="files" title="Files" count={files.length ? files.length : undefined}>
+    <Section id="files" title={t('Files')} count={files.length ? files.length : undefined}>
       {filesQ.isError ? (
         <p role="alert" className="text-sm text-danger">
-          Couldn’t load the files.{' '}
-          <button type="button" onClick={() => void filesQ.refetch()} className="font-semibold underline">Retry</button>
+          {t('Couldn’t load the files.')}{' '}
+          <button type="button" onClick={() => void filesQ.refetch()} className="font-semibold underline">{t('Retry')}</button>
         </p>
       ) : filesQ.isLoading ? (
-        <p className="text-sm text-ink-3">Loading…</p>
+        <p className="text-sm text-ink-3">{t('Loading…')}</p>
       ) : files.length === 0 ? (
-        <p className="text-sm text-ink-3">No files yet. Drawings, site photos and documents added to the notes show here.</p>
+        <p className="text-sm text-ink-3">{t('No files yet. Drawings, site photos and documents added to the notes show here.')}</p>
       ) : (
-        <ul aria-label="Meeting files" className="flex flex-col gap-1.5">
+        <ul aria-label={t('Meeting files')} className="flex flex-col gap-1.5">
           {files.map((f) => (
             <li key={f.id} className="flex min-w-0 flex-col gap-0.5">
               <FileTile f={f} canRemove={false} needsInternet={needsInternet} />
               <a href={`#note-${f.noteId}`} dir="auto" className={`ms-1 inline-flex items-center truncate text-xs text-ink-3 hover:text-brand hover:underline ${TAP}`}>
-                On {noteLabel(noteOf.get(f.noteId))}
+                {t('On {note}', { note: noteLabel(noteOf.get(f.noteId)) })}
               </a>
             </li>
           ))}

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MICROSOFT_TEAMS_ANCHOR, useMicrosoftTeams } from '../../lib/useMicrosoftTeams';
+import { t } from '../../lib/i18n';
 
 export interface TeamsLinkFieldProps {
   checked: boolean;
@@ -26,24 +27,31 @@ export function TeamsLinkField({ checked, onChange, organizerIsMe, hadTeams, pen
   if (!canMake && !hadTeams) {
     return (
       <p className="text-xs text-ink-2 sm:col-span-2">
-        {organizerIsMe ? (
-          <Link to={`/settings#${MICROSOFT_TEAMS_ANCHOR}`} className="tap font-semibold text-brand hover:underline">
-            Connect Microsoft Teams in Settings
-          </Link>
-        ) : (
-          'Only the organizer can make a Teams link, with their own Microsoft account.'
+        {organizerIsMe ? (() => {
+          const [a, b] = t('{link} to get a Teams link made for your meetings.', { link: '\u0000' }).split('\u0000');
+          return (
+            <>
+              {a}
+              <Link to={`/settings#${MICROSOFT_TEAMS_ANCHOR}`} className="tap font-semibold text-brand hover:underline">
+                {t('Connect Microsoft Teams in Settings')}</Link>
+              {b}
+            </>
+          );
+        })() : (
+          t('Only the organizer can make a Teams link, with their own Microsoft account.')
         )}
-        {organizerIsMe ? ' to get a Teams link made for your meetings.' : null}
       </p>
     );
   }
   const hint = checked
     ? hadTeams && !pending
-      ? 'Made by Microsoft Teams. Untick it to take the Teams link away.'
+      ? t('Made by Microsoft Teams. Untick it to take the Teams link away.')
       : !organizerIsMe
-        ? 'Waiting for the organizer to make the Teams link with their Microsoft account. Untick it to paste a link instead.'
-        : `Made with your Microsoft account when you save${repeating ? ' — one link for all its meetings' : ''}.`
-    : 'Or paste a link in Online link.';
+        ? t('Waiting for the organizer to make the Teams link with their Microsoft account. Untick it to paste a link instead.')
+        : repeating
+          ? t('Made with your Microsoft account when you save — one link for all its meetings.')
+          : t('Made with your Microsoft account when you save.')
+    : t('Or paste a link in Online link.');
   return (
     <div className="sm:col-span-2">
       <label className="inline-flex min-h-[2.25rem] cursor-pointer items-center gap-2 rounded-lg text-sm font-medium text-ink touch-wide:min-h-11">
@@ -55,8 +63,7 @@ export function TeamsLinkField({ checked, onChange, organizerIsMe, hadTeams, pen
           aria-describedby="mf-teams-hint"
           className="h-4 w-4 accent-[rgb(var(--c-brand))]"
         />
-        Create a Teams link
-      </label>
+        {t('Create a Teams link')}</label>
       <p id="mf-teams-hint" className="text-xs text-ink-2">{hint}</p>
     </div>
   );

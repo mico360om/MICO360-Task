@@ -1,4 +1,5 @@
 import { ApiError } from './api-client';
+import { t } from './i18n';
 import { effectiveResult, INSPECTION_LIMITS, itemsOf, parseReading, summarize, type ItemResult } from './inspection-rules';
 import type { AnswerOutcome, AnswerView, AnswerWrite, FinishInput, FollowUpResult, InspectionCounts, InspectionDetail, InspectionListItem, SignatureInput } from '../api/inspections';
 
@@ -213,11 +214,11 @@ const sameContent = (a: Content, b: Content) => a.result === b.result && a.readi
 
 /** Friendly words for a refusal that trying again won't change. */
 function problemWords(e: ApiError, stage: OutboxProblem['stage']): string {
-  if (e.status === 404) return 'This inspection was deleted (or you can no longer open it), so what is saved on this phone can’t be sent. You can throw it away.';
-  if (e.code === 'INSPECTION_FINISHED') return 'This inspection was finished on another device, so the changes saved on this phone weren’t applied.';
-  if (e.code === 'NOT_THE_INSPECTOR') return `${e.message} The changes saved on this phone weren’t sent.`;
-  if (stage === 'finish' || stage === 'follow-ups') return e.message && !/^Request failed/.test(e.message) ? e.message : 'The server refused it.';
-  return e.message && !/^Request failed/.test(e.message) ? e.message : 'The server refused these changes.';
+  if (e.status === 404) return t('This inspection was deleted (or you can no longer open it), so what is saved on this phone can’t be sent. You can throw it away.');
+  if (e.code === 'INSPECTION_FINISHED') return t('This inspection was finished on another device, so the changes saved on this phone weren’t applied.');
+  if (e.code === 'NOT_THE_INSPECTOR') return t('{message} The changes saved on this phone weren’t sent.', { message: e.message });
+  if (stage === 'finish' || stage === 'follow-ups') return e.message && !/^Request failed/.test(e.message) ? e.message : t('The server refused it.');
+  return e.message && !/^Request failed/.test(e.message) ? e.message : t('The server refused these changes.');
 }
 
 /** An inspection as read from the server, with nothing waiting on this device (shown when it keeps no record). */
@@ -346,7 +347,7 @@ export function createInspectionOutbox(deps: { storage: DraftStorage; api: Outbo
 
   function mustRead(ownerId: string, inspectionId: string): Draft {
     const d = read(ownerId, inspectionId);
-    if (!d) throw new Error('Open the inspection first.');
+    if (!d) throw new Error(t('Open the inspection first.'));
     return d;
   }
 
@@ -498,7 +499,7 @@ export function createInspectionOutbox(deps: { storage: DraftStorage; api: Outbo
     if (changed.length) {
       d.problem = {
         code: 'ANSWERS_CHANGED',
-        message: 'Some answers were changed on another device after they were signed here, so it wasn’t finished. Look at them again and sign again.',
+        message: t('Some answers were changed on another device after they were signed here, so it wasn’t finished. Look at them again and sign again.'),
         stage: 'finish',
         at: isoNow(now),
       };
@@ -596,13 +597,13 @@ export function createInspectionOutbox(deps: { storage: DraftStorage; api: Outbo
     saveAnswer(ownerId: string, inspectionId: string, value: Content & { itemId: string }): { persisted: boolean } {
       const d = mustRead(ownerId, inspectionId);
       // Signed (perhaps in another tab): changing an answer now would make the signatures wrong.
-      if (d.finish) throw new Error('This inspection is signed and waiting to finish, so its answers can’t change. Choose “Take the signatures back” first.');
+      if (d.finish) throw new Error(t('This inspection is signed and waiting to finish, so its answers can’t change. Choose “Take the signatures back” first.'));
       const item = itemsOf(d.snapshot.structure).find((i) => i.id === value.itemId);
-      if (!item) throw new Error('That item isn’t on this inspection.');
+      if (!item) throw new Error(t('That item isn’t on this inspection.'));
       let reading: string | null = null;
       if (item.kind === 'READING' && value.reading !== null && value.reading.trim() !== '') {
         reading = parseReading(value.reading);
-        if (reading === null) throw new Error(`Enter the reading for “${item.label}” as a number.`);
+        if (reading === null) throw new Error(t('Enter the reading for “{label}” as a number.', { label: item.label }));
       }
       const note = value.note?.trim() ? value.note.trim().slice(0, INSPECTION_LIMITS.noteMax) : null;
       const result = effectiveResult(item, { result: value.result, reading });

@@ -8,6 +8,7 @@ export { useSpecialDayStore, useStarredFace, FaceStar, type SpecialDay } from '.
 import { useAuthStore } from '../../stores/auth-store';
 import { ConfettiBurst } from './AppreciationArt';
 import { useMyAppreciations } from './useMyAppreciations';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.27.0 (owner, 2 Dec 2026): "when someone gets Appreciations make sure they get a complete one day special
@@ -50,15 +51,15 @@ export function SpecialDayChip() {
   return (
     <Link
       to="/appreciations/mine"
-      aria-label={`Appreciated today by ${day.from} — open My appreciations`}
-      title={`Appreciated today by ${day.from}`}
+      aria-label={t('Appreciated today by {name} — open My appreciations', { name: day.from })}
+      title={t('Appreciated today by {name}', { name: day.from })}
       className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90 touch-wide:min-h-11"
       style={{ backgroundImage: `linear-gradient(135deg, ${band.from}, ${band.to})`, color: band.ink }}
     >
       <svg viewBox="0 0 24 24" width="14" height="14" fill="#FCD34D" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
         <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
       </svg>
-      <span className="hidden sm:inline">Appreciated today</span>
+      <span className="hidden sm:inline">{t('Appreciated today')}</span>
     </Link>
   );
 }
@@ -79,8 +80,8 @@ export function SpecialDayKeeper() {
     // Midnight (its end): the day is over without waiting for the next read.
     const left = Date.parse(next.endsAt) - Date.now();
     if (!(left > 0) || left > 86_400_000) return;
-    const t = window.setTimeout(() => set(specialDayOf(live)), left + 1000);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => set(specialDayOf(live)), left + 1000);
+    return () => window.clearTimeout(timer);
   }, [live, set]);
   useEffect(() => () => set(null), [set]);
   if (!day || !userId) return null;

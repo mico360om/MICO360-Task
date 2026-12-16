@@ -4,8 +4,6 @@ import { apiClient } from '../../api/client';
 import type { Priority } from '../../api/tasks';
 import {
   PROJECT_TEMPLATES_KEY,
-  offsetLabel,
-  offsetShort,
   templatesApi,
   type ColumnCategory,
   type ProjectTemplate,
@@ -13,7 +11,7 @@ import {
   type TemplateColumn,
 } from '../../api/templates';
 import { ApiError } from '../../lib/api-client';
-import { STATUS_META, STATUS_ORDER } from '../../lib/taskStatus';
+import { STATUS_ORDER } from '../../lib/taskStatus';
 import { statusTones } from '../../lib/colour-scheme';
 import { statusClass } from '../../lib/colour-classes';
 import { stayOnEnter } from '../../lib/enter-key';
@@ -26,8 +24,10 @@ import { ChecklistDraftEditor } from '../checklists/ChecklistDraftEditor';
 import { draftFromTree, draftToTree, templateChecklists, treeItemCount, treeLeafCount, type ChecklistDraft } from '../../lib/checklist-tree';
 import { templateTree } from '../../api/template-checklists';
 import { PRIORITIES, priorityLabel } from '../priority-option';
-import { count, TemplateGlyph } from './TemplateCard';
+import { checklistItemCount, columnCount, offsetShortWords, offsetWords, roleCount, stageWord, taskCount, TemplateGlyph } from './TemplateCard';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { fmtNumber } from '../../lib/i18n/format';
+import { currentLang, t as tx } from '../../lib/i18n';
 
 /** What the server keeps (see the backend's TEMPLATE_LIMITS). */
 export const LIMITS = { columns: 20, roles: 30, tasks: 500, roleName: 80, title: 191, description: 20_000, minOffset: -365, maxOffset: 3650, checklistTotal: 5000 };
@@ -85,32 +85,34 @@ const draftOf = (t?: ProjectTemplate | null): Draft =>
     : { name: '', description: '', columns: columnsOf(DEFAULT_BOARD), roles: [], tasks: [] };
 
 const inRange = (n: number) => n >= LIMITS.minOffset && n <= LIMITS.maxOffset;
-const RANGE_HINT = `Use a number from −${Math.abs(LIMITS.minOffset)} to ${LIMITS.maxOffset}.`;
+const rangeHint = () => tx('Use a number from −{min} to {max}.', { min: Math.abs(LIMITS.minOffset), max: LIMITS.maxOffset });
+/** A count with thousands separators ("5,000"). */
+const bigNumber = (n: number) => (currentLang() === 'ar' ? fmtNumber(n) : n.toLocaleString('en-US'));
 
 /** Everything wrong with a draft, in plain words (empty when it can be saved). */
 export function draftProblems(d: Draft): string[] {
   const out: string[] = [];
-  if (!d.name.trim()) out.push('Give the template a name.');
+  if (!d.name.trim()) out.push(tx('Give the template a name.'));
   d.columns.forEach((c, i) => {
-    if (!c.name.trim()) out.push(`Column ${i + 1} needs a name.`);
+    if (!c.name.trim()) out.push(tx('Column {n} needs a name.', { n: i + 1 }));
   });
-  if (!d.columns.some((c) => c.category !== 'DONE')) out.push('The board needs at least one column that isn’t Done, for the tasks to start in.');
+  if (!d.columns.some((c) => c.category !== 'DONE')) out.push(tx('The board needs at least one column that isn’t Done, for the tasks to start in.'));
   const seen = new Set<string>();
   d.roles.forEach((r, i) => {
     const n = r.name.trim().toLocaleLowerCase('en');
-    if (!n) out.push(`Role ${i + 1} needs a name.`);
-    else if (seen.has(n)) out.push(`Two roles are called “${r.name.trim()}”. Give each role its own name.`);
+    if (!n) out.push(tx('Role {n} needs a name.', { n: i + 1 }));
+    else if (seen.has(n)) out.push(tx('Two roles are called “{name}”. Give each role its own name.', { name: r.name.trim() }));
     seen.add(n);
   });
   d.tasks.forEach((t, i) => {
-    if (!t.title.trim()) out.push(`Task ${i + 1} needs a title.`);
+    if (!t.title.trim()) out.push(tx('Task {n} needs a title.', { n: i + 1 }));
     if (t.dueOffsetDays !== null && !inRange(t.dueOffsetDays)) {
-      out.push(`Task ${i + 1}: the due day must be from ${Math.abs(LIMITS.minOffset)} days before the start to ${LIMITS.maxOffset} days after it.`);
+      out.push(tx('Task {n}: the due day must be from {before} days before the start to {after} days after it.', { n: i + 1, before: Math.abs(LIMITS.minOffset), after: LIMITS.maxOffset }));
     }
   });
   const items = d.tasks.reduce((n, t) => n + treeItemCount(draftToTree(t.checklists)), 0);
   if (items > LIMITS.checklistTotal) {
-    out.push(`A template holds at most ${LIMITS.checklistTotal.toLocaleString('en-US')} checklist items in all; this one has ${items.toLocaleString('en-US')}.`);
+    out.push(tx('A template holds at most {max} checklist items in all; this one has {count}.', { max: bigNumber(LIMITS.checklistTotal), count: bigNumber(items) }));
   }
   return out;
 }
@@ -134,7 +136,7 @@ function toInput(d: Draft): ProjectTemplateInput {
   };
 }
 
-const reason = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? 'The server couldn’t be reached.' : 'Please try again.');
+const reason = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? tx('The server couldn’t be reached.') : tx('Please try again.'));
 
 const field = 'w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20';
 // 36px: above the site's 32px touch rule (index.css, coarse pointers), as the meeting kit's buttons.
@@ -244,7 +246,7 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
     if (to < 0 || to >= draft.tasks.length) return;
     set({ tasks: move(draft.tasks, i, to) });
     refocus.current = { key: t.id, dir };
-    announce(`Moved “${t.title.trim() || 'Untitled'}” to position ${to + 1} of ${draft.tasks.length}.`);
+    announce(tx('Moved “{name}” to position {at} of {total}.', { name: t.title.trim() || tx('Untitled'), at: to + 1, total: draft.tasks.length }));
   }
   function moveColumn(i: number, dir: Dir) {
     const to = dir === 'up' ? i - 1 : i + 1;
@@ -252,7 +254,7 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
     if (to < 0 || to >= draft.columns.length) return;
     set({ columns: move(draft.columns, i, to) });
     refocus.current = { key: c.key, dir };
-    announce(`Moved column “${c.name.trim() || 'Untitled'}” to position ${to + 1} of ${draft.columns.length}.`);
+    announce(tx('Moved column “{name}” to position {at} of {total}.', { name: c.name.trim() || tx('Untitled'), at: to + 1, total: draft.columns.length }));
   }
 
   function addTask() {
@@ -279,14 +281,14 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
       onSaved?.(saved);
       onClose();
     } catch (err) {
-      setBanner(`Couldn’t save the template. ${reason(err)}`);
+      setBanner(tx('Couldn’t save the template. {reason}', { reason: reason(err) }));
     } finally {
       busy.current = false;
       setSaving(false);
     }
   }
 
-  const heading = editing ? 'Edit project template' : 'New project template';
+  const heading = editing ? tx('Edit project template') : tx('New project template');
 
   return (
     <ModalPortal>
@@ -302,7 +304,7 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
           <div className="flex flex-none items-center gap-3 border-b border-line px-4 py-3.5 sm:px-6">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand/10 text-brand">{TemplateGlyph.project}</span>
             <h2 id={ids.title} className="flex-1 font-display text-xl font-bold text-ink">{heading}</h2>
-            <button type="button" onClick={requestClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">{ARROW.close}</button>
+            <button type="button" onClick={requestClose} aria-label={tx('Close')} title={tx('Close (Esc)')} className="grid h-10 w-10 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">{ARROW.close}</button>
           </div>
           <p data-testid="move-status" aria-live="polite" className="sr-only">{moved}</p>
 
@@ -311,82 +313,82 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
               {banner ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{banner}</p> : null}
               {problems.length ? (
                 <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
-                  <p className="font-semibold">Before saving:</p>
+                  <p className="font-semibold">{tx('Before saving:')}</p>
                   <ul className="mt-1 list-disc ps-5">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
                 </div>
               ) : null}
               {editing && !loaded ? (
                 loadQ.isError ? (
-                  <p role="alert" className="text-sm text-danger">Couldn’t load the template. <button type="button" className="font-semibold underline" onClick={() => void loadQ.refetch()}>Retry</button></p>
+                  <p role="alert" className="text-sm text-danger">{tx('Couldn’t load the template.')}{' '}<button type="button" className="font-semibold underline" onClick={() => void loadQ.refetch()}>{tx('Retry')}</button></p>
                 ) : (
-                  <div className="space-y-3" role="status" aria-label="Loading the template"><div className="skeleton h-10 rounded-xl" /><div className="skeleton h-40 rounded-xl" /></div>
+                  <div className="space-y-3" role="status" aria-label={tx('Loading the template')}><div className="skeleton h-10 rounded-xl" /><div className="skeleton h-40 rounded-xl" /></div>
                 )
               ) : (
                 <>
                   <div className="grid gap-4">
                     <div>
-                      <label htmlFor={ids.name} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">Name<span aria-hidden="true" className="text-danger">*</span></label>
-                      <input id={ids.name} value={draft.name} onChange={(e) => set({ name: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} aria-required="true" placeholder="e.g. Rig inspection" className={`${field} h-11`} />
+                      <label htmlFor={ids.name} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">{tx('Name')}<span aria-hidden="true" className="text-danger">*</span></label>
+                      <input id={ids.name} value={draft.name} onChange={(e) => set({ name: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} aria-required="true" placeholder={tx('e.g. Rig inspection')} className={`${field} h-11`} />
                     </div>
                     <div>
-                      <label htmlFor={ids.desc} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">Description <span className="text-xs font-normal text-ink-2">(optional)</span></label>
-                      <textarea id={ids.desc} value={draft.description} onChange={(e) => set({ description: e.target.value })} dir="auto" rows={2} maxLength={LIMITS.description} placeholder="What kind of project it is for" className={`${field} resize-y`} />
+                      <label htmlFor={ids.desc} className="mb-1.5 flex items-baseline gap-1.5 text-sm font-semibold text-ink">{tx('Description')} <span className="text-xs font-normal text-ink-2">{tx('(optional)')}</span></label>
+                      <textarea id={ids.desc} value={draft.description} onChange={(e) => set({ description: e.target.value })} dir="auto" rows={2} maxLength={LIMITS.description} placeholder={tx('What kind of project it is for')} className={`${field} resize-y`} />
                     </div>
                   </div>
 
                   <Section
-                    title="Board"
-                    label="Board columns"
-                    help="The columns a project made from this template starts with, first to last. Its tasks start in the first To Do column."
-                    aside={<span className="text-xs text-ink-3">{count(draft.columns.length, 'column')}</span>}
+                    title={tx('Board')}
+                    label={tx('Board columns')}
+                    help={tx('The columns a project made from this template starts with, first to last. Its tasks start in the first To Do column.')}
+                    aside={<span className="text-xs text-ink-3">{columnCount(draft.columns.length)}</span>}
                   >
                     <ol className="flex flex-col gap-2">
                       {draft.columns.map((c, i) => (
                         <li key={c.key} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-2 sm:flex-nowrap">
                           {/* 1.23.8 one colour scheme: its stage's colour (no picker). */}
-                          <span role="img" aria-label={`Column ${i + 1}: ${STATUS_META[c.category]!.label} colour`} title={`${STATUS_META[c.category]!.label} colour`} className={`h-8 w-8 flex-none rounded-lg border border-line ${statusClass(c.category).dot}`} />
-                          <input aria-label={`Column ${i + 1} name`} value={c.name} onChange={(e) => setColumn(c.key, { name: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} className={`${field} min-w-0 flex-1 basis-40`} />
-                          <select aria-label={`Column ${i + 1} stage`} value={c.category} onChange={(e) => setColumn(c.key, { category: e.target.value as ColumnCategory })} className={`${field} w-auto flex-none basis-36`}>
-                            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{STATUS_META[cat]!.label}</option>)}
+                          <span role="img" aria-label={tx('Column {n}: {stage} colour', { n: i + 1, stage: stageWord(c.category) })} title={tx('{stage} colour', { stage: stageWord(c.category) })} className={`h-8 w-8 flex-none rounded-lg border border-line ${statusClass(c.category).dot}`} />
+                          <input aria-label={tx('Column {n} name', { n: i + 1 })} value={c.name} onChange={(e) => setColumn(c.key, { name: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} className={`${field} min-w-0 flex-1 basis-40`} />
+                          <select aria-label={tx('Column {n} stage', { n: i + 1 })} value={c.category} onChange={(e) => setColumn(c.key, { category: e.target.value as ColumnCategory })} className={`${field} w-auto flex-none basis-36`}>
+                            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{stageWord(cat)}</option>)}
                           </select>
                           <div className="ms-auto flex flex-none items-center">
-                            <button type="button" ref={moveRef(c.key, 'up')} className={iconButton} disabled={i === 0} onClick={() => moveColumn(i, 'up')} aria-label={`Move column ${i + 1} up`}>{ARROW.up}</button>
-                            <button type="button" ref={moveRef(c.key, 'down')} className={iconButton} disabled={i === draft.columns.length - 1} onClick={() => moveColumn(i, 'down')} aria-label={`Move column ${i + 1} down`}>{ARROW.down}</button>
-                            <button type="button" className={`${iconButton} hover:!bg-danger-soft hover:!text-danger`} disabled={draft.columns.length <= 1} onClick={() => set({ columns: draft.columns.filter((x) => x.key !== c.key) })} aria-label={`Remove column ${i + 1}: ${c.name}`}>{ARROW.close}</button>
+                            <button type="button" ref={moveRef(c.key, 'up')} className={iconButton} disabled={i === 0} onClick={() => moveColumn(i, 'up')} aria-label={tx('Move column {n} up', { n: i + 1 })}>{ARROW.up}</button>
+                            <button type="button" ref={moveRef(c.key, 'down')} className={iconButton} disabled={i === draft.columns.length - 1} onClick={() => moveColumn(i, 'down')} aria-label={tx('Move column {n} down', { n: i + 1 })}>{ARROW.down}</button>
+                            <button type="button" className={`${iconButton} hover:!bg-danger-soft hover:!text-danger`} disabled={draft.columns.length <= 1} onClick={() => set({ columns: draft.columns.filter((x) => x.key !== c.key) })} aria-label={tx('Remove column {n}: {name}', { n: i + 1, name: c.name })}>{ARROW.close}</button>
                           </div>
                         </li>
                       ))}
                     </ol>
                     {draft.columns.length < LIMITS.columns ? (
                       <button type="button" onClick={() => set({ columns: [...draft.columns, { key: newKey('col'), name: '', category: 'TODO', color: stageColour('TODO') }] })} className="mt-2 inline-flex !min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand/10">
-                        {TemplateGlyph.plus}Add a column
+                        {TemplateGlyph.plus}{tx('Add a column')}
                       </button>
                     ) : null}
                   </Section>
 
                   {/* Custom task fields: kept from the project it was saved from (read-only here; change them in a project). */}
                   {loadQ.data?.taskFields?.length ? (
-                    <Section title="Task fields" label="Task fields" help="A project made from this template starts with these task fields. Change them in the project afterwards (Edit project).">
-                      <p className="text-sm text-ink">{loadQ.data.taskFields.map((f) => f.name).join(', ')}</p>
+                    <Section title={tx('Task fields')} label={tx('Task fields')} help={tx('A project made from this template starts with these task fields. Change them in the project afterwards (Edit project).')}>
+                      <p dir="auto" className="text-sm text-ink">{loadQ.data.taskFields.map((f) => f.name).join(currentLang() === 'ar' ? '، ' : ', ')}</p>
                     </Section>
                   ) : null}
 
                   <Section
-                    title="Roles"
-                    label="Roles"
-                    help="Tasks can name a role instead of a person. Whoever makes a project from the template picks who fills each role."
-                    aside={<span className="text-xs text-ink-3">{count(draft.roles.length, 'role')}</span>}
+                    title={tx('Roles')}
+                    label={tx('Roles')}
+                    help={tx('Tasks can name a role instead of a person. Whoever makes a project from the template picks who fills each role.')}
+                    aside={<span className="text-xs text-ink-3">{roleCount(draft.roles.length)}</span>}
                   >
                     {draft.roles.length ? (
                       <ol className="grid gap-2 sm:grid-cols-2">
                         {draft.roles.map((r, i) => (
                           <li key={r.key} className="flex items-center gap-2">
-                            <input aria-label={`Role ${i + 1} name`} value={r.name} onChange={(e) => set({ roles: draft.roles.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x)) })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.roleName} placeholder="e.g. Inspector" className={`${field} min-w-0 flex-1`} />
+                            <input aria-label={tx('Role {n} name', { n: i + 1 })} value={r.name} onChange={(e) => set({ roles: draft.roles.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x)) })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.roleName} placeholder={tx('e.g. Inspector')} className={`${field} min-w-0 flex-1`} />
                             <button
                               type="button"
                               className={`${iconButton} hover:!bg-danger-soft hover:!text-danger`}
                               onClick={() => setDraft((d) => ({ ...d, roles: d.roles.filter((x) => x.key !== r.key), tasks: d.tasks.map((t) => (t.roleKey === r.key ? { ...t, roleKey: null } : t)) }))}
-                              aria-label={`Remove role ${i + 1}: ${r.name}`}
+                              aria-label={tx('Remove role {n}: {name}', { n: i + 1, name: r.name })}
                             >
                               {ARROW.close}
                             </button>
@@ -394,29 +396,29 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
                         ))}
                       </ol>
                     ) : (
-                      <p className="text-sm text-ink-3">No roles: every task goes to the project’s owner unless it is changed afterwards.</p>
+                      <p className="text-sm text-ink-3">{tx('No roles: every task goes to the project’s owner unless it is changed afterwards.')}</p>
                     )}
                     {draft.roles.length < LIMITS.roles ? (
                       <button type="button" onClick={() => set({ roles: [...draft.roles, { key: newKey('role'), name: '' }] })} className="mt-2 inline-flex !min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand/10">
-                        {TemplateGlyph.plus}Add a role
+                        {TemplateGlyph.plus}{tx('Add a role')}
                       </button>
                     ) : null}
                   </Section>
 
                   <Section
-                    title="Tasks"
-                    label="Template tasks"
-                    help="Each is due a number of days after the project’s start (0 is the start day). A due day on a day off moves to the next working day."
-                    aside={<span className="text-xs text-ink-3">{count(draft.tasks.length, 'task')}</span>}
+                    title={tx('Tasks')}
+                    label={tx('Template tasks')}
+                    help={tx('Each is due a number of days after the project’s start (0 is the start day). A due day on a day off moves to the next working day.')}
+                    aside={<span className="text-xs text-ink-3">{taskCount(draft.tasks.length)}</span>}
                   >
                     {draft.tasks.length ? (
-                      <ol aria-label="Tasks" className="flex flex-col divide-y divide-line rounded-xl border border-line">
+                      <ol aria-label={tx('Tasks')} className="flex flex-col divide-y divide-line rounded-xl border border-line">
                         {draft.tasks.map((t, i) => {
                           const n = i + 1;
-                          const label = t.title.trim() || 'Untitled';
+                          const label = t.title.trim() || tx('Untitled');
                           const expanded = open === t.id;
                           const items = treeLeafCount(draftToTree(t.checklists));
-                          const summary = [offsetShort(t.dueOffsetDays), roleName(t.roleKey), items ? count(items, 'checklist item') : null].filter(Boolean).join(' · ');
+                          const summary = [offsetShortWords(t.dueOffsetDays), roleName(t.roleKey), items ? checklistItemCount(items) : null].filter(Boolean).join(' · ');
                           return (
                             <li key={t.id} className="p-2">
                               <div className="flex items-center gap-2">
@@ -424,7 +426,7 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
                                 <div className="min-w-0 flex-1">
                                   <p data-testid="task-title" dir="auto" className={`truncate text-sm font-medium ${t.title.trim() ? 'text-ink' : 'italic text-ink-3'}`}>{label}</p>
                                   <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-2">
-                                    <span>{summary}</span>
+                                    <span dir="auto">{summary}</span>
                                     {t.priority !== 'NORMAL' ? <PriorityBadge priority={t.priority} /> : null}
                                   </p>
                                 </div>
@@ -432,14 +434,14 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
                                   type="button"
                                   onClick={() => setOpen(expanded ? null : t.id)}
                                   aria-expanded={expanded}
-                                  aria-label={`${expanded ? 'Close' : 'Edit'} task ${n}: ${label}`}
+                                  aria-label={expanded ? tx('Close task {n}: {name}', { n, name: label }) : tx('Edit task {n}: {name}', { n, name: label })}
                                   className="h-9 flex-none rounded-lg border border-line px-2.5 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand"
                                 >
-                                  {expanded ? 'Done' : 'Edit'}
+                                  {expanded ? tx('Done', undefined, 'finish editing') : tx('Edit')}
                                 </button>
-                                <button type="button" ref={moveRef(t.id, 'up')} className={iconButton} disabled={i === 0} onClick={() => moveTask(i, 'up')} aria-label={`Move task ${n} up`}>{ARROW.up}</button>
-                                <button type="button" ref={moveRef(t.id, 'down')} className={iconButton} disabled={i === draft.tasks.length - 1} onClick={() => moveTask(i, 'down')} aria-label={`Move task ${n} down`}>{ARROW.down}</button>
-                                <button type="button" className={`${iconButton} hover:!bg-danger-soft hover:!text-danger`} onClick={() => set({ tasks: draft.tasks.filter((x) => x.id !== t.id) })} aria-label={`Remove task ${n}: ${label}`}>{ARROW.close}</button>
+                                <button type="button" ref={moveRef(t.id, 'up')} className={iconButton} disabled={i === 0} onClick={() => moveTask(i, 'up')} aria-label={tx('Move task {n} up', { n })}>{ARROW.up}</button>
+                                <button type="button" ref={moveRef(t.id, 'down')} className={iconButton} disabled={i === draft.tasks.length - 1} onClick={() => moveTask(i, 'down')} aria-label={tx('Move task {n} down', { n })}>{ARROW.down}</button>
+                                <button type="button" className={`${iconButton} hover:!bg-danger-soft hover:!text-danger`} onClick={() => set({ tasks: draft.tasks.filter((x) => x.id !== t.id) })} aria-label={tx('Remove task {n}: {name}', { n, name: label })}>{ARROW.close}</button>
                               </div>
                               {expanded ? (
                                 <TaskFields
@@ -458,14 +460,14 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
                         })}
                       </ol>
                     ) : (
-                      <p className="text-sm text-ink-3">No tasks yet.</p>
+                      <p className="text-sm text-ink-3">{tx('No tasks yet.')}</p>
                     )}
                     {draft.tasks.length < LIMITS.tasks ? (
                       <button type="button" onClick={addTask} className="mt-2 inline-flex !min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand/10">
-                        {TemplateGlyph.plus}Add a task
+                        {TemplateGlyph.plus}{tx('Add a task')}
                       </button>
                     ) : (
-                      <p className="mt-2 text-xs text-ink-2">A template holds up to {LIMITS.tasks} tasks.</p>
+                      <p className="mt-2 text-xs text-ink-2">{tx('A template holds up to {max} tasks.', { max: LIMITS.tasks })}</p>
                     )}
                   </Section>
                 </>
@@ -474,19 +476,17 @@ export function ProjectTemplateEditor({ templateId, onClose, onSaved }: { templa
 
             <div className="flex flex-none items-center gap-2 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
               <button type="button" onClick={requestClose} disabled={saving} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                Cancel
-              </button>
+                {tx('Cancel')}</button>
               <Button type="submit" shortcut={editing ? 'save' : 'submit'} showShortcut loading={saving} disabled={editing && !loaded} className="!min-h-[44px] flex-[2] sm:flex-none sm:min-w-[10rem]">
-                {saving ? 'Saving…' : editing ? 'Save template' : 'Create template'}
+                {saving ? tx('Saving…') : editing ? tx('Save template') : tx('Create template')}
               </Button>
             </div>
           </form>
         </div>
       </div>
       {confirmClose ? (
-        <ConfirmDialog title="Discard your changes?" confirmLabel="Discard" keepLabel="Keep editing" onConfirm={() => { setConfirmClose(false); onClose(); }} onClose={() => setConfirmClose(false)}>
-          What you changed in this template hasn’t been saved.
-        </ConfirmDialog>
+        <ConfirmDialog title={tx('Discard your changes?')} confirmLabel={tx('Discard')} keepLabel={tx('Keep editing')} onConfirm={() => { setConfirmClose(false); onClose(); }} onClose={() => setConfirmClose(false)}>
+          {tx('What you changed in this template hasn’t been saved.')}</ConfirmDialog>
       ) : null}
     </ModalPortal>
   );
@@ -518,20 +518,20 @@ function TaskFields({ n, task, roles, onChange, titleRef }: { n: number; task: D
   }
 
   return (
-    <fieldset role="group" aria-label={`Task ${n}`} className="mt-2 grid gap-3 rounded-xl bg-ground/60 p-3 sm:grid-cols-2">
+    <fieldset role="group" aria-label={tx('Task {n}', { n })} className="mt-2 grid gap-3 rounded-xl bg-ground/60 p-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
-        <label htmlFor={ids.title} className="mb-1 block text-xs font-semibold text-ink">Title</label>
-        <input id={ids.title} ref={titleRef} value={task.title} onChange={(e) => onChange({ title: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} placeholder="What needs to be done?" className={field} />
+        <label htmlFor={ids.title} className="mb-1 block text-xs font-semibold text-ink">{tx('Title')}</label>
+        <input id={ids.title} ref={titleRef} value={task.title} onChange={(e) => onChange({ title: e.target.value })} onKeyDown={stayOnEnter} dir="auto" maxLength={LIMITS.title} placeholder={tx('What needs to be done?')} className={field} />
       </div>
       <div>
-        <span className="mb-1 block text-xs font-semibold text-ink">Due</span>
+        <span className="mb-1 block text-xs font-semibold text-ink">{tx('Due')}</span>
         <div className="flex flex-wrap items-center gap-2">
           <input
             id={ids.offset}
             type="text"
             inputMode="numeric"
             autoComplete="off"
-            aria-label="Days after the start"
+            aria-label={tx('Days after the start')}
             aria-invalid={outOfRange ? true : undefined}
             aria-describedby={outOfRange ? `${ids.offsetErr} ${ids.offsetNote}` : ids.offsetNote}
             placeholder="—"
@@ -540,36 +540,35 @@ function TaskFields({ n, task, roles, onChange, titleRef }: { n: number; task: D
             onKeyDown={stayOnEnter}
             className={`${field} !w-24 flex-none tabular-nums ${outOfRange ? '!border-danger focus:!ring-danger/20' : ''}`}
           />
-          <span className="text-xs text-ink-2">days after the start</span>
+          <span className="text-xs text-ink-2">{tx('days after the start')}</span>
           <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-ink">
             <input type="checkbox" checked={noDate} onChange={(e) => onChange({ dueOffsetDays: e.target.checked ? null : 0 })} className="h-4 w-4 accent-brand" />
-            No due date
-          </label>
+            {tx('No due date')}</label>
         </div>
-        {outOfRange ? <p id={ids.offsetErr} className="mt-1 text-xs font-medium text-danger">{RANGE_HINT}</p> : null}
-        <p id={ids.offsetNote} className="mt-1 text-xs text-ink-3">{offsetLabel(task.dueOffsetDays)}{noDate ? '' : '. A negative number is before the start.'}</p>
+        {outOfRange ? <p id={ids.offsetErr} className="mt-1 text-xs font-medium text-danger">{rangeHint()}</p> : null}
+        <p id={ids.offsetNote} className="mt-1 text-xs text-ink-3">{noDate ? offsetWords(task.dueOffsetDays) : tx('{due}. A negative number is before the start.', { due: offsetWords(task.dueOffsetDays) })}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-2">
         <div>
-          <label htmlFor={ids.priority} className="mb-1 block text-xs font-semibold text-ink">Priority</label>
+          <label htmlFor={ids.priority} className="mb-1 block text-xs font-semibold text-ink">{tx('Priority')}</label>
           <select id={ids.priority} value={task.priority} onChange={(e) => onChange({ priority: e.target.value as Priority })} className={field}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{priorityLabel(p)}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor={ids.role} className="mb-1 block text-xs font-semibold text-ink">Who does it</label>
+          <label htmlFor={ids.role} className="mb-1 block text-xs font-semibold text-ink">{tx('Who does it')}</label>
           <select id={ids.role} value={task.roleKey ?? ''} onChange={(e) => onChange({ roleKey: e.target.value || null })} className={field}>
-            <option value="">The project’s owner</option>
+            <option value="">{tx('The project’s owner')}</option>
             {roles.filter((r) => r.name.trim()).map((r) => <option key={r.key} value={r.key}>{r.name.trim()}</option>)}
           </select>
         </div>
       </div>
       <div className="sm:col-span-2">
-        <label htmlFor={ids.desc} className="mb-1 block text-xs font-semibold text-ink">Description <span className="font-normal text-ink-2">(optional)</span></label>
+        <label htmlFor={ids.desc} className="mb-1 block text-xs font-semibold text-ink">{tx('Description')} <span className="font-normal text-ink-2">{tx('(optional)')}</span></label>
         <textarea id={ids.desc} value={task.description} onChange={(e) => onChange({ description: e.target.value })} dir="auto" rows={3} maxLength={LIMITS.description} className={`${field} resize-y`} />
       </div>
       <div className="sm:col-span-2">
-        <span className="mb-1 block text-xs font-semibold text-ink">Checklists <span className="font-normal text-ink-2">(optional)</span></span>
+        <span className="mb-1 block text-xs font-semibold text-ink">{tx('Checklists')} <span className="font-normal text-ink-2">{tx('(optional)')}</span></span>
         <ChecklistDraftEditor draft={task.checklists} onChange={(checklists) => onChange({ checklists })} />
       </div>
     </fieldset>

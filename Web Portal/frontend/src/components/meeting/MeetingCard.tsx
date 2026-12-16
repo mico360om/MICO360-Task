@@ -10,10 +10,11 @@ import { isUnderWay } from '../../lib/meeting-list';
 import { todayKey, zonedDayKey } from '../../lib/due-date';
 import { seriesHref } from '../../lib/meeting-series';
 import { SeriesIcon } from './series/SeriesLine';
+import { plural, t } from '../../lib/i18n';
 
 /** Where it happens: the place, else "Online". */
 export function meetingPlace(m: Pick<Meeting, 'location' | 'onlineLink'>) {
-  return m.location ? <bdi>{m.location}</bdi> : m.onlineLink ? 'Online' : null;
+  return m.location ? <bdi>{m.location}</bdi> : m.onlineLink ? t('Online', undefined, 'meeting') : null;
 }
 
 /** The meeting's project with its picture, or "Standalone". */
@@ -21,7 +22,7 @@ export function MeetingProject({ project: p }: { project: ProjectLook | null }) 
   return (
     <span className={`inline-flex min-w-0 items-center ${p ? 'gap-1.5 text-ink-2' : 'gap-1 text-ink-3'}`}>
       {p ? <ProjectAvatar project={p} size="xs" /> : <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-line" />}
-      <span className="truncate">{p ? <bdi>{p.name}</bdi> : 'Standalone'}</span>
+      <span className="truncate">{p ? <bdi>{p.name}</bdi> : t('Standalone')}</span>
     </span>
   );
 }
@@ -98,15 +99,15 @@ export function MeetingCard({
           <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <MeetingProject project={project} />
             {organizer ? (
-              <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-ink-2" title="Organizer">
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-ink-2" title={t('Organizer')}>
                 <span className="flex-none text-ink-3">{Icon.user}</span>
-                <span className="sr-only">Organizer: </span>
+                <span className="sr-only">{t('Organizer:')} </span>
                 <span className="truncate"><bdi>{organizer}</bdi></span>
               </span>
             ) : null}
           </p>
         </div>
-        <ActionMenu label={`More actions for ${m.title}`} items={actions} className="relative z-10 -me-1.5 -mt-1 flex-none self-start" />
+        <ActionMenu label={t('More actions for {title}', { title: m.title })} items={actions} className="relative z-10 -me-1.5 -mt-1 flex-none self-start" />
       </div>
       {/* The footer: who's coming, then how far it got. On a narrow card the chips take the line under
           the people; on a wide one (a container query on the card's width, the same for every card
@@ -116,26 +117,26 @@ export function MeetingCard({
           <People names={m.attendees} faces={m.attendeeFaces} count={m.attendeeCount} className="flex-none" />
           {/* py-0.5: a line of chips is as tall as the faces, so beside them it sits level. */}
           <div data-card-chips className="flex min-w-0 flex-wrap items-center gap-1.5 py-0.5 text-xs empty:hidden [@container(min-width:27rem)]:ms-auto [@container(min-width:27rem)]:justify-end">
-            {live ? <Badge tone="brand" dot>Under way</Badge> : m.status !== 'SCHEDULED' && statusShown ? <Badge tone={meetingStatusTone(m.status)}>{MEETING_STATUS_LABELS[m.status]}</Badge> : null}
-            {minutes ? <Badge tone={minutes.tone}>{minutes.label}</Badge> : null}
-            {decisions ? <span className="whitespace-nowrap text-ink-2">{decisions} {decisions === 1 ? 'decision' : 'decisions'}</span> : null}
-            {open ? <Badge tone="warning">{open} open</Badge> : null}
+            {live ? <Badge tone="brand" dot>{t('Under way')}</Badge> : m.status !== 'SCHEDULED' && statusShown ? <Badge tone={meetingStatusTone(m.status)}>{t(MEETING_STATUS_LABELS[m.status])}</Badge> : null}
+            {minutes ? <Badge tone={minutes.tone}>{t(minutes.label)}</Badge> : null}
+            {decisions ? <span className="whitespace-nowrap text-ink-2">{plural(decisions, { one: '{count} decision', other: '{count} decisions' })}</span> : null}
+            {open ? <Badge tone="warning">{plural(open, { one: '{count} open', other: '{count} open' })}</Badge> : null}
             {/* 1.23: its series — the name opens the Series page (above the card's own link). */}
             {m.seriesId && m.seriesName ? (
               <Link
                 to={seriesHref(m.seriesId)}
-                title={`Series: ${m.seriesName}`}
+                title={t('Series: {name}', { name: m.seriesName })}
                 className="relative z-10 inline-flex min-h-6 max-w-[14rem] items-center gap-1 rounded-md bg-ground px-1.5 text-ink-2 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!min-h-11"
               >
                 <span className="flex-none text-ink-3"><SeriesIcon /></span>
-                <span className="sr-only">Series: </span>
+                <span className="sr-only">{t('Series:')} </span>
                 <bdi className="truncate">{m.seriesName}</bdi>
               </Link>
             ) : null}
             {seriesIdOf(m) ? (
-              <span className="text-ink-3" title="A repeating meeting">
+              <span className="text-ink-3" title={t('A repeating meeting')}>
                 {Icon.repeat}
-                <span className="sr-only">Repeats</span>
+                <span className="sr-only">{t('Repeats')}</span>
               </span>
             ) : null}
           </div>

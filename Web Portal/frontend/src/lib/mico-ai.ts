@@ -6,6 +6,8 @@
  */
 import type { CellKind, CellValue, MicoAiChat, MicoAiMessage } from '../api/mico-ai';
 import { shiftDayKey, todayKey, zonedDayKey } from './due-date';
+import { currentLang, msg, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 export interface Run {
   text: string;
@@ -55,6 +57,7 @@ function dayLabel(key: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key);
   if (!m) return key;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (currentLang() === 'ar') return fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   return `${DAYS[d.getUTCDay()]} ${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}`;
 }
 
@@ -69,7 +72,7 @@ export function cellDisplay(kind: CellKind | undefined, v: CellValue): string {
       return s.length > 10 ? `${dayLabel(s.slice(0, 10))}, ${s.slice(11, 16)}` : dayLabel(s);
     }
     case 'days':
-      return `${v} ${Number(v) === 1 ? 'day' : 'days'}`;
+      return plural(Number(v), { one: '{count} day', other: '{count} days' }, { count: String(v) });
     case 'percent':
       return `${v}%`;
     default:
@@ -77,7 +80,7 @@ export function cellDisplay(kind: CellKind | undefined, v: CellValue): string {
   }
 }
 
-export const chatTitle = (c: Pick<MicoAiChat, 'title'>): string => c.title.trim() || 'New chat';
+export const chatTitle = (c: Pick<MicoAiChat, 'title'>): string => c.title.trim() || t('New chat');
 
 export interface ChatGroup {
   label: 'Today' | 'Yesterday' | 'Previous 7 days' | 'Older';
@@ -90,10 +93,10 @@ export function chatGroups(chats: MicoAiChat[], now: Date, timeZone: string): Ch
   const yesterday = shiftDayKey(today, -1);
   const weekAgo = shiftDayKey(today, -7);
   const groups: ChatGroup[] = [
-    { label: 'Today', chats: [] },
-    { label: 'Yesterday', chats: [] },
-    { label: 'Previous 7 days', chats: [] },
-    { label: 'Older', chats: [] },
+    { label: msg('Today'), chats: [] },
+    { label: msg('Yesterday'), chats: [] },
+    { label: msg('Previous 7 days'), chats: [] },
+    { label: msg('Older'), chats: [] },
   ];
   const sorted = [...chats].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt, 'en'));
   for (const c of sorted) {
@@ -117,17 +120,17 @@ export function copyTextOf(m: MicoAiMessage): string {
     const rows = t.rows.map((r) => r.cells.map((v, i) => cellDisplay(t.columns[i]?.kind, v)).join('\t'));
     parts.push([t.title, head, ...rows].join('\n'));
   }
-  if (m.answer?.sources.length) parts.push(`Sources: ${m.answer.sources.map((s) => s.label).join(', ')}`);
+  if (m.answer?.sources.length) parts.push(t('Sources: {list}', { list: m.answer.sources.map((s) => s.label).join(', ') }));
   return parts.filter(Boolean).join('\n\n');
 }
 
 /** What a new chat suggests asking; the last one names one of the person's projects when there is one. */
 export function suggestedQuestions(projectName: string | null): string[] {
   return [
-    'Which of my tasks are overdue?',
-    'Summarize this week’s meetings',
-    'Workload report for my team this week',
-    projectName ? `What changed in ${projectName} yesterday?` : 'Which projects need attention?',
+    t('Which of my tasks are overdue?'),
+    t('Summarize this week’s meetings'),
+    t('Workload report for my team this week'),
+    projectName ? t('What changed in {project} yesterday?', { project: projectName }) : t('Which projects need attention?'),
   ];
 }
 

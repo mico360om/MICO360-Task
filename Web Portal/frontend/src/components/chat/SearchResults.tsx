@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { chatApi, type ApiMessage } from '../../api/chat';
 import { dayLabel, highlightParts, searchSnippet } from '../../lib/chat-model';
+import { plural, t } from '../../lib/i18n';
 import { clockTime } from './MessageItem';
 
 /** Shortest search the server runs. */
@@ -44,25 +45,25 @@ export function SearchResults({
   });
 
   if (q.trim().length < SEARCH_MIN) {
-    return <p className="px-3 py-3 text-xs text-ink-2">Type at least {SEARCH_MIN} letters to search messages.</p>;
+    return <p className="px-3 py-3 text-xs text-ink-2">{t('Type at least {n} letters to search messages.', { n: SEARCH_MIN })}</p>;
   }
-  if (!ready || results.isLoading) return <p role="status" className="px-3 py-3 text-xs text-ink-2">Searching…</p>;
+  if (!ready || results.isLoading) return <p role="status" className="px-3 py-3 text-xs text-ink-2">{t('Searching…')}</p>;
   if (results.isError) {
     return (
       <p role="alert" className="px-3 py-3 text-xs text-danger">
-        Couldn’t search messages.{' '}
-        <button type="button" onClick={() => void results.refetch()} className="font-semibold underline">Retry</button>
+        {t('Couldn’t search messages.')}{' '}
+        <button type="button" onClick={() => void results.refetch()} className="font-semibold underline">{t('Retry')}</button>
       </p>
     );
   }
   const list = Array.isArray(results.data) ? results.data : [];
-  if (list.length === 0) return <p role="status" className="px-3 py-3 text-xs text-ink-2">No messages match “{term}”.</p>;
+  if (list.length === 0) return <p role="status" className="px-3 py-3 text-xs text-ink-2">{t('No messages match “{q}”.', { q: term })}</p>;
   return (
     <>
       <p role="status" className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-        {list.length} {list.length === 1 ? 'message' : 'messages'}
+        {plural(list.length, { one: '{count} message', other: '{count} messages' })}
       </p>
-      <ul aria-label="Message results" className="flex flex-col gap-0.5 px-1.5 pb-2">
+      <ul aria-label={t('Message results')} className="flex flex-col gap-0.5 px-1.5 pb-2">
         {list.map((m) => (
           <li key={m.id}>
             <button

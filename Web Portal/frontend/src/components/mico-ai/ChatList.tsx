@@ -4,6 +4,7 @@ import { chatGroups, chatTitle } from '../../lib/mico-ai';
 import { Menu } from '../chat/Popover';
 import { MoreIcon, PlusIcon, SearchIcon } from '../chat/icons';
 import { MicoAiMark } from './AnswerParts';
+import { t } from '../../lib/i18n';
 
 export interface ChatListProps {
   chats: MicoAiChat[];
@@ -35,7 +36,7 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiCha
       <li className="px-1 py-0.5">
         <input
           autoFocus
-          aria-label="Chat name"
+          aria-label={t('Chat name')}
           defaultValue={chat.title}
           maxLength={200}
           dir="auto"
@@ -68,7 +69,7 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiCha
       <button
         ref={more}
         type="button"
-        aria-label={`More for ${title}`}
+        aria-label={t('More for {name}', { name: title })}
         aria-haspopup="menu"
         aria-expanded={menu}
         onClick={() => setMenu((v) => !v)}
@@ -79,11 +80,11 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiCha
       {menu ? (
         <Menu
           anchor={more.current}
-          label={`Chat ${title}`}
+          label={t('Chat {name}', { name: title })}
           onClose={() => setMenu(false)}
           items={[
-            { label: 'Rename', onSelect: () => setEditing(true) },
-            { label: 'Delete…', danger: true, onSelect: () => onDelete(chat) },
+            { label: t('Rename'), onSelect: () => setEditing(true) },
+            { label: t('Delete…'), danger: true, onSelect: () => onDelete(chat) },
           ]}
         />
       ) : null}
@@ -98,14 +99,14 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiCha
 export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRename, onDelete, timeZone, loading, error, now = new Date() }: ChatListProps) {
   const groups = chatGroups(chats, now, timeZone);
   return (
-    <nav aria-label="Chats" className="flex h-full min-h-0 flex-col">
+    <nav aria-label={t('Chats')} className="flex h-full min-h-0 flex-col">
       <div className="space-y-3 px-3 pb-3 pt-3.5">
         {/* Room on the right for the sheet's Close button (on a phone or tablet). */}
         <div className="flex items-center gap-2.5 pe-11 ps-1 lg:pe-1">
           <MicoAiMark />
           <div className="min-w-0">
-            <p className="font-display text-base font-semibold leading-tight text-ink">MICO AI</p>
-            <p className="truncate text-xs text-ink-3">Answers from your MICO360 data</p>
+            <p translate="no" className="font-display text-base font-semibold leading-tight text-ink">MICO AI</p>
+            <p className="truncate text-xs text-ink-3">{t('Answers from your MICO360 data')}</p>
           </div>
         </div>
         <button
@@ -114,7 +115,7 @@ export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRen
           className="flex min-h-10 touch-wide:!min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-gradient px-3 text-sm font-semibold text-white shadow-brand transition-shadow hover:shadow-lift"
         >
           <PlusIcon size={16} />
-          New chat
+          {t('New chat')}
         </button>
         <div className="relative">
           <span className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-3">
@@ -123,8 +124,8 @@ export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRen
           <input
             type="search"
             role="searchbox"
-            aria-label="Search chats"
-            placeholder="Search chats"
+            aria-label={t('Search chats')}
+            placeholder={t('Search chats')}
             value={query}
             dir="auto"
             onChange={(e) => onQuery(e.target.value)}
@@ -135,20 +136,20 @@ export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRen
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-line/70 px-2 py-2">
         {error ? (
           <p className="px-2 py-3 text-sm text-danger">
-            Your chats couldn’t be loaded.{' '}
+            {t('Your chats couldn’t be loaded.')}{' '}
             <button type="button" onClick={error} className="font-semibold underline">
-              Try again
+              {t('Try again')}
             </button>
           </p>
         ) : loading && chats.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-ink-3">Loading…</p>
+          <p className="px-2 py-3 text-sm text-ink-3">{t('Loading…')}</p>
         ) : groups.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-ink-3">{query.trim() ? `No chats match “${query.trim()}”.` : 'No chats yet. Ask a question to start one.'}</p>
+          <p className="px-2 py-3 text-sm text-ink-3">{query.trim() ? t('No chats match “{q}”.', { q: query.trim() }) : t('No chats yet. Ask a question to start one.')}</p>
         ) : (
           groups.map((g) => (
             <div key={g.label} className="pb-2">
               <h2 className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-                {g.label}
+                {t(g.label)}
               </h2>
               <ul className="space-y-0.5">
                 {g.chats.map((c) => (
@@ -159,7 +160,7 @@ export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRen
           ))
         )}
       </div>
-      <p className="border-t border-line/70 px-4 py-3 text-xs leading-relaxed text-ink-3">MICO AI only uses what you can see in MICO360 Tasks. Your chats are private to you.</p>
+      <p className="border-t border-line/70 px-4 py-3 text-xs leading-relaxed text-ink-3">{t('MICO AI only uses what you can see in MICO360 Tasks. Your chats are private to you.')}</p>
     </nav>
   );
 }

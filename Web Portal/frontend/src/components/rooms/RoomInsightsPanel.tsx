@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
 import { fieldClass } from '../ui/Field';
+import { plural, t } from '../../lib/i18n';
 
 export const ROOM_INSIGHTS_KEY = ['room-insights'] as const;
 const ACTION = `rounded-lg border border-line px-3 text-sm font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink min-h-10 ${TOUCH_TALL}`;
@@ -47,13 +48,12 @@ export function RoomInsightsCard() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id={`${id}-h`} className="font-display text-base font-bold text-ink">
-            Room usage{d ? ` — ${d.numbers.monthLabel}` : ''}
+            {t('Room usage')}{d ? ` — ${d.numbers.monthLabel}` : ''}
           </h2>
-          <p className="text-xs text-ink-2">How the meeting rooms were used, in a few sentences.</p>
+          <p className="text-xs text-ink-2">{t('How the meeting rooms were used, in a few sentences.')}</p>
         </div>
         <label className="flex flex-col gap-1 text-xs text-ink-2">
-          Month
-          <input
+          {t('Month')}<input
             type="month"
             value={month || d?.month || ''}
             onChange={(e) => setMonth(e.target.value)}
@@ -63,9 +63,9 @@ export function RoomInsightsCard() {
       </div>
 
       {q.isError ? (
-        <LoadError what="the room insights" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the room insights')} onRetry={() => void q.refetch()} />
       ) : !d ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{t('Loading…')}</p>
       ) : (
         <>
           <ul dir={ar ? 'rtl' : 'ltr'} lang={ar ? 'ar' : 'en'} className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-ink" data-source={d.source}>
@@ -80,21 +80,21 @@ export function RoomInsightsCard() {
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p role="status" aria-live="polite" className="text-xs text-ink-3">
-              {d.writing ? 'The AI is writing the summary…' : d.source === 'ai' ? 'Written by AI from the numbers below.' : 'Worked out from the bookings.'}
+              {d.writing ? t('The AI is writing the summary…') : d.source === 'ai' ? t('Written by AI from the numbers below.') : t('Worked out from the bookings.')}
             </p>
             {d.aiAvailable ? (
               <button type="button" className={ACTION} disabled={d.writing || write.isPending} onClick={() => write.mutate()}>
-                {d.source === 'ai' ? 'Write again with AI' : 'Write with AI'}
+                {d.source === 'ai' ? t('Write again with AI') : t('Write with AI')}
               </button>
             ) : null}
           </div>
-          {write.isError ? <p className="text-xs font-medium text-danger">{words(write.error, 'Couldn’t start the AI summary. Please try again.')}</p> : null}
+          {write.isError ? <p className="text-xs font-medium text-danger">{words(write.error, t('Couldn’t start the AI summary. Please try again.'))}</p> : null}
           <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
             {[
-              ['Bookings', String(d.numbers.bookings)],
-              ['Booked time', `${d.numbers.bookedPercent}%`],
-              ['Rooms', String(d.numbers.roomCount)],
-              ['No-shows', d.numbers.noShows ? `${d.numbers.noShows.percent}%` : '—'],
+              [t('Bookings'), String(d.numbers.bookings)],
+              [t('Booked time'), `${d.numbers.bookedPercent}%`],
+              [t('Rooms'), String(d.numbers.roomCount)],
+              [t('No-shows'), d.numbers.noShows ? `${d.numbers.noShows.percent}%` : '—'],
             ].map(([k, v]) => (
               <div key={k} className="rounded-lg bg-ground px-2 py-2">
                 <dt className="text-[11px] text-ink-2">{k}</dt>
@@ -105,12 +105,11 @@ export function RoomInsightsCard() {
           {d.emailOn !== null ? (
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink">Monthly email</p>
+                <p className="text-sm font-medium text-ink">{t('Monthly email')}</p>
                 <p id={`${id}-e`} className="text-xs text-ink-2">
-                  Early each month, administrators and managers get last month’s summary (each in their own language).
-                </p>
+                  {t('Early each month, administrators and managers get last month’s summary (each in their own language).')}</p>
               </div>
-              <Toggle on={d.emailOn} onChange={() => email.mutate(!d.emailOn)} label="Monthly email" describedBy={`${id}-e`} disabled={email.isPending} />
+              <Toggle on={d.emailOn} onChange={() => email.mutate(!d.emailOn)} label={t('Monthly email')} describedBy={`${id}-e`} disabled={email.isPending} />
             </div>
           ) : null}
         </>
@@ -141,32 +140,36 @@ export function RoomNoShowsCard() {
     <section className="card card-pad space-y-3" aria-labelledby={`${id}-h`} data-room-no-shows>
       <div>
         <h2 id={`${id}-h`} className="font-display text-base font-bold text-ink">
-          Rooms often left empty
-        </h2>
-        <p className="text-xs text-ink-2">Repeating meetings where nobody checked in at least half the time (last 60 days).</p>
+          {t('Rooms often left empty')}</h2>
+        <p className="text-xs text-ink-2">{t('Repeating meetings where nobody checked in at least half the time (last 60 days).')}</p>
       </div>
       {q.isError ? (
-        <LoadError what="the list" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the list')} onRetry={() => void q.refetch()} />
       ) : !Array.isArray(q.data) ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{t('Loading…')}</p>
       ) : !q.data.length ? (
-        <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">None — repeating meetings are using their rooms.</p>
+        <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('None — repeating meetings are using their rooms.')}</p>
       ) : (
         <ul className="divide-y divide-line">
           {q.data.map((s) => (
             <li key={s.seriesKey} className="flex flex-wrap items-center justify-between gap-3 py-2.5" data-series={s.title}>
               <div className="min-w-0">
-                <p className="font-semibold text-ink [overflow-wrap:anywhere]">{s.title}</p>
+                <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{s.title}</p>
                 <p className="text-xs text-ink-2">
-                  {[s.roomName, s.organizerName].filter(Boolean).join(' · ')} · nobody checked in {s.noShows} of {s.samples} times ({s.percent}%)
+                  <bdi>{[s.roomName, s.organizerName].filter(Boolean).join(' · ')}</bdi> ·{' '}
+                  {plural(
+                    s.samples,
+                    { one: 'nobody checked in {noShows} of {count} times ({percent}%)', other: 'nobody checked in {noShows} of {count} times ({percent}%)' },
+                    { noShows: s.noShows, percent: s.percent },
+                  )}
                 </p>
               </div>
               {s.upcoming ? (
                 <button type="button" className={ACTION} onClick={() => setAsking(s)}>
-                  Release future dates ({s.upcoming})
+                  {t('Release future dates ({count})', { count: s.upcoming })}
                 </button>
               ) : (
-                <span className="text-xs text-ink-3">No future dates</span>
+                <span className="text-xs text-ink-3">{t('No future dates')}</span>
               )}
             </li>
           ))}
@@ -174,15 +177,17 @@ export function RoomNoShowsCard() {
       )}
       {asking ? (
         <ConfirmDialog
-          title={`Release the room for “${asking.title}”?`}
-          confirmLabel={`Release ${asking.upcoming} ${asking.upcoming === 1 ? 'date' : 'dates'}`}
+          title={t('Release the room for “{title}”?', { title: asking.title })}
+          confirmLabel={plural(asking.upcoming, { one: 'Release {count} date', other: 'Release {count} dates' })}
           busy={release.isPending}
-          error={release.isError ? words(release.error, 'Couldn’t release the room. Please try again.') : undefined}
+          error={release.isError ? words(release.error, t('Couldn’t release the room. Please try again.')) : undefined}
           onConfirm={() => release.mutate(asking)}
           onClose={() => setAsking(null)}
         >
-          The room is freed for the meeting’s {asking.upcoming} future {asking.upcoming === 1 ? 'date' : 'dates'}. The meetings stay; the organiser is told and
-          can pick a room again.
+          {plural(asking.upcoming, {
+            one: 'The room is freed for the meeting’s {count} future date. The meetings stay; the organiser is told and can pick a room again.',
+            other: 'The room is freed for the meeting’s {count} future dates. The meetings stay; the organiser is told and can pick a room again.',
+          })}
         </ConfirmDialog>
       ) : null}
     </section>

@@ -20,6 +20,7 @@ import { FOCUSES, filterChips, filterMeetings, groupMeetings, hasActiveFilters, 
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useNow } from '../lib/useNow';
 import { useShortcut } from '../components/shortcuts/ShortcutProvider';
+import { plural, t } from '../lib/i18n';
 
 /**
  * The cards: one column on a phone, two on a tablet and a laptop, three on a wide screen (from
@@ -141,15 +142,15 @@ export function MeetingsPage() {
     // 1.26: cancelling and deleting are the organizers' (an older server leaves canManage out: as canEdit).
     const canManage = canEdit && m.canManage !== false;
     const ended = m.status === 'CANCELLED' || m.status === 'COMPLETED';
-    const items: ActionMenuItem[] = [{ label: 'Open', onSelect: () => navigate(`/meetings/${m.id}`) }];
-    if (canEdit && m.status !== 'CANCELLED') items.push({ label: 'Edit details', onSelect: () => setEditing(m) });
-    items.push({ label: 'Duplicate', onSelect: () => duplicate.mutate(m.id) });
+    const items: ActionMenuItem[] = [{ label: t('Open'), onSelect: () => navigate(`/meetings/${m.id}`) }];
+    if (canEdit && m.status !== 'CANCELLED') items.push({ label: t('Edit details'), onSelect: () => setEditing(m) });
+    items.push({ label: t('Duplicate'), onSelect: () => duplicate.mutate(m.id) });
     items.push({
-      label: 'Export minutes (PDF)',
-      onSelect: () => void exportMinutes(m).catch((err) => setNotice({ text: meetingFailure(err, 'Couldn’t export the minutes.'), error: true })),
+      label: t('Export minutes (PDF)'),
+      onSelect: () => void exportMinutes(m).catch((err) => setNotice({ text: meetingFailure(err, t('Couldn’t export the minutes.')), error: true })),
     });
-    if (canManage && !ended) items.push({ label: 'Cancel meeting…', danger: true, onSelect: () => setCancelling(m) });
-    if (canManage) items.push({ label: 'Delete meeting…', danger: true, onSelect: () => setDeleting(m) });
+    if (canManage && !ended) items.push({ label: t('Cancel meeting…'), danger: true, onSelect: () => setCancelling(m) });
+    if (canManage) items.push({ label: t('Delete meeting…'), danger: true, onSelect: () => setDeleting(m) });
     return items;
   }
 
@@ -158,7 +159,7 @@ export function MeetingsPage() {
       {/* One line: the title, the search, the filters, whose meetings and New meeting. */}
       {/* Release B: when the actions wrap (the Learn link takes room), the title stays on their first line. */}
       <div className="relative z-20 mb-3 flex flex-wrap items-start gap-x-4 gap-y-2 animate-fade-in-up">
-        <PageTitle eyebrow="Workspace" title="Meetings" learn="meetings" className="min-h-10 flex-none content-center touch-wide:min-h-11" />
+        <PageTitle eyebrow={t('Workspace')} title={t('Meetings')} learn="meetings" className="min-h-10 flex-none content-center touch-wide:min-h-11" />
         <div className="flex min-h-10 min-w-0 flex-[1_1_36rem] flex-wrap items-center gap-2">
           <label className="relative min-w-[11rem] flex-1 sm:max-w-xs">
             <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-ink-2">
@@ -168,17 +169,17 @@ export function MeetingsPage() {
               id="ml-search"
               type="search"
               data-page-search
-              aria-label="Search meetings"
+              aria-label={t('Search meetings')}
               dir="auto"
               value={filters.q}
               onChange={(e) => update({ q: e.target.value })}
-              placeholder="Search title, place, project, organizer"
+              placeholder={t('Search title, place, project, organizer')}
               className="h-10 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
             />
           </label>
           <FiltersButton filters={filters} sort={sort} count={filterCount} projects={projects} series={seriesList} onChange={update} onClearAll={clearAll} />
           {/* Whose meetings: a choice of its own, apart from the filters. */}
-          <div role="group" aria-label="Whose meetings" className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+          <div role="group" aria-label={t('Whose meetings')} className="inline-flex rounded-xl border border-line bg-surface p-0.5">
             {(['all', 'mine'] as Scope[]).map((s) => (
               <button
                 key={s}
@@ -188,8 +189,8 @@ export function MeetingsPage() {
                 className={`min-h-[2.25rem] touch-wide:!min-h-11 rounded-lg px-3 text-sm font-medium transition-colors ${scope === s ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:text-ink'}`}
               >
                 {/* Shorter words on a phone, so the row fits. */}
-                <span className="max-sm:hidden">{s === 'all' ? 'All meetings' : 'Organized by me'}</span>
-                <span className="sm:hidden">{s === 'all' ? 'All' : 'Mine'}</span>
+                <span className="max-sm:hidden">{s === 'all' ? t('All meetings') : t('Organized by me')}</span>
+                <span className="sm:hidden">{s === 'all' ? t('All') : t('Mine')}</span>
               </button>
             ))}
           </div>
@@ -200,15 +201,15 @@ export function MeetingsPage() {
               onClick={() => update({ status: filters.status === 'DRAFT' ? undefined : 'DRAFT' })}
               className={`h-10 rounded-xl border px-3 text-sm font-medium transition-colors ${filters.status === 'DRAFT' ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:text-ink'}`}
             >
-              Drafts ({draftCount})
+              {t('Drafts ({count})', { count: draftCount })}
             </button>
           ) : null}
-          <Button onClick={() => setShowNew(true)} title="New meeting" shortcut="new" className="ms-auto max-sm:px-3.5">
-            <span className="max-sm:hidden">+ New meeting</span>
+          <Button onClick={() => setShowNew(true)} title={t('New meeting')} shortcut="new" className="ms-auto max-sm:px-3.5">
+            <span className="max-sm:hidden">{t('+ New meeting')}</span>
             {/* On a phone only "+" shows; the button is still called "+ New meeting". */}
             <span className="sm:hidden">
               <span className="text-lg leading-none">+</span>
-              <span className="sr-only"> New meeting</span>
+              <span className="sr-only"> {t('New meeting')}</span>
             </span>
           </Button>
         </div>
@@ -228,7 +229,7 @@ export function MeetingsPage() {
       {filtered || chips.length ? (
         <FilterChips
           chips={chips}
-          summary={meetingsQ.isSuccess ? `${visible.length} ${visible.length === 1 ? 'meeting matches' : 'meetings match'}` : ''}
+          summary={meetingsQ.isSuccess ? plural(visible.length, { one: '{count} meeting matches', other: '{count} meetings match' }) : ''}
           onRemove={(key) => update(CHIP_CLEARS[key])}
           onClearAll={clearAll}
         />
@@ -237,7 +238,7 @@ export function MeetingsPage() {
       {notice ? (
         <div role={notice.error ? 'alert' : 'status'} className={`mb-4 flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${notice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
+          <button type="button" onClick={() => setNotice(null)} aria-label={t('Dismiss')} className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
@@ -247,7 +248,7 @@ export function MeetingsPage() {
       {meetingsQ.isLoading && !filtered ? <div aria-hidden="true" className="skeleton mb-4 h-[5.75rem] rounded-2xl" /> : null}
 
       {meetingsQ.isLoading ? (
-        <div key="loading" className={GRID} aria-busy="true" aria-label="Loading meetings">
+        <div key="loading" className={GRID} aria-busy="true" aria-label={t('Loading meetings')}>
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex gap-3 rounded-xl border border-line bg-surface p-3">
               <div className="skeleton h-16 w-14 flex-none rounded-xl" />
@@ -261,21 +262,21 @@ export function MeetingsPage() {
         </div>
       ) : meetingsQ.isError ? (
         <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-danger">
-          <span>Couldn’t load meetings. Check your connection and try again.</span>
-          <Button variant="secondary" size="sm" loading={meetingsQ.isFetching} onClick={() => void meetingsQ.refetch()}>Retry</Button>
+          <span>{t('Couldn’t load meetings. Check your connection and try again.')}</span>
+          <Button variant="secondary" size="sm" loading={meetingsQ.isFetching} onClick={() => void meetingsQ.refetch()}>{t('Retry')}</Button>
         </div>
       ) : visible.length === 0 ? (
         filtered ? (
           <EmptyState
-            title="No meetings match these filters"
-            description="Try another search or date, or clear the filters to see everything."
-            action={<Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
+            title={t('No meetings match these filters')}
+            description={t('Try another search or date, or clear the filters to see everything.')}
+            action={<Button variant="secondary" onClick={clearFilters}>{t('Clear filters')}</Button>}
           />
         ) : (
           <EmptyState
-            title={scope === 'mine' ? 'You haven’t organized any meetings yet' : 'No meetings yet'}
-            description="Schedule a meeting to plan its agenda, take notes together and follow up on action items."
-            action={<Button onClick={() => setShowNew(true)}>+ New meeting</Button>}
+            title={scope === 'mine' ? t('You haven’t organized any meetings yet') : t('No meetings yet')}
+            description={t('Schedule a meeting to plan its agenda, take notes together and follow up on action items.')}
+            action={<Button onClick={() => setShowNew(true)}>{t('+ New meeting')}</Button>}
           />
         )
       ) : (
@@ -307,7 +308,7 @@ export function MeetingsPage() {
                 {more > 0 ? (
                   <div className="mt-2 flex justify-center">
                     <Button variant="ghost" size="sm" onClick={() => setShown((s) => ({ ...s, [g.key]: limit + PAGE[g.key] }))}>
-                      Show {Math.min(more, PAGE[g.key])} more
+                      {t('Show {count} more', { count: Math.min(more, PAGE[g.key]) })}
                     </Button>
                   </div>
                 ) : null}
@@ -319,8 +320,8 @@ export function MeetingsPage() {
 
       {showNew ? <MeetingFormModal onClose={() => setShowNew(false)} onSaved={(id) => navigate(`/meetings/${id}`)} /> : null}
       {editing ? <MeetingFormModal meeting={editing} onClose={() => setEditing(null)} /> : null}
-      {cancelling ? <CancelMeetingDialog meeting={cancelling} onClose={() => setCancelling(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are cancelled.' : 'Meeting cancelled.' })} /> : null}
-      {deleting ? <DeleteMeetingDialog meeting={deleting} onClose={() => setDeleting(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? 'The upcoming repeats of this meeting are deleted.' : 'Meeting deleted.' })} /> : null}
+      {cancelling ? <CancelMeetingDialog meeting={cancelling} onClose={() => setCancelling(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? t('The upcoming repeats of this meeting are cancelled.') : t('Meeting cancelled.') })} /> : null}
+      {deleting ? <DeleteMeetingDialog meeting={deleting} onClose={() => setDeleting(null)} onDone={(scope) => setNotice({ text: scope === 'series' ? t('The upcoming repeats of this meeting are deleted.') : t('Meeting deleted.') })} /> : null}
       {duplicate.dialog}
     </div>
   );

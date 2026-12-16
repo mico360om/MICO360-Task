@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/api-client';
 import { enqueueOffline, queuedAppreciationAccepts } from '../../lib/offline-replay';
 import { useAuthStore } from '../../stores/auth-store';
 import { clearNoteNotice, showNoteNotAdded } from '../../lib/appreciation-note-notice';
+import { t } from '../../lib/i18n';
 
 const api = appreciationsApi(apiClient);
 
@@ -93,7 +94,7 @@ export function useMyAppreciations() {
         }
         acceptedHere.delete(`${user?.id}:${id}`);
         if (before) patch(id, { acceptedAt: before.acceptedAt, status: before.status });
-        setProblem(e instanceof Error && e.message ? e.message : 'The appreciation could not be accepted. Please try again.');
+        setProblem(e instanceof Error && e.message ? e.message : t('The appreciation could not be accepted. Please try again.'));
         void qc.invalidateQueries({ queryKey: APPRECIATIONS_ME_KEY });
         return false;
       }

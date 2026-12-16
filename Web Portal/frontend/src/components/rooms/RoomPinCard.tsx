@@ -5,6 +5,7 @@ import { roomsApi, ROOMS_KEY } from '../../api/rooms';
 import { Button } from '../ui/Button';
 import { fieldClass } from '../ui/Field';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
 
 const PIN_KEY = [...ROOMS_KEY, 'pin'] as const;
 
@@ -43,8 +44,8 @@ export function RoomPinCard() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setSaved(false);
-    if (!/^\d{4,6}$/.test(pin)) return setProblem('Use 4 to 6 digits.');
-    if (pin !== again) return setProblem('The two PINs don’t match.');
+    if (!/^\d{4,6}$/.test(pin)) return setProblem(t('Use 4 to 6 digits.'));
+    if (pin !== again) return setProblem(t('The two PINs don’t match.'));
     setProblem(null);
     save.mutate(pin);
   };
@@ -62,46 +63,39 @@ export function RoomPinCard() {
           </svg>
         </span>
         <h2 id="room-pin-title" className="font-display text-base font-bold text-ink">
-          Your room PIN
-        </h2>
+          {t('Your room PIN')}</h2>
       </div>
-      <p className="mt-1 text-xs text-ink-2">At a room’s door screen, tap your name, then type this PIN to check in, end early or extend.</p>
+      <p className="mt-1 text-xs text-ink-2">{t('At a room’s door screen, tap your name, then type this PIN to check in, end early or extend.')}</p>
       <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${!status.isLoading && !isDefault ? 'bg-success-soft text-success' : 'bg-ground text-ink'}`} role="status">
-        {status.isLoading ? 'Loading…' : isDefault ? 'You’re using the starting PIN 1234.' : 'You chose your own PIN.'}
-        {saved ? ' Saved.' : ''}
+        {status.isLoading ? t('Loading…') : isDefault ? t('You’re using the starting PIN 1234.') : t('You chose your own PIN.')}
+        {saved ? ` ${t('Saved.')}` : ''}
       </p>
       <form onSubmit={submit} className="mt-3 space-y-3" noValidate>
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-sm font-medium text-ink">
-            New PIN
-            <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className={field} />
+            {t('New PIN')}<input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className={field} />
           </label>
           <label className="block text-sm font-medium text-ink">
-            Type it again
-            <input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className={field} />
+            {t('Type it again')}<input type={shown ? 'text' : 'password'} inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className={field} />
           </label>
         </div>
         <label className={`flex min-h-10 items-center gap-2 text-sm text-ink-2 ${TOUCH_TALL}`}>
           <input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} className="h-4 w-4 accent-brand" />
-          Show the digits
-        </label>
+          {t('Show the digits')}</label>
         {problem ? (
           <p role="alert" className="text-sm text-danger">
             {problem}
           </p>
         ) : save.isError || reset.isError ? (
           <p role="alert" className="text-sm text-danger">
-            Couldn’t change your room PIN. Please try again.
-          </p>
+            {t('Couldn’t change your room PIN. Please try again.')}</p>
         ) : null}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" type="submit" loading={save.isPending} className={TOUCH_TALL}>
-            Save PIN
-          </Button>
+            {t('Save PIN')}</Button>
           {!isDefault ? (
             <Button size="sm" variant="secondary" type="button" onClick={() => reset.mutate()} loading={reset.isPending} className={TOUCH_TALL}>
-              Back to 1234
-            </Button>
+              {t('Back to 1234')}</Button>
           ) : null}
         </div>
       </form>

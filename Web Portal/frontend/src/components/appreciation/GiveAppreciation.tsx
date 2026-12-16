@@ -12,6 +12,7 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { ContentFields } from './AppreciationFields';
 import { AppreciationIconSvg } from './AppreciationArt';
 import { AppreciationPopupPreview } from './AppreciationPopup';
+import { NAME_SPOT, WithName } from './AcceptNote';
 import { dayWords, fillPlaceholders, prefersReducedMotion, themeStyle } from '../../lib/appreciation';
 import { TOUCH_TALL } from '../../lib/touch';
 import { ownName } from '../../lib/own-user';
@@ -34,9 +35,9 @@ export const GIVE_KEYS = {
   templates: ['appreciations', 'give', 'templates'] as const,
 };
 
-const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
+const problemOf = (e: unknown) => (e instanceof Error && e.message ? e.message : t('Something went wrong. Please try again.'));
 const contentOf = (c: AppreciationContent): AppreciationContent => ({ title: c.title, message: c.message, theme: c.theme, icon: c.icon, animation: c.animation });
-const colleaguesWord = (n: number) => `${n} ${n === 1 ? 'colleague' : 'colleagues'}`;
+const colleaguesWord = (n: number) => plural(n, { one: '{count} colleague', other: '{count} colleagues' });
 /** Today on this device, 'YYYY-MM-DD' (the preview's day; the server sends it on the company's day). */
 const localToday = () => {
   const d = new Date();
@@ -55,11 +56,11 @@ function useSettled(v: string, ms = 250): string {
 
 /** Why Send can't be pressed yet (the first thing missing, in plain words), or null. */
 export function giveBlocker(s: { picked: number; left: number | null; content: AppreciationContent }): string | null {
-  if (s.left === 0) return 'You’ve used this week’s appreciations.';
-  if (s.picked === 0) return 'Pick at least one colleague.';
-  if (s.left !== null && s.picked > s.left) return `You can send ${s.left} more this week. Remove ${s.picked - s.left}.`;
-  if (!s.content.title.trim()) return 'Add a title.';
-  if (!s.content.message.trim()) return 'Write a message.';
+  if (s.left === 0) return t('You’ve used this week’s appreciations.');
+  if (s.picked === 0) return t('Pick at least one colleague.');
+  if (s.left !== null && s.picked > s.left) return t('You can send {left} more this week. Remove {extra}.', { left: s.left, extra: s.picked - s.left });
+  if (!s.content.title.trim()) return t('Add a title.');
+  if (!s.content.message.trim()) return t('Write a message.');
   return null;
 }
 
@@ -163,14 +164,14 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
   // The real popup, as the first colleague picked will see it (each sees their own name).
   const first = [...picked.values()][0];
   const today = localToday();
-  const sender = ownName(me) || 'You';
-  const company = first?.company ?? { name: 'Your company', logoUrl: null };
+  const sender = ownName(me) || t('You');
+  const company = first?.company ?? { name: t('Your company'), logoUrl: null };
   const previewOf: ApiAppreciation = useMemo(
     () => ({
       id: 'give-preview',
       batchId: '',
-      title: content.title.trim() || 'Title',
-      message: fillPlaceholders(content.message.trim() || 'Your message', { name: first?.name ?? 'your colleague', company: company.name, day: today }),
+      title: content.title.trim() || t('Title'),
+      message: fillPlaceholders(content.message.trim() || t('Your message'), { name: first?.name ?? t('your colleague'), company: company.name, day: today }),
       theme: content.theme,
       icon: content.icon,
       animation: content.animation,
@@ -216,29 +217,35 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                     {status.data ? (
                       <p className={`rounded-lg px-3 py-2 text-sm ${atLimit ? 'bg-warning-soft text-ink' : 'bg-ground text-ink-2'}`} data-give-left>
                         {atLimit
-                          ? `You’ve sent ${status.data.perWeek} appreciations in the last 7 days, the most for a week.${status.data.nextFreeDay ? ` You can send another on ${dayWords(status.data.nextFreeDay)}.` : ''}`
-                          : `You can send ${status.data.leftThisWeek} more this week (up to ${status.data.perWeek} in 7 days, one a day to the same colleague).`}
+                          ? status.data.nextFreeDay
+                            ? t('You’ve sent {count} appreciations in the last 7 days, the most for a week. You can send another on {day}.', { count: status.data.perWeek, day: dayWords(status.data.nextFreeDay) })
+                            : t('You’ve sent {count} appreciations in the last 7 days, the most for a week.', { count: status.data.perWeek })
+                          : t('You can send {left} more this week (up to {count} in 7 days, one a day to the same colleague).', { left: status.data.leftThisWeek, count: status.data.perWeek })}
                       </p>
                     ) : null}
 
                     <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
                       <legend className="mb-1 flex w-full flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-ink">
                         <span>
-                          Colleagues <span className="text-danger" aria-hidden="true">*</span>
+                          {t('Colleagues')} <span className="text-danger" aria-hidden="true">*</span>
                         </span>
                         <span className="text-xs font-normal text-ink-2" aria-live="polite" data-give-picked>
-                          {atLimit ? '' : `${picked.size} of ${maxPick} picked${left !== null ? ` · ${Math.max(0, left - picked.size)} left this week after these` : ''}`}
+                          {atLimit
+                            ? ''
+                            : left !== null
+                              ? t('{count} of {max} picked · {left} left this week after these', { count: picked.size, max: maxPick, left: Math.max(0, left - picked.size) })
+                              : t('{count} of {max} picked', { count: picked.size, max: maxPick })}
                         </span>
                       </legend>
                       {picked.size ? (
-                        <ul className="flex flex-wrap gap-1.5" aria-label="Picked colleagues" data-give-chips>
+                        <ul className="flex flex-wrap gap-1.5" aria-label={t('Picked colleagues')} data-give-chips>
                           {[...picked.values()].map((p) => (
                             <li key={p.id} className="min-w-0 max-w-full">
                               <button
                                 type="button"
                                 onClick={() => remove(p.id)}
                                 className={`inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand/10 py-1 pe-2.5 ps-1 text-sm font-medium text-brand hover:bg-brand/15 ${TOUCH_TALL}`}
-                                aria-label={`Remove ${p.name}`}
+                                aria-label={t('Remove {name}', { name: p.name })}
                                 data-give-chip={p.id}
                               >
                                 <Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
@@ -252,7 +259,7 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                         </ul>
                       ) : null}
                       <label htmlFor={`${id}-search`} className="sr-only">
-                        Search colleagues
+                        {t('Search colleagues')}
                       </label>
                       <input
                         id={`${id}-search`}
@@ -264,15 +271,15 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') e.preventDefault();
                         }}
-                        placeholder="Search by name"
+                        placeholder={t('Search by name')}
                         autoComplete="off"
                       />
                       {people.isError ? (
-                        <LoadError what="your colleagues" onRetry={() => void people.refetch()} />
+                        <LoadError what={t('your colleagues')} onRetry={() => void people.refetch()} />
                       ) : !people.data ? (
-                        <div role="status" aria-label="Loading your colleagues" className="skeleton h-56 rounded-xl" />
+                        <div role="status" aria-label={t('Loading your colleagues')} className="skeleton h-56 rounded-xl" />
                       ) : rows.length === 0 ? (
-                        <p className="rounded-lg border border-line px-3 py-3 text-sm text-ink-2">{settled ? 'No colleague matches that name.' : 'No colleagues share a company with you yet.'}</p>
+                        <p className="rounded-lg border border-line px-3 py-3 text-sm text-ink-2">{settled ? t('No colleague matches that name.') : t('No colleagues share a company with you yet.')}</p>
                       ) : (
                         <>
                           {/* Every row the same height and the box exactly four rows tall: no row is ever cut in half. */}
@@ -293,30 +300,30 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                                     <bdi className="block truncate text-ink">{p.name}</bdi>
                                     {p.jobTitle ? <bdi className="block truncate text-xs text-ink-2">{p.jobTitle}</bdi> : null}
                                   </span>
-                                  {done ? <span className="flex-none rounded-full bg-ground px-2 py-0.5 text-xs font-semibold text-ink-2">Thanked today</span> : null}
+                                  {done ? <span className="flex-none rounded-full bg-ground px-2 py-0.5 text-xs font-semibold text-ink-2">{t('Thanked today')}</span> : null}
                                 </label>
                               );
                             })}
                           </div>
                           <p className="text-xs text-ink-2" data-give-list-note>
-                            {rows.length > ROWS_SHOWN ? `${colleaguesWord(rows.length)} — scroll the list to see them all.` : colleaguesWord(rows.length)}
-                            {full && !atLimit ? ` You’ve picked the most you can send now (${maxPick}).` : ''}
+                            {rows.length > ROWS_SHOWN ? t('{colleagues} — scroll the list to see them all.', { colleagues: colleaguesWord(rows.length) }) : colleaguesWord(rows.length)}
+                            {full && !atLimit ? ` ${t('You’ve picked the most you can send now ({count}).', { count: maxPick })}` : ''}
                           </p>
                         </>
                       )}
                     </fieldset>
 
                     <div className="flex flex-col gap-1">
-                      <FieldLabel htmlFor={`${id}-template`}>Start from</FieldLabel>
+                      <FieldLabel htmlFor={`${id}-template`}>{t('Start from')}</FieldLabel>
                       <select id={`${id}-template`} className={fieldClass(false)} value={templateId} disabled={busy} onChange={(e) => pickTemplate(e.target.value)}>
-                        <option value={BLANK_TEMPLATE}>A blank appreciation (write my own)</option>
+                        <option value={BLANK_TEMPLATE}>{t('A blank appreciation (write my own)')}</option>
                         {(templates.data ?? []).map((tpl) => (
                           <option key={tpl.id} value={tpl.id}>
-                            Template: {tpl.name}
+                            {t('Template: {name}', { name: tpl.name })}
                           </option>
                         ))}
                       </select>
-                      <p className="text-xs text-ink-2">A template fills in the words and the look; you can still change any of them.</p>
+                      <p className="text-xs text-ink-2">{t('A template fills in the words and the look; you can still change any of them.')}</p>
                     </div>
 
                     <ContentFields value={content} onChange={setContent} counter disabled={busy} />
@@ -346,13 +353,11 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                     <AppreciationPopupPreview a={previewOf} play={play} />
                     <p id={`${id}-play-note`} className="text-xs text-ink-2">
                       {first ? (
-                        <>
-                          As <bdi>{first.name}</bdi> will see it{picked.size > 1 ? '; each colleague sees their own name' : ''}.
-                        </>
+                        <WithName text={picked.size > 1 ? t('As {name} will see it; each colleague sees their own name.', { name: NAME_SPOT }) : t('As {name} will see it.', { name: NAME_SPOT })} name={first.name} />
                       ) : (
-                        'Pick a colleague to see it with their name.'
+                        t('Pick a colleague to see it with their name.')
                       )}
-                      {lessMotion ? ' Your device asks for less motion, so the animation doesn’t play here (or for you).' : content.animation === 'none' ? ' No animation chosen.' : ''}
+                      {lessMotion ? ` ${t('Your device asks for less motion, so the animation doesn’t play here (or for you).')}` : content.animation === 'none' ? ` ${t('No animation chosen.')}` : ''}
                     </p>
                   </aside>
                 </div>
@@ -364,7 +369,7 @@ export function GiveAppreciationDialog({ initialColleagueId = null, onClose }: {
                 ) : null}
                 {failed.length ? (
                   <div role="alert" className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger" data-give-failed>
-                    <p className="font-semibold">Nothing was sent.</p>
+                    <p className="font-semibold">{t('Nothing was sent.')}</p>
                     <ResultList results={failed} names={new Map([...picked.values()].map((p) => [p.id, p.name]))} />
                   </div>
                 ) : null}
@@ -408,8 +413,7 @@ function ResultList({ results, names }: { results: ApiGiveResult[]; names: Map<s
             {r.ok ? '✓' : '!'}
           </span>
           <span className="min-w-0">
-            <bdi className="font-semibold">{names.get(r.recipientId) ?? r.name ?? 'Someone'}</bdi>
-            {r.ok ? ': sent.' : `: not sent. ${r.error}`}
+            <WithName text={r.ok ? t('{name}: sent.', { name: NAME_SPOT }) : t('{name}: not sent. {reason}', { name: NAME_SPOT, reason: r.error ?? '' })} name={names.get(r.recipientId) ?? r.name ?? t('Someone')} className="font-semibold" />
           </span>
         </li>
       ))}
@@ -428,13 +432,11 @@ function SentResult({ out, names, content, onClose }: { out: ApiGiveMany; names:
       </span>
       <p className="font-display text-base font-semibold text-ink">
         {only ? (
-          <>
-            Sent to <bdi>{names.get(only.recipientId) ?? only.name ?? 'your colleague'}</bdi>
-          </>
+          <WithName text={t('Sent to {name}', { name: NAME_SPOT })} name={names.get(only.recipientId) ?? only.name ?? t('your colleague')} />
         ) : all ? (
-          `Sent to ${colleaguesWord(out.sent)}`
+          t('Sent to {colleagues}', { colleagues: colleaguesWord(out.sent) })
         ) : (
-          `Sent to ${out.sent} of ${colleaguesWord(out.results.length)}`
+          t('Sent to {count} of {colleagues}', { count: out.sent, colleagues: colleaguesWord(out.results.length) })
         )}
       </p>
       {out.results.length > 1 ? (
@@ -442,7 +444,7 @@ function SentResult({ out, names, content, onClose }: { out: ApiGiveMany; names:
           <ResultList results={out.results} names={names} />
         </div>
       ) : null}
-      <p className="text-sm text-ink-2">{out.leftThisWeek === 0 ? 'That was your last one for this week.' : `You can send ${out.leftThisWeek} more this week.`}</p>
+      <p className="text-sm text-ink-2">{out.leftThisWeek === 0 ? t('That was your last one for this week.') : t('You can send {left} more this week.', { left: out.leftThisWeek })}</p>
       <Button type="button" className={`mt-2 ${TOUCH_TALL}`} onClick={onClose}>
         {t('Done', undefined, 'button')}
       </Button>
