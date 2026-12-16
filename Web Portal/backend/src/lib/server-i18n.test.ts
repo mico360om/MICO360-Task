@@ -28,7 +28,8 @@ describe('server texts in a language (Arabic version, stage E)', () => {
 
   it('every catalog file is loaded, and keeps its placeholders and plural forms', () => {
     const dir = path.resolve(__dirname, '../locales/ar');
-    const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+    // The server texts' files (e-*); the exports' own catalog (f-*) is lib/export-i18n.ts's (1.42.0: both lanes share the folder).
+    const files = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.startsWith('f-')).sort();
     expect(Object.keys(AR_FILES).sort()).toEqual(files);
     const forms = pluralCategories('ar');
     for (const [file, cat] of Object.entries(AR_FILES)) {

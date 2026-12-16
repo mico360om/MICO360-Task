@@ -96,7 +96,7 @@ export function ArchivedTasksPage() {
           )}
         </p>
       ) : rows.length === 0 ? (
-        <EmptyState icon={<ArchiveIcon size={24} />} title={tx('No archived tasks.')} description="Archive a task from its ⋯ menu to hide it here, kept and read-only." />
+        <EmptyState icon={<ArchiveIcon size={24} />} title={tx('No archived tasks.')} description={tx('Archive a task from its ⋯ menu to hide it here, kept and read-only.')} />
       ) : (
         <>
           <div className="mb-2 flex items-center gap-2 text-xs text-ink-2">

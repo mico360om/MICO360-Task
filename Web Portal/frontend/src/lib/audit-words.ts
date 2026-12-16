@@ -137,6 +137,71 @@ const PAST: Record<string, () => string> = {
 /** How a word of a code reads ("ai" → "AI", "notify" → "notification"). */
 const WORD: Record<string, string> = { ai: 'AI', pdf: 'PDF', pdfs: 'PDFs', mom: 'MOM', kpi: 'KPI', kpis: 'KPIs', ip: 'IP', notify: 'notification', mico: 'MICO' };
 
+/** Arabic version (1.42.0): what an action was done to, in the reader's language when it is a known word. */
+const THING: Record<string, () => string> = {
+  'AI inbox': () => t('AI inbox', undefined, 'audit thing'),
+  'AI provider': () => t('AI provider', undefined, 'audit thing'),
+  'MICO AI meeting': () => t('MICO AI meeting', undefined, 'audit thing'),
+  'MICO AI task': () => t('MICO AI task', undefined, 'audit thing'),
+  'action': () => t('action', undefined, 'audit thing'),
+  'agenda': () => t('agenda', undefined, 'audit thing'),
+  'appreciation': () => t('appreciation', undefined, 'audit thing'),
+  'appreciation template': () => t('appreciation template', undefined, 'audit thing'),
+  'attachment': () => t('attachment', undefined, 'audit thing'),
+  'automation rule': () => t('automation rule', undefined, 'audit thing'),
+  'backup': () => t('backup', undefined, 'audit thing'),
+  'blocker': () => t('blocker', undefined, 'audit thing'),
+  'category': () => t('category', undefined, 'audit thing'),
+  'checklist': () => t('checklist', undefined, 'audit thing'),
+  'client': () => t('client', undefined, 'audit thing'),
+  'client view share': () => t('client view share', undefined, 'audit thing'),
+  'company': () => t('company', undefined, 'audit thing'),
+  'daily email': () => t('daily email', undefined, 'audit thing'),
+  'email': () => t('email', undefined, 'audit thing'),
+  'error log': () => t('error log', undefined, 'audit thing'),
+  'external contact': () => t('external contact', undefined, 'audit thing'),
+  'field': () => t('field', undefined, 'audit thing'),
+  'file': () => t('file', undefined, 'audit thing'),
+  'inspection': () => t('inspection', undefined, 'audit thing'),
+  'meeting': () => t('meeting', undefined, 'audit thing'),
+  'minutes': () => t('minutes', undefined, 'audit thing'),
+  'notification holiday': () => t('notification holiday', undefined, 'audit thing'),
+  'plan': () => t('plan', undefined, 'audit thing'),
+  'project': () => t('project', undefined, 'audit thing'),
+  'project companies': () => t('project companies', undefined, 'audit thing'),
+  'project reminders': () => t('project reminders', undefined, 'audit thing'),
+  'setting': () => t('setting', undefined, 'audit thing'),
+  'settings': () => t('settings', undefined, 'audit thing'),
+  'site alerts': () => t('site alerts', undefined, 'audit thing'),
+  'sms countries': () => t('sms countries', undefined, 'audit thing'),
+  'sms gateway': () => t('sms gateway', undefined, 'audit thing'),
+  'sms kinds': () => t('sms kinds', undefined, 'audit thing'),
+  'sms log': () => t('sms log', undefined, 'audit thing'),
+  'sms person': () => t('sms person', undefined, 'audit thing'),
+  'status': () => t('status', undefined, 'audit thing'),
+  'task': () => t('task', undefined, 'audit thing'),
+  'task reminders': () => t('task reminders', undefined, 'audit thing'),
+  'tasks': () => t('tasks', undefined, 'audit thing'),
+  'user': () => t('user', undefined, 'audit thing'),
+  'user personal data': () => t('user personal data', undefined, 'audit thing'),
+  'whatsapp config': () => t('whatsapp config', undefined, 'audit thing'),
+  'building': () => t('building', undefined, 'audit thing'),
+  'room': () => t('room', undefined, 'audit thing'),
+  'comment': () => t('comment', undefined, 'audit thing'),
+  'column': () => t('column', undefined, 'audit thing'),
+  'template': () => t('template', undefined, 'audit thing'),
+  'guest': () => t('guest', undefined, 'audit thing'),
+  'tag': () => t('tag', undefined, 'audit thing'),
+  'milestone': () => t('milestone', undefined, 'audit thing'),
+  'course': () => t('course', undefined, 'audit thing'),
+  'lesson': () => t('lesson', undefined, 'audit thing'),
+  'module': () => t('module', undefined, 'audit thing'),
+  'certificate': () => t('certificate', undefined, 'audit thing'),
+  'booking': () => t('booking', undefined, 'audit thing'),
+  'tablet': () => t('tablet', undefined, 'audit thing'),
+};
+const thingWords = (thing: string): string => (Object.prototype.hasOwnProperty.call(THING, thing) ? THING[thing]!() : thing);
+
 const words = (parts: readonly string[]) => parts.map((w) => WORD[w] ?? w).join(' ');
 const sentence = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -153,8 +218,45 @@ export function auditActionWords(action: string): string {
     const past = PAST[parts[i]!];
     if (past) {
       const thing = words([...parts.slice(0, i), ...parts.slice(i + 1)]);
-      return thing ? t('{action} {thing}', { action: past(), thing }) : past();
+      return thing ? t('{action} {thing}', { action: past(), thing: thingWords(thing) }) : past();
     }
   }
   return sentence(words(parts));
+}
+
+/** Arabic version (1.42.0): an audit entry's module ("tasks", "client-view") in the reader's language; any other as stored. */
+const MODULE: Record<string, () => string> = {
+  'users': () => t('users', undefined, 'audit module'),
+  'tasks': () => t('tasks', undefined, 'audit module'),
+  'client-view': () => t('client-view', undefined, 'audit module'),
+  'settings': () => t('settings', undefined, 'audit module'),
+  'meetings': () => t('meetings', undefined, 'audit module'),
+  'auth': () => t('auth', undefined, 'audit module'),
+  'projects': () => t('projects', undefined, 'audit module'),
+  'ai': () => t('ai', undefined, 'audit module'),
+  'rooms': () => t('rooms', undefined, 'audit module'),
+  'backups': () => t('backups', undefined, 'audit module'),
+  'sms': () => t('sms', undefined, 'audit module'),
+  'members': () => t('members', undefined, 'audit module'),
+  'integrations': () => t('integrations', undefined, 'audit module'),
+  'error-log': () => t('error-log', undefined, 'audit module'),
+  'whatsapp': () => t('whatsapp', undefined, 'audit module'),
+  'mico-ai': () => t('mico-ai', undefined, 'audit module'),
+  'daily-emails': () => t('daily-emails', undefined, 'audit module'),
+  'companies': () => t('companies', undefined, 'audit module'),
+  'clients': () => t('clients', undefined, 'audit module'),
+  'notifications': () => t('notifications', undefined, 'audit module'),
+  'imports': () => t('imports', undefined, 'audit module'),
+  'email': () => t('email', undefined, 'audit module'),
+  'ai-projects': () => t('ai-projects', undefined, 'audit module'),
+  'training': () => t('training', undefined, 'audit module'),
+  'task-fields': () => t('task-fields', undefined, 'audit module'),
+  'inspections': () => t('inspections', undefined, 'audit module'),
+  'client-portal': () => t('client-portal', undefined, 'audit module'),
+  'calendar': () => t('calendar', undefined, 'audit module'),
+  'automation': () => t('automation', undefined, 'audit module'),
+  'appreciations': () => t('appreciations', undefined, 'audit module'),
+};
+export function auditModuleWords(module: string): string {
+  return Object.prototype.hasOwnProperty.call(MODULE, module) ? MODULE[module]!() : module;
 }

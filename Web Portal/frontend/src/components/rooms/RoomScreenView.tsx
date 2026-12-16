@@ -151,7 +151,7 @@ export function RoomScreenView({ roomId, newTab = true }: { roomId: string; newT
         <div className="min-w-0 text-sm text-ink-2">
           <p>
             {beforeTemplate}
-            <span className="font-semibold text-ink" data-preview-template>{templateLabel(q.data.template)}</span>
+            <span className="font-semibold text-ink" data-preview-template>{t(templateLabel(q.data.template))}</span>
             {afterTemplate}
           </p>
           <p className="inline-flex items-center gap-1.5 text-xs">

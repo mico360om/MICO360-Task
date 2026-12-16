@@ -284,9 +284,9 @@ await block('Website: Omar translates a comment and the description', async () =
   const tr = comment.locator('[data-translation]');
   await tr.waitFor({ timeout: 20000 });
   check('the translation shows under the comment, the original kept', (await tr.textContent()).startsWith('ترجمة عربية') && (await drawer.getByText(`The supplier confirmed delivery for Sunday ${stamp}.`).count()) >= 1);
-  check('it reads right to left (dir=auto, lang=ar) and says "Translated by AI"', (await tr.getAttribute('dir')) === 'auto' && (await tr.getAttribute('lang')) === 'ar' && (await comment.getByText(/Translated by AI/).isVisible()));
+  check('it reads right to left (dir=auto, lang=ar) and says "Translated by AI"', (await tr.getAttribute('dir')) === 'auto' && (await tr.getAttribute('lang')) === 'ar' && (await comment.getByText(/Translated by AI|مترجم بالذكاء الاصطناعي/).isVisible()));
   await shot(pg, '01-comment-translated');
-  await comment.getByRole('button', { name: /Show original/ }).click();
+  await comment.getByRole('button', { name: /Show original|إظهار الأصل/ }).click();
   check('"Show original" hides the translation', (await comment.locator('[data-translation]').count()) === 0);
   await drawer.locator('#task-desc-heading').locator('xpath=..').getByRole('button', { name: /Translate/ }).click();
   await drawer.locator('#task-desc-heading').locator('xpath=..').locator('[data-translation]').waitFor({ timeout: 20000 });
@@ -339,7 +339,7 @@ await block('Website: phone size and dark mode', async () => {
   const box = await comment.locator('[data-translation]').boundingBox();
   check('on a phone the translation fits the screen', !!box && box.x >= 0 && box.x + box.width <= 390);
   // A phone keeps the drawn size and centres an invisible 44 × 44 px target on each button (index.css ::after).
-  const target = await comment.getByRole('button', { name: /Show original/ }).evaluate((el) => {
+  const target = await comment.getByRole('button', { name: /Show original|إظهار الأصل/ }).evaluate((el) => {
     const a = getComputedStyle(el, '::after');
     return Math.min(parseFloat(a.height) || el.getBoundingClientRect().height, parseFloat(a.width) || el.getBoundingClientRect().width);
   });
@@ -359,17 +359,17 @@ await block('Website: minutes export with the translation tick (Arabic user)', a
   const pg = await signIn(ctx, 'omar');
   await pg.goto(`${BASE}/meetings/${ids.meeting}`);
   await pg.getByRole('heading', { name: new RegExp(`Site progress ${stamp}`) }).first().waitFor({ timeout: 20000 });
-  const exportBtn = pg.getByRole('button', { name: /Export minutes/ });
+  const exportBtn = pg.getByRole('button', { name: /Export minutes|تصدير المحضر/ });
   if (await exportBtn.count()) await exportBtn.first().click();
   else {
-    await pg.getByRole('button', { name: /More|Actions/ }).first().click();
-    await pg.getByRole('menuitem', { name: /Export minutes/ }).click();
+    await pg.getByRole('button', { name: /More|Actions|المزيد|الإجراءات|إجراءات أخرى/ }).first().click();
+    await pg.getByRole('menuitem', { name: /Export minutes|تصدير المحضر/ }).click();
   }
-  const dlg = pg.getByRole('dialog', { name: 'Export minutes (PDF)' });
+  const dlg = pg.getByRole('dialog', { name: /^(Export minutes \(PDF\)|تصدير المحضر \(PDF\))$/ });
   await dlg.waitFor({ timeout: 10000 });
   check('the export window offers "Also include the translation", ticked', await dlg.getByRole('checkbox').isChecked());
   await shot(pg, '07-minutes-export');
-  const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 60000 }), dlg.getByRole('button', { name: 'Export PDF' }).click()]);
+  const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 60000 }), dlg.getByRole('button', { name: /^(Export PDF|تصدير PDF)$/ }).click()]);
   const file = path.join(OUT, 'minutes-download.pdf');
   await dl.saveAs(file);
   check('the PDF downloads', fs.readFileSync(file).subarray(0, 5).toString() === '%PDF-');

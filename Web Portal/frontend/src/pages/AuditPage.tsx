@@ -11,7 +11,7 @@ import { usersApi } from '../api/users';
 import { zonedDayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TaskKey } from '../components/TaskKey';
-import { auditActionWords } from '../lib/audit-words';
+import { auditActionWords, auditModuleWords } from '../lib/audit-words';
 import { TOUCH_TALL } from '../lib/touch';
 import { msg, plural, t } from '../lib/i18n';
 import { dateTimeTextL } from '../lib/i18n/day-words-l10n';
@@ -160,7 +160,7 @@ export function AuditPage() {
     // The whole log's modules, also those only in entries not loaded yet.
     if (Array.isArray(logModules)) for (const m of logModules) if (typeof m === 'string' && m) mods.add(m);
     if (filters.module) mods.add(filters.module);
-    return [{ value: '', label: t('All modules') }, ...[...mods].sort().map((m) => ({ value: m, label: m }))];
+    return [{ value: '', label: t('All modules') }, ...[...mods].sort().map((m) => ({ value: m, label: auditModuleWords(m) }))];
   }, [knownModules, logModules, filters.module]);
   const userOptions = [
     { value: '', label: t('Anyone') },
@@ -240,7 +240,7 @@ export function AuditPage() {
                     <td className="w-44 p-3" title={a.action}>
                       <Badge tone={actionTone(a.action)} dot className="whitespace-normal break-words text-start normal-case leading-snug tracking-normal">{auditActionWords(a.action)}</Badge>
                     </td>
-                    <td dir="auto" className="p-3 text-ink-2">{a.module}</td>
+                    <td dir="auto" className="p-3 text-ink-2">{auditModuleWords(a.module)}</td>
                     {/* 1.22.3: a task's entries name it by its number now (the chip) and its title. */}
                     {a.task ? (
                       <td className="p-3 text-xs text-ink-2">

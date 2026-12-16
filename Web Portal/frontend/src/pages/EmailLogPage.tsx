@@ -42,8 +42,40 @@ const STATUS_TONE: Record<EmailLogStatus, BadgeTone> = {
 const FILTER_STATUSES: EmailLogStatus[] = ['SENT', 'QUEUED', 'FAILED'];
 
 /** A kind of email in plain words: "task-assigned" → "Task assigned"; delivery reports from Mailjet → "Delivery report". */
+/** Arabic version (1.42.0): the site's own kinds of email in the reader's language. */
+const EMAIL_KIND: Record<string, () => string> = {
+  'account-locked': () => tx('Account locked', undefined, 'email kind'),
+  'activation': () => tx('Activation', undefined, 'email kind'),
+  'alert': () => tx('Alert', undefined, 'email kind'),
+  'approval': () => tx('Approval', undefined, 'email kind'),
+  'client-code': () => tx('Client code', undefined, 'email kind'),
+  'client-invitation': () => tx('Client invitation', undefined, 'email kind'),
+  'client-reply': () => tx('Client reply', undefined, 'email kind'),
+  'daily-pending': () => tx('Daily pending', undefined, 'email kind'),
+  'email-changed': () => tx('Email changed', undefined, 'email kind'),
+  'invitation': () => tx('Invitation', undefined, 'email kind'),
+  'meeting-cancelled': () => tx('Meeting cancelled', undefined, 'email kind'),
+  'meeting-invite': () => tx('Meeting invite', undefined, 'email kind'),
+  'meeting-minutes': () => tx('Meeting minutes', undefined, 'email kind'),
+  'meeting-reminder': () => tx('Meeting reminder', undefined, 'email kind'),
+  'mention': () => tx('Mention', undefined, 'email kind'),
+  'notification': () => tx('Notification', undefined, 'email kind'),
+  'otp': () => tx('Otp', undefined, 'email kind'),
+  'password-changed': () => tx('Password changed', undefined, 'email kind'),
+  'password-reset': () => tx('Password reset', undefined, 'email kind'),
+  'rejection': () => tx('Rejection', undefined, 'email kind'),
+  'reminder': () => tx('Reminder', undefined, 'email kind'),
+  'report': () => tx('Report', undefined, 'email kind'),
+  'sign-in-code': () => tx('Sign in code', undefined, 'email kind'),
+  'task-assigned': () => tx('Task assigned', undefined, 'email kind'),
+  'trusted-browser': () => tx('Trusted browser', undefined, 'email kind'),
+  'welcome': () => tx('Welcome', undefined, 'email kind'),
+  'workflow': () => tx('Workflow', undefined, 'email kind'),
+};
+
 export function emailTypeWords(template: string): string {
   if (template === 'webhook') return tx('Delivery report');
+  if (Object.prototype.hasOwnProperty.call(EMAIL_KIND, template)) return EMAIL_KIND[template]!();
   const words = template.replace(/[-_.]+/g, ' ').trim();
   return words ? words[0]!.toUpperCase() + words.slice(1) : template;
 }

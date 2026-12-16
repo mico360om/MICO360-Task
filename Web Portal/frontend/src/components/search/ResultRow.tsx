@@ -9,6 +9,23 @@ import { CONTACT_SUB_LABEL, KIND_META, dateLabel, targetLink, type SearchHit } f
 import { DENSE_FACE, DENSE_TEXT } from '../../lib/density-tokens';
 import { ArchivedBadge } from '../task-archive/ArchivedBadge';
 import { msg, t } from '../../lib/i18n';
+import { columnName } from '../../lib/column-words';
+
+/**
+ * Arabic version (1.42.0): the status words the server writes itself (projects, meetings, minutes, inspections,
+ * checklist items, people) in the reader's language; a board column's name as columnName() shows it.
+ */
+const SERVER_STATUS_WORDS = new Set<string>([
+  msg('Planning'), msg('Active'), msg('On hold'), msg('Completed'), msg('Archived'),
+  msg('Draft'), msg('Scheduled'), msg('In progress'), msg('Cancelled'), msg('Final'), msg('Finished'), msg('Done'), msg('Open'),
+  msg('Invited'), msg('Invite expired'), msg('Invitation cancelled'), msg('Temporary password expired'), msg('Locked'), msg('Deactivated'),
+]);
+const COLUMN_KINDS = new Set(['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE']);
+function statusWord(s: { label: string; category: string | null }): string {
+  const column = columnName(s.label);
+  if (column !== s.label) return column;
+  return SERVER_STATUS_WORDS.has(s.label) && !(s.category && COLUMN_KINDS.has(s.category) && s.label !== 'Done' && s.label !== 'Open') ? t(s.label) : s.label;
+}
 
 /** "Bilal Ahmed +2", or nothing. */
 function peopleLine(hit: SearchHit): string | null {
@@ -70,7 +87,7 @@ export function ResultRow({ hit, timeZone, onOpen, compact = false }: { hit: Sea
           {hit.status ? (
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-ink-3" style={dot ? { backgroundColor: dot } : undefined} />
-              <span dir="auto">{hit.status.label}</span>
+              <span dir="auto">{statusWord(hit.status)}</span>
             </span>
           ) : null}
           {date ? <span className={late ? 'text-danger' : undefined}>{date}</span> : null}

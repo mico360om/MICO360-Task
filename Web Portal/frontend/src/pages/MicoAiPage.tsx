@@ -633,7 +633,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                     <AlertIcon size={18} />
                   </span>
                   <div className="min-w-0 space-y-1">
-                    <p>{statusQ.data?.message ?? t('MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.')}</p>
+                    <p>{statusQ.data?.message ? t(statusQ.data.message) : t('MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.')}</p>
                     {isAdmin ? (
                       <Link to="/admin/ai" className="tap font-semibold text-brand underline-offset-2 hover:underline">
                         {t('Open AI Management')}

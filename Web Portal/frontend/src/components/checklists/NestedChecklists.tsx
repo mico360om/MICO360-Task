@@ -381,7 +381,7 @@ export function NestedChecklists({
     const ok = await run(listId, tx('Couldn’t delete the checklist.'), async () => {
       answer = await actions.removeList?.(id);
     });
-    if (ok) afterDelete(answer, tx('Deleted the checklist {name}.', { name: quote(title) }), null);
+    if (ok) afterDelete(answer, tx('Deleted the checklist {name}.', { name: quote(title === DEFAULT_CHECKLIST_TITLE ? tx('Checklist') : title) }), null);
   }
   /** After a delete: Undo (when it can be undone), focused, so nothing is lost by a misclick. */
   function afterDelete(answer: ChecklistRemovedBatch | void, text: string, listId: string | null) {
@@ -691,6 +691,8 @@ function ChecklistCard({
   const c = useCtx();
   const titleId = useId();
   const title = card.list.title;
+  // The default title in the reader's language (labels too, not only the heading).
+  const shown = title === DEFAULT_CHECKLIST_TITLE ? tx('Checklist') : title;
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const listId = card.list.id;
   return (
@@ -700,15 +702,15 @@ function ChecklistCard({
           <ListTitleEditor id={titleId} title={title} onDone={onRenamed} onSave={(next) => c.run(listId, tx('Couldn’t rename the checklist.'), () => c.actions.renameList?.(listId, next))} />
         ) : (
           <Heading id={titleId} dir="auto" className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
-            {title === DEFAULT_CHECKLIST_TITLE ? tx('Checklist') : title}
+            {shown}
           </Heading>
         )}
         {c.panel && card.total > 0 ? <span className="flex-none text-xs font-semibold tabular-nums text-ink-2">{`${card.done}/${card.total}`}</span> : null}
-        <ActionsMenu label={tx('Actions for the checklist {name}', { name: quote(title) })} entries={menu} />
+        <ActionsMenu label={tx('Actions for the checklist {name}', { name: quote(shown) })} entries={menu} />
       </div>
       {c.panel && card.total > 0 ? (
         <div className="mb-2">
-          <ProgressBar label={tx('Progress of {name}', { name: quote(title) })} done={card.done} total={card.total} />
+          <ProgressBar label={tx('Progress of {name}', { name: quote(shown) })} done={card.done} total={card.total} />
         </div>
       ) : null}
       {problem ? (
@@ -720,7 +722,7 @@ function ChecklistCard({
       {card.roots.length === 0 && c.panel ? (
         <p className="py-1 text-sm text-ink-3">{c.actions.addItem || c.actions.addItems ? tx('No steps yet — break the work down below.') : tx('No checklist items.')}</p>
       ) : null}
-      <ItemList nodes={card.roots} parent={null} listId={listId} listTitle={title} />
+      <ItemList nodes={card.roots} parent={null} listId={listId} listTitle={shown} />
       {c.actions.addItem || c.actions.addItems || c.addBoxDisabled ? <EndBox card={card} slot={slot} /> : null}
     </div>
   );
