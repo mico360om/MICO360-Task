@@ -1021,6 +1021,7 @@
   "Booked time": "Booked time",
   "Booked until {time}.": "Booked until {time}.",
   "Booked {time}": "Booked {time}",
+  "Booking needs a connection": "Booking needs a connection",
   "Booking rules": "Booking rules",
   "Booking time": "Booking time",
   "Bookings": "Bookings",
@@ -3632,6 +3633,9 @@
   "Last done {date}": "Last done {date}",
   "Last error": "Last error",
   "Last good: {when}": "Last good: {when}",
+  "Last known": "Last known",
+  "Last known · {time}": "Last known · {time}",
+  "Last known:": "Last known:",
   "Last meeting: {title}, {when}.": "Last meeting: {title}, {when}.",
   "Last message went {when}.": "Last message went {when}.",
   "Last month": "Last month",
@@ -4345,6 +4349,7 @@
   "Needs View meetings & minutes": "Needs View meetings & minutes",
   "Needs View tasks": "Needs View tasks",
   "Needs View tasks or View meetings & minutes": "Needs View tasks or View meetings & minutes",
+  "Needs a connection": "Needs a connection",
   "Needs a look": "Needs a look",
   "Needs a start and a target date": "Needs a start and a target date",
   "Needs approval": "Needs approval",
@@ -5488,6 +5493,7 @@
   "Paused — no new tasks will be created.": "Paused — no new tasks will be created.",
   "Pending": "Pending",
   "Pending approval:": "Pending approval:",
+  "Pending — saved for the room when the connection is back": "Pending — saved for the room when the connection is back",
   "People": "People",
   "People ({count})": "People ({count})",
   "People already in the meeting are included. The times respect everyone’s calendar and the meeting hours.": "People already in the meeting are included. The times respect everyone’s calendar and the meeting hours.",
@@ -6386,6 +6392,7 @@
   "Score {score}%, pass mark {mark}%": "Score {score}%, pass mark {mark}%",
   "Screen": "Screen",
   "Screen language": "Screen language",
+  "Screen language saved for the room.": "Screen language saved for the room.",
   "Screen orientation": "Screen orientation",
   "Screen template": "Screen template",
   "Scroll down and tap {add}.": "Scroll down and tap {add}.",
@@ -6794,6 +6801,7 @@
   "Show to client: {name}": "Show to client: {name}",
   "Show under way ({count})": "Show under way ({count})",
   "Show upcoming ({count})": "Show upcoming ({count})",
+  "Show who booked": "Show who booked",
   "Show {count} more": "Show {count} more",
   "Show {count} more ({left} left)": "Show {count} more ({left} left)",
   "Show {count} more models": {
@@ -7479,6 +7487,7 @@
   "The company’s default targets for the project and people KPIs; a project’s manager can set the project’s own.": "The company’s default targets for the project and people KPIs; a project’s manager can set the project’s own.",
   "The company’s: {day}.": "The company’s: {day}.",
   "The company’s: {target}": "The company’s: {target}",
+  "The connection dropped. When the screen is back online, check it before trying again.": "The connection dropped. When the screen is back online, check it before trying again.",
   "The connection kept from before is removed. The copies already in Google Drive stay there.": "The connection kept from before is removed. The copies already in Google Drive stay there.",
   "The copy is a new draft with everything in it — people, agenda, notes, decisions, action items and minutes — with nothing answered or done yet.": "The copy is a new draft with everything in it — people, agenda, notes, decisions, action items and minutes — with nothing answered or done yet.",
   "The copy is ready.": "The copy is ready.",
@@ -7562,6 +7571,7 @@
   "The notes and action items are copied; the copy has no tasks yet.": "The notes and action items are copied; the copy has no tasks yet.",
   "The old link stops working at once. Add the new link to your calendar app again.": "The old link stops working at once. Add the new link to your calendar app again.",
   "The organizer and everyone who accepted": "The organizer and everyone who accepted",
+  "The organizer’s name on the screen. Private bookings and bookings made at the door never show it.": "The organizer’s name on the screen. Private bookings and bookings made at the door never show it.",
   "The other changes were saved, but the picture wasn’t: {reason}": "The other changes were saved, but the picture wasn’t: {reason}",
   "The others come off the list, and their notes are added to the kept guest’s. This can’t be undone.": "The others come off the list, and their notes are added to the kept guest’s. This can’t be undone.",
   "The overdue and blocked escalations in Notification & Scheduling still run as before. A rule’s own changes never start other rules, and rules never delete anything.": "The overdue and blocked escalations in Notification & Scheduling still run as before. A rule’s own changes never start other rules, and rules never delete anything.",
@@ -7617,6 +7627,7 @@
   "The rest of your open tasks — no due date, or due later — by project.": "The rest of your open tasks — no due date, or due later — by project.",
   "The right order": "The right order",
   "The room can’t be booked for that long now.": "The room can’t be booked for that long now.",
+  "The room didn’t accept the language change, so the screen went back to the room’s language.": "The room didn’t accept the language change, so the screen went back to the room’s language.",
   "The room has never been booked. It is removed with its photos and floor plan. This can’t be undone.": "The room has never been booked. It is removed with its photos and floor plan. This can’t be undone.",
   "The room is booked straight after — it can’t be extended.": "The room is booked straight after — it can’t be extended.",
   "The room is free again for anyone to book.": "The room is free again for anyone to book.",
@@ -7753,6 +7764,7 @@
   "There’s nothing in the {label} email now, so it wasn’t sent again. The one they got earlier still counts.": "There’s nothing in the {label} email now, so it wasn’t sent again. The one they got earlier still counts.",
   "There’s nothing in your daily email right now, so no test was sent.": "There’s nothing in your daily email right now, so no test was sent.",
   "There’s nothing in your daily email right now, so none would be sent.": "There’s nothing in your daily email right now, so none would be sent.",
+  "These buttons need a connection": "These buttons need a connection",
   "These dates have no room": "These dates have no room",
   "These minutes were marked final while the AI was drafting, so they were kept. Reopen them to use the AI draft.": "These minutes were marked final while the AI was drafting, so they were kept. Reopen them to use the AI draft.",
   "These offline changes couldn’t be saved. Retry them, or discard them.": "These offline changes couldn’t be saved. Retry them, or discard them.",
@@ -9191,10 +9203,6 @@
   "became the person responsible for the guests": "became the person responsible for the guests",
   "before": "before",
   "below the limit": "below the limit",
-  "bookings|+{count} more": {
-    "one": "+{count} more",
-    "other": "+{count} more"
-  },
   "browse": "browse",
   "busy week|{count} tasks": {
     "one": "{count} task",
@@ -10220,10 +10228,6 @@
     "one": "{count} booking",
     "other": "{count} bookings"
   },
-  "{count} bookings left": {
-    "one": "{count} booking left",
-    "other": "{count} bookings left"
-  },
   "{count} bytes": {
     "one": "{count} byte",
     "other": "{count} bytes"
@@ -11051,6 +11055,10 @@
   "{count} unarchived": {
     "one": "{count} unarchived",
     "other": "{count} unarchived"
+  },
+  "{count} upcoming bookings": {
+    "one": "{count} upcoming booking",
+    "other": "{count} upcoming bookings"
   },
   "{count} updated": {
     "one": "{count} updated",

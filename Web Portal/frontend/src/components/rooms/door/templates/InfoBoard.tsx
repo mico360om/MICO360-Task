@@ -1,7 +1,7 @@
 import { DoorFacilities } from '../DoorFacilities';
 import { seatingWord } from '../../door-layout';
 import { buildingOf, seatsOf, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
@@ -44,8 +44,9 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
 
       <div className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)]' : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'}`} style={{ gap: u(2) }}>
         <section aria-label={t('Room status')} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl text-white" style={{ backgroundImage: `linear-gradient(150deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: u(2.6), gap: u(1.6) }}>
-          <p className="font-display font-black leading-none tracking-tight" style={fs(status.state === 'SOON' ? 6 : 7.6)} role="status" aria-live="polite">
-            {ctl.word}
+          <StaleTag ctl={ctl} tone="colour" />
+          <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(status.state === 'SOON' ? 6 : 7.6), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+            <StateWord ctl={ctl} />
           </p>
           {featured ? (
             <Featured ctl={ctl} booking={featured} tone="colour" titleSize={3.4} />

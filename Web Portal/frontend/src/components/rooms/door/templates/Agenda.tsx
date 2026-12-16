@@ -1,6 +1,6 @@
 import { timeRange } from '../../door-layout';
 import { u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import { EmptyDay, MoreLine, type TemplateProps } from './common';
 import { FitList } from '../fit';
 import { t } from '../../../../lib/i18n';
@@ -39,8 +39,9 @@ export function AgendaTemplate({ ctl, orientation, size }: TemplateProps) {
           </p>
         </div>
         <div>
-          <p className="font-display font-black leading-none tracking-tight" style={fs(wide ? (status.state === 'SOON' ? 6 : 7.6) : 8)} role="status" aria-live="polite">
-            {ctl.word}
+          <StaleTag ctl={ctl} tone="colour" />
+          <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(wide ? (status.state === 'SOON' ? 6 : 7.6) : 8), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+            <StateWord ctl={ctl} />
           </p>
           {featured ? (
             <p className="mt-2 line-clamp-2 font-bold leading-snug [overflow-wrap:anywhere]" style={fs(2.7)} data-door-title>

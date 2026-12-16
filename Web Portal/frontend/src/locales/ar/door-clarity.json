@@ -1,0 +1,22 @@
+{
+  "Booking needs a connection": "الحجز يحتاج إلى اتصال",
+  "Last known": "آخر حالة معروفة",
+  "Last known · {time}": "آخر حالة معروفة · {time}",
+  "Last known:": "آخر حالة معروفة:",
+  "Needs a connection": "يحتاج إلى اتصال",
+  "Pending — saved for the room when the connection is back": "قيد الانتظار — تُحفظ للقاعة عند عودة الاتصال",
+  "Screen language saved for the room.": "حُفظت لغة الشاشة للقاعة.",
+  "Show who booked": "إظهار من حجز",
+  "The connection dropped. When the screen is back online, check it before trying again.": "انقطع الاتصال. عند عودة الشاشة إلى الاتصال، تحقّق منها قبل المحاولة مرة أخرى.",
+  "The organizer’s name on the screen. Private bookings and bookings made at the door never show it.": "اسم المنظِّم على الشاشة. لا تُظهره الحجوزات الخاصة ولا الحجوزات التي تُجرى عند الباب أبدًا.",
+  "The room didn’t accept the language change, so the screen went back to the room’s language.": "لم تقبل القاعة تغيير اللغة، فعادت الشاشة إلى لغة القاعة.",
+  "These buttons need a connection": "هذه الأزرار تحتاج إلى اتصال",
+  "{count} upcoming bookings": {
+    "zero": "لا حجوزات قادمة",
+    "one": "حجز واحد قادم",
+    "two": "حجزان قادمان",
+    "few": "{count} حجوزات قادمة",
+    "many": "{count} حجزًا قادمًا",
+    "other": "{count} حجز قادم"
+  }
+}

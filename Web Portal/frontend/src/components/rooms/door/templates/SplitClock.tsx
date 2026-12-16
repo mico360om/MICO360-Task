@@ -1,5 +1,5 @@
 import { roomFacts, u } from '../door-kit';
-import { DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { DOOR_COLOURS as C, BrandMark, OfflineBadge, StaleTag, fs, WeekButton } from '../parts';
 import { DoorFacilities } from '../DoorFacilities';
 import { Featured, type TemplateProps } from './common';
 import { DoorRing } from './ring';
@@ -82,8 +82,12 @@ function SplitClockScreen({ ctl, orientation, size, layout }: TemplateProps & { 
           className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
           style={{ flex: wide ? '0 0 50%' : small ? '1.7 1 0' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
         >
-          <p className="flex flex-none items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
-            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> {' '}{t('Room status')}</p>
+          {/* Offline: the ring's word is the last known status — the striped tag says so on the heading's line. */}
+          <div className="flex flex-none flex-wrap items-center justify-between" style={{ gap: u(1) }}>
+            <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
+              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> {' '}{t('Room status')}</p>
+            <StaleTag ctl={ctl} size={1.4} />
+          </div>
           <div
             className="flex min-h-0 flex-1 flex-row items-center justify-center overflow-hidden"
             style={{ gap: u(2.4), containerType: 'size' }}

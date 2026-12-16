@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { DoorAction, DoorPerson, DoorStaff, DoorStatus, DoorWeek } from '../../../api/rooms';
 import { agendaOf, bookNowLabel, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
-import { buildingOf, stateWord } from './door-kit';
+import { buildingOf, lastKnownWords, stateWord } from './door-kit';
 import { ageDoorStatus, offlineWords } from './door-saved';
 import { doorMessage } from './door-messages';
-import { t, useLanguage } from '../../../lib/i18n';
+import { msg, t, useLanguage } from '../../../lib/i18n';
 import { LANG_NAMES, type Lang } from '../../../lib/i18n/core';
 
 /**
@@ -40,6 +40,13 @@ export interface DoorScreenProps {
    * Left out (previews, the template gallery): the button is shown but does nothing.
    */
   changeLanguage?(next: Lang): Promise<'saved' | 'later' | 'refused'>;
+  /**
+   * Door clarity (owner, 16 Dec 2026): a language chosen here that the room hasn't got yet (no connection) — the button
+   * says "Pending" until the server confirms it.
+   */
+  languagePending?: boolean;
+  /** What became of a pending language when it was sent again (a new seq each time): saved, or refused by the server. */
+  languageNotice?: { result: 'saved' | 'refused'; seq: number } | null;
   /** After an action: read the room again. */
   onDone?(): void;
   /** For tests and previews: a fixed "now" (the clock doesn't move). */
@@ -52,9 +59,15 @@ export interface DoorScreenProps {
  */
 export type Pending = { action: DoorAction; minutes: number | null; label: string; people: DoorPerson[]; anyone: boolean; primary: boolean };
 
-const errorText = (err: unknown) => (err instanceof Error && err.message ? doorMessage(err.message) : t('That didn’t work. Please try again.'));
+/** Door clarity: the connection dropped while a button was being sent (fetch's TypeError) — said plainly, never "Failed to fetch". */
+export const NO_CONNECTION = msg('The connection dropped. When the screen is back online, check it before trying again.');
+const errorText = (err: unknown) => (err instanceof TypeError ? t(NO_CONNECTION) : err instanceof Error && err.message ? doorMessage(err.message) : t('That didn’t work. Please try again.'));
+/** A refused change stays on screen this long (the usual note: 8 seconds), so someone walking up still reads it. */
+const LONG_NOTE_MS = 120_000;
+const LANGUAGE_SAVED = msg('Screen language saved for the room.');
+const LANGUAGE_REFUSED = msg('The room didn’t accept the language change, so the screen went back to the room’s language.');
 
-export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, changeLanguage, onDone, fixedNow }: DoorScreenProps) {
+export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, changeLanguage, languagePending = false, languageNotice = null, onDone, fixedNow }: DoorScreenProps) {
   const tz = given.room.timeZone;
   const [ticking, setNow] = useState(() => new Date());
   const now = fixedNow ?? ticking;
@@ -65,7 +78,9 @@ export function useDoorController({ status: given, online, lastSynced = null, re
   const [who, setWho] = useState<DoorPerson | null>(null);
   const [qrCode, setQrCode] = useState<{ token: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // `words`: an English message key, said in the language in force when drawn (a refused language puts the screen back
+  // in the room's language just after the note is made).
+  const [message, setMessage] = useState<{ text: string; ok: boolean; words?: boolean } | null>(null);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<{ people: DoorStaff[]; more: boolean } | null>(null);
   const messageTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,10 +97,10 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     if (messageTimer.current) clearTimeout(messageTimer.current);
   }, []);
 
-  const say = (text: string, ok: boolean) => {
-    setMessage({ text, ok });
+  const say = (text: string, ok: boolean, ms = 8000, words = false) => {
+    setMessage({ text, ok, words });
     if (messageTimer.current) clearTimeout(messageTimer.current);
-    messageTimer.current = setTimeout(() => setMessage(null), 8000);
+    messageTimer.current = setTimeout(() => setMessage(null), ms);
   };
   const close = () => {
     setAsking(null);
@@ -257,6 +272,14 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     }
   }
 
+  // Door clarity: a pending language sent again — saved (said briefly) or refused (said plainly, and it stays a while).
+  const noticeSeq = languageNotice?.seq ?? null;
+  useEffect(() => {
+    if (!languageNotice) return;
+    if (languageNotice.result === 'saved') say(LANGUAGE_SAVED, true, 8000, true);
+    else say(LANGUAGE_REFUSED, false, LONG_NOTE_MS, true);
+  }, [noticeSeq]);
+
   const current = status.current;
   const plan = doorPlan(status, now);
   // Its hour marks are words ("9 AM" / "9 ص"): made again when the language changes too (the door's language button).
@@ -280,12 +303,18 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     ...(current && status.door.endEarly ? [{ action: 'END_EARLY' as const, minutes: null, label: t('End now'), people: current.people, anyone: !!current.atDoor, primary: false }] : []),
   ];
   const buttons: Pending[] = [...checkIn, ...bookButtons, ...meetingButtons];
+  // Door clarity (owner, 16 Dec 2026): offline the buttons are off (nothing is kept to send later) — say why, beside them.
+  const actionsNote = !online && !readOnly && buttons.length ? (checkIn.length || meetingButtons.length ? t('These buttons need a connection') : t('Booking needs a connection')) : null;
 
   return {
     status,
     online,
     /** The offline badge's words: "Offline · last synced 10:42 AM" (or "Reconnecting…" when it isn't known). */
     offlineWords: offlineWords(lastSynced, now, tz),
+    /** Offline: the status shown is the last known one — "Last known · 10:42 AM" beside the word (null: live). */
+    stale: online ? null : { label: lastKnownWords(lastSynced, now, tz) },
+    /** Offline, beside the buttons: why they are off (null: online, a preview, or no buttons). */
+    actionsNote,
     readOnly,
     tz,
     now,
@@ -310,10 +339,10 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     busy,
     // View only (Manage rooms → View tablet screen, Settings previews): every button shown, none works.
     disabled: readOnly || !online || busy,
-    message,
+    message: message ? { text: message.words ? t(message.text) : message.text, ok: message.ok } : null,
     start,
     /** The language button: the other language (its name in that language), and the tap. */
-    language: { other, label: LANG_NAMES[other], disabled: readOnly || !changeLanguage || switching, toggle: () => void switchLanguage() },
+    language: { other, label: LANG_NAMES[other], disabled: readOnly || !changeLanguage || switching, toggle: () => void switchLanguage(), pending: !readOnly && languagePending },
     /** Next 7 days: the list (null: closed; data null: loading), open and close; the button waits offline or without the list. */
     week: { view: weekView, open: () => void openWeek(), close: closeWeek, disabled: !week || !online },
     // The dialog's state (DoorDialog draws it).

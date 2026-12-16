@@ -1,5 +1,5 @@
 import { andMoreLaterToday, u } from '../door-kit';
-import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import { EmptyDay, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
@@ -34,9 +34,10 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
             </p>
           </div>
         </div>
+        <StaleTag ctl={ctl} tone="colour" />
         <div className="flex flex-wrap items-baseline" style={{ gap: `${u(0.6)} ${u(3)}` }}>
-          <p className="font-display font-black leading-none tracking-tight" style={fs(status.state === 'SOON' ? (wide ? 7.6 : 7.4) : wide ? 9.4 : 9)} role="status" aria-live="polite">
-            {ctl.word}
+          <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(status.state === 'SOON' ? (wide ? 7.6 : 7.4) : wide ? 9.4 : 9), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+            <StateWord ctl={ctl} />
           </p>
           {ctl.countdown ?? plan.freeLine ? (
             <p className="font-bold" style={fs(3)} data-door-countdown>

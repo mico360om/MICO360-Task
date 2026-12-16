@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { timeRange } from '../../door-layout';
 import { moreLaterToday, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
@@ -75,9 +75,10 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
             </p>
           </div>
           <div style={{ marginTop: wide ? u(3) : undefined }}>
-            <p className="flex items-center font-display font-extrabold uppercase tracking-[0.08em]" style={{ ...fs(status.state === 'SOON' ? 4.4 : wide ? 6.4 : 5.6), color: accent, gap: u(1.4) }} role="status" aria-live="polite">
+            <StaleTag ctl={ctl} tone="dark" />
+            <p className="flex items-center font-display font-extrabold uppercase tracking-[0.08em]" style={{ ...fs(status.state === 'SOON' ? 4.4 : wide ? 6.4 : 5.6), color: accent, gap: u(1.4), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
               <span className="flex-none rounded-full" style={{ width: u(2.2), height: u(2.2), backgroundColor: accent }} aria-hidden="true" />
-              {ctl.word}
+              <StateWord ctl={ctl} />
             </p>
             {ctl.countdown ?? plan.freeLine ? (
               <p className="font-semibold" style={{ ...fs(3), color: 'rgba(255,255,255,0.92)' }} data-door-countdown>

@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { doorClock } from '../../door-layout';
 import { t } from '../../../../lib/i18n';
 import { clockParts, ringArc } from '../door-kit';
-import { DOOR_COLOURS as C } from '../parts';
+import { DOOR_COLOURS as C, StateWord, staleLook, wordMarks } from '../parts';
 import type { DoorController } from '../useDoorController';
 
 const R = 44;
@@ -93,8 +93,8 @@ export function DoorRing({ ctl, style, className = '' }: { ctl: DoorController; 
         <p className="leading-tight" style={{ ...cq(4.8), color: C.ink2, marginTop: '2cqmin' }}>
           {ctl.date}
         </p>
-        <p className="font-display font-extrabold uppercase leading-tight" style={{ ...cq(7.5), color: look.solid, marginTop: '3cqmin' }} role="status" aria-live="polite">
-          {ctl.word}
+        <p className="font-display font-extrabold uppercase leading-tight" style={{ ...cq(7.5), color: look.solid, marginTop: '3cqmin', ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+          <StateWord ctl={ctl} />
         </p>
         {line ? (
           <p className="font-semibold leading-tight [text-wrap:balance]" style={{ ...cq(4.6), color: C.ink, marginTop: '1.5cqmin', maxWidth: '52cqmin' }} data-door-countdown>

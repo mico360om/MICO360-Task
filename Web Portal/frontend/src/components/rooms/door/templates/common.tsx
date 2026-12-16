@@ -1,7 +1,8 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import type { AgendaRow } from '../../door-layout';
-import { timeRange } from '../../door-layout';
-import { moreLaterToday, u, type DoorOrientation } from '../door-kit';
+import { seatingWord, timeRange } from '../../door-layout';
+import { DoorFacilities } from '../DoorFacilities';
+import { moreLaterToday, seatsOf, u, type DoorOrientation } from '../door-kit';
 import { CompanyBadge, DOOR_COLOURS as C, MeetingTitle, ProjectTag, SOFT_CARD, fs } from '../parts';
 import { FitList } from '../fit';
 import type { DoorController } from '../useDoorController';
@@ -155,5 +156,64 @@ export function MoreLine({ n, tone = 'light' }: { n: number; tone?: Tone }) {
     <p className="truncate font-semibold" style={{ ...fs(1.8), color: sub(tone) }} data-door-more>
       {moreLaterToday(n)}
     </p>
+  );
+}
+
+/**
+ * Door clarity (owner, 16 Dec 2026): "use some of that space for the next reservation" — the next booking as a card: its
+ * times, its title (or "Booked" when private) and who booked it when the room shows that (the server sends no name
+ * otherwise). big: larger type for a wide empty field (Full colour, landscape).
+ */
+export function NextCard({ ctl, booking, tone, big = false }: { ctl: DoorController; booking: DoorBooking; tone: Tone; big?: boolean }) {
+  const k = big ? 1.2 : 1;
+  return (
+    <section
+      aria-label={t('Up next')}
+      className="flex w-full min-w-0 flex-col rounded-3xl"
+      style={{ gap: u(0.9 * k), padding: `${u(2 * k)} ${u(2.4 * k)}`, ...(tone === 'light' ? SOFT_CARD : { backgroundColor: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.28)' }) }}
+      data-door-up-next
+    >
+      <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.7 * k), color: sub(tone) }}>
+        {t('Up next')}
+      </p>
+      <p className="font-semibold tabular-nums" style={fs(2.4 * k)}>
+        {timeRange(booking, ctl.tz)}
+      </p>
+      <MeetingTitle title={booking.title} priv={booking.private} size={2.9 * k} lines={2} />
+      {booking.private ? (
+        <p style={{ ...fs(1.8 * k), color: sub(tone) }}>{t('Private booking')}</p>
+      ) : booking.organizerName || booking.company ? (
+        <div className="flex min-w-0 items-center" style={{ gap: u(1.2) }}>
+          {booking.company ? <CompanyBadge company={booking.company} size={u(4 * k)} ring={tone === 'light'} /> : null}
+          <p dir="auto" className="min-w-0 truncate font-semibold rtl:text-right" style={fs(2 * k)}>
+            {booking.organizerName ?? booking.company?.name}
+          </p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Door clarity: the room's own facts where a booked screen had empty space (Ribbon) — its seats and seating layout on
+ * one line, then its facilities as tiles in the height left (as many lines as fit). Nothing set: nothing drawn.
+ */
+export function RoomInfo({ ctl, rows = 2 }: { ctl: DoorController; rows?: number }) {
+  const room = ctl.status.room;
+  const facts = [seatsOf(room.capacity), seatingWord(room.seatingStyle)].filter(Boolean).join(' · ');
+  const equipment = room.equipment ?? [];
+  if (!facts && !equipment.length) return null;
+  return (
+    <section aria-label={t('About this room')} className="flex min-h-0 flex-col" style={{ gap: u(1), flex: '1 1 0' }} data-door-room-info>
+      <h2 className="flex-none font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: C.ink2 }}>
+        {t('About this room')}
+      </h2>
+      {facts ? (
+        <p className="flex-none truncate font-semibold" style={fs(2.2)}>
+          {facts}
+        </p>
+      ) : null}
+      <DoorFacilities items={equipment} colour={ctl.look.solid} rows={rows} fill heading={false} style={{ justifyContent: 'flex-start' }} />
+    </section>
   );
 }

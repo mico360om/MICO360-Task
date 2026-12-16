@@ -197,14 +197,6 @@
   "Who are you?": "من أنت؟",
   "You can’t book this room.": "لا يمكنك حجز هذه القاعة.",
   "Your meeting": "اجتماعك",
-  "bookings|+{count} more": {
-    "zero": "+{count}",
-    "one": "+{count} حجز آخر",
-    "two": "+{count} حجزان آخران",
-    "few": "+{count} حجوزات أخرى",
-    "many": "+{count} حجزًا آخر",
-    "other": "+{count} حجز آخر"
-  },
   "company|{name} logo": "شعار {name}",
   "to {time}": "حتى {time}",
   "{action} ({count} minutes)": {
@@ -223,14 +215,6 @@
     "few": "{count} حجوزات",
     "many": "{count} حجزًا",
     "other": "{count} حجز"
-  },
-  "{count} bookings left": {
-    "zero": "لا حجوزات متبقية",
-    "one": "حجز واحد متبقٍ",
-    "two": "حجزان متبقيان",
-    "few": "{count} حجوزات متبقية",
-    "many": "{count} حجزًا متبقيًا",
-    "other": "{count} حجز متبقٍ"
   },
   "{count} digits": {
     "zero": "لا أرقام",

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { bookNowLabel, doorClock } from '../../door-layout';
 import { dayBadge, roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks, ActionsNote } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { DoorFacilities } from '../DoorFacilities';
 import { Featured, UpcomingList, type TemplateProps } from './common';
@@ -33,7 +33,8 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
         <div className="min-w-0 flex-1" style={{ minWidth: u(24) }}>
           <h2 className="font-display font-bold" style={fs(2.8)}>
             {t('Book this room')}</h2>
-          <p style={{ ...fs(1.8), color: C.ink2 }}>{t('Choose a duration to start now')}</p>
+          {/* Offline: the hint under the heading says why the buttons are off (no extra line). */}
+          {ctl.actionsNote ? <ActionsNote ctl={ctl} /> : <p style={{ ...fs(1.8), color: C.ink2 }}>{t('Choose a duration to start now')}</p>}
         </div>
         <div role="group" aria-label={t('Duration')} className="flex flex-wrap" style={{ gap: u(1.2) }}>
           {offers.map((b, i) => {
@@ -68,10 +69,10 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
         <h2 className="font-display font-bold" style={fs(2.8)}>
           {ctl.checkIn.length ? t('Your meeting') : t('This meeting')}
         </h2>
-        <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.checkIn.length ? t('Check in to keep the room') : t('Need more time or done early?')}</p>
+        {ctl.actionsNote ? <ActionsNote ctl={ctl} /> : <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.checkIn.length ? t('Check in to keep the room') : t('Need more time or done early?')}</p>}
       </div>
       <div className="min-w-0 flex-1">
-        <ActionButtons ctl={ctl} only={others} />
+        <ActionButtons ctl={ctl} only={others} note={false} />
       </div>
     </section>
   );
@@ -111,11 +112,15 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
           className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl"
           style={{ flex: wide ? '0 0 44%' : size && Math.min(size.w, size.h) < 500 ? '1.7 1 0' : '1 1 0', backgroundColor: look.soft, boxShadow: `inset 0 0 0 1px ${look.solid}22`, padding: u(2.6), gap: u(1.6) }}
         >
-          <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
-            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> {' '}{t('Room status')}</p>
+          {/* Offline: the striped "Last known" tag sits on the heading's line (no extra height on a small screen). */}
+          <div className="flex flex-wrap items-center justify-between" style={{ gap: u(1) }}>
+            <p className="flex items-center gap-2 font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: look.solid }}>
+              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: look.solid }} aria-hidden="true" /> {' '}{t('Room status')}</p>
+            <StaleTag ctl={ctl} size={1.4} />
+          </div>
           <div>
-            <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(ctl.status.state === 'SOON' ? 6.6 : 8.4), color: look.solid }} role="status" aria-live="polite">
-              {ctl.word}
+            <p className="font-display font-black leading-none tracking-tight" style={{ ...fs(ctl.status.state === 'SOON' ? 6.6 : 8.4), color: look.solid, ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+              <StateWord ctl={ctl} />
             </p>
             {statusLine ? (
               <p className="font-semibold" style={{ ...fs(2.6), color: C.ink, marginTop: u(0.8) }}>

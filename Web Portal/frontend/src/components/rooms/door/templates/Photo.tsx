@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { assetUrl } from '../../../../api/client';
 import { moreLaterToday, u } from '../door-kit';
-import { ActionButtons, BrandMark, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
+import { ActionButtons, BrandMark, OfflineBadge, RoomDrawing, fs, WeekButton, StaleTag, StateWord, staleLook, wordMarks } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
@@ -45,9 +45,10 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
               <WeekButton ctl={ctl} tone="dark" />
             </div>
           </div>
-          <p className="flex w-fit items-center font-display font-black leading-none tracking-tight" style={{ ...fs(status.state === 'SOON' ? (wide ? 6 : 6.6) : wide ? 7.6 : 8), gap: u(1.4) }} role="status" aria-live="polite">
+          <StaleTag ctl={ctl} tone="dark" />
+          <p className="flex w-fit items-center font-display font-black leading-none tracking-tight" style={{ ...fs(status.state === 'SOON' ? (wide ? 6 : 6.6) : wide ? 7.6 : 8), gap: u(1.4), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
             <span className="rounded-full" style={{ width: u(2.6), height: u(2.6), backgroundColor: look.from, boxShadow: '0 0 0 4px rgba(255,255,255,0.85)' }} aria-hidden="true" />
-            {ctl.word}
+            <StateWord ctl={ctl} />
           </p>
           {featured ? (
             <Featured ctl={ctl} booking={featured} tone="dark" titleSize={3.6} />

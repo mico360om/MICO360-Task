@@ -123,6 +123,42 @@ describe('the door’s language button', () => {
     expect(currentLang()).toBe('ar');
   });
 
+  // Door clarity (owner, 16 Dec 2026): a change the screen keeps for later is labelled pending until the server
+  // confirms it, and a refusal afterwards is said plainly.
+  it('kept for later: the button says Pending until the room has it, then it is saved and says so', async () => {
+    mode = 'langDown';
+    render(<DoorPage />);
+    await waitFor(() => expect(languageButton()).toBeEnabled());
+    await userEvent.click(languageButton());
+    await waitFor(() => expect(currentLang()).toBe('ar'));
+    await waitFor(() => expect(languageButton().getAttribute('data-door-language-pending')).toBe('yes'));
+    mode = 'up';
+    await act(async () => {
+      handlers.get('connect')?.();
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(serverLang).toBe('ar'));
+    await waitFor(() => expect(languageButton().getAttribute('data-door-language-pending')).toBeNull());
+    expect(await screen.findByText('حُفظت لغة الشاشة للقاعة.')).toBeInTheDocument();
+  });
+
+  it('kept for later, then refused when sent again: the screen goes back and says so plainly', async () => {
+    mode = 'langDown';
+    render(<DoorPage />);
+    await waitFor(() => expect(languageButton()).toBeEnabled());
+    await userEvent.click(languageButton());
+    await waitFor(() => expect(currentLang()).toBe('ar'));
+    mode = 'langForbidden';
+    await act(async () => {
+      handlers.get('connect')?.();
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(currentLang()).toBe('en'));
+    expect(await screen.findByText('The room didn’t accept the language change, so the screen went back to the room’s language.')).toBeInTheDocument();
+    expect(languageButton().getAttribute('data-door-language-pending')).toBeNull();
+    expect(localStorage.getItem(DOOR_PENDING_LANG_KEY)).toBeNull();
+  });
+
   it('the server says no: the screen goes back to the room’s language and says it couldn’t be changed', async () => {
     mode = 'langForbidden';
     render(<DoorPage />);

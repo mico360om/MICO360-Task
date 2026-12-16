@@ -203,6 +203,26 @@ const writePendingLang = (v: Lang | null) => {
 
 const browserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
+/**
+ * Door clarity (16 Dec 2026): how long the live connection must be down — after the page loads or after a drop —
+ * before the screen looks offline ("Last known" tag, the buttons' reasons). The first second or so of every load,
+ * before the socket is up, read as offline. Not waited for: the browser saying it is offline, or a screen that started
+ * from its saved copy because the network is truly down.
+ */
+export const DOOR_OFFLINE_GRACE_MS = 5000;
+
+/** live, or down for less than the grace (and not `now`): treated as live. */
+function useGraceLive(raw: boolean, now: boolean, ms = DOOR_OFFLINE_GRACE_MS): boolean {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    setOver(false);
+    if (raw) return;
+    const t = setTimeout(() => setOver(true), ms);
+    return () => clearTimeout(t);
+  }, [raw, ms]);
+  return raw || (!now && !over);
+}
+
 export function DoorPage() {
   const [token, setToken] = useState<string | null>(readToken);
   // Offline start (owner, 5 Dec 2026): the last schedule this screen had, until the server answers (door-saved.ts).
@@ -213,6 +233,9 @@ export function DoorPage() {
   const [online, setOnline] = useState(() => !saved && browserOnline());
   const [socketUp, setSocketUp] = useState(false);
   const [netUp, setNetUp] = useState(browserOnline);
+  // An offline start: no answer yet and the first read failed for want of a network (shown offline at once).
+  const answered = useRef(false);
+  const [firstFailed, setFirstFailed] = useState(false);
   // Owner, 16 Dec 2026: the language button — shown at once; the room's language until the server confirms it.
   // pending.saved: the server took it — the next status read after that is the truth again.
   const [pendingLang, setPendingLangState] = useState<{ lang: Lang; saved: boolean; seq: number } | null>(() => {
@@ -252,6 +275,8 @@ export function DoorPage() {
       setStatus(s);
       setSyncedAt(at);
       saveDoorStatus(token, s, at);
+      answered.current = true;
+      setFirstFailed(false);
       setOnline(true);
       setRoomsOff(false);
     } catch (err) {
@@ -263,6 +288,7 @@ export function DoorPage() {
       } else {
         setRoomsOff(false);
         setOnline(false);
+        if (!answered.current) setFirstFailed(true);
       }
     }
   }, [token, unpair, setPendingLang]);
@@ -314,10 +340,16 @@ export function DoorPage() {
   // Not saved yet (no connection): sent again each time the room is read again — every 30 seconds, when the live
   // channel or the network comes back, and on every change the server announces.
   const unsaved = pendingLang && !pendingLang.saved ? pendingLang.lang : null;
+  // Door clarity (owner, 16 Dec 2026): what became of a language sent again — the screen says it was saved, or plainly
+  // that the room refused it (the screen has gone back to the room's language).
+  const [languageNotice, setLanguageNotice] = useState<{ result: 'saved' | 'refused'; seq: number } | null>(null);
   useEffect(() => {
     if (!unsaved || !roomId) return;
     if (tapped.current) tapped.current = false; // the tap is sending it now
-    else void saveLanguage(unsaved, roomId);
+    else
+      void saveLanguage(unsaved, roomId).then((r) => {
+        if (r !== 'later') setLanguageNotice((n) => ({ result: r, seq: (n?.seq ?? 0) + 1 }));
+      });
   }, [unsaved, roomId, syncedAt, saveLanguage]);
 
   // The room's day: now, every 30 seconds (Starting soon, Busy…), and whenever the server says it changed.
@@ -365,6 +397,8 @@ export function DoorPage() {
     };
   }, [token, load, unpair]);
 
+  // Offline only once really down a moment (see DOOR_OFFLINE_GRACE_MS); at once when the browser says so or on an offline start.
+  const live = useGraceLive(online && socketUp && netUp, !netUp || firstFailed);
   if (!token) {
     return (
       <PairForm
@@ -385,10 +419,10 @@ export function DoorPage() {
     setSyncedAt(at);
     saveDoorStatus(token, s, at);
   };
-  return <PairedDoor token={token} status={status} setStatus={setFresh} live={online && socketUp && netUp} syncedAt={syncedAt} load={load} changeLanguage={changeLanguage} />;
+  return <PairedDoor token={token} status={status} setStatus={setFresh} live={live} syncedAt={syncedAt} load={load} changeLanguage={changeLanguage} languagePending={!!unsaved} languageNotice={languageNotice} />;
 }
 
-function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLanguage }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void>; changeLanguage: (lang: Lang) => Promise<'saved' | 'later' | 'refused'> }) {
+function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLanguage, languagePending, languageNotice }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void>; changeLanguage: (lang: Lang) => Promise<'saved' | 'later' | 'refused'>; languagePending: boolean; languageNotice: { result: 'saved' | 'refused'; seq: number } | null }) {
   // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
@@ -409,6 +443,8 @@ function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLang
         staff={staff}
         week={week}
         changeLanguage={changeLanguage}
+        languagePending={languagePending}
+        languageNotice={languageNotice}
         onDone={onDone}
       />
     </DoorRoot>

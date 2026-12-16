@@ -127,7 +127,7 @@ export function DoorButton({ ctl, b, tone, grow = true, labelOverride }: { ctl: 
 }
 
 /** The room's buttons in a row (wrapping) or a column; nothing when the room shows no buttons. */
-export function ActionButtons({ ctl, tone = 'light', direction = 'row', only }: { ctl: DoorController; tone?: ButtonTone; direction?: 'row' | 'column'; only?: Pending[] }) {
+export function ActionButtons({ ctl, tone = 'light', direction = 'row', only, note = true }: { ctl: DoorController; tone?: ButtonTone; direction?: 'row' | 'column'; only?: Pending[]; note?: boolean }) {
   const list = only ?? ctl.buttons;
   if (!list.length) return ctl.readOnly ? <PreviewNote tone={tone} /> : null;
   return (
@@ -137,7 +137,7 @@ export function ActionButtons({ ctl, tone = 'light', direction = 'row', only }: 
           <DoorButton key={`${b.action}-${b.minutes ?? ''}`} ctl={ctl} b={b} tone={tone} grow={direction === 'row'} />
         ))}
       </div>
-      {ctl.readOnly ? <PreviewNote tone={tone} /> : null}
+      {ctl.readOnly ? <PreviewNote tone={tone} /> : note ? <ActionsNote ctl={ctl} tone={tone} /> : null}
     </div>
   );
 }
@@ -151,6 +151,69 @@ export function PreviewNote({ tone }: { tone: ButtonTone }) {
       {t(VIEW_ONLY_NOTE)}
     </p>
   );
+}
+
+/**
+ * Door clarity (owner, 16 Dec 2026): offline, beside the (disabled) buttons — why they are off: "Booking needs a
+ * connection" (Book now) or "These buttons need a connection" (check in, extend, end). Nothing is kept to send later.
+ */
+export function ActionsNote({ ctl, tone = 'light' }: { ctl: Pick<DoorController, 'actionsNote'>; tone?: ButtonTone }) {
+  if (!ctl.actionsNote) return null;
+  return (
+    <p role="note" className="flex min-w-0 items-center font-semibold leading-tight" style={{ ...fs(1.8), gap: u(0.8), color: tone === 'light' ? C.danger : '#FFFFFF' }} data-door-actions-note>
+      <NoSignal />
+      <span className="min-w-0">{ctl.actionsNote}</span>
+    </p>
+  );
+}
+
+/** A crossed-out signal: no connection. */
+export function NoSignal({ size = 2.2 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: u(size), height: u(size) }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5a15 15 0 0 1 11.3 3.8M5 12.6a10 10 0 0 1 3.6-2.1M16.2 11.1a10 10 0 0 1 2.8 1.5M8.5 16.3a5 5 0 0 1 7 0M12 20h.01M3 3l18 18" />
+    </svg>
+  );
+}
+
+/** Door clarity: the striped look of a status that is only the last known one (offline). */
+const STRIPES_LIGHT = 'repeating-linear-gradient(135deg, #E9E2DF 0 6px, #F6F2F0 6px 12px)';
+const STRIPES_DARK = 'repeating-linear-gradient(135deg, rgba(0,0,0,0.42) 0 6px, rgba(0,0,0,0.26) 6px 12px)';
+
+/**
+ * Door clarity (owner, 16 Dec 2026): offline, the big status word is the LAST KNOWN status — this striped tag sits
+ * right by it ("Last known · 10:42 AM") so it can't be mistaken for live. Nothing when online.
+ */
+export function StaleTag({ ctl, tone = 'light', size = 1.8, className = '' }: { ctl: Pick<DoorController, 'stale'>; tone?: ButtonTone; size?: number; className?: string }) {
+  if (!ctl.stale) return null;
+  const light = tone === 'light';
+  return (
+    <p
+      className={`inline-flex w-fit max-w-full flex-none items-center whitespace-nowrap rounded-full font-bold uppercase tracking-wide ${className}`}
+      style={{ ...fs(size), lineHeight: 1.25, gap: u(0.7), padding: `${u(0.25)} ${u(1.2)}`, backgroundImage: light ? STRIPES_LIGHT : STRIPES_DARK, color: light ? C.ink : '#FFFFFF', border: light ? `1px solid ${C.line}` : '1px solid rgba(255,255,255,0.45)' }}
+      data-door-stale
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: u(size * 1.1), height: u(size * 1.1) }} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
+      </svg>
+      <span className="truncate">{ctl.stale.label}</span>
+    </p>
+  );
+}
+
+/**
+ * The big status word's marks: data-door-word="stale" | "live", muted while it is only the last known status (still
+ * large and readable). Spread on the role="status" element, with <StateWord> inside it. Offline a screen reader hears
+ * "Last known: Free" (its name); the striped tag beside it says it on screen.
+ */
+export function wordMarks(ctl: Pick<DoorController, 'stale' | 'word'>, word: string = ctl.word): { 'data-door-word': 'stale' | 'live'; 'aria-label'?: string } {
+  return ctl.stale ? { 'data-door-word': 'stale', 'aria-label': `${t('Last known:')} ${word}` } : { 'data-door-word': 'live' };
+}
+export const staleLook = (ctl: Pick<DoorController, 'stale'>): CSSProperties => (ctl.stale ? { opacity: 0.72 } : {});
+
+/** The state's word (its element carries wordMarks). */
+export function StateWord({ ctl, word }: { ctl: Pick<DoorController, 'word'>; word?: string }) {
+  return <>{word ?? ctl.word}</>;
 }
 
 /** After a button: what happened (8 seconds), over the bottom of any template. */
@@ -350,7 +413,7 @@ function useNarrowerThan(px: number) {
  */
 const SHORT_LANG: Record<'en' | 'ar', string> = { en: 'EN', ar: 'ع' };
 export function LanguageButton({ ctl, tone = 'light', compact = false, stacked = false }: { ctl: DoorController; tone?: ButtonTone; compact?: boolean; stacked?: boolean }) {
-  const { other, label, disabled, toggle } = ctl.language;
+  const { other, label, disabled, toggle, pending } = ctl.language;
   const look: CSSProperties =
     tone === 'light'
       ? { backgroundColor: C.surface, color: C.ink, border: `2px solid ${C.line}` }
@@ -361,7 +424,8 @@ export function LanguageButton({ ctl, tone = 'light', compact = false, stacked =
       onClick={toggle}
       disabled={disabled}
       data-door-language-button={other}
-      title={compact ? label : t('Change the screen language')}
+      data-door-language-pending={pending ? 'yes' : undefined}
+      title={pending ? t('Pending — saved for the room when the connection is back') : compact ? label : t('Change the screen language')}
       aria-label={compact ? label : undefined}
       className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
       style={{ ...look, minHeight: stacked ? 44 : `max(56px, ${u(5.6)})`, minWidth: 56, justifyContent: 'center', padding: compact ? '0 10px' : `0 max(12px, ${u(1.5)})`, gap: u(0.7), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
@@ -374,6 +438,18 @@ export function LanguageButton({ ctl, tone = 'light', compact = false, stacked =
       <span lang={other} dir={other === 'ar' ? 'rtl' : 'ltr'} aria-hidden={compact || undefined}>
         {compact ? SHORT_LANG[other] : label}
       </span>
+      {/* Door clarity: a language chosen here that the room hasn't got yet — "Pending" until the server confirms it. */}
+      {pending ? (
+        compact ? (
+          <span className="rounded-full" style={{ width: 8, height: 8, backgroundColor: '#F0B35A', boxShadow: '0 0 0 2px rgba(0,0,0,0.25)' }}>
+            <span className="sr-only">{t('Pending')}</span>
+          </span>
+        ) : (
+          <span className="rounded-full font-bold" style={{ fontSize: '0.72em', padding: '0.1em 0.6em', backgroundColor: '#FBEFD9', color: '#7C4C09' }}>
+            {t('Pending')}
+          </span>
+        )
+      ) : null}
     </button>
   );
 }
@@ -402,7 +478,7 @@ export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: Doo
         data-door-week-button
         className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
         aria-label={bare ? t('Next 7 days') : undefined}
-        title={bare ? t('Next 7 days') : undefined}
+        title={!ctl.online && !ctl.readOnly ? t('Needs a connection') : bare ? t('Next 7 days') : undefined}
         style={{ ...look, minHeight: stacked ? 44 : `max(56px, ${u(5.6)})`, minWidth: bare ? 56 : undefined, justifyContent: 'center', padding: bare ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

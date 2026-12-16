@@ -26,7 +26,7 @@ interface Booking {
   meeting: { title: string; organizerId: string; createdById: string; projectId: string | null; company: null; attendees: Array<{ userId: string; response: string }> } | null;
 }
 
-function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Booking[] } = {}) {
+function world(opts: { privateAllowed?: boolean; showOrganizer?: boolean; users?: User[]; bookings?: Booking[] } = {}) {
   const users: User[] = opts.users ?? [
     { id: 'org', firstName: 'Omar', lastName: 'Haddad', roles: ['EMPLOYEE'] },
     { id: 'sara', firstName: 'Sara', lastName: 'Nasser', roles: ['EMPLOYEE'], jobTitle: 'Site engineer' },
@@ -82,6 +82,7 @@ function world(opts: { privateAllowed?: boolean; users?: User[]; bookings?: Book
     archivedAt: null,
     bufferMinutes: 0,
     privateAllowed: opts.privateAllowed ?? true,
+    doorShowOrganizer: opts.showOrganizer ?? true,
   };
   const user = (id: string) => users.find((u) => u.id === id);
   const applyTablet = (data: Record<string, unknown>) => {
@@ -234,6 +235,36 @@ describe('private bookings stay hidden at the door when "private allowed" is tur
     expect(s.current).toMatchObject({ title: 'Booked', organizerName: null, private: true, company: null });
     expect(s.current!.people).toEqual([{ id: 'org', name: 'Omar' }]);
     expect(s.today[0]).toMatchObject({ title: 'Booked', organizerName: null, private: true });
+  });
+});
+
+// Door clarity (owner, 16 Dec 2026): "Show who booked" — a room can keep the organizer's name off its door screens.
+// The server leaves the name out of what the door gets (hiding it only on the screen is not enough).
+describe('the room’s “Show who booked” switch', () => {
+  it('on (the default): the organizer’s name is sent', async () => {
+    const w = world();
+    const s = await w.door.status(w.t);
+    expect(s.current).toMatchObject({ title: 'Secret merger talks', organizerName: 'Omar Haddad' });
+    expect(s.today[0]!.organizerName).toBe('Omar Haddad');
+  });
+
+  it('off: no organizer name anywhere in the door’s data — status, today and the Next 7 days list', async () => {
+    const w = world({ showOrganizer: false });
+    const s = await w.door.status(w.t);
+    expect(s.current).toMatchObject({ title: 'Secret merger talks', organizerName: null });
+    expect(s.today.every((b) => b.organizerName === null)).toBe(true);
+    const week = await w.door.week(w.t);
+    expect(week.days.flatMap((d) => d.bookings).every((b) => b.organizerName === null)).toBe(true);
+    expect(JSON.stringify({ ...s, current: { ...s.current, people: [] } })).not.toContain('Haddad');
+    // Still the people who may act at the door (tap your name, then the PIN): the switch is about the display.
+    expect(s.current!.people.map((p) => p.id)).toContain('org');
+  });
+
+  it('off, and a private booking: still only "Booked"', async () => {
+    const w = world({ showOrganizer: false });
+    w.meetingBooking.private = true;
+    const s = await w.door.status(w.t);
+    expect(s.current).toMatchObject({ title: 'Booked', organizerName: null, private: true });
   });
 });
 

@@ -1,6 +1,6 @@
 import { u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
-import { Featured, UpcomingList, type TemplateProps } from './common';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, StaleTag, StateWord, fs, WeekButton, staleLook, wordMarks } from '../parts';
+import { Featured, RoomInfo, UpcomingList, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
 /**
@@ -22,11 +22,12 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
         <span className="rounded-full bg-white" style={{ width: u(2.4), height: u(2.4) }} aria-hidden="true" />
         <p
           className="whitespace-nowrap font-display font-black uppercase leading-none tracking-[0.08em]"
-          style={{ ...fs(status.state === 'SOON' ? (wide ? 8.6 : 8) : wide ? 10 : 9.2), writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+          style={{ ...fs(status.state === 'SOON' ? (wide ? 8.6 : 8) : wide ? 10 : 9.2), writingMode: 'vertical-rl', transform: 'rotate(180deg)', ...staleLook(ctl) }}
           role="status"
           aria-live="polite"
+          {...wordMarks(ctl)}
         >
-          {ctl.word}
+          <StateWord ctl={ctl} />
         </p>
         <span className="rounded-full bg-white/70" style={{ width: u(1.2), height: u(1.2) }} aria-hidden="true" />
       </section>
@@ -52,7 +53,9 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
           <span className="h-1 w-full flex-none rounded-full" style={{ backgroundColor: look.soft }} aria-hidden="true">
             <span className="block h-full rounded-full" style={{ width: u(12), backgroundColor: look.solid }} />
           </span>
-          <div className="flex-none">
+          <div className="flex flex-none flex-col" style={{ gap: u(1) }}>
+            {/* Offline: the ribbon's word is the last known status — said here, at the top of the page. */}
+            <StaleTag ctl={ctl} size={2} />
             {featured ? (
               <Featured ctl={ctl} booking={featured} tone="light" titleSize={4.8} />
             ) : (
@@ -69,11 +72,14 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
             )}
             <OfflineBadge ctl={ctl} />
           </div>
-          <section aria-label={t('Later today')} className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ gap: u(1) }}>
+          {/* Door clarity (owner, 16 Dec 2026): the list takes what its rows need; the room's seats and facilities fill the
+              empty space under it (it was blank on a booked screen). */}
+          <section aria-label={t('Later today')} className="flex min-h-0 flex-col overflow-hidden" style={{ gap: u(1), flex: '0 1 auto' }}>
             <h2 className="flex-none font-bold uppercase tracking-wider" style={{ ...fs(1.6), color: C.ink2 }}>
               {t('Later today')}</h2>
             <UpcomingList ctl={ctl} max={wide ? 3 : 4} label={t('Bookings later today')} />
           </section>
+          <RoomInfo ctl={ctl} rows={wide ? 2 : 3} />
           <div className="flex flex-none items-center justify-between" style={{ gap: u(2) }}>
             <BrandMark ctl={ctl} height={u(4)} />
             <WeekButton ctl={ctl} />

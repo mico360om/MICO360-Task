@@ -1,10 +1,10 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { progressOf, timeRange, type AgendaRow, type StateLook } from '../../door-layout';
-import { BrandMark, CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, SOFT_CARD, VIEW_ONLY_NOTE, WeekButton } from '../parts';
+import { ActionsNote, BrandMark, CompanyBadge, DOOR_COLOURS as C, PRIVATE_BLOCK, ProjectTag, SOFT_CARD, StaleTag, StateWord, VIEW_ONLY_NOTE, WeekButton, staleLook, wordMarks } from '../parts';
 import { FitList } from '../fit';
 import { EmptyDay, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
-import { bookingsLeft, moreLaterToday } from '../door-kit';
+import { moreLaterToday, upcomingWords } from '../door-kit';
 
 /**
  * Template 1 "Classic" — the 1.30 door design, unchanged in look: a white top bar (logo, room, building and seats, a
@@ -114,6 +114,10 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
   // A small phone held upright: Today keeps its heading and list but not the mini timeline (the panel says what's next).
   const tiny = short && !wide && size!.h < 760;
   const current = status.current;
+  // Door clarity (owner, 16 Dec 2026): a booked landscape panel had a large empty band above its buttons — the next
+  // booking goes there (time, title, who booked it when the room shows that). Only where it fits (measured at 1280 × 800:
+  // three buttons fill that panel).
+  const nextUp = wide && !short && (!size || size.h >= 1000 || (size.h >= 900 && buttons.length < 3)) && plan.featured && status.next && status.next.id !== plan.featured.id ? status.next : null;
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden font-sans" style={{ backgroundColor: C.ground, color: C.ink }}>
       <header className="flex flex-none items-center gap-3 px-4 py-3 sm:gap-5 md:px-7 md:py-4" style={{ backgroundColor: C.surface, boxShadow: '0 1px 0 rgba(33,27,26,0.06), 0 8px 24px -20px rgba(33,27,26,0.4)' }}>
@@ -143,8 +147,9 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           style={{ backgroundImage: `linear-gradient(140deg, ${look.from} 0%, ${look.to} 100%)`, backgroundColor: look.solid, boxShadow: '0 18px 40px -22px rgba(33,27,26,0.55)' }}
         >
           <div>
-            <p className={`font-display font-extrabold leading-none tracking-tightish ${tiny ? 'text-[2.6rem]' : short ? 'text-[3.4rem]' : status.state === 'SOON' ? 'text-6xl md:text-[4.6rem]' : 'text-7xl md:text-[6rem]'}`} role="status" aria-live="polite">
-              {look.word}
+            <StaleTag ctl={ctl} tone="colour" size={short ? 1.6 : 1.9} className={short ? 'mb-1' : 'mb-2'} />
+            <p className={`font-display font-extrabold leading-none tracking-tightish ${tiny ? 'text-[2.6rem]' : short ? 'text-[3.4rem]' : status.state === 'SOON' ? 'text-6xl md:text-[4.6rem]' : 'text-7xl md:text-[6rem]'}`} role="status" aria-live="polite" style={staleLook(ctl)} {...wordMarks(ctl, look.word)}>
+              <StateWord ctl={ctl} word={look.word} />
             </p>
             {plan.freeLine ? <p className={`font-semibold opacity-95 ${short ? 'mt-1.5 text-xl' : 'mt-3 text-2xl md:text-3xl'}`}>{plan.freeLine}</p> : null}
             {countdown ? (
@@ -163,7 +168,10 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
             </div>
           ) : null}
 
-          {!online ? (
+          {nextUp ? <NextPreview booking={nextUp} tz={tz} short={short} /> : null}
+
+          {/* A small phone upright: the striped "Last known" tag above says it (the pill would push the buttons off). */}
+          {!online && !tiny ? (
             <p role="alert" className="inline-flex w-fit items-center gap-2 rounded-full px-4 py-2 text-lg font-semibold" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" aria-hidden="true" /> {ctl.offlineWords}
             </p>
@@ -200,7 +208,9 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
                 <p className="px-1 text-sm" style={{ color: C.ink2 }}>
                   {t(VIEW_ONLY_NOTE)}
                 </p>
-              ) : null}
+              ) : (
+                <ActionsNote ctl={ctl} />
+              )}
             </div>
           ) : null}
         </section>
@@ -209,7 +219,8 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="font-display text-2xl font-extrabold md:text-3xl">{t('Today')}</h2>
             <p className="text-base" style={{ color: C.ink2 }}>
-              {agenda.length ? bookingsLeft(agenda.length) : t('Nothing booked')}
+              {/* Nothing at all today: the list below says “No more bookings today” (not twice). */}
+              {agenda.length ? upcomingWords(ctl.upcoming.length) : null}
             </p>
           </div>
           {tiny ? null : (

@@ -1,7 +1,7 @@
 import { timeRange } from '../../door-layout';
-import { moreCount, u } from '../door-kit';
-import { ActionButtons, CompanyBadge, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
-import { Booker, type TemplateProps } from './common';
+import { moreLaterToday, u } from '../door-kit';
+import { ActionButtons, CompanyBadge, BrandMark, OfflineBadge, StaleTag, StateWord, fs, WeekButton, staleLook, wordMarks } from '../parts';
+import { Booker, NextCard, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
 /**
@@ -13,7 +13,10 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
   const featured = plan.featured;
-  const rest = ctl.upcoming.filter((r) => r.id !== featured?.id);
+  // Door clarity (owner, 16 Dec 2026): the giant word left a large empty field — the next booking takes some of it as
+  // an Up next card (beside the meeting in landscape, under it upright); the strip below then starts after it.
+  const upNext = featured && status.next && status.next.id !== featured.id ? status.next : null;
+  const rest = ctl.upcoming.filter((r) => r.id !== featured?.id && r.id !== upNext?.id);
   const next = rest.slice(0, wide ? 2 : 3);
   return (
     <div
@@ -42,9 +45,11 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
         </div>
       </header>
 
-      <section aria-label={t('Room status')} className="flex min-h-0 flex-1 flex-col justify-center" style={{ gap: u(2) }}>
-        <p className="font-display font-black uppercase leading-[0.9] tracking-tight" style={fs(wide ? (status.state === 'SOON' ? 13 : 17) : status.state === 'SOON' ? 10 : 12)} role="status" aria-live="polite">
-          {ctl.word}
+      <section aria-label={t('Room status')} className={`flex min-h-0 flex-1 ${upNext && wide ? 'flex-row items-center' : 'flex-col justify-center'}`} style={{ gap: u(upNext && wide ? 3 : 2) }}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center" style={{ gap: u(2) }}>
+        <StaleTag ctl={ctl} tone="colour" size={2.2} />
+        <p className="font-display font-black uppercase leading-[0.9] tracking-tight" style={{ ...fs(wide ? (status.state === 'SOON' ? 13 : upNext ? 15 : 17) : status.state === 'SOON' ? 10 : 12), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+          <StateWord ctl={ctl} />
         </p>
         {featured ? (
           <div className="flex min-w-0 flex-col" style={{ gap: u(1.4) }} data-door-featured>
@@ -69,6 +74,13 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
           </p>
         ) : null}
         <OfflineBadge ctl={ctl} dark />
+        {upNext && !wide ? <NextCard ctl={ctl} booking={upNext} tone="colour" /> : null}
+        </div>
+        {upNext && wide ? (
+          <div className="flex min-w-0 flex-none" style={{ width: '34%' }}>
+            <NextCard ctl={ctl} booking={upNext} tone="colour" big />
+          </div>
+        ) : null}
       </section>
 
       {next.length ? (
@@ -87,7 +99,7 @@ export function FullColourTemplate({ ctl, orientation }: TemplateProps) {
           ))}
           {rest.length > next.length ? (
             <li className="flex flex-none items-center font-semibold" style={{ ...fs(2), padding: `0 ${u(1)}` }} data-door-more>
-              {moreCount(rest.length - next.length)}
+              {moreLaterToday(rest.length - next.length)}
             </li>
           ) : null}
         </ul>
