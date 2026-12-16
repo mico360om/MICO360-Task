@@ -284,7 +284,9 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
           })}
         </div>
         <p id={`${id}-lang-hint`} className="mt-1 text-xs text-ink-2">
-          {t('A door screen has no signed-in person, so the room decides the language its screens show.')}
+          {t('A door screen has no signed-in person, so the room decides the language its screens show.')}{' '}
+          {/* Owner, 16 Dec 2026: the door's own language button changes this same setting. */}
+          <span data-door-language-note>{t('Can also be changed on the door screen.')}</span>
         </p>
       </fieldset>
       <div className="border-t border-line pt-1">

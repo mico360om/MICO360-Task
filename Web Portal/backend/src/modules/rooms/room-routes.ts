@@ -5,7 +5,7 @@ import type { Rooms, RoomViewer } from './rooms';
 import { MAX_ROOM_PHOTOS, SEATING_STYLES, type RoomPictures } from './room-pictures';
 import { ValidationError } from '../../lib/http-errors';
 import { DOOR_TEMPLATES, type DoorTemplates } from './door-templates';
-import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
+import { DOOR_ACTIONS, DOOR_LANGUAGES, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
 import { ROOM_BOOKING_STATUSES, ROOM_REPORTS, roomReportIn, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
 import { requestLang } from '../../lib/export-i18n';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
@@ -332,7 +332,12 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       await door.seen(req.doorTablet!, body);
       return { data: { ok: true } };
     });
-    const actionBody = z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional(), userId: id.nullable().optional(), pin: z.string().max(12).nullable().optional() }).strict();
+    // Owner, 16 Dec 2026: the door's language button — the room's Screen language, for good (its own room only).
+    app.post('/door/language', { ...screen, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+      const body = z.object({ language: z.enum(DOOR_LANGUAGES), roomId: id.nullable().optional() }).strict().parse(req.body ?? {});
+      return { data: await door.setLanguage(req.doorTablet!, { language: body.language, roomId: body.roomId ?? null }) };
+    });
+    const actionBody =z.object({ action: z.enum(DOOR_ACTIONS as [string, ...string[]]), minutes: z.number().int().min(5).max(120).nullable().optional(), userId: id.nullable().optional(), pin: z.string().max(12).nullable().optional() }).strict();
     app.post('/door/actions', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
       const body = actionBody.parse(req.body ?? {});
       return { data: await door.act(req.doorTablet!, { action: body.action as never, minutes: body.minutes ?? null, userId: body.userId ?? null, pin: body.pin ?? null }) };

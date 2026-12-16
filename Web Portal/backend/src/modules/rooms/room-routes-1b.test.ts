@@ -55,6 +55,7 @@ async function makeApp() {
     async act(t: { id: string }, input: unknown) { calls.push(['act', t.id, input]); return { message: 'Booked until 10:30 AM.' }; },
     async qrRequest(t: { id: string }, input: unknown) { calls.push(['qr', t.id, input]); return { token: 'x' }; },
     async qrState() { return { done: false }; },
+    async setLanguage(t: { id: string; roomId: string }, input: { language: string; roomId: string | null }) { if (input.roomId && input.roomId !== t.roomId) throw new ForbiddenError('This screen can only change its own room.'); calls.push(['setLanguage', t.id, input]); return { language: input.language }; },
     async staffList(t: { id: string }, input: unknown) { calls.push(['staffList', t.id, input]); return { people: [{ id: 'u1', name: 'Omar Haddad', avatarUrl: null }], more: false }; },
   } as unknown as Door;
   const reports = {
@@ -151,6 +152,22 @@ describe('meeting rooms stage 1b — the routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door-week', headers: await auth() })).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: '/api/v1/admin/rooms/r1/door-week', headers: await auth('a1', ['ADMIN']) })).statusCode).toBe(200);
     expect(calls).toContainEqual(['previewWeek', 'r1']);
+  });
+
+  // Owner, 16 Dec 2026: the door's language button — its device token only, English or Arabic, its own room.
+  it('the door’s language button: its device token only (401), English or Arabic (400), its own room (403)', async () => {
+    const { app, calls } = await makeApp();
+    const url = '/api/v1/door/language';
+    expect((await app.inject({ method: 'POST', url, payload: { language: 'ar' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url, headers: await auth('a1', ['ADMIN']), payload: { language: 'ar' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url, headers: { 'x-door-token': 'rdt_bad' }, payload: { language: 'ar' } })).json().error.code).toBe('DOOR_UNPAIRED');
+    const door = { 'x-door-token': 'rdt_good' };
+    for (const payload of [{ language: 'fr' }, { language: 'AR' }, {}, { language: 'ar', extra: 1 }]) expect((await app.inject({ method: 'POST', url, headers: door, payload })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url, headers: door, payload: { language: 'ar', roomId: 'r2' } })).statusCode).toBe(403);
+    const ok = await app.inject({ method: 'POST', url, headers: door, payload: { language: 'ar', roomId: 'r1' } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ data: { language: 'ar' } });
+    expect(calls.filter((c) => c[0] === 'setLanguage')).toEqual([['setLanguage', 't1', { language: 'ar', roomId: 'r1' }]]);
   });
 
   it('the door screen: an administrator’s code unlocks kiosk mode (no token) or unpairs this screen (its token)', async () => {

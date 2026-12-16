@@ -299,7 +299,7 @@ export function ProjectTag({ name, color, size = 1.8 }: { name: string; color: s
  * Arabic the header mirrors and the button lands in that corner, so on a real door it steps right until it is clear.
  */
 function useClearOfAppCorner(active: boolean) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   const [shift, setShift] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -326,9 +326,9 @@ function useClearOfAppCorner(active: boolean) {
   return { ref, shift };
 }
 
-/** A phone-width window (under 480 px): the Next 7 days button shows its icon alone. */
-function usePhoneWidth() {
-  const query = '(max-width: 479px)';
+/** A window narrower than `px` (a phone under 480 px: the Next 7 days button shows its icon alone). */
+function useNarrowerThan(px: number) {
+  const query = `(max-width: ${px - 1}px)`;
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
   useEffect(() => {
     const list = window.matchMedia?.(query);
@@ -337,36 +337,81 @@ function usePhoneWidth() {
     change();
     list.addEventListener('change', change);
     return () => list.removeEventListener('change', change);
-  }, []);
+  }, [query]);
   return narrow;
 }
 
-export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: DoorController; tone?: ButtonTone; iconOnly?: boolean }) {
-  const corner = useClearOfAppCorner(!ctl.readOnly);
-  const narrow = usePhoneWidth();
-  const bare = iconOnly || narrow;
+/**
+ * Owner, 16 Dec 2026 ("change the language directly from the room display screen"): the language button — beside Next
+ * 7 days on every template, so it is always in the same place (the top bar, clear of the app's corner). It shows the
+ * OTHER language in its own words (العربية / English) with a globe; a tap changes the room's Screen language for good.
+ * compact (where Next 7 days shows its icon alone): the globe and ع / EN — the full name stays its accessible name and
+ * tooltip. stacked (an upright tablet): 44 px tall, one above the other with Next 7 days.
+ */
+const SHORT_LANG: Record<'en' | 'ar', string> = { en: 'EN', ar: 'ع' };
+export function LanguageButton({ ctl, tone = 'light', compact = false, stacked = false }: { ctl: DoorController; tone?: ButtonTone; compact?: boolean; stacked?: boolean }) {
+  const { other, label, disabled, toggle } = ctl.language;
   const look: CSSProperties =
     tone === 'light'
       ? { backgroundColor: C.surface, color: C.ink, border: `2px solid ${C.line}` }
       : { backgroundColor: 'rgba(0,0,0,0.22)', color: '#FFFFFF', border: '2px solid rgba(255,255,255,0.55)' };
   return (
     <button
-      ref={corner.ref}
       type="button"
-      onClick={ctl.week.open}
-      disabled={ctl.week.disabled}
-      data-door-week-button
+      onClick={toggle}
+      disabled={disabled}
+      data-door-language-button={other}
+      title={compact ? label : t('Change the screen language')}
+      aria-label={compact ? label : undefined}
       className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
-      aria-label={bare ? t('Next 7 days') : undefined}
-      title={bare ? t('Next 7 days') : undefined}
-      style={{ ...look, ...(corner.shift ? { marginLeft: corner.shift } : {}), minHeight: `max(56px, ${u(5.6)})`, minWidth: bare ? 56 : undefined, justifyContent: 'center', padding: bare ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
+      style={{ ...look, minHeight: stacked ? 44 : `max(56px, ${u(5.6)})`, minWidth: 56, justifyContent: 'center', padding: compact ? '0 10px' : `0 max(12px, ${u(1.5)})`, gap: u(0.7), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3.5" y="5" width="17" height="15" rx="2" />
-        <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
       </svg>
-      {/* A phone-sized screen: the icon alone, so the room's name keeps its place (the words stay for screen readers). */}
-      {bare ? null : t('Next 7 days')}
+      {/* The other language in its own words (never translated): what the screen turns into. */}
+      <span lang={other} dir={other === 'ar' ? 'rtl' : 'ltr'} aria-hidden={compact || undefined}>
+        {compact ? SHORT_LANG[other] : label}
+      </span>
     </button>
+  );
+}
+
+export function WeekButton({ ctl, tone = 'light', iconOnly = false }: { ctl: DoorController; tone?: ButtonTone; iconOnly?: boolean }) {
+  const corner = useClearOfAppCorner(!ctl.readOnly);
+  const narrow = useNarrowerThan(480);
+  // Owner, 16 Dec 2026: an upright tablet (480–899 px wide) — the language button sits above Next 7 days (both 44 px
+  // tall), so the room's name keeps all its width. Wider screens: side by side. A phone (under 480 px, no height to
+  // spare): side by side, both small (globe + ع / EN, the calendar icon).
+  const upright = useNarrowerThan(900);
+  const bare = iconOnly || narrow;
+  const stacked = upright && !narrow;
+  const look: CSSProperties =
+    tone === 'light'
+      ? { backgroundColor: C.surface, color: C.ink, border: `2px solid ${C.line}` }
+      : { backgroundColor: 'rgba(0,0,0,0.22)', color: '#FFFFFF', border: '2px solid rgba(255,255,255,0.55)' };
+  return (
+    // The language button and Next 7 days together: one group, kept clear of the Room Display App's corner.
+    <span ref={corner.ref} className={`inline-flex flex-none ${stacked ? 'flex-col items-stretch' : 'items-center'}`} style={{ gap: stacked ? 6 : `max(8px, ${u(1)})`, ...(corner.shift ? { marginLeft: corner.shift } : {}) }} data-door-top-buttons>
+      <LanguageButton ctl={ctl} tone={tone} compact={bare} stacked={stacked} />
+      <button
+        type="button"
+        onClick={ctl.week.open}
+        disabled={ctl.week.disabled}
+        data-door-week-button
+        className={`inline-flex flex-none items-center whitespace-nowrap rounded-full font-semibold transition-[filter] enabled:hover:brightness-105 enabled:active:brightness-95 ${ctl.readOnly ? 'cursor-default' : 'disabled:cursor-not-allowed disabled:opacity-45'}`}
+        aria-label={bare ? t('Next 7 days') : undefined}
+        title={bare ? t('Next 7 days') : undefined}
+        style={{ ...look, minHeight: stacked ? 44 : `max(56px, ${u(5.6)})`, minWidth: bare ? 56 : undefined, justifyContent: 'center', padding: bare ? 0 : `0 ${u(1.8)}`, gap: u(0.8), fontSize: `max(15px, ${u(1.9)})`, touchAction: 'manipulation' }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="flex-none" style={{ width: `max(18px, ${u(2.2)})`, height: `max(18px, ${u(2.2)})` }} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3.5" y="5" width="17" height="15" rx="2" />
+          <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+        </svg>
+        {/* A phone-sized screen: the icon alone, so the room's name keeps its place (the words stay for screen readers). */}
+        {bare ? null : t('Next 7 days')}
+      </button>
+    </span>
   );
 }

@@ -4,7 +4,8 @@ import { agendaOf, bookNowLabel, bookNowOffers, countdownOf, doorClock, doorDate
 import { buildingOf, stateWord } from './door-kit';
 import { ageDoorStatus, offlineWords } from './door-saved';
 import { doorMessage } from './door-messages';
-import { t } from '../../../lib/i18n';
+import { t, useLanguage } from '../../../lib/i18n';
+import { LANG_NAMES, type Lang } from '../../../lib/i18n/core';
 
 /**
  * Door screen templates (Dec 2026): the ONE behaviour every template shares — the clock, what the room is doing,
@@ -33,6 +34,12 @@ export interface DoorScreenProps {
   staff?(q: string): Promise<{ people: DoorStaff[]; more: boolean }>;
   /** Owner, 5 Dec 2026: the "Next 7 days" list (look only). Left out (the template gallery): the button waits. */
   week?(): Promise<DoorWeek>;
+  /**
+   * Owner, 16 Dec 2026: the door's language button — show the screen in this language now and keep it as the room's
+   * Screen language. saved: kept; later: shown here, saved when the screen is back online; refused: not changed.
+   * Left out (previews, the template gallery): the button is shown but does nothing.
+   */
+  changeLanguage?(next: Lang): Promise<'saved' | 'later' | 'refused'>;
   /** After an action: read the room again. */
   onDone?(): void;
   /** For tests and previews: a fixed "now" (the clock doesn't move). */
@@ -47,7 +54,7 @@ export type Pending = { action: DoorAction; minutes: number | null; label: strin
 
 const errorText = (err: unknown) => (err instanceof Error && err.message ? doorMessage(err.message) : t('That didn’t work. Please try again.'));
 
-export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, onDone, fixedNow }: DoorScreenProps) {
+export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, changeLanguage, onDone, fixedNow }: DoorScreenProps) {
   const tz = given.room.timeZone;
   const [ticking, setNow] = useState(() => new Date());
   const now = fixedNow ?? ticking;
@@ -231,9 +238,32 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     }
   }
 
+  // Owner, 16 Dec 2026: the language button shows the OTHER language (العربية in English, English in Arabic). It works
+  // offline too: the screen changes at once and the room is told when the connection is back.
+  const lang = useLanguage();
+  const other: Lang = lang === 'ar' ? 'en' : 'ar';
+  const [switching, setSwitching] = useState(false);
+  async function switchLanguage() {
+    if (readOnly || !changeLanguage || switching) return;
+    setSwitching(true);
+    try {
+      const r = await changeLanguage(other);
+      if (r === 'later') say(t('Language changed on this screen. It will be saved for the room when the connection is back.'), false);
+      else if (r === 'refused') say(t('The language couldn’t be changed. Please try again.'), false);
+    } catch {
+      say(t('The language couldn’t be changed. Please try again.'), false);
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   const current = status.current;
   const plan = doorPlan(status, now);
-  const timeline = useMemo(() => timelineOf(status, now), [status, now]);
+  // Its hour marks are words ("9 AM" / "9 ص"): made again when the language changes too (the door's language button).
+  const timeline = useMemo(() => {
+    void lang; // the marks are words in the language in force
+    return timelineOf(status, now);
+  }, [status, now, lang]);
   const agenda = agendaOf(status, now);
   const countdown = countdownOf(status, now);
   const checkInBooking = [current, status.next].find((b) => b && b.id === status.checkInId) ?? null;
@@ -282,6 +312,8 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     disabled: readOnly || !online || busy,
     message,
     start,
+    /** The language button: the other language (its name in that language), and the tap. */
+    language: { other, label: LANG_NAMES[other], disabled: readOnly || !changeLanguage || switching, toggle: () => void switchLanguage() },
     /** Next 7 days: the list (null: closed; data null: loading), open and close; the button waits offline or without the list. */
     week: { view: weekView, open: () => void openWeek(), close: closeWeek, disabled: !week || !online },
     // The dialog's state (DoorDialog draws it).

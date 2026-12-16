@@ -12,6 +12,7 @@ import { DoorLoading, DoorRoot, PairForm } from '../../src/pages/DoorPage';
 import type { DoorBooking, DoorStaff, DoorStatus } from '../../src/api/rooms';
 import { FACILITIES } from '../../src/components/rooms/room-facilities';
 import { setLanguage } from '../../src/lib/i18n';
+import type { Lang } from '../../src/lib/i18n/core';
 
 const p = new URLSearchParams(location.search);
 const template = p.get('t') ?? 'classic';
@@ -109,6 +110,11 @@ function App() {
         qrState={async () => ({ done: false, expired: false, result: null })}
         staff={async () => ({ people: staff, more: true })}
         // Owner, 5 Dec 2026: the Next 7 days list (?s=week opens it) — the busy day, then six more with some free.
+        // Owner, 16 Dec 2026: the language button switches the screen (&langsave=later: as if offline — the note).
+        changeLanguage={async (next: Lang) => {
+          await setLanguage(next);
+          return p.get('langsave') === 'later' ? 'later' : 'saved';
+        }}
         week={async () => ({
           timeZone: 'Asia/Muscat',
           days: ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((day, i) => ({

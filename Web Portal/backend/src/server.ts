@@ -2386,6 +2386,8 @@ async function main(): Promise<void> {
     notify: (n) => notificationService.notify(roomNotice(n)).then(() => undefined),
     history: roomHistory,
     onTabletRevoked: (id) => closeDoorScreen(id),
+    // Owner, 16 Dec 2026: the language changed at a door — the room's other screens read it again.
+    onRoomChanged: (ids) => roomDoorChanged(ids),
   });
   const roomReports = createRoomReports({ prisma, timeZone: companyTz });
   // Door screen templates (Dec 2026): the site default and each room's own — audited; the room's screens read it again.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { io } from 'socket.io-client';
 import { apiBaseUrl } from '../api/client';
 import type { DoorAction, DoorStaff, DoorStatus, DoorWeek } from '../api/rooms';
@@ -6,8 +6,8 @@ import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
 import { clearSavedDoorStatus, readSavedDoorStatus, saveDoorStatus } from '../components/rooms/door/door-saved';
-import { currentChoice, rememberChoice, setLanguage, t as tx } from '../lib/i18n';
-import { isLang } from '../lib/i18n/core';
+import { currentChoice, currentLang, rememberChoice, setLanguage, t as tx } from '../lib/i18n';
+import { isLang, type Lang } from '../lib/i18n/core';
 import { AuthLanguageSwitch } from '../components/i18n/LanguageSwitch';
 import { doorMessage } from '../components/rooms/door/door-messages';
 
@@ -179,6 +179,28 @@ export function useDoorLanguage(language: string | null | undefined): void {
   }, [language]);
 }
 
+/**
+ * Owner, 16 Dec 2026: a language chosen on this screen with its language button that the server hasn't confirmed yet
+ * (no connection) — kept on this device so a restart still shows it and still tells the room.
+ */
+export const DOOR_PENDING_LANG_KEY = 'mico360-door-lang-pending';
+const readPendingLang = (): Lang | null => {
+  try {
+    const v = localStorage.getItem(DOOR_PENDING_LANG_KEY);
+    return isLang(v) ? v : null;
+  } catch {
+    return null;
+  }
+};
+const writePendingLang = (v: Lang | null) => {
+  try {
+    if (v) localStorage.setItem(DOOR_PENDING_LANG_KEY, v);
+    else localStorage.removeItem(DOOR_PENDING_LANG_KEY);
+  } catch {
+    /* private window: for this visit only */
+  }
+};
+
 const browserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 export function DoorPage() {
@@ -191,7 +213,20 @@ export function DoorPage() {
   const [online, setOnline] = useState(() => !saved && browserOnline());
   const [socketUp, setSocketUp] = useState(false);
   const [netUp, setNetUp] = useState(browserOnline);
-  useDoorLanguage(status?.language);
+  // Owner, 16 Dec 2026: the language button — shown at once; the room's language until the server confirms it.
+  // pending.saved: the server took it — the next status read after that is the truth again.
+  const [pendingLang, setPendingLangState] = useState<{ lang: Lang; saved: boolean; seq: number } | null>(() => {
+    const lang = readPendingLang();
+    return lang ? { lang, saved: false, seq: 0 } : null;
+  });
+  const pendingRef = useRef(pendingLang);
+  const setPendingLang = useCallback((p: { lang: Lang; saved: boolean; seq: number } | null) => {
+    pendingRef.current = p;
+    setPendingLangState(p);
+    writePendingLang(p && !p.saved ? p.lang : null);
+  }, []);
+  const loadSeq = useRef(0);
+  useDoorLanguage(pendingLang?.lang ?? status?.language);
   // Dec 2026: meeting rooms turned off (System Settings) — "not in use"; still paired (the token is kept).
   const [roomsOff, setRoomsOff] = useState(false);
 
@@ -202,12 +237,17 @@ export function DoorPage() {
     setToken(null);
     setStatus(null);
     setSyncedAt(null);
-  }, []);
+    setPendingLang(null); // a language not yet sent belonged to that room
+  }, [setPendingLang]);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
+      const seq = ++loadSeq.current;
       const s = await doorFetch<DoorStatus>(token, 'GET', '/door/status');
+      // A read begun after the language was saved: the room's language is the server's again.
+      const p = pendingRef.current;
+      if (p?.saved && seq > p.seq) setPendingLang(null);
       const at = Date.now();
       setStatus(s);
       setSyncedAt(at);
@@ -225,7 +265,60 @@ export function DoorPage() {
         setOnline(false);
       }
     }
-  }, [token, unpair]);
+  }, [token, unpair, setPendingLang]);
+
+  /** Send the screen's language to the room. later: no connection (sent again soon); refused: the server said no. */
+  const saveLanguage = useCallback(
+    async (lang: Lang, roomId: string): Promise<'saved' | 'later' | 'refused'> => {
+      if (!token) return 'refused';
+      try {
+        await doorFetch(token, 'POST', '/door/language', { language: lang, roomId });
+        if (pendingRef.current?.lang !== lang) return 'saved'; // tapped again meanwhile: that one is sent too
+        setStatus((s) => (s ? { ...s, language: lang } : s));
+        setPendingLang({ lang, saved: true, seq: loadSeq.current });
+        void load();
+        return 'saved';
+      } catch (err) {
+        const status = err instanceof DoorRequestError ? err.status : 0;
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          if (err instanceof DoorRequestError && err.code === 'DOOR_UNPAIRED') unpair();
+          if (pendingRef.current?.lang === lang) setPendingLang(null);
+          return 'refused';
+        }
+        return 'later';
+      }
+    },
+    [token, load, unpair, setPendingLang],
+  );
+  const roomId = status?.room.id ?? null;
+  const tapped = useRef(false);
+  const changeLanguage = useCallback(
+    async (lang: Lang): Promise<'saved' | 'later' | 'refused'> => {
+      if (!roomId) return 'refused';
+      const before = currentLang();
+      setPendingLang({ lang, saved: false, seq: loadSeq.current });
+      tapped.current = true; // this tap sends it itself (the retry below waits its turn)
+      // The screen changes at once (its words loaded first), whatever the network does.
+      rememberChoice(lang);
+      await setLanguage(lang).catch(() => undefined);
+      const r = await saveLanguage(lang, roomId);
+      // Refused: back to the language it had (before its note is written).
+      if (r === 'refused') {
+        rememberChoice(before);
+        await setLanguage(before).catch(() => undefined);
+      }
+      return r;
+    },
+    [roomId, saveLanguage, setPendingLang],
+  );
+  // Not saved yet (no connection): sent again each time the room is read again — every 30 seconds, when the live
+  // channel or the network comes back, and on every change the server announces.
+  const unsaved = pendingLang && !pendingLang.saved ? pendingLang.lang : null;
+  useEffect(() => {
+    if (!unsaved || !roomId) return;
+    if (tapped.current) tapped.current = false; // the tap is sending it now
+    else void saveLanguage(unsaved, roomId);
+  }, [unsaved, roomId, syncedAt, saveLanguage]);
 
   // The room's day: now, every 30 seconds (Starting soon, Busy…), and whenever the server says it changed.
   useEffect(() => {
@@ -292,10 +385,10 @@ export function DoorPage() {
     setSyncedAt(at);
     saveDoorStatus(token, s, at);
   };
-  return <PairedDoor token={token} status={status} setStatus={setFresh} live={online && socketUp && netUp} syncedAt={syncedAt} load={load} />;
+  return <PairedDoor token={token} status={status} setStatus={setFresh} live={online && socketUp && netUp} syncedAt={syncedAt} load={load} changeLanguage={changeLanguage} />;
 }
 
-function PairedDoor({ token, status, setStatus, live, syncedAt, load }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void> }) {
+function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLanguage }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void>; changeLanguage: (lang: Lang) => Promise<'saved' | 'later' | 'refused'> }) {
   // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
@@ -315,6 +408,7 @@ function PairedDoor({ token, status, setStatus, live, syncedAt, load }: { token:
         qrState={(t) => doorFetch(token, 'GET', `/door/qr/${encodeURIComponent(t)}`)}
         staff={staff}
         week={week}
+        changeLanguage={changeLanguage}
         onDone={onDone}
       />
     </DoorRoot>

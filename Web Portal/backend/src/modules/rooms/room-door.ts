@@ -210,8 +210,16 @@ export interface DoorDeps {
   history?(entry: { meetingId: string; actorId: string | null; action: string; newValue: unknown }): Promise<void>;
   /** A revoked screen's live connection is closed. */
   onTabletRevoked?(tabletId: string): void;
+  /** Owner, 16 Dec 2026: the room changed at a door (its Screen language) — its other screens read it again. */
+  onRoomChanged?(roomIds: string[]): void;
   now?(): Date;
 }
+
+/** A door screen's languages (rooms.doorLanguage): English or Arabic — there is no "automatic" value. */
+export const DOOR_LANGUAGES = ['en', 'ar'] as const;
+export type DoorLanguage = (typeof DOOR_LANGUAGES)[number];
+/** The languages in words (the audit log). */
+const DOOR_LANGUAGE_WORDS: Record<DoorLanguage, string> = { en: 'English', ar: 'Arabic' };
 
 /** Five wrong PINs lock that screen for five minutes. */
 export const PIN_TRIES = 5;
@@ -463,6 +471,38 @@ export function createDoor(deps: DoorDeps) {
         ...(info.appVersion ? { appVersion: info.appVersion.slice(0, 40) } : {}),
       },
     });
+  }
+
+  /**
+   * Owner, 16 Dec 2026 ("change the language directly from the room display screen"): a tap on the door changes the
+   * ROOM's Screen language for good — as if changed in Manage rooms — until someone taps again. Only the screen's own
+   * room (a roomId that isn't its room — say, a screen paired again elsewhere — is refused). Kept in the audit log
+   * with the screen's name; the room's other screens (and Manage rooms' View tablet screen) read the room again.
+   */
+  async function setLanguage(tablet: DoorTablet, input: { language: string; roomId?: string | null }): Promise<{ language: DoorLanguage }> {
+    if (input.roomId && input.roomId !== tablet.roomId) throw new ForbiddenError('This screen can only change its own room.');
+    if (!(DOOR_LANGUAGES as readonly string[]).includes(input.language)) throw new ValidationError('Pick English or Arabic.');
+    const language = input.language as DoorLanguage;
+    const room = await prisma.room.findUnique({ where: { id: tablet.roomId }, select: { id: true, name: true, doorLanguage: true } });
+    if (!room) throw new NotFoundError('That room no longer exists.');
+    const was: DoorLanguage = room.doorLanguage === 'ar' ? 'ar' : 'en';
+    if (room.doorLanguage !== language) await prisma.room.update({ where: { id: room.id }, data: { doorLanguage: language } });
+    if (was !== language) {
+      await prisma.auditLog
+        .create({
+          data: {
+            userId: null,
+            action: 'door.language',
+            module: 'rooms',
+            entityId: room.id,
+            oldValue: { room: room.name, language: DOOR_LANGUAGE_WORDS[was] },
+            newValue: { room: room.name, language: DOOR_LANGUAGE_WORDS[language], changedFrom: 'door screen', screen: tablet.name },
+          },
+        })
+        .catch(() => undefined);
+      deps.onRoomChanged?.([room.id]);
+    }
+    return { language };
   }
 
   // ── What the door shows ────────────────────────────────────────────────────
@@ -1135,6 +1175,7 @@ export function createDoor(deps: DoorDeps) {
     unpairSelf,
     authenticate,
     seen,
+    setLanguage,
     status,
     statusOf,
     preview,
