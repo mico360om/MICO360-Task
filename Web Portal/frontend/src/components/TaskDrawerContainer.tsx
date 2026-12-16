@@ -288,9 +288,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   // As Delete in this panel: archiving is work, so an administrator in Manager View may still archive (the server agrees).
   const mayArchive = mayArchiveTasks({ isAdmin, project: project ?? null });
   const canMerge = projectId ? mergeAvailability(projectId, moveTargets, { readOnly: readOnly ? `${project!.name} is ${readOnly} — reopen it first.` : null }) : null;
+  // 1.41.0: the panel is the MAIN task's — a merged task's old link (taskId = the merged task) answers with the main
+  // task, so ask for its merges, not the old id's (which has none: the panel and the "from" labels went missing).
+  const mergesOf = taskQ.data?.id ?? taskId;
   const mergesQ = useQuery({
-    queryKey: ['task-merges', taskId],
-    queryFn: () => taskMergeApi(apiClient).mergedFrom(taskId),
+    queryKey: ['task-merges', mergesOf],
+    queryFn: () => taskMergeApi(apiClient).mergedFrom(mergesOf),
     enabled: Boolean(taskQ.data?.mergedFrom?.length),
   });
   const labels = taskQ.data?.mergedFrom?.length ? mergesQ.data?.labels : undefined;

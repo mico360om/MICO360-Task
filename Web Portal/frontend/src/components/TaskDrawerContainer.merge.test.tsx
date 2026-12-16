@@ -67,10 +67,15 @@ function open(taskId: string) {
 describe('The task panel and merged tasks', () => {
   it('a merged task’s old link opens the main task, saying which task it was, and every read is the main task’s', async () => {
     open('t14');
-    expect(await screen.findByText('MICO-14 was merged into this task on 5 Nov by Khurram Admin.', undefined, { timeout: 5000 })).toBeInTheDocument();
+    // The whole drawer renders here; under the full suite's load that can take longer than the 5 s default.
+    expect(await screen.findByText('MICO-14 was merged into this task on 5 Nov by Khurram Admin.', undefined, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Task MICO-12' })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/tasks/t12/comments'))).toBe(true));
-  });
+    // 1.41.0: the "Merged from" panel is the main task's too (the old id has no merges of its own).
+    expect(await screen.findByRole('region', { name: 'Merged from' }, { timeout: 15000 })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith('/tasks/t12/merges'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith('/tasks/t14/merges'))).toBe(false);
+  }, 30000);
 
   it('shows "Merged from" (the merged task’s number moves there from "Formerly") and labels what came from it', async () => {
     open('t12');
