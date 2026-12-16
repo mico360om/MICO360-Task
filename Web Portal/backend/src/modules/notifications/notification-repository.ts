@@ -1,3 +1,4 @@
+import type { NoticeKeys } from './notice-text';
 export interface NotificationRecord {
   id: string;
   userId: string;
@@ -10,6 +11,8 @@ export interface NotificationRecord {
   createdAt: Date;
   /** companies: the project it is about (null = none). */
   projectId?: string | null;
+  /** Arabic version: the title and body as catalog keys (notice-text.ts); absent/null = English only. */
+  textKeys?: NoticeKeys | null;
 }
 
 /** What the Notifications page shows of the project a notification is about (1.22). */

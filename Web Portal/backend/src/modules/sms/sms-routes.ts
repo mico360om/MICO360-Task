@@ -17,7 +17,8 @@ import { smsKindWords, smsLogXlsx, smsStatusWords } from './sms-log-export';
 import { requestLang, words, type Lang } from '../../lib/export-i18n';
 import { monthRange, summarizeUsage, usageCounts } from './sms-usage';
 import { shiftDay, zonedDay } from '../../lib/working-days';
-import type { SmsKind } from './sms-text';
+import { testSmsText, type SmsKind } from './sms-text';
+import { saidLang } from '../../lib/request-lang';
 import { verifyWebhookSignature } from './webhook-signature';
 import { DEFAULT_PERSON_KINDS, type PersonKindSwitches } from './sms-kinds';
 
@@ -184,7 +185,8 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
       // The details this test is sent with (a save while it is on its way doesn't count as tested).
       const forDetails = await deps.config.detailsId();
       // The service checks the allowed countries (it logs a blocked test, never giving it to the gateway).
-      const r = await deps.service.sendTest(n.e164);
+      // Arabic version (Dec 2026): the test message in the language the administrator is using (English: as before).
+      const r = saidLang(req) === 'ar' ? await deps.service.sendTest(n.e164, undefined, testSmsText('ar')) : await deps.service.sendTest(n.e164);
       await deps.config.recordTest(r.ok, masked, forDetails);
       await record(req, 'sms.test', { to: masked, ok: r.ok, reason: r.reason });
       if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);
@@ -292,7 +294,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     if (!(await g.gatewayConfig())) throw new ConflictError(SMS_ROUTE_WORDS.gatewayNotSaved, 'SMS_NOT_CONFIGURED');
     const masked = maskPhone(n.e164);
     const forDetails = await g.detailsId();
-    const r = await deps.service.sendTest(n.e164, id);
+    const r = saidLang(req) === 'ar' ? await deps.service.sendTest(n.e164, id, testSmsText('ar')) : await deps.service.sendTest(n.e164, id);
     await g.recordTest(r.ok, masked, forDetails);
     await record(req, 'sms.gateway.test', { id, name: await nameOf(id), to: masked, ok: r.ok, reason: r.reason });
     if (r.blocked) throw new ValidationError(SMS_ROUTE_WORDS.testCountry);

@@ -16,6 +16,8 @@ export interface DailyRecipient {
   timeZone: string | null;
   /** Their own week start (0 Sunday, 1 Monday, 6 Saturday), else null (their company's is used). */
   weekStart?: number | null;
+  /** Arabic version (Dec 2026): their account's language ('en' | 'ar'); absent or anything else: English. */
+  locale?: string | null;
   prefs: NotificationPreferences;
   createdAt: Date;
 }
@@ -457,7 +459,8 @@ export function createDailyEmailService(deps: DailyEmailServiceDeps) {
         ...(held.length ? { held } : {}),
         ...(aiBrief?.sentence ? { brief: aiBrief.sentence } : {}),
       },
-      brand ?? undefined,
+      // In the person's language (an Arabic reader's email is in Arabic, right to left); English exactly as before.
+      person.locale === 'ar' ? { ...(brand ?? {}), locale: 'ar' } : (brand ?? undefined),
     );
     } catch (err) {
       await letGoTaken();

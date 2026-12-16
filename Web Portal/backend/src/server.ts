@@ -403,12 +403,16 @@ import { createFirstPassword, createPrismaFirstPasswordRepo } from './modules/au
 import { createPrismaIdentityLookup } from './modules/users/identity-check';
 import { createEventLoopWatch } from './lib/event-loop-watch';
 import { createPrismaTaskFieldChanges } from './modules/offline/prisma-field-changes';
+import { createPrismaUserLang } from './lib/prisma-user-lang';
+import { pushInLanguage } from './modules/notifications/notice-text';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
   // is a calm "Update restart" row in the Error log, not a red Server error (lib/update-window).
   const updateWindow = createUpdateWindow({ startedAt: Date.now() - process.uptime() * 1000 });
   const env = getEnv();
+  // Arabic version, stage E: each person's language (User.locale) — what the server sends them is in it.
+  const userLang = createPrismaUserLang(prisma);
   const baseLogger = createLogger({ service: 'mico360-api', level: env.NODE_ENV === 'production' ? 'info' : 'debug' });
   // ── The Error log (1.22.4, System Settings → Error log) ──────────────────────
   // What browsers report (errors, blocked files and scripts, slow pages) and the server's own errors:
@@ -972,6 +976,8 @@ async function main(): Promise<void> {
       hold: (entry) => notificationDelivery!.hold(entry),
       email: (userId, input) => notificationDelivery!.email(userId, input),
     },
+    // Arabic version: each person's push and live pop-up in their own language.
+    langOf: userLang.byId,
   });
   const deviceTokenService = createDeviceTokenService({ deviceTokens: deviceTokenRepository });
 
@@ -2015,6 +2021,7 @@ async function main(): Promise<void> {
   const aiJobStore = createPrismaAiJobStore(prisma);
   const aiJobs = createAiJobRunner({ store: aiJobStore, logger: logger.job('ai-jobs'), retryDelaysMs: aiJobRetryDelays(env) });
   const micoAiService = createMicoAiService({
+    langOf: userLang.byId,
     repo: micoAiRepository,
     tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz }),
     actions: micoAiActions,
@@ -2231,6 +2238,7 @@ async function main(): Promise<void> {
     isSuppressed: isEmailSuppressed,
     log: createPrismaEmailLogStore(prisma),
     logger,
+    langOf: userLang.byEmail, // Arabic version: every email in its recipient's language
   });
   // Failed emails tried again (owner, 12 Dec 2026): a temporary failure waits in the email log (QUEUED); every
   // minute one lease-locked instance tries the due ones again (after 1, 5, 30 and 120 minutes, then FAILED), each
@@ -2293,6 +2301,7 @@ async function main(): Promise<void> {
     defaultTimeZone: companyTz, // times in emails are shown in the company zone, not UTC
     logger,
     emailOptions: (m) => documentBrands.email.meeting(m.id), // companies: the meeting's company
+    langOf: userLang.byEmail, // Arabic version: each invitation and its calendar file in the recipient's language
   });
   // Taking someone off an invited meeting removes it from their calendar (best-effort).
   onAttendeeRemoved = (meetingId, attendee, alsoFrom) => {
@@ -2431,6 +2440,7 @@ async function main(): Promise<void> {
   const smsPreferences = createPrismaPreferenceStore(prisma);
   // 12 Dec 2026: a Super Urgent SMS that wasn't delivered — the task's managers get a bell, the person an email.
   const smsNotDelivered = createSmsNotDeliveredAlerts({
+    langOf: userLang.byId,
     appUrl: env.APP_URL,
     task: async (taskId) => {
       const t = await prisma.task.findUnique({ where: { id: taskId }, select: { key: true, title: true, projectId: true, superUrgentById: true } });
@@ -2479,6 +2489,7 @@ async function main(): Promise<void> {
     },
   });
   const smsService = createSmsService({
+    langOf: userLang.byId,
     store: smsStore,
     alerts: smsNotDelivered,
     gateways: {
@@ -2742,6 +2753,7 @@ async function main(): Promise<void> {
     // (digest-dispatch.ts); one person's failure is logged and the others still get theirs.
     // The morning emails (pending tasks, completed yesterday) are the daily task emails below.
     await sendDigests(digests, {
+      langOf: userLang.byId,
       day,
       prefsOf: (userId) => {
         const user = userById.get(userId);
@@ -2831,7 +2843,8 @@ async function main(): Promise<void> {
   // email (else ONE email). Every minute, one lease-locked instance; each held item is claimed once.
   const holdRelease = createHoldRelease({
     store: notificationHolds,
-    push: pushSender,
+    // Arabic version: the held push in its person's language.
+    push: pushInLanguage(pushSender, userLang.byId),
     sendBundleEmail: (userId, items) => noticeEmails.sendBundle(userId, items),
     dailyEmailPending: (userId, at) => dailyEmailService.pendingToday(userId, at),
     logger: logger.job('notification-holds'),
@@ -3050,6 +3063,7 @@ async function main(): Promise<void> {
   const signInCodeKey = Buffer.from(hkdfSync('sha256', env.SECRETS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET, 'mico360-sign-in-codes', 'sign-in-codes', 32)).toString('hex');
   // More SMS (owner, 12 Dec 2026): the two-step code by SMS for those who chose it, while SMS can take it (else email).
   const smsSignIn = createSmsSignIn({
+    langOf: userLang.byId,
     isOn: () => smsConfig.isOn(),
     kinds: () => smsConfig.kinds(),
     // Any switched-on gateway that may send is online (owner rule: otherwise the SMS choice is hidden).
@@ -3112,6 +3126,7 @@ async function main(): Promise<void> {
     audit: auditService,
   });
   onboardingEvents = createOnboardingEvents({
+    langOf: userLang.byId,
     verification: emailVerification,
     activate: async (userId) => {
       await prisma.user.updateMany({ where: { id: userId, activatedAt: null }, data: { activatedAt: new Date() } });
@@ -3273,6 +3288,7 @@ async function main(): Promise<void> {
   // username, the site and the apps it offers. Sent only when an administrator asks, never by itself.
   const webRootDir = env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT) : null;
   const welcomeService = createWelcomeService({
+    langOf: userLang.byId,
     users: userMgmtRepository,
     tokens: createPrismaWelcomeTokenStore(prisma),
     mailer: emailService,
@@ -3436,6 +3452,7 @@ async function main(): Promise<void> {
     }),
   });
   const clientAccessService = createClientAccessService({
+    langOfEmail: userLang.byEmail,
     store: createPrismaClientShareStore(prisma),
     source: createPrismaClientViewSource(prisma),
     mailer: {
@@ -3471,6 +3488,7 @@ async function main(): Promise<void> {
   // 1.23 Client accounts (administrators) and the Client portal (client accounts only).
   const clientAccounts = createClientAccounts({ prisma, userService, audit: auditService });
   const portal = createPortalService({
+    langOf: userLang.byId,
     prisma,
     timeZone: companyTz,
     moveTask: (taskId, columnId, actorId) => taskService.moveTask(taskId, columnId, undefined, actorId),
@@ -3606,9 +3624,10 @@ async function main(): Promise<void> {
     // 1.23.4: a person's own setting change ("Show my projects only") — their priorities are read again.
     userPreferences: (() => {
       const prefs = createPrismaPreferences(prisma);
-      return { ...prefs, set: async (userId: string, patch: Parameters<typeof prefs.set>[1]) => { const saved = await prefs.set(userId, patch); dashboardPriorities.changedFor(userId); return saved; } };
+      return { ...prefs, set: async (userId: string, patch: Parameters<typeof prefs.set>[1]) => { const saved = await prefs.set(userId, patch); dashboardPriorities.changedFor(userId); userLang.byId.forget(userId); return saved; } };
     })(),
     recordTaskActivity,
+    userLang: userLang.byId,
     userState: userStateLookup,
     // Manager View (owner, 10 Nov): the switch, and the project-settings rule (does this person run the project:
     // the team rule — an administrator needn't belong to the project's company).
@@ -3779,7 +3798,7 @@ async function main(): Promise<void> {
     devices: deviceService,
     webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
-    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
+    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL, langOf: userLang.byId }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),

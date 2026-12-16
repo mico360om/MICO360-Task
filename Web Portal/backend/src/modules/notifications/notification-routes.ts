@@ -9,6 +9,7 @@ import { dailyEmailOn, dailyEmailPrefs, normalizePreferences, weeklySummaryOn, D
 import { legacyMutedView, mergeLegacyMuted, type NotificationPolicy } from '../notify-policy/policy';
 import { cleanBreakThrough, cleanChannels, cleanPauseUntil, cleanQuietHours, syncMutedWithChannels } from '../notify-policy/person-prefs';
 import { HttpError, ValidationError } from '../../lib/http-errors';
+import { saidLang } from '../../lib/request-lang';
 
 const prefsSchema = z.object({
   muted: z.array(z.string()).optional(),
@@ -161,9 +162,11 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
     const q = pageSchema.parse(req.query ?? {});
     const scope = await scopeOf(req);
     // 1.22.3 review: a task notice's number only for a task the reader may open.
-    if (!deps.visibleProjectIds) return notificationService.listPage(req.user!.id, scope, q);
+    // Arabic version: in the page's language (X-Lang), else the reader's own.
+    const lang = saidLang(req);
+    if (!deps.visibleProjectIds) return notificationService.listPage(req.user!.id, scope, q, lang);
     const taskProjectIds = await deps.visibleProjectIds(req.user!.id, req.user!.roles ?? []);
-    return notificationService.listPage(req.user!.id, { ...(scope ?? { projectIds: null, pick: null }), taskProjectIds }, q);
+    return notificationService.listPage(req.user!.id, { ...(scope ?? { projectIds: null, pick: null }), taskProjectIds }, q, lang);
   });
 
   // 1.22: unread ones per type chip, and in all, for the Notifications page.

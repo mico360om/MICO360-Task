@@ -18,6 +18,8 @@ export interface WeeklyRecipient {
   email: string | null;
   /** Their own time zone, else null (the company's is used). */
   timeZone: string | null;
+  /** Arabic version (Dec 2026): their account's language ('en' | 'ar'); absent or anything else: English. */
+  locale?: string | null;
   prefs: NotificationPreferences;
   createdAt: Date;
   roles: string[];
@@ -128,7 +130,9 @@ export function createWeeklySummaryService(deps: WeeklySummaryDeps) {
       }
     }
     const brand = deps.emailOptions ? ((await deps.emailOptions(person.id).catch(() => undefined)) ?? undefined) : undefined;
-    const content = weeklySummaryEmail({ name: person.name, digest, week, appUrl: deps.appUrl, ...(companies.length >= 2 ? { companies } : {}) }, brand);
+    // In the person's language (Arabic: right to left); English exactly as before.
+    const opts = person.locale === 'ar' ? { ...(brand ?? {}), locale: 'ar' as const } : brand;
+    const content = weeklySummaryEmail({ name: person.name, digest, week, appUrl: deps.appUrl, ...(companies.length >= 2 ? { companies } : {}) }, opts);
     return { digest, content, ...(brand?.fromName ? { fromName: brand.fromName } : {}) };
   }
 

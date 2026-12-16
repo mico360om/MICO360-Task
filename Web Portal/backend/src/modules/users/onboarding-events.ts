@@ -2,6 +2,8 @@ import { maskEmail } from '../../lib/sign-in-code';
 import type { CreateAuditData } from '../audit/audit-repository';
 import type { EmailChangedParams, TemplateOptions } from '../email/email-templates';
 import type { VerifiedHow } from '../auth/email-verification';
+import type { Lang } from '../../lib/i18n-core';
+import { withLang } from './welcome-service';
 
 /**
  * Onboarding: what the rest of the server does when a set-password link is used, and when an
@@ -19,6 +21,8 @@ export interface OnboardingEventDeps {
   /** Their greeting name (first name, else username). */
   firstNameOf: (userId: string) => Promise<string>;
   emailOptions?: (userId: string) => Promise<TemplateOptions | undefined>;
+  /** Arabic version (Dec 2026): the person's language — the email to the old address is written in it. Absent: English. */
+  langOf?: (userId: string) => Promise<Lang>;
   logger?: { warn(msg: string, ctx?: Record<string, unknown>): void };
 }
 
@@ -45,8 +49,12 @@ export function createOnboardingEvents(deps: OnboardingEventDeps) {
     await deps.audit?.record({ userId: actor?.id ?? null, ip: actor?.ip ?? null, module: 'users', action: 'user.email.changed', entityId: userId, newValue: { from, to } });
     if (!deps.mailer?.isConfigured()) return;
     try {
-      const [firstName, brand] = await Promise.all([deps.firstNameOf(userId), deps.emailOptions?.(userId).catch(() => undefined)]);
-      await deps.mailer.sendEmailChanged(from, { firstName, newEmailMasked: maskEmail(to) }, brand);
+      const [firstName, brand, lang] = await Promise.all([
+        deps.firstNameOf(userId),
+        deps.emailOptions?.(userId).catch(() => undefined),
+        deps.langOf ? deps.langOf(userId).catch((): Lang => 'en') : Promise.resolve<Lang>('en'),
+      ]);
+      await deps.mailer.sendEmailChanged(from, { firstName, newEmailMasked: maskEmail(to) }, withLang(brand, lang));
     } catch (err) {
       warn('could not tell the old address about an email change', userId, err);
     }

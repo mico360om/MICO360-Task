@@ -1,3 +1,4 @@
+import type { Lang } from '../../lib/i18n-core';
 import type { NotificationPolicy } from '../notify-policy/policy';
 import type { PersonDeliveryPrefs } from '../notify-policy/delivery';
 import type { GatewayClient, SendResult } from './gateway-client';
@@ -13,7 +14,7 @@ import { createSmsService, type SmsPersonFacts, type SmsTaskFacts } from './sms-
 export const TZ = 'Asia/Muscat';
 export const MIN = 60_000;
 
-export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExtraSource[]; kinds?: Partial<SmsKindSettings>; prefs?: PersonDeliveryPrefs; sendResults?: SendResult[]; on?: boolean; start?: string; allowed?: string[]; tasks?: Map<string, SmsTaskFacts>; backup?: { usable: boolean; mainOffline: boolean }; gateways?: { id: string; name: string; offline?: boolean; tested?: boolean }[] } = {}) {
+export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExtraSource[]; kinds?: Partial<SmsKindSettings>; prefs?: PersonDeliveryPrefs; sendResults?: SendResult[]; on?: boolean; start?: string; allowed?: string[]; tasks?: Map<string, SmsTaskFacts>; backup?: { usable: boolean; mainOffline: boolean }; gateways?: { id: string; name: string; offline?: boolean; tested?: boolean }[]; langOf?: (userId: string) => Promise<Lang> } = {}) {
   let clock = new Date(opts.start ?? '2026-12-13T06:00:00Z'); // Sunday 10:00 Muscat (a working day)
   const now = () => clock;
   const store = createMemorySmsStore(now);
@@ -67,6 +68,7 @@ export function extrasWorld(opts: { sources?: (w: { now: () => Date }) => SmsExt
     appUrl: 'https://task.example.com/',
     now,
     extras: opts.sources ? opts.sources({ now }) : [],
+    ...(opts.langOf ? { langOf: opts.langOf } : {}),
     ...(opts.gateways
       ? {
           gateways: {

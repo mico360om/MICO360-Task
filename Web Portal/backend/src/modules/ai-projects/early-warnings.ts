@@ -75,7 +75,7 @@ const STARTED = new Set(['IN_PROGRESS', 'REVIEW']);
 const RANK = { RED: 0, AMBER: 1 } as const;
 
 export function earlyWarnings(f: WarningFacts, nameOf: (id: string) => string = (id) => id, lang: Lang = 'en'): Warning[] {
-  // Owner, 16 Dec 2026: in the viewer's (or the notice's recipient's) language — Arabic words in locale-ar.ts.
+  // Owner, 16 Dec 2026: in the viewer's (or the notice's recipient's) language — Arabic words in locales/ar/e-sentences.json.
   const T = tr(lang);
   const keys = keysIn(T);
   const moved = (count: number, list: string) =>

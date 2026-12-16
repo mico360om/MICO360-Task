@@ -77,6 +77,7 @@ const personSelect = {
   preferredTimeZone: true,
   notificationPrefs: true,
   createdAt: true,
+  locale: true,
   roles: { select: { role: { select: { name: true } } } },
 } as const;
 type PersonRow = Prisma.UserGetPayload<{ select: typeof personSelect }>;
@@ -112,6 +113,7 @@ export function createPrismaWeeklySummaryPeople(prisma: PrismaClient) {
     name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username,
     email: u.email || null,
     timeZone: u.preferredTimeZone ?? null,
+    locale: u.locale,
     prefs: normalizePreferences(u.notificationPrefs),
     createdAt: u.createdAt,
     roles: u.roles.map((r) => r.role.name),

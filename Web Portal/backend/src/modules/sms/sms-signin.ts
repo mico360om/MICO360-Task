@@ -1,4 +1,5 @@
 import { ValidationError } from '../../lib/http-errors';
+import type { Lang } from '../../lib/i18n-core';
 import { isValidE164, maskPhone } from './phone';
 import type { SmsKindSettings } from './sms-kinds';
 import { signInSmsText } from './sms-text';
@@ -42,6 +43,8 @@ export interface SmsSignInDeps {
    * Authentication template is named. A WhatsApp code that doesn't go goes by SMS when SMS can take it, else by email.
    */
   whatsapp?: { available(): Promise<boolean>; send(userId: string, phone: string, code: string): Promise<{ ok: boolean; blocked: boolean }> };
+  /** Arabic version (Dec 2026): the person's language — the code SMS is in it (English when left out). */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 export interface CodeByOffer {
@@ -106,7 +109,8 @@ export function createSmsSignIn(deps: SmsSignInDeps) {
     if (!p || (p.codeBy !== 'SMS' && p.codeBy !== 'WHATSAPP')) return { by: 'email', fallback: false };
     if (!isValidE164(p.phone) || !(await available())) return { by: 'email', fallback: true };
     try {
-      const r = await deps.send(userId, p.phone!, signInSmsText(code, minutes));
+      const lang: Lang = deps.langOf ? await deps.langOf(userId).catch((): Lang => 'en') : 'en';
+      const r = await deps.send(userId, p.phone!, signInSmsText(code, minutes, lang));
       if (r.ok) return { by: 'sms', to: maskPhone(p.phone) };
     } catch (err) {
       // Never the code or the text: only that it didn't go.

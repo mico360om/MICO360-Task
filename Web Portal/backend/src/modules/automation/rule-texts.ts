@@ -52,6 +52,7 @@ export function planRuleTexts(input: {
   const t = input.task;
   // "#ACME-12 Pump check" (plain characters, so an English text stays one GSM alphabet message).
   const filled = fillPlaceholders(input.message, { task: `#${t.key} ${t.title}`, project: t.projectName, days: input.days, rule: input.ruleName });
+  // The rule's message is its author's own words, sent as written (never translated) — the same for every reader.
   const text = ruleSmsText(filled, ruleTextLink(input.appUrl, t.id));
   return [...new Set(input.userIds)].map((userId) => ({ dedupeKey: ruleTextKey(input.ruleId, input.runId, userId), kind: 'RULE' as const, userId, taskId: t.id, refId: `rule:${input.ruleId}`, refAt: null, dueDay: null, text }));
 }

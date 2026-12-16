@@ -1,6 +1,7 @@
 import type { Transport, EmailAttachment, EmailAddress } from './mailer';
 import { EmailDeliveryError, EmailNotConfiguredError } from './delivery-error';
 import { classifyFailure, encodeStoredEmail, retryAt, type FailureVerdict } from './email-retry';
+import type { Lang } from '../../lib/i18n-core';
 import {
   meetingInviteEmail,
   meetingReminderEmail,
@@ -80,6 +81,12 @@ export interface EmailServiceDeps {
   log?: EmailLogStore;
   logger?: EmailLogger;
   now?: () => Date;
+  /**
+   * Arabic version (Dec 2026): the language of the person an address belongs to (English for an address that isn't
+   * anyone's). Every email is written in its RECIPIENT's language unless the caller names one (opts.locale).
+   * Absent: English.
+   */
+  langOf?: (email: string) => Promise<Lang>;
 }
 
 /** The To and Cc lines of one email to several people. */
@@ -118,8 +125,66 @@ const sender = (opts?: { fromName?: string }): { fromName?: string } => (opts?.f
  * (network, timeout, Mailjet 429/5xx) is queued and tried again by the retry sweep (email-retry.ts) instead of
  * throwing — except emails with a secret link or code, the daily/weekly emails and the minutes, which fail as before.
  */
-export function createEmailService({ transport, isSuppressed, log, logger, now = () => new Date() }: EmailServiceDeps) {
+export function createEmailService({ transport, isSuppressed, log, logger, now = () => new Date(), langOf }: EmailServiceDeps) {
   const isConfigured = () => transport.configured !== false;
+
+  /** The recipient's language (English when it can't be told). */
+  async function langOfAddress(email: string): Promise<Lang> {
+    if (!langOf) return 'en';
+    try {
+      return (await langOf(email)) === 'ar' ? 'ar' : 'en';
+    } catch {
+      return 'en';
+    }
+  }
+
+  /** The options with the recipient's language: the caller's own locale wins; without a lookup, as given. */
+  async function forReader<O extends TemplateOptions>(email: string, opts: O | undefined): Promise<O | undefined> {
+    if (opts?.locale || !langOf) return opts;
+    const locale = await langOfAddress(email);
+    return locale === 'en' ? opts : ({ ...(opts ?? {}), locale } as O);
+  }
+
+  /**
+   * One email to several people, each in their language: with everyone's the same, one email as before; else one
+   * email per language (its own To and Cc lines, the Cc moving up when a language has no To). A language's email
+   * that fails while another's went is reported in `failed` (its addresses), not thrown; all failing throws.
+   */
+  async function deliverToManyByLang(
+    template: string,
+    lines: MailLines,
+    render: (opts: TemplateOptions | undefined) => EmailContent,
+    opts: TemplateOptions | undefined,
+    deliverOpts: DeliverOptions,
+  ): Promise<{ suppressed: string[]; failed?: string[] }> {
+    if (opts?.locale || !langOf) return deliverToMany(template, lines, render(opts), deliverOpts);
+    const langs = new Map<string, Lang>();
+    for (const a of [...lines.to, ...lines.cc]) langs.set(a.email.toLowerCase(), await langOfAddress(a.email));
+    const used = [...new Set(langs.values())];
+    if (used.length <= 1) {
+      const only = used[0] ?? 'en';
+      return deliverToMany(template, lines, render(only === 'en' ? opts : { ...(opts ?? {}), locale: only }), deliverOpts);
+    }
+    const suppressed: string[] = [];
+    const failed: string[] = [];
+    let firstError: unknown = null;
+    let anySent = false;
+    for (const lang of used) {
+      const of = (list: EmailAddress[]) => list.filter((a) => langs.get(a.email.toLowerCase()) === lang);
+      const part: MailLines = { to: of(lines.to), cc: of(lines.cc) };
+      const content = render(lang === 'en' ? opts : { ...(opts ?? {}), locale: lang });
+      try {
+        const r = await deliverToMany(template, part, content, deliverOpts);
+        suppressed.push(...r.suppressed);
+        anySent = true;
+      } catch (err) {
+        firstError ??= err;
+        failed.push(...[...part.to, ...part.cc].map((a) => a.email));
+      }
+    }
+    if (!anySent && firstError) throw firstError;
+    return failed.length ? { suppressed, failed } : { suppressed };
+  }
 
   async function record(entry: EmailLogEntry): Promise<void> {
     try {
@@ -275,56 +340,59 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
     /** True when emails to the address are blocked (it bounced or was marked as spam). */
     isBlocked: async (email: string): Promise<boolean> => (isSuppressed ? isSuppressed(email) : false),
 
+    // Every send is written in the recipient's language (forReader: opts.locale, else langOf by address).
+
     // Auth & account
     // Secret links and codes are never click-tracked (secretLinks).
-    sendLoginCode: (email: string, code: string, opts?: LoginCodeOptions) => deliver('otp', email, otpCodeEmail(code, opts), { ...sender(opts), essential: true, secretLinks: true }),
-    sendPasswordReset: (email: string, link: string, opts?: PasswordResetEmailOptions) =>
-      deliver('password-reset', email, passwordResetEmail(link, opts), { ...sender(opts), essential: true, secretLinks: true }),
+    sendLoginCode: async (email: string, code: string, opts?: LoginCodeOptions) =>
+      deliver('otp', email, otpCodeEmail(code, await forReader(email, opts)), { ...sender(opts), essential: true, secretLinks: true }),
+    sendPasswordReset: async (email: string, link: string, opts?: PasswordResetEmailOptions) =>
+      deliver('password-reset', email, passwordResetEmail(link, await forReader(email, opts)), { ...sender(opts), essential: true, secretLinks: true }),
     /** Onboarding: the code that finishes a sign-in (confirming the email address). */
-    sendSignInCode: (email: string, code: string, opts: SignInCodeOptions) =>
-      deliver('sign-in-code', email, signInCodeEmail(code, opts), { ...sender(opts), essential: true, secretLinks: true }),
+    sendSignInCode: async (email: string, code: string, opts: SignInCodeOptions) =>
+      deliver('sign-in-code', email, signInCodeEmail(code, (await forReader(email, opts))!), { ...sender(opts), essential: true, secretLinks: true }),
     /** 1.24 two-step sign-in: "New trusted browser for your account" (sign-in mail: never dropped for an old bounce). */
-    sendTrustedBrowser: (email: string, params: TrustedBrowserParams, opts?: TemplateOptions) =>
-      deliver('trusted-browser', email, trustedBrowserEmail(params, opts), { ...sender(opts), essential: true }),
+    sendTrustedBrowser: async (email: string, params: TrustedBrowserParams, opts?: TemplateOptions) =>
+      deliver('trusted-browser', email, trustedBrowserEmail(params, await forReader(email, opts)), { ...sender(opts), essential: true }),
     /** Onboarding: to the old address when an administrator changes it. */
-    sendEmailChanged: (email: string, params: EmailChangedParams, opts?: TemplateOptions) =>
-      deliver('email-changed', email, emailChangedEmail(params, opts), { ...sender(opts), essential: true }),
-    sendActivation: (email: string, username: string, link: string, opts?: TemplateOptions) =>
-      deliver('activation', email, accountActivationEmail(username, link, opts), { ...sender(opts), essential: true, secretLinks: true }),
+    sendEmailChanged: async (email: string, params: EmailChangedParams, opts?: TemplateOptions) =>
+      deliver('email-changed', email, emailChangedEmail(params, await forReader(email, opts)), { ...sender(opts), essential: true }),
+    sendActivation: async (email: string, username: string, link: string, opts?: TemplateOptions) =>
+      deliver('activation', email, accountActivationEmail(username, link, await forReader(email, opts)), { ...sender(opts), essential: true, secretLinks: true }),
     /**
      * An administrator's welcome email with its "Set your password" link: 'sent', or 'suppressed' when
      * the address is blocked (never sent to it). The email log records the subject, never the link.
      */
-    sendWelcome: (email: string, params: WelcomeEmailParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
-      deliverResult('welcome', email, welcomeEmail(params, opts), { ...sender(opts), secretLinks: true }),
-    sendPasswordChanged: (email: string, username: string, opts?: TemplateOptions) =>
-      deliver('password-changed', email, passwordChangedEmail(username, opts), sender(opts)),
-    sendAccountLocked: (email: string, username: string, resetLink: string, opts?: TemplateOptions) =>
-      deliver('account-locked', email, accountLockedEmail(username, resetLink, opts), sender(opts)),
+    sendWelcome: async (email: string, params: WelcomeEmailParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
+      deliverResult('welcome', email, welcomeEmail(params, await forReader(email, opts)), { ...sender(opts), secretLinks: true }),
+    sendPasswordChanged: async (email: string, username: string, opts?: TemplateOptions) =>
+      deliver('password-changed', email, passwordChangedEmail(username, await forReader(email, opts)), sender(opts)),
+    sendAccountLocked: async (email: string, username: string, resetLink: string, opts?: TemplateOptions) =>
+      deliver('account-locked', email, accountLockedEmail(username, resetLink, await forReader(email, opts)), sender(opts)),
 
     // Collaboration & workflow
-    sendTaskAssigned: (email: string, taskTitle: string, taskKey: string, opts?: TemplateOptions & { link?: string }) =>
-      deliver('task-assigned', email, taskAssignedEmail(taskTitle, taskKey, opts), sender(opts)),
-    sendMention: (email: string, params: Parameters<typeof mentionEmail>[0], opts?: TemplateOptions) =>
-      deliver('mention', email, mentionEmail(params, opts), sender(opts)),
-    sendInvitation: (email: string, params: Parameters<typeof invitationEmail>[0], opts?: TemplateOptions) =>
-      deliver('invitation', email, invitationEmail(params, opts), sender(opts)),
-    sendApproval: (email: string, params: Parameters<typeof approvalEmail>[0], opts?: TemplateOptions) =>
-      deliver('approval', email, approvalEmail(params, opts), sender(opts)),
-    sendRejection: (email: string, params: Parameters<typeof rejectionEmail>[0], opts?: TemplateOptions) =>
-      deliver('rejection', email, rejectionEmail(params, opts), sender(opts)),
-    sendReminder: (email: string, params: Parameters<typeof reminderEmail>[0], opts?: TemplateOptions) =>
-      deliver('reminder', email, reminderEmail(params, opts), sender(opts)),
-    sendWorkflowNotification: (email: string, params: Parameters<typeof workflowNotificationEmail>[0], opts?: TemplateOptions) =>
-      deliver('workflow', email, workflowNotificationEmail(params, opts), sender(opts)),
+    sendTaskAssigned: async (email: string, taskTitle: string, taskKey: string, opts?: TemplateOptions & { link?: string }) =>
+      deliver('task-assigned', email, taskAssignedEmail(taskTitle, taskKey, await forReader(email, opts)), sender(opts)),
+    sendMention: async (email: string, params: Parameters<typeof mentionEmail>[0], opts?: TemplateOptions) =>
+      deliver('mention', email, mentionEmail(params, await forReader(email, opts)), sender(opts)),
+    sendInvitation: async (email: string, params: Parameters<typeof invitationEmail>[0], opts?: TemplateOptions) =>
+      deliver('invitation', email, invitationEmail(params, await forReader(email, opts)), sender(opts)),
+    sendApproval: async (email: string, params: Parameters<typeof approvalEmail>[0], opts?: TemplateOptions) =>
+      deliver('approval', email, approvalEmail(params, await forReader(email, opts)), sender(opts)),
+    sendRejection: async (email: string, params: Parameters<typeof rejectionEmail>[0], opts?: TemplateOptions) =>
+      deliver('rejection', email, rejectionEmail(params, await forReader(email, opts)), sender(opts)),
+    sendReminder: async (email: string, params: Parameters<typeof reminderEmail>[0], opts?: TemplateOptions) =>
+      deliver('reminder', email, reminderEmail(params, await forReader(email, opts)), sender(opts)),
+    sendWorkflowNotification: async (email: string, params: Parameters<typeof workflowNotificationEmail>[0], opts?: TemplateOptions) =>
+      deliver('workflow', email, workflowNotificationEmail(params, await forReader(email, opts)), sender(opts)),
 
     // Reports & alerts
-    sendReport: (email: string, params: Parameters<typeof reportReadyEmail>[0], opts?: TemplateOptions) =>
-      deliver('report', email, reportReadyEmail(params, opts), sender(opts)),
-    sendAlert: (email: string, params: Parameters<typeof alertEmail>[0], opts?: TemplateOptions) =>
-      deliver('alert', email, alertEmail(params, opts), sender(opts)),
-    sendNotification: (email: string, params: Parameters<typeof genericNotificationEmail>[0], opts?: TemplateOptions) =>
-      deliver('notification', email, genericNotificationEmail(params, opts), sender(opts)),
+    sendReport: async (email: string, params: Parameters<typeof reportReadyEmail>[0], opts?: TemplateOptions) =>
+      deliver('report', email, reportReadyEmail(params, await forReader(email, opts)), sender(opts)),
+    sendAlert: async (email: string, params: Parameters<typeof alertEmail>[0], opts?: TemplateOptions) =>
+      deliver('alert', email, alertEmail(params, await forReader(email, opts)), sender(opts)),
+    sendNotification: async (email: string, params: Parameters<typeof genericNotificationEmail>[0], opts?: TemplateOptions) =>
+      deliver('notification', email, genericNotificationEmail(params, await forReader(email, opts)), sender(opts)),
     /**
      * An email already built elsewhere (the daily task emails), logged under its own template name.
      * 'suppressed': the address is blocked after a bounce or spam complaint, so nothing was sent.
@@ -333,29 +401,33 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
       deliverResult(template, email, content, { ...sender(opts), retry: false }),
 
     // Meetings — invitations, reminders, cancellations, minutes (with .ics / PDF attachments)
-    sendMeetingInvite: (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
-      deliver('meeting-invite', email, meetingInviteEmail(params, opts), { ...sender(opts), attachments: [ics] }),
+    sendMeetingInvite: async (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
+      deliver('meeting-invite', email, meetingInviteEmail(params, await forReader(email, opts)), { ...sender(opts), attachments: [ics] }),
     // Meeting reminders keep their own retry (the next sweep, while the reminder is still due): never queued.
-    sendMeetingReminder: (email: string, params: MeetingEmailParams & { startsInLabel: string }, opts?: TemplateOptions) =>
-      deliver('meeting-reminder', email, meetingReminderEmail(params, opts), { ...sender(opts), retry: false }),
-    sendMeetingCancelled: (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
-      deliver('meeting-cancelled', email, meetingCancelledEmail(params, opts), { ...sender(opts), attachments: [ics] }),
-    /** The minutes: ONE email to its To and Cc lines (everyone sees who got it); `suppressed`: blocked addresses left out. */
+    sendMeetingReminder: async (email: string, params: MeetingEmailParams & { startsInLabel: string }, opts?: TemplateOptions) =>
+      deliver('meeting-reminder', email, meetingReminderEmail(params, await forReader(email, opts)), { ...sender(opts), retry: false }),
+    sendMeetingCancelled: async (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>
+      deliver('meeting-cancelled', email, meetingCancelledEmail(params, await forReader(email, opts)), { ...sender(opts), attachments: [ics] }),
+    /**
+     * The minutes: ONE email to its To and Cc lines (everyone sees who got it); `suppressed`: blocked addresses left
+     * out. Arabic version: with readers of both languages, one email per language (each its own lines); `failed`:
+     * addresses whose language's email failed while the other went.
+     */
     sendMeetingMinutes: (lines: MailLines, params: MeetingEmailParams, pdf: EmailAttachment, opts?: TemplateOptions) =>
-      deliverToMany('meeting-minutes', lines, meetingMinutesEmail(params, opts), { ...sender(opts), attachments: [pdf] }),
+      deliverToManyByLang('meeting-minutes', lines, (o) => meetingMinutesEmail(params, o), opts, { ...sender(opts), attachments: [pdf] }),
 
     // Client view — a client following one project. The invitation is skipped for a blocked address
     // ('suppressed'); the code is sign-in mail, never dropped because of an old bounce.
-    sendClientInvitation: (email: string, params: ClientInvitationParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
-      deliverResult('client-invitation', email, clientInvitationEmail(params, opts), { ...sender(opts), secretLinks: true }),
-    sendClientCode: (email: string, params: ClientCodeParams, opts?: TemplateOptions) =>
-      deliver('client-code', email, clientCodeEmail(params, opts), { ...sender(opts), essential: true, secretLinks: true }),
+    sendClientInvitation: async (email: string, params: ClientInvitationParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
+      deliverResult('client-invitation', email, clientInvitationEmail(params, await forReader(email, opts)), { ...sender(opts), secretLinks: true }),
+    sendClientCode: async (email: string, params: ClientCodeParams, opts?: TemplateOptions) =>
+      deliver('client-code', email, clientCodeEmail(params, await forReader(email, opts)), { ...sender(opts), essential: true, secretLinks: true }),
     // 1.23 Client portal: a team reply marked "Visible to client" on a client account's comment.
-    sendClientReply: (email: string, params: ClientReplyParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
-      deliverResult('client-reply', email, clientReplyEmail(params, opts), sender(opts)),
+    sendClientReply: async (email: string, params: ClientReplyParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
+      deliverResult('client-reply', email, clientReplyEmail(params, await forReader(email, opts)), sender(opts)),
     // 1.23.7 Client portal notifications: a task ready for their sign-off, a new document shown to them.
-    sendClientNotice: (email: string, kind: 'client-sign-off' | 'client-document', params: ClientNoticeParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
-      deliverResult(kind, email, clientNoticeEmail(params, opts), sender(opts)),
+    sendClientNotice: async (email: string, kind: 'client-sign-off' | 'client-document', params: ClientNoticeParams, opts?: TemplateOptions): Promise<DeliveryResult> =>
+      deliverResult(kind, email, clientNoticeEmail(params, await forReader(email, opts)), sender(opts)),
   };
 }
 

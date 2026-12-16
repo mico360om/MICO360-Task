@@ -10,6 +10,9 @@ import { RUNS_KEPT } from './rule-definition';
 import type { RunResult } from './rule-engine';
 import type { RuleService } from './rule-service';
 import type { RunFilter } from './rule-store';
+import type { Lang } from '../../lib/i18n-core';
+import { readerLang } from '../../lib/reader-sentences';
+import { runsIn, testResultIn } from './rule-words-lang';
 
 /**
  * What the rule form offers: the companies, their open projects, the active staff, the tags in use, and (16 Dec 2026)
@@ -34,6 +37,8 @@ export interface RuleRouteDeps {
   /** The company's time zone (the run history's filter days and the export). */
   timeZone: string;
   now?: () => Date;
+  /** Arabic version (Dec 2026): a person's own language, when the page doesn't say (X-Lang); absent: English. */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 const idParam = z.object({ id: z.string().min(1).max(191) });
@@ -103,7 +108,7 @@ export async function registerRuleRoutes(api: FastifyInstance, deps: RuleRouteDe
   api.get('/automation-rules/:id/runs', admin, async (req) => {
     const { id } = idParam.parse(req.params);
     const q = runQuery.parse(req.query ?? {});
-    return { data: await deps.rules.runs(id, viewer(req), filterOf(q, deps.timeZone)) };
+    return { data: runsIn(await deps.rules.runs(id, viewer(req), filterOf(q, deps.timeZone)), await readerLang(req, deps.langOf)) };
   });
 
   // The run history (with its filters) as an Excel file: every run kept, newest first, times in company time.
@@ -157,6 +162,6 @@ export async function registerRuleRoutes(api: FastifyInstance, deps: RuleRouteDe
   // "Test on a task": the rule as the form has it, on one task — nothing is changed.
   api.post('/automation-rules/test', admin, async (req) => {
     const body = z.object({ rule: z.unknown(), task: z.string().trim().min(1, 'Type a task number.').max(40) }).strict().parse(req.body);
-    return { data: await deps.rules.test(body.rule, body.task, viewer(req)) };
+    return { data: testResultIn(await deps.rules.test(body.rule, body.task, viewer(req)), await readerLang(req, deps.langOf)) };
   });
 }

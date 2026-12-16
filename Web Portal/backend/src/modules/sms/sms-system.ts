@@ -1,3 +1,4 @@
+import type { Lang } from '../../lib/i18n-core';
 import type { KeyValue } from '../backups/drive-connection';
 import type { PlannedExtra, SmsExtraSource } from './sms-kinds';
 import { systemSmsText } from './sms-text';
@@ -69,8 +70,9 @@ export function createSystemSource(deps: {
       const admins = await deps.admins();
       const out: PlannedExtra[] = [];
       for (const e of events) {
-        const text = systemSmsText(e.what, `${base}${e.path ?? '/admin/settings'}`);
-        for (const userId of admins) out.push({ dedupeKey: `sys:${e.key}:${userId}`.slice(0, 191), kind: 'SYSTEM', userId, taskId: null, refId: null, refAt: null, dueDay: null, text });
+        const textIn = (lang: Lang) => systemSmsText(e.what, `${base}${e.path ?? '/admin/settings'}`, lang);
+        const text = textIn('en');
+        for (const userId of admins) out.push({ dedupeKey: `sys:${e.key}:${userId}`.slice(0, 191), kind: 'SYSTEM', userId, taskId: null, refId: null, refAt: null, dueDay: null, text, textIn });
       }
       return out;
     },

@@ -5,6 +5,9 @@ import { withoutHiddenBlockers } from '../activity/hidden-blockers';
 import type { MicoAiDataPort, Viewer } from '../mico-ai/mico-ai-data';
 import type { MicoAiTools } from '../mico-ai/mico-ai-tools';
 import type { ResultRow } from '../mico-ai/mico-ai-types';
+import type { Lang } from '../../lib/i18n-core';
+import { translator } from '../../lib/server-i18n';
+import { dayWordsIn, sentenceIn } from '../../lib/reader-sentences';
 
 /**
  * AI for the working day (Dec 2026): the facts each helper gives the AI — gathered with the person's own
@@ -237,23 +240,30 @@ export function catchUpFactsText(f: CatchUpFacts, today: string): string {
   return lines.filter(Boolean).join('\n');
 }
 
-/** Where we are and what's next, without AI: the facts themselves (AI off, slow, or its words not grounded). */
-export function plainCatchUp(f: CatchUpFacts): { where: string; next: string[]; risks: string[] } {
+/**
+ * Where we are and what's next, without AI: the facts themselves (AI off, slow, or its words not grounded). In the
+ * reader's language (Arabic version, Dec 2026: the words in locales/ar/e-sentences.json under `catchUp|`); English
+ * by default, word for word as before.
+ */
+export function plainCatchUp(f: CatchUpFacts, lang: Lang = 'en'): { where: string; next: string[]; risks: string[] } {
+  const T = translator(lang);
+  const status = f.status ? T.t(f.status, undefined, 'value') : T.t('open', undefined, 'catchUp');
+  const due = f.due ? dayWordsIn(f.due, lang) : null;
   const where = [
-    `${f.key} is ${f.status ?? 'open'}${f.progress !== null && f.progress > 0 && f.progress < 100 ? ` (${f.progress}%)` : ''}`,
-    f.due ? (f.late ? `due ${f.due}, ${f.late} days late` : `due ${f.due}`) : 'no due date',
-    f.checklist.total ? `checklist ${f.checklist.done} of ${f.checklist.total} done` : '',
-    f.history[0] ? `last change: ${f.history[0].who} ${f.history[0].what}` : '',
+    f.progress !== null && f.progress > 0 && f.progress < 100 ? T.t('{key} is {status} ({pct}%)', { key: f.key, status, pct: f.progress }, 'catchUp') : T.t('{key} is {status}', { key: f.key, status }, 'catchUp'),
+    due ? (f.late ? T.plural(f.late, { one: 'due {due}, {count} days late', other: 'due {due}, {count} days late' }, { due }, 'catchUp') : T.t('due {due}', { due }, 'catchUp')) : T.t('no due date', undefined, 'catchUp'),
+    f.checklist.total ? T.t('checklist {done} of {total} done', { done: f.checklist.done, total: f.checklist.total }, 'catchUp') : '',
+    f.history[0] ? T.t('last change: {who} {what}', { who: f.history[0].who, what: sentenceIn(f.history[0].what, lang) }, 'catchUp') : '',
   ]
     .filter(Boolean)
     .join(' · ');
   const next = f.checklist.open.slice(0, 5);
   const last = f.comments[f.comments.length - 1];
-  if (!next.length && last) next.push(`Answer the latest comment from ${last.by}: “${clip(last.text, 120)}”`);
+  if (!next.length && last) next.push(T.t('Answer the latest comment from {by}: “{text}”', { by: last.by, text: clip(last.text, 120) }, 'catchUp'));
   const risks = [
-    ...(f.late ? [`Overdue by ${f.late} days`] : []),
-    ...f.blockedBy.filter((b) => !/done|complete/i.test(b.status)).map((b) => `Waiting on ${b.key} ${b.title}`),
-    ...(f.assignees ? [] : ['Nobody is assigned']),
+    ...(f.late ? [T.plural(f.late, { one: 'Overdue by {count} days', other: 'Overdue by {count} days' }, undefined, 'catchUp')] : []),
+    ...f.blockedBy.filter((b) => !/done|complete/i.test(b.status)).map((b) => T.t('Waiting on {key} {title}', { key: b.key, title: b.title }, 'catchUp')),
+    ...(f.assignees ? [] : [T.t('Nobody is assigned', undefined, 'catchUp')]),
   ];
   return { where, next, risks };
 }

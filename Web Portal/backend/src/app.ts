@@ -1,6 +1,8 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { RecordTaskActivity } from './modules/activity/task-activity';
 import cors from '@fastify/cors';
+import { translateErrorAnswers } from './lib/request-lang';
+import type { Lang } from './lib/i18n-core';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import multipart from '@fastify/multipart';
@@ -228,6 +230,8 @@ export interface AppDeps extends AuthRouteDeps {
   taskFieldChanges?: (taskId: string, fields: string[]) => Promise<Record<string, Pick<Clash, 'changedBy' | 'changedAt'>>>;
   /** Each person's own date settings (week start, time zone) — GET/PUT /users/me/preferences. */
   userPreferences?: PreferencesRepository;
+  /** Arabic version, stage E: a person's language (User.locale), for error answers to apps that don't say theirs. */
+  userLang?: (userId: string) => Promise<Lang>;
   /** How many copies a recurring series has (the calendar's projected dates respect its count). */
   seriesInstanceCount?: (seriesId: string) => Promise<number>;
   /** The meeting a task came from, for its details (defaults to the meeting service + meeting access). */
@@ -793,6 +797,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return payload;
   });
 
+  // Arabic version, stage E: an error answer's message in the language of the page (X-Lang) or of the person.
+  translateErrorAnswers(app, deps.userLang);
+
   // Dec 2026: Meeting rooms turned off — every rooms address answers 404 ROOMS_OFF (administrators too).
   if (deps.roomsEnabled) registerRoomsGuard(app, deps.roomsEnabled);
 
@@ -1021,6 +1028,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.projectService) {
         await registerProjectRoutes(api, {
+          langOf: deps.userLang,
           projectService: deps.projectService,
           guard,
           // Manager View: an administrator's "may change it" — the projects they run.
@@ -1048,6 +1056,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         // 1.23.5 Project overview & health: staff only (client sessions are refused by the guard's route table).
         const activity = deps.activityService;
         await registerHealthRoutes(api, {
+          langOf: deps.userLang,
           guard,
           health: deps.projectHealth,
           canViewProject,
@@ -1632,7 +1641,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerAiMeetingRoutes(api, { ...deps.aiMeetings, guard, viewOf });
       }
       if (deps.aiDailyService) {
-        await registerAiDailyRoutes(api, { service: deps.aiDailyService, guard, pickOf });
+        await registerAiDailyRoutes(api, { service: deps.aiDailyService, guard, pickOf, langOf: deps.userLang });
       }
       if (deps.micoAiService) {
         await registerMicoAiRoutes(api, { micoAiService: deps.micoAiService, guard, pickOf, pdfBrand: scopeBrand }); // companies: asking follows the pick; pdfBrand
@@ -1697,7 +1706,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
       }
       if (deps.automationRules) {
-        await registerRuleRoutes(api, { ...deps.automationRules, guard });
+        await registerRuleRoutes(api, { ...deps.automationRules, guard, langOf: deps.userLang });
       }
       if (deps.whatsapp) {
         await registerWhatsAppRoutes(api, { ...deps.whatsapp, guard, audit: deps.auditService });

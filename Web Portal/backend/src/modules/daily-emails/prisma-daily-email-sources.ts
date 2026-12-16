@@ -21,6 +21,7 @@ const personSelect = {
   email: true,
   preferredTimeZone: true,
   weekStart: true,
+  locale: true,
   notificationPrefs: true,
   createdAt: true,
 } as const;
@@ -33,6 +34,7 @@ const toRecipient = (u: PersonRow): DailyRecipient => ({
   email: u.email || null,
   timeZone: u.preferredTimeZone ?? null,
   weekStart: u.weekStart ?? null,
+  locale: u.locale,
   prefs: normalizePreferences(u.notificationPrefs),
   createdAt: u.createdAt,
 });

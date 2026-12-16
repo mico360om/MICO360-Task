@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import { CLIENT_ROLE } from './client-kind';
 import { canSignOff, currentAcceptance } from './sign-off';
+import { asLang, type Lang } from '../../lib/server-i18n';
 
 /**
  * 1.23.7 Client notifications (owner, 7 Nov 2026: "email + a bell in the portal, the client chooses which").
@@ -92,6 +93,14 @@ export interface NewNotice {
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/**
+ * Arabic version (Dec 2026): a client's email in their account's language — the project's brand with `locale` for
+ * an Arabic reader (the email's fixed words come in as English catalog keys and are drawn in it there); English as it was.
+ */
+export function inClientLang(opts: unknown, lang: Lang): unknown {
+  return lang === 'ar' ? { ...(opts && typeof opts === 'object' ? opts : {}), locale: 'ar' } : opts;
+}
+
 export function createClientNotices(deps: ClientNoticesDeps) {
   const { prisma } = deps;
   const base = deps.appUrl.replace(/\/+$/, '');
@@ -129,17 +138,17 @@ export function createClientNotices(deps: ClientNoticesDeps) {
   }
 
   /** The clients of a project this kind reaches now (a live project, active clients, the grant, their switch). */
-  async function recipients(kind: ClientNoticeKind, projectId: string): Promise<{ id: string; email: string; name: string }[]> {
+  async function recipients(kind: ClientNoticeKind, projectId: string): Promise<{ id: string; email: string; name: string; lang: Lang }[]> {
     const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: ARCHIVE_SELECT });
     if (!project || archivedOf(project)) return [];
     const rows = await prisma.clientProjectGrant.findMany({
       where: { projectId, ...KIND_NEEDS[kind], ...(kind === 'INVITATION' ? {} : { canNotify: true }), user: ACTIVE_CLIENT },
-      select: { user: { select: { id: true, email: true, firstName: true, username: true, clientNoticeSettings: { select: { reply: true, signOff: true, minutes: true, document: true } } } } },
+      select: { user: { select: { id: true, email: true, firstName: true, username: true, locale: true, clientNoticeSettings: { select: { reply: true, signOff: true, minutes: true, document: true } } } } },
       take: 500,
     });
     return rows
       .filter((r) => kind === 'INVITATION' || (r.user.clientNoticeSettings ?? ALL_ON)[SWITCH_OF[kind]])
-      .map((r) => ({ id: r.user.id, email: r.user.email, name: r.user.firstName || r.user.username }));
+      .map((r) => ({ id: r.user.id, email: r.user.email, name: r.user.firstName || r.user.username, lang: asLang(r.user.locale) }));
   }
 
   /** Write bell lines (best effort is the caller's: this throws on a database error). */
@@ -198,12 +207,12 @@ export function createClientNotices(deps: ClientNoticesDeps) {
         const item = `${task.key} ${task.title}`.trim();
         await add([parent.userId], { kind: 'REPLY', projectId: task.projectId, taskId: task.id, title: `The project team replied to your comment on ${item}`, body: reply.body });
         if (!deps.email?.isConfigured()) return;
-        const client = await prisma.user.findUnique({ where: { id: parent.userId }, select: { email: true, firstName: true, username: true } });
+        const client = await prisma.user.findUnique({ where: { id: parent.userId }, select: { email: true, firstName: true, username: true, locale: true } });
         if (!client?.email) return;
         await deps.email.sendClientReply(
           client.email,
           { clientName: client.firstName || client.username, projectName: task.project.name, taskKey: task.key, taskTitle: task.title, reply: reply.body, link: portalLink(`/projects/${task.projectId}/tasks/${task.id}`) },
-          await emailOptions(task.projectId),
+          inClientLang(await emailOptions(task.projectId), asLang(client.locale)),
         );
       } catch (err) {
         fail('a reply notice', err, { commentId: reply.id });
@@ -232,7 +241,7 @@ export function createClientNotices(deps: ClientNoticesDeps) {
               p.email,
               'client-sign-off',
               { clientName: p.name, projectName: t.project.name, headline: 'Ready for your sign-off', lead: 'the project team has finished a task and asks you to sign it off (Accept, or Send back with a reason):', item, buttonLabel: 'Open the task', link: portalLink(`/projects/${t.projectId}/tasks/${t.id}`), settingsLink: portalLink('/settings') },
-              opts,
+              inClientLang(opts, p.lang),
             )
             .catch((err) => fail('a sign-off email', err, { taskId }));
         }
@@ -263,7 +272,7 @@ export function createClientNotices(deps: ClientNoticesDeps) {
               p.email,
               'client-document',
               { clientName: p.name, projectName: t.project.name, headline: 'New document', lead: `the project team shared a document with you on ${item}:`, item: f.filename, buttonLabel: 'Open the task', link: portalLink(`/projects/${t.projectId}/tasks/${t.id}`), settingsLink: portalLink('/settings') },
-              opts,
+              inClientLang(opts, p.lang),
             )
             .catch((err) => fail('a document email', err, { attachmentId }));
         }

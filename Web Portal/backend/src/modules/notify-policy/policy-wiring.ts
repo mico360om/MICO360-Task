@@ -13,6 +13,7 @@ import { loadPlannerFacts, type PlannerSweepDeps } from './planner-sweep';
 import { KIND_TYPES, NO_EMAIL_CHANNEL, POLICY_KINDS, REMINDER_KINDS, channelsFor } from './policy';
 import type { CompanyRules, NotifyPolicyService } from './policy-service';
 import type { NotifyPolicyRouteDeps, WorkingTimeView } from './policy-routes';
+import { asLang, translateText, translator, type Lang } from '../../lib/server-i18n';
 
 /**
  * The Notification & Scheduling centre wired to the database and the rest of the server: who a
@@ -327,28 +328,46 @@ export function createNoticeEmails(deps: {
     if (entityType === 'conversation' && entityId) return `${base}/chat?conversation=${encodeURIComponent(entityId)}`;
     return `${base}/notifications`;
   };
-  async function addressOf(userId: string): Promise<string | null> {
+  /** The person's address and language (Arabic version, Dec 2026: the email is written in their language). */
+  async function addressOf(userId: string): Promise<{ to: string; lang: Lang } | null> {
     if (!deps.isConfigured()) return null;
-    const u = await deps.prisma.user.findFirst({ where: { id: userId, deletedAt: null, status: 'ACTIVE' }, select: { email: true } });
-    return u?.email ?? null;
+    const u = await deps.prisma.user.findFirst({ where: { id: userId, deletedAt: null, status: 'ACTIVE' }, select: { email: true, locale: true } });
+    return u?.email ? { to: u.email, lang: asLang(u.locale) } : null;
   }
+  /** A notice's stored English in the reader's language (as the bell shows it); English as it is. */
+  const inLang = (s: string, lang: Lang) => translateText(s, lang);
   return {
     async sendNotice(userId: string, input: CreateNotificationData): Promise<void> {
-      const to = await addressOf(userId);
-      if (!to) return;
-      const lines = (input.body ?? '').split('\n').filter(Boolean);
-      await deps.send(to, { heading: input.title, message: lines.length > 1 ? 'These need your attention:' : (lines[0] ?? input.title), ...(lines.length > 1 ? { items: lines } : {}), actionLabel: 'Open', actionLink: linkOf(input.entityType, input.entityId) }, userId);
-    },
-    async sendBundle(userId: string, items: HoldRow[]): Promise<void> {
-      const to = await addressOf(userId);
-      if (!to || items.length === 0) return;
+      const who = await addressOf(userId);
+      if (!who) return;
+      const { to, lang } = who;
+      const tr = translator(lang);
+      const title = inLang(input.title, lang);
+      const lines = (input.body ?? '').split('\n').filter(Boolean).map((l) => inLang(l, lang));
       await deps.send(
         to,
         {
-          heading: items.length === 1 ? items[0]!.title : `${items.length} notices while you were away`,
-          message: 'These came in outside your working hours:',
-          items: items.map((i) => (i.body ? `${i.title} — ${i.body.split('\n')[0]}` : i.title)),
-          actionLabel: 'Open notifications',
+          heading: title,
+          message: lines.length > 1 ? tr.t('These need your attention:') : (lines[0] ?? title),
+          ...(lines.length > 1 ? { items: lines } : {}),
+          actionLabel: tr.t('Open', undefined, 'button'),
+          actionLink: linkOf(input.entityType, input.entityId),
+        },
+        userId,
+      );
+    },
+    async sendBundle(userId: string, items: HoldRow[]): Promise<void> {
+      const who = await addressOf(userId);
+      if (!who || items.length === 0) return;
+      const { to, lang } = who;
+      const tr = translator(lang);
+      await deps.send(
+        to,
+        {
+          heading: items.length === 1 ? inLang(items[0]!.title, lang) : tr.plural(items.length, { one: '{count} notice while you were away', other: '{count} notices while you were away' }),
+          message: tr.t('These came in outside your working hours:'),
+          items: items.map((i) => (i.body ? `${inLang(i.title, lang)} — ${inLang(i.body.split('\n')[0]!, lang)}` : inLang(i.title, lang))),
+          actionLabel: tr.t('Open notifications'),
           actionLink: `${base}/notifications`,
         },
         userId,

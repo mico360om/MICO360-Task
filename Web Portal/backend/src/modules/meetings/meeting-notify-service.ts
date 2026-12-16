@@ -13,6 +13,8 @@ import { meetingMinutesEmail, type MeetingEmailParams, type TemplateOptions } fr
 import type { MeetingRecord, MeetingRepository, MeetingSeriesStore, RecurrenceRule } from './meeting-repository';
 import type { AttendeeRecord } from './attendee-repository';
 import { isValidTimeZone } from './meeting-validation';
+import { formatDate, formatList, type Lang } from '../../lib/i18n-core';
+import { translator } from '../../lib/server-i18n';
 
 export interface NotifyPerson {
   name: string;
@@ -23,8 +25,11 @@ export interface NotifyPerson {
 export interface MeetingMailer {
   sendMeetingInvite(email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions): Promise<void>;
   sendMeetingCancelled(email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions): Promise<void>;
-  /** ONE email to its To and Cc lines; `suppressed`: blocked addresses it left out. */
-  sendMeetingMinutes(lines: MailLines, params: MeetingEmailParams, pdf: EmailAttachment, opts?: TemplateOptions): Promise<{ suppressed: string[] }>;
+  /**
+   * ONE email to its To and Cc lines; `suppressed`: blocked addresses it left out. Arabic version: one per language
+   * when its readers differ; `failed`: addresses whose language's email failed while another went.
+   */
+  sendMeetingMinutes(lines: MailLines, params: MeetingEmailParams, pdf: EmailAttachment, opts?: TemplateOptions): Promise<{ suppressed: string[]; failed?: string[] }>;
 }
 
 /** Someone the minutes go to: a user (picked from the people list), or an email address. */
@@ -78,6 +83,11 @@ export interface MeetingNotifyDeps {
   reach?: (meetingId: string, userId: string) => Promise<boolean>;
   /** 1.23.7: attendees invited for the first time (their invitation was delivered): a client's portal bell. */
   onInvited?: (meetingId: string, attendeeIds: string[]) => void | Promise<void>;
+  /**
+   * Arabic version (Dec 2026): the language of the person an address belongs to — each invitation, update and
+   * cancellation (its email and its calendar file) is in its recipient's language. Absent: English, as before.
+   */
+  langOf?: (email: string) => Promise<Lang>;
 }
 
 /** Per-recipient outcome of a send: how many emails were delivered and how many failed. */
@@ -228,11 +238,31 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
   const mailerFor = (brand: TemplateOptions | null): MeetingMailer =>
     brand
       ? {
-          sendMeetingInvite: (to, params, ics) => deps.email.sendMeetingInvite(to, params, ics, brand),
-          sendMeetingCancelled: (to, params, ics) => deps.email.sendMeetingCancelled(to, params, ics, brand),
+          sendMeetingInvite: (to, params, ics, opts) => deps.email.sendMeetingInvite(to, params, ics, { ...brand, ...opts }),
+          sendMeetingCancelled: (to, params, ics, opts) => deps.email.sendMeetingCancelled(to, params, ics, { ...brand, ...opts }),
           sendMeetingMinutes: (lines, params, pdf) => deps.email.sendMeetingMinutes(lines, params, pdf, brand),
         }
       : deps.email;
+
+  /** Arabic version: a recipient's language (English without a lookup, or when it can't be told). */
+  async function langFor(email: string): Promise<Lang> {
+    if (!deps.langOf) return 'en';
+    return (await deps.langOf(email).catch(() => 'en' as const)) === 'ar' ? 'ar' : 'en';
+  }
+  /** The extra options naming the language (none without a lookup: every call exactly as before). */
+  const langOpts = (lang: Lang): TemplateOptions | undefined => (deps.langOf ? { locale: lang } : undefined);
+  /** One value per language, made the first time it is needed. */
+  function perLang<T>(make: (lang: Lang) => Promise<T>): (lang: Lang) => Promise<T> {
+    const made = new Map<Lang, Promise<T>>();
+    return (lang) => {
+      let p = made.get(lang);
+      if (!p) {
+        p = make(lang);
+        made.set(lang, p);
+      }
+      return p;
+    };
+  }
 
   /** The meeting's own zone when valid, else the company zone — never a zone that makes formatting throw. */
   const zoneOf = (m: MeetingRecord): string => (m.timeZone && isValidTimeZone(m.timeZone) ? m.timeZone : fallbackZone);
@@ -241,9 +271,12 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
    * "Thursday 1 October 2026, 10:00 – 11:30 (GMT+4)": day before month and the 24-hour clock, in the
    * meeting's zone — as the minutes PDF writes the meeting's day and times.
    */
-  function formatWhen(m: MeetingRecord): string {
+  function formatWhen(m: MeetingRecord, lang: Lang = 'en'): string {
     const tz = zoneOf(m);
-    return `${fmtDate(m.startAt.toISOString(), tz)}, ${fmtTimeRange(m.startAt.toISOString(), m.endAt?.toISOString() ?? null, tz)}`;
+    const times = fmtTimeRange(m.startAt.toISOString(), m.endAt?.toISOString() ?? null, tz);
+    // Arabic: the day in Arabic words ("الخميس، 1 أكتوبر 2026"); the times and zone are digits, the same.
+    if (lang === 'ar') return `${formatDate(m.startAt, 'ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz })}، ${times}`;
+    return `${fmtDate(m.startAt.toISOString(), tz)}, ${times}`;
   }
 
   async function requireMeeting(id: string): Promise<MeetingRecord> {
@@ -326,11 +359,11 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
     return { sent: r.sent, failed: r.failed, recipients: r.results, skipped: missingEmail.map((x) => ({ name: x.name, reason: 'no email address' })) };
   }
 
-  async function emailParams(m: MeetingRecord, organizer: NotifyPerson | null): Promise<MeetingEmailParams> {
+  async function emailParams(m: MeetingRecord, organizer: NotifyPerson | null, lang: Lang = 'en'): Promise<MeetingEmailParams> {
     const projectName = m.projectId && deps.resolveProjectName ? await deps.resolveProjectName(m.projectId) : null;
     return {
       title: m.title,
-      whenLabel: formatWhen(m),
+      whenLabel: formatWhen(m, lang),
       location: m.location,
       onlineLink: m.onlineLink,
       onlineMeetingProvider: m.onlineMeetingProvider ?? null,
@@ -364,10 +397,11 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
     return root?.recurrenceRule ? { root, rows } : null;
   }
 
-  /** "Repeats every week on Tue, until 3 Nov 2026". */
-  function repeatText(root: MeetingRecord): string {
+  /** "Repeats every week on Tue, until 3 Nov 2026" (Arabic: repeatTextAr). */
+  function repeatText(root: MeetingRecord, lang: Lang = 'en'): string {
     const rule = root.recurrenceRule!;
     const weekday = rule.freq === 'WEEKLY' && !rule.weekdays?.length ? [wallOf(placeOf(root), zoneOf(root)).getUTCDay()] : rule.weekdays;
+    if (lang === 'ar') return repeatTextAr({ ...rule, weekdays: weekday });
     let text = recurrenceSummary({ ...rule, weekdays: weekday, count: null, until: null, paused: false });
     if (rule.count != null) text += `, ${rule.count} times`;
     if (rule.until) text += `, until ${formatDay(rule.until)}`;
@@ -389,8 +423,10 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
     return live.find((r) => r.startAt.getTime() === placeOf(r).getTime()) ?? live[0] ?? byPlace[0] ?? root;
   }
 
-  function eventOf(m: MeetingRecord, method: IcsMethod, organizer: NotifyPerson, icsAttendees: IcsPerson[]): IcsEvent {
+  function eventOf(m: MeetingRecord, method: IcsMethod, organizer: NotifyPerson, icsAttendees: IcsPerson[], lang: Lang = 'en'): IcsEvent {
     return {
+      // Arabic version: the file's own words in the recipient's language (English adds nothing).
+      ...(lang !== 'en' ? { lang } : {}),
       method,
       uid: uidOf(m.id),
       sequence: sequenceFor(m.createdAt, method),
@@ -422,19 +458,20 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
     icsAttendees: IcsPerson[],
     scope: SeriesScope,
     alsoFrom: MeetingRecord[] = [],
+    lang: Lang = 'en',
   ): Promise<EmailAttachment> {
     const s = await seriesOf(m);
     let ics: string;
     if (!s) {
       const rule = (m.recurrenceRule as RecurrenceRule | null) ?? null;
       // A paused series is announced as a single occurrence.
-      ics = buildIcs({ ...eventOf(m, method, organizer, icsAttendees), recurrence: rule && !rule.paused ? rule : null });
+      ics = buildIcs({ ...eventOf(m, method, organizer, icsAttendees, lang), recurrence: rule && !rule.paused ? rule : null });
     } else {
       const uid = uidOf(s.root.id);
       // Calendar clients take an update only with a sequence at least the last one's.
       const sequence = sequenceFor(s.root.createdAt, method);
       if (scope === 'one') {
-        const events = [m, ...alsoFrom].map((r) => ({ ...eventOf(r, method, organizer, icsAttendees), uid, sequence, recurrenceId: placeOf(r) }));
+        const events = [m, ...alsoFrom].map((r) => ({ ...eventOf(r, method, organizer, icsAttendees, lang), uid, sequence, recurrenceId: placeOf(r) }));
         ics = buildIcsCalendar(method, events);
       } else {
         const rule = s.root.recurrenceRule!;
@@ -446,7 +483,7 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
         const pattern = patternOf(s.rows, s.root);
         const duration = durationOf(pattern);
         const master: IcsEvent = {
-          ...eventOf(pattern, method, organizer, icsAttendees),
+          ...eventOf(pattern, method, organizer, icsAttendees, lang),
           url: eventOf(m, method, organizer, icsAttendees).url,
           uid,
           sequence,
@@ -467,7 +504,7 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
             ? []
             : s.rows
                 .filter((r) => !r.deletedAt && r.status !== 'CANCELLED' && differs(r))
-                .map((r) => ({ ...eventOf(r, method, organizer, icsAttendees), uid, sequence, recurrenceId: placeOf(r) }));
+                .map((r) => ({ ...eventOf(r, method, organizer, icsAttendees, lang), uid, sequence, recurrenceId: placeOf(r) }));
         ics = buildIcsCalendar(method, [master, ...changed]);
       }
     }
@@ -584,34 +621,48 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
         }
       }
     }
-    const params = await emailParams(m, all.organizer);
     const s = await seriesOf(m);
     const scope: SeriesScope = s ? opts.scope ?? 'one' : 'one';
     let method: IcsMethod = 'CANCEL';
-    if (s && scope === 'series') {
-      const held = s.rows.some((r) => !r.deletedAt && r.status !== 'CANCELLED' && r.startAt.getTime() < now().getTime());
-      if (opts.endSeries && held) {
-        method = 'REQUEST'; // the series now ends before its cancelled meetings
-        params.whenLabel =
-          opts.note === 'moved'
-            ? `${repeatText(s.root)} — the upcoming meetings moved to a new schedule (a new invitation follows)`
-            : `${repeatText(s.root)} — the upcoming meetings are cancelled`;
-      } else {
-        params.whenLabel =
-          opts.note === 'moved'
-            ? `${repeatText(s.root)} — moved to a new schedule (a new invitation follows)`
-            : `${repeatText(s.root)} — every meeting of the series is cancelled`;
+    const held = Boolean(s && scope === 'series' && s.rows.some((r) => !r.deletedAt && r.status !== 'CANCELLED' && r.startAt.getTime() < now().getTime()));
+    if (s && scope === 'series' && opts.endSeries && held) method = 'REQUEST'; // the series now ends before its cancelled meetings
+    // The email's words and its "When", in each recipient's language (each sentence whole, with its values).
+    const paramsOf = perLang(async (lang) => {
+      const tr = translator(lang);
+      const params = await emailParams(m, all.organizer, lang);
+      if (s && scope === 'series') {
+        const repeat = repeatText(s.root, lang);
+        if (opts.endSeries && held) {
+          params.whenLabel =
+            opts.note === 'moved'
+              ? tr.t('{repeat} — the upcoming meetings moved to a new schedule (a new invitation follows)', { repeat }, 'email')
+              : tr.t('{repeat} — the upcoming meetings are cancelled', { repeat }, 'email');
+        } else {
+          params.whenLabel =
+            opts.note === 'moved'
+              ? tr.t('{repeat} — moved to a new schedule (a new invitation follows)', { repeat }, 'email')
+              : tr.t('{repeat} — every meeting of the series is cancelled', { repeat }, 'email');
+        }
+      } else if (s) {
+        params.whenLabel = tr.t('{when} · This meeting of the series only', { when: params.whenLabel }, 'email');
       }
-    } else if (s) {
-      params.whenLabel = `${params.whenLabel} · This meeting of the series only`;
-    }
-    // Someone taken off the meetings: the series goes on, they're just no longer on it.
-    if (only && s) {
-      params.whenLabel = scope === 'series' ? `${repeatText(s.root)} — you’re no longer on this meeting series` : `${params.whenLabel} · you’re no longer on this meeting`;
-    }
-    const ics = await calendarFor(m, method, organizerOf(m, all.organizer), icsAttendees, scope, opts.alsoFrom);
+      // Someone taken off the meetings: the series goes on, they're just no longer on it.
+      if (only && s) {
+        params.whenLabel =
+          scope === 'series'
+            ? tr.t('{repeat} — you’re no longer on this meeting series', { repeat: repeatText(s.root, lang) }, 'email')
+            : tr.t('{when} · you’re no longer on this meeting', { when: params.whenLabel }, 'email');
+      }
+      return params;
+    });
+    const icsOf = perLang((lang) => calendarFor(m, method, organizerOf(m, all.organizer), icsAttendees, scope, opts.alsoFrom, lang));
     const mail = mailerFor(await brandOf(m));
-    const r = await deliver(m, 'cancellation', people, (p) => mail.sendMeetingCancelled(p.email, params, ics));
+    const r = await deliver(m, 'cancellation', people, async (p) => {
+      const lang = await langFor(p.email);
+      const o = langOpts(lang);
+      const [params, ics] = [await paramsOf(lang), await icsOf(lang)];
+      return o ? mail.sendMeetingCancelled(p.email, params, ics, o) : mail.sendMeetingCancelled(p.email, params, ics);
+    });
     return { sent: r.sent, failed: r.failed };
   }
 
@@ -620,17 +671,33 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
       const m = await requireMeeting(meetingId);
       if (m.status === 'CANCELLED') throw new ConflictError('This meeting is cancelled — invitations cannot be sent.');
       const { recipients, missingEmail, icsAttendees, organizer } = await recipientsFor(m);
-      const params = await emailParams(m, organizer);
       const s = await seriesOf(m);
       const scope: SeriesScope = s ? opts?.scope ?? 'series' : 'one';
       const asked = opts?.onlyNew ? recipients.filter((r) => !r.alreadyInvited) : recipients;
       // A change to one meeting of a series goes only to people who have the series: for anyone
       // else it would be a stray update of a meeting they were never invited to.
       const targets = s && scope === 'one' ? asked.filter((r) => r.alreadyInvited || r.kind === 'organizer') : asked;
-      if (s) params.whenLabel = scope === 'series' ? `${params.whenLabel} · ${repeatText(s.root)}` : `${params.whenLabel} · This meeting of the series only`;
-      const ics = await calendarFor(m, 'REQUEST', organizerOf(m, organizer), icsAttendees, scope);
+      // The email and its calendar file in each recipient's language (made once per language).
+      const paramsOf = perLang(async (lang) => {
+        const params = await emailParams(m, organizer, lang);
+        if (s) {
+          params.whenLabel =
+            scope === 'series'
+              ? `${params.whenLabel} · ${repeatText(s.root, lang)}`
+              : translator(lang).t('{when} · This meeting of the series only', { when: params.whenLabel }, 'email');
+        }
+        return params;
+      });
+      const icsOf = perLang((lang) => calendarFor(m, 'REQUEST', organizerOf(m, organizer), icsAttendees, scope, [], lang));
       const mail = mailerFor(await brandOf(m));
-      const r = assertConfigured(await deliver(m, 'invitation', targets, (p) => mail.sendMeetingInvite(p.email, params, ics)));
+      const r = assertConfigured(
+        await deliver(m, 'invitation', targets, async (p) => {
+          const lang = await langFor(p.email);
+          const o = langOpts(lang);
+          const [params, ics] = [await paramsOf(lang), await icsOf(lang)];
+          return o ? mail.sendMeetingInvite(p.email, params, ics, o) : mail.sendMeetingInvite(p.email, params, ics);
+        }),
+      );
       // Only a delivered invitation counts as "invites sent" (it later drives cancellation notices).
       if (r.sent > 0) {
         const at = now();
@@ -755,7 +822,10 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
         return { sent: 0, failed: 0, recipients: notSent.map((r) => ({ name: r.name, email: r.email, kind: r.kind, ok: false, notSent: true, error: r.why, line: r.line, copy: 'own' as const, ...(r.userId ? { userId: r.userId } : {}) })), skipped };
       }
 
-      const params = { ...(await emailParams(m, organizer)), project: await projectLook(m) };
+      const params: MeetingEmailParams = { ...(await emailParams(m, organizer)), project: await projectLook(m) };
+      // Arabic version: the email service writes the minutes in each reader's language (one email per language), so
+      // the "When" goes along in Arabic too.
+      if (deps.langOf) params.whenLabels = { ar: formatWhen(m, 'ar') };
       const filename = minutesAttachmentName(m.title, opts?.final);
       const mail = mailerFor(await brandOf(m));
       // The name beside an address on the To and Cc lines (none for a bare typed address).
@@ -779,18 +849,21 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
       let notConfigured = 0;
       for (const e of emails) {
         let blocked = new Set<string>();
+        let notTaken = new Set<string>();
         let error: string | null = null;
         let off = false;
         try {
           const r = await mail.sendMeetingMinutes(e.lines, params, { filename, contentType: 'application/pdf', content: e.content });
           blocked = new Set(r.suppressed.map((x) => x.toLowerCase()));
+          // One language's email failed while the other's went: those readers failed.
+          notTaken = new Set((r.failed ?? []).map((x) => x.toLowerCase()));
         } catch (err) {
           off = err instanceof EmailNotConfiguredError;
           error = off ? 'Email isn’t set up on this server.' : 'The mail server didn’t accept it.';
           deps.logger?.error('meeting minutes email failed', { err, meetingId: m.id });
         }
         for (const p of e.people) {
-          const why = error ?? (blocked.has(p.email.toLowerCase()) ? BLOCKED : null);
+          const why = error ?? (blocked.has(p.email.toLowerCase()) ? BLOCKED : notTaken.has(p.email.toLowerCase()) ? 'The mail server didn’t accept it.' : null);
           if (why) failed++;
           else sent++;
           if (off) notConfigured++;
@@ -839,6 +912,64 @@ export function createMeetingNotifyService(deps: MeetingNotifyDeps): MeetingNoti
       };
     },
   };
+}
+
+/** A weekday's name in Arabic (0 = Sunday): 4 Jan 2026 was a Sunday. */
+const arabicWeekday = (day: number, width: 'long' | 'short' = 'long') => formatDate(new Date(Date.UTC(2026, 0, 4 + day)), 'ar', { weekday: width, timeZone: 'UTC' });
+
+/**
+ * Arabic version: "يتكرر كل أسبوع يوم الثلاثاء، حتى 3 نوفمبر 2026" — recurrenceSummary's sentence, each form a whole
+ * catalog sentence with its values (context 'email': never a pattern for other sentences).
+ */
+function repeatTextAr(rule: RecurrenceRule): string {
+  const tr = translator('ar');
+  const n = Math.max(1, rule.interval || 1);
+  let text: string;
+  switch (rule.freq) {
+    case 'DAILY':
+      text = tr.plural(n, { one: 'Repeats every day', other: 'Repeats every {count} days' }, undefined, 'email');
+      break;
+    case 'WEEKLY':
+      text = tr.plural(n, { one: 'Repeats every week', other: 'Repeats every {count} weeks' }, undefined, 'email');
+      break;
+    case 'MONTHLY':
+      text = tr.plural(n, { one: 'Repeats every month', other: 'Repeats every {count} months' }, undefined, 'email');
+      break;
+    case 'QUARTERLY':
+      text = tr.plural(n, { one: 'Repeats every quarter', other: 'Repeats every {count} quarters' }, undefined, 'email');
+      break;
+    default:
+      text = tr.plural(n, { one: 'Repeats every year', other: 'Repeats every {count} years' }, undefined, 'email');
+  }
+  if (rule.freq === 'WEEKLY' && rule.weekdays?.length) {
+    const days = formatList([...rule.weekdays].sort((a, b) => a - b).map((d) => arabicWeekday(d)), 'ar');
+    text = tr.t('{repeat} on {days}', { repeat: text, days }, 'email');
+  } else if (rule.freq === 'MONTHLY' || rule.freq === 'QUARTERLY') {
+    if (rule.nthWeekday) {
+      const v = { repeat: text, weekday: arabicWeekday(rule.nthWeekday.day) };
+      const week = rule.nthWeekday.week;
+      text =
+        week === 1
+          ? tr.t('{repeat} on the 1st {weekday}', v, 'email')
+          : week === 2
+            ? tr.t('{repeat} on the 2nd {weekday}', v, 'email')
+            : week === 3
+              ? tr.t('{repeat} on the 3rd {weekday}', v, 'email')
+              : week === 4
+                ? tr.t('{repeat} on the 4th {weekday}', v, 'email')
+                : tr.t('{repeat} on the last {weekday}', v, 'email');
+    } else if (rule.dayOfMonth === 31) {
+      text = tr.t('{repeat} on the last day', { repeat: text }, 'email');
+    } else if (rule.dayOfMonth) {
+      text = tr.t('{repeat} on day {day}', { repeat: text, day: rule.dayOfMonth }, 'email');
+    }
+  }
+  if (rule.count != null) text = tr.plural(rule.count, { one: '{repeat}, {count} time', other: '{repeat}, {count} times' }, { repeat: text }, 'email');
+  if (rule.until) {
+    const date = formatDate(new Date(`${rule.until.slice(0, 10)}T00:00:00Z`), 'ar', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    text = tr.t('{repeat}, until {date}', { repeat: text, date }, 'email');
+  }
+  return text;
 }
 
 /** "minutes-weekly-review.pdf", or "minutes-final-weekly-review.pdf" for the approved final minutes. */

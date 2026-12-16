@@ -1,3 +1,5 @@
+import type { Lang } from '../../lib/i18n-core';
+import { translator } from '../../lib/server-i18n';
 import type { SmsRow } from './sms-store';
 
 /**
@@ -26,6 +28,12 @@ export interface SmsNotDeliveredDeps {
   notify(n: { userId: string; title: string; taskId: string }): Promise<void>;
   email: { isConfigured(): boolean; send(to: string, params: { heading: string; message: string; actionLabel?: string; actionLink?: string }): Promise<void> };
   logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
+  /**
+   * Arabic version (Dec 2026): the person's language — the email's heading and button are in it (its message is the
+   * SMS's own text, already theirs). The managers' bell stays the stored English sentence (drawn in each reader's
+   * language from the catalog). Left out: English.
+   */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 export function createSmsNotDeliveredAlerts(deps: SmsNotDeliveredDeps) {
@@ -51,7 +59,8 @@ export function createSmsNotDeliveredAlerts(deps: SmsNotDeliveredDeps) {
         deps.logger?.info?.('sms not delivered: email is not set up, no email sent', { id: row.id });
       } else {
         try {
-          await deps.email.send(person.email, { heading: NOT_DELIVERED_WORDS.emailHeading, message: row.text, actionLabel: NOT_DELIVERED_WORDS.openTask, actionLink: `${deps.appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(row.taskId)}` });
+          const tr = translator(deps.langOf ? await deps.langOf(row.userId).catch((): Lang => 'en') : 'en');
+          await deps.email.send(person.email, { heading: tr.t(NOT_DELIVERED_WORDS.emailHeading), message: row.text, actionLabel: tr.t(NOT_DELIVERED_WORDS.openTask), actionLink: `${deps.appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(row.taskId)}` });
           emailed = true;
         } catch (err) {
           deps.logger?.warn?.('sms not delivered: the email failed', { id: row.id, err: String(err) });

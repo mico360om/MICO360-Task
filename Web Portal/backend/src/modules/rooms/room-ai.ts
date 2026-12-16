@@ -570,7 +570,7 @@ export function createRoomAi(deps: RoomAiDeps) {
     return { reminded, weekly, emailed };
   }
 
-  return { find, rightSize, checks, answer, noShowSeries, releaseSeries, insights, write, setEmail, sweep, sweepReminders, weeklyList, monthlyEmail, waitForWriting: () => Promise.all([...writing.values()]) };
+  return { langOf, find, rightSize, checks, answer, noShowSeries, releaseSeries, insights, write, setEmail, sweep, sweepReminders, weeklyList, monthlyEmail, waitForWriting: () => Promise.all([...writing.values()]) };
 }
 
 export type RoomAi = ReturnType<typeof createRoomAi>;

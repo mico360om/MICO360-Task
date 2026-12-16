@@ -1,6 +1,16 @@
 import { fileNameFromDisposition } from './download';
 import { COMPANY_HEADER, isCompanyGone } from './companies';
 import { NeedsInternetError, needsInternetNow } from './offline/online-only';
+import { currentLang } from './i18n';
+
+/** Arabic version, stage E: the page's language, sent with every request (the server answers errors in it). */
+export const LANG_HEADER = 'X-Lang';
+/** The shared headers as the app gave them (the page's language is this client's own). */
+const withoutLang = (h: Record<string, string>): Record<string, string> => {
+  const rest = { ...h };
+  delete rest[LANG_HEADER];
+  return rest;
+};
 
 export class ApiError extends Error {
   readonly status: number;
@@ -374,7 +384,8 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
    * retry after the server refuses the pick (null: no company picked, or nobody to tell).
    */
   function sharedHeaders(): { sent: Record<string, string>; withoutPick: Record<string, string> | null } {
-    const sent = getHeaders?.() ?? {};
+    // Arabic version, stage E: the language the page shows, so the server's error messages come back in it.
+    const sent: Record<string, string> = { [LANG_HEADER]: currentLang(), ...(getHeaders?.() ?? {}) };
     if (!onCompanyGone || !(COMPANY_HEADER in sent)) return { sent, withoutPick: null };
     const withoutPick = { ...sent };
     delete withoutPick[COMPANY_HEADER];
@@ -511,7 +522,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
     // The same request once more, only as the same person.
     if (!stillSender(sentAs)) return changedHands(res, bound);
     const retry = await fetchRefreshing(method, path, opts, withoutPick, sentAs, bound);
-    if (!(await refusesCompany(retry.status, () => retry.clone().text()))) onCompanyGone?.(sent);
+    if (!(await refusesCompany(retry.status, () => retry.clone().text()))) onCompanyGone?.(withoutLang(sent));
     return retry;
   }
 
@@ -586,7 +597,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
       if (!stillSender(sentAs)) changedHands(res, bound);
       else {
         res = await send(withoutPick);
-        if (!(await refusesCompany(res.status, async () => res.text))) onCompanyGone?.(sent);
+        if (!(await refusesCompany(res.status, async () => res.text))) onCompanyGone?.(withoutLang(sent));
       }
     }
     if (res.status < 200 || res.status >= 300) throw refusal(res.status, res.text);

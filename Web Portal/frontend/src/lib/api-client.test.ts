@@ -401,6 +401,12 @@ describe('the picked company', () => {
     expect(headersOf(f.mock.calls[0]!)['X-Company-Id']).toBeUndefined();
   });
 
+  it('says the page’s language (X-Lang), so the server answers errors in it', async () => {
+    const f = stubFetchSeq([[200, { data: [] }]]);
+    await client({}).get('/projects');
+    expect(headersOf(f.mock.calls[0]!)['X-Lang']).toBe('en');
+  });
+
   it('a refused pick is cleared, retried without it, and noticed', async () => {
     const gone = vi.fn();
     const f = stubFetchSeq([[403, goneBody], [200, { data: [] }]]);

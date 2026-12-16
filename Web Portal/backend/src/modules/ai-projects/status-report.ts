@@ -8,6 +8,7 @@
 import { cutChars, wellFormed } from '../ai/ai-text';
 import { numberSet, onlyKnownNumbers } from './numbers';
 import { dayIn, tr, word, writeIn, type Lang } from './lang';
+import { reasonsIn, riskIn } from '../project-health/health-lang';
 
 export type Rag = 'GREEN' | 'AMBER' | 'RED';
 
@@ -52,15 +53,15 @@ const people = (names: string[]) => (names.length ? names.join(', ') : 'no one')
 
 /**
  * The plain update: the facts in fixed sentences (always right; the AI's version only reads better), in the viewer's
- * language (owner, 16 Dec 2026 — Arabic words in locale-ar.ts). The health mark's reasons and risks keep the words
- * the health check wrote them in.
+ * language (owner, 16 Dec 2026 — Arabic words in locales/ar/e-sentences.json). The health mark's reasons and risks
+ * are put in that language too (project-health/health-lang).
  */
 export function plainStatus(f: StatusFacts, lang: Lang = 'en'): StatusReport {
   const T = tr(lang);
   const c = f.completion;
   const target = dayIn(f.project.targetDate, lang);
   const headline =
-    T.t('{name} is {rag}: {pct}% done', { name: f.project.name, rag: T.t(RAG_WORD[f.rag]), pct: c.pct }) +
+    T.t('{name} is {rag}: {pct}% done', { name: f.project.name, rag: T.t(RAG_WORD[f.rag], undefined, 'rag'), pct: c.pct }) +
     (f.overdue ? T.plural(f.overdue, { one: ', {count} task late', other: ', {count} tasks late' }) : '') +
     (target ? T.t(', target {date}.', { date: target }) : '.');
   const more = (n: number) => (n > 0 ? T.t(' and {count} more', { count: n }) : '');
@@ -77,12 +78,16 @@ export function plainStatus(f: StatusFacts, lang: Lang = 'en'): StatusReport {
   return {
     headline,
     progress: progressParts.filter(Boolean).join(' '),
-    risks: f.risks.length ? f.risks.map((r) => `${r.title}. ${r.detail}`) : f.reasons.length ? f.reasons : [T.t('No risks spotted right now.')],
+    risks: f.risks.length
+      ? f.risks.map((r) => riskIn(r, lang)).map((r) => `${r.title}. ${r.detail}`)
+      : f.reasons.length
+        ? reasonsIn(f.reasons.map((text) => ({ text })), lang).map((r) => r.text)
+        : [T.t('No risks spotted right now.')],
     late: f.late.map((t) =>
-      T.plural(t.daysLate, { one: '{key} {title} — {count} day late ({people})', other: '{key} {title} — {count} days late ({people})' }, { key: t.key, title: t.title, people: t.people.length ? t.people.join(', ') : T.t('no one') }),
+      T.plural(t.daysLate, { one: '{key} {title} — {count} day late ({people})', other: '{key} {title} — {count} days late ({people})' }, { key: t.key, title: t.title, people: t.people.length ? t.people.join(', ') : T.t('no one', undefined, 'teamUpdate') }),
     ),
     nextSteps: f.next.length
-      ? f.next.map((t) => (t.due ? T.t('{key} {title} — due {date} ({why})', { key: t.key, title: t.title, date: dayIn(t.due, lang), why: T.t(t.why) }) : `${t.key} ${t.title} (${T.t(t.why)})`))
+      ? f.next.map((t) => (t.due ? T.t('{key} {title} — due {date} ({why})', { key: t.key, title: t.title, date: dayIn(t.due, lang), why: T.t(t.why, undefined, 'why') }) : `${t.key} ${t.title} (${T.t(t.why, undefined, 'why')})`))
       : [T.t('No open work is waiting right now.')],
   };
 }

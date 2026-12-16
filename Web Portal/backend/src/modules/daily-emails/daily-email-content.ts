@@ -5,6 +5,8 @@ import { resolveBrand, type Brand } from '../email/brand';
 import type { EmailContent, TemplateOptions } from '../email/email-templates';
 import { completedOnTime, daysUntilDue, dueDayKey, shiftDayKey, zonedDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { formatDay } from '../../lib/export-format';
+import { formatDate, type Lang, type Translator } from '../../lib/i18n-core';
+import { translateText, translator } from '../../lib/server-i18n';
 import type { DailyEmailPart } from '../notifications/notification-preferences';
 import {
   allTokens,
@@ -201,14 +203,33 @@ function pictureUrl(imageUrl: string | null, assetUrl: string | undefined): stri
 
 // ── Words and numbers ────────────────────────────────────────────────────────
 
+/**
+ * Arabic version (Dec 2026): the email is in its reader's language (`opts.locale`: their account's language) —
+ * every fixed word through `tr` (the server's catalog, src/locales/ar/e-daily.json), days in Arabic. English is
+ * exactly as before.
+ */
+type In = DailyEmailInput & { lang: Lang; tr: Translator };
+
+/** A 'YYYY-MM-DD' day in Arabic (the day itself, whatever the time zone). */
+const arDay = (key: string, o: Intl.DateTimeFormatOptions) => formatDate(new Date(`${key}T12:00:00Z`), 'ar', { ...o, timeZone: 'UTC' });
 /** "Wed 4 Nov 2026" for a 'YYYY-MM-DD' day. */
-const dayLabel = (key: string): string => formatDay(key, { weekday: true, year: true });
+const dayLabel = (key: string, lang: Lang = 'en'): string =>
+  lang === 'ar' ? arDay(key, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : formatDay(key, { weekday: true, year: true });
 /** "Wed 4 Nov". */
-const shortDay = (key: string): string => formatDay(key, { weekday: true, year: false });
+const shortDay = (key: string, lang: Lang = 'en'): string => (lang === 'ar' ? arDay(key, { weekday: 'short', day: 'numeric', month: 'short' }) : formatDay(key, { weekday: true, year: false }));
 /** "4 Nov". */
-const plainDay = (key: string): string => formatDay(key, { weekday: false, year: false });
+const plainDay = (key: string, lang: Lang = 'en'): string => (lang === 'ar' ? arDay(key, { day: 'numeric', month: 'short' }) : formatDay(key, { weekday: false, year: false }));
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const weekdayOf = (key: string) => new Date(`${key}T12:00:00Z`).getUTCDay();
+/** "Mon" — or its Arabic name. */
+const weekdayLabel = (key: string, lang: Lang) => (lang === 'ar' ? arDay(key, { weekday: 'short' }) : WEEKDAY[weekdayOf(key)]!);
+/** A list's comma ("A, B" / "A، B"). */
+const comma = (lang: Lang) => (lang === 'ar' ? '، ' : ', ');
+/** A priority's or a column's word (the shared `value|…` words: Urgent → عاجلة); a name we don't know stays as written. */
+const valueWord = (tr: Translator, word: string) => tr.t(word, undefined, 'value');
+/** "3 days late" / "3 working days late". */
+const lateWords = (tr: Translator, n: number, working: boolean) =>
+  working ? tr.plural(n, { one: '{count} working day late', other: '{count} working days late' }, undefined, 'daily') : tr.plural(n, { one: '{count} day late', other: '{count} days late' }, undefined, 'daily');
 /** Whole days from one day to another. */
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 864e5);
 /** "09:05" for an instant, in a time zone. */
@@ -218,10 +239,9 @@ function clock(at: Date, timeZone: string): string {
   return `${get('hour')}:${get('minute')}`;
 }
 /** "Tue 3 Nov, 09:10". */
-const momentLabel = (at: Date, timeZone: string) => `${shortDay(zonedDayKey(at, timeZone))}, ${clock(at, timeZone)}`;
+const momentLabel = (at: Date, timeZone: string, lang: Lang = 'en') => `${shortDay(zonedDayKey(at, timeZone), lang)}${comma(lang)}${clock(at, timeZone)}`;
 /** A due date with a time of day (anything stored at other than UTC midnight). */
 const hasDueTime = (d: Date) => d.getUTCHours() !== 0 || d.getUTCMinutes() !== 0 || d.getUTCSeconds() !== 0 || d.getUTCMilliseconds() !== 0;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** Whitespace folded and cut to about `max` characters at a word, with "…". */
 function clip(value: string, max: number): string {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -376,13 +396,14 @@ type Place = 'overdue' | 'dueToday' | 'comingUp' | 'other';
 type Model = ReturnType<typeof classify>;
 
 /** "Good morning, Ada" — or afternoon or evening, by the person's clock (a test sent later in the day). */
-function greeting(input: DailyEmailInput): string {
+function greeting(input: In): string {
   const hour = Number(clock(input.now, input.timeZone).slice(0, 2));
-  return `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${input.name}`;
+  const vars = { name: input.name };
+  return hour < 12 ? input.tr.t('Good morning, {name}', vars, 'daily') : hour < 18 ? input.tr.t('Good afternoon, {name}', vars, 'daily') : input.tr.t('Good evening, {name}', vars, 'daily');
 }
 
-function classify(input: DailyEmailInput) {
-  const { parts, timeZone: tz, now } = input;
+function classify(input: In) {
+  const { parts, timeZone: tz, now, tr, lang } = input;
   const today = zonedDayKey(now, tz);
   const days = (t: DailyTask) => daysUntilDue(t.dueDate, tz, now);
   const waiting = (t: DailyTask) => Boolean(t.waitingSince);
@@ -443,7 +464,7 @@ function classify(input: DailyEmailInput) {
   }
   const trend = Array.from({ length: 7 }, (_, i) => {
     const key = shiftDayKey(today, i - 7);
-    return { key, label: WEEKDAY[weekdayOf(key)]!, n: doneOn.get(key) ?? 0 };
+    return { key, label: weekdayLabel(key, lang), n: doneOn.get(key) ?? 0 };
   });
   const lastWeek = trend.reduce((s, d) => s + d.n, 0);
   const weekBefore = Array.from({ length: 7 }, (_, i) => doneOn.get(shiftDayKey(today, i - 14)) ?? 0).reduce((s, n) => s + n, 0);
@@ -487,36 +508,39 @@ function classify(input: DailyEmailInput) {
   const dueToday = placed.dueToday.length;
   const late = parts.urgent ? numbers.overdue : 0;
   const due = parts.urgent ? dueToday : 0;
-  const said = [late > 0 && `${late} overdue`, due > 0 && `${due} due`, meetings.length > 0 && plural(meetings.length, 'meeting')].filter(Boolean);
+  const meetingCount = (n: number) => tr.plural(n, { one: '{count} meeting', other: '{count} meetings' }, undefined, 'daily');
+  const said = [late > 0 && tr.t('{count} overdue', { count: late }, 'daily'), due > 0 && tr.t('{count} due', { count: due }, 'daily'), meetings.length > 0 && meetingCount(meetings.length)].filter(Boolean);
   const comingOnly = input.tasks.length - current.length;
   const subjectWhat = said.length
-    ? said.join(', ')
+    ? said.join(comma(lang))
     : current.length
-      ? plural(current.length, 'open task')
+      ? tr.plural(current.length, { one: '{count} open task', other: '{count} open tasks' }, undefined, 'daily')
       : comingOnly && parts.comingUp
-        ? `${plural(comingOnly, 'task')} coming up`
+        ? tr.plural(comingOnly, { one: '{count} task coming up', other: '{count} tasks coming up' }, undefined, 'daily')
       : approvals
-        ? `${plural(approvals, 'task')} to approve`
+        ? tr.plural(approvals, { one: '{count} task to approve', other: '{count} tasks to approve' }, undefined, 'daily')
         : completed.length
-          ? `${plural(completed.length, 'task')} completed recently`
+          ? tr.plural(completed.length, { one: '{count} task completed recently', other: '{count} tasks completed recently' }, undefined, 'daily')
           : managed.length
-            ? `${plural(managed.length, 'task')} to check in your projects`
+            ? tr.plural(managed.length, { one: '{count} task to check in your projects', other: '{count} tasks to check in your projects' }, undefined, 'daily')
             : held.length
-              ? `${plural(held.length, 'notice')} while you were away`
-              : 'your day';
-  const subject = `Today: ${subjectWhat} — ${shortDay(today)}`;
+              ? tr.plural(held.length, { one: '{count} notice while you were away', other: '{count} notices while you were away' }, undefined, 'daily')
+              : tr.t('your day');
+  const subject = tr.t('Today: {what} — {day}', { what: subjectWhat, day: shortDay(today, lang) }, 'daily');
   const counted = parts.glance || parts.urgent;
   const preheader = [
-    counted && numbers.overdue > 0 ? `${numbers.overdue} overdue` : null,
-    counted && dueToday > 0 ? `${dueToday} due today` : null,
-    `${numbers.open} open`,
-    meetings.length > 0 ? plural(meetings.length, 'meeting') : null,
-    input.week && (parts.glance || parts.week) ? `${numbers.doneThisWeek} done this week` : null,
+    counted && numbers.overdue > 0 ? tr.t('{count} overdue', { count: numbers.overdue }, 'daily') : null,
+    counted && dueToday > 0 ? tr.t('{count} due today', { count: dueToday }, 'daily') : null,
+    tr.t('{count} open', { count: numbers.open }, 'daily'),
+    meetings.length > 0 ? meetingCount(meetings.length) : null,
+    input.week && (parts.glance || parts.week) ? tr.t('{count} done this week', { count: numbers.doneThisWeek }, 'daily') : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
   return {
+    tr,
+    lang,
     today,
     days,
     waiting,
@@ -551,8 +575,10 @@ function classify(input: DailyEmailInput) {
  * The person's daily email, or null when there is nothing in it (no part on has anything — figures
  * alone don't count). Lists are trimmed step by step until the HTML is within the size budget.
  */
-export function dailyEmail(input: DailyEmailInput, opts: TemplateOptions = {}): EmailContent | null {
+export function dailyEmail(plain: DailyEmailInput, opts: TemplateOptions = {}): EmailContent | null {
   const brand = resolveBrand(opts.brand);
+  const lang: Lang = opts.locale === 'ar' ? 'ar' : 'en';
+  const input: In = { ...plain, lang, tr: translator(lang) };
   const model = classify(input);
   if (!model.hasContent) return null;
   let built: { html: string; text: string } | null = null;
@@ -561,7 +587,7 @@ export function dailyEmail(input: DailyEmailInput, opts: TemplateOptions = {}): 
     built = renderEmail({
       preheader: model.preheader,
       heading: greeting(input),
-      headerNote: dayLabel(model.today),
+      headerNote: dayLabel(model.today, lang),
       blocks,
       brand: opts.brand,
       locale: opts.locale,
@@ -575,32 +601,34 @@ export function dailyEmail(input: DailyEmailInput, opts: TemplateOptions = {}): 
 const boxed = (rows: Piece[], c: Brand['colors']): Piece => ({ html: box(rows.map((r) => r.html).join(''), c), text: rows.map((r) => r.text).join('\n') });
 
 /** The email's body: one block, its sections inside a table that carries the font (Outlook doesn't pass it down from the body). */
-function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Brand): Block[] {
+function blocksFor(input: In, m: Model, limits: Limits, brand: Brand): Block[] {
   const c = brand.colors;
   const app = input.appUrl;
   const p = input.parts;
+  const { tr, lang } = input;
   const sections: Piece[] = [];
-  const more = (left: number): Piece[] => (left > 0 ? [moreLine(`and ${left} more on the Dashboard`, dashboardLink(app), c)] : []);
+  const more = (left: number): Piece[] => (left > 0 ? [moreLine(tr.t('and {count} more on the Dashboard', { count: left }, 'daily'), dashboardLink(app), c)] : []);
 
   // ── While you were away (Notification & Scheduling: notices held outside working hours, folded in) ──
   if (m.held.length) {
     const shown = m.held.slice(0, 10);
     const rows = shown.map((h, i): Piece => {
       // Cut to size (seam review M-2): the section sits outside the size ladder, so it stays small (~10 KB at most).
-      const title = clip(h.title, 200);
-      const line = h.body ? clip(h.body.split('\n')[0]!, 200) : null;
+      // In the reader's language: a notice's finished English sentence matched against the catalog (else as stored).
+      const title = clip(translateText(h.title, lang), 200);
+      const line = h.body ? clip(translateText(h.body.split('\n')[0]!, lang), 200) : null;
       return {
         html: `<tr><td class="email-card" style="padding:9px 12px;background:${c.surface}${i === 0 ? '' : `;border-top:1px solid ${c.line}`}"><div class="email-text" dir="auto" style="font-size:14px;line-height:1.4;font-weight:700;color:${c.ink}">${escapeHtml(title)}</div>${line ? muted(line, c) : ''}</td></tr>`,
         text: `- ${title}${line ? ` — ${line}` : ''}`,
       };
     });
     const left = m.held.length - shown.length;
-    sections.push(join([heading('While you were away', m.held.length), boxed(rows, c), ...(left > 0 ? [moreLine(`and ${left} more in your notifications`, notificationsLink(app), c)] : [])]));
+    sections.push(join([heading(tr.t('While you were away'), m.held.length), boxed(rows, c), ...(left > 0 ? [moreLine(tr.t('and {count} more in your notifications', { count: left }, 'daily'), notificationsLink(app), c)] : [])]));
   }
 
-  if (input.brief) sections.push(briefLine(input.brief));
-  if (p.glance && (m.numbers.open > 0 || m.numbers.doneThisWeek > 0)) sections.push(join([heading('Today at a glance', null), tiles(m, c)]));
-  if (m.approvals > 0) sections.push(approvalLine(m.approvals, app));
+  if (input.brief) sections.push(briefLine(input.brief, tr));
+  if (p.glance && (m.numbers.open > 0 || m.numbers.doneThisWeek > 0)) sections.push(join([heading(tr.t('Today at a glance'), null), tiles(m, c)]));
+  if (m.approvals > 0) sections.push(approvalLine(m.approvals, app, tr));
   const weekShown = p.week && m.week.any;
   const priorityShown = p.priority && m.numbers.open > 0;
   if (weekShown || priorityShown) sections.push(weekAndPriority(weekShown ? weekPiece(m, c) : null, priorityShown ? priorityPiece(m, c) : null));
@@ -612,21 +640,22 @@ function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Bran
     sections.push(join([heading(title, tasks.length, tone), boxed(shown.map((t, i) => row(t, { first: i === 0, edge })), c), ...more(tasks.length - shown.length)]));
   };
   if (p.urgent) {
-    list('Overdue', m.placed.overdue, limits.overdue, { token: OVERDUE_TOKEN, tones: OVERDUE_TONES }, true);
-    list('Due today', m.placed.dueToday, limits.dueToday, { token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES });
+    list(tr.t('Overdue'), m.placed.overdue, limits.overdue, { token: OVERDUE_TOKEN, tones: OVERDUE_TONES }, true);
+    list(tr.t('Due today'), m.placed.dueToday, limits.dueToday, { token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES });
   }
-  if (p.comingUp) list('Coming up', m.placed.comingUp, limits.comingUp, undefined);
+  if (p.comingUp) list(tr.t('Coming up'), m.placed.comingUp, limits.comingUp, undefined);
   if (p.pending && m.placed.other.length) sections.push(otherTasks(input, m, limits, c, row));
 
   if (m.meetings.length) {
     const shown = m.meetings.slice(0, limits.meetings);
-    sections.push(join([heading('Today’s meetings', m.meetings.length), boxed(shown.map((mt, i) => meetingRow(mt, input, c, i === 0)), c), ...more(m.meetings.length - shown.length)]));
+    sections.push(join([heading(tr.t('Today’s meetings'), m.meetings.length), boxed(shown.map((mt, i) => meetingRow(mt, input, c, i === 0)), c), ...more(m.meetings.length - shown.length)]));
   }
 
   if (m.completed.length) {
     const shown = m.completed.slice(0, limits.completed);
     const yesterday = zonedStartOfDay(shiftDayKey(m.today, -1), input.timeZone);
-    const title = input.completedSince.getTime() >= yesterday.getTime() ? 'Completed yesterday' : `Completed since ${shortDay(zonedDayKey(input.completedSince, input.timeZone))}`;
+    const title =
+      input.completedSince.getTime() >= yesterday.getTime() ? tr.t('Completed yesterday') : tr.t('Completed since {day}', { day: shortDay(zonedDayKey(input.completedSince, input.timeZone), lang) }, 'daily');
     sections.push(join([heading(title, m.completed.length, { token: DONE_TOKEN, tones: DONE }), boxed(shown.map((t, i) => completedRow(t, input, c, i === 0)), c), ...more(m.completed.length - shown.length)]));
   }
 
@@ -635,9 +664,9 @@ function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Bran
     const left = m.projects.length - shown.length;
     sections.push(
       join([
-        heading('Your projects', m.projects.length),
+        heading(tr.t('Your projects'), m.projects.length),
         boxed(shown.map((f, i) => projectRow(f, input, c, i === 0)), c),
-        ...(left > 0 ? [moreLine(`and ${left} more on the Projects page`, projectsLink(app), c)] : []),
+        ...(left > 0 ? [moreLine(tr.t('and {count} more on the Projects page', { count: left }, 'daily'), projectsLink(app), c)] : []),
       ]),
     );
   }
@@ -645,14 +674,14 @@ function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Bran
     const shown = m.managed.slice(0, limits.managed);
     sections.push(
       join([
-        heading('Overdue and waiting in your projects', m.managed.length),
+        heading(tr.t('Overdue and waiting in your projects'), m.managed.length),
         boxed(shown.map((t, i) => row(t, { first: i === 0, managed: true, edge: !m.waiting(t) })), c),
         ...more(m.managed.length - shown.length),
       ]),
     );
   }
 
-  sections.push(button('Open the dashboard', dashboardLink(app), brand));
+  sections.push(button(tr.t('Open the dashboard'), dashboardLink(app), brand));
   sections.push(preferences(input, c));
   const body = join(sections, '\n\n');
   return [
@@ -668,13 +697,14 @@ function blocksFor(input: DailyEmailInput, m: Model, limits: Limits, brand: Bran
 
 function tiles(m: Model, c: Brand['colors']): Piece {
   const n = m.numbers;
+  const tr = m.tr;
   const late = n.overdue > 0;
   const items: Array<{ n: number; label: string; tones: ThemeTones; red?: boolean }> = [
-    { n: n.open, label: 'Open', tones: PRIORITY_TONES.NORMAL },
-    { n: n.inProgress, label: 'In progress', tones: STATUS_TONES.IN_PROGRESS },
-    { n: n.notStarted, label: 'Not started', tones: STATUS_TONES.TODO },
-    { n: n.overdue, label: 'Overdue', tones: late ? OVERDUE_TONES : NEUTRAL, red: late },
-    { n: n.doneThisWeek, label: 'Done this week', tones: DONE },
+    { n: n.open, label: tr.t('Open', undefined, 'tile'), tones: PRIORITY_TONES.NORMAL },
+    { n: n.inProgress, label: tr.t('In progress', undefined, 'tile'), tones: STATUS_TONES.IN_PROGRESS },
+    { n: n.notStarted, label: tr.t('Not started', undefined, 'tile'), tones: STATUS_TONES.TODO },
+    { n: n.overdue, label: tr.t('Overdue', undefined, 'tile'), tones: late ? OVERDUE_TONES : NEUTRAL, red: late },
+    { n: n.doneThisWeek, label: tr.t('Done this week', undefined, 'tile'), tones: DONE },
   ];
   const cells = items
     .map((x) => {
@@ -682,30 +712,37 @@ function tiles(m: Model, c: Brand['colors']): Piece {
       const number = x.red
         ? `<div class="em-tile-n em-ink-overdue" style="font-size:22px;line-height:1.15;font-weight:800;color:${x.tones.light.text}">${x.n}</div>`
         : `<div class="em-tile-n email-text" style="font-size:22px;line-height:1.15;font-weight:800;color:${c.ink}">${x.n}</div>`;
-      const label = `<div class="${x.red ? 'em-ink-overdue' : 'email-muted'}" style="margin-top:2px;font-size:12px;line-height:1.3;font-weight:${x.red ? 700 : 400};color:${x.red ? x.tones.light.text : c.ink2}">${x.label}</div>`;
+      const label = `<div class="${x.red ? 'em-ink-overdue' : 'email-muted'}" style="margin-top:2px;font-size:12px;line-height:1.3;font-weight:${x.red ? 700 : 400};color:${x.red ? x.tones.light.text : c.ink2}">${escapeHtml(x.label)}</div>`;
       return `<td class="em-tile" width="20%" valign="top" style="width:20%;padding:3px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td class="${x.red ? `em-t-${OVERDUE_TOKEN}` : 'em-tile-box'}" bgcolor="${bg}" style="padding:9px 10px;background:${bg};border:1px solid ${c.line};border-top:3px solid ${x.tones.light.fill};border-radius:10px">${number}${label}</td></tr></table></td>`;
     })
     .join('');
   return {
     html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr>${cells}</tr></table>`,
-    text: `${n.open} open · ${n.inProgress} in progress · ${n.notStarted} not started · ${n.overdue} overdue · ${n.doneThisWeek} done this week`,
+    text: [
+      tr.t('{count} open', { count: n.open }, 'daily'),
+      tr.t('{count} in progress', { count: n.inProgress }, 'daily'),
+      tr.t('{count} not started', { count: n.notStarted }, 'daily'),
+      tr.t('{count} overdue', { count: n.overdue }, 'daily'),
+      tr.t('{count} done this week', { count: n.doneThisWeek }, 'daily'),
+    ].join(' · '),
   };
 }
 
 /** AI for the working day: the Morning brief's sentence, marked as written by AI. */
-function briefLine(sentence: string): Piece {
+function briefLine(sentence: string, tr: Translator): Piece {
   const s = clip(sentence, 400);
   return {
-    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0 0"><tr><td class="em-callout" bgcolor="#EEF3EF" style="background:#EEF3EF;border-left:4px solid #3F7D5A;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5;color:#244a35"><div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">Your day · written by AI</div><div dir="auto" style="font-size:14px;line-height:1.5">${escapeHtml(s)}</div></td></tr></table>`,
-    text: `Your day (written by AI): ${s}`,
+    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0 0"><tr><td class="em-callout" bgcolor="#EEF3EF" style="background:#EEF3EF;border-left:4px solid #3F7D5A;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5;color:#244a35"><div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase">${escapeHtml(tr.t('Your day · written by AI'))}</div><div dir="auto" style="font-size:14px;line-height:1.5">${escapeHtml(s)}</div></td></tr></table>`,
+    text: tr.t('Your day (written by AI): {text}', { text: s }, 'daily'),
   };
 }
 
-function approvalLine(n: number, app: string): Piece {
-  const line = `${n === 1 ? '1 task is' : `${n} tasks are`} waiting for your approval.`;
+function approvalLine(n: number, app: string, tr: Translator): Piece {
+  const line = tr.plural(n, { one: '{count} task is waiting for your approval.', other: '{count} tasks are waiting for your approval.' }, undefined, 'daily');
+  const review = tr.t('Review them');
   return {
-    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0 0"><tr><td class="em-callout" bgcolor="#E9F0F7" style="background:#E9F0F7;border-left:4px solid #3A6EA5;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5;color:#274b70">${escapeHtml(line)} <a href="${safeHref(toApproveLink(app))}" target="_blank" style="font-weight:700;color:#274b70;text-decoration:underline">Review them</a></td></tr></table>`,
-    text: `> ${line} Review them: ${toApproveLink(app)}`,
+    html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:14px 0 0"><tr><td class="em-callout" bgcolor="#E9F0F7" style="background:#E9F0F7;border-left:4px solid #3A6EA5;border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.5;color:#274b70">${escapeHtml(line)} <a href="${safeHref(toApproveLink(app))}" target="_blank" style="font-weight:700;color:#274b70;text-decoration:underline">${escapeHtml(review)}</a></td></tr></table>`,
+    text: `> ${line} ${review}: ${toApproveLink(app)}`,
   };
 }
 
@@ -721,12 +758,13 @@ function weekAndPriority(week: Piece | null, priority: Piece | null): Piece {
   return { html, text: [week?.text, priority?.text].filter(Boolean).join('\n\n') };
 }
 
-const NONE_DONE = 'Nothing completed in the last two weeks';
+const NONE_DONE = 'Nothing completed in the last two weeks.';
 
 function weekPiece(m: Model, c: Brand['colors']): Piece {
   const w = m.week;
+  const tr = m.tr;
   const pct = share(w.done, w.due);
-  const dueLine = w.due > 0 ? `${w.done} of ${w.due} done · ${pct}%` : 'Nothing due this week';
+  const dueLine = w.due > 0 ? tr.t('{done} of {due} done · {pct}%', { done: w.done, due: w.due, pct }, 'daily') : tr.t('Nothing due this week');
   const max = Math.max(1, ...w.trend.map((d) => d.n));
   const H = 36;
   const cols = w.trend
@@ -743,40 +781,41 @@ function weekPiece(m: Model, c: Brand['colors']): Piece {
   const anyDone = w.lastWeek + w.weekBefore > 0;
   const diff = w.lastWeek - w.weekBefore;
   const arrow = diff > 0 ? '↑' : diff < 0 ? '↓' : '→';
-  const word = diff > 0 ? 'more' : diff < 0 ? 'fewer' : 'the same';
-  const versus = `${w.lastWeek} done vs ${w.weekBefore} the week before`;
+  const word = diff > 0 ? tr.t('more', undefined, 'trend') : diff < 0 ? tr.t('fewer', undefined, 'trend') : tr.t('the same', undefined, 'trend');
+  const versus = tr.t('{done} done vs {before} the week before', { done: w.lastWeek, before: w.weekBefore }, 'daily');
   const tone = diff > 0 ? DONE : diff < 0 ? OVERDUE_TONES : NEUTRAL;
   const toneToken = diff > 0 ? DONE_TOKEN : diff < 0 ? OVERDUE_TOKEN : NEUTRAL_TOKEN;
   const html =
-    heading('This week', null).html +
-    `<div class="email-muted" style="font-size:12px;line-height:1.4;color:${c.ink2}">Due this week</div>` +
+    heading(tr.t('This week'), null).html +
+    `<div class="email-muted" style="font-size:12px;line-height:1.4;color:${c.ink2}">${escapeHtml(tr.t('Due this week'))}</div>` +
     `<div class="email-text" style="margin:2px 0 6px;font-size:15px;line-height:1.35;font-weight:700;color:${c.ink}">${escapeHtml(dueLine)}</div>` +
     (w.due > 0 ? bar(pct, DONE_TOKEN, DONE, { height: 8 }) : '') +
     (anyDone
-      ? `<div class="email-muted" style="margin-top:12px;font-size:12px;line-height:1.4;color:${c.ink2}">Done each day, last 7 days</div>` +
+      ? `<div class="email-muted" style="margin-top:12px;font-size:12px;line-height:1.4;color:${c.ink2}">${escapeHtml(tr.t('Done each day, last 7 days'))}</div>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin-top:4px"><tr>${cols}</tr></table>` +
         `<div class="em-ink-${toneToken}" style="margin-top:6px;font-size:13px;line-height:1.4;font-weight:700;color:${tone.light.text}">${escapeHtml(versus)} ${arrow}</div>`
-      : `<div class="email-muted" style="margin-top:12px;font-size:12px;line-height:1.4;color:${c.ink2}">${NONE_DONE}.</div>`);
+      : `<div class="email-muted" style="margin-top:12px;font-size:12px;line-height:1.4;color:${c.ink2}">${escapeHtml(tr.t(NONE_DONE))}</div>`);
   const text = [
-    '== This week ==',
-    w.due > 0 ? `Due this week: ${dueLine}` : 'Nothing due this week',
-    anyDone ? `Done each day, last 7 days: ${w.trend.map((d) => `${d.label} ${d.n}`).join(' · ')} — ${versus} (${word})` : `${NONE_DONE}.`,
+    `== ${tr.t('This week')} ==`,
+    w.due > 0 ? tr.t('Due this week: {line}', { line: dueLine }, 'daily') : tr.t('Nothing due this week'),
+    anyDone ? tr.t('Done each day, last 7 days: {days} — {versus} ({word})', { days: w.trend.map((d) => `${d.label} ${d.n}`).join(' · '), versus, word }, 'daily') : tr.t(NONE_DONE),
   ].join('\n');
   return { html, text };
 }
 
 function priorityPiece(m: Model, c: Brand['colors']): Piece {
+  const tr = m.tr;
   const total = Math.max(1, m.numbers.open);
   const rows = m.priorities
     .map(({ level, n }) => {
       const tones = PRIORITY_TONES[level];
       const pct = Math.round((n / total) * 100);
-      return `<tr><td class="em-ink-${PRIORITY_TOKEN[level]}" width="64" style="width:64px;padding:5px 8px 5px 0;font-size:13px;line-height:18px;font-weight:700;color:${tones.light.text};white-space:nowrap">${PRIORITY_WORD[level]}</td><td valign="middle" style="padding:5px 0">${bar(pct, PRIORITY_TOKEN[level], tones, { height: 8 })}</td><td class="email-text" width="34" align="right" style="width:34px;padding:5px 0 5px 8px;font-size:13px;line-height:18px;font-weight:700;color:${c.ink}">${n}</td></tr>`;
+      return `<tr><td class="em-ink-${PRIORITY_TOKEN[level]}" width="64" style="width:64px;padding:5px 8px 5px 0;font-size:13px;line-height:18px;font-weight:700;color:${tones.light.text};white-space:nowrap">${escapeHtml(valueWord(tr, PRIORITY_WORD[level]))}</td><td valign="middle" style="padding:5px 0">${bar(pct, PRIORITY_TOKEN[level], tones, { height: 8 })}</td><td class="email-text" width="34" align="right" style="width:34px;padding:5px 0 5px 8px;font-size:13px;line-height:18px;font-weight:700;color:${c.ink}">${n}</td></tr>`;
     })
     .join('');
   return {
-    html: heading('By priority', null).html + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%">${rows}</table>`,
-    text: ['== By priority ==', m.priorities.map(({ level, n }) => `${PRIORITY_WORD[level]} ${n}`).join(' · ')].join('\n'),
+    html: heading(tr.t('By priority'), null).html + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%">${rows}</table>`,
+    text: [`== ${tr.t('By priority')} ==`, m.priorities.map(({ level, n }) => `${valueWord(tr, PRIORITY_WORD[level])} ${n}`).join(' · ')].join('\n'),
   };
 }
 
@@ -789,30 +828,42 @@ function projectLine(p: DailyProject, grouped: boolean | undefined): string {
 }
 
 /** How a task's day reads at the right of its row ("3 days late", "today 14:00", "in 3 days", "starts tomorrow", "1 Dec"). */
-function dayPhrase(t: DailyTask, m: Model, tz: string, input?: DailyEmailInput): { text: string; token: string | null; tones: ThemeTones | null } | null {
+function dayPhrase(t: DailyTask, m: Model, tz: string, input?: In): { text: string; token: string | null; tones: ThemeTones | null } | null {
+  const { tr, lang } = m;
   const s = m.startsIn(t);
-  const rel = (d: number) => (d === 1 ? 'tomorrow' : d <= 7 ? `in ${d} days` : plainDay(shiftDayKey(m.today, d)));
-  if (s > 0) return { text: `starts ${s === 1 ? 'tomorrow' : s <= 7 ? `in ${s} days` : plainDay(t.boardDate!.toISOString().slice(0, 10))}`, token: null, tones: null };
+  const rel = (d: number) => (d === 1 ? tr.t('tomorrow', undefined, 'due') : d <= 7 ? tr.plural(d, { one: 'in {count} day', other: 'in {count} days' }, undefined, 'daily') : plainDay(shiftDayKey(m.today, d), lang));
+  if (s > 0)
+    return {
+      text:
+        s === 1
+          ? tr.t('starts tomorrow')
+          : s <= 7
+            ? tr.plural(s, { one: 'starts in {count} day', other: 'starts in {count} days' }, undefined, 'daily')
+            : tr.t('starts {day}', { day: plainDay(t.boardDate!.toISOString().slice(0, 10), lang) }, 'daily'),
+      token: null,
+      tones: null,
+    };
   const d = m.days(t);
   if (d === null) return null;
   const at = t.dueDate && hasDueTime(t.dueDate) ? ` ${clock(t.dueDate, tz)}` : '';
-  if (m.waiting(t)) return { text: plainDay(m.dueKey(t)), token: null, tones: null };
+  if (m.waiting(t)) return { text: plainDay(m.dueKey(t), lang), token: null, tones: null };
   if (d < 0) {
     // Notification & Scheduling: working days (the task's company's calendar) — due Thursday is 1 working day late on Sunday.
     if (input?.lateDays) {
       const late = input.lateDays(t, m.dueKey(t), m.today);
-      return { text: late > 0 ? `${plural(late, 'working day')} late` : 'overdue', token: OVERDUE_TOKEN, tones: OVERDUE_TONES };
+      return { text: late > 0 ? lateWords(tr, late, true) : tr.t('overdue', undefined, 'due'), token: OVERDUE_TOKEN, tones: OVERDUE_TONES };
     }
-    return { text: `${plural(-d, 'day')} late`, token: OVERDUE_TOKEN, tones: OVERDUE_TONES };
+    return { text: lateWords(tr, -d, false), token: OVERDUE_TOKEN, tones: OVERDUE_TONES };
   }
-  if (d === 0) return { text: `today${at}`, token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES };
+  if (d === 0) return { text: `${tr.t('today', undefined, 'due')}${at}`, token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES };
   if (d <= 7) return { text: `${rel(d)}${at}`, token: null, tones: null };
-  return { text: plainDay(m.dueKey(t)), token: null, tones: null };
+  return { text: plainDay(m.dueKey(t), lang), token: null, tones: null };
 }
 
 /** Makes a task's row: number and title, project and dates, badges; at the right, its day and its checklist. */
-function rowMaker(input: DailyEmailInput, m: Model, c: Brand['colors']) {
+function rowMaker(input: In, m: Model, c: Brand['colors']) {
   const tz = input.timeZone;
+  const { tr, lang } = input;
   return (t: DailyTask, o: { first: boolean; edge?: boolean; managed?: boolean; inGroup?: boolean }): Piece => {
     const phrase = dayPhrase(t, m, tz, input);
     const s = m.startsIn(t);
@@ -821,19 +872,25 @@ function rowMaker(input: DailyEmailInput, m: Model, c: Brand['colors']) {
     const at = t.dueDate && hasDueTime(t.dueDate) ? `, ${clock(t.dueDate, tz)}` : '';
     // The day itself beside a relative phrase ("3 days late" · "Due Sun 1 Nov"); a phrase that is a date already says it.
     const relative = !m.waiting(t) && d !== null && (s > 0 || d < 0 || (d > 0 && d <= 7));
-    const dates = [s > 0 && t.boardDate ? `Starts ${shortDay(t.boardDate.toISOString().slice(0, 10))}` : null, dueKey && relative ? `Due ${shortDay(dueKey)}${at}` : null].filter((x): x is string => !!x);
-    const meta = [o.inGroup ? null : projectLine(t.project, input.groupByCompany), ...dates, o.managed && t.assignees?.length ? `Assigned to ${t.assignees.join(', ')}` : null].filter(
-      (x): x is string => !!x,
-    );
+    const dates = [
+      s > 0 && t.boardDate ? tr.t('Starts {day}', { day: shortDay(t.boardDate.toISOString().slice(0, 10), lang) }, 'daily') : null,
+      dueKey && relative ? tr.t('Due {day}', { day: `${shortDay(dueKey, lang)}${lang === 'ar' && at ? `${comma(lang)}${at.slice(2)}` : at}` }, 'daily') : null,
+    ].filter((x): x is string => !!x);
+    const meta = [
+      o.inGroup ? null : projectLine(t.project, input.groupByCompany),
+      ...dates,
+      o.managed && t.assignees?.length ? tr.t('Assigned to {names}', { names: t.assignees.join(comma(lang)) }, 'daily') : null,
+    ].filter((x): x is string => !!x);
 
     const kind = (STATUS_TOKEN[(t.statusKind ?? 'TODO') as StatusKind] ? t.statusKind ?? 'TODO' : 'TODO') as StatusKind;
     const badges: Array<{ text: string; token: string; tones: ThemeTones; color?: string | null }> = [
-      { text: t.statusLabel, token: STATUS_TOKEN[kind], tones: STATUS_TONES[kind] },
-      ...(t.priority !== 'NORMAL' ? [{ text: PRIORITY_WORD[t.priority], token: PRIORITY_TOKEN[t.priority], tones: PRIORITY_TONES[t.priority] }] : []),
-      ...(m.waiting(t) ? [{ text: 'Waiting for approval', token: WAITING_TOKEN, tones: WAITING }] : []),
-      ...(t.blocked ? [{ text: 'Blocked', token: BLOCKED_TOKEN, tones: BLOCKED_T }] : []),
+      // A column's name: the built-in names in Arabic (`value|In Progress`), a name the company typed as written.
+      { text: valueWord(tr, t.statusLabel), token: STATUS_TOKEN[kind], tones: STATUS_TONES[kind] },
+      ...(t.priority !== 'NORMAL' ? [{ text: valueWord(tr, PRIORITY_WORD[t.priority]), token: PRIORITY_TOKEN[t.priority], tones: PRIORITY_TONES[t.priority] }] : []),
+      ...(m.waiting(t) ? [{ text: tr.t('Waiting for approval'), token: WAITING_TOKEN, tones: WAITING }] : []),
+      ...(t.blocked ? [{ text: tr.t('Blocked', undefined, 'badge'), token: BLOCKED_TOKEN, tones: BLOCKED_T }] : []),
       ...(t.categories ?? []).map((cat) => ({ text: cat.name, token: NEUTRAL_TOKEN, tones: NEUTRAL, color: safeColor(cat.color) })),
-      ...(t.guests ?? []).map((g) => ({ text: `Guest: ${guestLabel(g)}`, token: NEUTRAL_TOKEN, tones: NEUTRAL })),
+      ...(t.guests ?? []).map((g) => ({ text: tr.t('Guest: {name}', { name: guestLabel(g) }, 'daily'), token: NEUTRAL_TOKEN, tones: NEUTRAL })),
     ];
     // A category's own colour is a dot before its name (the name says it; colour is never alone).
     const badgeHtml = badges
@@ -848,7 +905,7 @@ function rowMaker(input: DailyEmailInput, m: Model, c: Brand['colors']) {
         ? `<div class="${phrase.token ? `em-ink-${phrase.token}` : 'email-text'}" style="font-size:13px;line-height:1.35;font-weight:700;color:${phrase.tones ? phrase.tones.light.text : c.ink}">${escapeHtml(phrase.text)}</div>`
         : '') +
       (list
-        ? `<div class="email-muted" style="margin-top:3px;font-size:12px;line-height:1.3;color:${c.ink2}">Checklist <span class="email-text" style="font-weight:700;color:${c.ink}">${list.done}/${list.total} · ${listPct}%</span></div>${bar(listPct, DONE_TOKEN, DONE, { height: 5, width: 96 })}`
+        ? `<div class="email-muted" style="margin-top:3px;font-size:12px;line-height:1.3;color:${c.ink2}">${escapeHtml(tr.t('Checklist'))} <span class="email-text" style="font-weight:700;color:${c.ink}">${list.done}/${list.total} · ${listPct}%</span></div>${bar(listPct, DONE_TOKEN, DONE, { height: 5, width: 96 })}`
         : '');
     const edge = o.edge ? `;border-left:4px solid ${OVERDUE_TONES.light.fill}` : '';
     const html =
@@ -862,14 +919,15 @@ function rowMaker(input: DailyEmailInput, m: Model, c: Brand['colors']) {
       `</td>` +
       (right ? `<td class="em-col em-right" valign="top" align="right" width="128" style="width:128px;text-align:right;white-space:nowrap">${right}</td>` : '') +
       `</tr></table></td></tr>`;
-    const words = [...meta, ...badges.map((b) => b.text), ...(list ? [`Checklist ${list.done}/${list.total} (${listPct}%)`] : [])];
+    const words = [...meta, ...badges.map((b) => b.text), ...(list ? [tr.t('Checklist {done}/{total} ({pct}%)', { done: list.done, total: list.total, pct: listPct }, 'daily')] : [])];
     const text = [`- ${t.key} ${clip(t.title, 160)}${phrase ? ` — ${phrase.text}` : ''}`, `  ${words.join(' · ')}`, `  ${href}`].join('\n');
     return { html, text };
   };
 }
 
 /** Other open tasks: by project (and company, when grouped), each project trimmed with "and N more in this project". */
-function otherTasks(input: DailyEmailInput, m: Model, limits: Limits, c: Brand['colors'], row: ReturnType<typeof rowMaker>): Piece {
+function otherTasks(input: In, m: Model, limits: Limits, c: Brand['colors'], row: ReturnType<typeof rowMaker>): Piece {
+  const tr = input.tr;
   const tasks = m.placed.other;
   const groups = new Map<string, { project: DailyProject; tasks: DailyTask[] }>();
   for (const t of tasks) {
@@ -885,7 +943,7 @@ function otherTasks(input: DailyEmailInput, m: Model, limits: Limits, c: Brand['
       .sort((a, b) => collator.compare(name(a.g), name(b.g)) || a.i - b.i)
       .map((x) => x.g);
   }
-  const pieces: Piece[] = [heading('Other open tasks', tasks.length)];
+  const pieces: Piece[] = [heading(tr.t('Other open tasks'), tasks.length)];
   let room = limits.other;
   let shownGroups = 0;
   let left = 0;
@@ -907,10 +965,11 @@ function otherTasks(input: DailyEmailInput, m: Model, limits: Limits, c: Brand['
     const head = projectHead(g.project, g.tasks.length, input, c);
     const rows = showing.map((t) => row(t, { first: false, inGroup: true }));
     const rest = g.tasks.length - showing.length;
+    const restWords = rest ? tr.t('and {count} more in this project', { count: rest }, 'daily') : '';
     const moreRow = rest
       ? {
-          html: `<tr><td class="email-card" style="padding:8px 12px;background:${c.surface};border-top:1px solid ${c.line}"><a href="${safeHref(href)}" target="_blank" class="email-link" style="font-size:13px;font-weight:700;color:${c.brand};text-decoration:none">and ${rest} more in this project ›</a></td></tr>`,
-          text: `and ${rest} more in this project: ${href}`,
+          html: `<tr><td class="email-card" style="padding:8px 12px;background:${c.surface};border-top:1px solid ${c.line}"><a href="${safeHref(href)}" target="_blank" class="email-link" style="font-size:13px;font-weight:700;color:${c.brand};text-decoration:none">${escapeHtml(restWords)} ›</a></td></tr>`,
+          text: `${restWords}: ${href}`,
         }
       : null;
     pieces.push({
@@ -918,7 +977,7 @@ function otherTasks(input: DailyEmailInput, m: Model, limits: Limits, c: Brand['
       text: [head.text, ...rows.map((r) => r.text), ...(moreRow ? [moreRow.text] : [])].join('\n'),
     });
   }
-  if (left > 0) pieces.push(moreLine(`and ${left} more on the Dashboard`, dashboardLink(input.appUrl), c));
+  if (left > 0) pieces.push(moreLine(tr.t('and {count} more on the Dashboard', { count: left }, 'daily'), dashboardLink(input.appUrl), c));
   return join(pieces);
 }
 
@@ -932,10 +991,11 @@ function projectTile(p: DailyProject, input: DailyEmailInput, c: Brand['colors']
 }
 
 /** A project's head row in Other open tasks: tile, name (a link), short details, how many tasks. */
-function projectHead(p: DailyProject, count: number, input: DailyEmailInput, c: Brand['colors']): Piece {
+function projectHead(p: DailyProject, count: number, input: In, c: Brand['colors']): Piece {
+  const { tr } = input;
   const color = safeColor(p.color) ?? c.brand2;
   const href = projectLink(input.appUrl, p.id);
-  const details = [p.code, p.number ? `No. ${p.number}` : null, p.clientName, plural(count, 'task')].filter((x): x is string => !!x);
+  const details = [p.code, p.number ? tr.t('No. {number}', { number: p.number }, 'daily') : null, p.clientName, tr.plural(count, { one: '{count} task', other: '{count} tasks' }, undefined, 'daily')].filter((x): x is string => !!x);
   return {
     html: `<tr><td class="email-proj" style="padding:8px 12px;background:${TILE_BG};border-top:3px solid ${color}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td width="32" valign="middle" style="width:32px">${projectTile(p, input, c, 24)}</td><td valign="middle" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:14px;font-weight:800;line-height:1.3;color:${c.ink};text-decoration:none">${escapeHtml(p.name)} ›</a>${muted(details.join(' · '), c, 1)}</td></tr></table></td></tr>`,
     text: [`${p.name.toUpperCase()} — ${details.join(' · ')}`, href].join('\n'),
@@ -947,31 +1007,34 @@ function projectHead(p: DailyProject, count: number, input: DailyEmailInput, c: 
 const MEETING_STATUS: Partial<Record<DailyMeeting['status'], string>> = { IN_PROGRESS: 'Under way', COMPLETED: 'Finished' };
 const RESPONSE: Partial<Record<NonNullable<DailyMeeting['response']>, string>> = { TENTATIVE: 'Maybe', PENDING: 'Not answered yet' };
 
-function meetingRow(mt: DailyMeeting, input: DailyEmailInput, c: Brand['colors'], first: boolean): Piece {
+function meetingRow(mt: DailyMeeting, input: In, c: Brand['colors'], first: boolean): Piece {
+  const { tr } = input;
   const tz = input.timeZone;
   const time = clock(mt.startAt, tz);
   const until = mt.endAt && zonedDayKey(mt.endAt, tz) === zonedDayKey(mt.startAt, tz) ? clock(mt.endAt, tz) : null;
-  const details = [mt.projectName, mt.location ? clip(mt.location, 60) : null, mt.online ? 'Online' : null].filter((x): x is string => !!x);
+  const details = [mt.projectName, mt.location ? clip(mt.location, 60) : null, mt.online ? tr.t('Online') : null].filter((x): x is string => !!x);
   const marks = [
-    ...(MEETING_STATUS[mt.status] ? [{ text: MEETING_STATUS[mt.status]!, token: STATUS_TOKEN.IN_PROGRESS, tones: STATUS_TONES.IN_PROGRESS }] : []),
+    ...(MEETING_STATUS[mt.status] ? [{ text: tr.t(MEETING_STATUS[mt.status]!), token: STATUS_TOKEN.IN_PROGRESS, tones: STATUS_TONES.IN_PROGRESS }] : []),
     ...(mt.organizer
-      ? [{ text: 'You organize', token: NEUTRAL_TOKEN, tones: NEUTRAL }]
+      ? [{ text: tr.t('You organize'), token: NEUTRAL_TOKEN, tones: NEUTRAL }]
       : mt.response && RESPONSE[mt.response]
-        ? [{ text: RESPONSE[mt.response]!, token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES }]
+        ? [{ text: tr.t(RESPONSE[mt.response]!), token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES }]
         : []),
   ];
+  const prep = mt.prep ? tr.t('Prep: {text}', { text: clip(mt.prep, 300) }, 'daily') : null;
   const href = meetingLink(input.appUrl, mt.id);
   const html =
     `<tr><td class="email-card" style="padding:9px 12px;background:${c.surface}${first ? '' : `;border-top:1px solid ${c.line}`}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr>` +
-    `<td class="em-time" width="70" valign="top" style="width:70px;padding-right:10px;white-space:nowrap"><div class="email-text" style="font-size:15px;line-height:1.35;font-weight:800;color:${c.ink}">${time}</div>${until ? `<div class="email-muted" style="font-size:12px;line-height:1.3;color:${c.ink2}">to ${until}</div>` : ''}</td>` +
-    `<td valign="top" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:15px;line-height:1.35;font-weight:700;color:${c.ink};text-decoration:none">${escapeHtml(clip(mt.title, 140))}</a>${details.length ? muted(details.join(' · '), c) : ''}${mt.prep ? muted(`Prep: ${clip(mt.prep, 300)}`, c) : ''}${marks.length ? `<div style="font-size:0;line-height:0">${marks.map((x) => badge(x.text, x.token, x.tones)).join(' ')}</div>` : ''}</td>` +
+    `<td class="em-time" width="70" valign="top" style="width:70px;padding-right:10px;white-space:nowrap"><div class="email-text" style="font-size:15px;line-height:1.35;font-weight:800;color:${c.ink}">${time}</div>${until ? `<div class="email-muted" style="font-size:12px;line-height:1.3;color:${c.ink2}">${escapeHtml(tr.t('to {time}', { time: until }, 'daily'))}</div>` : ''}</td>` +
+    `<td valign="top" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:15px;line-height:1.35;font-weight:700;color:${c.ink};text-decoration:none">${escapeHtml(clip(mt.title, 140))}</a>${details.length ? muted(details.join(' · '), c) : ''}${prep ? muted(prep, c) : ''}${marks.length ? `<div style="font-size:0;line-height:0">${marks.map((x) => badge(x.text, x.token, x.tones)).join(' ')}</div>` : ''}</td>` +
     `</tr></table></td></tr>`;
   const extra = [...details, ...marks.map((x) => x.text)].join(' · ');
-  return { html, text: [`${until ? `${time}–${until}` : time}  ${clip(mt.title, 140)}`, ...(extra ? [`  ${extra}`] : []), ...(mt.prep ? [`  Prep: ${clip(mt.prep, 300)}`] : []), `  ${href}`].join('\n') };
+  return { html, text: [`${until ? `${time}–${until}` : time}  ${clip(mt.title, 140)}`, ...(extra ? [`  ${extra}`] : []), ...(prep ? [`  ${prep}`] : []), `  ${href}`].join('\n') };
 }
 
 /** A task completed recently: when, and whether it was on time. */
-function completedRow(t: DailyTask, input: DailyEmailInput, c: Brand['colors'], first: boolean): Piece {
+function completedRow(t: DailyTask, input: In, c: Brand['colors'], first: boolean): Piece {
+  const { tr, lang } = input;
   const tz = input.timeZone;
   const due = dueDayKey(t.dueDate, tz);
   const doneDay = t.completedAt ? zonedDayKey(t.completedAt, tz) : null;
@@ -979,12 +1042,12 @@ function completedRow(t: DailyTask, input: DailyEmailInput, c: Brand['colors'], 
   // Notification & Scheduling: late counts working days; finished on a day off after its due day is on time.
   const lateDays = due && doneDay ? (input.lateDays ? input.lateDays(t, due, doneDay) : daysBetween(due, doneDay)) : 0;
   const onTime = calendarOnTime === false && input.lateDays && lateDays <= 0 ? true : calendarOnTime;
-  const when = t.completedAt ? `Done ${momentLabel(t.completedAt, tz)}` : null;
+  const when = t.completedAt ? tr.t('Done {when}', { when: momentLabel(t.completedAt, tz, lang) }, 'daily') : null;
   const mark =
     onTime === true
-      ? { text: 'On time', token: DONE_TOKEN, tones: DONE }
+      ? { text: tr.t('On time'), token: DONE_TOKEN, tones: DONE }
       : onTime === false && lateDays > 0
-        ? { text: `${plural(lateDays, input.lateDays ? 'working day' : 'day')} late`, token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES }
+        ? { text: lateWords(tr, lateDays, Boolean(input.lateDays)), token: DUE_SOON_TOKEN, tones: DUE_SOON_TONES }
         : null;
   const href = taskLink(input.appUrl, t.id);
   const meta = [projectLine(t.project, input.groupByCompany), when].filter((x): x is string => !!x);
@@ -997,28 +1060,32 @@ function completedRow(t: DailyTask, input: DailyEmailInput, c: Brand['colors'], 
 }
 
 /** One project the person runs: tile and name, done of total; at the right, its bar and what needs them. */
-function projectRow(f: DailyProjectFigures, input: DailyEmailInput, c: Brand['colors'], first: boolean): Piece {
+function projectRow(f: DailyProjectFigures, input: In, c: Brand['colors'], first: boolean): Piece {
+  const { tr } = input;
   const p = f.project;
   const href = projectLink(input.appUrl, p.id);
   const pct = Math.max(0, Math.min(100, Math.round(f.pct)));
-  const facts = [p.code, `${f.done} of ${f.total} done`].filter(Boolean).join(' · ');
+  const doneOf = tr.t('{done} of {total} done', { done: f.done, total: f.total }, 'daily');
+  const facts = [p.code, doneOf].filter(Boolean).join(' · ');
   const marks: string[] = [];
   const words: string[] = [];
   if (f.overdue > 0) {
-    marks.push(badge(`${f.overdue} overdue`, OVERDUE_TOKEN, OVERDUE_TONES));
-    words.push(`${f.overdue} overdue`);
-  } else words.push('nothing overdue');
+    const late = tr.t('{count} overdue', { count: f.overdue }, 'daily');
+    marks.push(badge(late, OVERDUE_TOKEN, OVERDUE_TONES));
+    words.push(late);
+  } else words.push(tr.t('nothing overdue'));
   if (f.waiting > 0) {
-    marks.push(`<a href="${safeHref(toApproveLink(input.appUrl))}" target="_blank" style="text-decoration:none">${badge(`${f.waiting} to approve`, WAITING_TOKEN, WAITING)}</a>`);
-    words.push(`${f.waiting} to approve`);
+    const toApprove = tr.t('{count} to approve', { count: f.waiting }, 'daily');
+    marks.push(`<a href="${safeHref(toApproveLink(input.appUrl))}" target="_blank" style="text-decoration:none">${badge(toApprove, WAITING_TOKEN, WAITING)}</a>`);
+    words.push(toApprove);
   }
-  if (!marks.length) marks.push(`<span class="email-muted" style="display:inline-block;margin-top:4px;font-size:12px;line-height:18px;color:${c.ink2}">Nothing overdue</span>`);
+  if (!marks.length) marks.push(`<span class="email-muted" style="display:inline-block;margin-top:4px;font-size:12px;line-height:18px;color:${c.ink2}">${escapeHtml(tr.t('Nothing overdue'))}</span>`);
   const html =
     `<tr><td class="email-card" style="padding:9px 12px;background:${c.surface}${first ? '' : `;border-top:1px solid ${c.line}`}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr>` +
     `<td class="em-col" valign="top" style="padding-right:10px"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td width="38" valign="top" style="width:38px;padding-top:2px">${projectTile(p, input, c, 28)}</td><td valign="top" style="padding:0"><a href="${safeHref(href)}" target="_blank" dir="auto" class="email-text" style="font-size:15px;line-height:1.35;font-weight:800;color:${c.ink};text-decoration:none">${escapeHtml(p.name)} ›</a>${muted(facts, c)}</td></tr></table></td>` +
     `<td class="em-col em-right" valign="top" width="220" style="width:220px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%"><tr><td valign="middle" style="padding:0">${bar(pct, DONE_TOKEN, DONE, { height: 8 })}</td><td class="email-text" width="44" align="right" valign="middle" style="width:44px;padding-left:8px;font-size:14px;font-weight:800;color:${c.ink}">${pct}%</td></tr></table><div style="font-size:0;line-height:0">${marks.join(' ')}</div></td>` +
     `</tr></table></td></tr>`;
-  return { html, text: [`- ${p.name} — ${pct}% complete (${f.done} of ${f.total} done) · ${words.join(' · ')}`, `  ${href}`].join('\n') };
+  return { html, text: [`- ${p.name} — ${tr.t('{pct}% complete ({done} of {total} done)', { pct, done: f.done, total: f.total }, 'daily')} · ${words.join(' · ')}`, `  ${href}`].join('\n') };
 }
 
 // ── Footer ───────────────────────────────────────────────────────────────────
@@ -1043,19 +1110,21 @@ function button(label: string, href: string, brand: Brand): Piece {
 }
 
 /** When the email comes (and in which time zone), and the links to change it. */
-function preferences(input: DailyEmailInput, c: Brand['colors']): Piece {
+function preferences(input: In, c: Brand['colors']): Piece {
+  const { tr } = input;
   const app = input.appUrl;
   const links = [
-    { label: 'Daily email settings', href: settingsLink(app, 'daily-email') },
-    { label: 'Time zone', href: settingsLink(app, 'time-zone') },
-    { label: 'Notification settings', href: settingsLink(app, 'notifications') },
+    { label: tr.t('Daily email settings'), href: settingsLink(app, 'daily-email') },
+    { label: tr.t('Time zone'), href: settingsLink(app, 'time-zone') },
+    { label: tr.t('Notification settings'), href: settingsLink(app, 'notifications') },
   ];
-  const line = `You get this email at ${input.time} every morning, ${input.timeZone} time.`;
+  const line = tr.t('You get this email at {time} every morning, {zone} time.', { time: input.time, zone: input.timeZone }, 'daily');
+  const change = tr.t('Change what is in it or when it comes:');
   return {
-    html: `<p class="email-muted" style="margin:0;font-size:13px;line-height:1.6;color:${c.ink2}">${escapeHtml(line)} Change what is in it or when it comes: ${links
+    html: `<p class="email-muted" style="margin:0;font-size:13px;line-height:1.6;color:${c.ink2}">${escapeHtml(line)} ${escapeHtml(change)} ${links
       .map((l) => `<a href="${safeHref(l.href)}" target="_blank" class="email-link" style="color:${c.brand};font-weight:700;text-decoration:underline">${escapeHtml(l.label)}</a>`)
       .join(' · ')}</p>`,
-    text: [`${line} Change what is in it or when it comes:`, ...links.map((l) => `  - ${l.label}: ${l.href}`)].join('\n'),
+    text: [`${line} ${change}`, ...links.map((l) => `  - ${l.label}: ${l.href}`)].join('\n'),
   };
 }
 

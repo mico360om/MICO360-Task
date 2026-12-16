@@ -3,6 +3,9 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { RoomViewer } from './rooms';
 import type { RoomAi } from './room-ai';
+import type { Lang } from '../../lib/i18n-core';
+import { saidLang } from '../../lib/request-lang';
+import { fallbackTitleIn, findResultIn } from './room-ai-lang';
 
 /**
  * Room AI (owner, 16 Dec 2026; docs/superpowers/specs/2026-12-16-room-ai-design.md): find a room by typing, the
@@ -13,6 +16,8 @@ export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi:
   const { roomAi, guard } = deps;
   const own = { preHandler: guard.authenticate };
   const viewerOf = (req: FastifyRequest): RoomViewer => ({ id: req.user!.id, roles: req.user!.roles ?? [] });
+  /** Arabic version (Dec 2026): the page's language (X-Lang), else the person's own. */
+  const langOf = async (req: FastifyRequest): Promise<Lang> => saidLang(req) ?? ((await roomAi.langOf?.(req.user!.id)) || 'en');
   const id = z.string().min(1).max(64);
   const month = z.string().regex(/^\d{4}-\d{2}$/).optional();
   const hhmm = z.string().max(5);
@@ -31,7 +36,7 @@ export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi:
 
   app.post('/rooms/find', { ...own, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const body = z.object({ text: z.string().trim().max(300).optional(), criteria: criteria.optional(), ai: z.boolean().optional() }).strict().parse(req.body ?? {});
-    return { data: await roomAi.find(viewerOf(req), body) };
+    return { data: findResultIn(await roomAi.find(viewerOf(req), body), await langOf(req)) };
   });
 
   app.get('/rooms/right-size', own, async (req) => {
@@ -41,7 +46,11 @@ export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi:
     return { data: await roomAi.rightSize(viewerOf(req), q) };
   });
 
-  app.get('/room-bookings/checks', own, async (req) => ({ data: await roomAi.checks(viewerOf(req)) }));
+  app.get('/room-bookings/checks', own, async (req) => {
+    const rows = await roomAi.checks(viewerOf(req));
+    const lang = rows.length ? await langOf(req) : 'en';
+    return { data: rows.map((r) => ({ ...r, title: fallbackTitleIn(r.title, lang) })) };
+  });
 
   app.post('/room-bookings/:id/still-needed', own, async (req) => {
     const { id: bookingId } = z.object({ id }).parse(req.params);
@@ -55,7 +64,11 @@ export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi:
   }));
   app.put('/admin/room-insights/email', own, async (req) => ({ data: await roomAi.setEmail(viewerOf(req), z.object({ on: z.boolean() }).strict().parse(req.body ?? {}).on) }));
 
-  app.get('/admin/room-no-shows', own, async (req) => ({ data: await roomAi.noShowSeries(viewerOf(req)) }));
+  app.get('/admin/room-no-shows', own, async (req) => {
+    const rows = await roomAi.noShowSeries(viewerOf(req));
+    const lang = rows.length ? await langOf(req) : 'en';
+    return { data: rows.map((r) => ({ ...r, title: fallbackTitleIn(r.title, lang) })) };
+  });
   app.post('/admin/room-no-shows/release', own, async (req) => ({
     data: await roomAi.releaseSeries(viewerOf(req), z.object({ seriesKey: id }).strict().parse(req.body ?? {}).seriesKey),
   }));

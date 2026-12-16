@@ -11,6 +11,8 @@ import {
   type PreferenceStore,
 } from './notification-preferences';
 import { activeNoticeBatch } from './notice-batch';
+import { noticeIn } from './notice-text';
+import type { Lang } from '../../lib/i18n-core';
 
 /** How the phone push of one notification is shown (see PushDeliveryOptions): its channel, how long it lasts, its tag. */
 export interface NotificationPushOptions {
@@ -96,9 +98,13 @@ export interface NotificationServiceDeps {
   isClient?: (userId: string) => Promise<boolean>;
   /** Notification & Scheduling centre: channels, required kinds, quiet hours, Pause. Absent: muted types only (as before). */
   delivery?: NotificationDelivery;
+  /** Arabic version: a person's language — their push and live pop-up are in it (English when absent). */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
-export function createNotificationService({ notifications, preferences, push, logger, onDelivered, isClient, delivery }: NotificationServiceDeps) {
+export function createNotificationService({ notifications, preferences, push, logger, onDelivered, isClient, delivery, langOf }: NotificationServiceDeps) {
+  const readerLang = async (userId: string): Promise<Lang> => (langOf ? langOf(userId).catch(() => 'en' as const) : 'en');
+
   /** Create a notification unless the recipient has muted this type. Returns null when suppressed. */
   async function notify(input: CreateNotificationData, opts?: NotifyOptions): Promise<NotificationRecord | null> {
     // Bulk lane: while a bulk task change runs, its notices are gathered (one combined per person, after).
@@ -207,31 +213,41 @@ export function createNotificationService({ notifications, preferences, push, lo
   function sendPush(input: CreateNotificationData, record: NotificationRecord, opts?: NotifyOptions): void {
     // Muted types never reach the phone either — the push goes out only for a stored notification.
     if (push) {
-      push
-        // The stored notification's id: a tap on the phone reads exactly this one (5c review).
-        .sendToUser(input.userId, {
-          title: input.title,
-          body: input.body ?? null,
+      readerLang(input.userId)
+        .then((lang) => {
+          const said = noticeIn({ title: input.title, body: input.body ?? null, textKeys: record.textKeys ?? null }, lang);
+          return push.sendToUser(input.userId, {
+          title: said.title,
+          body: said.body ?? null,
           entityType: input.entityType ?? null,
           entityId: input.entityId ?? null,
           notificationId: record.id,
           ...opts?.push,
+          });
         })
         .catch((err) => logger?.error('push notification failed', { err, userId: input.userId, type: input.type }));
     }
   }
 
   function live(input: CreateNotificationData, record: NotificationRecord): void {
-    try {
-      onDelivered?.(record);
-    } catch (err) {
-      logger?.error('live notification failed', { err, userId: input.userId, type: input.type });
-    }
+    if (!onDelivered) return;
+    const send = (r: NotificationRecord) => {
+      try {
+        onDelivered(r);
+      } catch (err) {
+        logger?.error('live notification failed', { err, userId: input.userId, type: input.type });
+      }
+    };
+    // In the reader's language (Arabic version); without a language rule, at once as before.
+    if (!langOf || !record.textKeys) return send(record);
+    void readerLang(record.userId).then((lang) => send(noticeIn(record, lang)));
   }
 
   /** companies: `scope` limits the list to rows about no project or about its projects (the bell's company filter). */
-  async function listForUser(userId: string, scope?: ListScope): Promise<NotificationRecord[]> {
-    return notifications.list(userId, scope?.projectIds ?? null);
+  async function listForUser(userId: string, scope?: ListScope, lang?: Lang): Promise<NotificationRecord[]> {
+    const rows = await notifications.list(userId, scope?.projectIds ?? null);
+    const l = lang ?? (await readerLang(userId));
+    return rows.map((n) => noticeIn(n, l));
   }
 
   async function unreadCount(userId: string, scope?: ListScope): Promise<number> {
@@ -258,7 +274,8 @@ export function createNotificationService({ notifications, preferences, push, lo
    * One page of the list (1.22): newest first, after the cursor's row, of the Unread tab and the
    * chips, in `scope` (the companies rule, unchanged). `nextCursor` is null when nothing is older.
    */
-  async function listPage(userId: string, scope?: ListScope, query: NotificationPageQuery = {}): Promise<{ data: NotificationView[]; nextCursor: string | null }> {
+  async function listPage(userId: string, scope?: ListScope, query: NotificationPageQuery = {}, lang?: Lang): Promise<{ data: NotificationView[]; nextCursor: string | null }> {
+    const l = lang ?? (await readerLang(userId));
     const before = decodeNotificationCursor(query.cursor);
     const limit = query.limit ?? 100;
     const types = typesOfKinds(query.kinds);
@@ -285,8 +302,9 @@ export function createNotificationService({ notifications, preferences, push, lo
     );
     const last = page[page.length - 1];
     return {
-      data: page.map((n) => ({
-        ...n,
+      data: page.map(({ textKeys: _keys, ...n }) => ({
+        ...noticeIn({ ...n, textKeys: _keys }, l),
+        textKeys: undefined,
         projectId: n.projectId ?? null,
         project: (n.projectId && looks.get(n.projectId)) || null,
         taskKey: (n.entityType === 'task' && n.entityId && keys.get(n.entityId)) || null,

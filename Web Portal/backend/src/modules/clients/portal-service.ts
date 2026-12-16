@@ -12,6 +12,7 @@ import { CLIENT_ROLE } from './client-kind';
 import { GRANT_COLUMNS, GRANT_WORDS, grantRows, type ClientGrant, type GrantRow } from './client-grants';
 import { canSignOff, currentAcceptance } from './sign-off';
 import type { NoticeSettings } from './client-notices';
+import { translateText, type Lang } from '../../lib/server-i18n';
 import {
   actionsOf,
   clientMaySeeFile,
@@ -92,6 +93,11 @@ export interface PortalNotice {
 
 export interface PortalDeps {
   prisma: PrismaClient;
+  /**
+   * Arabic version (Dec 2026): the client account's language — their bell's lines (stored in English: "Ready for
+   * your sign-off: …", "Minutes of …") are drawn in it. Absent: as stored.
+   */
+  langOf?: (userId: string) => Promise<Lang>;
   /** The company time zone (today, due days). */
   timeZone: string;
   now?: () => Date;
@@ -519,12 +525,13 @@ export function createPortalService(deps: PortalDeps) {
       if (r.meetingId) return g.meetings && (meetingsOf.get(r.projectId)?.has(r.meetingId) ?? false);
       return false;
     });
+    const lang: Lang = deps.langOf ? await deps.langOf(viewer.client.id).catch((): Lang => 'en') : 'en';
     return {
       unread: visible.filter((r) => r.readAt === null).length,
       items: visible.slice(0, BELL_SIZE).map((r) => ({
         id: r.id,
         kind: NOTICE_KIND[r.kind] ?? 'reply',
-        title: r.title,
+        title: translateText(r.title, lang),
         body: r.kind === 'DOCUMENT' ? r.body : null,
         project: { id: r.projectId, name: grants.get(r.projectId)!.project.name },
         taskId: r.taskId,

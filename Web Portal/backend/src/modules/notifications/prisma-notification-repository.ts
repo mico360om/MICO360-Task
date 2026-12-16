@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient, type Notification } from '@prisma/client';
 import type { NotificationListOptions, NotificationRepository, NotificationScope } from './notification-repository';
 import { normalizePreferences, type NotificationPreferences, type PreferenceStore } from './notification-preferences';
 import type { ReminderLogStore } from './reminder-dispatch';
+import { asNoticeKeys, noticeKeys } from './notice-text';
 
 function toRecord(n: Notification) {
   return {
@@ -15,6 +16,7 @@ function toRecord(n: Notification) {
     readAt: n.readAt,
     createdAt: n.createdAt,
     projectId: n.projectId,
+    textKeys: asNoticeKeys(n.textKeys),
   };
 }
 
@@ -55,6 +57,7 @@ export function createPrismaNotificationRepository(prisma: PrismaClient): Notifi
             type: data.type,
             title: data.title,
             body: data.body ?? undefined,
+            textKeys: (noticeKeys(data.title, data.body) ?? undefined) as Prisma.InputJsonValue | undefined,
             entityType: data.entityType ?? undefined,
             entityId: data.entityId ?? undefined,
             projectId: projectId ?? undefined,
@@ -84,7 +87,7 @@ export function createPrismaNotificationRepository(prisma: PrismaClient): Notifi
       return n ? toRecord(n) : null;
     },
     async refresh(id, data) {
-      return toRecord(await prisma.notification.update({ where: { id }, data: { title: data.title, body: data.body ?? null, createdAt: new Date() } }));
+      return toRecord(await prisma.notification.update({ where: { id }, data: { title: data.title, body: data.body ?? null, textKeys: (noticeKeys(data.title, data.body) ?? Prisma.DbNull) as Prisma.InputJsonValue, createdAt: new Date() } }));
     },
     async markEntityRead(userId, entityType, entityId) {
       const { count } = await prisma.notification.updateMany({ where: { userId, entityType, entityId, readAt: null }, data: { readAt: new Date() } });
