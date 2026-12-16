@@ -1,4 +1,5 @@
 import type { Channels, PersonPolicy, PolicyKind } from '../../api/notification-settings';
+import { msg } from '../i18n';
 
 /**
  * Settings → Notifications presets (My settings v2, Dec 2026): one tap sets every kind's channels. Only what the
@@ -6,9 +7,9 @@ import type { Channels, PersonPolicy, PolicyKind } from '../../api/notification-
  */
 export type NoticePreset = 'everything' | 'important' | 'quiet';
 export const NOTICE_PRESETS: { value: NoticePreset; label: string; hint: string }[] = [
-  { value: 'everything', label: 'Everything', hint: 'Every notice in the app, on your phone and by email.' },
-  { value: 'important', label: 'Important only', hint: 'Your tasks, deadlines, approvals, @mentions and meetings on your phone; the rest in the app only.' },
-  { value: 'quiet', label: 'Quiet', hint: 'Everything in the app only — no phone notices or emails (except what your company requires).' },
+  { value: 'everything', label: msg('Everything'), hint: msg('Every notice in the app, on your phone and by email.') },
+  { value: 'important', label: msg('Important only'), hint: msg('Your tasks, deadlines, approvals, @mentions and meetings on your phone; the rest in the app only.') },
+  { value: 'quiet', label: msg('Quiet'), hint: msg('Everything in the app only — no phone notices or emails (except what your company requires).') },
 ];
 
 /** What “Important only” keeps on the phone. */

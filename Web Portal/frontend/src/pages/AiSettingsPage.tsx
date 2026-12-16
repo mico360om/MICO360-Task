@@ -8,6 +8,7 @@ import { ProvidersSection } from '../components/ai-settings/ProvidersSection';
 import { ModelsSection } from '../components/ai-settings/ModelsSection';
 import { DefaultsSection } from '../components/ai-settings/DefaultsSection';
 import { AiFeaturesArea } from '../components/ai-settings/AiFeaturesArea';
+import { t } from '../lib/i18n';
 
 /**
  * AI Management (admin): connect providers (their models load by themselves), choose which models
@@ -23,16 +24,16 @@ export function AiSettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
-        title="AI Management"
+        eyebrow={t('Admin')}
+        title={t('AI Management')}
         learn="admin"
-        subtitle="Connect AI providers, choose the models people can use, and the defaults. Changes apply immediately — no restart. Every change is recorded in the audit log."
+        subtitle={t('Connect AI providers, choose the models people can use, and the defaults. Changes apply immediately — no restart. Every change is recorded in the audit log.')}
       />
 
       {q.isLoading ? (
-        <p className="text-ink-2">Loading…</p>
+        <p className="text-ink-2">{t('Loading…')}</p>
       ) : q.isError ? (
-        <LoadError what="the AI settings" onRetry={() => void q.refetch()} className="card card-pad" />
+        <LoadError what={t('the AI settings')} onRetry={() => void q.refetch()} className="card card-pad" />
       ) : config ? (
         <div className="flex flex-col gap-8">
           <ProvidersSection config={config} apply={apply} api={api} />

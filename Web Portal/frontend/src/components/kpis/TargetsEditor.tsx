@@ -1,16 +1,18 @@
 import { useEffect, useId, useState } from 'react';
 import type { TargetChange, TargetEntry, TargetSource } from '../../api/kpis';
-import { formatKpiTarget } from '../../lib/kpi-format';
+import { kpiTargetText, kpiWord } from '../../lib/kpi-words';
 import { Button } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
+import { msg, t } from '../../lib/i18n';
 
+/** Whose target is in force, with it: "This project’s: At least 85%". */
 const SOURCE_WORDS: Record<TargetSource, string> = {
-  project: 'This project’s',
-  company: 'The company’s',
-  site: 'The site’s',
-  default: 'Built-in',
+  project: msg('This project’s: {target}'),
+  company: msg('The company’s: {target}'),
+  site: msg('The site’s: {target}'),
+  default: msg('Built-in: {target}'),
 };
-const UNIT_WORDS: Record<TargetEntry['unit'], string> = { percent: '%', days: 'working days', hours: 'working hours', tasks: 'tasks', perWeek: 'a week', items: 'items' };
+const UNIT_WORDS: Record<TargetEntry['unit'], string> = { percent: '%', days: msg('working days'), hours: msg('working hours'), tasks: msg('tasks'), perWeek: msg('a week'), items: msg('items') };
 
 interface Row {
   target: string;
@@ -48,7 +50,7 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
       const target = r.target.trim() === '' ? null : Number(r.target);
       const band = r.band.trim() === '' ? null : Number(r.band);
       if ((target !== null && !Number.isFinite(target)) || (band !== null && (!Number.isFinite(band) || band < 0))) {
-        setProblem(`${m.label}: use numbers (or leave it empty).`);
+        setProblem(t('{kpi}: use numbers (or leave it empty).', { kpi: kpiWord(m.label) }));
         return;
       }
       if (target === m.target && band === m.amberBand) continue;
@@ -62,17 +64,17 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
     <form onSubmit={submit} aria-describedby={`${id}-help`}>
       <p id={`${id}-help`} className="mb-3 text-sm text-ink-2">
         {level === 'company'
-          ? 'Every project uses these unless whoever runs it sets its own. Leave a target empty for no target (no light). The amber band is how far off still counts as close (empty: 10% of the target).'
-          : 'This project’s own targets replace the company’s. Leave a target empty for no target here; “Use the company’s” goes back to the company default.'}
+          ? t('Every project uses these unless whoever runs it sets its own. Leave a target empty for no target (no light). The amber band is how far off still counts as close (empty: 10% of the target).')
+          : t('This project’s own targets replace the company’s. Leave a target empty for no target here; “Use the company’s” goes back to the company default.')}
       </p>
       <div className="table-scroll overflow-x-auto">
         <table className="w-full min-w-[36rem] text-sm">
           <thead>
-            <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-ink-3">
-              <th scope="col" className="py-2 pe-3">KPI</th>
-              <th scope="col" className="py-2 pe-3">Target</th>
-              <th scope="col" className="py-2 pe-3">Amber band</th>
-              <th scope="col" className="py-2">Now</th>
+            <tr className="border-b border-line text-start text-xs font-semibold uppercase tracking-wide text-ink-3">
+              <th scope="col" className="py-2 pe-3">{t('KPI')}</th>
+              <th scope="col" className="py-2 pe-3">{t('Target')}</th>
+              <th scope="col" className="py-2 pe-3">{t('Amber band')}</th>
+              <th scope="col" className="py-2">{t('Now')}</th>
             </tr>
           </thead>
           <tbody>
@@ -80,24 +82,24 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
               const r = rows[m.metric]!;
               return (
                 <tr key={m.metric} className="border-b border-line/70 align-top">
-                  <th scope="row" className="py-2 pe-3 text-left font-medium text-ink">
-                    {m.label}
-                    <span className="block text-xs font-normal text-ink-3">{m.metric === 'progress' ? 'Completion against time used, %' : `${m.direction === 'higher' ? 'At least' : 'At most'}, ${UNIT_WORDS[m.unit]}`}</span>
+                  <th scope="row" className="py-2 pe-3 text-start font-medium text-ink">
+                    <bdi>{kpiWord(m.label)}</bdi>
+                    <span className="block text-xs font-normal text-ink-3">{m.metric === 'progress' ? t('Completion against time used, %') : m.direction === 'higher' ? t('At least, {unit}', { unit: t(UNIT_WORDS[m.unit]) }) : t('At most, {unit}', { unit: t(UNIT_WORDS[m.unit]) })}</span>
                   </th>
                   <td className="py-2 pe-3">
                     <input
-                      aria-label={`${m.label}: target`}
+                      aria-label={t('{kpi}: target', { kpi: kpiWord(m.label) })}
                       inputMode="decimal"
                       value={r.target}
                       disabled={r.inherit}
-                      placeholder="No target"
+                      placeholder={t('No target')}
                       onChange={(e) => set(m.metric, { target: e.target.value })}
                       className={`w-28 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-60 ${TOUCH_TALL}`}
                     />
                   </td>
                   <td className="py-2 pe-3">
                     <input
-                      aria-label={`${m.label}: amber band`}
+                      aria-label={t('{kpi}: amber band', { kpi: kpiWord(m.label) })}
                       inputMode="decimal"
                       value={r.band}
                       disabled={r.inherit}
@@ -108,12 +110,12 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
                   </td>
                   <td className="py-2 text-xs text-ink-2">
                     <span className="block">
-                      {SOURCE_WORDS[r.inherit ? 'company' : m.source]}: {formatKpiTarget(m.metric, m.unit, m.direction, m.target)}
+                      {t(SOURCE_WORDS[r.inherit ? 'company' : m.source], { target: kpiTargetText(m.metric, m.unit, m.direction, m.target) })}
                     </span>
                     {m.own ? (
                       <label className={`mt-1 inline-flex items-center gap-1.5 ${TOUCH_TALL}`}>
                         <input type="checkbox" checked={r.inherit} onChange={(e) => set(m.metric, { inherit: e.target.checked })} />
-                        {level === 'project' ? 'Use the company’s' : 'Use the built-in default'}
+                        {level === 'project' ? t('Use the company’s') : t('Use the built-in default')}
                       </label>
                     ) : null}
                   </td>
@@ -131,12 +133,10 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         {onCancel ? (
           <Button type="button" variant="secondary" onClick={onCancel} disabled={busy} className={TOUCH_TALL}>
-            Cancel
-          </Button>
+            {t('Cancel')}</Button>
         ) : null}
         <Button type="submit" loading={busy} className={TOUCH_TALL}>
-          Save targets
-        </Button>
+          {t('Save targets')}</Button>
       </div>
     </form>
   );

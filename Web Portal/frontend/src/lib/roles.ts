@@ -5,16 +5,18 @@
  * Reports, Workload, KPIs and Room approvals for those companies; the admin pages stay administrators'. The server
  * decides every one of those; the website only shows or hides what the server allows.
  */
+import { msg } from './i18n';
+
 export const ADMIN_ROLE = 'ADMIN';
 export const MANAGER_ROLE = 'MANAGER';
 export const EMPLOYEE_ROLE = 'EMPLOYEE';
 export const CLIENT_ROLE = 'CLIENT';
 
 export const ROLE_LABELS: Readonly<Record<string, string>> = {
-  [ADMIN_ROLE]: 'Administrator',
-  [MANAGER_ROLE]: 'Manager',
-  [EMPLOYEE_ROLE]: 'Employee',
-  [CLIENT_ROLE]: 'Client',
+  [ADMIN_ROLE]: msg('Administrator'),
+  [MANAGER_ROLE]: msg('Manager'),
+  [EMPLOYEE_ROLE]: msg('Employee'),
+  [CLIENT_ROLE]: msg('Client'),
 };
 
 /** A company Manager: holds the Manager role and is not an administrator (an administrator's rights are wider). */
@@ -32,4 +34,4 @@ export function roleLabel(roles: readonly string[] | null | undefined): string {
 }
 
 /** The words under the role choice (New user, Edit user). */
-export const MANAGER_HINT = 'Sees and runs every project of their companies, with Management and Reports. Not the admin pages.';
+export const MANAGER_HINT = msg('Sees and runs every project of their companies, with Management and Reports. Not the admin pages.');

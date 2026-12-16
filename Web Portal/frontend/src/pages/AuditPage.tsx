@@ -1,4 +1,3 @@
-import { dateTimeText } from '../lib/day-words';
 import { useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -14,9 +13,11 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TaskKey } from '../components/TaskKey';
 import { auditActionWords } from '../lib/audit-words';
 import { TOUCH_TALL } from '../lib/touch';
+import { msg, plural, t } from '../lib/i18n';
+import { dateTimeTextL } from '../lib/i18n/day-words-l10n';
 
 /** How the Entity column names what an entry is about (go-live). */
-const ENTITY_KIND = { user: 'Person', project: 'Project', meeting: 'Meeting' } as const;
+const ENTITY_KIND = { user: msg('Person'), project: msg('Project'), meeting: msg('Meeting') } as const;
 
 /** Entries per page ("Load older entries" fetches the next page before the oldest one shown). */
 export const AUDIT_PAGE_SIZE = 100;
@@ -38,7 +39,7 @@ function short(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'string') return v.length > 40 ? `${v.slice(0, 39)}…` : v;
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  if (Array.isArray(v)) return v.every((x) => typeof x === 'string' || typeof x === 'number') && v.length <= 4 ? v.join(', ') || '—' : `${v.length} items`;
+  if (Array.isArray(v)) return v.every((x) => typeof x === 'string' || typeof x === 'number') && v.length <= 4 ? v.join(', ') || '—' : plural(v.length, { one: '{count} item', other: '{count} items' });
   return '{…}';
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -55,7 +56,7 @@ export function summarizeChange(oldValue: unknown, newValue: unknown): string[] 
     for (const k of keys) {
       if (same(before[k], after[k])) continue;
       if (!isRecord(oldValue)) lines.push(`${k}: ${show(k, after[k])}`);
-      else if (!isRecord(newValue)) lines.push(`${k} was ${show(k, before[k])}`);
+      else if (!isRecord(newValue)) lines.push(t('{field} was {value}', { field: k, value: show(k, before[k]) }));
       else lines.push(`${k}: ${show(k, before[k])} → ${show(k, after[k])}`);
     }
   } else if (!same(oldValue, newValue) && (oldValue !== undefined || newValue !== undefined)) {
@@ -64,7 +65,7 @@ export function summarizeChange(oldValue: unknown, newValue: unknown): string[] 
   }
   if (lines.length > MAX_CHANGE_LINES) {
     const extra = lines.length - (MAX_CHANGE_LINES - 1);
-    return [...lines.slice(0, MAX_CHANGE_LINES - 1), `+${extra} more`];
+    return [...lines.slice(0, MAX_CHANGE_LINES - 1), t('+{count} more', { count: extra })];
   }
   return lines;
 }
@@ -110,10 +111,10 @@ export function AuditPage() {
   const directory = Array.isArray(dirQ.data) ? dirQ.data : [];
   // Someone not in the directory (a deleted account, a client) gets the name the server sends; never a raw id.
   const nameOf = (userId: string | null, userName?: string | null): string => {
-    if (!userId) return 'System';
+    if (!userId) return t('System');
     const u = directory.find((d) => d.id === userId);
     if (u) return `${u.firstName} ${u.lastName}`.trim() || u.username;
-    return userName?.trim() || 'Removed account';
+    return userName?.trim() || t('Removed account');
   };
 
   const allRows = useMemo(() => {
@@ -159,67 +160,65 @@ export function AuditPage() {
     // The whole log's modules, also those only in entries not loaded yet.
     if (Array.isArray(logModules)) for (const m of logModules) if (typeof m === 'string' && m) mods.add(m);
     if (filters.module) mods.add(filters.module);
-    return [{ value: '', label: 'All modules' }, ...[...mods].sort().map((m) => ({ value: m, label: m }))];
+    return [{ value: '', label: t('All modules') }, ...[...mods].sort().map((m) => ({ value: m, label: m }))];
   }, [knownModules, logModules, filters.module]);
   const userOptions = [
-    { value: '', label: 'Anyone' },
+    { value: '', label: t('Anyone') },
     ...directory.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() || u.username, hint: `@${u.username}` })),
   ];
   // "15 Jun 2026, 16:00" in the company zone (day before month, 24-hour).
-  const when = (iso: string) => dateTimeText(iso, timeZone) || '—';
+  const when = (iso: string) => dateTimeTextL(iso, timeZone) || '—';
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
 
   return (
     <div>
-      <PageHeader eyebrow="Admin" title="Audit Logs" subtitle="Security-relevant events across the workspace — who did what, from where, and what changed." />
+      <PageHeader eyebrow={t('Admin')} title={t('Audit Logs')} subtitle={t('Security-relevant events across the workspace — who did what, from where, and what changed.')} />
 
       {/* On a phone two to a row (module and person, from and to); one wrapping line from sm up. */}
       <div className="card mb-4 grid grid-cols-2 items-end gap-2 p-2.5 sm:flex sm:flex-wrap">
-        <span className="col-span-2 self-center px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">Filter</span>
-        <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel="Filter by module" value={boxes.module} onChange={(v) => set({ module: v })} options={moduleOptions} /></div>
-        <div className="min-w-0 sm:w-48"><SearchableSelect ariaLabel="Filter by user" value={boxes.userId} onChange={(v) => set({ userId: v })} options={userOptions} /></div>
+        <span className="col-span-2 self-center px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{t('Filter')}</span>
+        <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={t('Filter by module')} value={boxes.module} onChange={(v) => set({ module: v })} options={moduleOptions} /></div>
+        <div className="min-w-0 sm:w-48"><SearchableSelect ariaLabel={t('Filter by user')} value={boxes.userId} onChange={(v) => set({ userId: v })} options={userOptions} /></div>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
-          From
-          <input type="date" aria-label="From date" value={boxes.from} max={to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
+          {t('From')}<input type="date" aria-label={t('From date')} value={boxes.from} max={to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
         </label>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
-          To
-          <input type="date" aria-label="To date" value={boxes.to} min={from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
+          {t('To')}<input type="date" aria-label={t('To date')} value={boxes.to} min={from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className={`w-full rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-ink outline-none focus:border-brand sm:w-auto ${TOUCH_TALL}`} />
         </label>
         {filtersActive ? (
-          <button type="button" onClick={() => setFilters(NO_FILTERS)} className="col-span-2 self-center justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">Clear</button>
+          <button type="button" onClick={() => setFilters(NO_FILTERS)} className="col-span-2 self-center justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">{t('Clear')}</button>
         ) : null}
       </div>
 
-      <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log entries">
+      <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label={t('Audit log entries')}>
         {backwards ? (
-          <p role="alert" className="p-4 text-sm text-danger">The start date must be on or before the end date.</p>
+          <p role="alert" className="p-4 text-sm text-danger">{t('The start date must be on or before the end date.')}</p>
         ) : q.isLoading ? (
-          <p className="p-4 text-ink-2">Loading…</p>
+          <p className="p-4 text-ink-2">{t('Loading…')}</p>
         ) : q.isError ? (
           <p role="alert" className="p-4 text-danger">
-            Couldn’t load the audit log.{' '}
-            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">Retry</button>
+            {t('Couldn’t load the audit log.')}{' '}
+            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">{t('Retry')}</button>
           </p>
         ) : rows.length === 0 ? (
           <EmptyState
             bare
-            title={filtersActive ? 'No entries match these filters' : 'No audit entries yet'}
-            description={filtersActive ? 'Try a wider date range or clear the filters.' : 'Security-relevant actions across the workspace will be logged here.'}
+            title={filtersActive ? t('No entries match these filters') : t('No audit entries yet')}
+            description={filtersActive ? t('Try a wider date range or clear the filters.') : t('Security-relevant actions across the workspace will be logged here.')}
           />
         ) : (
           // Go-live: fits a 1280px window (actions in words that wrap, names instead of ids); only below
           // 44rem (a phone) does the table scroll sideways in the region above instead of squeezing "Changes".
           <table className="w-full min-w-[44rem] text-sm">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
-                <th className="p-3">When</th>
-                <th className="p-3">Who</th>
-                <th className="p-3">Action</th>
-                <th className="p-3">Module</th>
-                <th className="p-3">Entity</th>
-                <th className="p-3">Changes</th>
-                <th className="p-3">IP address</th>
+              <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
+                <th className="p-3">{t('When')}</th>
+                <th className="p-3">{t('Who')}</th>
+                <th className="p-3">{t('Action')}</th>
+                <th className="p-3">{t('Module')}</th>
+                <th className="p-3">{t('Entity')}</th>
+                <th className="p-3">{t('Changes')}</th>
+                <th className="p-3">{t('IP address')}</th>
               </tr>
             </thead>
             <tbody>
@@ -232,16 +231,16 @@ export function AuditPage() {
                     <td dir="auto" className="p-3 font-medium text-ink">
                       {a.actedById ? (
                         <span data-acted-by>
-                          {nameOf(a.actedById, a.actedByName)} <span className="font-normal text-ink-2">as</span> {nameOf(a.userId, a.userName)}
+                          {nameOf(a.actedById, a.actedByName)} <span className="font-normal text-ink-2">{t('as')}</span> {nameOf(a.userId, a.userName)}
                         </span>
                       ) : (
                         nameOf(a.userId, a.userName)
                       )}
                     </td>
                     <td className="w-44 p-3" title={a.action}>
-                      <Badge tone={actionTone(a.action)} dot className="whitespace-normal break-words text-left normal-case leading-snug tracking-normal">{auditActionWords(a.action)}</Badge>
+                      <Badge tone={actionTone(a.action)} dot className="whitespace-normal break-words text-start normal-case leading-snug tracking-normal">{auditActionWords(a.action)}</Badge>
                     </td>
-                    <td className="p-3 text-ink-2">{a.module}</td>
+                    <td dir="auto" className="p-3 text-ink-2">{a.module}</td>
                     {/* 1.22.3: a task's entries name it by its number now (the chip) and its title. */}
                     {a.task ? (
                       <td className="p-3 text-xs text-ink-2">
@@ -252,7 +251,7 @@ export function AuditPage() {
                       </td>
                     ) : a.entity ? (
                       <td className="p-3 text-xs text-ink-2">
-                        <span className="block text-[11px] uppercase tracking-wide text-ink-3">{ENTITY_KIND[a.entity.kind] ?? ''}</span>
+                        <span className="block text-[11px] uppercase tracking-wide text-ink-3">{ENTITY_KIND[a.entity.kind] ? t(ENTITY_KIND[a.entity.kind]) : ''}</span>
                         <bdi className="break-words font-medium text-ink">{a.entity.name}</bdi>
                       </td>
                     ) : (
@@ -265,7 +264,7 @@ export function AuditPage() {
                         </ul>
                       )}
                     </td>
-                    <td className="p-3 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{a.ip || '—'}</td>
+                    <td className="p-3 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]"><bdi>{a.ip || '—'}</bdi></td>
                   </tr>
                 );
               })}
@@ -277,7 +276,7 @@ export function AuditPage() {
       {/* How many are shown (and Load more) once there is something; the empty state says enough. */}
       {!q.isLoading && !q.isError && rows.length > 0 ? (
         <div className="mt-3 flex items-center justify-center gap-3 text-xs text-ink-3">
-          <span>{rows.length} entr{rows.length === 1 ? 'y' : 'ies'} shown</span>
+          <span>{plural(rows.length, { one: '{count} entry shown', other: '{count} entries shown' })}</span>
           {q.hasNextPage ? (
             <button
               type="button"
@@ -285,10 +284,10 @@ export function AuditPage() {
               disabled={q.isFetchingNextPage}
               className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand hover:text-brand disabled:opacity-60"
             >
-              {q.isFetchingNextPage ? 'Loading…' : 'Load older entries'}
+              {q.isFetchingNextPage ? t('Loading…') : t('Load older entries')}
             </button>
           ) : null}
-          {q.isFetchNextPageError ? <span role="alert" className="text-danger">Couldn’t load older entries.</span> : null}
+          {q.isFetchNextPageError ? <span role="alert" className="text-danger">{t('Couldn’t load older entries.')}</span> : null}
         </div>
       ) : null}
     </div>

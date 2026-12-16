@@ -17,17 +17,18 @@ import { TrendsSection } from '../components/management/TrendsSection';
 import { ApprovalsSection } from '../components/management/ApprovalsSection';
 import { ItemsSheet } from '../components/management/ItemsSheet';
 import { ManagementKpiTable } from '../components/kpis/ManagementKpiTable';
-import { plural } from '../components/management/parts';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { dayMonth, filtersFromParams, withFilters } from '../lib/management';
 import { useManagementAccess } from '../lib/useManagementAccess';
+import { plural, t as tx } from '../lib/i18n';
+import { clockText } from '../lib/day-words';
 
 /** Read again every five minutes while open (and when the window comes back into focus). */
 const REFRESH_MS = 5 * 60_000;
 
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading the management overview" className="space-y-4">
+    <div aria-busy="true" aria-label={tx('Loading the management overview')} className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="skeleton h-24 rounded-2xl" />
@@ -46,15 +47,15 @@ function Skeleton() {
 function NoLongerRuns() {
   return (
     <div role="alert" className="card card-pad text-sm text-ink">
-      <p className="font-semibold">You no longer run any projects, so the Management page isn’t open to you.</p>
-      <p className="mt-1 text-ink-2">It shows the projects you own or manage. An administrator can name you as a project’s manager.</p>
-      <Link to="/dashboard" className="tap mt-2 font-semibold text-brand hover:underline touch-wide:!min-h-11">Go to the dashboard</Link>
+      <p className="font-semibold">{tx('You no longer run any projects, so the Management page isn’t open to you.')}</p>
+      <p className="mt-1 text-ink-2">{tx('It shows the projects you own or manage. An administrator can name you as a project’s manager.')}</p>
+      <Link to="/dashboard" className="tap mt-2 font-semibold text-brand hover:underline touch-wide:!min-h-11">{tx('Go to the dashboard')}</Link>
     </div>
   );
 }
 
 /** "updated 10:00" in the company time zone. */
-const clock = (at: string, timeZone: string) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+const clock = (at: string, timeZone: string) => clockText(at, timeZone);
 
 /**
  * Management: one page for leadership — every project's health (red / amber / green with the reasons,
@@ -105,11 +106,11 @@ export function ManagementPage() {
   useEffect(() => {
     if (refused) void qc.invalidateQueries({ queryKey: managementAccessKey });
   }, [refused, qc]);
-  const scopeWords = data?.scope === 'RUN' ? 'the projects you run' : 'all projects';
+  const run = data?.scope === 'RUN';
 
   const [sheet, setSheet] = useState<{ query: ItemQuery; label: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const openList = (query: ItemQuery, from: HTMLElement, label = from.getAttribute('aria-label')?.replace(/: show the list$/, '') ?? 'The list') => {
+  const openList = (query: ItemQuery, from: HTMLElement, label = from.dataset.listLabel ?? from.getAttribute('aria-label') ?? tx('The list')) => {
     opener.current = from;
     setSheet({ query, label });
   };
@@ -123,7 +124,7 @@ export function ManagementPage() {
       const blob = await managementApi(apiClient).pdf(filters);
       downloadBlob(fileNameOf(blob) ?? `management-overview-${data?.today ?? 'today'}.pdf`, blob);
     } catch {
-      setPdfProblem('Couldn’t make the PDF. Please try again.');
+      setPdfProblem(tx('Couldn’t make the PDF. Please try again.'));
     } finally {
       setPdfBusy(false);
     }
@@ -136,7 +137,7 @@ export function ManagementPage() {
       value={o.value}
       hint={o.hint}
       tone={o.tone}
-      {...(o.query && o.count > 0 ? { onClick: () => setSheetFromTile(o.query!, o.action), actionLabel: `${o.action}: show the list` } : {})}
+      {...(o.query && o.count > 0 ? { onClick: () => setSheetFromTile(o.query!, o.action), actionLabel: tx('{label}: show the list', { label: o.action }) } : {})}
     />
   );
   function setSheetFromTile(query: ItemQuery, label: string) {
@@ -147,24 +148,24 @@ export function ManagementPage() {
   return (
     <div data-page="management">
       <PageHeader
-        eyebrow="Workspace"
-        title="Management"
+        eyebrow={tx('Workspace')}
+        title={tx('Management')}
         learn="management"
-        subtitle="Every project’s health, inspections, people and trends."
+        subtitle={tx('Every project’s health, inspections, people and trends.')}
         actions={
           <Button variant="secondary" size="sm" loading={pdfBusy} disabled={!data} onClick={() => void downloadPdf()} className="touch-wide:!min-h-11">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
             </svg>
-            Download PDF
-          </Button>
+            {tx('Download PDF')}</Button>
         }
       />
       {pdfProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{pdfProblem}</p> : null}
       {data ? (
         <p className="mb-3 text-sm text-ink-2">
-          {data.scope === 'ALL' ? 'All projects' : 'The projects you run'} · last {data.period.weeks} weeks ({dayMonth(data.period.from)} – {dayMonth(data.period.to)}) ·{' '}
-          <span>updated {clock(data.generatedAt, data.timeZone)}</span>
+          {data.scope === 'ALL' ? tx('All projects') : tx('The projects you run')} ·{' '}
+          {plural(data.period.weeks, { one: 'last {count} week ({from} – {to})', other: 'last {count} weeks ({from} – {to})' }, { from: dayMonth(data.period.from), to: dayMonth(data.period.to) })} ·{' '}
+          <span>{tx('updated {time}', { time: clock(data.generatedAt, data.timeZone) })}</span>
         </p>
       ) : null}
 
@@ -173,22 +174,40 @@ export function ManagementPage() {
       {refused ? (
         <NoLongerRuns />
       ) : q.isError && !data ? (
-        <LoadError what="the management overview" onRetry={() => void q.refetch()} />
+        <LoadError what={tx('the management overview')} onRetry={() => void q.refetch()} />
       ) : !data || !t ? (
         <Skeleton />
       ) : (
         <div className={`space-y-4 transition-opacity ${q.isFetching && q.isPlaceholderData ? 'opacity-60' : ''}`}>
-          {q.isError ? <LoadError what="the latest figures" onRetry={() => void q.refetch()} /> : null}
+          {q.isError ? <LoadError what={tx('the latest figures')} onRetry={() => void q.refetch()} /> : null}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {tile({ label: 'Projects', value: t.projects, hint: `${t.red} red · ${t.amber} amber · ${t.green} green`, tone: 'brand', query: { metric: 'projects' }, count: t.projects, action: `${plural(t.projects, 'project')}` })}
-            {tile({ label: 'In red', value: t.red, hint: 'Need attention now', tone: 'late', query: { metric: 'projects', rag: 'RED' }, count: t.red, action: `${plural(t.red, 'project')} in red` })}
-            {tile({ label: 'Late tasks', value: t.lateTasks, hint: 'Open and past their due day', tone: 'overdue', query: { metric: 'late-tasks' }, count: t.lateTasks, action: `${plural(t.lateTasks, 'late task')} in ${scopeWords}` })}
-            {tile({ label: 'Missing checks', value: t.missingChecks, hint: 'Inspections not done on time', tone: 'warning', query: { metric: 'missing-checks' }, count: t.missingChecks, action: `${plural(t.missingChecks, 'missing check')}` })}
-            {tile({ label: 'Checks done', value: `${t.checksDone} of ${t.checksDue}`, hint: t.checksDoneLate ? `${t.checksDoneLate} done late` : 'In the period', tone: 'success', query: { metric: 'checks-due' }, count: t.checksDue, action: `${t.checksDone} of ${plural(t.checksDue, 'check')} done` })}
+            {tile({ label: tx('Projects'), value: t.projects, hint: tx('{red} red · {amber} amber · {green} green', { red: t.red, amber: t.amber, green: t.green }), tone: 'brand', query: { metric: 'projects' }, count: t.projects, action: plural(t.projects, { one: '{count} project', other: '{count} projects' }) })}
+            {tile({ label: tx('In red'), value: t.red, hint: tx('Need attention now'), tone: 'late', query: { metric: 'projects', rag: 'RED' }, count: t.red, action: plural(t.red, { one: '{count} project in red', other: '{count} projects in red' }) })}
+            {tile({
+              label: tx('Late tasks'),
+              value: t.lateTasks,
+              hint: tx('Open and past their due day'),
+              tone: 'overdue',
+              query: { metric: 'late-tasks' },
+              count: t.lateTasks,
+              action: run
+                ? plural(t.lateTasks, { one: '{count} late task in the projects you run', other: '{count} late tasks in the projects you run' })
+                : plural(t.lateTasks, { one: '{count} late task in all projects', other: '{count} late tasks in all projects' }),
+            })}
+            {tile({ label: tx('Missing checks'), value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning', query: { metric: 'missing-checks' }, count: t.missingChecks, action: plural(t.missingChecks, { one: '{count} missing check', other: '{count} missing checks' }) })}
+            {tile({
+              label: tx('Checks done'),
+              value: tx('{done} of {due}', { done: t.checksDone, due: t.checksDue }),
+              hint: t.checksDoneLate ? tx('{count} done late', { count: t.checksDoneLate }) : tx('In the period'),
+              tone: 'success',
+              query: { metric: 'checks-due' },
+              count: t.checksDue,
+              action: plural(t.checksDue, { one: '{done} of {count} check done', other: '{done} of {count} checks done' }, { done: t.checksDone }),
+            })}
             {/* A percentage, not a list: shown, not a button. */}
-            {tile({ label: 'Pass rate', value: t.passRate === null ? '—' : `${t.passRate}%`, hint: 'Items passed in the period', tone: 'info', count: 0, action: '' })}
-            {tile({ label: 'Overloaded this week', value: t.overloadedPeople, hint: `Over the daily limit of ${data.workload.limit}`, tone: 'warning', query: { metric: 'people-overloaded' }, count: t.overloadedPeople, action: `${plural(t.overloadedPeople, 'person', 'people')} overloaded this week` })}
-            {tile({ label: 'Open follow-ups', value: t.openFollowUps, hint: 'From failed inspection items', tone: 'brand', query: { metric: 'follow-ups' }, count: t.openFollowUps, action: `${plural(t.openFollowUps, 'open follow-up')}` })}
+            {tile({ label: tx('Pass rate'), value: t.passRate === null ? '—' : `${t.passRate}%`, hint: tx('Items passed in the period'), tone: 'info', count: 0, action: '' })}
+            {tile({ label: tx('Overloaded this week'), value: t.overloadedPeople, hint: tx('Over the daily limit of {limit}', { limit: data.workload.limit }), tone: 'warning', query: { metric: 'people-overloaded' }, count: t.overloadedPeople, action: plural(t.overloadedPeople, { one: '{count} person overloaded this week', other: '{count} people overloaded this week' }) })}
+            {tile({ label: tx('Open follow-ups'), value: t.openFollowUps, hint: tx('From failed inspection items'), tone: 'brand', query: { metric: 'follow-ups' }, count: t.openFollowUps, action: plural(t.openFollowUps, { one: '{count} open follow-up', other: '{count} open follow-ups' }) })}
           </div>
 
           <HealthSection rows={data.projects} today={data.today} timeZone={data.timeZone} onOpen={openList} onOpenTask={openTask} chosenHidden={filters.projectIds.length > 0} noneAtAll={data.options.projects.length === 0} />
@@ -231,18 +250,17 @@ export function ManagementRoute() {
     // A network problem is not a "no": say so, and offer to try again.
     return (
       <div role="alert" className="card mx-auto mt-8 max-w-md p-5 text-sm text-ink">
-        <p className="font-semibold">Couldn’t check whether you can see this page.</p>
-        <p className="mt-1 text-ink-2">Check your connection, then try again.</p>
+        <p className="font-semibold">{tx('Couldn’t check whether you can see this page.')}</p>
+        <p className="mt-1 text-ink-2">{tx('Check your connection, then try again.')}</p>
         <Button variant="secondary" size="sm" className="mt-3 touch-wide:!min-h-11" onClick={retry}>
-          Try again
-        </Button>
+          {tx('Try again')}</Button>
       </div>
     );
   }
   if (!ready) {
     return (
       <div className="grid min-h-[40vh] place-items-center text-sm text-ink-3" role="status" aria-live="polite">
-        <span className="animate-pulse motion-reduce:animate-none">Loading…</span>
+        <span className="animate-pulse motion-reduce:animate-none">{tx('Loading…')}</span>
       </div>
     );
   }
@@ -250,7 +268,7 @@ export function ManagementRoute() {
   if (hadIt.current) {
     return (
       <div>
-        <PageHeader eyebrow="Workspace" title="Management" learn="management" />
+        <PageHeader eyebrow={tx('Workspace')} title={tx('Management')} learn="management" />
         <NoLongerRuns />
       </div>
     );

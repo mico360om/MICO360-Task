@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { systemSettingsApi } from '../../api/system-settings';
-import { DEFAULT_INVITATION_DAYS, INVITATION_DAY_CHOICES, lifetimeText } from '../../lib/onboarding';
+import { DEFAULT_INVITATION_DAYS, INVITATION_DAY_CHOICES } from '../../lib/onboarding';
 import { DEFAULT_MAX_DAYS, MAX_DAY_CHOICES } from '../../lib/offline/lock';
 import { useAuthStore } from '../../stores/auth-store';
 import { Toggle } from '../ui/Toggle';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
+import { plural, t } from '../../lib/i18n';
 
 export const INVITATION_DAYS_KEY = 'accounts.invitationDays';
 export const OFFLINE_ENABLED_KEY = 'offline.enabled';
 export const OFFLINE_MAX_DAYS_KEY = 'offline.maxDays';
 
-const maxDaysText = (d: number) => (d === 0 ? 'No limit' : d === 1 ? '1 day' : `${d} days`);
+const daysText = (d: number) => plural(d, { one: '{count} day', other: '{count} days' });
+const maxDaysText = (d: number) => (d === 0 ? t('No limit') : daysText(d));
 
 /**
  * System Settings → Accounts (1.23.6): how long an invitation link lasts — and an unused temporary
@@ -31,18 +33,17 @@ export function AccountSettings({ installedApp = true }: { installedApp?: boolea
       setProblem(null);
       void qc.invalidateQueries({ queryKey: ['system-settings'] });
     },
-    onError: () => setProblem('Couldn’t save the setting. Please try again.'),
+    onError: () => setProblem(t('Couldn’t save the setting. Please try again.')),
   });
   return (
     <>
     <section className="card card-pad h-full" aria-labelledby="accounts-admin-heading">
-      <SettingCardTitle id="accounts-admin-heading" icon="invite">Accounts</SettingCardTitle>
+      <SettingCardTitle id="accounts-admin-heading" icon="invite">{t('Accounts')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        New people get in with an emailed invitation link, or a temporary password you give them yourself (never by email) that they change at their first sign-in.
-      </p>
+        {t('New people get in with an emailed invitation link, or a temporary password you give them yourself (never by email) that they change at their first sign-in.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <fieldset className="border-t border-line pt-3" aria-describedby="invitation-days-hint">
-        <legend className="mb-2 text-sm font-medium text-ink">Invitation links last</legend>
+        <legend className="mb-2 text-sm font-medium text-ink">{t('Invitation links last')}</legend>
         <div className="flex flex-wrap gap-2">
           {INVITATION_DAY_CHOICES.map((d) => (
             <label
@@ -52,13 +53,12 @@ export function AccountSettings({ installedApp = true }: { installedApp?: boolea
               }`}
             >
               <input type="radio" name="invitation-days" className="sr-only" checked={days === d} disabled={q.isLoading || save.isPending} onChange={() => save.mutate(d)} />
-              {lifetimeText(d)}
+              {daysText(d)}
             </label>
           ))}
         </div>
         <p id="invitation-days-hint" className="mt-2 text-xs text-ink-2">
-          An unused temporary password stops working after the same time. Each invitation can choose its own in the form.
-        </p>
+          {t('An unused temporary password stops working after the same time. Each invitation can choose its own in the form.')}</p>
       </fieldset>
     </section>
     {installedApp ? <InstalledAppSettings /> : null}
@@ -87,25 +87,24 @@ export function InstalledAppSettings() {
       void qc.invalidateQueries({ queryKey: ['system-settings'] });
       void qc.invalidateQueries({ queryKey: ['app-config'] });
     },
-    onError: () => setProblem('Couldn’t save the setting. Please try again.'),
+    onError: () => setProblem(t('Couldn’t save the setting. Please try again.')),
   });
   const locked = !isAdmin || q.isLoading || save.isPending;
   return (
     <section className="card card-pad h-full" aria-labelledby="installed-app-heading">
-      <SettingCardTitle id="installed-app-heading" icon="phone">Installed app</SettingCardTitle>
+      <SettingCardTitle id="installed-app-heading" icon="phone">{t('Installed app')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        The installed app keeps a copy of what each person can see, so it works without internet. Signing out removes the copy from the device.
-      </p>
+        {t('The installed app keeps a copy of what each person can see, so it works without internet. Signing out removes the copy from the device.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <div className="flex items-center justify-between gap-3 border-t border-line py-3">
         <div>
-          <div className="text-sm font-medium text-ink">Allow offline use in the installed app</div>
-          <div id="offline-enabled-hint" className="text-xs text-ink-2">Off: every offline copy is removed the next time the app opens online.</div>
+          <div className="text-sm font-medium text-ink">{t('Allow offline use in the installed app')}</div>
+          <div id="offline-enabled-hint" className="text-xs text-ink-2">{t('Off: every offline copy is removed the next time the app opens online.')}</div>
         </div>
-        <Toggle on={on} disabled={locked} onChange={() => save.mutate({ key: OFFLINE_ENABLED_KEY, value: !on })} label="Allow offline use in the installed app" describedBy="offline-enabled-hint" />
+        <Toggle on={on} disabled={locked} onChange={() => save.mutate({ key: OFFLINE_ENABLED_KEY, value: !on })} label={t('Allow offline use in the installed app')} describedBy="offline-enabled-hint" />
       </div>
       <div className="border-t border-line pt-3">
-        <label htmlFor="offline-max-days" className="mb-1 block text-sm font-medium text-ink">Offline copy may be used for</label>
+        <label htmlFor="offline-max-days" className="mb-1 block text-sm font-medium text-ink">{t('Offline copy may be used for')}</label>
         <select
           id="offline-max-days"
           className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:border-brand disabled:opacity-60 sm:w-56 touch-wide:!min-h-11"
@@ -121,8 +120,7 @@ export function InstalledAppSettings() {
           ))}
         </select>
         <p id="offline-max-days-hint" className="mt-2 text-xs text-ink-2">
-          After this long without reaching the server, the copy locks until the app is back online. Changes waiting to be sent are kept.
-        </p>
+          {t('After this long without reaching the server, the copy locks until the app is back online. Changes waiting to be sent are kept.')}</p>
       </div>
     </section>
   );

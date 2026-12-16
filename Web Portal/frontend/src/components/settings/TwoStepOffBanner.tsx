@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client';
 import { TWO_STEP_KEY, twoStepApi } from '../../api/two-step';
 import { useAuthStore } from '../../stores/auth-store';
 import { ADMIN_ROLE } from '../../lib/roles';
+import { t } from '../../lib/i18n';
 
 /** The two-step status (administrators and company Managers): shared by the banner above every page and Settings. */
 export function useTwoStep(enabled: boolean) {
@@ -26,11 +27,13 @@ export function TwoStepOffBanner({ frameClass = '' }: { frameClass?: string }) {
         <p className="min-w-0 flex-1">
           {s.reason === 'email-not-set-up' ? (
             <>
-              <strong className="font-semibold text-danger">Two-step sign-in is off: email isn’t set up on the server.</strong> Admins and Managers sign in with their password alone until email works.
+              <strong className="font-semibold text-danger">{t('Two-step sign-in is off: email isn’t set up on the server.')}</strong>{' '}
+              {t('Admins and Managers sign in with their password alone until email works.')}
             </>
           ) : (
             <>
-              <strong className="font-semibold text-danger">Two-step sign-in is switched off on the server.</strong> Remove ADMIN_TWO_STEP=off from the server’s environment variables to switch it back on.
+              <strong className="font-semibold text-danger">{t('Two-step sign-in is switched off on the server.')}</strong>{' '}
+              {t('Remove {setting} from the server’s environment variables to switch it back on.', { setting: 'ADMIN_TWO_STEP=off' })}
             </>
           )}
         </p>

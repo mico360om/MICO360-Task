@@ -34,7 +34,7 @@ import {
   WEEKDAY_CHOICES,
   type ConditionKind,
 } from '../../lib/automation-rule-words';
-import { actionWords } from '../../lib/automation-rule-sentence';
+import { actionText } from '../../lib/automation-rule-text';
 import { t } from '../../lib/i18n';
 import { fieldClass } from '../ui/Field';
 
@@ -73,7 +73,7 @@ export function PeoplePicker({ label: text, people, value, onChange }: { label: 
       <select id={id} className={fieldClass()} value="" onChange={(e) => e.target.value && onChange([...value, e.target.value])}>
         <option value="">{t('Add a person…')}</option>
         {people.filter((p) => !value.includes(p.id)).map((p) => (
-          <option key={p.id} value={p.id}>{p.name}</option>
+          <option key={p.id} value={p.id} dir="auto">{p.name}</option>
         ))}
       </select>
     </div>
@@ -87,7 +87,7 @@ function PersonSelect({ text, people, value, onChange, none }: { text: string; p
       <select className={fieldClass()} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
         <option value="">{none ?? t('Pick a person…')}</option>
         {people.map((p) => (
-          <option key={p.id} value={p.id}>{p.name}</option>
+          <option key={p.id} value={p.id} dir="auto">{p.name}</option>
         ))}
       </select>
     </label>
@@ -598,7 +598,7 @@ export function ActionFields({
             <select className={fieldClass()} value={action.projectId ?? ''} onChange={(e) => onChange({ ...action, projectId: e.target.value || null })}>
               <option value="">{t('The same project')}</option>
               {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id} dir="auto">{p.name}</option>
               ))}
             </select>
           </label>
@@ -688,7 +688,7 @@ function TextFields({ action, people, textsOn, onChange }: { action: Extract<Rul
       </p>
       {!nobody ? (
         <p className="text-sm text-ink" data-rule-text-preview>
-          {t('This will {words}.', { words: actionWords(action, nameOf) })}
+          {t('This will {words}.', { words: actionText(action, nameOf) })}
         </p>
       ) : null}
       <p className="text-xs text-ink-2">

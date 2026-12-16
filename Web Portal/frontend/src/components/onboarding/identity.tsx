@@ -3,6 +3,8 @@ import { apiClient } from '../../api/client';
 import { usersApi, type IdentityAnswer, type IdentityMatch, type IdentityQuery } from '../../api/users';
 import { emailProblem, usernameProblem } from '../../lib/account-rules';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { t, plural } from '../../lib/i18n';
+import { richSentence } from './rich-sentence';
 
 /**
  * Onboarding: the New and Manage account forms ask, while the administrator types (after a pause),
@@ -38,7 +40,7 @@ export function useIdentityCheck(q: IdentityQuery, enabled = true): IdentityAnsw
   };
 }
 
-const whoText = (m: IdentityMatch) => (m.kind === 'client' ? `${m.name} (client)` : m.name);
+const whoText = (m: IdentityMatch) => (m.kind === 'client' ? t('{name} (client)', { name: m.name }) : m.name);
 
 function OpenButton({ match, onOpen }: { match: IdentityMatch; onOpen?: (id: string) => void }) {
   if (!onOpen) return null;
@@ -46,8 +48,7 @@ function OpenButton({ match, onOpen }: { match: IdentityMatch; onOpen?: (id: str
     <>
       {' — '}
       <button type="button" onClick={() => onOpen(match.id)} className="tap font-semibold underline hover:no-underline">
-        Open account
-      </button>
+        {t('Open account')}</button>
     </>
   );
 }
@@ -57,7 +58,7 @@ export function EmailTaken({ id, match, onOpen }: { id: string; match: IdentityM
   if (!match) return null;
   return (
     <p id={id} role="status" className="text-xs text-danger">
-      This email is already used by <bdi>{whoText(match)}</bdi>
+      {richSentence(t('This email is already used by {who}'), { who: <bdi>{whoText(match)}</bdi> })}
       <OpenButton match={match} onOpen={onOpen} />
     </p>
   );
@@ -68,7 +69,7 @@ export function UsernameTaken({ id, match, onOpen }: { id: string; match: Identi
   if (!match) return null;
   return (
     <p id={id} role="status" className="text-xs text-danger">
-      Username taken by <bdi>{whoText(match)}</bdi>
+      {richSentence(t('Username taken by {who}'), { who: <bdi>{whoText(match)}</bdi> })}
       <OpenButton match={match} onOpen={onOpen} />
     </p>
   );
@@ -80,23 +81,12 @@ export function SameNameWarning({ matches, onOpen }: { matches: IdentityMatch[];
   if (!m) return null;
   return (
     <p role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
-      {m.kind === 'client' ? (
-        <>
-          A client named <bdi>{m.name}</bdi>
-          {m.organisation ? (
-            <>
-              {' '}at <bdi>{m.organisation}</bdi>
-            </>
-          ) : null}{' '}
-          already exists
-        </>
-      ) : (
-        <>
-          A user named <bdi>{m.name}</bdi> already exists
-        </>
-      )}
-      {matches.length > 1 ? ` (and ${matches.length - 1} more)` : ''}. You can still save if this is someone else.
-      <OpenButton match={m} onOpen={onOpen} />
+      {m.kind === 'client'
+        ? m.organisation
+          ? richSentence(t('A client named {name} at {organisation} already exists'), { name: <bdi>{m.name}</bdi>, organisation: <bdi>{m.organisation}</bdi> })
+          : richSentence(t('A client named {name} already exists'), { name: <bdi>{m.name}</bdi> })
+        : richSentence(t('A user named {name} already exists'), { name: <bdi>{m.name}</bdi> })}
+      {matches.length > 1 ? plural(matches.length - 1, { one: ' (and {count} more)', other: ' (and {count} more)' }) : ''}{t('. You can still save if this is someone else.')}<OpenButton match={m} onOpen={onOpen} />
     </p>
   );
 }

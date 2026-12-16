@@ -3,7 +3,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { automationRulesApi, type RunFilter, type RunResult } from '../../api/automation-rules';
 import { RUN_RESULT_WORDS } from '../../lib/automation-rule-words';
-import { dateTimeText } from '../../lib/day-words';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { t } from '../../lib/i18n';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
@@ -11,6 +10,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { Button } from '../ui/Button';
 import { fieldClass } from '../ui/Field';
 import { LoadError } from '../ui/LoadError';
+import { dateTimeTextL } from '../../lib/i18n/day-words-l10n';
 
 export const RUNS_KEY = ['automation-rules', 'runs'] as const;
 
@@ -27,7 +27,7 @@ export function RuleRunHistory({ ruleId, ruleName }: { ruleId: string; ruleName:
   const runs = useQuery({ queryKey: [...RUNS_KEY, ruleId, applied], queryFn: () => api.runs(ruleId, applied), placeholderData: (prev) => prev });
   const exporting = useMutation({
     mutationFn: () => api.runsExport(ruleId, applied),
-    onSuccess: (blob) => downloadBlob(fileNameOf(blob) ?? `Rule runs ${ruleName}.xlsx`, blob),
+    onSuccess: (blob) => downloadBlob(fileNameOf(blob) ?? t('Rule runs {name}.xlsx', { name: ruleName }), blob),
   });
   const set = (p: Partial<RunFilter>) => setFilter((f) => ({ ...f, ...p }));
   const filtered = !!(filter.result || filter.q || filter.from || filter.to);
@@ -46,7 +46,7 @@ export function RuleRunHistory({ ruleId, ruleName }: { ruleId: string; ruleName:
         </label>
         <label className="grid min-w-36 flex-1 gap-1 text-xs">
           <span className="font-medium text-ink-2">{t('Task or words')}</span>
-          <input type="search" className={fieldClass(false, 'py-1')} value={filter.q} maxLength={60} onChange={(e) => set({ q: e.target.value })} placeholder="ACME-12" data-runs-search />
+          <input type="search" className={fieldClass(false, 'py-1')} value={filter.q} maxLength={60} onChange={(e) => set({ q: e.target.value })} placeholder={t('ACME-12')} data-runs-search />
         </label>
         <label className="grid gap-1 text-xs">
           <span className="font-medium text-ink-2">{t('From')}</span>
@@ -87,7 +87,7 @@ export function RuleRunHistory({ ruleId, ruleName }: { ruleId: string; ruleName:
             <tbody>
               {runs.data.map((r) => (
                 <tr key={r.id} className="border-t border-line align-top">
-                  <td className="py-1.5 pe-3 whitespace-nowrap text-ink-2">{dateTimeText(r.createdAt, zone)}</td>
+                  <td className="py-1.5 pe-3 whitespace-nowrap text-ink-2">{dateTimeTextL(r.createdAt, zone)}</td>
                   <td className="py-1.5 pe-3 whitespace-nowrap">{r.taskKey ?? '—'}</td>
                   <td className={`py-1.5 pe-3 whitespace-nowrap font-medium ${RUN_RESULT_WORDS[r.result].tone}`}>{t(RUN_RESULT_WORDS[r.result].label)}</td>
                   <td className="py-1.5 text-ink">{r.summary}</td>

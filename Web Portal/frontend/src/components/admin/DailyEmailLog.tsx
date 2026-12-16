@@ -43,6 +43,7 @@ import {
   when,
   type Tone,
 } from './daily-email-words';
+import { msg, plural, t as tx } from '../../lib/i18n';
 
 const OVERVIEW_KEY = 'daily-email-overview';
 /** The section's address on the page: the extension's "Daily email log" link opens it. */
@@ -62,16 +63,16 @@ const RECORDED: ReadonlySet<DailyEmailState> = new Set(['SENDING', 'SENT', 'SKIP
 const kindsOf = (p: DailyEmailOverviewPerson): DailyEmailKind[] => (RECORDED.has(p.completed.state) ? ['PENDING', 'COMPLETED'] : ['PENDING']);
 
 const STATUS_OPTIONS: { value: '' | DailyEmailState; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'DUE', label: 'Still to come' },
-  { value: 'LATE', label: 'Late (due, not sent yet)' },
-  { value: 'SENDING', label: 'Sending' },
-  { value: 'SENT', label: 'Sent' },
-  { value: 'SKIPPED', label: 'Skipped' },
-  { value: 'RETRY', label: 'Retrying' },
-  { value: 'FAILED', label: 'Failed' },
-  { value: 'OFF', label: 'Turned off' },
-  { value: 'NONE', label: 'No email that day' },
+  { value: '', label: msg('All') },
+  { value: 'DUE', label: msg('Still to come') },
+  { value: 'LATE', label: msg('Late (due, not sent yet)') },
+  { value: 'SENDING', label: msg('Sending') },
+  { value: 'SENT', label: msg('Sent') },
+  { value: 'SKIPPED', label: msg('Skipped') },
+  { value: 'RETRY', label: msg('Retrying') },
+  { value: 'FAILED', label: msg('Failed') },
+  { value: 'OFF', label: msg('Turned off') },
+  { value: 'NONE', label: msg('No email that day') },
 ];
 
 const TONE_DOT: Record<Tone, string> = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', info: 'bg-info', neutral: 'bg-ink-3' };
@@ -272,47 +273,40 @@ export function DailyEmailLog({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
         focusable
         action={
           <Button variant="secondary" size="sm" className={touchTarget} onClick={() => setMyPreview(true)}>
-            Preview my email
-          </Button>
+            {tx('Preview my email')}</Button>
         }
       >
-        Daily email
-      </SettingCardTitle>
+        {tx('Daily email')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        The daily email each person gets every morning. A failed send is tried again after 5, 15 and 45 minutes before it counts as
-        failed. Days are each person’s own calendar day; days before the one daily email also show the “Completed yesterday” email.
-      </p>
+        {tx('The daily email each person gets every morning. A failed send is tried again after 5, 15 and 45 minutes before it counts as failed. Days are each person’s own calendar day; days before the one daily email also show the “Completed yesterday” email.')}</p>
       {myPreview ? <DailyEmailPreviewDialog onClose={() => setMyPreview(false)} load={() => dailyEmailsApi(apiClient).myPreview()} queryKey="daily-email-my-preview" /> : null}
       {data?.emailEnabled === false ? (
         <p id={NOT_SET_UP_ID} className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          Email isn’t set up on this server, so no daily emails are being sent. Add the email (Mailjet) keys to the server’s settings to start them.
-        </p>
+          {tx('Email isn’t set up on this server, so no daily emails are being sent. Add the email (Mailjet) keys to the server’s settings to start them.')}</p>
       ) : null}
       {q.isLoading ? (
-        <p className="text-ink-2">Loading…</p>
+        <p className="text-ink-2">{tx('Loading…')}</p>
       ) : !data ? (
-        <LoadError what="the daily emails" onRetry={() => void q.refetch()} />
+        <LoadError what={tx('the daily emails')} onRetry={() => void q.refetch()} />
       ) : (
         <>
           {/* Every send's result is read out from here: the cards can change as the list updates. */}
-          <p role="status" aria-label="Send results" className="sr-only">{result?.ok ? result.text : ''}</p>
-          <p role="status" aria-label="What the list shows" className="sr-only">{listNote}</p>
+          <p role="status" aria-label={tx('Send results')} className="sr-only">{result?.ok ? result.text : ''}</p>
+          <p role="status" aria-label={tx('What the list shows')} className="sr-only">{listNote}</p>
           {result && !result.ok ? <p role="alert" className="sr-only">{result.text}</p> : null}
           {q.isError ? (
             // A refresh that failed: what was shown stays.
             <p className="mb-3 text-sm text-warning">
-              Couldn’t refresh the list, so it may be out of date.{' '}
+              {tx('Couldn’t refresh the list, so it may be out of date.')}{' '}
               <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">
-                Try again
-              </button>
+                {tx('Try again')}</button>
             </p>
           ) : null}
           <Summary data={data} timeZone={timeZone} isToday={isToday} day={day} onStart={letGo} onSent={refresh} />
 
           <div className="mb-3 mt-5 flex flex-wrap items-end gap-3">
             <label className="flex w-full flex-col gap-1 text-xs font-medium text-ink-2 sm:w-auto">
-              Day
-              <input
+              {tx('Day')}<input
                 type="date"
                 value={day || today}
                 onChange={(e) => filtering(() => setDay(!e.target.value || e.target.value === today ? '' : e.target.value))}
@@ -320,37 +314,35 @@ export function DailyEmailLog({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
               />
             </label>
             <label className="flex w-full flex-col gap-1 text-xs font-medium text-ink-2 sm:w-auto">
-              Status
-              <select value={status} onChange={(e) => filtering(() => setStatus(e.target.value as '' | DailyEmailState))} className={fieldClass}>
+              {tx('Status')}<select value={status} onChange={(e) => filtering(() => setStatus(e.target.value as '' | DailyEmailState))} className={fieldClass}>
                 {STATUS_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
+                  <option key={o.value} value={o.value}>{tx(o.label)}</option>
                 ))}
               </select>
             </label>
             <label className="flex w-full flex-col gap-1 text-xs font-medium text-ink-2 sm:w-64">
-              Find a person
-              <input
+              {tx('Find a person')}<input
                 type="search"
                 value={search}
                 onChange={(e) => filtering(() => setSearch(e.target.value))}
-                placeholder="Name, username or email"
+                placeholder={tx('Name, username or email')}
                 className={`${fieldClass} sm:w-full`}
               />
             </label>
           </div>
 
-          {q.isPlaceholderData ? <p className="mb-2 text-sm text-ink-2">Loading that day…</p> : null}
-          {!isToday ? <p id={OTHER_DAY_ID} className="mb-2 text-sm text-ink-2">Emails can only be sent for each person’s own today.</p> : null}
+          {q.isPlaceholderData ? <p className="mb-2 text-sm text-ink-2">{tx('Loading that day…')}</p> : null}
+          {!isToday ? <p id={OTHER_DAY_ID} className="mb-2 text-sm text-ink-2">{tx('Emails can only be sent for each person’s own today.')}</p> : null}
           {data.people.length === 0 ? (
-            <p className="text-sm text-ink-2">No one has an email address to send to yet.</p>
+            <p className="text-sm text-ink-2">{tx('No one has an email address to send to yet.')}</p>
           ) : people.length === 0 ? (
-            <p className="text-sm text-ink-2">No one matches these filters.</p>
+            <p className="text-sm text-ink-2">{tx('No one matches these filters.')}</p>
           ) : (
             <>
               {filtered ? <p className="mb-2 text-sm text-ink-2">{matchCountText(matching, matching < total)}</p> : null}
               <ul
                 ref={listRef}
-                aria-label="Everyone and their daily emails"
+                aria-label={tx('Everyone and their daily emails')}
                 aria-busy={q.isPlaceholderData || undefined}
                 // Two to a row on a wide screen: ten people made the page about 3,600px tall at 1440.
                 className={`grid gap-3 xl:grid-cols-2 ${q.isPlaceholderData ? 'opacity-60' : ''}`}
@@ -371,22 +363,19 @@ export function DailyEmailLog({ pollMs = POLL_MS }: { pollMs?: number } = {}) {
                 ))}
               </ul>
               {total > PER_PAGE_CHOICES[0] ? (
-                <nav aria-label="Pages of people" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-sm text-ink-2">
+                <nav aria-label={tx('Pages of people')} className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-sm text-ink-2">
                   <p className="min-w-0">{showingText(from, to, total)}</p>
                   {pages > 1 ? (
                     <div className="flex items-center gap-2">
                       <Button size="sm" variant="secondary" aria-disabled={current <= 1 || undefined} onClick={() => goTo(current - 1)}>
-                        Previous
-                      </Button>
+                        {tx('Previous')}</Button>
                       <span className="whitespace-nowrap tabular-nums">{pageText(current, pages)}</span>
                       <Button size="sm" variant="secondary" aria-disabled={current >= pages || undefined} onClick={() => goTo(current + 1)}>
-                        Next
-                      </Button>
+                        {tx('Next')}</Button>
                     </div>
                   ) : null}
                   <label className="flex items-center gap-2 text-xs font-medium text-ink-2 sm:ms-auto">
-                    People per page
-                    <select value={perPage} onChange={(e) => choosePerPage(Number(e.target.value))} className={fieldLook}>
+                    {tx('People per page')}<select value={perPage} onChange={(e) => choosePerPage(Number(e.target.value))} className={fieldLook}>
                       {PER_PAGE_CHOICES.map((n) => (
                         <option key={n} value={n}>{n}</option>
                       ))}
@@ -450,15 +439,15 @@ function Summary({
       setAnnounce('');
       onStart();
     },
-    onSuccess: () => setAnnounce('Sending today’s emails in the background. This page shows how far it has got.'),
+    onSuccess: () => setAnnounce(tx('Sending today’s emails in the background. This page shows how far it has got.')),
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'ALREADY_SENDING') setAnnounce(e.message);
       else {
         setProblem(
           problemText(
             e,
-            'Couldn’t start sending today’s emails. Check your connection and try again.',
-            'The server took too long to answer. Today’s emails may still be sending — check the list in a minute.',
+            tx('Couldn’t start sending today’s emails. Check your connection and try again.'),
+            tx('The server took too long to answer. Today’s emails may still be sending — check the list in a minute.'),
           ),
         );
       }
@@ -466,18 +455,18 @@ function Summary({
     onSettled: () => onSent(),
   });
   const tiles: [string, number][] = [
-    ['People', s.people],
-    ['Sent', s.sent],
-    ['Skipped', s.skipped],
-    ['Failed', s.failed],
-    ['Retrying', s.retrying],
-    ['Late', s.late ?? 0],
-    ['Still to come', s.upcoming],
-    ...(s.sending ? ([['Sending', s.sending]] as [string, number][]) : []),
+    [msg('People'), s.people],
+    [msg('Sent'), s.sent],
+    [msg('Skipped'), s.skipped],
+    [msg('Failed'), s.failed],
+    [msg('Retrying'), s.retrying],
+    [msg('Late'), s.late ?? 0],
+    [msg('Still to come'), s.upcoming],
+    ...(s.sending ? ([[msg('Sending'), s.sending]] as [string, number][]) : []),
   ];
-  const label = isToday ? 'Today’s summary' : `Summary for ${dayLabel(day)}`;
+  const label = isToday ? tx('Today’s summary') : tx('Summary for {day}', { day: dayLabel(day) });
   const blocked = !enabled || nobody || running || sendNow.isPending;
-  const why = !enabled ? null : running && run ? runProgressText(run) : nobody ? 'No emails are waiting to be sent right now.' : null;
+  const why = !enabled ? null : running && run ? runProgressText(run) : nobody ? tx('No emails are waiting to be sent right now.') : null;
 
   return (
     <section aria-label={label} className="rounded-xl border border-line bg-ground/60 p-4">
@@ -485,14 +474,14 @@ function Summary({
       <dl className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 md:grid-cols-4">
         {tiles.map(([name, value]) => (
           <div key={name} className="rounded-lg bg-surface px-3 py-2">
-            <dt className="text-xs text-ink-2">{name}</dt>
+            <dt className="text-xs text-ink-2">{tx(name)}</dt>
             <dd className="font-display text-lg font-semibold tabular-nums text-ink">{value}</dd>
           </div>
         ))}
       </dl>
       <div className="mt-3 flex flex-col gap-1 text-sm text-ink-2 sm:flex-row sm:flex-wrap sm:gap-x-6">
-        <p>Server last checked: {data.lastCheckedAt ? when(data.lastCheckedAt, timeZone) : 'not yet'}</p>
-        <p>Next send: {nextSendText(data.nextSendAt, timeZone)}</p>
+        <p>{tx('Server last checked:')}{' '}{data.lastCheckedAt ? when(data.lastCheckedAt, timeZone) : tx('not yet')}</p>
+        <p>{tx('Next send: {when}', { when: nextSendText(data.nextSendAt, timeZone) })}</p>
       </div>
       {enabled && data.checkLate ? (
         <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{checkLateText(data.lastCheckedAt, timeZone)}</p>
@@ -508,23 +497,22 @@ function Summary({
             if (!blocked) setAsking(true);
           }}
         >
-          Send today’s emails now
-        </Button>
+          {tx('Send today’s emails now')}</Button>
         {why ? <span id={noteId} className="text-sm text-ink-2">{why}</span> : null}
         <p role="status" className="sr-only">{announce}</p>
         {problem ? <p role="alert" className="min-w-0 text-sm text-danger">{problem}</p> : null}
       </div>
       {run && !run.running && run.finishedAt ? (
         <p className="mt-2 text-sm text-ink-2">
-          Last sent by hand at {when(run.finishedAt, timeZone)}: {sendNowText(run.counts)}
-          {run.error ? ` It stopped early: ${run.error}` : ''}
+          {tx('Last sent by hand at {when}: {result}', { when: when(run.finishedAt, timeZone), result: sendNowText(run.counts) })}
+          {run.error ? ` ${tx('It stopped early: {error}', { error: run.error })}` : ''}
         </p>
       ) : null}
       {asking ? (
         <ConfirmDialog
-          title={`Send today’s emails now to ${s.toSend} ${s.toSend === 1 ? 'person' : 'people'}?`}
-          confirmLabel="Send now"
-          keepLabel="Not now"
+          title={plural(s.toSend, { one: 'Send today’s emails now to {count} person?', other: 'Send today’s emails now to {count} people?' })}
+          confirmLabel={tx('Send now')}
+          keepLabel={tx('Not now')}
           tone="primary"
           onConfirm={() => {
             // The server sends in the background: the question closes at once.
@@ -533,17 +521,15 @@ function Summary({
           }}
           onClose={() => setAsking(false)}
         >
-          Only emails whose time has come are sent; anyone whose time is still to come gets theirs at their usual time. Anyone who already got
-          today’s won’t get them again.
-        </ConfirmDialog>
+          {tx('Only emails whose time has come are sent; anyone whose time is still to come gets theirs at their usual time. Anyone who already got today’s won’t get them again.')}</ConfirmDialog>
       ) : null}
     </section>
   );
 }
 
 const ACCOUNT_NOTE: Record<'inactive' | 'no-email', { badge: string; why: string }> = {
-  inactive: { badge: 'No longer active', why: 'No longer active, so nothing can be sent.' },
-  'no-email': { badge: 'No email address now', why: 'No email address now, so nothing can be sent.' },
+  inactive: { badge: msg('No longer active'), why: msg('No longer active, so nothing can be sent.') },
+  'no-email': { badge: msg('No email address now'), why: msg('No email address now, so nothing can be sent.') },
 };
 
 /** One person: their send time and time zone, and each email with Send / Resend and Preview. */
@@ -590,7 +576,7 @@ function PersonCard({
     onError: (e) =>
       report({
         ok: false,
-        text: problemText(e, 'Couldn’t send the email. Check your connection and try again.', 'The server took too long to answer. The email may still be sending — check the list in a minute.'),
+        text: problemText(e, tx('Couldn’t send the email. Check your connection and try again.'), tx('The server took too long to answer. The email may still be sending — check the list in a minute.')),
       }),
     onSettled: () => onSent(),
   });
@@ -605,7 +591,7 @@ function PersonCard({
     };
   }, []);
 
-  const zone = person.ownTimeZone ? `their own time zone (${person.timeZone})` : `company time (${person.timeZone})`;
+  const zone = person.ownTimeZone ? tx('their own time zone ({zone})', { zone: person.timeZone }) : tx('company time ({zone})', { zone: person.timeZone });
   const gone = person.account === 'inactive' || person.account === 'no-email' ? ACCOUNT_NOTE[person.account] : null;
   const asked = ask ? emailOf(person, ask.kind) : null;
 
@@ -615,19 +601,19 @@ function PersonCard({
         <div className="flex flex-wrap items-center gap-2">
           {/* Takes focus when it starts a new page (clear of the sticky page header). */}
           <h4 tabIndex={-1} dir="auto" className="scroll-mt-24 font-medium text-ink outline-none">{person.name}</h4>
-          {gone ? <span className="rounded-md bg-ground px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{gone.badge}</span> : null}
+          {gone ? <span className="rounded-md bg-ground px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{tx(gone.badge)}</span> : null}
         </div>
         <p className="text-xs text-ink-3 [overflow-wrap:anywhere]">
           {person.username ? <span dir="ltr">@{person.username} · </span> : null}
-          {person.email}
+          <span dir="ltr">{person.email}</span>
         </p>
         {gone ? (
-          <p className="mt-1 text-xs text-ink-2">They no longer get these emails; what was sent to them that day is shown.</p>
+          <p className="mt-1 text-xs text-ink-2">{tx('They no longer get these emails; what was sent to them that day is shown.')}</p>
         ) : (
-          <p className="mt-1 text-xs text-ink-2">Sends at {person.time}, {zone}</p>
+          <p className="mt-1 text-xs text-ink-2">{tx('Sends at {time}, {zone}', { time: person.time, zone })}</p>
         )}
-        {person.day !== viewDay ? <p className="mt-1 text-xs text-ink-2">Their day: {dayLabel(person.day)}</p> : null}
-        {outsideFilter ? <p className="mt-1 text-xs font-medium text-ink-2">No longer matches the filter.</p> : null}
+        {person.day !== viewDay ? <p className="mt-1 text-xs text-ink-2">{tx('Their day: {day}', { day: dayLabel(person.day) })}</p> : null}
+        {outsideFilter ? <p className="mt-1 text-xs font-medium text-ink-2">{tx('No longer matches the filter.')}</p> : null}
       </div>
       <div className={`grid gap-3 ${kinds.length > 1 ? 'sm:grid-cols-2' : ''}`}>
         {kinds.map((kind) => (
@@ -637,7 +623,7 @@ function PersonCard({
             kind={kind}
             email={emailOf(person, kind)}
             emailEnabled={emailEnabled}
-            goneWhy={gone?.why ?? null}
+            goneWhy={gone ? tx(gone.why) : null}
             busy={send.isPending}
             sending={send.isPending && send.variables?.kind === kind}
             onSend={() => {
@@ -650,12 +636,12 @@ function PersonCard({
           />
         ))}
       </div>
-      {note ? <p className={`mt-2 text-sm ${note.ok ? 'text-ink-2' : 'text-danger'}`}>{note.text}</p> : null}
+      {note ? <p dir="auto" className={`mt-2 text-sm ${note.ok ? 'text-ink-2' : 'text-danger'}`}>{note.text}</p> : null}
       {ask && asked && ask.why === 'resend' ? (
         <ConfirmDialog
-          title={asked.sentAt ? `They already got it at ${when(asked.sentAt, person.timeZone)}. Send again?` : 'They already got it today. Send again?'}
-          confirmLabel="Send again"
-          keepLabel="Don’t send"
+          title={asked.sentAt ? tx('They already got it at {time}. Send again?', { time: when(asked.sentAt, person.timeZone) }) : tx('They already got it today. Send again?')}
+          confirmLabel={tx('Send again')}
+          keepLabel={tx('Don’t send')}
           tone="primary"
           onConfirm={() => {
             setAsk(null);
@@ -663,14 +649,14 @@ function PersonCard({
           }}
           onClose={() => setAsk(null)}
         >
-          {person.name}’s {KIND_NAME[ask.kind]} email is built again from their tasks and day as they are now.
+          {tx('{name}’s {label} email is built again from their tasks and day as they are now.', { name: person.name, label: tx(KIND_NAME[ask.kind]) })}
         </ConfirmDialog>
       ) : null}
       {ask && ask.why === 'early' ? (
         <ConfirmDialog
-          title={`It isn’t ${person.name}’s time yet. Send it now?`}
-          confirmLabel="Send now"
-          keepLabel="Wait"
+          title={tx('It isn’t {name}’s time yet. Send it now?', { name: person.name })}
+          confirmLabel={tx('Send now')}
+          keepLabel={tx('Wait')}
           tone="primary"
           onConfirm={() => {
             setAsk(null);
@@ -678,7 +664,7 @@ function PersonCard({
           }}
           onClose={() => setAsk(null)}
         >
-          Their email goes at {person.time}, their time. Sent now, it counts as today’s, so they won’t get it again at {person.time}.
+          {tx('Their email goes at {time}, their time. Sent now, it counts as today’s, so they won’t get it again at {time}.', { time: person.time })}
         </ConfirmDialog>
       ) : null}
       {preview ? <PreviewDialog person={person} kind={preview} onClose={() => setPreview(null)} /> : null}
@@ -701,15 +687,15 @@ function EmailBlock(props: {
 }) {
   const { person, kind, email, emailEnabled, goneWhy, busy, sending } = props;
   const whyId = useId();
-  const label = KIND_LABEL[kind];
-  const name = KIND_NAME[kind];
+  const label = tx(KIND_LABEL[kind]);
+  const name = tx(KIND_NAME[kind]);
   const tone = STATE_TONE[email.state] ?? 'neutral';
   const resend = email.state === 'SENT';
   const retired = kind === 'COMPLETED';
   // Why Send can't be used, in words on the page: this email's own reason under the buttons; a reason
   // shared by everyone (email not set up, another day) is said once above, and the button points to it.
   const ownWhy: string | null =
-    goneWhy ?? (retired ? RETIRED_WHY : !email.on ? `${person.name} turned this email off.` : email.state === 'SENDING' ? 'It’s being sent right now.' : null);
+    goneWhy ?? (retired ? tx(RETIRED_WHY) : !email.on ? tx('{name} turned this email off.', { name: person.name }) : email.state === 'SENDING' ? tx('It’s being sent right now.') : null);
   const sharedWhyId = ownWhy ? null : !emailEnabled ? NOT_SET_UP_ID : person.day !== person.today ? OTHER_DAY_ID : null;
   const unavailable = Boolean(ownWhy || sharedWhyId);
   return (
@@ -729,22 +715,21 @@ function EmailBlock(props: {
           disabled={unavailable}
           loading={!unavailable && sending}
           aria-disabled={!unavailable && busy ? true : undefined}
-          aria-label={`${resend ? 'Resend' : 'Send'} ${person.name}’s ${name} email`}
+          aria-label={resend ? tx('Resend {name}’s {label} email', { name: person.name, label: name }) : tx('Send {name}’s {label} email', { name: person.name, label: name })}
           aria-describedby={ownWhy ? whyId : sharedWhyId ?? undefined}
           onClick={props.onSend}
         >
-          {resend ? 'Resend' : 'Send'}
+          {resend ? tx('Resend') : tx('Send')}
         </Button>
         <Button
           size="sm"
           variant="ghost"
           disabled={Boolean(goneWhy) || retired}
           aria-describedby={goneWhy || retired ? whyId : undefined}
-          aria-label={`Preview ${person.name}’s ${name} email`}
+          aria-label={tx('Preview {name}’s {label} email', { name: person.name, label: name })}
           onClick={props.onPreview}
         >
-          Preview
-        </Button>
+          {tx('Preview')}</Button>
       </div>
       {ownWhy ? <p id={whyId} className="mt-1.5 text-xs text-ink-2">{ownWhy}</p> : null}
     </div>
@@ -754,7 +739,7 @@ function EmailBlock(props: {
 function OnOff({ on }: { on: boolean }) {
   return (
     <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${on ? 'bg-success-soft text-success' : 'bg-ground text-ink-2'}`}>
-      {on ? 'On' : 'Off'}
+      {on ? tx('On') : tx('Off')}
     </span>
   );
 }
@@ -771,8 +756,8 @@ function PreviewDialog({ person, kind, onClose }: { person: DailyEmailOverviewPe
     gcTime: 0,
   });
   const email = emailOf(person, kind);
-  const label = KIND_LABEL[kind];
-  const empty: ReactNode = `Nothing to send right now: there’s nothing in ${person.name}’s daily email.`;
+  const label = tx(KIND_LABEL[kind]);
+  const empty: ReactNode = tx('Nothing to send right now: there’s nothing in {name}’s daily email.', { name: person.name });
   return (
     <ModalPortal>
       <div className={dialogLayer('form')}>
@@ -786,29 +771,31 @@ function PreviewDialog({ person, kind, onClose }: { person: DailyEmailOverviewPe
           className={`card relative flex ${dialogPanel('form')} animate-scale-in flex-col overflow-hidden`}
         >
           <div className="border-b border-line px-5 py-4">
-            <h2 id={titleId} dir="auto" className="font-display text-lg font-semibold text-ink">{label} for {person.name}</h2>
+            <h2 id={titleId} dir="auto" className="font-display text-lg font-semibold text-ink">{tx('{label} for {name}', { label, name: person.name })}</h2>
             <p id={noteId} className="mt-1 text-sm text-ink-2">
               {email.state === 'SENT'
-                ? `As it would be sent now — not a copy of the one they got${email.sentAt ? ` at ${when(email.sentAt, person.timeZone)}` : ''}. The server keeps no copy of sent emails.`
-                : 'As it would be sent now, from their tasks and day as they are now.'}
+                ? email.sentAt
+                  ? tx('As it would be sent now — not a copy of the one they got at {time}. The server keeps no copy of sent emails.', { time: when(email.sentAt, person.timeZone) })
+                  : tx('As it would be sent now — not a copy of the one they got. The server keeps no copy of sent emails.')
+                : tx('As it would be sent now, from their tasks and day as they are now.')}
             </p>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {!email.on ? <p className="mb-3 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">They’ve turned this email off, so it isn’t sent to them.</p> : null}
+            {!email.on ? <p className="mb-3 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{tx('They’ve turned this email off, so it isn’t sent to them.')}</p> : null}
             {q.isLoading ? (
-              <p className="text-sm text-ink-2">Building the email…</p>
+              <p className="text-sm text-ink-2">{tx('Building the email…')}</p>
             ) : q.isError || !q.data ? (
-              <LoadError what="the preview" onRetry={() => void q.refetch()} />
+              <LoadError what={tx('the preview')} onRetry={() => void q.refetch()} />
             ) : q.data.empty || !q.data.text ? (
               <p className="text-sm text-ink-2">{empty}</p>
             ) : (
               <>
                 <p className="text-sm text-ink [overflow-wrap:anywhere]">
-                  <span className="text-ink-2">To: </span>
-                  {q.data.email}
+                  <span className="text-ink-2">{tx('To:')}{' '}</span>
+                  <span dir="ltr">{q.data.email}</span>
                 </p>
                 <p className="mt-1 text-sm text-ink">
-                  <span className="text-ink-2">Subject: </span>
+                  <span className="text-ink-2">{tx('Subject:')}{' '}</span>
                   <span dir="auto" className="font-medium">{q.data.subject}</span>
                 </p>
                 <pre dir="auto" className="mt-3 whitespace-pre-wrap rounded-lg bg-ground p-3 font-mono text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]">
@@ -818,7 +805,7 @@ function PreviewDialog({ person, kind, onClose }: { person: DailyEmailOverviewPe
             )}
           </div>
           <div className="flex justify-end border-t border-line px-5 py-3">
-            <Button variant="secondary" size="sm" onClick={onClose}>Close</Button>
+            <Button variant="secondary" size="sm" onClick={onClose}>{tx('Close')}</Button>
           </div>
         </div>
       </div>

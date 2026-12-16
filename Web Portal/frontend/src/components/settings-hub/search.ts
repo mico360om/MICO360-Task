@@ -1,6 +1,11 @@
-/** Lower case, without accents or extra spaces, so "Équipe" finds "equipe". */
+import { foldText } from '../../lib/text-normalize';
+
+/**
+ * Lower case, without accents or extra spaces, so "Équipe" finds "equipe"; Arabic folded as the task search folds it
+ * (no diacritics, one alef…: lib/text-normalize), so "اعدادات" finds "إعدادات".
+ */
 export function normaliseSearch(text: string): string {
-  return text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return foldText(text.normalize('NFKD').replace(/[̀-ͯ]/g, '')).replace(/\s+/g, ' ').trim();
 }
 
 const WORD_BREAK = /[^\p{L}\p{N}]+/u;

@@ -14,6 +14,12 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { Toggle } from '../ui/Toggle';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { PhoneInput } from './PhoneInput';
+import { currentLang, plural, t as tx } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
+import { fillParts } from '../whatsapp/fill-parts';
+
+/** The browser's own locale in English (as before), the language's locale otherwise. */
+const localeArg = () => (currentLang() === 'en' ? [] : intlLocale());
 
 export const SMS_GATEWAYS_KEY = ['sms', 'gateways'] as const;
 export const MAX_GATEWAYS = 5;
@@ -22,15 +28,17 @@ const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.mess
 /** "Online · last seen 3 min ago" / "Offline since 10:42 — reason" / "Not checked yet". */
 export function gatewayStatus(g: SmsGatewayItem, now: Date = new Date()): { text: string; tone: 'success' | 'danger' | 'neutral' } {
   const h = g.health;
-  if (!g.configured) return { text: 'Details not saved', tone: 'neutral' };
-  if (!h || h.online === null) return { text: 'Not checked yet', tone: 'neutral' };
+  if (!g.configured) return { text: tx('Details not saved'), tone: 'neutral' };
+  if (!h || h.online === null) return { text: tx('Not checked yet'), tone: 'neutral' };
   if (h.online) {
-    if (!h.lastSeen) return { text: 'Online', tone: 'success' };
+    if (!h.lastSeen) return { text: tx('Online'), tone: 'success' };
     const min = Math.max(0, Math.floor((now.getTime() - Date.parse(h.lastSeen)) / 60_000));
-    return { text: `Online · last seen ${min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${Math.floor(min / 60)} h ago`}`, tone: 'success' };
+    const ago = min < 1 ? tx('just now') : min < 60 ? plural(min, { one: '{count} min ago', other: '{count} min ago' }) : plural(Math.floor(min / 60), { one: '{count} h ago', other: '{count} h ago' });
+    return { text: tx('Online · last seen {ago}', { ago }), tone: 'success' };
   }
-  const since = h.since ? new Date(h.since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
-  return { text: `Offline${since ? ` since ${since}` : ''}${h.reason ? ` — ${h.reason}` : ''}`, tone: 'danger' };
+  const since = h.since ? new Date(h.since).toLocaleTimeString(localeArg(), { hour: '2-digit', minute: '2-digit' }) : null;
+  const off = since ? tx('Offline since {time}', { time: since }) : tx('Offline');
+  return { text: h.reason ? tx('{status} — {reason}', { status: off, reason: h.reason }) : off, tone: 'danger' };
 }
 
 /**
@@ -57,9 +65,14 @@ export function SmsGatewaysCard({ onChanged }: { onChanged?: () => void }) {
     mutationFn: async (a: { kind: 'active'; g: SmsGatewayItem; on: boolean } | { kind: 'default'; g: SmsGatewayItem } | { kind: 'move'; g: SmsGatewayItem; dir: 'up' | 'down' } | { kind: 'hooks'; g: SmsGatewayItem }) => {
       if (a.kind === 'active') return { list: await api.setGatewayActive(a.g.id, a.on), note: null };
       if (a.kind === 'move') return { list: await api.moveGateway(a.g.id, a.dir), note: null };
-      if (a.kind === 'hooks') return { list: await api.registerGatewayWebhooks(a.g.id), note: `Delivery reports registered for ‘${a.g.name}’.` };
+      if (a.kind === 'hooks') return { list: await api.registerGatewayWebhooks(a.g.id), note: tx('Delivery reports registered for ‘{name}’.', { name: a.g.name }) };
       const r = await api.makeDefault(a.g.id);
-      return { list: r.data, note: r.meta.turnedOff ? `‘${a.g.name}’ is the Default now. SMS alerts were switched off: send a test SMS through it, then switch them on again.` : `‘${a.g.name}’ is the Default now.` };
+      return {
+        list: r.data,
+        note: r.meta.turnedOff
+          ? tx('‘{name}’ is the Default now. SMS alerts were switched off: send a test SMS through it, then switch them on again.', { name: a.g.name })
+          : tx('‘{name}’ is the Default now.', { name: a.g.name }),
+      };
     },
     onSuccess: (r) => {
       put(r.list);
@@ -71,7 +84,7 @@ export function SmsGatewaysCard({ onChanged }: { onChanged?: () => void }) {
     onSuccess: (list, g) => {
       put(list);
       setRemoving(null);
-      setNote(`‘${g.name}’ was deleted.`);
+      setNote(tx('‘{name}’ was deleted.', { name: g.name }));
     },
   });
   const list = q.data;
@@ -79,23 +92,22 @@ export function SmsGatewaysCard({ onChanged }: { onChanged?: () => void }) {
     <section className="card card-pad" aria-labelledby="sms-gateways-heading" data-sms-gateways>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="sms-gateways-heading" className="eyebrow mb-1">Gateways</h2>
+          <h2 id="sms-gateways-heading" className="eyebrow mb-1">{tx('Gateways')}</h2>
           <p className="text-sm text-ink-2">
-            Phones with the SMS Gateway app, up to {MAX_GATEWAYS}. Messages go through the Default. When it is offline or can’t be reached, the next switched-on gateway whose test passed sends them, in this order.
+            {tx('Phones with the SMS Gateway app, up to {max}. Messages go through the Default. When it is offline or can’t be reached, the next switched-on gateway whose test passed sends them, in this order.', { max: MAX_GATEWAYS })}
           </p>
         </div>
         <Button type="button" variant="secondary" onClick={() => setEditing('new')} disabled={!list || list.length >= MAX_GATEWAYS}>
-          Add gateway
-        </Button>
+          {tx('Add gateway')}</Button>
       </div>
       {q.isError ? (
-        <LoadError what="the gateways" onRetry={() => void q.refetch()} />
+        <LoadError what={tx('the gateways')} onRetry={() => void q.refetch()} />
       ) : !list ? (
-        <p className="mt-3 text-sm text-ink-2">Loading…</p>
+        <p className="mt-3 text-sm text-ink-2">{tx('Loading…')}</p>
       ) : list.length === 0 ? (
-        <p className="mt-3 text-sm text-ink-2">No gateway yet. Add the phone’s details to start.</p>
+        <p className="mt-3 text-sm text-ink-2">{tx('No gateway yet. Add the phone’s details to start.')}</p>
       ) : (
-        <ol className="mt-3 grid gap-3" aria-label="Gateways, in sending order">
+        <ol className="mt-3 grid gap-3" aria-label={tx('Gateways, in sending order')}>
           {list.map((g, i) => (
             <GatewayRow
               key={g.id}
@@ -115,8 +127,8 @@ export function SmsGatewaysCard({ onChanged }: { onChanged?: () => void }) {
         </ol>
       )}
       <p role="status" className="mt-2 text-sm text-ink-2">{note}</p>
-      {act.isError ? <p role="alert" className="mt-1 text-sm text-danger">{words(act.error, 'Couldn’t change it. Please try again.')}</p> : null}
-      {list && list.length >= MAX_GATEWAYS ? <p className="mt-1 text-xs text-ink-2">You have {MAX_GATEWAYS} gateways, the most there can be.</p> : null}
+      {act.isError ? <p role="alert" className="mt-1 text-sm text-danger">{words(act.error, tx('Couldn’t change it. Please try again.'))}</p> : null}
+      {list && list.length >= MAX_GATEWAYS ? <p className="mt-1 text-xs text-ink-2">{tx('You have {max} gateways, the most there can be.', { max: MAX_GATEWAYS })}</p> : null}
       {editing ? (
         <GatewayDialog
           gateway={editing === 'new' ? null : editing}
@@ -131,15 +143,14 @@ export function SmsGatewaysCard({ onChanged }: { onChanged?: () => void }) {
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title={`Delete ‘${removing.name}’?`}
-          confirmLabel="Delete gateway"
+          title={tx('Delete ‘{name}’?', { name: removing.name })}
+          confirmLabel={tx('Delete gateway')}
           busy={remove.isPending}
-          error={remove.isError ? words(remove.error, 'Couldn’t delete it. Please try again.') : null}
+          error={remove.isError ? words(remove.error, tx('Couldn’t delete it. Please try again.')) : null}
           onConfirm={() => remove.mutate(removing)}
           onClose={() => setRemoving(null)}
         >
-          Its details are removed. Messages it already sent stay in the SMS log.
-        </ConfirmDialog>
+          {tx('Its details are removed. Messages it already sent stay in the SMS log.')}</ConfirmDialog>
       ) : null}
     </section>
   );
@@ -161,65 +172,69 @@ function GatewayRow({ g, first, last, busy, onEdit, onRemove, onAct, onTested }:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-ink">{g.name}</span>
-            {g.isDefault ? <Badge tone="brand">Default</Badge> : null}
-            {!g.isDefault && g.configured && !g.tested ? <Badge tone="warning">Not tested</Badge> : null}
+            <span dir="auto" className="font-medium text-ink">{g.name}</span>
+            {g.isDefault ? <Badge tone="brand">{tx('Default')}</Badge> : null}
+            {!g.isDefault && g.configured && !g.tested ? <Badge tone="warning">{tx('Not tested')}</Badge> : null}
           </div>
           <p className={`text-xs ${status.tone === 'danger' ? 'text-danger' : status.tone === 'success' ? 'text-success' : 'text-ink-2'}`}>{status.text}</p>
-          {g.problem ? <p role="alert" className="text-xs text-danger">{g.problem}</p> : null}
+          {g.problem ? <p role="alert" dir="auto" className="text-xs text-danger">{g.problem}</p> : null}
         </div>
-        <Toggle on={g.active} onChange={() => onAct({ kind: 'active', g, on: !g.active })} label={`Use ${g.name}`} disabled={busy || g.isDefault} />
+        <Toggle on={g.active} onChange={() => onAct({ kind: 'active', g, on: !g.active })} label={tx('Use {name}', { name: g.name })} disabled={busy || g.isDefault} />
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" className={small} onClick={() => setTesting((t) => !t)} disabled={!g.configured} aria-expanded={testing}>
-          Test SMS
-        </button>
-        <button type="button" className={small} onClick={onEdit}>Edit</button>
+          {tx('Test SMS')}</button>
+        <button type="button" className={small} onClick={onEdit}>{tx('Edit')}</button>
         {!g.isDefault ? (
           <button type="button" className={small} onClick={() => onAct({ kind: 'default', g })} disabled={busy || !g.configured}>
-            Make default
-          </button>
+            {tx('Make default')}</button>
         ) : null}
-        <button type="button" className={small} onClick={() => onAct({ kind: 'move', g, dir: 'up' })} disabled={busy || first} aria-label={`Move ${g.name} up`}>
-          Move up
-        </button>
-        <button type="button" className={small} onClick={() => onAct({ kind: 'move', g, dir: 'down' })} disabled={busy || last} aria-label={`Move ${g.name} down`}>
-          Move down
-        </button>
+        <button type="button" className={small} onClick={() => onAct({ kind: 'move', g, dir: 'up' })} disabled={busy || first} aria-label={tx('Move {name} up', { name: g.name })}>
+          {tx('Move up')}</button>
+        <button type="button" className={small} onClick={() => onAct({ kind: 'move', g, dir: 'down' })} disabled={busy || last} aria-label={tx('Move {name} down', { name: g.name })}>
+          {tx('Move down')}</button>
         <button type="button" className={small} onClick={() => onAct({ kind: 'hooks', g })} disabled={busy || !g.configured}>
-          {g.webhooks.length ? 'Register delivery reports again' : 'Register delivery reports'}
+          {g.webhooks.length ? tx('Register delivery reports again') : tx('Register delivery reports')}
         </button>
         {!g.isDefault ? (
           <button type="button" className={`${small} text-danger`} onClick={onRemove}>
-            Delete
-          </button>
+            {tx('Delete')}</button>
         ) : null}
       </div>
       {testing ? (
         <div className="mt-3">
           <div className="flex flex-wrap items-end gap-2">
-            <PhoneInput dial={dial} onDial={setDial} value={phone} onChange={setPhone} label={`Mobile number for the test through ${g.name}`} />
+            <PhoneInput dial={dial} onDial={setDial} value={phone} onChange={setPhone} label={tx('Mobile number for the test through {name}', { name: g.name })} />
             <Button
               type="button"
               loading={test.isPending}
               disabled={!phone.trim()}
               onClick={() => {
                 const n = normalizePhone(phone, dial);
-                if (!n.ok) return setLocal(n.reason);
+                if (!n.ok) return setLocal(tx(n.reason));
                 setLocal(null);
                 test.mutate();
               }}
             >
-              Send test SMS
-            </Button>
+              {tx('Send test SMS')}</Button>
           </div>
           <p role="status" className="mt-1 text-sm">
-            {local ? <span className="text-danger">{local}</span> : test.data ? (test.data.ok ? <span className="text-success">{test.data.message ?? `The gateway accepted the test to ${test.data.to}.`}</span> : <span className="text-danger">The test didn’t go: {test.data.reason}</span>) : null}
+            {local ? (
+              <span className="text-danger">{local}</span>
+            ) : test.data ? (
+              test.data.ok ? (
+                <span className="text-success">{test.data.message ?? fillParts(tx('The gateway accepted the test to {to}.'), { to: <bdi dir="ltr">{test.data.to}</bdi> })}</span>
+              ) : (
+                <span className="text-danger">{tx('The test didn’t go: {reason}', { reason: test.data.reason ?? '' })}</span>
+              )
+            ) : null}
           </p>
-          {test.isError ? <p role="alert" className="text-sm text-danger">{words(test.error, 'Couldn’t send the test. Please try again.')}</p> : null}
+          {test.isError ? <p role="alert" className="text-sm text-danger">{words(test.error, tx('Couldn’t send the test. Please try again.'))}</p> : null}
         </div>
       ) : g.tested && g.testedAt ? (
-        <p className="mt-2 text-xs text-ink-2">Test passed to {g.testedTo ?? 'a phone'} on {new Date(g.testedAt).toLocaleString()}.</p>
+        <p className="mt-2 text-xs text-ink-2">
+          {fillParts(tx('Test passed to {to} on {when}.'), { to: g.testedTo ? <bdi dir="ltr">{g.testedTo}</bdi> : tx('a phone'), when: new Date(g.testedAt).toLocaleString(localeArg()) })}
+        </p>
       ) : null}
     </li>
   );
@@ -240,11 +255,17 @@ function GatewayDialog({ gateway, cloudServerUrl, onClose, onSaved }: { gateway:
       const key = keyMode === 'remove' ? { signingKey: null } : keyMode === 'replace' && signingKey.trim() ? { signingKey: signingKey.trim() } : {};
       if (!gateway) {
         await api.addGateway({ name, serverUrl, username, password, ...key });
-        return 'Added. Send a test SMS through it: it is used only after a test passes.';
+        return tx('Added. Send a test SMS through it: it is used only after a test passes.');
       }
       const r = await api.editGateway(gateway.id, { name, serverUrl, username, ...(replacing ? { password } : {}), ...key });
       const changed = r.meta.changed.filter((c) => c !== 'name');
-      return r.meta.changed.length === 0 ? 'Nothing changed.' : r.meta.turnedOff ? 'Saved. SMS alerts were switched off: send a test SMS, then switch them on again.' : changed.length ? 'Saved. Send a test SMS with these details.' : 'Saved.';
+      return r.meta.changed.length === 0
+        ? tx('Nothing changed.')
+        : r.meta.turnedOff
+          ? tx('Saved. SMS alerts were switched off: send a test SMS, then switch them on again.')
+          : changed.length
+            ? tx('Saved. Send a test SMS with these details.')
+            : tx('Saved.');
     },
     onSuccess: onSaved,
   });
@@ -254,68 +275,67 @@ function GatewayDialog({ gateway, cloudServerUrl, onClose, onSaved }: { gateway:
     e.preventDefault();
     save.mutate();
   };
-  const title = gateway ? `Edit ‘${gateway.name}’` : 'Add gateway';
+  const title = gateway ? tx('Edit ‘{name}’', { name: gateway.name }) : tx('Add gateway');
   return (
     <ModalPortal>
       <div className={dialogLayer('form')}>
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={save.isPending ? undefined : onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="gateway-dialog-title" className={`card relative ${dialogPanel('form')} animate-scale-in overflow-y-auto p-5`}>
           <h2 id="gateway-dialog-title" className="font-display text-lg font-semibold text-ink">{title}</h2>
-          <p className="mt-1 text-sm text-ink-2">From the SMS Gateway app on the phone. Changing the address, username, password or signing key makes it untested until a new test passes.</p>
+          <p className="mt-1 text-sm text-ink-2">{tx('From the SMS Gateway app on the phone. Changing the address, username, password or signing key makes it untested until a new test passes.')}</p>
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
             <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-ink">Name</span>
-              <input className={fieldClass()} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Office phone" autoComplete="off" />
+              <span className="font-medium text-ink">{tx('Name')}</span>
+              <input className={fieldClass()} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={tx('Office phone')} autoComplete="off" />
             </label>
             <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-ink">Server address</span>
-              <input className={fieldClass()} value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} inputMode="url" autoComplete="off" spellCheck={false} />
+              <span className="font-medium text-ink">{tx('Server address')}</span>
+              <input className={fieldClass()} dir="ltr" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} inputMode="url" autoComplete="off" spellCheck={false} />
               <span className="text-xs text-ink-2">
-                The Cloud server is {cloudServerUrl}.{' '}
+                {fillParts(tx('The Cloud server is {url}.'), { url: <bdi dir="ltr">{cloudServerUrl}</bdi> })}{' '}
                 {serverUrl !== cloudServerUrl ? (
                   <button type="button" className="text-brand underline" onClick={() => setServerUrl(cloudServerUrl)}>
-                    Use it
-                  </button>
+                    {tx('Use it')}</button>
                 ) : null}
               </span>
-              {insecure ? <span className="text-xs text-warning">This address isn’t https: the password and the messages travel unencrypted. Use it only on a private network.</span> : null}
+              {insecure ? <span className="text-xs text-warning">{tx('This address isn’t https: the password and the messages travel unencrypted. Use it only on a private network.')}</span> : null}
             </label>
             <label className="grid gap-1 text-sm">
-              <span className="font-medium text-ink">Username</span>
+              <span className="font-medium text-ink">{tx('Username')}</span>
               <input className={fieldClass()} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" spellCheck={false} />
             </label>
             <div className="grid gap-1 text-sm">
-              <label htmlFor="gateway-password" className="font-medium text-ink">Password</label>
+              <label htmlFor="gateway-password" className="font-medium text-ink">{tx('Password')}</label>
               {replacing ? (
                 <input id="gateway-password" type="password" className={fieldClass()} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
               ) : (
                 <div className="flex items-center gap-2">
-                  <span id="gateway-password" className="text-sm text-ink-2">Saved</span>
-                  <button type="button" className="text-sm text-brand underline" onClick={() => setReplacing(true)}>Replace</button>
+                  <span id="gateway-password" className="text-sm text-ink-2">{tx('Saved')}</span>
+                  <button type="button" className="text-sm text-brand underline" onClick={() => setReplacing(true)}>{tx('Replace')}</button>
                 </div>
               )}
             </div>
             <div className="grid gap-1 text-sm sm:col-span-2">
-              <label htmlFor="gateway-key" className="font-medium text-ink">Webhook signing key <span className="font-normal text-ink-2">(optional)</span></label>
+              <label htmlFor="gateway-key" className="font-medium text-ink">{tx('Webhook signing key')} <span className="font-normal text-ink-2">{tx('(optional)')}</span></label>
               {keyMode === 'keep' ? (
                 <div className="flex items-center gap-2">
-                  <span id="gateway-key" className="text-sm text-ink-2">Saved</span>
-                  <button type="button" className="text-sm text-brand underline" onClick={() => setKeyMode('replace')}>Replace</button>
-                  <button type="button" className="text-sm text-danger underline" onClick={() => setKeyMode('remove')}>Remove</button>
+                  <span id="gateway-key" className="text-sm text-ink-2">{tx('Saved')}</span>
+                  <button type="button" className="text-sm text-brand underline" onClick={() => setKeyMode('replace')}>{tx('Replace')}</button>
+                  <button type="button" className="text-sm text-danger underline" onClick={() => setKeyMode('remove')}>{tx('Remove')}</button>
                 </div>
               ) : keyMode === 'remove' ? (
                 <p id="gateway-key" className="text-sm text-ink-2">
-                  Removed when you save.{' '}
-                  <button type="button" className="text-brand underline" onClick={() => setKeyMode('keep')}>Keep it</button>
+                  {tx('Removed when you save.')}{' '}
+                  <button type="button" className="text-brand underline" onClick={() => setKeyMode('keep')}>{tx('Keep it')}</button>
                 </p>
               ) : (
                 <input id="gateway-key" type="password" className={fieldClass()} value={signingKey} onChange={(e) => setSigningKey(e.target.value)} autoComplete="off" />
               )}
             </div>
-            {save.isError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2">{words(save.error, 'Couldn’t save the gateway. Please try again.')}</p> : null}
+            {save.isError ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2">{words(save.error, tx('Couldn’t save the gateway. Please try again.'))}</p> : null}
             <div className="mt-2 flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="secondary" onClick={onClose} disabled={save.isPending}>Cancel</Button>
-              <Button type="submit" loading={save.isPending}>{gateway ? 'Save' : 'Add gateway'}</Button>
+              <Button type="button" variant="secondary" onClick={onClose} disabled={save.isPending}>{tx('Cancel')}</Button>
+              <Button type="submit" loading={save.isPending}>{gateway ? tx('Save') : tx('Add gateway')}</Button>
             </div>
           </form>
         </div>

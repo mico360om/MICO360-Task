@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom';
 import { buttonClass } from './ui/Button';
+import { msg, t } from '../lib/i18n';
 
 /** The words of the page an employee sees on an administrator's page address (go-live, owner 3 Dec). */
 export const ADMIN_ONLY_WORDS = {
-  title: 'This page is for administrators',
-  text: 'Your account can’t open this page. If you need something from it, ask an administrator.',
-  back: 'Back to Dashboard',
+  title: msg('This page is for administrators'),
+  text: msg('Your account can’t open this page. If you need something from it, ask an administrator.'),
+  back: msg('Back to Dashboard'),
 } as const;
 
 /**
@@ -22,12 +23,12 @@ export function AdminOnlyPage() {
         </svg>
       </div>
       <h1 id="admin-only-title" className="text-lg font-semibold text-ink">
-        {ADMIN_ONLY_WORDS.title}
+        {t(ADMIN_ONLY_WORDS.title)}
       </h1>
-      <p className="mt-2 text-sm text-ink-2">{ADMIN_ONLY_WORDS.text}</p>
+      <p className="mt-2 text-sm text-ink-2">{t(ADMIN_ONLY_WORDS.text)}</p>
       <div className="mt-5 flex justify-center">
         <Link to="/dashboard" replace className={buttonClass('primary', 'md', 'touch-wide:!min-h-11')}>
-          {ADMIN_ONLY_WORDS.back}
+          {t(ADMIN_ONLY_WORDS.back)}
         </Link>
       </div>
     </section>

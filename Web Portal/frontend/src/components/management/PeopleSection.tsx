@@ -2,7 +2,8 @@ import type { PersonRow } from '../../api/management';
 import { Avatar } from '../ui/Avatar';
 import { EmptyState } from '../ui/EmptyState';
 import { shortDay } from '../../lib/management';
-import { NumberButton, Section, plural, type OpenList } from './parts';
+import { NumberButton, Section, type OpenList } from './parts';
+import { currentLang, plural, t } from '../../lib/i18n';
 
 /**
  * People and workload: who has late work, who is over the Workload page's daily limit on a working day
@@ -10,21 +11,21 @@ import { NumberButton, Section, plural, type OpenList } from './parts';
  * projects shown here. Every number opens its own list.
  */
 export function PeopleSection({ people, week, limit, onOpen }: { people: PersonRow[]; week: string; limit: number; onOpen: OpenList }) {
-  const late = (p: PersonRow) => <NumberButton value={p.lateTasks} label={`${p.name}: ${plural(p.lateTasks, 'late task')}`} query={{ metric: 'late-tasks', personId: p.id }} onOpen={onOpen} tone="overdue" />;
+  const late = (p: PersonRow) => <NumberButton value={p.lateTasks} label={plural(p.lateTasks, { one: '{name}: {count} late task', other: '{name}: {count} late tasks' }, { name: p.name })} query={{ metric: 'late-tasks', personId: p.id }} onOpen={onOpen} tone="overdue" />;
   const over = (p: PersonRow) => (
-    <NumberButton value={p.overloadedDays.length} label={`${p.name}: ${plural(p.overloadedDays.length, 'day')} over the limit this week`} query={{ metric: 'person-overloaded', personId: p.id }} onOpen={onOpen} tone="danger" />
+    <NumberButton value={p.overloadedDays.length} label={plural(p.overloadedDays.length, { one: '{name}: {count} day over the limit this week', other: '{name}: {count} days over the limit this week' }, { name: p.name })} query={{ metric: 'person-overloaded', personId: p.id }} onOpen={onOpen} tone="danger" />
   );
   const days = (p: PersonRow) =>
-    p.overloadedDays.length ? <span className="text-xs text-ink-2">{p.overloadedDays.map((d) => `${shortDay(d.date)} (${d.count})`).join(', ')}</span> : null;
+    p.overloadedDays.length ? <span className="text-xs text-ink-2">{p.overloadedDays.map((d) => t('{day} ({count})', { day: shortDay(d.date), count: d.count })).join(currentLang() === 'ar' ? '، ' : ', ')}</span> : null;
   const actions = (p: PersonRow) => (
-    <NumberButton value={p.openActions} label={`${p.name}: ${plural(p.openActions, 'open action item')}`} query={{ metric: 'person-actions', personId: p.id }} onOpen={onOpen} />
+    <NumberButton value={p.openActions} label={plural(p.openActions, { one: '{name}: {count} open action item', other: '{name}: {count} open action items' }, { name: p.name })} query={{ metric: 'person-actions', personId: p.id }} onOpen={onOpen} />
   );
   const overdue = (p: PersonRow) =>
     p.overdueActions ? (
       <NumberButton
         value={p.overdueActions}
-        display={`${p.overdueActions} overdue`}
-        label={`${p.name}: ${plural(p.overdueActions, 'overdue action item')}`}
+        display={t('{count} overdue', { count: p.overdueActions })}
+        label={plural(p.overdueActions, { one: '{name}: {count} overdue action item', other: '{name}: {count} overdue action items' }, { name: p.name })}
         query={{ metric: 'overdue-actions', personId: p.id }}
         onOpen={onOpen}
         tone="danger"
@@ -40,20 +41,20 @@ export function PeopleSection({ people, week, limit, onOpen }: { people: PersonR
   );
 
   return (
-    <Section id="mgmt-people" title="People and workload" note={`This week from ${shortDay(week)}. Overloaded: more than ${limit} open tasks due on a working day (the Workload limit).`}>
+    <Section id="mgmt-people" title={t('People and workload')} note={t('This week from {day}. Overloaded: more than {limit} open tasks due on a working day (the Workload limit).', { day: shortDay(week), limit })}>
       {people.length === 0 ? (
-        <EmptyState bare title="Nobody is behind" description="Nobody has late work, an overloaded day or open action items in these projects." />
+        <EmptyState bare title={t('Nobody is behind')} description={t('Nobody has late work, an overloaded day or open action items in these projects.')} />
       ) : (
         <>
           <div className="hidden table-scroll overflow-x-auto lg:block">
             <table className="w-full text-sm">
-              <caption className="sr-only">People with late work, overloaded days or open action items</caption>
+              <caption className="sr-only">{t('People with late work, overloaded days or open action items')}</caption>
               <thead>
                 <tr className="border-b border-line text-xs font-semibold uppercase tracking-wide text-ink-3">
-                  <th scope="col" className="px-2 py-2 text-start">Person</th>
-                  <th scope="col" className="px-2 py-2 text-center">Late tasks</th>
-                  <th scope="col" className="px-2 py-2 text-start">Overloaded days</th>
-                  <th scope="col" className="px-2 py-2 text-start">Open action items</th>
+                  <th scope="col" className="px-2 py-2 text-start">{t('Person')}</th>
+                  <th scope="col" className="px-2 py-2 text-center">{t('Late tasks')}</th>
+                  <th scope="col" className="px-2 py-2 text-start">{t('Overloaded days')}</th>
+                  <th scope="col" className="px-2 py-2 text-start">{t('Open action items')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -72,21 +73,21 @@ export function PeopleSection({ people, week, limit, onOpen }: { people: PersonR
               </tbody>
             </table>
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2 md:grid-cols-1 lg:hidden" aria-label="People">
+          <ul className="grid gap-2 sm:grid-cols-2 md:grid-cols-1 lg:hidden" aria-label={t('People')}>
             {people.map((p) => (
               <li key={p.id} className="min-w-0 rounded-xl border border-line p-3">
                 {who(p)}
                 <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
                   <div>
-                    <dt className="text-xs text-ink-3">Late tasks</dt>
+                    <dt className="text-xs text-ink-3">{t('Late tasks')}</dt>
                     <dd className="-ms-2">{late(p)}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-ink-3">Overloaded days</dt>
+                    <dt className="text-xs text-ink-3">{t('Overloaded days')}</dt>
                     <dd className="-ms-2">{over(p)}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-ink-3">Action items</dt>
+                    <dt className="text-xs text-ink-3">{t('Action items')}</dt>
                     <dd className="-ms-2">{actions(p)}</dd>
                   </div>
                 </dl>

@@ -9,6 +9,7 @@ import { LoadError } from '../components/ui/LoadError';
 import { usePageName } from '../lib/page-meta';
 import { WaSetupGuide } from '../components/whatsapp/WaSetupGuide';
 import { WA_LOG_LINK, WaKindsCard, WaRecentCard, WaStatusHeader, WaUsageCard, WHATSAPP_RECENT_KEY, WHATSAPP_USAGE_KEY } from '../components/whatsapp/WaCards';
+import { t } from '../lib/i18n';
 
 export { WA_TEMPLATE_ROWS, WA_KIND_ROWS } from '../components/whatsapp/wa-rows';
 export { whyNotOn } from '../components/whatsapp/WaSetupGuide';
@@ -21,7 +22,7 @@ export { WHATSAPP_USAGE_KEY };
  * app secret are never shown back: only "Saved".
  */
 export function WhatsAppSettingsPage() {
-  usePageName('WhatsApp');
+  usePageName(t('WhatsApp'));
   const api = whatsappApi(apiClient);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: WHATSAPP_CONFIG_KEY, queryFn: () => api.config() });
@@ -47,19 +48,18 @@ export function WhatsAppSettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>}
-        title="WhatsApp"
-        subtitle="Urgent alerts by WhatsApp as well as SMS, through Meta’s official WhatsApp Business Cloud API."
+        eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">{t('System Settings')}</Link>}
+        title={t('WhatsApp')}
+        subtitle={t('Urgent alerts by WhatsApp as well as SMS, through Meta’s official WhatsApp Business Cloud API.')}
         actions={
           <Link to={WA_LOG_LINK} className="inline-flex items-center rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-ground touch-wide:!min-h-11">
-            Messages log
-          </Link>
+            {t('Messages log')}</Link>
         }
       />
       {q.isError ? (
-        <LoadError what="the WhatsApp settings" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the WhatsApp settings')} onRetry={() => void q.refetch()} />
       ) : !view ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{t('Loading…')}</p>
       ) : (
         <div className="grid gap-4">
           <WaStatusHeader view={view} steps={steps} onView={put} onGoTo={goTo} />

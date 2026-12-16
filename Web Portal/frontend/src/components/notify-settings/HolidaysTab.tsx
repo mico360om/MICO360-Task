@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { Toggle } from '../ui/Toggle';
 import { shortDay } from '../../lib/useWorkingTime';
 import { Panel, inputClass, problemOf, settingsKey, type TabProps } from './shared';
+import { plural, t } from '../../lib/i18n';
 
 const dayWithYear = (key: string) => `${shortDay(key)} ${key.slice(0, 4)}`;
 
@@ -35,7 +36,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     setProblem(null);
     setNote(null);
   };
-  const failed = (e: unknown) => setProblem(problemOf(e, 'Couldn’t save that. Please try again.'));
+  const failed = (e: unknown) => setProblem(problemOf(e, t('Couldn’t save that. Please try again.')));
 
   const add = useMutation({
     mutationFn: () => api.addHoliday(companyId, draft),
@@ -43,7 +44,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     onSuccess: async () => {
       await refresh();
       setDraft({ day: '', name: '', recurring: false });
-      setNote('Day off added.');
+      setNote(t('Day off added.'));
     },
     onError: failed,
   });
@@ -53,7 +54,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     onSuccess: async () => {
       await refresh();
       setEditing(null);
-      setNote('Saved.');
+      setNote(t('Saved.'));
     },
     onError: failed,
   });
@@ -63,7 +64,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     onSuccess: async () => {
       await refresh();
       setRemoving(null);
-      setNote('Day off removed.');
+      setNote(t('Day off removed.'));
     },
     onError: failed,
   });
@@ -72,7 +73,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     onMutate: begin,
     onSuccess: async (r) => {
       await refresh();
-      setNote(r.added ? `${r.added} public holiday${r.added === 1 ? '' : 's'} added.` : 'Those holidays are all here already.');
+      setNote(r.added ? plural(r.added, { one: '{count} public holiday added.', other: '{count} public holidays added.' }) : t('Those holidays are all here already.'));
     },
     onError: failed,
   });
@@ -82,8 +83,8 @@ export function HolidaysTab({ companyId, data }: TabProps) {
   const byYear = (y: number) => data.holidays.filter((h) => Number(h.day.slice(0, 4)) === y);
 
   const submitAdd = () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)) return setProblem('Choose the day.');
-    if (!draft.name.trim()) return setProblem('Give the day off a name.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.day)) return setProblem(t('Choose the day.'));
+    if (!draft.name.trim()) return setProblem(t('Give the day off a name.'));
     add.mutate();
   };
 
@@ -91,26 +92,24 @@ export function HolidaysTab({ companyId, data }: TabProps) {
     <div className="grid gap-4">
       {data.banners.map((b) => (
         <p key={`${b.name}${b.year}`} className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-ink">
-          <span className="font-semibold">{b.text}:</span> it is set to {dayWithYear(b.day)}, the expected day. Move it to the announced day, or confirm it below.
+          <span className="font-semibold">{b.text}:</span>{' '}
+          {t('it is set to {day}, the expected day. Move it to the announced day, or confirm it below.', { day: dayWithYear(b.day) })}
         </p>
       ))}
-      <Panel title="Add a day off" id="nst-holiday-add">
+      <Panel title={t('Add a day off')} id="nst-holiday-add">
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-            Day
-            <input type="date" value={draft.day} onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))} className={inputClass} />
+            {t('Day')}<input type="date" value={draft.day} onChange={(e) => setDraft((d) => ({ ...d, day: e.target.value }))} className={inputClass} />
           </label>
           <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs font-medium text-ink-2">
-            Name
-            <input type="text" maxLength={120} value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Company day off" className={inputClass} />
+            {t('Name')}<input type="text" maxLength={120} value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} placeholder={t('Company day off')} className={inputClass} />
           </label>
           <div className="flex items-center gap-2 text-sm text-ink">
-            <Toggle on={draft.recurring} onChange={() => setDraft((d) => ({ ...d, recurring: !d.recurring }))} label="Every year" />
-            <span aria-hidden="true">Every year</span>
+            <Toggle on={draft.recurring} onChange={() => setDraft((d) => ({ ...d, recurring: !d.recurring }))} label={t('Every year')} />
+            <span aria-hidden="true">{t('Every year')}</span>
           </div>
           <Button onClick={submitAdd} disabled={add.isPending} className="touch-wide:!min-h-11">
-            Add
-          </Button>
+            {t('Add')}</Button>
         </div>
         {problem ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
         {note ? <p role="status" className="mt-3 text-sm text-ink-2">{note}</p> : null}
@@ -120,29 +119,25 @@ export function HolidaysTab({ companyId, data }: TabProps) {
         const list = byYear(y);
         return (
           <Panel key={y} title={`${y}`} id={`nst-holidays-${y}`}>
-            {list.length === 0 ? <p className="mb-3 text-sm text-ink-2">No days off in {y} yet.</p> : null}
+            {list.length === 0 ? <p className="mb-3 text-sm text-ink-2">{t('No days off in {year} yet.', { year: y })}</p> : null}
             <ul className="divide-y divide-line">
               {list.map((h) =>
                 editing?.id === h.id ? (
                   <li key={h.id} className="flex flex-wrap items-end gap-3 py-3">
                     <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                      Day
-                      <input type="date" value={editing.day} onChange={(e) => setEditing({ ...editing, day: e.target.value })} className={inputClass} />
+                      {t('Day')}<input type="date" value={editing.day} onChange={(e) => setEditing({ ...editing, day: e.target.value })} className={inputClass} />
                     </label>
                     <label className="flex min-w-[10rem] flex-1 flex-col gap-1 text-xs font-medium text-ink-2">
-                      Name
-                      <input type="text" maxLength={120} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputClass} />
+                      {t('Name')}<input type="text" maxLength={120} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className={inputClass} />
                     </label>
                     <div className="flex items-center gap-2 text-sm text-ink">
-                      <Toggle on={editing.recurring} onChange={() => setEditing({ ...editing, recurring: !editing.recurring })} label="Every year" />
-                      <span aria-hidden="true">Every year</span>
+                      <Toggle on={editing.recurring} onChange={() => setEditing({ ...editing, recurring: !editing.recurring })} label={t('Every year')} />
+                      <span aria-hidden="true">{t('Every year')}</span>
                     </div>
                     <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: changedOf(h, editing) })} disabled={update.isPending} className="touch-wide:!min-h-11">
-                      Save
-                    </Button>
+                      {t('Save')}</Button>
                     <Button size="sm" variant="secondary" onClick={() => setEditing(null)} className="touch-wide:!min-h-11">
-                      Cancel
-                    </Button>
+                      {t('Cancel')}</Button>
                   </li>
                 ) : (
                   <li key={h.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -152,34 +147,29 @@ export function HolidaysTab({ companyId, data }: TabProps) {
                       </div>
                       <div className="text-xs text-ink-2">
                         {shortDay(h.day)}
-                        {h.recurring ? ' · every year' : ''}
-                        {h.expected ? ' · expected date (not announced yet)' : ''}
-                        {h.source === 'STARTER' ? ' · public holiday' : ''}
+                        {h.recurring ? t(' · every year') : ''}
+                        {h.expected ? t(' · expected date (not announced yet)') : ''}
+                        {h.source === 'STARTER' ? t(' · public holiday') : ''}
                       </div>
                     </div>
                     {removing === h.id ? (
                       <div className="flex items-center gap-2">
-                        <span className="text-sm text-ink">Remove {h.name}?</span>
+                        <span className="text-sm text-ink">{t('Remove {name}?', { name: h.name })}</span>
                         <Button size="sm" variant="danger" onClick={() => remove.mutate(h.id)} disabled={remove.isPending} className="touch-wide:!min-h-11">
-                          Remove
-                        </Button>
+                          {t('Remove')}</Button>
                         <Button size="sm" variant="secondary" onClick={() => setRemoving(null)} className="touch-wide:!min-h-11">
-                          Keep
-                        </Button>
+                          {t('Keep')}</Button>
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {h.expected ? (
-                          <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: { expected: false } })} aria-label={`Confirm ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
-                            Confirm
-                          </Button>
+                          <Button size="sm" onClick={() => update.mutate({ id: h.id, patch: { expected: false } })} aria-label={t('Confirm {name} on {day}', { name: h.name, day: dayWithYear(h.day) })} className="touch-wide:!min-h-11">
+                            {t('Confirm')}</Button>
                         ) : null}
-                        <Button size="sm" variant="secondary" onClick={() => setEditing({ id: h.id, day: h.day, name: h.name, recurring: h.recurring })} aria-label={`Change ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
-                          Change
-                        </Button>
-                        <Button size="sm" variant="secondary" onClick={() => setRemoving(h.id)} aria-label={`Remove ${h.name} on ${dayWithYear(h.day)}`} className="touch-wide:!min-h-11">
-                          Remove
-                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => setEditing({ id: h.id, day: h.day, name: h.name, recurring: h.recurring })} aria-label={t('Change {name} on {day}', { name: h.name, day: dayWithYear(h.day) })} className="touch-wide:!min-h-11">
+                          {t('Change')}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setRemoving(h.id)} aria-label={t('Remove {name} on {day}', { name: h.name, day: dayWithYear(h.day) })} className="touch-wide:!min-h-11">
+                          {t('Remove')}</Button>
                       </div>
                     )}
                   </li>
@@ -188,7 +178,7 @@ export function HolidaysTab({ companyId, data }: TabProps) {
             </ul>
             <div className="mt-3">
               <Button size="sm" variant="secondary" onClick={() => starter.mutate(y)} disabled={starter.isPending} className="touch-wide:!min-h-11">
-                Add the starter public holidays for {y}
+                {t('Add the starter public holidays for {year}', { year: y })}
               </Button>
             </div>
           </Panel>

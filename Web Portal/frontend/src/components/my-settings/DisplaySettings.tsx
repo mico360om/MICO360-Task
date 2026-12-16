@@ -15,14 +15,13 @@ export function AppearanceSettings() {
   return (
     <section className="card card-pad" aria-labelledby="appearance-heading">
       <SettingCardTitle id="appearance-heading" icon="palette">
-        Look &amp; language
-      </SettingCardTitle>
+        {t('Look & language')}</SettingCardTitle>
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Theme</div>
-          <div className="text-xs text-ink-2">Auto follows your device. Saved on your account, so it goes with you.</div>
+          <div className="text-sm font-medium text-ink">{t('Theme')}</div>
+          <div className="text-xs text-ink-2">{t('Auto follows your device. Saved on your account, so it goes with you.')}</div>
         </div>
-        <Segmented label="Theme" value={theme} options={THEME_OPTIONS.map((o) => ({ value: o, label: t(THEME_LABELS[o]) }))} onPick={setTheme} />
+        <Segmented label={t('Theme')} value={theme} options={THEME_OPTIONS.map((o) => ({ value: o, label: t(THEME_LABELS[o]) }))} onPick={setTheme} />
       </div>
       {/* Arabic version (Dec 2026): Language — English | العربية, while System Settings → Arabic (preview) allows it. */}
       <div className="mt-4 empty:hidden">
@@ -37,8 +36,7 @@ export function LayoutSettings() {
   return (
     <section className="card card-pad" aria-labelledby="layout-heading">
       <SettingCardTitle id="layout-heading" icon="list">
-        Layout
-      </SettingCardTitle>
+        {t('Layout')}</SettingCardTitle>
       <div className="flex flex-col gap-4">
         <DensitySetting />
         <SidebarSetting />
@@ -53,22 +51,19 @@ export function ShortcutSettings() {
   const { singleKeys, setSingleKeys, openHelp } = useShortcutSettings();
   return (
     <section className="card card-pad" aria-labelledby="shortcuts-heading">
-      <SettingCardTitle id="shortcuts-heading" icon="rules" chip={singleKeys ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' }}>
-        Keyboard shortcuts
-      </SettingCardTitle>
+      <SettingCardTitle id="shortcuts-heading" icon="rules" chip={singleKeys ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' }}>
+        {t('Keyboard shortcuts')}</SettingCardTitle>
       <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Single-key shortcuts</div>
+          <div className="text-sm font-medium text-ink">{t('Single-key shortcuts')}</div>
           <div id="settings-single-keys-hint" className="text-xs text-ink-2">
-            One key does a thing, like N for a new task or / to search. On this device.
-          </div>
+            {t('One key does a thing, like N for a new task or / to search. On this device.')}</div>
         </div>
-        <Toggle on={singleKeys} onChange={() => setSingleKeys(!singleKeys)} label="Single-key shortcuts" describedBy="settings-single-keys-hint" />
+        <Toggle on={singleKeys} onChange={() => setSingleKeys(!singleKeys)} label={t('Single-key shortcuts')} describedBy="settings-single-keys-hint" />
       </div>
       <div className="mt-3">
         <Button size="sm" variant="secondary" onClick={openHelp} className="touch-wide:!min-h-11">
-          Show all shortcuts
-        </Button>
+          {t('Show all shortcuts')}</Button>
       </div>
     </section>
   );

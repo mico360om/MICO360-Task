@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { automationRulesApi, type AutomationRule, type RuleInput } from '../api/automation-rules';
 import { blankRule, copyOf, fromTemplate, MAX_RULES, toInput } from '../lib/automation-rule-words';
-import { dateTimeText } from '../lib/day-words';
-import { t, plural } from '../lib/i18n';
+import { t, plural, currentLang } from '../lib/i18n';
+import { ruleText } from '../lib/automation-rule-text';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { PageHeader } from '../components/ui/PageHeader';
 import { LoadError } from '../components/ui/LoadError';
@@ -19,6 +19,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { RuleEditorDialog, RULES_KEY } from '../components/automation/RuleEditorDialog';
 import { RuleRunHistory } from '../components/automation/RuleRunHistory';
 import { RuleTemplatesDialog, TemplateCards } from '../components/automation/RuleTemplates';
+import { dateTimeTextL } from '../lib/i18n/day-words-l10n';
 
 export { RULES_KEY };
 const OPTIONS_KEY = ['automation-rules', 'options'] as const;
@@ -32,7 +33,7 @@ const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.mess
  * The rule form is a window (a bottom sheet on a phone) that reads like a sentence.
  */
 export function AutomaticRulesPage() {
-  usePageName('Automatic rules');
+  usePageName(t('Automatic rules'));
   const api = automationRulesApi(apiClient);
   const qc = useQueryClient();
   const options = useQuery({ queryKey: OPTIONS_KEY, queryFn: () => api.options() });
@@ -53,6 +54,15 @@ export function AutomaticRulesPage() {
     onSuccess: (data) => qc.setQueryData([...RULES_KEY, companyId], data),
     onError: () => void qc.invalidateQueries({ queryKey: RULES_KEY }),
   });
+  // The server writes each rule's sentence in English; in another language the page writes it from the rule itself.
+  const summaryOf = (r: AutomationRule): string => {
+    if (currentLang() === 'en' || !options.data) return r.summary;
+    const o = options.data;
+    const name = (u: string) => o.people.find((p) => p.id === u)?.name ?? t('someone');
+    const projectName = (p: string) => o.projects.find((x) => x.id === p)?.name ?? t('a project');
+    const company = o.companies.find((c) => c.id === r.companyId)?.name ?? null;
+    return ruleText(toInput(r), name, { company, projects: r.projectIds?.map(projectName) ?? null }, projectName);
+  };
   const move = (i: number, by: -1 | 1) => {
     const ids = list.map((r) => r.id);
     const [x] = ids.splice(i, 1);
@@ -85,7 +95,7 @@ export function AutomaticRulesPage() {
               <span className="font-medium text-ink">{t('Company')}</span>
               <select className={fieldClass()} value={companyId} onChange={(e) => setCompanyId(e.target.value)} data-rules-company>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
+                  <option key={c.id} value={c.id} dir="auto">{c.name}</option>
                 ))}
               </select>
             </label>
@@ -110,6 +120,7 @@ export function AutomaticRulesPage() {
                   <RuleCard
                     key={r.id}
                     rule={r}
+                    summary={summaryOf(r)}
                     first={i === 0}
                     last={i === list.length - 1}
                     moving={reorder.isPending}
@@ -153,6 +164,7 @@ export function AutomaticRulesPage() {
 
 function RuleCard({
   rule,
+  summary,
   first,
   last,
   moving,
@@ -161,6 +173,7 @@ function RuleCard({
   onDuplicate,
 }: {
   rule: AutomationRule;
+  summary: string;
   first: boolean;
   last: boolean;
   moving: boolean;
@@ -182,13 +195,13 @@ function RuleCard({
     <li className="card card-pad" data-rule={rule.id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-ink">{rule.name}</h2>
-          <p id={hint} className="mt-0.5 text-sm text-ink-2" data-rule-summary>{rule.summary}</p>
+          <h2 className="text-base font-semibold text-ink" dir="auto">{rule.name}</h2>
+          <p id={hint} className="mt-0.5 text-sm text-ink-2" data-rule-summary>{summary}</p>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
             <span data-rule-counts>
               {plural(counts.week, { one: '{count} run in the last 7 days', other: '{count} runs in the last 7 days' })} · {plural(counts.month, { one: '{count} in 30 days', other: '{count} in 30 days' })}
             </span>
-            <span>{rule.lastRunAt ? t('Last ran {when}', { when: dateTimeText(rule.lastRunAt, zone) }) : t('Hasn’t run yet')}</span>
+            <span>{rule.lastRunAt ? t('Last ran {when}', { when: dateTimeTextL(rule.lastRunAt, zone) }) : t('Hasn’t run yet')}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">

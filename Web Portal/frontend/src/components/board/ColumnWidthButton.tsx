@@ -1,22 +1,23 @@
 import { BOARD_COLUMN_WIDTHS, useBoardColumnWidth, useSetAppearance, useSidebarCollapsed, type BoardColumnWidth } from '../../lib/appearance';
 import { Segmented } from '../ui/Segmented';
 import { ChoiceMenu } from '../ui/ChoiceMenu';
+import { msg, t } from '../../lib/i18n';
 
 /** 1.23.8 The words of the board's column width (the board's button and Settings → Appearance). */
 export const COLUMN_WIDTH_WORDS = {
-  label: 'Column width',
-  hint: 'Narrow fits more of the board’s columns side by side; wide gives each card more room.',
-  failed: 'Couldn’t save that change. Please try again.',
-  names: { narrow: 'Narrow', normal: 'Normal', wide: 'Wide' } as Record<BoardColumnWidth, string>,
+  label: msg('Column width'),
+  hint: msg('Narrow fits more of the board’s columns side by side; wide gives each card more room.'),
+  failed: msg('Couldn’t save that change. Please try again.'),
+  names: { narrow: msg('Narrow'), normal: msg('Normal'), wide: msg('Wide') } as Record<BoardColumnWidth, string>,
 } as const;
 
 /** 1.23.8 The words of the side menu's fold (Settings → Appearance; the menu's own « button says the same). */
 export const SIDEBAR_WORDS = {
-  label: 'Side menu',
-  hint: 'Icons only gives the page more room (computers; tablets always show icons).',
-  full: 'Full',
-  icons: 'Icons only',
-  failed: 'Couldn’t save that change. Please try again.',
+  label: msg('Side menu'),
+  hint: msg('Icons only gives the page more room (computers; tablets always show icons).'),
+  full: msg('Full'),
+  icons: msg('Icons only'),
+  failed: msg('Couldn’t save that change. Please try again.'),
 } as const;
 
 /** Three columns, narrow to wide. */
@@ -42,17 +43,17 @@ export function ColumnWidthButton() {
     <span data-column-width-button className="relative inline-flex flex-none items-center">
       <span className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5">
         <ChoiceMenu<BoardColumnWidth>
-          label={`${COLUMN_WIDTH_WORDS.label}: ${COLUMN_WIDTH_WORDS.names[width]}`}
-          menuLabel={COLUMN_WIDTH_WORDS.label}
+          label={t('Column width: {width}', { width: t(COLUMN_WIDTH_WORDS.names[width]) })}
+          menuLabel={t(COLUMN_WIDTH_WORDS.label)}
           value={width}
           icon={<Icon w={width} />}
-          choices={BOARD_COLUMN_WIDTHS.map((w) => ({ value: w, label: COLUMN_WIDTH_WORDS.names[w], icon: <Icon w={w} size={15} /> }))}
+          choices={BOARD_COLUMN_WIDTHS.map((w) => ({ value: w, label: t(COLUMN_WIDTH_WORDS.names[w]), icon: <Icon w={w} size={15} /> }))}
           onChoose={(w) => change({ boardColumnWidth: w })}
         />
       </span>
       {failed ? (
         <span role="alert" className="absolute end-0 top-full z-10 mt-1 whitespace-nowrap rounded-lg border border-danger/30 bg-danger-soft px-2 py-1 text-xs font-medium text-danger shadow-soft">
-          {COLUMN_WIDTH_WORDS.failed}
+          {t(COLUMN_WIDTH_WORDS.failed)}
         </span>
       ) : null}
     </span>
@@ -66,11 +67,11 @@ export function ColumnWidthSetting() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
       <div className="min-w-0 max-w-xl">
-        <div className="text-sm font-medium text-ink">{COLUMN_WIDTH_WORDS.label}</div>
-        <div className="text-xs text-ink-2">{COLUMN_WIDTH_WORDS.hint}</div>
-        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{COLUMN_WIDTH_WORDS.failed}</p> : null}
+        <div className="text-sm font-medium text-ink">{t(COLUMN_WIDTH_WORDS.label)}</div>
+        <div className="text-xs text-ink-2">{t(COLUMN_WIDTH_WORDS.hint)}</div>
+        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{t(COLUMN_WIDTH_WORDS.failed)}</p> : null}
       </div>
-      <Segmented label={COLUMN_WIDTH_WORDS.label} value={width} options={BOARD_COLUMN_WIDTHS.map((w) => ({ value: w, label: COLUMN_WIDTH_WORDS.names[w] }))} onPick={(w) => change({ boardColumnWidth: w })} />
+      <Segmented label={t(COLUMN_WIDTH_WORDS.label)} value={width} options={BOARD_COLUMN_WIDTHS.map((w) => ({ value: w, label: t(COLUMN_WIDTH_WORDS.names[w]) }))} onPick={(w) => change({ boardColumnWidth: w })} />
     </div>
   );
 }
@@ -82,16 +83,16 @@ export function SidebarSetting() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
       <div className="min-w-0 max-w-xl">
-        <div className="text-sm font-medium text-ink">{SIDEBAR_WORDS.label}</div>
-        <div className="text-xs text-ink-2">{SIDEBAR_WORDS.hint}</div>
-        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{SIDEBAR_WORDS.failed}</p> : null}
+        <div className="text-sm font-medium text-ink">{t(SIDEBAR_WORDS.label)}</div>
+        <div className="text-xs text-ink-2">{t(SIDEBAR_WORDS.hint)}</div>
+        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{t(SIDEBAR_WORDS.failed)}</p> : null}
       </div>
       <Segmented
-        label={SIDEBAR_WORDS.label}
+        label={t(SIDEBAR_WORDS.label)}
         value={folded ? 'icons' : 'full'}
         options={[
-          { value: 'full', label: SIDEBAR_WORDS.full },
-          { value: 'icons', label: SIDEBAR_WORDS.icons },
+          { value: 'full', label: t(SIDEBAR_WORDS.full) },
+          { value: 'icons', label: t(SIDEBAR_WORDS.icons) },
         ]}
         onPick={(v) => change({ sidebarCollapsed: v === 'icons' })}
       />

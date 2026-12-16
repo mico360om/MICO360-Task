@@ -1,5 +1,6 @@
 import type { ApiClient } from '../lib/api-client';
 import type { RecurrenceRule } from '../lib/recurrence';
+import { msg } from '../lib/i18n';
 
 /** Capabilities a model can serve. "document" = Document Processing. Mirrors the backend. */
 export const AI_CAPABILITIES = ['chat', 'ocr', 'vision', 'document', 'embedding'] as const;
@@ -30,12 +31,13 @@ export interface ProviderPreset {
  * 5310 (plain http has answered nothing since 2.6.17), the OpenAI-compatible API under /v1. Reading
  * pictures (scanned files) is its Vision capability and meaning search its Embedding capability.
  */
-export const MICO360_AI_HELP =
-  'Uses the AI API of MICO360 Connect 2.6.28 – 2.6.31, as its API guide describes: https on port 5310, under /v1. In MICO360 Connect, allow the key Chat — and Ocr to read whole scanned files (every page), Vision for the picture reader, Embedding for meaning search.';
+export const MICO360_AI_HELP = msg(
+  'Uses the AI API of MICO360 Connect 2.6.28 – 2.6.31, as its API guide describes: https on port 5310, under /v1. In MICO360 Connect, allow the key Chat — and Ocr to read whole scanned files (every page), Vision for the picture reader, Embedding for meaning search.',
+);
 
 export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: 'openai', label: 'OpenAI', name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys' },
-  { id: 'anthropic', label: 'Anthropic (Claude)', name: 'Anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { id: 'anthropic', label: msg('Anthropic (Claude)'), name: 'Anthropic', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', needsKey: true, keyUrl: 'https://console.anthropic.com/settings/keys' },
   { id: 'gemini', label: 'Google Gemini', name: 'Google Gemini', kind: 'custom', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
   { id: 'openrouter', label: 'OpenRouter', name: 'OpenRouter', kind: 'custom', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true, keyUrl: 'https://openrouter.ai/settings/keys' },
   { id: 'groq', label: 'Groq', name: 'Groq', kind: 'custom', baseUrl: 'https://api.groq.com/openai/v1', needsKey: true, keyUrl: 'https://console.groq.com/keys' },
@@ -43,9 +45,9 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   { id: 'deepseek', label: 'DeepSeek', name: 'DeepSeek', kind: 'custom', baseUrl: 'https://api.deepseek.com', needsKey: true, keyUrl: 'https://platform.deepseek.com/api_keys' },
   // MICO360 Connect's AI platform: its OpenAI-compatible API, https on port 5310 under /v1 (see its API
   // guide); keys are issued in its console under AI Platform → Applications & keys.
-  { id: 'mico360', label: 'MICO360 AI (our AI platform)', name: 'MICO360 AI', kind: 'custom', baseUrl: 'https://ai.mico360.com:5310/v1', needsKey: true, help: MICO360_AI_HELP },
-  { id: 'ollama', label: 'Ollama (your own server)', name: 'Ollama', kind: 'ollama', baseUrl: 'http://localhost:11434', needsKey: false },
-  { id: 'custom', label: 'Other (OpenAI-compatible)', name: '', kind: 'custom', baseUrl: '', needsKey: false },
+  { id: 'mico360', label: msg('MICO360 AI (our AI platform)'), name: 'MICO360 AI', kind: 'custom', baseUrl: 'https://ai.mico360.com:5310/v1', needsKey: true, help: MICO360_AI_HELP },
+  { id: 'ollama', label: msg('Ollama (your own server)'), name: 'Ollama', kind: 'ollama', baseUrl: 'http://localhost:11434', needsKey: false },
+  { id: 'custom', label: msg('Other (OpenAI-compatible)'), name: '', kind: 'custom', baseUrl: '', needsKey: false },
 ];
 
 /**
@@ -75,16 +77,16 @@ export function sendsUnencrypted(url: string): boolean {
 export function providerLabel(p: { preset?: string | null; kind: ProviderKind }): string {
   const preset = PROVIDER_PRESETS.find((x) => x.id === p.preset);
   if (preset && preset.id !== 'custom') return preset.name;
-  return p.kind === 'custom' ? 'OpenAI-compatible' : (PROVIDER_PRESETS.find((x) => x.id === p.kind)?.name ?? p.kind);
+  return p.kind === 'custom' ? msg('OpenAI-compatible') : (PROVIDER_PRESETS.find((x) => x.id === p.kind)?.name ?? p.kind);
 }
 
 /** Human labels for the capability keys (used in the UI). */
 export const CAPABILITY_LABELS: Record<AiCapability, string> = {
-  chat: 'Chat',
-  ocr: 'OCR',
-  vision: 'Vision',
-  document: 'Document Processing',
-  embedding: 'Embeddings',
+  chat: msg('Chat'),
+  ocr: msg('OCR'),
+  vision: msg('Vision'),
+  document: msg('Document Processing'),
+  embedding: msg('Embeddings'),
 };
 
 /** Provider as returned to clients — the API key is never included, only whether one is set + a hint. */

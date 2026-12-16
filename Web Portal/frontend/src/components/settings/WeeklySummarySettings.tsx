@@ -6,6 +6,7 @@ import { configApi } from '../../api/config';
 import { useManagementAccess } from '../../lib/useManagementAccess';
 import { Toggle } from '../ui/Toggle';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
+import { t } from '../../lib/i18n';
 
 const PREFS_KEY = ['notification-prefs'];
 
@@ -33,7 +34,7 @@ export function WeeklySummarySettings() {
     },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(PREFS_KEY, ctx.prev);
-      setProblem('Couldn’t save that change. Please try again.');
+      setProblem(t('Couldn’t save that change. Please try again.'));
     },
     onSettled: () => qc.invalidateQueries({ queryKey: PREFS_KEY }),
   });
@@ -43,24 +44,21 @@ export function WeeklySummarySettings() {
       <SettingCardTitle
         id="weekly-summary-heading"
         icon="week"
-        chip={companyOff ? { text: 'Off for everyone', tone: 'warning' } : prefsQ.isSuccess ? (on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' }) : null}
+        chip={companyOff ? { text: t('Off for everyone'), tone: 'warning' } : prefsQ.isSuccess ? (on ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' }) : null}
       >
-        Weekly management summary
-      </SettingCardTitle>
+        {t('Weekly management summary')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        A short email on the first working morning of each week, at your daily email time: which projects are red or amber and why, late
-        tasks, missing checks and who has the most late work — with a link to the Management page.
-      </p>
+        {t('A short email on the first working morning of each week, at your daily email time: which projects are red or amber and why, late tasks, missing checks and who has the most late work — with a link to the Management page.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {companyOff ? (
-        <p id="weekly-summary-off" className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">Your administrator has turned the weekly summary off for everyone.</p>
+        <p id="weekly-summary-off" className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{t('Your administrator has turned the weekly summary off for everyone.')}</p>
       ) : null}
       <div className="flex items-center justify-between gap-4 border-t border-line pt-3">
         <div className="min-w-0">
-          <div id="weekly-summary-label" className="text-sm font-medium text-ink">Send me the weekly summary</div>
-          <div className="text-xs text-ink-2">Only the projects you can see on the Management page.</div>
+          <div id="weekly-summary-label" className="text-sm font-medium text-ink">{t('Send me the weekly summary')}</div>
+          <div className="text-xs text-ink-2">{t('Only the projects you can see on the Management page.')}</div>
         </div>
-        <Toggle on={on && !companyOff} onChange={() => save.mutate(!on)} label="Weekly management summary email" disabled={prefsQ.isLoading || companyOff} describedBy={companyOff ? 'weekly-summary-off' : undefined} />
+        <Toggle on={on && !companyOff} onChange={() => save.mutate(!on)} label={t('Weekly management summary email')} disabled={prefsQ.isLoading || companyOff} describedBy={companyOff ? 'weekly-summary-off' : undefined} />
       </div>
     </section>
   );

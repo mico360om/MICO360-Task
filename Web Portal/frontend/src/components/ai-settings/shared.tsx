@@ -1,6 +1,7 @@
 import { ApiError } from '../../lib/api-client';
 import { Toggle } from '../ui/Toggle';
 import { providerLabel, type aiApi, type AiCapability, type AiConfig, type ProviderKind } from '../../api/ai';
+import { t } from '../../lib/i18n';
 
 /** The AI Management page's query: the whole (redacted) config. */
 export const AI_CONFIG_KEY = ['ai-config'] as const;
@@ -14,16 +15,15 @@ export interface SectionProps {
 
 export function errMsg(e: unknown): string {
   if (e instanceof ApiError) return e.message;
-  return e instanceof Error ? e.message : 'Something went wrong.';
+  return e instanceof Error ? e.message : t('Something went wrong.');
 }
 
 /** Why a change did not happen: the server's own reason when it gave one, else "try again". */
 export function failed(what: string, e: unknown): string {
-  const reason = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message && !/^Request failed/.test(e.message) ? e.message : 'Please try again.';
+  const reason = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message && !/^Request failed/.test(e.message) ? e.message : t('Please try again.');
   return `${what} ${reason}`;
 }
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Whether a model can be used now: switched on, still offered, and its provider switched on. */
 export function isUsable(config: AiConfig, id: string | null | undefined): boolean {
@@ -40,7 +40,7 @@ export function inUseFor(config: AiConfig, cap: AiCapability): string | null {
 /** Which service a provider is: "Anthropic", "OpenRouter", "OpenAI-compatible"… */
 export function ProviderBadge({ provider }: { provider: { preset?: string | null; kind: ProviderKind } }) {
   return (
-    <span className="rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{providerLabel(provider)}</span>
+    <span className="rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">{t(providerLabel(provider))}</span>
   );
 }
 

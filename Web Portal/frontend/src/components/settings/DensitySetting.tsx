@@ -1,21 +1,22 @@
 import { COMPACT_MEDIA, useDensity, useSetDensity, type Density } from '../../lib/density';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Segmented } from '../ui/Segmented';
+import { msg, t } from '../../lib/i18n';
 
 /** The words of the rows choice (Settings → Appearance and the quick "Rows" buttons). */
 export const DENSITY_WORDS = {
-  label: 'Rows',
-  hint: 'Compact fits more on screen; Detailed shows more about each task.',
-  phones: 'Phones and touch screens use comfortable spacing in place of compact.',
-  computersOnly: 'Computers only — comfortable on this screen',
-  failed: 'Couldn’t save that change. Please try again.',
+  label: msg('Rows'),
+  hint: msg('Compact fits more on screen; Detailed shows more about each task.'),
+  phones: msg('Phones and touch screens use comfortable spacing in place of compact.'),
+  computersOnly: msg('Computers only — comfortable on this screen'),
+  failed: msg('Couldn’t save that change. Please try again.'),
 } as const;
 
 /** The three, in the owner's order (6 Nov): Compact · Comfortable · Detailed. */
 export const DENSITY_OPTIONS: { value: Density; label: string }[] = [
-  { value: 'compact', label: 'Compact' },
-  { value: 'comfortable', label: 'Comfortable' },
-  { value: 'detailed', label: 'Detailed' },
+  { value: 'compact', label: msg('Compact') },
+  { value: 'comfortable', label: msg('Comfortable') },
+  { value: 'detailed', label: msg('Detailed') },
 ];
 
 /**
@@ -30,12 +31,12 @@ export function DensitySetting() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
       <div className="min-w-0 max-w-xl">
-        <div className="text-sm font-medium text-ink">{DENSITY_WORDS.label}</div>
-        <div className="text-xs text-ink-2">{DENSITY_WORDS.hint}</div>
-        {canCompact ? null : <div className="mt-0.5 text-xs text-ink-2">{DENSITY_WORDS.phones}</div>}
-        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{DENSITY_WORDS.failed}</p> : null}
+        <div className="text-sm font-medium text-ink">{t(DENSITY_WORDS.label)}</div>
+        <div className="text-xs text-ink-2">{t(DENSITY_WORDS.hint)}</div>
+        {canCompact ? null : <div className="mt-0.5 text-xs text-ink-2">{t(DENSITY_WORDS.phones)}</div>}
+        {failed ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{t(DENSITY_WORDS.failed)}</p> : null}
       </div>
-      <Segmented label={DENSITY_WORDS.label} value={density} options={DENSITY_OPTIONS} onPick={change} />
+      <Segmented label={t(DENSITY_WORDS.label)} value={density} options={DENSITY_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} onPick={change} />
     </div>
   );
 }

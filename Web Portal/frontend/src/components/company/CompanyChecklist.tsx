@@ -1,6 +1,7 @@
 import type { ApiCompany } from '../../api/companies';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { CompanyTickList } from './CompanyTickList';
+import { t } from '../../lib/i18n';
 
 export interface CompanyChecklistProps {
   /** Every company on the site (GET /companies): the active ones are offered; an archived one only while ticked. */
@@ -37,7 +38,7 @@ export function CompanyChecklist({ companies, value, onChange, primaryId, onPrim
   return (
     <div className="flex flex-col gap-3">
       <CompanyTickList
-        legend="Companies"
+        legend={t('Companies')}
         legendClassName={variant === 'section' ? 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2' : 'mb-1.5 text-sm font-medium text-ink'}
         companies={shown}
         value={value}
@@ -48,7 +49,7 @@ export function CompanyChecklist({ companies, value, onChange, primaryId, onPrim
       />
       {ticked.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor={`${idPrefix}-primary`}>Primary company</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-primary`}>{t('Primary company')}</FieldLabel>
           <select
             id={`${idPrefix}-primary`}
             value={primaryId ?? ''}
@@ -60,7 +61,7 @@ export function CompanyChecklist({ companies, value, onChange, primaryId, onPrim
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
-          <p id={`${idPrefix}-primary-hint`} className="text-xs text-ink-2">Used for their emails: logo and name</p>
+          <p id={`${idPrefix}-primary-hint`} className="text-xs text-ink-2">{t('Used for their emails: logo and name')}</p>
         </div>
       ) : null}
     </div>

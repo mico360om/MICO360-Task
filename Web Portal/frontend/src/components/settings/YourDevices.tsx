@@ -6,6 +6,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { neighbourId, useFocusAfterRemove } from '../../lib/focus-after-remove';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
+import { plural, t as tx } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 /**
  * 1.28 Your devices: where a person is signed in — the browser or app, the address it was last used from,
@@ -14,13 +16,13 @@ import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
  * Without `person`: the signed-in person's own (Settings → Security). With it: an administrator's view of
  * that person (User Management → person → Devices).
  */
-const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const momentFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dayFormat: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+const momentFormat: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 
-/** A date as the list shows it ('' when the server sent none). */
-function when(format: Intl.DateTimeFormat, iso: string): string {
+/** A date as the list shows it, in the language in force ('' when the server sent none). */
+function when(format: Intl.DateTimeFormatOptions, iso: string): string {
   const t = Date.parse(iso);
-  return Number.isNaN(t) ? '' : format.format(new Date(t));
+  return Number.isNaN(t) ? '' : fmtDate(new Date(t), format);
 }
 
 function DeviceIcon({ kind }: { kind: DeviceRow['kind'] }) {
@@ -50,10 +52,9 @@ function Frame({ person, headingRef, count, children }: { person: boolean; headi
         icon="devices"
         headingRef={headingRef as RefObject<HTMLHeadingElement>}
         focusable
-        chip={count === null ? null : { text: count === 1 ? '1 device' : `${count} devices`, tone: 'neutral' }}
+        chip={count === null ? null : { text: plural(count, { one: '1 device', other: '{count} devices' }), tone: 'neutral' }}
       >
-        Your devices
-      </SettingCardTitle>
+        {tx('Your devices')}</SettingCardTitle>
       {children}
     </section>
   );
@@ -78,7 +79,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
       const next = neighbourId(rows.filter((x) => !x.current), d.id);
       focusLater(() => [...(listRef.current?.querySelectorAll<HTMLElement>('[data-device]') ?? [])].find((li) => li.dataset.device === next)?.querySelector('button') ?? headingRef.current);
       setAsking(null);
-      setDone(`${d.label} was signed out.`);
+      setDone(tx('{device} was signed out.', { device: d.label }));
       await refresh();
     },
   });
@@ -87,7 +88,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
     onSuccess: async (r) => {
       focusLater(() => headingRef.current);
       setAsking(null);
-      setDone(r.signedOut === 1 ? 'Signed out of 1 device.' : `Signed out of ${r.signedOut} devices.`);
+      setDone(plural(r.signedOut, { one: 'Signed out of 1 device.', other: 'Signed out of {count} devices.' }));
       await refresh();
     },
   });
@@ -95,7 +96,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
   // Defensive: an answer that isn't a list (an older server) shows none.
   const rows = Array.isArray(q.data) ? q.data.filter((d) => d && typeof d.id === 'string' && typeof d.label === 'string') : [];
   const others = rows.filter((d) => !d.current);
-  const listName = person ? `${person.name}’s devices` : 'Your devices';
+  const listName = person ? tx('{name}’s devices', { name: person.name }) : tx('Your devices');
 
   return (
     // Their own (Settings → Sign-in & security): a hub card with its title and how many devices; a person's: a plain block.
@@ -104,11 +105,10 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
         <div>
           {person ? (
             <div ref={headingRef as RefObject<HTMLDivElement>} tabIndex={-1} className="text-sm font-medium text-ink outline-none">
-              Devices
-            </div>
+              {tx('Devices')}</div>
           ) : null}
           <div className="text-xs text-ink-2">
-            {person ? 'Where they are signed in. Signing a device out takes effect at once.' : 'Where you are signed in. Signing a device out takes effect at once.'}
+            {person ? tx('Where they are signed in. Signing a device out takes effect at once.') : tx('Where you are signed in. Signing a device out takes effect at once.')}
           </div>
         </div>
         {(person ? rows.length > 0 : others.length > 0) ? (
@@ -120,7 +120,7 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
             }}
             className="rounded-lg border border-line px-3 py-1.5 text-sm text-danger hover:bg-danger-soft touch-wide:min-h-11"
           >
-            {person ? 'Sign out of every device' : 'Sign out all other devices'}
+            {person ? tx('Sign out of every device') : tx('Sign out all other devices')}
           </button>
         ) : null}
       </div>
@@ -130,9 +130,9 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
         </p>
       ) : null}
       {q.isError ? (
-        <LoadError what="the devices" onRetry={() => void q.refetch()} />
+        <LoadError what={tx('the devices')} onRetry={() => void q.refetch()} />
       ) : q.isLoading ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{tx('Loading…')}</p>
       ) : (
         <>
           <ul ref={listRef} aria-label={listName} className="flex flex-col divide-y divide-line rounded-lg border border-line">
@@ -143,59 +143,60 @@ export function YourDevices({ person }: { person?: { id: string; name: string } 
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                    <span className="[overflow-wrap:anywhere]">{d.label}</span>
-                    {d.current ? <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">This device</span> : null}
+                    <span dir="auto" className="[overflow-wrap:anywhere]">{d.label}</span>
+                    {d.current ? <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">{tx('This device')}</span> : null}
                   </div>
                   <div className="text-xs text-ink-2">
-                    <span>{d.ip ?? 'Address not known'}</span>
-                    <span> · Signed in {when(dayFormat, d.firstSignedInAt)}</span>
-                    <span> · Last used {when(momentFormat, d.lastUsedAt)}</span>
+                    {d.ip ? <bdi dir="ltr">{d.ip}</bdi> : <span>{tx('Address not known')}</span>}
+                    <span> · {tx('Signed in {day}', { day: when(dayFormat, d.firstSignedInAt) })}</span>
+                    <span> · {tx('Last used {moment}', { moment: when(momentFormat, d.lastUsedAt) })}</span>
                   </div>
                 </div>
                 {d.current ? null : (
                   <button
                     type="button"
-                    aria-label={`Sign out ${d.label}`}
+                    aria-label={tx('Sign out {device}', { device: d.label })}
                     onClick={() => {
                       setDone(null);
                       setAsking({ kind: 'one', device: d });
                     }}
                     className="rounded-lg border border-line px-3 py-1 text-sm text-ink hover:bg-ground touch-wide:min-h-11"
                   >
-                    Sign out
-                  </button>
+                    {tx('Sign out')}</button>
                 )}
               </li>
             ))}
           </ul>
-          {rows.length === 0 ? <p className="text-xs text-ink-2">Not signed in anywhere.</p> : null}
-          {!person && rows.length > 0 && others.length === 0 ? <p className="text-xs text-ink-2">You’re signed in on this device only.</p> : null}
+          {rows.length === 0 ? <p className="text-xs text-ink-2">{tx('Not signed in anywhere.')}</p> : null}
+          {!person && rows.length > 0 && others.length === 0 ? <p className="text-xs text-ink-2">{tx('You’re signed in on this device only.')}</p> : null}
         </>
       )}
       {asking?.kind === 'one' ? (
         <ConfirmDialog
-          title="Sign out this device?"
-          confirmLabel="Sign out"
-          keepLabel="Cancel"
+          title={tx('Sign out this device?')}
+          confirmLabel={tx('Sign out')}
+          keepLabel={tx('Cancel')}
           busy={one.isPending}
-          error={one.isError ? 'Couldn’t sign it out. Please try again.' : null}
+          error={one.isError ? tx('Couldn’t sign it out. Please try again.') : null}
           onConfirm={() => one.mutate(asking.device)}
           onClose={() => setAsking(null)}
         >
-          {asking.device.label} is signed out at once{person ? '' : ' and needs your password to sign in again'}.
+          {person
+            ? tx('{device} is signed out at once.', { device: asking.device.label })
+            : tx('{device} is signed out at once and needs your password to sign in again.', { device: asking.device.label })}
         </ConfirmDialog>
       ) : null}
       {asking?.kind === 'all' ? (
         <ConfirmDialog
-          title={person ? `Sign ${person.name} out everywhere?` : 'Sign out all other devices?'}
-          confirmLabel="Sign out all"
-          keepLabel="Cancel"
+          title={person ? tx('Sign {name} out everywhere?', { name: person.name }) : tx('Sign out all other devices?')}
+          confirmLabel={tx('Sign out all')}
+          keepLabel={tx('Cancel')}
           busy={all.isPending}
-          error={all.isError ? 'Couldn’t sign them out. Please try again.' : null}
+          error={all.isError ? tx('Couldn’t sign them out. Please try again.') : null}
           onConfirm={() => all.mutate()}
           onClose={() => setAsking(null)}
         >
-          {person ? 'Every device they are signed in on is signed out at once.' : 'Every device but this one is signed out at once. You stay signed in here.'}
+          {person ? tx('Every device they are signed in on is signed out at once.') : tx('Every device but this one is signed out at once. You stay signed in here.')}
         </ConfirmDialog>
       ) : null}
     </Frame>

@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { ItemQuery, Rag } from '../../api/management';
 import { RAG_WORD } from '../../lib/management';
 import { HEALTH_CLASS, OVERDUE_CLASS } from '../../lib/colour-classes';
+import { t } from '../../lib/i18n';
 
 const RAG_LOOK: Record<Rag, { chip: string; dot: string }> = {
   // 1.23.8: health's own colours in the one scheme, as the project cards' badges and the Timeline's bars.
@@ -16,7 +17,7 @@ export function RagMark({ rag, className = '' }: { rag: Rag; className?: string 
   return (
     <span data-rag={rag} className={`inline-flex flex-none items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold ${look.chip} ${className}`}>
       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${look.dot}`} />
-      {RAG_WORD[rag]}
+      {t(RAG_WORD[rag])}
     </span>
   );
 }
@@ -60,8 +61,9 @@ export function NumberButton({
     <button
       type="button"
       onClick={(e) => onOpen(query, e.currentTarget)}
-      aria-label={`${label}: show the list`}
-      title="Show the list"
+      aria-label={t('{label}: show the list', { label })}
+      data-list-label={label}
+      title={t('Show the list')}
       className={`inline-flex min-h-8 min-w-[2rem] items-center justify-center gap-1 rounded-lg px-2 py-1 font-semibold tabular-nums underline decoration-dotted underline-offset-4 transition-colors hover:bg-ground hover:decoration-solid touch-wide:!min-h-11 touch-wide:!min-w-11 ${NUMBER_TONE[tone]}`}
     >
       {display ?? value}
@@ -76,8 +78,9 @@ export function ListButton({ label, query, onOpen, children, className = '' }: {
     <button
       type="button"
       onClick={(e) => onOpen(query, e.currentTarget)}
-      aria-label={`${label}: show the list`}
-      title="Show the list"
+      aria-label={t('{label}: show the list', { label })}
+      data-list-label={label}
+      title={t('Show the list')}
       className={`inline-flex min-h-6 items-center text-start underline decoration-dotted underline-offset-4 hover:decoration-solid touch-wide:!min-h-11 ${className}`}
     >
       {children}
@@ -101,4 +104,13 @@ export function Section({ id, title, action, children, note }: { id: string; tit
   );
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * One translated sentence with pieces of page in it (a number button, a value): `fill(t('{done} of {due} done'), { done: <…/> })`.
+ * The sentence stays one t() so its word order can change; each {name} is replaced by its piece.
+ */
+export function fill(text: string, parts: Record<string, ReactNode>): ReactNode[] {
+  return text.split(/(\{\w+\})/).map((piece, i) => {
+    const m = /^\{(\w+)\}$/.exec(piece);
+    return <Fragment key={i}>{m && m[1]! in parts ? parts[m[1]!] : piece}</Fragment>;
+  });
+}

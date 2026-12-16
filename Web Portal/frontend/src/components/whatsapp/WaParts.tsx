@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { ApiError } from '../../lib/api-client';
+import { t } from '../../lib/i18n';
 
 /** System Settings → WhatsApp (16 Dec 2026): small shared pieces of the page. */
 
@@ -13,7 +14,7 @@ export function CopyButton({ value, label, className = '' }: { value: string; la
       type="button"
       data-copy={label}
       className={`inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:bg-ground touch-wide:min-h-11 ${className}`}
-      aria-label={copied ? `${label} copied` : `Copy ${label}`}
+      aria-label={copied ? t('{label} copied', { label }) : t('Copy {label}', { label })}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -32,13 +33,13 @@ export function CopyButton({ value, label, className = '' }: { value: string; la
           </>
         )}
       </svg>
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? t('Copied') : t('Copy')}
     </button>
   );
 }
 
 /** "Where do I find this?" beside a field: a button that opens a short, plain explanation under it. */
-export function FieldHelp({ children, label = 'Where do I find this?' }: { children: ReactNode; label?: string }) {
+export function FieldHelp({ children, label = t('Where do I find this?') }: { children: ReactNode; label?: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -64,7 +65,7 @@ export function MetaLink({ href, children }: { href: string; children: ReactNode
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline underline-offset-2">
       {children}
-      <span className="sr-only"> (opens in a new tab)</span>
+      <span className="sr-only"> {' '}{t('(opens in a new tab)')}</span>
     </a>
   );
 }

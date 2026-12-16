@@ -1,5 +1,6 @@
 import { apiClient, apiBaseUrl } from '../api/client';
 import { ApiError } from './api-client';
+import { t } from './i18n';
 import { useAuthStore, type AuthUser, type Session } from '../stores/auth-store';
 import { forgetImpersonation, IMPERSONATION_NOTICE_KEY, readImpersonation, saveImpersonation, type Impersonation } from './impersonation';
 
@@ -35,7 +36,7 @@ export const navigation = { go: (path: string) => window.location.assign(path) }
 export async function startImpersonation(targetId: string): Promise<void> {
   const ask = async () => {
     const own = useAuthStore.getState();
-    if (!own.refreshToken) throw new ApiError(403, 'SESSION_REQUIRED', 'Your own session has ended. Sign in again, then try once more.');
+    if (!own.refreshToken) throw new ApiError(403, 'SESSION_REQUIRED', t('Your own session has ended. Sign in again, then try once more.'));
     const r = await apiClient.post<{ data: StartReply }>(`/admin/users/${encodeURIComponent(targetId)}/impersonate`, { refreshToken: own.refreshToken, acceptChallenge: true });
     return { reply: r.data, own };
   };
@@ -63,10 +64,10 @@ export async function startImpersonation(targetId: string): Promise<void> {
 export type EndReason = 'back' | 'signed-out' | 'time-up' | 'expired';
 
 const NOTICES: Record<EndReason, (name: string) => string> = {
-  back: () => 'You’re back in your own account.',
-  'signed-out': () => 'You’re back in your own account.',
-  'time-up': (name) => `Your hour signed in as ${name} has ended. You’re back in your own account.`,
-  expired: (name) => `Your time signed in as ${name} has ended. You’re back in your own account.`,
+  back: () => t('You’re back in your own account.'),
+  'signed-out': () => t('You’re back in your own account.'),
+  'time-up': (name) => t('Your hour signed in as {name} has ended. You’re back in your own account.', { name }),
+  expired: (name) => t('Your time signed in as {name} has ended. You’re back in your own account.', { name }),
 };
 
 let ending: Promise<void> | null = null;

@@ -47,8 +47,8 @@ const MEANING =
  */
 const ALLOWED: Array<[file: string, includes: string, why: string]> = [
   ['components/StatTile.tsx', "type Tone = 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue'", 'the list of tile tones: the general ones beside the scheme’s'],
-  ['components/whatsapp/WaCards.tsx', "BLOCKED: { text: 'Not sent', tone: 'warning' }", 'a WhatsApp message not sent (country not allowed), not a task status'],
-  ['components/admin/error-log-words.ts', "BLOCKED: { label: 'Blocked', tone: 'warning' }", 'the Error log’s “blocked file” kind, not a task status'],
+  ['components/whatsapp/WaCards.tsx', "BLOCKED: { text: msg('Not sent'), tone: 'warning' }", 'a WhatsApp message not sent (country not allowed), not a task status'],
+  ['components/admin/error-log-words.ts', "BLOCKED: { label: msg('Blocked'), tone: 'warning' }", 'the Error log’s “blocked file” kind, not a task status'],
   ['components/chat/MessageItem.tsx', "const seen = onBubble ? 'text-sky-200' : 'text-info';", 'a chat message’s read tick on the brand bubble, not a status'],
   ['components/templates/TemplateStart.tsx', 'rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning', 'a caution before creating a project (tasks would start overdue), not a task’s state'],
   ['pages/DashboardPage.tsx', '<span className="text-success">{Icon.checkCircle}</span>Nothing due', 'the all-clear tick, not a status'],
@@ -57,7 +57,7 @@ const ALLOWED: Array<[file: string, includes: string, why: string]> = [
   ['components/management/parts.tsx', "type Tone = 'danger' | 'warning' | 'neutral' | 'overdue';", 'the list of number tones: the general ones beside the scheme’s'],
   ['components/management/parts.tsx', "const NUMBER_TONE: Record<Tone, string> = { danger: 'text-danger', warning: 'text-warning', neutral: 'text-ink', overdue: OVERDUE_CLASS.text };", 'the number tones: the general ones beside the scheme’s'],
   ['components/portal/portal-ui.tsx', "export function Chip({ tone = 'neutral', children }: { tone?: 'neutral' | 'danger' | 'success' | 'warning' | 'info' | 'brand' | 'overdue' | 'done'", 'the list of chip tones: the general ones beside the scheme’s'],
-  ['pages/ManagementPage.tsx', "{tile({ label: 'Missing checks', value: t.missingChecks, hint: 'Inspections not done on time', tone: 'warning'", 'missing inspections (a warning), on the line after the late tasks'],
+  ['pages/ManagementPage.tsx', "{tile({ label: tx('Missing checks'), value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning'", 'missing inspections (a warning), on the line after the late tasks'],
 ];
 
 describe('colours come from the scheme (1.23.8)', () => {

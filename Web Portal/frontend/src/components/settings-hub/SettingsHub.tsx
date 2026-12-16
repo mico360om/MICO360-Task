@@ -3,6 +3,7 @@ import { PageHeader, type PageHeaderProps } from '../ui/PageHeader';
 import { Button } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
 import { SettingsCategoryNav, sectionId, type HubCategory } from './SettingsCategoryNav';
+import { plural, t } from '../../lib/i18n';
 
 /** A card of a settings hub: its id, its category, the words the search looks through, and if it takes the whole row. */
 export interface HubEntry {
@@ -54,8 +55,7 @@ export function SettingsHub<E extends HubEntry>({
         actions={
           <div role="search" className="relative w-full min-w-0 sm:w-72">
             <label htmlFor="settings-search" className="sr-only">
-              Find a setting
-            </label>
+              {t('Find a setting')}</label>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-3">
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.5-3.5" />
@@ -67,7 +67,7 @@ export function SettingsHub<E extends HubEntry>({
               data-page-search
               dir="auto"
               autoComplete="off"
-              placeholder="Find a setting…"
+              placeholder={t('Find a setting…')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -85,7 +85,7 @@ export function SettingsHub<E extends HubEntry>({
         }
       />
       <p id="settings-search-result" role="status" className="sr-only">
-        {searching ? (found === 0 ? `No settings match “${query.trim()}”.` : `${found} setting${found === 1 ? '' : 's'} found.`) : ''}
+        {searching ? (found === 0 ? t('No settings match “{query}”.', { query: query.trim() }) : plural(found, { one: '{count} setting found.', other: '{count} settings found.' })) : ''}
       </p>
 
       <div className="xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:items-start xl:gap-6">
@@ -94,10 +94,9 @@ export function SettingsHub<E extends HubEntry>({
         <div className="min-w-0 space-y-8">
           {searching && found === 0 ? (
             <div className="card card-pad flex flex-col items-center gap-3 text-center">
-              <p className="text-sm text-ink">No settings match “{query.trim()}”.</p>
+              <p className="text-sm text-ink">{t('No settings match “{query}”.', { query: query.trim() })}</p>
               <Button size="sm" variant="secondary" className={TOUCH_TALL} onClick={clearSearch}>
-                Clear search
-              </Button>
+                {t('Clear search')}</Button>
             </div>
           ) : null}
           {withCards.map((c) => {
@@ -106,7 +105,7 @@ export function SettingsHub<E extends HubEntry>({
             return (
               <section key={c.id} id={id} aria-labelledby={`${id}-heading`} hidden={!visible} className="scroll-mt-32 xl:scroll-mt-20">
                 <h2 id={`${id}-heading`} tabIndex={-1} className="mb-3 font-display text-lg font-bold text-ink outline-none">
-                  {c.label}
+                  {t(c.label)}
                 </h2>
                 <div className={`grid gap-4 ${grid}`}>
                   {entries

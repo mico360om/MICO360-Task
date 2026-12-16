@@ -8,7 +8,8 @@ import { Button } from '../ui/Button';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { CompanyTickList } from './CompanyTickList';
-import { peopleCount, problemText, refreshCompanies, useCompanyChoices } from './company-admin';
+import { problemText, refreshCompanies, useCompanyChoices } from './company-admin';
+import { plural, t } from '../../lib/i18n';
 
 export interface BulkCompanyDialogProps {
   mode: 'add' | 'remove';
@@ -31,7 +32,11 @@ export function BulkCompanyDialog({ mode, userIds, onClose, onDone }: BulkCompan
   const offered = mode === 'add' ? companies.filter((c) => c.status === 'ACTIVE') : companies;
   const [companyId, setCompanyId] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const title = mode === 'add' ? `Add ${peopleCount(userIds.length)} to a company` : `Remove ${peopleCount(userIds.length)} from a company`;
+  const n = userIds.length;
+  const title =
+    mode === 'add'
+      ? plural(n, { one: 'Add 1 person to a company', other: 'Add {count} people to a company' })
+      : plural(n, { one: 'Remove 1 person from a company', other: 'Remove {count} people from a company' });
 
   const mut = useMutation({
     mutationFn: (id: string) => usersApi(apiClient).assignCompanies({ userIds, ...(mode === 'add' ? { addCompanyIds: [id] } : { removeCompanyIds: [id] }) }),
@@ -39,7 +44,7 @@ export function BulkCompanyDialog({ mode, userIds, onClose, onDone }: BulkCompan
       refreshCompanies(qc);
       onDone(result);
     },
-    onError: (err) => setProblem(problemText(err, 'Couldn’t change their companies. Please try again.')),
+    onError: (err) => setProblem(problemText(err, t('Couldn’t change their companies. Please try again.'))),
   });
   // While it is being sent, Escape and the backdrop keep it open (as ConfirmDialog does).
   const dialogRef = useDialog(mut.isPending ? () => {} : onClose);
@@ -47,7 +52,7 @@ export function BulkCompanyDialog({ mode, userIds, onClose, onDone }: BulkCompan
   function send() {
     setProblem(null);
     // The server's words when no company is chosen.
-    if (!companyId) return setProblem('Choose a company to add or remove.');
+    if (!companyId) return setProblem(t('Choose a company to add or remove.'));
     mut.mutate(companyId);
   }
 
@@ -62,11 +67,11 @@ export function BulkCompanyDialog({ mode, userIds, onClose, onDone }: BulkCompan
             {problem ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-1 pt-4">
-            <CompanyTickList single legend="Company" companies={offered} value={companyId ? [companyId] : []} onChange={(ids) => setCompanyId(ids[0] ?? '')} />
+            <CompanyTickList single legend={t('Company')} companies={offered} value={companyId ? [companyId] : []} onChange={(ids) => setCompanyId(ids[0] ?? '')} />
           </div>
           <div className="flex flex-none flex-col-reverse gap-2 px-5 pb-5 pt-4 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={onClose} disabled={mut.isPending} shortcut="cancel" className="touch-wide:!min-h-11">Cancel</Button>
-            <Button variant={mode === 'add' ? 'primary' : 'danger'} onClick={send} loading={mut.isPending} className="touch-wide:!min-h-11">{mode === 'add' ? 'Add' : 'Remove'}</Button>
+            <Button variant="secondary" onClick={onClose} disabled={mut.isPending} shortcut="cancel" className="touch-wide:!min-h-11">{t('Cancel')}</Button>
+            <Button variant={mode === 'add' ? 'primary' : 'danger'} onClick={send} loading={mut.isPending} className="touch-wide:!min-h-11">{mode === 'add' ? t('Add') : t('Remove')}</Button>
           </div>
         </div>
       </div>

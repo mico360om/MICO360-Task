@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { t, plural } from './i18n';
 import type { AuthUser } from '../stores/auth-store';
 
 /**
@@ -127,9 +128,9 @@ export function useImpersonation(): Impersonation | null {
 /** "52 min left" / "1 min left" / "less than a minute left". */
 export function timeLeftText(endsAt: string, now: number = Date.now()): string {
   const ms = Date.parse(endsAt) - now;
-  if (ms < 60_000) return 'less than a minute left';
+  if (ms < 60_000) return t('less than a minute left');
   const min = Math.floor(ms / 60_000);
-  return `${min} min left`;
+  return plural(min, { one: '{count} min left', other: '{count} min left' });
 }
 
 /**
@@ -141,12 +142,12 @@ export function signInAsBlocked(
   meId: string | null | undefined,
   impersonating: boolean,
 ): string | null {
-  if (impersonating) return 'Not available while signed in as someone else.';
-  if (user.id === meId) return 'You can’t sign in as yourself.';
-  if (user.status !== 'ACTIVE') return 'Only active accounts.';
-  if (user.invitationCancelledAt) return 'Their invitation was cancelled.';
-  if (!user.emailVerifiedAt) return 'They haven’t confirmed their email address yet.';
-  if (user.locked) return 'Their account is locked. Unlock it first.';
+  if (impersonating) return t('Not available while signed in as someone else.');
+  if (user.id === meId) return t('You can’t sign in as yourself.');
+  if (user.status !== 'ACTIVE') return t('Only active accounts.');
+  if (user.invitationCancelledAt) return t('Their invitation was cancelled.');
+  if (!user.emailVerifiedAt) return t('They haven’t confirmed their email address yet.');
+  if (user.locked) return t('Their account is locked. Unlock it first.');
   return null;
 }
 

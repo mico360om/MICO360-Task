@@ -41,6 +41,7 @@ import { DENSE_TEXT } from '../lib/density-tokens';
 import { OnboardingStatusCell } from '../components/onboarding/OnboardingCells';
 import { AccountStatusDialog } from '../components/onboarding/AccountStatusDialog';
 import { EMAIL_OFF_BANNER, invitedText, matchesStatusFilter, NO_ONE_WITH_STATUS, ONBOARDING_FILTERS, type StatusFilter } from '../lib/onboarding';
+import { t, plural, msg, currentLang } from '../lib/i18n';
 
 /** The server's reason for a rejected change (e.g. "the last administrator can't be removed"), else our fallback. */
 function reason(err: unknown, fallback: string): string {
@@ -52,17 +53,21 @@ function reason(err: unknown, fallback: string): string {
 const WELCOME_CODES = new Set(['NOT_FOUND', 'ACCOUNT_INACTIVE', 'ACCOUNT_SUSPENDED', 'ACCOUNT_LOCKED', 'NO_EMAIL', 'EMAIL_BLOCKED', 'TOO_SOON', 'DELIVERY_FAILED', 'SERVER_ERROR', 'EMAIL_NOT_CONFIGURED']);
 function welcomeFailure(err: unknown): string {
   if (err instanceof ApiError && WELCOME_CODES.has(err.code ?? '') && err.message) return err.message;
-  return reason(err, 'Couldn’t send the welcome email. Try again.');
+  return reason(err, t('Couldn’t send the welcome email. Try again.'));
 }
 
 /** What the page says once a new account is made: whether its welcome email went, and why not. */
 function createdNotice({ user, welcome }: CreatedUser): Notice {
-  const whose = user.username ? `${user.username}’s account is ready` : 'The account is ready';
+  const name = user.username;
   // 1.23.6: a temporary password (shown once in the form): they choose their own at the first sign-in.
-  if (user.mustChangePassword) return { text: `${whose}. They choose their own password at their first sign-in.` };
-  if (!welcome) return { text: `${whose}.` };
-  if (welcome.sent) return { text: `${whose}. Welcome email sent to ${welcome.email ?? user.email}.` };
-  return { text: `${whose}, but the welcome email wasn’t sent: ${welcome.why ?? 'it couldn’t be sent'}.`, error: true };
+  if (user.mustChangePassword) return { text: name ? t('{name}’s account is ready. They choose their own password at their first sign-in.', { name }) : t('The account is ready. They choose their own password at their first sign-in.') };
+  if (!welcome) return { text: name ? t('{name}’s account is ready.', { name }) : t('The account is ready.') };
+  if (welcome.sent) {
+    const email = welcome.email ?? user.email;
+    return { text: name ? t('{name}’s account is ready. Welcome email sent to {email}.', { name, email }) : t('The account is ready. Welcome email sent to {email}.', { email }) };
+  }
+  const why = welcome.why ?? t('it couldn’t be sent');
+  return { text: name ? t('{name}’s account is ready, but the welcome email wasn’t sent: {why}.', { name, why }) : t('The account is ready, but the welcome email wasn’t sent: {why}.', { why }), error: true };
 }
 
 interface Notice {
@@ -78,17 +83,17 @@ interface Notice {
 function CompanyNames({ user, archived }: { user: ApiUser; archived: ReadonlySet<string> }) {
   const companies = user.companies ?? [];
   // 1.23: a client account never belongs to a company.
-  if (companies.length === 0 && isClientRoles(user.roles)) return <span className="text-ink-3">None (client)</span>;
-  if (companies.length === 0) return <span className="text-ink-3">No company</span>;
+  if (companies.length === 0 && isClientRoles(user.roles)) return <span className="text-ink-3">{t('None (client)')}</span>;
+  if (companies.length === 0) return <span className="text-ink-3">{t('No company')}</span>;
   return (
-    <ul aria-label="Companies" className="flex flex-wrap gap-1">
+    <ul aria-label={t('Companies')} className="flex flex-wrap gap-1">
       {companies.map((c) => {
         const primary = c.id === user.primaryCompanyId;
-        const marks = [primary ? 'primary' : null, archived.has(c.id) ? 'archived' : null].filter(Boolean).join(', ');
+        const marks = primary && archived.has(c.id) ? t('primary, archived') : primary ? t('primary') : archived.has(c.id) ? t('archived') : '';
         return (
-          <li key={c.id} title={primary ? 'Primary company: their emails use its logo and name' : undefined} className={`rounded-md px-1.5 py-0.5 text-xs ${primary ? 'bg-brand/10 font-semibold text-brand' : 'bg-ground text-ink-2'}`}>
+          <li key={c.id} title={primary ? t('Primary company: their emails use its logo and name') : undefined} className={`rounded-md px-1.5 py-0.5 text-xs ${primary ? 'bg-brand/10 font-semibold text-brand' : 'bg-ground text-ink-2'}`}>
             <bdi>{c.name}</bdi>
-            {marks ? <span className="font-normal"> ({marks})</span> : null}
+            {marks ? <span className="font-normal"> {t('({marks})', { marks })}</span> : null}
           </li>
         );
       })}
@@ -98,25 +103,37 @@ function CompanyNames({ user, archived }: { user: ApiUser; archived: ReadonlySet
 
 const NOT_SET_UP_ID = 'users-email-not-set-up';
 
+/** "No one is in Contoso." — one sentence, the company's name in its place (Arabic word order differs). */
+function NoOneIn({ name }: { name: string }) {
+  const [before = '', after = ''] = t('No one is in {company}.').split('{company}');
+  return (
+    <>
+      {before}
+      <bdi>{name}</bdi>
+      {after}
+    </>
+  );
+}
+
 /** The Role filter (1.23): everyone, or the people with one role. */
 type RoleFilter = '' | 'ADMIN' | 'MANAGER' | 'EMPLOYEE' | 'CLIENT';
 const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
-  { value: '', label: 'All roles' },
-  { value: 'ADMIN', label: 'Administrator' },
+  { value: '', label: msg('All roles') },
+  { value: 'ADMIN', label: msg('Administrator') },
   // Manager role (10 Dec 2026).
-  { value: 'MANAGER', label: 'Manager' },
-  { value: 'EMPLOYEE', label: 'Employee' },
-  { value: 'CLIENT', label: 'Client' },
+  { value: 'MANAGER', label: msg('Manager') },
+  { value: 'EMPLOYEE', label: msg('Employee') },
+  { value: 'CLIENT', label: msg('Client') },
 ];
 const NO_ONE_WITH_ROLE: Record<Exclude<RoleFilter, ''>, string> = {
-  ADMIN: 'No one is an administrator.',
-  MANAGER: 'No one is a manager. Give someone the Manager role in Edit user.',
-  EMPLOYEE: 'No one is an employee.',
-  CLIENT: 'No client accounts yet. Make one with New user and Role “Client”.',
+  ADMIN: msg('No one is an administrator.'),
+  MANAGER: msg('No one is a manager. Give someone the Manager role in Edit user.'),
+  EMPLOYEE: msg('No one is an employee.'),
+  CLIENT: msg('No client accounts yet. Make one with New user and Role “Client”.'),
 };
 /** Said by the company bulk buttons (1.23): clients never belong to a company. */
-const CLIENTS_NO_COMPANY = 'Clients don’t belong to companies';
-const clientsLeftOut = (n: number) => `${n} ${n === 1 ? 'client' : 'clients'} left out: clients don’t belong to companies.`;
+const CLIENTS_NO_COMPANY = msg('Clients don’t belong to companies');
+const clientsLeftOut = (n: number) => plural(n, { one: '{count} client left out: clients don’t belong to companies.', other: '{count} clients left out: clients don’t belong to companies.' });
 const fullName = (u: ApiUser) => `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username;
 
 /** A key: the row's "Send password reset" below sm, where the words would widen the row. */
@@ -288,7 +305,7 @@ export function UsersPage() {
     mutationFn: (u: ApiUser) => usersApi(apiClient).sendPasswordReset(u.id),
     onSuccess: (out, u) => {
       setResetting(null);
-      setNotice({ text: `Password reset link sent to ${u.username} (${out.email ?? u.email}).` });
+      setNotice({ text: t('Password reset link sent to {name} ({email}).', { name: u.username, email: out.email ?? u.email }) });
     },
   });
   const welcomeBatchMut = useMutation({
@@ -299,7 +316,7 @@ export function UsersPage() {
       const missed = r.results
         .map((x, i) => ({ x, i }))
         .filter(({ x }) => !x.sent)
-        .map(({ x, i }) => ({ key: `${x.userId}-${i}`, text: `${x.username ?? x.name ?? 'Someone'}: ${x.why ?? 'not sent'}` }));
+        .map(({ x, i }) => ({ key: `${x.userId}-${i}`, text: t('{name}: {why}', { name: x.username ?? x.name ?? t('Someone'), why: x.why ?? t('not sent') }) }));
       setNotice({ text: welcomeBatchSummary(r), ...(missed.length ? { items: missed } : {}), error: r.sent === 0 && r.notSent > 0 });
       void qc.invalidateQueries({ queryKey: ['users'] });
     },
@@ -310,7 +327,7 @@ export function UsersPage() {
     onSuccess: (_r, { status }) => {
       const u = statusChange?.user;
       setStatusChange(null);
-      setNotice(u ? { text: status === 'ACTIVE' ? `${u.username} can sign in again.` : `${u.username} can’t sign in now.` } : null);
+      setNotice(u ? { text: status === 'ACTIVE' ? t('{name} can sign in again.', { name: u.username }) : t('{name} can’t sign in now.', { name: u.username }) } : null);
       void qc.invalidateQueries({ queryKey: ['users'] });
     },
   });
@@ -324,10 +341,10 @@ export function UsersPage() {
   const unlockMut = useMutation({
     mutationFn: (u: ApiUser) => usersApi(apiClient).unlock(u.id),
     onSuccess: (_r, u) => {
-      setNotice({ text: `${u.username} can sign in again.` });
+      setNotice({ text: t('{name} can sign in again.', { name: u.username }) });
       void qc.invalidateQueries({ queryKey: ['users'] });
     },
-    onError: (err, u) => setNotice({ text: reason(err, `Couldn’t unlock ${u.username}.`), error: true }),
+    onError: (err, u) => setNotice({ text: reason(err, t('Couldn’t unlock {name}.', { name: u.username })), error: true }),
   });
 
   // Onboarding: "Open account" from a duplicate warning — that person's Manage account.
@@ -338,13 +355,13 @@ export function UsersPage() {
       setEditing(listed);
       return;
     }
-    void usersApi(apiClient).get(id).then(setEditing, () => setNotice({ text: 'Couldn’t open that account. Try again.', error: true }));
+    void usersApi(apiClient).get(id).then(setEditing, () => setNotice({ text: t('Couldn’t open that account. Try again.'), error: true }));
   };
 
   // One person's parts, shared by the table's row and (below 768px) their card.
   const tickBox = (u: ApiUser) => (
     <label className={TICK_TARGET}>
-      <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u.id)} aria-label={`Select ${u.username}`} className="h-4 w-4 accent-brand" />
+      <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggle(u.id)} aria-label={t('Select {name}', { name: u.username })} className="h-4 w-4 accent-brand" />
     </label>
   );
   /** The person's name, and under it the username they sign in with. */
@@ -361,11 +378,11 @@ export function UsersPage() {
   const roleWords = (u: ApiUser) => {
     if (!isClientRoles(u.roles)) {
       // Manager role (10 Dec 2026): the roles in words (Administrator, Manager, Employee), not their codes.
-      const roles = u.roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') || '—';
+      const roles = u.roles.map((r) => (ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : r)).join(currentLang() === 'en' ? ', ' : '، ') || '—';
       return u.trainingManager ? (
         <span className="flex flex-col items-start gap-0.5">
           <span>{roles}</span>
-          <Badge tone="brand">Training manager</Badge>
+          <Badge tone="brand">{t('Training manager')}</Badge>
         </span>
       ) : (
         <>{roles}</>
@@ -374,7 +391,7 @@ export function UsersPage() {
     const organisation = organisationOf.get(u.id);
     return (
       <span className="flex flex-col items-start gap-0.5">
-        <Badge tone="info">Client</Badge>
+        <Badge tone="info">{t('Client')}</Badge>
         {organisation ? <bdi className="text-xs text-ink-2 [overflow-wrap:anywhere]">{organisation}</bdi> : null}
       </span>
     );
@@ -400,7 +417,7 @@ export function UsersPage() {
         <button
           onClick={() => { welcomeOneMut.reset(); setConfirmingOne(u); }}
           disabled={!emailEnabled || !!welcomeBlocked}
-          aria-label={`${invitationLabel(u)} to ${u.username}`}
+          aria-label={t('{action} to {name}', { action: invitationLabel(u), name: u.username })}
           aria-describedby={!emailEnabled ? NOT_SET_UP_ID : undefined}
           title={welcomeBlocked ?? undefined}
           className={`inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink disabled:opacity-50${touch}`}
@@ -415,15 +432,15 @@ export function UsersPage() {
         <button
           onClick={() => { resetMut.reset(); setResetting(u); }}
           disabled={!emailEnabled || u.status !== 'ACTIVE'}
-          aria-label={`Send password reset to ${u.username}`}
+          aria-label={t('Send password reset to {name}', { name: u.username })}
           aria-describedby={!emailEnabled ? NOT_SET_UP_ID : undefined}
-          title={u.status !== 'ACTIVE' ? 'Reactivate the account first' : 'Email them a link to choose a new password (works for an hour)'}
+          title={u.status !== 'ACTIVE' ? t('Reactivate the account first') : t('Email them a link to choose a new password (works for an hour)')}
           className={`inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink disabled:opacity-50${touch}`}
         >
-          {card ? <span>Send password reset</span> : (
+          {card ? <span>{t('Send password reset')}</span> : (
             <>
               <KeyIcon />
-              <span className="hidden sm:inline">Password reset</span>
+              <span className="hidden sm:inline">{t('Password reset')}</span>
             </>
           )}
         </button>
@@ -431,71 +448,66 @@ export function UsersPage() {
           <button
             onClick={() => unlockMut.mutate(u)}
             disabled={unlockMut.isPending}
-            aria-label={`Unlock ${u.username}`}
+            aria-label={t('Unlock {name}', { name: u.username })}
             className={`rounded-lg border border-warning/40 px-2 py-1 text-xs font-semibold text-warning transition-colors hover:bg-warning-soft disabled:opacity-50${touch}`}
           >
-            Unlock
-          </button>
+            {t('Unlock')}</button>
         ) : null}
         <button
           onClick={() => setEditing(u)}
-          aria-label={`Edit ${u.username}`}
+          aria-label={t('Edit {name}', { name: u.username })}
           className={`rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink${touch}`}
         >
-          Edit
-        </button>
+          {t('Edit')}</button>
         {/* 12 Dec 2026 (owner): an administrator opens anyone's performance from here (staff only: clients have none). */}
         {isClientRoles(u.roles) ? null : (
           <Link
             to={isSelf ? '/performance' : `/performance/${encodeURIComponent(u.id)}`}
             state={isSelf ? undefined : kpiLinkState('/admin/users')}
-            aria-label={`Performance of ${u.username}`}
+            aria-label={t('Performance of {name}', { name: u.username })}
             className="inline-flex items-center whitespace-nowrap rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink touch-wide:!min-h-11"
           >
-            Performance
-          </Link>
+            {t('Performance')}</Link>
         )}
         {/* Sign in as (12 Dec 2026): see and do everything as them for up to an hour (asks first). */}
         <SignInAsButton user={u} compact={!card} className={touch.trim()} />
         <select
-          aria-label={`Status for ${u.username}`}
+          aria-label={t('Status for {name}', { name: u.username })}
           value={u.status}
           disabled={isSelf || statusMut.isPending}
-          title={isSelf ? 'You can’t change your own status' : undefined}
+          title={isSelf ? t('You can’t change your own status') : undefined}
           onChange={(e) => { statusMut.reset(); setStatusChange({ user: u, to: e.target.value as UserStatus }); }}
           className={`rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:opacity-50${touch}`}
         >
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Inactive</option>
-          <option value="SUSPENDED">Suspended</option>
+          <option value="ACTIVE">{t('Active')}</option>
+          <option value="INACTIVE">{t('Inactive')}</option>
+          <option value="SUSPENDED">{t('Suspended')}</option>
         </select>
         {confirmId === u.id ? (
           <span className="flex flex-wrap items-center gap-1">
             <button
               onClick={() => deleteMut.mutate(u.id)}
               disabled={deleteMut.isPending}
-              aria-label={`Confirm deleting ${u.username}`}
+              aria-label={t('Confirm deleting {name}', { name: u.username })}
               className={`rounded-lg bg-danger px-2 py-1 text-xs font-semibold text-white hover:brightness-95 disabled:opacity-50${touch}`}
             >
-              {deleteMut.isPending ? 'Deleting…' : 'Confirm'}
+              {deleteMut.isPending ? t('Deleting…') : t('Confirm')}
             </button>
-            <button onClick={() => { setConfirmId(null); deleteMut.reset(); }} aria-label={`No, keep ${u.username}`} className={`rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-ground${touch}`}>
-              No
-            </button>
+            <button onClick={() => { setConfirmId(null); deleteMut.reset(); }} aria-label={t('No, keep {name}', { name: u.username })} className={`rounded-lg px-2 py-1 text-xs text-ink-2 hover:bg-ground${touch}`}>
+              {t('No')}</button>
             {deleteMut.isError ? (
-              <span role="alert" className="text-xs font-medium text-danger">{reason(deleteMut.error, 'Couldn’t delete. Try again.')}</span>
+              <span role="alert" className="text-xs font-medium text-danger">{reason(deleteMut.error, t('Couldn’t delete. Try again.'))}</span>
             ) : null}
           </span>
         ) : (
           <button
             onClick={() => { deleteMut.reset(); setConfirmId(u.id); }}
             disabled={isSelf}
-            aria-label={`Delete ${u.username}`}
-            title={isSelf ? 'You can’t delete your own account' : 'Delete user'}
+            aria-label={t('Delete {name}', { name: u.username })}
+            title={isSelf ? t('You can’t delete your own account') : t('Delete user')}
             className={`rounded-lg border border-line px-2 py-1 text-xs text-danger transition-colors hover:bg-danger-soft disabled:opacity-40${touch}`}
           >
-            Delete
-          </button>
+            {t('Delete')}</button>
         )}
       </>
     );
@@ -504,17 +516,16 @@ export function UsersPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
-        title="User &amp; Profile Management"
+        eyebrow={t('Admin')}
+        title={t('User & Profile Management')}
         learn="admin"
-        subtitle="Create and edit accounts, assign roles, control access, reset passwords and send welcome emails."
+        subtitle={t('Create and edit accounts, assign roles, control access, reset passwords and send welcome emails.')}
         actions={
           <>
             {/* Excel/CSV import (3 Dec 2026): people from a spreadsheet, with or without welcome emails. */}
             <Link to="/import?kind=users" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
-              Import users
-            </Link>
-            <Button onClick={() => setCreating(true)} title="New user" shortcut="new">+ New user</Button>
+              {t('Import users')}</Link>
+            <Button onClick={() => setCreating(true)} title={t('New user')} shortcut="new">{t('+ New user')}</Button>
           </>
         }
       />
@@ -528,46 +539,46 @@ export function UsersPage() {
           <div className="min-w-0">
             <p id="users-notice-text">{notice.text}</p>
             {notice.items ? (
-              <ul className="mt-1 list-disc pl-5">
+              <ul className="mt-1 list-disc ps-5">
                 {notice.items.map((item) => <li key={item.key}>{item.text}</li>)}
               </ul>
             ) : null}
             {notice.more?.length ? (
               <details className="mt-1">
-                <summary className="cursor-pointer font-medium">Show all</summary>
-                <ul className="mt-1 list-disc pl-5">
+                <summary className="cursor-pointer font-medium">{t('Show all')}</summary>
+                <ul className="mt-1 list-disc ps-5">
                   {notice.more.map((item) => <li key={item.key}>{item.text}</li>)}
                 </ul>
               </details>
             ) : null}
           </div>
-          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 opacity-80 hover:opacity-100">✕</button>
+          <button onClick={() => setNotice(null)} aria-label={t('Dismiss')} className="shrink-0 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
       {!emailEnabled ? (
         <p id={NOT_SET_UP_ID} className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {EMAIL_OFF_BANNER}
+          {t(EMAIL_OFF_BANNER)}
         </p>
       ) : null}
 
       {lockedCount > 0 ? (
         <p className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {lockedCount} account{lockedCount === 1 ? ' is' : 's are'} locked after too many failed sign-in attempts. Unlock {lockedCount === 1 ? 'it' : 'them'} below once you’ve checked it was the account owner.
+          {plural(lockedCount, { one: '{count} account is locked after too many failed sign-in attempts. Unlock it below once you’ve checked it was the account owner.', other: '{count} accounts are locked after too many failed sign-in attempts. Unlock them below once you’ve checked it was the account owner.' })}
         </p>
       ) : null}
 
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
-          <label htmlFor="users-show" className="text-xs font-medium text-ink-2">Show</label>
+          <label htmlFor="users-show" className="text-xs font-medium text-ink-2">{t('Show')}</label>
           <select id="users-show" value={show} onChange={(e) => setShow(e.target.value as 'all' | 'never')} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
-            <option value="all">Everyone</option>
-            <option value="never">Never signed in</option>
+            <option value="all">{t('Everyone')}</option>
+            <option value="never">{t('Never signed in')}</option>
           </select>
         </div>
         {multi ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor="users-company" className="text-xs font-medium text-ink-2">Company</label>
+            <label htmlFor="users-company" className="text-xs font-medium text-ink-2">{t('Company')}</label>
             <select
               id="users-company"
               value={companyFilter}
@@ -577,126 +588,122 @@ export function UsersPage() {
               }}
               className="max-w-[16rem] rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
             >
-              <option value="">All companies</option>
+              <option value="">{t('All companies')}</option>
               {companyChoices.companies.map((c) => (
-                <option key={c.id} value={c.id}>{c.status === 'ARCHIVED' ? `${c.name} (archived)` : c.name}</option>
+                <option key={c.id} value={c.id}>{c.status === 'ARCHIVED' ? t('{name} (archived)', { name: c.name }) : c.name}</option>
               ))}
-              <option value="none">No company</option>
+              <option value="none">{t('No company')}</option>
             </select>
           </div>
         ) : null}
         <div className="flex flex-col gap-1">
-          <label htmlFor="users-status" className="text-xs font-medium text-ink-2">Status</label>
+          <label htmlFor="users-status" className="text-xs font-medium text-ink-2">{t('Status')}</label>
           <select id="users-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
             {ONBOARDING_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>{f.label}</option>
+              <option key={f.value} value={f.value}>{t(f.label)}</option>
             ))}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="users-role" className="text-xs font-medium text-ink-2">Role</label>
+          <label htmlFor="users-role" className="text-xs font-medium text-ink-2">{t('Role')}</label>
           <select id="users-role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as RoleFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
             {ROLE_FILTERS.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
+              <option key={r.value} value={r.value}>{t(r.label)}</option>
             ))}
           </select>
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="users-sort" className="text-xs font-medium text-ink-2">Sort</label>
+          <label htmlFor="users-sort" className="text-xs font-medium text-ink-2">{t('Sort')}</label>
           <select id="users-sort" value={sort} onChange={(e) => setSort(e.target.value as SignInSort)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
-            <option value="newest">Newest accounts first</option>
-            <option value="signin-latest">Last sign-in, latest first</option>
-            <option value="signin-earliest">Last sign-in, earliest first</option>
+            <option value="newest">{t('Newest accounts first')}</option>
+            <option value="signin-latest">{t('Last sign-in, latest first')}</option>
+            <option value="signin-earliest">{t('Last sign-in, earliest first')}</option>
           </select>
         </div>
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          {chosen.length > 0 ? <span className="text-sm font-medium text-ink">{chosen.length} selected</span> : null}
+        <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+          {chosen.length > 0 ? <span className="text-sm font-medium text-ink">{t('{count} selected', { count: chosen.length })}</span> : null}
           <Button
             variant="secondary"
             onClick={pickNeverSignedIn}
             disabled={!emailEnabled || candidates.pick.length === 0}
             aria-describedby={!emailEnabled ? NOT_SET_UP_ID : undefined}
-            title={emailEnabled && candidates.pick.length === 0 ? 'No one to pick: everyone active has signed in, or was sent a welcome email in the last 7 days' : undefined}
+            title={emailEnabled && candidates.pick.length === 0 ? t('No one to pick: everyone active has signed in, or was sent a welcome email in the last 7 days') : undefined}
           >
-            Select everyone who has never signed in
-          </Button>
+            {t('Select everyone who has never signed in')}</Button>
           {chosen.length > 0 ? (
             <>
               {multi ? (
                 <>
-                  <Button variant="secondary" onClick={() => setBulk('add')} disabled={chosenStaff.length === 0} title={chosenStaff.length === 0 ? CLIENTS_NO_COMPANY : undefined}>Add to a company…</Button>
-                  <Button variant="secondary" onClick={() => setBulk('remove')} disabled={chosenStaff.length === 0} title={chosenStaff.length === 0 ? CLIENTS_NO_COMPANY : undefined}>Remove from a company…</Button>
+                  <Button variant="secondary" onClick={() => setBulk('add')} disabled={chosenStaff.length === 0} title={chosenStaff.length === 0 ? t(CLIENTS_NO_COMPANY) : undefined}>{t('Add to a company…')}</Button>
+                  <Button variant="secondary" onClick={() => setBulk('remove')} disabled={chosenStaff.length === 0} title={chosenStaff.length === 0 ? t(CLIENTS_NO_COMPANY) : undefined}>{t('Remove from a company…')}</Button>
                 </>
               ) : null}
               {emailEnabled ? (
                 <Button onClick={() => { welcomeBatchMut.reset(); setConfirmingBatch(true); }} disabled={chosen.length > MAX_WELCOME_BATCH} aria-describedby={chosen.length > MAX_WELCOME_BATCH ? 'users-too-many' : undefined}>
-                  Send welcome emails
-                </Button>
+                  {t('Send welcome emails')}</Button>
               ) : null}
               <button type="button" onClick={clearSelection} className="rounded-lg px-2 py-1.5 text-sm font-medium text-ink-2 hover:bg-ground hover:text-ink">
-                Clear selection
-              </button>
+                {t('Clear selection')}</button>
             </>
           ) : null}
         </div>
-        {multi && chosenClients > 0 ? <p className="w-full text-sm text-ink-2">Clients are left out of company changes: they don’t belong to companies.</p> : null}
+        {multi && chosenClients > 0 ? <p className="w-full text-sm text-ink-2">{t('Clients are left out of company changes: they don’t belong to companies.')}</p> : null}
         {emailEnabled && chosen.length > MAX_WELCOME_BATCH ? (
-          <p id="users-too-many" className="w-full text-sm text-warning">You can send up to {MAX_WELCOME_BATCH} welcome emails at a time. Choose fewer people.</p>
+          <p id="users-too-many" className="w-full text-sm text-warning">{t('You can send up to {max} welcome emails at a time. Choose fewer people.', { max: MAX_WELCOME_BATCH })}</p>
         ) : null}
       </div>
 
       {/* From 768px to xl (a tablet, a small laptop) the table is wider than the page: the names stay put
           while the rest scrolls. Below 768px (a phone) each person is a card instead. */}
-      {phone ? null : <p className={`mb-2 text-xs text-ink-2 ${sticky.hint}`}>Swipe the table sideways to see status, last sign-in and actions.</p>}
-      <div className={phone ? '' : 'card table-scroll overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : 'Users'}>
+      {phone ? null : <p className={`mb-2 text-xs text-ink-2 ${sticky.hint}`}>{t('Swipe the table sideways to see status, last sign-in and actions.')}</p>}
+      <div className={phone ? '' : 'card table-scroll overflow-x-auto'} tabIndex={phone ? undefined : 0} role={phone ? undefined : 'region'} aria-label={phone ? undefined : t('Users')}>
         {q.isLoading ? (
-          <p className="p-4 text-ink-2">Loading…</p>
+          <p className="p-4 text-ink-2">{t('Loading…')}</p>
         ) : q.isError ? (
           <p role="alert" className="p-4 text-danger">
-            Couldn’t load users (admin only).{' '}
-            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">Retry</button>
+            {t('Couldn’t load users (admin only).')}{' '}
+            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">{t('Retry')}</button>
           </p>
         ) : roleFilter && withRole.length === 0 ? (
-          <p className="p-4 text-ink-2">{NO_ONE_WITH_ROLE[roleFilter]}</p>
+          <p className="p-4 text-ink-2">{t(NO_ONE_WITH_ROLE[roleFilter])}</p>
         ) : statusFilter && withRole.length === 0 ? (
-          <p className="p-4 text-ink-2">{NO_ONE_WITH_STATUS[statusFilter]}</p>
+          <p className="p-4 text-ink-2">{t(NO_ONE_WITH_STATUS[statusFilter])}</p>
         ) : show === 'never' && shown.length === 0 ? (
-          <p className="p-4 text-ink-2">Everyone has signed in at least once.</p>
+          <p className="p-4 text-ink-2">{t('Everyone has signed in at least once.')}</p>
         ) : companyFilter && shown.length === 0 ? (
           <p className="p-4 text-ink-2">
-            {companyFilter === 'none' ? 'Everyone has a company.' : <>No one is in <bdi>{companyChoices.companies.find((c) => c.id === companyFilter)?.name ?? 'this company'}</bdi>.</>}
+            {companyFilter === 'none' ? t('Everyone has a company.') : <NoOneIn name={companyChoices.companies.find((c) => c.id === companyFilter)?.name ?? t('this company')} />}
           </p>
         ) : phone ? (
           <>
             {selectable ? (
               <label className={`mb-2 inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-ink-2 ${CARD_TOUCH}`}>
-                <input type="checkbox" checked={allShownSelected} onChange={toggleShown} aria-label="Select everyone shown" className="h-4 w-4 accent-brand" />
-                Select everyone shown
-              </label>
+                <input type="checkbox" checked={allShownSelected} onChange={toggleShown} aria-label={t('Select everyone shown')} className="h-4 w-4 accent-brand" />
+                {t('Select everyone shown')}</label>
             ) : null}
-            <ul aria-label="Users" className="flex flex-col gap-2">
+            <ul aria-label={t('Users')} className="flex flex-col gap-2">
               {shown.map((u) => (
                 <li key={u.id} className="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-soft">
                   <div className="flex items-start gap-3">
                     {selectable ? <div className="pt-0.5 touch-wide:pt-2.5">{tickBox(u)}</div> : null}
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink [overflow-wrap:anywhere] [&_bdi]:whitespace-normal">{who(u)}</div>
-                      <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email}>{u.email}</p>
+                      <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email} dir="auto">{u.email}</p>
                     </div>
                     <div className="flex-none">{statusBadges(u)}</div>
                   </div>
                   <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
                     <div className="min-w-0">
-                      <dt className="text-xs text-ink-3">Roles</dt>
+                      <dt className="text-xs text-ink-3">{t('Roles')}</dt>
                       <dd className="text-ink-2 [overflow-wrap:anywhere]">{roleWords(u)}</dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-xs text-ink-3">Last sign-in</dt>
+                      <dt className="text-xs text-ink-3">{t('Last sign-in')}</dt>
                       <dd className="text-ink-2">{lastSignIn(u)}</dd>
                     </div>
                     {multi ? (
                       <div className="col-span-2 min-w-0">
-                        <dt className="text-xs text-ink-3">Companies</dt>
+                        <dt className="text-xs text-ink-3">{t('Companies')}</dt>
                         <dd className="mt-0.5"><CompanyNames user={u} archived={archivedIds} /></dd>
                       </div>
                     ) : null}
@@ -710,21 +717,21 @@ export function UsersPage() {
           // Compact rows (1.23.0, lib/density): a third less padding in each row, the words a step smaller.
           <table className={`w-full text-sm ${DENSE_TEXT}`}>
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
+              <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
                 {selectable ? (
                   <th className={`w-10 p-3 ${sticky.tick}`}>
                     <label className={TICK_TARGET}>
-                      <input type="checkbox" checked={allShownSelected} onChange={toggleShown} aria-label="Select everyone shown" className="h-4 w-4 accent-brand" />
+                      <input type="checkbox" checked={allShownSelected} onChange={toggleShown} aria-label={t('Select everyone shown')} className="h-4 w-4 accent-brand" />
                     </label>
                   </th>
                 ) : null}
-                <th className={`p-3 ${nameCell}`}>User</th>
-                <th className="p-3">Email</th>
-                <th className="p-3">Roles</th>
-                {multi ? <th className="p-3">Companies</th> : null}
-                <th className="p-3">Status</th>
-                <th className="p-3">Last sign-in</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className={`p-3 ${nameCell}`}>{t('User')}</th>
+                <th className="p-3">{t('Email')}</th>
+                <th className="p-3">{t('Roles')}</th>
+                {multi ? <th className="p-3">{t('Companies')}</th> : null}
+                <th className="p-3">{t('Status')}</th>
+                <th className="p-3">{t('Last sign-in')}</th>
+                <th className="p-3 text-end">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -736,7 +743,7 @@ export function UsersPage() {
                   <td className={`p-3 font-medium text-ink ${nameCell}`}>
                     {who(u)}
                   </td>
-                  <td className="p-3 text-ink-2">{u.email}</td>
+                  <td className="p-3 text-ink-2" dir="auto">{u.email}</td>
                   <td className="p-3 text-ink-2">{roleWords(u)}</td>
                   {multi ? <td className="min-w-[10rem] p-3"><CompanyNames user={u} archived={archivedIds} /></td> : null}
                   <td className="p-3">{statusBadges(u)}</td>
@@ -754,8 +761,8 @@ export function UsersPage() {
       {confirmingBatch ? (
         <ConfirmDialog
           title={welcomeConfirmTitle(chosen.length)}
-          confirmLabel="Send"
-          keepLabel="Cancel"
+          confirmLabel={t('Send')}
+          keepLabel={t('Cancel')}
           tone="primary"
           busy={welcomeBatchMut.isPending}
           error={welcomeBatchMut.isError ? welcomeFailure(welcomeBatchMut.error) : null}
@@ -763,41 +770,40 @@ export function UsersPage() {
           onClose={() => setConfirmingBatch(false)}
         >
           {/* Everyone it goes to, people filtered off the page included. */}
-          <p>To: {namesText(chosen.map(fullName))}.</p>
+          <p>{t('To: {names}.', { names: namesText(chosen.map(fullName)) })}</p>
           <p className="mt-2">
-            Each gets their username and a link to set their password, valid for 7 days. Any password they already have keeps working until they use the link, and an earlier welcome link stops working.
-          </p>
-          <p className="mt-2">{SIGN_OUT_NOTE}</p>
+            {t('Each gets their username and a link to set their password, valid for 7 days. Any password they already have keeps working until they use the link, and an earlier welcome link stops working.')}</p>
+          <p className="mt-2">{t(SIGN_OUT_NOTE)}</p>
           {leftOut ? <p className="mt-2">{leftOutText(leftOut)}</p> : null}
         </ConfirmDialog>
       ) : null}
       {confirmingOne ? (
         <ConfirmDialog
           title={inviteConfirmTitle(confirmingOne, fullName(confirmingOne))}
-          confirmLabel="Send"
-          keepLabel="Cancel"
+          confirmLabel={t('Send')}
+          keepLabel={t('Cancel')}
           tone="primary"
           busy={welcomeOneMut.isPending}
           error={welcomeOneMut.isError ? welcomeFailure(welcomeOneMut.error) : null}
           onConfirm={() => welcomeOneMut.mutate(confirmingOne)}
           onClose={() => setConfirmingOne(null)}
         >
-          <p>A welcome email with their username and a link to set their password, valid for 7 days. An earlier invitation stops working.</p>
-          <p className="mt-2">{SIGN_OUT_NOTE}</p>
+          <p>{t('A welcome email with their username and a link to set their password, valid for 7 days. An earlier invitation stops working.')}</p>
+          <p className="mt-2">{t(SIGN_OUT_NOTE)}</p>
         </ConfirmDialog>
       ) : null}
       {resetting ? (
         <ConfirmDialog
-          title={`Send a password reset link to ${fullName(resetting)} (${resetting.email})?`}
-          confirmLabel="Send"
-          keepLabel="Cancel"
+          title={t('Send a password reset link to {name} ({email})?', { name: fullName(resetting), email: resetting.email })}
+          confirmLabel={t('Send')}
+          keepLabel={t('Cancel')}
           tone="primary"
           busy={resetMut.isPending}
           error={resetMut.isError ? welcomeFailure(resetMut.error) : null}
           onConfirm={() => resetMut.mutate(resetting)}
           onClose={() => setResetting(null)}
         >
-          {RESET_LINK_NOTE}
+          {t(RESET_LINK_NOTE)}
         </ConfirmDialog>
       ) : null}
       {statusChange ? (
@@ -806,7 +812,7 @@ export function UsersPage() {
           to={statusChange.to}
           neverSignedIn={!statusChange.user.lastLoginAt && !statusChange.user.activatedAt}
           busy={statusMut.isPending}
-          error={statusMut.isError ? reason(statusMut.error, 'Couldn’t change the account status.') : null}
+          error={statusMut.isError ? reason(statusMut.error, t('Couldn’t change the account status.')) : null}
           onConfirm={(why) => statusMut.mutate({ id: statusChange.user.id, status: statusChange.to, why })}
           onClose={() => setStatusChange(null)}
         />
