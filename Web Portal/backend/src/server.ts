@@ -1442,8 +1442,10 @@ async function main(): Promise<void> {
   let notificationPlanner: { run(): Promise<unknown> } | undefined = undefined;
   async function runReminderSweep(): Promise<void> {
     if (!notificationPlanner) return; // the server is still starting: the next run sends
-    await pruneReminderLog(prisma).catch(() => {}); // keep the marker table bounded
-    await pruneClientAccess().catch(() => {}); // client view: old codes and expired sessions
+    // Keep the marker table bounded / clear old client-view codes. A failure is logged (16 Dec: it used to be
+    // swallowed, which hid the MariaDB collation error) and the reminder run still goes ahead.
+    await pruneReminderLog(prisma).catch(sweepFailed('reminder-sweep', 'clearing old reminder markers'));
+    await pruneClientAccess().catch(sweepFailed('reminder-sweep', 'clearing old client-view codes'));
     await notificationPlanner.run();
   }
   // One instance at a time runs each sweep (lease lock) — no duplicate notifications / double
