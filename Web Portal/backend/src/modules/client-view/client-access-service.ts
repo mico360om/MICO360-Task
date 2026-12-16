@@ -16,6 +16,7 @@ import { clientMinutesContent } from './client-minutes-content';
 import { hashToken, isWellFormedToken, newToken, normalizeEmail, sameText } from './client-tokens';
 import { ClientCodeInvalidError, ClientEmailUnavailableError, ClientLinkEndedError, ClientSignInRequiredError } from './client-view-errors';
 import { projectArchived } from '../companies/project-archive';
+import { translator, type Lang } from '../../lib/server-i18n';
 
 /**
  * Client view: a project's owner, managers and admins share it with a client by name and email.
@@ -74,6 +75,11 @@ export interface ClientAccessDeps {
   /** Issues and emails a code off the request path, so every address answers alike. */
   runInBackground?: (task: () => Promise<void>) => void;
   logger?: { warn(msg: string, ctx?: Record<string, unknown>): void };
+  /**
+   * Arabic version (Dec 2026): the language of the person at an address (an account's language; anyone else
+   * English) — the invitation and the code email are written in it. Absent: English.
+   */
+  langOfEmail?: (email: string) => Promise<Lang>;
   limits?: Partial<ClientAccessLimits>;
   /** Finished inspection reports marked "Show to client" (the inspections module decides which). */
   inspections?: {
@@ -146,7 +152,13 @@ export function createClientAccessService(deps: ClientAccessDeps) {
   const picture = (url: string | null) => (!url ? null : /^https?:\/\//i.test(url) ? url : url.startsWith('/') ? `${assetUrl}${url}` : null);
 
   // Companies: the project's company brand; one that can't be read leaves the site's, as before.
-  const emailBrand = async (projectId: string) => (deps.branding ? ((await deps.branding.email(projectId).catch(() => undefined)) ?? null) : null);
+  const plainBrand = async (projectId: string) => (deps.branding ? ((await deps.branding.email(projectId).catch(() => undefined)) ?? null) : null);
+  const langAt = async (email: string): Promise<Lang> => (deps.langOfEmail ? deps.langOfEmail(email).catch((): Lang => 'en') : 'en');
+  /** The project's brand, with `locale` for an Arabic reader (English: exactly as before). */
+  const emailBrand = async (projectId: string, lang: Lang = 'en'): Promise<TemplateOptions | null> => {
+    const brand = await plainBrand(projectId);
+    return lang === 'ar' ? { ...(brand ?? {}), locale: 'ar' } : brand;
+  };
   const pdfBrand = async (projectId: string): Promise<PdfBrand> =>
     deps.branding ? deps.branding.pdf(projectId).catch(() => ({ companyName: null, logo: null })) : { companyName: null, logo: null };
   /** The site's PDF brand fields, with the company's name when it has one to print. */
@@ -173,8 +185,9 @@ export function createClientAccessService(deps: ClientAccessDeps) {
   }
 
   async function invite(share: ClientShareRecord, project: ClientProjectSource, token: string, actorId: string, failed: string, replacesEarlier = false): Promise<Date> {
-    const brand = await emailBrand(share.projectId);
-    const sharedByName = (await deps.userName(actorId).catch(() => null)) || `The ${brand?.brand?.companyName ?? resolveBrand().companyName} team`;
+    const lang = await langAt(share.email);
+    const brand = await emailBrand(share.projectId, lang);
+    const sharedByName = (await deps.userName(actorId).catch(() => null)) || translator(lang).t('The {company} team', { company: brand?.brand?.companyName ?? resolveBrand().companyName }, 'client');
     let result: 'sent' | 'suppressed';
     try {
       const params: ClientInvitationParams = {
@@ -250,7 +263,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
       const code = generateOtpCode(limits.codeLength);
       await store.createCode({ shareId: share.id, codeHash: await hashOtp(code), expiresAt: new Date(at + limits.codeTtlMinutes * MINUTE) });
       // Off the request path (runInBackground): reading the brand takes no time a client can measure.
-      const brand = await emailBrand(share.projectId);
+      const brand = await emailBrand(share.projectId, await langAt(share.email));
       const params = { code, projectName, expiresInMinutes: limits.codeTtlMinutes };
       if (brand) await mailer.sendClientCode(share.email, params, brand);
       else await mailer.sendClientCode(share.email, params);

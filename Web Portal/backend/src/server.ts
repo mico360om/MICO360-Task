@@ -2234,6 +2234,7 @@ async function main(): Promise<void> {
     isSuppressed: isEmailSuppressed,
     log: createPrismaEmailLogStore(prisma),
     logger,
+    langOf: userLang.byEmail, // Arabic version: every email in its recipient's language
   });
   // Failed emails tried again (owner, 12 Dec 2026): a temporary failure waits in the email log (QUEUED); every
   // minute one lease-locked instance tries the due ones again (after 1, 5, 30 and 120 minutes, then FAILED), each
@@ -2296,6 +2297,7 @@ async function main(): Promise<void> {
     defaultTimeZone: companyTz, // times in emails are shown in the company zone, not UTC
     logger,
     emailOptions: (m) => documentBrands.email.meeting(m.id), // companies: the meeting's company
+    langOf: userLang.byEmail, // Arabic version: each invitation and its calendar file in the recipient's language
   });
   // Taking someone off an invited meeting removes it from their calendar (best-effort).
   onAttendeeRemoved = (meetingId, attendee, alsoFrom) => {
@@ -2747,6 +2749,7 @@ async function main(): Promise<void> {
     // (digest-dispatch.ts); one person's failure is logged and the others still get theirs.
     // The morning emails (pending tasks, completed yesterday) are the daily task emails below.
     await sendDigests(digests, {
+      langOf: userLang.byId,
       day,
       prefsOf: (userId) => {
         const user = userById.get(userId);
@@ -3119,6 +3122,7 @@ async function main(): Promise<void> {
     audit: auditService,
   });
   onboardingEvents = createOnboardingEvents({
+    langOf: userLang.byId,
     verification: emailVerification,
     activate: async (userId) => {
       await prisma.user.updateMany({ where: { id: userId, activatedAt: null }, data: { activatedAt: new Date() } });
@@ -3280,6 +3284,7 @@ async function main(): Promise<void> {
   // username, the site and the apps it offers. Sent only when an administrator asks, never by itself.
   const webRootDir = env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT) : null;
   const welcomeService = createWelcomeService({
+    langOf: userLang.byId,
     users: userMgmtRepository,
     tokens: createPrismaWelcomeTokenStore(prisma),
     mailer: emailService,
@@ -3443,6 +3448,7 @@ async function main(): Promise<void> {
     }),
   });
   const clientAccessService = createClientAccessService({
+    langOfEmail: userLang.byEmail,
     store: createPrismaClientShareStore(prisma),
     source: createPrismaClientViewSource(prisma),
     mailer: {
@@ -3478,6 +3484,7 @@ async function main(): Promise<void> {
   // 1.23 Client accounts (administrators) and the Client portal (client accounts only).
   const clientAccounts = createClientAccounts({ prisma, userService, audit: auditService });
   const portal = createPortalService({
+    langOf: userLang.byId,
     prisma,
     timeZone: companyTz,
     moveTask: (taskId, columnId, actorId) => taskService.moveTask(taskId, columnId, undefined, actorId),

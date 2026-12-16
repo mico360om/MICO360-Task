@@ -30,7 +30,7 @@ function walk(dir, out = []) {
     const p = path.join(dir, d.name);
     if (d.isDirectory()) {
       if (!['node_modules', 'locales', '__fixtures__', '__snapshots__'].includes(d.name)) walk(p, out);
-    } else if (/\.ts$/.test(d.name) && !/\.(test|spec|fixture)\.ts$/.test(d.name) && !/harness/.test(d.name) && !d.name.endsWith('.d.ts')) out.push(p);
+    } else if (/\.ts$/.test(d.name) && !/\.(test|spec|fixture|contract)\.ts$/.test(d.name) && !/harness/.test(d.name) && !d.name.endsWith('.d.ts')) out.push(p);
   }
   return out;
 }

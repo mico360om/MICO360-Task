@@ -4,6 +4,7 @@ import type { DeliveryResult } from '../email/email-service';
 import type { TemplateOptions, WelcomeEmailParams } from '../email/email-templates';
 import type { UserRepository, UserSummary } from './user-repository';
 import { isClientRoles } from '../clients/client-kind';
+import type { Lang } from '../../lib/i18n-core';
 
 /** Where welcome links are kept: hashed, single use, with their own expiry (7 days). */
 export interface WelcomeTokenStore {
@@ -108,6 +109,8 @@ export interface WelcomeServiceDeps {
   now?: () => Date;
   /** Companies: the person's company brand on the email (their primary company's name, logo and sender name). */
   emailOptions?: (userId: string) => Promise<TemplateOptions | undefined>;
+  /** Arabic version (Dec 2026): the person's language — their welcome email is written in it. Absent: English. */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 /** Email isn't set up on this server: nothing can be sent (the same words as the daily emails). */
@@ -132,7 +135,13 @@ const displayName = (u: UserSummary) => `${u.firstName} ${u.lastName}`.trim() ||
  * hashed token on the password-reset page, valid 7 days). The person's current password keeps working
  * until they use it; sending again replaces the earlier link once the new one has gone.
  */
+/** The email's options in the person's language: Arabic adds `locale` (right to left); English is left exactly as it was. */
+export function withLang(opts: TemplateOptions | undefined, lang: Lang): TemplateOptions | undefined {
+  return lang === 'ar' ? { ...(opts ?? {}), locale: 'ar' } : opts;
+}
+
 export function createWelcomeService(deps: WelcomeServiceDeps) {
+  const langFor = async (userId: string): Promise<Lang> => (deps.langOf ? deps.langOf(userId).catch((): Lang => 'en') : 'en');
   const now = deps.now ?? (() => new Date());
   const ttlSeconds = deps.ttlSeconds ?? WEEK_SECONDS;
   const resendGapMs = deps.resendGapMs ?? 60_000;
@@ -224,7 +233,7 @@ export function createWelcomeService(deps: WelcomeServiceDeps) {
         ...(client ? { client: true } : {}),
       };
       // A brand that can't be read never stops the email: it goes with the site's brand.
-      const brand = await deps.emailOptions?.(user.id).catch(() => undefined);
+      const brand = withLang(await deps.emailOptions?.(user.id).catch(() => undefined), await langFor(user.id));
       result = brand ? await deps.mailer.sendWelcome(email, params, brand) : await deps.mailer.sendWelcome(email, params);
     } catch (err) {
       await discard();
