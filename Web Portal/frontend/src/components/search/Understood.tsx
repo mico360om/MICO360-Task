@@ -1,4 +1,6 @@
 import type { ReaderChipKey, Understood as UnderstoodRead } from '../../lib/search-everything';
+import { plural, t } from '../../lib/i18n';
+import { fill } from '../i18n/fill';
 
 const chipClass = 'inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 py-0.5 pe-1 ps-2.5 text-xs font-medium text-brand touch-wide:min-h-11';
 const linkClass = 'inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium text-brand underline-offset-2 hover:underline focus-visible:underline touch-wide:!min-h-11';
@@ -27,10 +29,8 @@ export function Understood({
   if (plain) {
     return (
       <p className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-ink-2" data-understood="plain">
-        Searching every word as typed.
-        <button type="button" onClick={onRead} className={linkClass}>
-          Read them as filters
-        </button>
+        {t('Searching every word as typed.')}<button type="button" onClick={onRead} className={linkClass}>
+          {t('Read them as filters')}</button>
       </p>
     );
   }
@@ -41,13 +41,12 @@ export function Understood({
       {understood.chips.length ? (
         <>
           <span id="understood-label" className="font-medium text-ink-2">
-            Understood as:
-          </span>
+            {t('Understood as:')}</span>
           <ul aria-labelledby="understood-label" className="flex flex-wrap items-center gap-1.5">
             {understood.chips.map((c) => (
-              <li key={c.key} className={chipClass} title={`Read from “${c.text}”`}>
+              <li key={c.key} className={chipClass} title={t('Read from “{text}”', { text: c.text })}>
                 <span dir="auto">{c.label}</span>
-                <button type="button" aria-label={`Remove the filter ${c.label}`} onClick={() => onRemove(c.key)} className="grid h-5 w-5 place-items-center rounded-full text-brand hover:bg-brand/15 focus-visible:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
+                <button type="button" aria-label={t('Remove the filter {label}', { label: c.label })} onClick={() => onRemove(c.key)} className="grid h-5 w-5 place-items-center rounded-full text-brand hover:bg-brand/15 focus-visible:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
                   <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                     <path d="M6 6l12 12M18 6 6 18" />
                   </svg>
@@ -57,17 +56,16 @@ export function Understood({
           </ul>
           {understood.words ? (
             <span>
-              and the words “<span dir="auto" className="font-medium text-ink">{understood.words}</span>”
+              {fill(t('and the words “{words}”'), { words: <span dir="auto" className="font-medium text-ink">{understood.words}</span> })}
             </span>
           ) : null}
         </>
       ) : null}
       <button type="button" onClick={onPlain} className={linkClass}>
-        Search the words instead
-      </button>
+        {t('Search the words instead')}</button>
       {hidden ? (
         <button type="button" onClick={onRestore} className={linkClass}>
-          {hidden === 1 ? 'Bring back 1 removed filter' : `Bring back ${hidden} removed filters`}
+          {hidden === 1 ? t('Bring back 1 removed filter') : plural(hidden, { one: 'Bring back {count} removed filters', other: 'Bring back {count} removed filters' })}
         </button>
       ) : null}
     </div>

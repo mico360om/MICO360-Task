@@ -3,6 +3,26 @@ import { apiClient } from '../../api/client';
 import { aiFilesApi } from '../../api/ai-files';
 import { TOUCH_TALL } from '../../lib/touch';
 import { aiProblem, untilDone } from './ai-job-poll';
+import { currentLang, msg, t } from '../../lib/i18n';
+
+/**
+ * The button's words in both languages (an English reader may want Arabic and the other way round). In Arabic the
+ * Arabic alone (its catalog entry is the same words).
+ */
+function Both({ ar, en }: { ar: string; en: string }) {
+  if (currentLang() === 'ar') return <span>{t(en)}</span>;
+  return (
+    <span>
+      <span lang="ar" dir="rtl">{ar}</span> · {en}
+    </span>
+  );
+}
+const WORDS = {
+  translatedByAi: msg('Translated by AI'),
+  showOriginal: msg('Show original'),
+  translating: msg('Translating…'),
+  translate: msg('Translate'),
+};
 
 
 /**
@@ -29,7 +49,7 @@ export default function TranslateButton({ kind, id, className = '' }: { kind: 'c
       if (done.status === 'done') setState({ phase: 'shown', text: done.text, target: done.target });
     } catch (err) {
       if (controller.signal.aborted) return;
-      setState({ phase: 'idle', problem: aiProblem(err, 'Couldn’t translate this.') });
+      setState({ phase: 'idle', problem: aiProblem(err, t('Couldn’t translate this.')) });
     }
   }
 
@@ -42,11 +62,9 @@ export default function TranslateButton({ kind, id, className = '' }: { kind: 'c
             {state.text}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
-            <span>
-              <span lang="ar" dir="rtl">مترجم بالذكاء الاصطناعي</span> · Translated by AI
-            </span>
+            <Both ar="مترجم بالذكاء الاصطناعي" en={WORDS.translatedByAi} />
             <button type="button" className={link} onClick={() => setState({ phase: 'idle' })}>
-              <span lang="ar" dir="rtl">إظهار الأصل فقط</span> · Show original
+              <Both ar="إظهار الأصل فقط" en={WORDS.showOriginal} />
             </button>
           </div>
         </div>
@@ -56,13 +74,9 @@ export default function TranslateButton({ kind, id, className = '' }: { kind: 'c
             <path d="M4 5h8M8 3v2m2 0c-.6 3.6-2.8 6.6-6 8m2-4c1.2 2 3 3.6 5 4.5M13 21l4-9 4 9m-6.8-3h5.6" />
           </svg>
           {state.phase === 'working' ? (
-            <span>
-              <span lang="ar" dir="rtl">جارٍ الترجمة…</span> · Translating…
-            </span>
+            <Both ar="جارٍ الترجمة…" en={WORDS.translating} />
           ) : (
-            <span>
-              <span lang="ar" dir="rtl">ترجمة</span> · Translate
-            </span>
+            <Both ar="ترجمة" en={WORDS.translate} />
           )}
         </button>
       )}

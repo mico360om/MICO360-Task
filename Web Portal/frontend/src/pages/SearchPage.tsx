@@ -30,20 +30,22 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useAuthStore } from '../stores/auth-store';
 import { isProjectArchived } from '../lib/project-archive';
 import { useTaskSteps } from '../lib/task-steps';
+import { msg, plural, t as tx } from '../lib/i18n';
+import { fill } from '../components/i18n/fill';
 
 /** Words of at least this length are searched (as in the top-bar search). */
 const MIN_LETTERS = 2;
 
 const DONE_CHOICES: { label: string; value: boolean | undefined }[] = [
-  { label: 'All', value: undefined },
-  { label: 'Open', value: false },
-  { label: 'Done', value: true },
+  { label: msg('All'), value: undefined },
+  { label: msg('Open'), value: false },
+  { label: msg('Done'), value: true },
 ];
 
 /** "24 results", "1 result", "1000+ results". */
 function countText(n: number, capped: boolean): string {
-  if (capped) return '1000+ results';
-  return `${n} ${n === 1 ? 'result' : 'results'}`;
+  if (capped) return tx('1000+ results');
+  return plural(n, { one: '{count} result', other: '{count} results' });
 }
 
 /**
@@ -202,7 +204,7 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader eyebrow="Workspace" title="Search results" subtitle="Everything you can open — tasks, projects, meetings, notes, minutes, files, inspections, checklist items, clients and contacts — that holds the words or matches the filters." />
+      <PageHeader eyebrow={tx('Workspace')} title={tx('Search results')} subtitle={tx('Everything you can open — tasks, projects, meetings, notes, minutes, files, inspections, checklist items, clients and contacts — that holds the words or matches the filters.')} />
 
       <div className="card mb-4 flex flex-col gap-3 p-3">
         <form
@@ -215,18 +217,17 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
           <input
             type="search"
             role="searchbox"
-            aria-label="Search everything"
+            aria-label={tx('Search everything')}
             aria-describedby="search-tips"
             dir="auto"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
-            placeholder="Search tasks, projects, meetings, files…"
+            placeholder={tx('Search tasks, projects, meetings, files…')}
             maxLength={MAX_QUERY_LETTERS}
             className={fieldClass(false, 'w-full')}
           />
           <p id="search-tips" className="mt-1 text-xs text-ink-3">
-            Part of a word is enough, and a small spelling mistake is forgiven. Plain English works too: “overdue tasks assigned to me”, “high priority in MICO”, “meetings last week”. Put a phrase in quotes (“hot work”) to find it as written. Press Enter to ask AI too.
-          </p>
+            {tx('Part of a word is enough, and a small spelling mistake is forgiven. Plain English works too: “overdue tasks assigned to me”, “high priority in MICO”, “meetings last week”. Put a phrase in quotes (“hot work”) to find it as written. Press Enter to ask AI too.')}</p>
         </form>
 
         {/* 1.23.6: what the words were read as — each chip removable, or every word as typed. */}
@@ -240,13 +241,13 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
         />
 
         <div className="flex items-start gap-2">
-          <div role="group" aria-label="Type" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+          <div role="group" aria-label={tx('Type')} className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             <button type="button" aria-pressed={!activeType} onClick={() => chooseType(undefined)} className={chip(!activeType)}>
-              All{allCount !== null ? ` ${shown(allCount)}` : ''}
+              {tx('All')}{allCount !== null ? ` ${shown(allCount)}` : ''}
             </button>
             {SEARCH_KINDS.map((k) => (
               <button key={k} type="button" aria-pressed={activeType === k} onClick={() => chooseType(k)} className={chip(activeType === k)}>
-                {KIND_META[k].plural}
+                {tx(KIND_META[k].plural)}
                 {counts ? ` ${shown(counts[k] ?? 0)}` : ''}
               </button>
             ))}
@@ -257,36 +258,33 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
 
         <div className={`grid gap-2 ${activeType === 'task' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-            Project
-            <select value={filters.projectId ?? ''} onChange={(e) => update({ projectId: e.target.value || undefined, category: undefined, guest: undefined, guestCompany: undefined })} className={select}>
-              <option value="">All projects</option>
+            {tx('Project')}<select value={filters.projectId ?? ''} onChange={(e) => update({ projectId: e.target.value || undefined, category: undefined, guest: undefined, guestCompany: undefined })} className={select}>
+              <option value="">{tx('All projects')}</option>
               {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {isProjectArchived(p) ? `${p.name} (archived)` : p.name}
+                <option key={p.id} value={p.id} dir="auto">
+                  {isProjectArchived(p) ? tx('{name} (archived)', { name: p.name }) : p.name}
                 </option>
               ))}
             </select>
           </label>
           {activeType === 'task' ? (
             <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-              Status
-              <select value={filters.status ?? ''} onChange={(e) => update({ status: e.target.value || undefined, ...(filters.type ? {} : { type: 'task' as const }) })} className={select}>
-                <option value="">Any status</option>
+              {tx('Status')}<select value={filters.status ?? ''} onChange={(e) => update({ status: e.target.value || undefined, ...(filters.type ? {} : { type: 'task' as const }) })} className={select}>
+                <option value="">{tx('Any status')}</option>
                 {STATUS_ORDER.map((s) => (
                   <option key={s} value={s}>
-                    {STATUS_META[s]!.label}
+                    {tx(STATUS_META[s]!.label)}
                   </option>
                 ))}
               </select>
             </label>
           ) : null}
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-            Assignee or organizer
-            <select value={filters.person ?? ''} onChange={(e) => update({ person: e.target.value || undefined })} className={select}>
-              <option value="">Anyone</option>
-              <option value="me">Me</option>
+            {tx('Assignee or organizer')}<select value={filters.person ?? ''} onChange={(e) => update({ person: e.target.value || undefined })} className={select}>
+              <option value="">{tx('Anyone')}</option>
+              <option value="me">{tx('Me')}</option>
               {people.map((u) => (
-                <option key={u.id} value={u.id}>
+                <option key={u.id} value={u.id} dir="auto">
                   {u.name}
                 </option>
               ))}
@@ -297,12 +295,12 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
           <div className="grid gap-2 sm:grid-cols-3">
             {categoryChoices.length > 0 ? (
               <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                {CATEGORY_WORDS.filter}
+                {tx(CATEGORY_WORDS.filter)}
                 <select value={filters.category ?? ''} onChange={(e) => update({ category: e.target.value || undefined, ...(filters.type ? {} : { type: 'task' as const }) })} className={select}>
-                  <option value="">{CATEGORY_WORDS.anyCategory}</option>
+                  <option value="">{tx(CATEGORY_WORDS.anyCategory)}</option>
                   {categoryChoices.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.retired ? `${c.name} (retired)` : c.name}
+                    <option key={c.id} value={c.id} dir="auto">
+                      {c.retired ? tx('{name} (retired)', { name: c.name }) : c.name}
                     </option>
                   ))}
                 </select>
@@ -311,22 +309,22 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
             {guestChoices.length > 0 ? (
               <>
                 <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                  {GUEST_WORDS.filter}
+                  {tx(GUEST_WORDS.filter)}
                   <select value={filters.guest ?? ''} onChange={(e) => update({ guest: e.target.value || undefined, ...(filters.type ? {} : { type: 'task' as const }) })} className={select}>
-                    <option value="">{GUEST_WORDS.anyGuest}</option>
+                    <option value="">{tx(GUEST_WORDS.anyGuest)}</option>
                     {guestChoices.map((g) => (
-                      <option key={g.id} value={g.id}>
+                      <option key={g.id} value={g.id} dir="auto">
                         {guestLabel(g)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                  {GUEST_WORDS.filterCompany}
+                  {tx(GUEST_WORDS.filterCompany)}
                   <select value={filters.guestCompany ?? ''} onChange={(e) => update({ guestCompany: e.target.value || undefined, ...(filters.type ? {} : { type: 'task' as const }) })} className={select}>
-                    <option value="">{GUEST_WORDS.anyCompany}</option>
+                    <option value="">{tx(GUEST_WORDS.anyCompany)}</option>
                     {guestCompanies.map((c) => (
-                      <option key={c} value={c}>
+                      <option key={c} value={c} dir="auto">
                         {c}
                       </option>
                     ))}
@@ -338,40 +336,37 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
         ) : null}
         <div className="grid grid-cols-2 gap-2 sm:max-w-md">
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-            From
-            <input type="date" value={filters.from ?? ''} max={filters.to} onChange={(e) => update({ from: e.target.value || undefined })} className={select} />
+            {tx('From')}<input type="date" value={filters.from ?? ''} max={filters.to} onChange={(e) => update({ from: e.target.value || undefined })} className={select} />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-            To
-            <input type="date" value={filters.to ?? ''} min={filters.from} onChange={(e) => update({ to: e.target.value || undefined })} className={select} />
+            {tx('To')}<input type="date" value={filters.to ?? ''} min={filters.from} onChange={(e) => update({ to: e.target.value || undefined })} className={select} />
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div role="group" aria-label="Done or open" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label={tx('Done or open')} className="flex flex-wrap gap-1.5">
             {DONE_CHOICES.map((c) => (
               <button key={c.label} type="button" aria-pressed={filters.done === c.value} onClick={() => update({ done: c.value })} className={chip(filters.done === c.value)}>
-                {c.label}
+                {tx(c.label)}
               </button>
             ))}
           </div>
           <span className="flex items-center gap-2 text-sm text-ink">
-            <Toggle on={filters.person === 'me'} onChange={() => update({ person: filters.person === 'me' ? undefined : 'me' })} label="Only mine" />
-            <span aria-hidden="true">Only mine</span>
+            <Toggle on={filters.person === 'me'} onChange={() => update({ person: filters.person === 'me' ? undefined : 'me' })} label={tx('Only mine')} />
+            <span aria-hidden="true">{tx('Only mine')}</span>
           </span>
           <span className="flex items-center gap-2 text-sm text-ink">
-            <Toggle on={Boolean(filters.archived)} onChange={toggleArchived} label="Include archived projects" />
-            <span aria-hidden="true">Include archived projects</span>
+            <Toggle on={Boolean(filters.archived)} onChange={toggleArchived} label={tx('Include archived projects')} />
+            <span aria-hidden="true">{tx('Include archived projects')}</span>
           </span>
           {hasEverythingFilters(filters) ? (
             <Button variant="secondary" size="sm" onClick={() => update({ type: undefined, projectId: undefined, status: undefined, person: undefined, from: undefined, to: undefined, done: undefined, archived: undefined, category: undefined, guest: undefined, guestCompany: undefined })}>
-              Clear filters
-            </Button>
+              {tx('Clear filters')}</Button>
           ) : null}
         </div>
         {/* 1.23.6: the words and filters under a name (the side menu shows the pinned ones). */}
         {searching ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            <SaveSearch filters={filters} suggested={understood?.chips.length ? [...understood.chips.map((c) => c.label), ...(understood.words ? [understood.words] : [])].join(' · ') : words || 'My search'} />
+            <SaveSearch filters={filters} suggested={understood?.chips.length ? [...understood.chips.map((c) => c.label), ...(understood.words ? [understood.words] : [])].join(' · ') : words || tx('My search')} />
           </div>
         ) : null}
       </div>
@@ -383,19 +378,25 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
       {/* 1.23.1: the server couldn't search the tasks this time; what else it found is below. */}
       {searching && results.isSuccess && results.data.pages.some((p) => p.tasksUnavailable) ? <TasksUnavailable className="mb-2" onRetry={() => void results.refetch()} /> : null}
       {!searching ? (
-        <p className="text-sm text-ink-2">Type 2 or more letters to search everything you can open — or write what you need, like “overdue tasks assigned to me”.</p>
+        <p className="text-sm text-ink-2">{tx('Type 2 or more letters to search everything you can open — or write what you need, like “overdue tasks assigned to me”.')}</p>
       ) : results.isLoading || (hits.length === 0 && (hasNextPage || isFetchingNextPage)) ? (
-        <div className="flex flex-col gap-2" aria-label="Searching…">
+        <div className="flex flex-col gap-2" aria-label={tx('Searching…')}>
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="skeleton h-16 rounded-lg" />
           ))}
         </div>
       ) : results.isError && hits.length === 0 ? (
-        <LoadError what="the search results" onRetry={() => void results.refetch()} />
+        <LoadError what={tx('the search results')} onRetry={() => void results.refetch()} />
       ) : hits.length === 0 ? (
         <EmptyState
-          title={words ? `Nothing matches “${words}”.` : 'Nothing matches these filters.'}
-          description={understood?.chips.length ? 'Remove a filter above, or search the words instead.' : hasEverythingFilters(filters) ? 'Try fewer words, or clear the filters.' : 'Try fewer words, or part of a word.'}
+          title={words ? tx('Nothing matches “{words}”.', { words }) : tx('Nothing matches these filters.')}
+          description={
+            understood?.chips.length
+              ? tx('Remove a filter above, or search the words instead.')
+              : hasEverythingFilters(filters)
+                ? tx('Try fewer words, or clear the filters.')
+                : tx('Try fewer words, or part of a word.')
+          }
         />
       ) : (
         <>
@@ -403,13 +404,14 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
             {countText(first?.total ?? hits.length, first?.totalCapped ?? false)}
             {corrected.length ? (
               <span className="block text-xs text-ink-3">
-                Also showing close matches:{' '}
-                {corrected.map((c, i) => (
-                  <span key={c.from} dir="auto">
-                    {i ? ', ' : ''}“{c.to}” for “{c.from}”
-                  </span>
-                ))}
-                .
+                {fill(tx('Also showing close matches: {matches}.'), {
+                  matches: corrected.map((c, i) => (
+                    <span key={c.from}>
+                      {i ? tx(', ', undefined, 'list') : ''}
+                      {fill(tx('“{to}” for “{from}”'), { to: <bdi>{c.to}</bdi>, from: <bdi>{c.from}</bdi> })}
+                    </span>
+                  )),
+                })}
               </span>
             ) : null}
           </p>
@@ -423,11 +425,11 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
           {results.hasNextPage ? (
             <div className="mt-3 flex justify-center">
               <Button variant="secondary" size="sm" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()}>
-                {results.isFetchingNextPage ? 'Loading more…' : 'Show more'}
+                {results.isFetchingNextPage ? tx('Loading more…') : tx('Show more')}
               </Button>
             </div>
           ) : null}
-          {results.isError ? <LoadError className="mt-3" what="more results" onRetry={() => void results.fetchNextPage()} /> : null}
+          {results.isError ? <LoadError className="mt-3" what={tx('more results')} onRetry={() => void results.fetchNextPage()} /> : null}
         </>
       )}
     </div>

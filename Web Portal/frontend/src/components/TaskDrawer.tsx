@@ -8,10 +8,11 @@ import { InspectionChip } from './inspections/inspection-ui';
 import { Toggle } from './ui/Toggle';
 import { ProjectAvatar, type ProjectLook } from './ProjectAvatar';
 import { recurrenceSummary } from '../lib/recurrence-summary';
-import { formatDueDay, isTaskLate } from '../lib/due-display';
+import { isTaskLate } from '../lib/due-display';
+import { formatDueDay } from '../lib/i18n/day-words-b1';
 import { DEFAULT_TIME_ZONE } from '../lib/company-clock';
 import { formatMeetingDay } from '../lib/meetingFormat';
-import { dayText, instantDayText } from '../lib/day-words';
+import { dayText, instantDayText } from '../lib/i18n/day-words-b1';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { Icon } from './meeting/kit';
 import type { MentionPerson } from '../lib/mentions';
@@ -31,9 +32,10 @@ import { ExportMenu, MoreActionsMenu, WatchButton } from './task-drawer/menus';
 import { DuplicateLinks } from './task-drawer/duplicate-links';
 import { ShortcutHint, useShortcut, useShortcutHint, useShortcutSettings } from './shortcuts/ShortcutProvider';
 import { t } from '../lib/i18n';
+import { tParts } from './i18n/fill';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { ConfirmDialog } from './ui/ConfirmDialog';
-import { DELETE_ASK, seriesDeleteAsk } from '../lib/recycle-bin';
+import { deleteAsk, seriesDeleteAsk } from '../lib/recycle-bin';
 import type { StepDirection, TaskStepper } from '../lib/task-steps';
 import { TaskKey } from './TaskKey';
 import { mergedFromKeys } from '../lib/task-merge';
@@ -302,7 +304,7 @@ function ClientViewSwitch({
       await save();
     } catch (err) {
       setTicking(null);
-      setProblem(err instanceof Error && err.message && !/^Request failed/.test(err.message) ? err.message : 'Couldn’t change it. Please try again.');
+      setProblem(err instanceof Error && err.message && !/^Request failed/.test(err.message) ? err.message : t('Couldn’t change it. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -310,12 +312,12 @@ function ClientViewSwitch({
   return (
     <section aria-labelledby="task-client-heading" className="rounded-xl border border-line p-3">
       <div className="flex items-center justify-between gap-3">
-        <h3 id="task-client-heading" className="eyebrow">Client view</h3>
-        <Toggle on={on} onChange={() => void run(() => onChange(!on))} label="Show to client" describedBy="task-client-hint" disabled={saving} />
+        <h3 id="task-client-heading" className="eyebrow">{t('Client view')}</h3>
+        <Toggle on={on} onChange={() => void run(() => onChange(!on))} label={t('Show to client')} describedBy="task-client-hint" disabled={saving} />
       </div>
       <p id="task-client-hint" className="mt-1 text-xs leading-relaxed text-ink-2">
-        Show to client: its title, status and due date appear on the project’s client page and in the Client portal, where clients with access may comment on it or sign it off, if allowed.
-        {' '}Its description only with “Also show its description”, files only those marked “Show to client”. Never people or the team’s comments, except replies marked “Visible to client”.
+        {t('Show to client: its title, status and due date appear on the project’s client page and in the Client portal, where clients with access may comment on it or sign it off, if allowed.')}
+        {' '}{t('Its description only with “Also show its description”, files only those marked “Show to client”. Never people or the team’s comments, except replies marked “Visible to client”.')}
       </p>
       {on && onDescription ? (
         <label className="mt-2 flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink touch-wide:min-h-11">
@@ -330,8 +332,7 @@ function ClientViewSwitch({
             }}
             className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]"
           />
-          Also show its description
-        </label>
+          {t('Also show its description')}</label>
       ) : null}
       {problem ? <p role="alert" className="mt-1 text-xs font-medium text-danger">{problem}</p> : null}
     </section>
@@ -342,11 +343,11 @@ function ClientViewSwitch({
 function ClientAcceptedMark({ at, timeZone }: { at: string; timeZone: string }) {
   const day = instantDayText(at, timeZone);
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-1.5 py-0.5 text-xs font-semibold text-success" title="The client signed it off in the Client portal">
+    <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-1.5 py-0.5 text-xs font-semibold text-success" title={t('The client signed it off in the Client portal')}>
       <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M20 6 9 17l-5-5" />
       </svg>
-      {day ? `Client accepted · ${day}` : 'Client accepted'}
+      {day ? t('Client accepted · {day}', { day }) : t('Client accepted')}
     </span>
   );
 }
@@ -357,7 +358,7 @@ function MeetingLink({ meeting, timeZone }: { meeting: NonNullable<ApiTask['meet
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink-2 [&_svg]:h-3.5 [&_svg]:w-3.5">
         {Icon.calendar}
-        From a meeting you’re not part of
+        {t('From a meeting you’re not part of')}
       </span>
     );
   }
@@ -365,11 +366,11 @@ function MeetingLink({ meeting, timeZone }: { meeting: NonNullable<ApiTask['meet
   return (
     <Link
       to={`/meetings/${encodeURIComponent(meeting.id)}`}
-      title="Open the meeting this task was created from"
+      title={t('Open the meeting this task was created from')}
       className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-full bg-brand/10 px-2 text-xs font-medium text-brand transition-colors hover:bg-brand/15 hover:underline [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:flex-none"
     >
       {Icon.calendar}
-      <span className="truncate">From meeting: {meeting.title}</span>
+      <span className="truncate">{tParts(t('From meeting: {title}'), { title: <bdi dir="auto">{meeting.title}</bdi> })}</span>
       {day ? <span className="flex-none">· {day}</span> : null}
     </Link>
   );
@@ -612,7 +613,7 @@ export function TaskDrawer({
   // One column on a phone and a tablet; on a wide screen the details, files and links sit beside the
   // work and the discussion. The document order is what is seen, so reading and Tab follow it everywhere.
   return (
-    <div ref={rootRef} data-shortcut-refresh role="dialog" aria-modal="true" aria-label={`Task ${task.key}`} className="keyboard-flow flex h-full w-full flex-col border-s border-line bg-surface shadow-lg">
+    <div ref={rootRef} data-shortcut-refresh role="dialog" aria-modal="true" aria-label={t('Task {key}', { key: task.key })} className="keyboard-flow flex h-full w-full flex-col border-s border-line bg-surface shadow-lg">
       {/* A plain div, not <header>: inside a dialog that would be a second page "banner" landmark. */}
       <div data-testid="task-header" className="flex-none border-b border-line px-4 pb-3 pt-3 sm:px-6 sm:pt-4">
         <div className="flex items-center gap-2 max-sm:flex-wrap">
@@ -626,8 +627,8 @@ export function TaskDrawer({
             <TaskKey value={task.key} size="lg" />
             {former.length > 0 ? (
               // Its old numbers still find it (search, "open RIG-4"). 1.23.1: merged tasks' numbers are in "Merged from".
-              <span className="text-xs text-ink-3" title="Its old number still finds it in search">
-                Formerly {former.join(', ')}
+              <span className="text-xs text-ink-3" title={t('Its old number still finds it in search')}>
+                {t('Formerly {keys}', { keys: former.join(', ') })}
               </span>
             ) : null}
             <StatusPill category={task.columnCategory} />
@@ -637,20 +638,18 @@ export function TaskDrawer({
             {task.isMilestone ? (
               <span className="inline-flex items-center gap-1 rounded-md bg-brand/10 px-1.5 py-0.5 text-xs font-semibold text-brand">
                 <MilestoneIcon size={12} />
-                Milestone
-              </span>
+                {t('Milestone')}</span>
             ) : null}
             {task.inspectionFormId ? <InspectionChip size="sm" /> : null}
             {task.clientVisible ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-xs font-semibold text-info" title="Shown on the project’s client page">
+              <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-xs font-semibold text-info" title={t('Shown on the project’s client page')}>
                 <ClientEyeIcon size={12} />
-                Visible to client
-              </span>
+                {t('Visible to client')}</span>
             ) : null}
             {dueText ? (
               <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${overdue ? OVERDUE_CLASS.chip : 'text-ink-2'}`}>
                 <CalendarIcon />
-                {overdue ? <span>Overdue ·</span> : <span className="sr-only">Due</span>}
+                {overdue ? <span>{t('Overdue')} ·</span> : <span className="sr-only">{t('Due')}</span>}
                 <time dateTime={task.dueDate ?? undefined}>{dueText}</time>
               </span>
             ) : null}
@@ -658,7 +657,7 @@ export function TaskDrawer({
           {stepper ? (
             <div
               role="group"
-              aria-label="Step through the list"
+              aria-label={t('Step through the list')}
               // From a small tablet up, beside the actions; on a phone a row of its own under them (the key,
               // status and dates keep their room), the steps spread across it.
               className="flex flex-none items-center gap-1 border-e border-line pe-1.5 max-sm:order-last max-sm:basis-full max-sm:justify-between max-sm:border-e-0 max-sm:pe-0"
@@ -668,30 +667,30 @@ export function TaskDrawer({
                 type="button"
                 onClick={() => step('previous')}
                 disabled={!stepper.onPrevious}
-                aria-label="Previous task"
+                aria-label={t('Previous task')}
                 aria-describedby={placeId}
-                title={previousHint ? previousHint.title('Previous task') : 'Previous task'}
+                title={previousHint ? previousHint.title(t('Previous task')) : t('Previous task')}
                 aria-keyshortcuts={previousHint?.aria}
                 className={STEP_BUTTON}
               >
                 <Chevron dir="previous" />
-                <span className="max-sm:sr-only">Previous</span>
+                <span className="max-sm:sr-only">{t('Previous')}</span>
               </button>
               <span id={placeId} className="whitespace-nowrap px-0.5 text-xs tabular-nums text-ink-2">
-                {stepper.position} of {stepper.total}
+                {t('{position} of {total}', { position: stepper.position, total: stepper.total })}
               </span>
               <button
                 ref={nextRef}
                 type="button"
                 onClick={() => step('next')}
                 disabled={!stepper.onNext}
-                aria-label="Next task"
+                aria-label={t('Next task')}
                 aria-describedby={placeId}
-                title={nextHint ? nextHint.title('Next task') : 'Next task'}
+                title={nextHint ? nextHint.title(t('Next task')) : t('Next task')}
                 aria-keyshortcuts={nextHint?.aria}
                 className={STEP_BUTTON}
               >
-                <span className="max-sm:sr-only">Next</span>
+                <span className="max-sm:sr-only">{t('Next')}</span>
                 <Chevron dir="next" />
               </button>
             </div>
@@ -701,15 +700,15 @@ export function TaskDrawer({
               <button
                 type="button"
                 onClick={onEdit}
-                aria-label="Edit task"
-                title={editHint ? editHint.title('Edit every detail of the task') : 'Edit every detail of the task'}
+                aria-label={t('Edit task')}
+                title={editHint ? editHint.title(t('Edit every detail of the task')) : t('Edit every detail of the task')}
                 aria-keyshortcuts={editHint?.aria}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:h-11"
               >
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
                 </svg>
-                <span aria-hidden="true" className="hidden sm:inline">Edit</span>
+                <span aria-hidden="true" className="hidden sm:inline">{t('Edit')}</span>
                 <ShortcutHint action="edit" />
               </button>
             ) : null}
@@ -732,8 +731,8 @@ export function TaskDrawer({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
-              title="Close (Esc)"
+              aria-label={t('Close')}
+              title={t('Close (Esc)')}
               className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -753,11 +752,11 @@ export function TaskDrawer({
             {task.recurrenceRule ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">{Icon.repeat}{recurrenceSummary(task.recurrenceRule)}</span>
             ) : inSeries ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink-2">{Icon.repeat}Part of a repeating series</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink-2">{Icon.repeat}{t('Part of a repeating series')}</span>
             ) : null}
             {carried ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink-2" title={carried.map((e) => `${carriedDay(e.from)} → ${carriedDay(e.to)}`).join('\n')}>
-                ↪ Carried forward {carried.length}× · since {carriedDay(carried[0]!.from)}
+                {t('↪ Carried forward {count}× · since {day}', { count: carried.length, day: carriedDay(carried[0]!.from) })}
               </span>
             ) : null}
           </div>
@@ -779,8 +778,7 @@ export function TaskDrawer({
             <span>{actionError}</span>
             {onDismissError ? (
               <button type="button" onClick={onDismissError} className="flex-none text-xs font-semibold underline">
-                Dismiss
-              </button>
+                {t('Dismiss')}</button>
             ) : null}
           </div>
         ) : null}
@@ -788,7 +786,7 @@ export function TaskDrawer({
         {/* Offline app: a change made here without a connection, kept on this device until it is sent. */}
         {task.offlinePending ? (
           <p role="status" data-offline-waiting className="mb-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">
-            <span className="font-semibold text-ink">Waiting to send</span> — saved on this device, sent when you’re back online.
+            {tParts(t('{waiting} — saved on this device, sent when you’re back online.'), { waiting: <span className="font-semibold text-ink">{t('Waiting to send')}</span> })}
           </p>
         ) : null}
         {/* A check (a task that carries a form) is done by carrying out its inspection: that comes first. */}
@@ -798,8 +796,7 @@ export function TaskDrawer({
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)] lg:grid-rows-[auto_auto_auto_auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-7">
           <section aria-labelledby="task-desc-heading" className="lg:col-start-1 lg:row-start-1">
             <h3 id="task-desc-heading" className="eyebrow mb-1.5">
-              Description
-            </h3>
+              {t('Description')}</h3>
             <InlineDescription description={task.description} onSave={saveField ? (description) => saveField({ description }) : undefined} />
             {task.description?.trim() ? <AiTranslate key={task.description} kind="task" id={task.id} /> : null}
             {catchUp}
@@ -866,12 +863,12 @@ export function TaskDrawer({
         <div data-drawer-footer className="flex-none border-t border-line px-4 py-2.5 sm:px-6">
           {confirmingDelete ? (
             // 1.23.2 (owner): at the right of the bottom bar, where Delete task is.
-            <div role="group" aria-label="Confirm delete" className="flex flex-wrap items-center justify-end gap-2">
+            <div role="group" aria-label={t('Confirm delete')} className="flex flex-wrap items-center justify-end gap-2">
               {/* On a phone the question takes its own line, so the buttons stay together under it. */}
               {/* Recycle Bin: nothing is lost at once — it can be restored for 60 days (Undo right after). */}
-              <span className="text-right text-sm text-ink max-sm:basis-full">{inSeries ? seriesDeleteAsk(seriesSize) : DELETE_ASK}</span>
+              <span className="text-end text-sm text-ink max-sm:basis-full">{inSeries ? seriesDeleteAsk(seriesSize) : deleteAsk()}</span>
               <button type="button" onClick={() => onDelete()} className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 sm:h-8 touch-wide:h-11">
-                {inSeries ? 'This copy' : 'Delete'}
+                {inSeries ? t('This copy') : t('Delete')}
               </button>
               {inSeries ? (
                 <button
@@ -884,14 +881,13 @@ export function TaskDrawer({
                   title={seriesDeleteBlocked ?? undefined}
                   className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100 sm:h-8 touch-wide:h-11"
                 >
-                  {seriesSize && seriesSize > 1 ? `Entire series (${seriesSize})` : 'Entire series'}
+                  {seriesSize && seriesSize > 1 ? t('Entire series ({count})', { count: seriesSize }) : t('Entire series')}
                 </button>
               ) : null}
               <button ref={keepRef} type="button" onClick={() => setConfirmingDelete(false)} className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground sm:h-8 touch-wide:h-11">
-                Cancel
-              </button>
+                {t('Cancel')}</button>
               {inSeries && seriesDeleteBlocked ? (
-                <span id={seriesWhyId} className="basis-full text-right text-xs text-ink-3">
+                <span id={seriesWhyId} className="basis-full text-end text-xs text-ink-3">
                   {seriesDeleteBlocked}
                 </span>
               ) : null}
@@ -901,7 +897,7 @@ export function TaskDrawer({
             // (wrapping above it, right-aligned, on a narrow panel).
             <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
               {deleteBlocked ? (
-                <span id={deleteWhyId} className="text-right text-xs text-ink-3">
+                <span id={deleteWhyId} className="text-end text-xs text-ink-3">
                   {deleteBlocked}
                 </span>
               ) : null}
@@ -910,7 +906,7 @@ export function TaskDrawer({
                 onClick={() => {
                   if (!deleteBlocked) setConfirmingDelete(true);
                 }}
-                title={deleteBlocked ?? deleteHint?.title('Delete task')}
+                title={deleteBlocked ?? deleteHint?.title(t('Delete task'))}
                 aria-keyshortcuts={deleteBlocked ? undefined : deleteHint?.aria}
                 aria-disabled={deleteBlocked ? 'true' : undefined}
                 aria-describedby={deleteBlocked ? deleteWhyId : undefined}
@@ -919,8 +915,7 @@ export function TaskDrawer({
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6M10 11v6M14 11v6" />
                 </svg>
-                Delete task
-                {deleteBlocked ? null : <ShortcutHint action="delete" />}
+                {t('Delete task')}{deleteBlocked ? null : <ShortcutHint action="delete" />}
               </button>
             </div>
           )}
@@ -928,9 +923,9 @@ export function TaskDrawer({
       ) : null}
       {askStep ? (
         <ConfirmDialog
-          title="Discard your changes?"
-          confirmLabel="Discard"
-          keepLabel="Keep editing"
+          title={t('Discard your changes?')}
+          confirmLabel={t('Discard')}
+          keepLabel={t('Keep editing')}
           onConfirm={() => {
             const go = stepTo(askStep);
             setAskStep(null);
@@ -938,7 +933,7 @@ export function TaskDrawer({
           }}
           onClose={() => setAskStep(null)}
         >
-          What you typed in this task hasn’t been saved. It is lost if you open the {askStep === 'next' ? 'next' : 'previous'} task.
+          {askStep === 'next' ? t('What you typed in this task hasn’t been saved. It is lost if you open the next task.') : t('What you typed in this task hasn’t been saved. It is lost if you open the previous task.')}
         </ConfirmDialog>
       ) : null}
     </div>

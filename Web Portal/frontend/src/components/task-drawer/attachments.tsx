@@ -10,11 +10,12 @@ import { pastedFiles } from '../../lib/clipboard-files';
 import { detectPlatform, isTypingTarget } from '../../lib/shortcuts';
 import { markFound } from '../../lib/useFoundAnchor';
 import type { OfficePreview } from '../../api/attachments';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-b1';
 import { reportFileLinkFailed } from '../../lib/file-link-refresh';
-import { NEEDS_INTERNET_TO_OPEN, WAITING_TO_UPLOAD, useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
+import { useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
 import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';
 import { AiReadFile } from '../ai-files/ai-files';
+import { t as tx } from '../../lib/i18n';
 
 /** Loads the text of a Word / Excel / PowerPoint attachment (the server unpacks it). */
 export type LoadOfficePreview = (attachmentId: string) => Promise<OfficePreview>;
@@ -93,7 +94,7 @@ export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerA
           const office = await loadOffice!(a.id);
           if (live) setView({ office });
         } catch (err) {
-          if (live) setView({ error: `${failureMessage(err, 'Couldn’t load the preview.')} You can still download the file.` });
+          if (live) setView({ error: tx('{problem} You can still download the file.', { problem: failureMessage(err, tx('Couldn’t load the preview.')) }) });
         }
         return;
       }
@@ -110,7 +111,7 @@ export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerA
           if (live) setView({ text: text.slice(0, TEXT_PREVIEW_MAX), cut: text.length > TEXT_PREVIEW_MAX });
         }
       } catch {
-        if (live) setView({ error: 'Couldn’t load the preview. You can still download the file.' });
+        if (live) setView({ error: tx('Couldn’t load the preview. You can still download the file.') });
       }
     })();
     return () => {
@@ -122,14 +123,13 @@ export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerA
     <ModalPortal>
       <div className="fixed inset-0 z-[60] grid place-items-center p-2 sm:p-6">
         <div className="absolute inset-0 bg-scrim" onClick={onClose} aria-hidden="true" />
-        <div ref={ref} role="dialog" aria-modal="true" aria-label={`Preview of ${a.filename}`} tabIndex={-1} className="card relative flex h-[min(90dvh,56rem)] w-full max-w-4xl flex-col overflow-hidden outline-none">
+        <div ref={ref} role="dialog" aria-modal="true" aria-label={tx('Preview of {name}', { name: a.filename })} tabIndex={-1} className="card relative flex h-[min(90dvh,56rem)] w-full max-w-4xl flex-col overflow-hidden outline-none">
           <div className="flex flex-none items-center gap-2 border-b border-line px-4 py-2.5">
             <span dir="auto" className="min-w-0 flex-1 truncate text-sm font-semibold text-ink" title={a.filename}>{a.filename}</span>
             <span className="text-xs text-ink-3">{formatSize(a.sizeBytes)}</span>
             <a href={href} download={a.filename} className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-sm font-medium text-ink hover:border-brand hover:text-brand touch-wide:h-11">
-              Download
-            </a>
-            <button type="button" onClick={onClose} aria-label="Close preview" className="grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground touch-wide:h-11 touch-wide:w-11">
+              {tx('Download')}</a>
+            <button type="button" onClick={onClose} aria-label={tx('Close preview')} className="grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -139,16 +139,16 @@ export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerA
             ) : mode === 'image' ? (
               <img src={href} alt={a.filename} className="mx-auto max-h-full max-w-full object-contain p-2" />
             ) : mode === 'office' ? (
-              view.office ? <OfficeView preview={view.office} /> : <p className="p-4 text-sm text-ink-3">Loading…</p>
+              view.office ? <OfficeView preview={view.office} /> : <p className="p-4 text-sm text-ink-3">{tx('Loading…')}</p>
             ) : mode === 'pdf' ? (
-              view.url ? <iframe src={view.url} title={`PDF: ${a.filename}`} className="h-full w-full bg-white" /> : <p className="p-4 text-sm text-ink-3">Loading…</p>
+              view.url ? <iframe src={view.url} title={tx('PDF: {name}', { name: a.filename })} className="h-full w-full bg-white" /> : <p className="p-4 text-sm text-ink-3">{tx('Loading…')}</p>
             ) : view.text !== undefined ? (
               <>
                 <pre dir="auto" className="whitespace-pre-wrap break-words p-4 font-mono text-xs text-ink">{view.text}</pre>
-                {view.cut ? <p className="px-4 pb-4 text-xs text-ink-3">Only the beginning is shown — download the file for the rest.</p> : null}
+                {view.cut ? <p className="px-4 pb-4 text-xs text-ink-3">{tx('Only the beginning is shown — download the file for the rest.')}</p> : null}
               </>
             ) : (
-              <p className="p-4 text-sm text-ink-3">Loading…</p>
+              <p className="p-4 text-sm text-ink-3">{tx('Loading…')}</p>
             )}
           </div>
         </div>
@@ -160,15 +160,15 @@ export function FilePreview({ a, href, mode, loadOffice, onClose }: { a: DrawerA
 /** A Word document's paragraphs, a workbook's sheets (one tab each) or a deck's slides — all as plain text. */
 function OfficeView({ preview }: { preview: OfficePreview }) {
   const [sheet, setSheet] = useState(0);
-  const more = <p className="px-4 pb-4 text-xs text-ink-3">Only the first rows and columns are shown — download the file for the rest.</p>;
+  const more = <p className="px-4 pb-4 text-xs text-ink-3">{tx('Only the first rows and columns are shown — download the file for the rest.')}</p>;
   if (preview.kind === 'document') {
     return (
       <div className="flex flex-col gap-2 p-4 text-sm text-ink">
-        {preview.paragraphs.length === 0 ? <p className="text-ink-3">This document has no text.</p> : null}
+        {preview.paragraphs.length === 0 ? <p className="text-ink-3">{tx('This document has no text.')}</p> : null}
         {preview.paragraphs.map((t, i) => (
           <p key={i} dir="auto" className="whitespace-pre-wrap break-words text-start">{t}</p>
         ))}
-        {preview.truncated ? <p className="text-xs text-ink-3">Only the beginning is shown — download the file for the rest.</p> : null}
+        {preview.truncated ? <p className="text-xs text-ink-3">{tx('Only the beginning is shown — download the file for the rest.')}</p> : null}
       </div>
     );
   }
@@ -177,8 +177,8 @@ function OfficeView({ preview }: { preview: OfficePreview }) {
       <div className="flex flex-col gap-3 p-4">
         {preview.slides.map((s) => (
           <section key={s.number} aria-labelledby={`slide-${s.number}`} className="rounded-lg border border-line bg-surface p-3">
-            <h3 id={`slide-${s.number}`} className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Slide {s.number}</h3>
-            {s.lines.length === 0 ? <p className="text-sm text-ink-3">No text on this slide.</p> : null}
+            <h3 id={`slide-${s.number}`} className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-3">{tx('Slide {number}', { number: s.number })}</h3>
+            {s.lines.length === 0 ? <p className="text-sm text-ink-3">{tx('No text on this slide.')}</p> : null}
             {s.lines.map((l, i) => (
               <p key={i} dir="auto" className="whitespace-pre-wrap break-words text-start text-sm text-ink">{l}</p>
             ))}
@@ -192,7 +192,7 @@ function OfficeView({ preview }: { preview: OfficePreview }) {
   return (
     <div className="flex flex-col">
       {preview.sheets.length > 1 ? (
-        <div role="tablist" aria-label="Sheets" className="flex flex-none gap-1 overflow-x-auto border-b border-line px-3 pt-2">
+        <div role="tablist" aria-label={tx('Sheets')} className="flex flex-none gap-1 overflow-x-auto border-b border-line px-3 pt-2">
           {preview.sheets.map((s, i) => (
             <button
               key={s.name + i}
@@ -208,7 +208,7 @@ function OfficeView({ preview }: { preview: OfficePreview }) {
         </div>
       ) : null}
       {!current || current.rows.length === 0 ? (
-        <p className="p-4 text-sm text-ink-3">This sheet is empty.</p>
+        <p className="p-4 text-sm text-ink-3">{tx('This sheet is empty.')}</p>
       ) : (
         <div className="overflow-auto p-3">
           <table aria-label={current.name} className="border-collapse text-xs">
@@ -281,7 +281,7 @@ function AttachmentRow({
       await onSetClientVisible?.(a.id, visible);
     } catch (err) {
       setTicking(null);
-      setProblem(failureMessage(err, 'Couldn’t change who sees the file.'));
+      setProblem(failureMessage(err, tx('Couldn’t change who sees the file.')));
     } finally {
       setSharing(false);
     }
@@ -327,29 +327,28 @@ function AttachmentRow({
             <span className="text-xs text-ink-3">{formatSize(a.sizeBytes)}</span>
             {a.waiting ? (
               <span data-offline-waiting className="inline-flex items-center rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">
-                {WAITING_TO_UPLOAD}
+                {tx('Waiting to upload')}
               </span>
             ) : null}
             {unreachable ? (
               <span data-needs-internet className="text-xs text-ink-3">
-                {NEEDS_INTERNET_TO_OPEN}
+                {tx('Needs internet to open')}
               </span>
             ) : null}
             {a.createdAt && !a.waiting ? (
-              <time dateTime={a.createdAt} className="text-xs text-ink-3">{`Uploaded ${dateTimeText(a.createdAt)}`}</time>
+              <time dateTime={a.createdAt} className="text-xs text-ink-3">{tx('Uploaded {when}', { when: dateTimeText(a.createdAt) })}</time>
             ) : null}
             {/* 1.23.7: a client's file is marked as a client's comment is. */}
             {a.fromClient ? (
-              <span title="Uploaded by a client in the Client portal">
-                <Badge tone="info">From client</Badge>
+              <span title={tx('Uploaded by a client in the Client portal')}>
+                <Badge tone="info">{tx('From client')}</Badge>
               </span>
             ) : null}
             {/* Who can't change it just sees that a file is shown. */}
             {!onSetClientVisible && shown ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info" title="Clients see this file in the Client portal">
+              <span className="inline-flex items-center gap-1 rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info" title={tx('Clients see this file in the Client portal')}>
                 <ClientEyeIcon size={11} />
-                Shown to client
-              </span>
+                {tx('Shown to client')}</span>
             ) : null}
           </span>
         </div>
@@ -357,8 +356,8 @@ function AttachmentRow({
           <button
             type="button"
             onClick={() => setPreviewing(true)}
-            aria-label={`Preview ${a.filename}`}
-            title="Preview"
+            aria-label={tx('Preview {name}', { name: a.filename })}
+            title={tx('Preview')}
             className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-brand sm:h-7 sm:w-7 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -372,8 +371,8 @@ function AttachmentRow({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            aria-label={`Delete ${a.filename}`}
-            title="Delete"
+            aria-label={tx('Delete {name}', { name: a.filename })}
+            title={tx('Delete')}
             className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-danger-soft hover:text-danger sm:h-7 sm:w-7 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -394,7 +393,7 @@ function AttachmentRow({
               checked={ticking ?? shown}
               disabled={sharing}
               // The visible words first, then which file (several files, one tick each).
-              aria-label={`Show to client: ${a.filename}`}
+              aria-label={tx('Show to client: {name}', { name: a.filename })}
               aria-describedby={clientHintId}
               onChange={(e) => void share(e.target.checked)}
               className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]"
@@ -402,7 +401,7 @@ function AttachmentRow({
             <span className={(ticking ?? shown) ? 'text-info' : 'text-ink-3'}>
               <ClientEyeIcon size={13} />
             </span>
-            Show to client
+            {tx('Show to client')}
           </label>
           </NeedsInternetArea>
         </div>
@@ -411,7 +410,7 @@ function AttachmentRow({
       {!local && !a.waiting && !unreachable ? <AiReadFile fileId={a.id} filename={a.filename} mimeType={a.mimeType ?? ''} /> : null}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-ink-2">Delete this file?</span>
+          <span className="text-ink-2">{tx('Delete this file?')}</span>
           <button
             type="button"
             onClick={async () => {
@@ -420,16 +419,14 @@ function AttachmentRow({
               try {
                 await onDelete?.(a.id);
               } catch (err) {
-                setProblem(failureMessage(err, 'Couldn’t delete the file.'));
+                setProblem(failureMessage(err, tx('Couldn’t delete the file.')));
               }
             }}
             className="h-8 rounded-md px-2 font-semibold text-danger hover:bg-danger-soft touch-wide:h-11"
           >
-            Yes, delete
-          </button>
+            {tx('Yes, delete')}</button>
           <button type="button" onClick={() => setConfirming(false)} className="h-8 rounded-md px-2 text-ink-2 hover:bg-ground touch-wide:h-11">
-            Keep
-          </button>
+            {tx('Keep')}</button>
         </div>
       ) : null}
       {problem ? (
@@ -473,6 +470,8 @@ export function AttachmentsSection({
   const seq = useRef(0);
   const sectionRef = useRef<HTMLElement>(null);
   const pasteKey = detectPlatform() === 'mac' ? '⌘V' : 'Ctrl+V';
+  const [dropBefore = '', dropAfter = ''] = tx('Drop files here or {browse}').split('{browse}');
+  const [tapBefore = '', tapAfter = ''] = tx('Tap to add {files}').split('{files}');
 
   // A picture pasted anywhere in the open task (Ctrl+V) — a screenshot, an image copied from a page
   // or a document — is attached, and the list comes into view so its upload shows. Text pasted into
@@ -509,7 +508,7 @@ export function AttachmentsSection({
       }
       sending.then(
           () => setUploads((u) => u.filter((x) => x.key !== key)),
-          (err) => update({ error: failureMessage(err, 'Couldn’t upload the file.') }),
+          (err) => update({ error: failureMessage(err, tx('Couldn’t upload the file.')) }),
         );
     }
   }
@@ -519,7 +518,7 @@ export function AttachmentsSection({
   return (
     <section ref={sectionRef} aria-labelledby="task-files-heading">
       <h3 id="task-files-heading" className="eyebrow mb-2">
-        Attachments{attachments.length > 0 ? <span className="ms-1.5 font-normal normal-case tracking-normal text-ink-3">{attachments.length}</span> : null}
+        {tx('Attachments')}{attachments.length > 0 ? <span className="ms-1.5 font-normal normal-case tracking-normal text-ink-3">{attachments.length}</span> : null}
       </h3>
       <div
         data-testid="attachment-dropzone"
@@ -563,14 +562,13 @@ export function AttachmentsSection({
             ))}
           </ul>
         ) : !onUpload ? (
-          <p className="text-sm text-ink-3">No attachments.</p>
+          <p className="text-sm text-ink-3">{tx('No attachments.')}</p>
         ) : null}
         {/* One hint for every file's "Show to client" tick (each tick is described by it). */}
         {attachments.length > 0 && onSetClientVisible ? (
           <p id={clientHintId} className="text-xs leading-relaxed text-ink-2">
-            Show to client: clients see the file in the Client portal only, and only while this task is shown to clients.
-            {attachments.some((a) => a.fromClient) ? ' A client always sees their own files.' : ''}
-            {taskShownToClient === false ? ' This task isn’t shown to clients now.' : ''}
+            {tx('Show to client: clients see the file in the Client portal only, and only while this task is shown to clients.')}{attachments.some((a) => a.fromClient) ? tx(' A client always sees their own files.') : ''}
+            {taskShownToClient === false ? tx(' This task isn’t shown to clients now.') : ''}
           </p>
         ) : null}
         {uploads.map((u) => (
@@ -581,8 +579,7 @@ export function AttachmentsSection({
               </span>
               {u.error ? (
                 <button type="button" onClick={() => setUploads((x) => x.filter((y) => y.key !== u.key))} className="h-7 rounded px-1.5 text-ink-2 hover:bg-ground">
-                  Dismiss
-                </button>
+                  {tx('Dismiss')}</button>
               ) : (
                 <span className="tabular-nums text-ink-3">{Math.round(u.fraction * 100)}%</span>
               )}
@@ -594,7 +591,7 @@ export function AttachmentsSection({
             ) : (
               <div
                 role="progressbar"
-                aria-label={`Uploading ${u.name}`}
+                aria-label={tx('Uploading {name}', { name: u.name })}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(u.fraction * 100)}
@@ -608,23 +605,23 @@ export function AttachmentsSection({
         {onUpload ? (
           <label className="flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-line px-3 py-3 text-center transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30 hover:border-brand">
             <span className="text-xs font-medium text-ink-2">
-              {dragging ? 'Drop to upload' : (
+              {dragging ? tx('Drop to upload') : (
                 <>
                   {/* A phone or tablet has nothing to drop and no paste key: it says what a tap does. */}
-                  <span className="[@media(pointer:coarse)]:hidden">Drop files here or <span className="font-semibold text-brand underline-offset-2 hover:underline">browse</span></span>
-                  <span className="hidden [@media(pointer:coarse)]:inline">Tap to add <span className="font-semibold text-brand">files or photos</span></span>
+                  <span className="[@media(pointer:coarse)]:hidden">{dropBefore}<span className="font-semibold text-brand underline-offset-2 hover:underline">{tx('browse')}</span>{dropAfter}</span>
+                  <span className="hidden [@media(pointer:coarse)]:inline">{tapBefore}<span className="font-semibold text-brand">{tx('files or photos')}</span>{tapAfter}</span>
                 </>
               )}
             </span>
             <span className="text-[11px] text-ink-3">
-              <span className="[@media(pointer:coarse)]:hidden">Or paste a picture ({pasteKey}) · up to {MAX_UPLOAD_MB} MB each · pictures are made smaller to save space</span>
-              <span className="hidden [@media(pointer:coarse)]:inline">Up to {MAX_UPLOAD_MB} MB each · pictures are made smaller to save space</span>
+              <span className="[@media(pointer:coarse)]:hidden">{tx('Or paste a picture ({key}) · up to {size} MB each · pictures are made smaller to save space', { key: pasteKey, size: MAX_UPLOAD_MB })}</span>
+              <span className="hidden [@media(pointer:coarse)]:inline">{tx('Up to {size} MB each · pictures are made smaller to save space', { size: MAX_UPLOAD_MB })}</span>
             </span>
             <input
               type="file"
               multiple
               className="sr-only"
-              aria-label="Attach files"
+              aria-label={tx('Attach files')}
               onChange={(e) => {
                 uploadAll(Array.from(e.target.files ?? []));
                 e.target.value = '';

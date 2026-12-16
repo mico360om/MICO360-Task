@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { formatSize } from '../task-drawer/attachments';
 import { detectPlatform } from '../../lib/shortcuts';
+import { t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 /** A file waiting to go up with a new task; `fraction` while it uploads, `error` if it couldn't. */
 export interface PendingFile {
@@ -25,7 +27,7 @@ function Thumb({ file }: { file: File }) {
   if (!url) {
     return (
       <span aria-hidden="true" className="grid h-9 w-9 flex-none place-items-center rounded-lg bg-ground text-[10px] font-bold uppercase text-ink-2">
-        {file.name.split('.').pop()?.slice(0, 4) || 'file'}
+        {file.name.split('.').pop()?.slice(0, 4) || t('file')}
       </span>
     );
   }
@@ -79,7 +81,7 @@ export function FilesField({ files, onAdd, onRemove, busy }: { files: PendingFil
                 ) : p.fraction !== undefined ? (
                   <span
                     role="progressbar"
-                    aria-label={`Uploading ${p.file.name}`}
+                    aria-label={t('Uploading {name}', { name: p.file.name })}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(p.fraction * 100)}
@@ -95,7 +97,7 @@ export function FilesField({ files, onAdd, onRemove, busy }: { files: PendingFil
                 <button
                   type="button"
                   onClick={() => onRemove(p.key)}
-                  aria-label={`Remove ${p.file.name}`}
+                  aria-label={t('Remove {name}', { name: p.file.name })}
                   className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-danger"
                 >
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -108,23 +110,23 @@ export function FilesField({ files, onAdd, onRemove, busy }: { files: PendingFil
       {!busy ? (
         <label className="flex min-h-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-line px-3 py-2.5 text-center transition-colors focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30 hover:border-brand">
           <span className="text-xs font-medium text-ink-2">
-            {dragging ? 'Drop to add' : (
+            {dragging ? t('Drop to add') : (
               <>
                 {/* A phone or tablet has nothing to drop and no paste key: it says what a tap does. */}
-                  <span className="[@media(pointer:coarse)]:hidden">Drop files here or <span className="font-semibold text-brand">browse</span></span>
-                  <span className="hidden [@media(pointer:coarse)]:inline">Tap to add <span className="font-semibold text-brand">files or photos</span></span>
+                  <span className="[@media(pointer:coarse)]:hidden">{tParts(t('Drop files here or {browse}'), { browse: <span className="font-semibold text-brand">{t('browse')}</span> })}</span>
+                  <span className="hidden [@media(pointer:coarse)]:inline">{tParts(t('Tap to add {files}'), { files: <span className="font-semibold text-brand">{t('files or photos')}</span> })}</span>
               </>
             )}
           </span>
           <span className="text-[11px] text-ink-3">
-            <span className="[@media(pointer:coarse)]:hidden">Or paste a picture ({pasteKey}) · up to {MAX_UPLOAD_MB} MB each · pictures are made smaller to save space</span>
-              <span className="hidden [@media(pointer:coarse)]:inline">Up to {MAX_UPLOAD_MB} MB each · pictures are made smaller to save space</span>
+            <span className="[@media(pointer:coarse)]:hidden">{t('Or paste a picture ({key}) · up to {size} MB each · pictures are made smaller to save space', { key: pasteKey, size: MAX_UPLOAD_MB })}</span>
+              <span className="hidden [@media(pointer:coarse)]:inline">{t('Up to {size} MB each · pictures are made smaller to save space', { size: MAX_UPLOAD_MB })}</span>
           </span>
           <input
             type="file"
             multiple
             className="sr-only"
-            aria-label="Attach files"
+            aria-label={t('Attach files')}
             onChange={(e) => {
               onAdd(Array.from(e.target.files ?? []));
               e.target.value = '';

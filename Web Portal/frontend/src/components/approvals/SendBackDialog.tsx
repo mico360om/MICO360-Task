@@ -4,6 +4,8 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { DECISION_WORDS, REASON_MAX as MAX } from '../../lib/approvals';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
+import { t } from '../../lib/i18n';
+import { tParts } from '../i18n/fill';
 
 /** The longest reason the server keeps (it becomes a comment). */
 export const REASON_MAX = MAX;
@@ -50,10 +52,10 @@ export function SendBackDialog({ taskKey, taskTitle, busy = false, error, onSend
           }}
         >
           <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">
-            Send {taskKey} back?
+            {t('Send {key} back?', { key: taskKey })}
           </h2>
           <p id={`${id}-note`} className="mt-1 text-sm text-ink-2">
-            <bdi className="font-medium text-ink">{taskTitle}</bdi> goes back to In progress. Your reason is added as a comment and sent to the people on it.
+            {tParts(t('{title} goes back to In progress. Your reason is added as a comment and sent to the people on it.'), { title: <bdi dir="auto" className="font-medium text-ink">{taskTitle}</bdi> })}
           </p>
           <label htmlFor={`${id}-reason`} className="mt-4 block text-sm font-semibold text-ink">
             {DECISION_WORDS.reasonLabel}
@@ -89,11 +91,9 @@ export function SendBackDialog({ taskKey, taskTitle, busy = false, error, onSend
           ) : null}
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="secondary" onClick={onClose} disabled={busy} shortcut="cancel" className="touch-wide:!min-h-11">
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button type="submit" variant="primary" loading={busy} className="touch-wide:!min-h-11">
-              Send back
-            </Button>
+              {t('Send back')}</Button>
           </div>
         </form>
         </div>

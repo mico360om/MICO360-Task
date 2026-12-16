@@ -1,5 +1,6 @@
 import { PRIORITY_CHIPS, type PriorityChip, type PriorityReason, type PriorityRow, type PriorityTask, type ReschedulePatch } from '../api/dashboard';
-import { dayText } from './day-words';
+import { dayText } from './i18n/day-words-b1';
+import { msg, plural, t } from './i18n';
 import { shiftDayKey } from './due-date';
 import type { WeekStart } from './calendar';
 
@@ -9,20 +10,20 @@ import type { WeekStart } from './calendar';
  * rows and their order (modules/dashboard/priorities.ts); this only says them.
  */
 
-export const PRIORITIES_TITLE = 'My Priorities Today';
-export const PRIORITIES_EMPTY = 'Nothing urgent — you’re clear for today.';
-export const PRIORITIES_CHIP_EMPTY = 'Nothing here right now.';
+export const PRIORITIES_TITLE = msg('My Priorities Today');
+export const PRIORITIES_EMPTY = msg('Nothing urgent — you’re clear for today.');
+export const PRIORITIES_CHIP_EMPTY = msg('Nothing here right now.');
 /** The list shows the first ten, then "Show all (23)". */
 export const SHOWN_FIRST = 10;
 
 export const CHIP_LABEL: Record<'all' | PriorityChip, string> = {
-  all: 'All',
-  overdue: 'Overdue',
-  today: 'Today',
-  approvals: 'Approvals',
-  blocked: 'Blocked',
-  upcoming: 'Upcoming',
-  team: 'Team',
+  all: msg('All'),
+  overdue: msg('Overdue'),
+  today: msg('Today'),
+  approvals: msg('Approvals'),
+  blocked: msg('Blocked'),
+  upcoming: msg('Upcoming'),
+  team: msg('Team'),
 };
 
 /** The chips above the list: Team only for administrators and the people who run projects. */
@@ -30,41 +31,41 @@ export function chipsShown(manager: boolean): ('all' | PriorityChip)[] {
   return ['all', ...PRIORITY_CHIPS.filter((c) => manager || c !== 'team')];
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Whose a team row is: "Omar Ahmed", "Omar Ahmed +1". */
 function whose(people: readonly { id?: string; name: string }[] | undefined): string {
   if (!people || people.length === 0) return '';
-  return ` · ${people[0]!.name}${people.length > 1 ? ` +${people.length - 1}` : ''}`;
+  return people.length > 1 ? t(' · {name} +{more}', { name: people[0]!.name, more: people.length - 1 }) : t(' · {name}', { name: people[0]!.name });
 }
 
 /** One reason in words ("Overdue 2 days", "Blocked by RIG-4"); a team row's names its people. */
 export function reasonText(r: PriorityReason, assignees?: readonly { id?: string; name: string }[]): string {
   switch (r.code) {
     case 'overdue':
-      return `Overdue ${plural(r.days, 'day', 'days')}`;
+      return plural(r.days, { one: 'Overdue {count} day', other: 'Overdue {count} days' });
     case 'approval':
-      return 'Waiting for your approval';
+      return t('Waiting for your approval');
     case 'blocking':
-      return `Blocks ${plural(r.count, 'task', 'tasks')}`;
+      return plural(r.count, { one: 'Blocks {count} task', other: 'Blocks {count} tasks' });
     case 'due-today':
-      return 'Due today';
+      return t('Due today');
     case 'urgent':
-      return 'Urgent';
+      return t('Urgent');
     case 'team-overdue':
-      return `Overdue ${plural(r.days, 'day', 'days')}${whose(assignees)}`;
+      return plural(r.days, { one: 'Overdue {count} day', other: 'Overdue {count} days' }) + whose(assignees);
     case 'team-blocked':
-      return `Blocked (status)${whose(assignees)}`;
+      return t('Blocked (status)') + whose(assignees);
     case 'unassigned':
-      return 'No one assigned';
+      return t('No one assigned');
     case 'blocked-status':
-      return 'Blocked (status)';
+      return t('Blocked (status)');
     case 'blocked-by': {
       const [first, ...rest] = r.blockers;
-      return `Blocked by ${first?.key ?? 'another task'}${rest.length ? ` and ${rest.length} more` : ''}`;
+      const by = first?.key ?? t('another task');
+      return rest.length ? t('Blocked by {key} and {count} more', { key: by, count: rest.length }) : t('Blocked by {key}', { key: by });
     }
     case 'due-soon':
-      return r.days === 1 ? 'Due tomorrow' : `Due in ${r.days} days`;
+      return r.days === 1 ? t('Due tomorrow') : plural(r.days, { one: 'Due in {count} day', other: 'Due in {count} days' });
   }
 }
 
@@ -105,7 +106,7 @@ export function nextWeekStart(today: string, weekStart: WeekStart): string {
 /** Reschedule's quick days: Today, Tomorrow, Next week — each with its day in words. */
 export function rescheduleChoices(today: string, weekStart: WeekStart): { label: string; day: string; hint: string }[] {
   const at = (label: string, day: string) => ({ label, day, hint: dayText(day, { weekday: 'short', year: false }) });
-  return [at('Today', today), at('Tomorrow', shiftDayKey(today, 1)), at('Next week', nextWeekStart(today, weekStart))];
+  return [at(t('Today'), today), at(t('Tomorrow'), shiftDayKey(today, 1)), at(t('Next week'), nextWeekStart(today, weekStart))];
 }
 
 /**

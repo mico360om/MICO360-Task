@@ -4,6 +4,7 @@ import { searchEverythingApi } from '../../api/search';
 import { Button } from '../ui/Button';
 import { ResultRow } from './ResultRow';
 import type { EverythingFilters, SearchHit } from '../../lib/search-everything';
+import { t } from '../../lib/i18n';
 
 const Sparkle = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -49,44 +50,41 @@ export function AiPanel({
   const heading = (
     <span className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-brand">
       <Sparkle />
-      AI answer
-    </span>
+      {t('AI answer')}</span>
   );
   if (!ready) {
     return (
       <p role="note" className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2">
         <Sparkle />
-        AI search is off — these are the normal results.
-      </p>
+        {t('AI search is off — these are the normal results.')}</p>
     );
   }
   if (!asked) {
     return (
-      <section aria-label="AI answer" className={`${frame} flex flex-wrap items-center justify-between gap-2`}>
+      <section aria-label={t('AI answer')} className={`${frame} flex flex-wrap items-center justify-between gap-2`}>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
           {heading}
-          <span>Ask AI to answer from what you can open.</span>
+          <span>{t('Ask AI to answer from what you can open.')}</span>
         </span>
         <Button size="sm" variant="secondary" onClick={onAsk}>
-          Ask AI
-        </Button>
+          {t('Ask AI')}</Button>
       </section>
     );
   }
   const data = answer.data;
   return (
-    <section aria-label="AI answer" aria-busy={answer.isFetching} className={frame}>
+    <section aria-label={t('AI answer')} aria-busy={answer.isFetching} className={frame}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         {heading}
-        {data?.state === 'ok' && data.semantic ? <span className="text-[11px] text-ink-3">Matched by meaning too</span> : null}
+        {data?.state === 'ok' && data.semantic ? <span className="text-[11px] text-ink-3">{t('Matched by meaning too')}</span> : null}
       </div>
       <div aria-live="polite">
         {answer.isFetching || !data ? (
           answer.isError ? (
-            <p className="text-sm text-ink-2">The AI couldn’t answer this time. The normal results are below.</p>
+            <p className="text-sm text-ink-2">{t('The AI couldn’t answer this time. The normal results are below.')}</p>
           ) : (
-            <div className="flex flex-col gap-1.5" aria-label="AI is reading what you can open…">
-              <p className="text-sm text-ink-2">AI is reading what you can open…</p>
+            <div className="flex flex-col gap-1.5" aria-label={t('AI is reading what you can open…')}>
+              <p className="text-sm text-ink-2">{t('AI is reading what you can open…')}</p>
               <div className="skeleton h-3 w-11/12 rounded" />
               <div className="skeleton h-3 w-8/12 rounded" />
             </div>
@@ -97,7 +95,7 @@ export function AiPanel({
               {data.answer}
             </p>
             {data.hits.length ? (
-              <ul aria-label="Best matches" className="mt-2 flex flex-col gap-1.5">
+              <ul aria-label={t('Best matches')} className="mt-2 flex flex-col gap-1.5">
                 {data.hits.map((h) => (
                   <li key={`${h.kind}:${h.id}`}>
                     <ResultRow hit={h} timeZone={timeZone} onOpen={onOpen} compact />
@@ -105,7 +103,7 @@ export function AiPanel({
                 ))}
               </ul>
             ) : null}
-            <p className="mt-2 text-[11px] text-ink-3">AI can make mistakes — check the items before acting on them.</p>
+            <p className="mt-2 text-[11px] text-ink-3">{t('AI can make mistakes — check the items before acting on them.')}</p>
           </>
         ) : (
           <p className="text-sm text-ink-2">{data.message}</p>

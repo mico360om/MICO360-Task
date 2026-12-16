@@ -16,6 +16,7 @@ import { SearchableSelect } from './ui/SearchableSelect';
 import { projectOption } from './project-option';
 import { dialogLayer, dialogPanel } from './ui/dialog-size';
 import { TaskKey } from './TaskKey';
+import { plural, t as tx } from '../lib/i18n';
 
 /** A task to move, as the place it is moved from knows it. */
 export interface MoveTaskRef {
@@ -58,7 +59,7 @@ export function useMoveTargets(enabled = true): MoveTargets | null | undefined {
   return q.data && Array.isArray(q.data.projects) && Array.isArray(q.data.managedProjectIds) ? q.data : null;
 }
 
-const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : `${fallback} Check your connection and try again.`);
+const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : tx('{reason} Check your connection and try again.', { reason: fallback }));
 const radioClass = 'h-4 w-4 flex-none accent-brand';
 
 /**
@@ -121,7 +122,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
     mutationFn: (input: MoveInput) => tasksApi(apiClient).moveToProject(ids[0]!, input),
     onSuccess: (result) => onMoved?.(result),
     onError: (e) => {
-      setError(failureText(e, 'Couldn’t move the task.'));
+      setError(failureText(e, tx('Couldn’t move the task.')));
       // Someone assigned left the new team since the preview: read it again, so the question shows.
       if (e instanceof ApiError && e.code === 'ASSIGNEES_NOT_ON_TEAM') {
         setChoice('');
@@ -135,11 +136,11 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
       if (result.failed > 0) setOutcome(result);
       onBulkMoved?.(result, projectName);
     },
-    onError: (e) => setError(failureText(e, 'Couldn’t move the tasks.')),
+    onError: (e) => setError(failureText(e, tx('Couldn’t move the tasks.'))),
   });
   const applyMut = useMutation({
     mutationFn: (input: MoveInput) => onApply!(input),
-    onError: (e) => setError(failureText(e, single ? 'Couldn’t move the task.' : 'Couldn’t move the tasks.')),
+    onError: (e) => setError(failureText(e, single ? tx('Couldn’t move the task.') : tx('Couldn’t move the tasks.'))),
   });
   const busy = moveOne.isPending || moveMany.isPending || applyMut.isPending;
   busyRef.current = busy;
@@ -176,19 +177,19 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
     else moveMany.mutate(input);
   }
 
-  const title = single ? 'Move to another project' : `Move ${tasks.length} tasks to another project`;
+  const title = single ? tx('Move to another project') : plural(tasks.length, { one: 'Move {count} task to another project', other: 'Move {count} tasks to another project' });
   const subtitle = single ? (
     <>
       <TaskKey value={tasks[0]!.key} className="me-1.5" />
       <span dir="auto">{tasks[0]!.title}</span>
     </>
   ) : (
-    `${tasks.length} tasks selected`
+    plural(tasks.length, { one: '{count} task selected', other: '{count} tasks selected' })
   );
   /** "RIG-4 · Inspect the rig" — or, for a task the person can't see (no key or title), says so. */
   const keyOf = (id: string) => {
     const t = preview?.tasks.find((x) => x.id === id) ?? tasks.find((x) => x.id === id);
-    return t && t.key ? `${t.key} · ${t.title}` : 'A task you can’t open';
+    return t && t.key ? `${t.key} · ${t.title}` : tx('A task you can’t open');
   };
 
   // The suggested column is of another kind than the task's: the new project has none of its kind.
@@ -196,12 +197,12 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
   const suggestedColumn = columns.find((c) => c.id === suggested);
   const columnHint = single
     ? single0 && suggestedColumn && !columnId && single0.currentCategory && suggestedColumn.category !== single0.currentCategory
-      ? `${projectName} has no ${statusMeta(single0.currentCategory).label} column, so it goes to its first one.`
+      ? tx('{project} has no {status} column, so it goes to its first one.', { project: projectName, status: tx(statusMeta(single0.currentCategory).label) })
       : null
     : !columnId
-      ? 'Each task goes to the same kind of column it’s in now, or the first one when there isn’t one.'
+      ? tx('Each task goes to the same kind of column it’s in now, or the first one when there isn’t one.')
       : null;
-  const columnOptions = [...(single ? [] : [{ value: '', label: 'Same kind of column as now' }]), ...columns.map((c) => ({ value: c.id, label: c.name, hint: statusMeta(c.category).label }))];
+  const columnOptions = [...(single ? [] : [{ value: '', label: tx('Same kind of column as now') }]), ...columns.map((c) => ({ value: c.id, label: c.name, hint: tx(statusMeta(c.category).label) }))];
   const labels = assigneeChoiceLabels(outsiders);
 
   const footerButton = '!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50';
@@ -235,7 +236,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                 <p role="status" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
                   {bulkMovedText(outcome, projectName)}
                 </p>
-                <ul aria-label="Couldn’t be moved" className="flex flex-col gap-1.5 text-sm text-ink">
+                <ul aria-label={tx('Couldn’t be moved')} className="flex flex-col gap-1.5 text-sm text-ink">
                   {outcome.results.map((r) =>
                     r.ok ? null : (
                       <li key={r.taskId} dir="auto">
@@ -247,8 +248,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
               </div>
               <div className="flex flex-none items-center gap-2 border-t border-line px-6 py-3">
                 <Button data-move-done onClick={onClose} className="!min-h-[44px] flex-1">
-                  Done
-                </Button>
+                  {tx('Done')}</Button>
               </div>
             </div>
           ) : (
@@ -262,26 +262,25 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                 ) : null}
 
                 <div className="flex flex-col gap-1.5">
-                  <FieldLabel required>Project</FieldLabel>
+                  <FieldLabel required>{tx('Project')}</FieldLabel>
                   <SearchableSelect
-                    ariaLabel="Project"
-                    placeholder="Choose a project…"
+                    ariaLabel={tx('Project')}
+                    placeholder={tx('Choose a project…')}
                     options={projectOptions}
                     value={projectId}
                     onChange={chooseProject}
-                    emptyText={targets === undefined ? 'Loading…' : 'No projects to move to'}
+                    emptyText={targets === undefined ? tx('Loading…') : tx('No projects to move to')}
                   />
                   {nowhere ? <p className="text-xs text-ink-2">{nowhereReason}</p> : null}
                 </div>
 
                 {projectId && previewQ.isLoading ? (
                   <p role="status" className="text-sm text-ink-2">
-                    Checking what will change…
-                  </p>
+                    {tx('Checking what will change…')}</p>
                 ) : null}
                 {projectId && previewQ.isError ? (
                   <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-                    {failureText(previewQ.error, 'Couldn’t check what would change.')}
+                    {failureText(previewQ.error, tx('Couldn’t check what would change.'))}
                   </p>
                 ) : null}
 
@@ -294,8 +293,8 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                 {preview && movable.length > 0 ? (
                   <>
                     <div className="flex flex-col gap-1.5">
-                      <FieldLabel>Column</FieldLabel>
-                      <SearchableSelect ariaLabel="Column" options={columnOptions} value={single ? chosenColumn : columnId} onChange={setColumnId} describedBy={columnHint ? columnHintId : undefined} />
+                      <FieldLabel>{tx('Column')}</FieldLabel>
+                      <SearchableSelect ariaLabel={tx('Column')} options={columnOptions} value={single ? chosenColumn : columnId} onChange={setColumnId} describedBy={columnHint ? columnHintId : undefined} />
                       {columnHint ? (
                         <p id={columnHintId} className="text-xs text-ink-2">
                           {columnHint}
@@ -339,16 +338,14 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                         ))}
                         {choiceError ? (
                           <p id={choiceErrorId} className="text-xs font-medium text-danger">
-                            Choose whether to add them to the team or unassign them.
-                          </p>
+                            {tx('Choose whether to add them to the team or unassign them.')}</p>
                         ) : null}
                       </fieldset>
                     ) : null}
 
                     <section aria-labelledby={changesId} className="flex flex-col gap-1.5">
                       <h3 id={changesId} className="eyebrow">
-                        What will change
-                      </h3>
+                        {tx('What will change')}</h3>
                       <ul aria-labelledby={changesId} className="flex list-disc flex-col gap-1 ps-5 text-sm text-ink">
                         {changes.map((line) => (
                           <li key={line} dir="auto">
@@ -363,8 +360,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                 {preview && !single && refused.length > 0 ? (
                   <section aria-labelledby={refusedId} className="flex flex-col gap-1.5">
                     <h3 id={refusedId} className="eyebrow">
-                      Can’t be moved
-                    </h3>
+                      {tx('Can’t be moved')}</h3>
                     <ul aria-labelledby={refusedId} className="flex flex-col gap-1 text-sm text-ink-2">
                       {refused.map((t) => (
                         <li key={t.id} dir="auto">
@@ -376,11 +372,10 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
                 ) : null}
               </div>
               <div className="flex flex-none items-center gap-2 border-t border-line px-6 py-3">
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} disabled={busy} className={footerButton}>
-                  Cancel
-                </button>
+                <button type="button" title={tx('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={onClose} disabled={busy} className={footerButton}>
+                  {tx('Cancel')}</button>
                 <Button type="submit" loading={busy} disabled={!preview || movable.length === 0} className="!min-h-[44px] flex-[2]">
-                  {busy ? 'Moving…' : single ? 'Move task' : `Move ${movable.length || tasks.length} task${(movable.length || tasks.length) === 1 ? '' : 's'}`}
+                  {busy ? tx('Moving…') : single ? tx('Move task') : plural(movable.length || tasks.length, { one: 'Move {count} task', other: 'Move {count} tasks' })}
                 </Button>
               </div>
             </form>

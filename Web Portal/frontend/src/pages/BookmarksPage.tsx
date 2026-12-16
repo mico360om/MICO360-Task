@@ -11,7 +11,10 @@ import { StatusPill } from '../components/ui/StatusPill';
 import { BookmarkIcon } from '../components/bookmarks/TaskBookmarks';
 import { failureMessage } from '../components/task-drawer/save-state';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
-import { instantDayText } from '../lib/day-words';
+import { instantDayText } from '../lib/i18n/day-words-b1';
+import { msg, plural, t as tx } from '../lib/i18n';
+import { fmtDate } from '../lib/i18n/format';
+import { fill } from '../components/i18n/fill';
 
 /**
  * 1.25.0 Bookmarks: the person's own tasks and comments to come back to — search, filters (type, status,
@@ -21,7 +24,7 @@ const api = bookmarksApi(apiClient);
 type TypeFilter = '' | 'task' | 'comment';
 type StatusFilter = '' | 'open' | 'done';
 
-const dayText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayText = (iso: string) => fmtDate(iso, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void }) {
   const name = useId();
@@ -33,7 +36,7 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
           className={`flex min-h-8 cursor-pointer items-center rounded-md px-2.5 font-medium transition-colors focus-within:ring-2 focus-within:ring-brand/40 touch-wide:min-h-11 ${value === o.value ? 'bg-brand-gradient text-white' : 'text-ink-2 hover:text-ink'}`}
         >
           <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
-          {o.label}
+          {tx(o.label)}
         </label>
       ))}
     </div>
@@ -54,14 +57,14 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (n
         try {
           await onSave(text.trim() || null);
         } catch (err) {
-          setProblem(failureMessage(err, 'Couldn’t save the note. Please try again.'));
+          setProblem(failureMessage(err, tx('Couldn’t save the note. Please try again.')));
         } finally {
           setSaving(false);
         }
       }}
     >
       <textarea
-        aria-label="Note (only you see it)"
+        aria-label={tx('Note (only you see it)')}
         dir="auto"
         rows={2}
         maxLength={NOTE_MAX}
@@ -71,17 +74,16 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (n
         onKeyDown={(e) => {
           if (e.key === 'Escape') onCancel();
         }}
-        placeholder="Only you see it"
+        placeholder={tx('Only you see it')}
         className="w-full resize-none rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
       />
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
       <div className="flex items-center gap-2">
-        <button type="submit" aria-label="Save note" disabled={saving} className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
-          {saving ? 'Saving…' : 'Save'}
+        <button type="submit" aria-label={tx('Save note')} disabled={saving} className="h-8 rounded-lg bg-brand-gradient px-3 text-xs font-semibold text-white disabled:opacity-60 touch-wide:h-11">
+          {saving ? tx('Saving…') : tx('Save')}
         </button>
         <button type="button" onClick={onCancel} className="h-8 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground touch-wide:h-11">
-          Cancel
-        </button>
+          {tx('Cancel')}</button>
       </div>
     </form>
   );
@@ -90,9 +92,9 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (n
 function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: BookmarkRow; openSearch: string; onNote: (note: string | null) => Promise<void>; onRemove: () => void; timeZone: string }) {
   const [editing, setEditing] = useState(false);
   const isComment = b.kind === 'comment' && b.comment;
-  const name = isComment ? `Comment by ${b.comment!.authorName} on ${b.task.key}` : `${b.task.key} ${b.task.title}`;
+  const name = isComment ? tx('Comment by {name} on {key}', { name: b.comment!.authorName, key: b.task.key }) : `${b.task.key} ${b.task.title}`;
   // The site's own status chip (its colours come from the scheme): done, or still open.
-  const status = <StatusPill category={b.task.done ? 'DONE' : 'TODO'} label={b.task.done ? 'Done' : 'Open'} />;
+  const status = <StatusPill category={b.task.done ? 'DONE' : 'TODO'} label={b.task.done ? tx('Done') : tx('Open')} />;
   return (
     <article aria-label={name} className="rounded-xl border border-line bg-surface p-3 shadow-soft sm:p-4">
       <div className="flex items-start gap-3">
@@ -110,7 +112,11 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
             {isComment ? (
               <>
                 <span className="block text-xs text-ink-3">
-                  <span className="font-semibold text-ink">{b.comment!.authorName}</span> on <span className="font-mono">{b.task.key}</span> · {instantDayText(b.comment!.createdAt, timeZone)}
+                  {fill(tx('{name} on {key}'), {
+                    name: <bdi className="font-semibold text-ink">{b.comment!.authorName}</bdi>,
+                    key: <span dir="ltr" className="font-mono">{b.task.key}</span>,
+                  })}{' '}
+                  · {instantDayText(b.comment!.createdAt, timeZone)}
                 </span>
                 {/* The quotes stay outside the words: an Arabic comment reads right to left inside them. */}
                 <span className="mt-0.5 block text-sm text-ink line-clamp-2">
@@ -128,7 +134,7 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
             <span dir="auto">{b.task.project.name}</span>
-            {b.task.dueDate ? <span>· Due {dayText(b.task.dueDate)}</span> : null}
+            {b.task.dueDate ? <span>· {tx('Due {date}', { date: dayText(b.task.dueDate) })}</span> : null}
             {status}
           </div>
           {editing ? (
@@ -142,7 +148,7 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
             />
           ) : b.note ? (
             <p dir="auto" className="mt-2 rounded-lg bg-ground/70 px-2.5 py-1.5 text-sm text-ink">
-              <span className="sr-only">Your note: </span>
+              <span className="sr-only">{tx('Your note:')}{' '}</span>
               {b.note}
             </p>
           ) : null}
@@ -150,12 +156,11 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
         <div className="flex flex-none flex-col items-end gap-1 sm:flex-row sm:items-center">
           {!editing ? (
             <button type="button" onClick={() => setEditing(true)} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11">
-              {b.note ? 'Edit note' : 'Add note'}
+              {b.note ? tx('Edit note') : tx('Add note')}
             </button>
           ) : null}
-          <button type="button" onClick={onRemove} aria-label="Remove bookmark" className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-danger/10 hover:text-danger touch-wide:h-11">
-            Remove
-          </button>
+          <button type="button" onClick={onRemove} aria-label={tx('Remove bookmark')} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-danger/10 hover:text-danger touch-wide:h-11">
+            {tx('Remove')}</button>
         </div>
       </div>
     </article>
@@ -225,7 +230,7 @@ export function BookmarksPage() {
         n.delete(b.id);
         return n;
       });
-      setProblem(failureMessage(err, 'Couldn’t remove the bookmark. Please try again.'));
+      setProblem(failureMessage(err, tx('Couldn’t remove the bookmark. Please try again.')));
     }
   }
 
@@ -240,59 +245,58 @@ export function BookmarksPage() {
       });
       await refresh();
     } catch (err) {
-      setProblem(failureMessage(err, 'Couldn’t put the bookmark back.'));
+      setProblem(failureMessage(err, tx('Couldn’t put the bookmark back.')));
     }
   }
 
   return (
     <div data-bookmarks-page className="flex w-full flex-col">
-      <PageHeader eyebrow="Workspace" title="Bookmarks" subtitle="The tasks and comments you saved to come back to. Only you see them." />
+      <PageHeader eyebrow={tx('Workspace')} title={tx('Bookmarks')} subtitle={tx('The tasks and comments you saved to come back to. Only you see them.')} />
 
       <div className="mb-4 flex flex-col gap-2">
         <input
           type="search"
-          aria-label="Search bookmarks"
+          aria-label={tx('Search bookmarks')}
           data-page-search
           dir="auto"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Search by task number, title, comment or note"
+          placeholder={tx('Search by task number, title, comment or note')}
           className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 touch-wide:h-11"
         />
         <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
-          <Chips<TypeFilter> label="Type" value={type} onChange={setType} options={[{ value: '', label: 'All types' }, { value: 'task', label: 'Tasks' }, { value: 'comment', label: 'Comments' }]} />
-          <Chips<StatusFilter> label="Status" value={status} onChange={setStatus} options={[{ value: '', label: 'All' }, { value: 'open', label: 'Open' }, { value: 'done', label: 'Done' }]} />
+          <Chips<TypeFilter> label={tx('Type')} value={type} onChange={setType} options={[{ value: '', label: msg('All types') }, { value: 'task', label: msg('Tasks') }, { value: 'comment', label: msg('Comments') }]} />
+          <Chips<StatusFilter> label={tx('Status')} value={status} onChange={setStatus} options={[{ value: '', label: msg('All') }, { value: 'open', label: msg('Open') }, { value: 'done', label: msg('Done') }]} />
           <select
-            aria-label="Project"
+            aria-label={tx('Project')}
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             className="h-9 max-w-[14rem] shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink touch-wide:h-11"
           >
-            <option value="">All projects</option>
+            <option value="">{tx('All projects')}</option>
             {(projectsQ.data ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={p.id} value={p.id} dir="auto">
                 {p.name}
               </option>
             ))}
           </select>
           <select
-            aria-label="Sort"
+            aria-label={tx('Sort')}
             value={sort}
             onChange={(e) => setSort(e.target.value as 'newest' | 'due')}
             className="h-9 shrink-0 rounded-lg border border-line bg-surface px-2 text-xs text-ink touch-wide:h-11"
           >
-            <option value="newest">Newest first</option>
-            <option value="due">Due date</option>
+            <option value="newest">{tx('Newest first')}</option>
+            <option value="due">{tx('Due date')}</option>
           </select>
         </div>
       </div>
 
       {undo ? (
         <div role="status" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-soft">
-          <span>Bookmark removed.</span>
+          <span>{tx('Bookmark removed.')}</span>
           <button type="button" onClick={() => void putBack(undo)} className="font-semibold text-brand underline">
-            Undo
-          </button>
+            {tx('Undo')}</button>
         </div>
       ) : null}
       {problem ? (
@@ -302,21 +306,21 @@ export function BookmarksPage() {
       ) : null}
 
       {listQ.isError ? (
-        <LoadError what="your bookmarks" onRetry={() => void listQ.refetch()} />
+        <LoadError what={tx('your bookmarks')} onRetry={() => void listQ.refetch()} />
       ) : listQ.isPending ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading bookmarks">
+        <div className="flex flex-col gap-3" aria-busy="true" aria-label={tx('Loading bookmarks')}>
           {[0, 1, 2].map((i) => (
             <div key={i} className="skeleton h-20 w-full rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (
         filtered ? (
-          <EmptyState title="No bookmarks match" description="Try other words, or clear the filters." />
+          <EmptyState title={tx('No bookmarks match')} description={tx('Try other words, or clear the filters.')} />
         ) : (
           <EmptyState
             icon={<BookmarkIcon size={22} />}
-            title="No bookmarks yet"
-            description="Open a task and press Bookmark at the top, or Bookmark under any comment. They show up here, only for you."
+            title={tx('No bookmarks yet')}
+            description={tx('Open a task and press Bookmark at the top, or Bookmark under any comment. They show up here, only for you.')}
           />
         )
       ) : (
@@ -342,13 +346,13 @@ export function BookmarksPage() {
                 disabled={listQ.isFetchingNextPage}
                 className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11"
               >
-                {listQ.isFetchingNextPage ? 'Loading…' : 'Load more'}
+                {listQ.isFetchingNextPage ? tx('Loading…') : tx('Load more')}
               </button>
             </div>
           ) : null}
         </div>
       )}
-      {otherCompanies > 0 ? <p className="mt-3 text-xs text-ink-3">{otherCompanies} more in other companies</p> : null}
+      {otherCompanies > 0 ? <p className="mt-3 text-xs text-ink-3">{plural(otherCompanies, { one: '{count} more in other companies', other: '{count} more in other companies' })}</p> : null}
     </div>
   );
 }

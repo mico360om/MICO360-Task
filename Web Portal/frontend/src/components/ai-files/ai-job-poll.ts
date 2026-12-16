@@ -1,4 +1,5 @@
 import { ApiError } from '../../lib/api-client';
+import { t } from '../../lib/i18n';
 
 /** How often a page asks again while the AI works, and for how long at most (the AI may take a few minutes). */
 export const POLL_EVERY_MS = 2_000;
@@ -22,7 +23,7 @@ export async function untilDone<T extends { status: string }>(ask: (first: boole
   const end = Date.now() + (opts.for ?? POLL_FOR_MS);
   let answer = await ask(true);
   while (answer.status === 'working') {
-    if (Date.now() > end) throw new Error('The AI is taking longer than usual. Try again in a few minutes.');
+    if (Date.now() > end) throw new Error(t('The AI is taking longer than usual. Try again in a few minutes.'));
     await wait(opts.every ?? POLL_EVERY_MS, signal);
     answer = await ask(false);
   }
@@ -32,10 +33,10 @@ export async function untilDone<T extends { status: string }>(ask: (first: boole
 /** A failure in plain words. */
 export function aiProblem(err: unknown, fallback: string): string {
   if (err instanceof ApiError && err.message && !/^Request failed/.test(err.message)) {
-    if (err.status === 429) return err.message || 'You’ve used the AI a lot just now. Try again in a minute.';
+    if (err.status === 429) return err.message || t('You’ve used the AI a lot just now. Try again in a minute.');
     return err.message;
   }
-  if (err instanceof TypeError) return `${fallback} Check your connection and try again.`;
+  if (err instanceof TypeError) return t('{problem} Check your connection and try again.', { problem: fallback });
   if (err instanceof Error && err.message && !(err instanceof ApiError)) return err.message;
   return fallback;
 }

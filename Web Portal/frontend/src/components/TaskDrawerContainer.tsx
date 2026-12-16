@@ -79,6 +79,7 @@ import { aiDailyApi } from '../api/ai-daily';
 const CatchUpPanel = lazy(loadWithRecovery(() => import('./ai-daily/CatchUpPanel')));
 import { useProjectTaskFields } from '../lib/useProjectTaskFields';
 import { TaskFieldsBox } from './task-fields/TaskFieldsBox';
+import { t as tx } from '../lib/i18n';
 
 export interface TaskDrawerContainerProps {
   taskId: string;
@@ -96,13 +97,13 @@ function failureText(e: unknown, fallback: string): string {
   // Offline app: a file this device couldn't keep (too large, no space) — its own words.
   if (e instanceof OfflineFileError) return e.message;
   if (e instanceof ApiError) {
-    if (e.status === 413) return 'That file is too large to upload.';
+    if (e.status === 413) return tx('That file is too large to upload.');
     // A refusal under the delete rule says why (who may delete it); any other 403, the plain words.
-    if (e.status === 403 && e.code !== DELETE_NOT_ALLOWED_CODE) return 'You don’t have permission to do that.';
-    if (e.code === 'VERSION_CONFLICT') return 'Someone else changed this task. Reload it and try again.';
+    if (e.status === 403 && e.code !== DELETE_NOT_ALLOWED_CODE) return tx('You don’t have permission to do that.');
+    if (e.code === 'VERSION_CONFLICT') return tx('Someone else changed this task. Reload it and try again.');
     if (e.message) return e.message;
   }
-  if (e instanceof Error && !(e instanceof ApiError)) return `${fallback} Check your connection and try again.`;
+  if (e instanceof Error && !(e instanceof ApiError)) return tx('{reason} Check your connection and try again.', { reason: fallback });
   return fallback;
 }
 
@@ -157,7 +158,7 @@ export function TaskDrawerContainer(given: TaskDrawerContainerProps) {
             <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[70] flex justify-center px-4 sm:bottom-6">
               <p role="status" className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-lift">
                 <span>{added}</span>
-                <button type="button" onClick={() => setAdded(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink touch-wide:!min-h-11">
+                <button type="button" onClick={() => setAdded(null)} aria-label={tx('Dismiss')} className="text-ink-2 hover:text-ink touch-wide:!min-h-11">
                   ✕
                 </button>
               </p>
@@ -287,7 +288,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const archived = Boolean(taskQ.data?.archivedAt);
   // As Delete in this panel: archiving is work, so an administrator in Manager View may still archive (the server agrees).
   const mayArchive = mayArchiveTasks({ isAdmin, project: project ?? null });
-  const canMerge = projectId ? mergeAvailability(projectId, moveTargets, { readOnly: readOnly ? `${project!.name} is ${readOnly} — reopen it first.` : null }) : null;
+  const canMerge = projectId ? mergeAvailability(projectId, moveTargets, { readOnly: readOnly ? (readOnly === 'archived' ? tx('{name} is archived — reopen it first.', { name: project!.name }) : tx('{name} is completed — reopen it first.', { name: project!.name })) : null }) : null;
   // 1.41.0: the panel is the MAIN task's — a merged task's old link (taskId = the merged task) answers with the main
   // task, so ask for its merges, not the old id's (which has none: the panel and the "from" labels went missing).
   const mergesOf = taskQ.data?.id ?? taskId;
@@ -333,7 +334,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       queryClient.invalidateQueries({ queryKey: ['task-watch', taskId] });
       queryClient.invalidateQueries({ queryKey: ['task-watchers', taskId] });
     },
-    onError: failed('Couldn’t change watching.'),
+    onError: failed(tx('Couldn’t change watching.')),
   });
 
   // Offline app: a status change waits to be sent when there is no connection — not one the approvals rule judges
@@ -441,7 +442,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       refreshTaskViews();
       onClose();
     },
-    onError: failed('Couldn’t delete the task.'),
+    onError: failed(tx('Couldn’t delete the task.')),
   });
 
   // Task archive: archived, it leaves every board and list — the panel closes and "MICO-1 archived · Undo"
@@ -456,7 +457,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       refreshTaskViews();
       onClose();
     },
-    onError: failed('Couldn’t archive the task.'),
+    onError: failed(tx('Couldn’t archive the task.')),
   });
   /** Unarchive from the banner: the task is back on its board, editable again. */
   const unarchive = () =>
@@ -465,7 +466,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       queryClient.setQueryData(['task', taskId], (old: unknown) => (old && typeof old === 'object' ? { ...old, ...t, archivedAt: null, archivedById: null } : t));
       if (projectId) void queryClient.invalidateQueries({ queryKey: archivedTasksKey(projectId) });
       refreshTaskViews();
-    }, 'Couldn’t unarchive the task.');
+    }, tx('Couldn’t unarchive the task.'));
 
   /** Every view of the checklist refreshed; done once the checklist itself has been read again. */
   const invalidateChecklist = () => {
@@ -496,7 +497,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       queryClient.invalidateQueries({ queryKey: ['comments', taskId] });
       refreshTaskViews(); // comment counts
     },
-    onError: failed('Couldn’t delete the comment.'),
+    onError: failed(tx('Couldn’t delete the comment.')),
   });
   const addCommentM = useMutation({
     // A reply carries the comment it answers (and, in a client's thread, "Visible to client" when ticked).
@@ -523,12 +524,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const suggestChecklist = async () => {
     const t = taskQ.data;
     if (!t) return [];
-    return attempt(() => aiApi(apiClient).breakdown(t.title, t.description ?? undefined), 'The AI suggestion failed.');
+    return attempt(() => aiApi(apiClient).breakdown(t.title, t.description ?? undefined), tx('The AI suggestion failed.'));
   };
   // AI: recommend a priority for the task (the drawer shows it for the user to apply).
   const suggestPriority = async () => {
     const t = taskQ.data!;
-    return attempt(() => aiApi(apiClient).suggestPriority(t.title, t.description ?? undefined, t.dueDate ?? null), 'The AI suggestion failed.');
+    return attempt(() => aiApi(apiClient).suggestPriority(t.title, t.description ?? undefined, t.dueDate ?? null), tx('The AI suggestion failed.'));
   };
 
   const assigneesQ = useQuery({ queryKey: ['assignees', taskId], queryFn: () => assigneesApi(apiClient).list(taskId) });
@@ -542,7 +543,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const directory = Array.isArray(directoryQ.data) ? directoryQ.data : [];
   const authorName = (userId: string) => {
     const u = directory.find((d) => d.id === userId);
-    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : 'Unknown';
+    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : tx('Unknown');
   };
   const avatarOf = (userId: string) => directory.find((d) => d.id === userId)?.avatarUrl ?? null;
   const invalidateAssignees = () => {
@@ -585,8 +586,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
 
   const closeButton = (
     <button onClick={requestClose} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-ground">
-      Close
-    </button>
+      {tx('Close')}</button>
   );
 
   // Portalled to <body> so the overlay's `position: fixed` is viewport-relative — never confined to
@@ -627,30 +627,30 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onDismissError={() => setActionError(null)}
             checklist={checklistQ.data?.items ?? []}
             checklistLists={checklistQ.data?.lists ?? []}
-            onToggleChecklistItem={archived ? undefined : (id, done) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { done }, () => cl.toggle(id, done))), 'Couldn’t update the checklist.').then(() => undefined)}
+            onToggleChecklistItem={archived ? undefined : (id, done) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { done }, () => cl.toggle(id, done))), tx('Couldn’t update the checklist.')).then(() => undefined)}
             onAddChecklistItem={
               archived
                 ? undefined
                 : (text, at) => {
                     const clientId = newClientId();
-                    return saveChecklist(() => runOrQueue(checklistAddAction(taskId, text, placeOf(at), clientId, () => cl.add(taskId, text, placeOf(at), clientId))), 'Couldn’t add the checklist item.').then((item) =>
+                    return saveChecklist(() => runOrQueue(checklistAddAction(taskId, text, placeOf(at), clientId, () => cl.add(taskId, text, placeOf(at), clientId))), tx('Couldn’t add the checklist item.')).then((item) =>
                       item === 'queued' ? clientId : item.id,
                     );
                   }
             }
-            onRenameChecklistItem={archived ? undefined : (id, text) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { text }, () => cl.rename(id, text))), 'Couldn’t rename the checklist item.').then(() => undefined)}
-            onRemoveChecklistItem={archived ? undefined : (id) => saveChecklist(() => runOrQueue(checklistRemoveAction(taskId, id, () => cl.remove(id))), 'Couldn’t delete the checklist item.').then((r) => (r === 'queued' ? undefined : r))}
+            onRenameChecklistItem={archived ? undefined : (id, text) => saveChecklist(() => runOrQueue(checklistUpdateAction(taskId, id, { text }, () => cl.rename(id, text))), tx('Couldn’t rename the checklist item.')).then(() => undefined)}
+            onRemoveChecklistItem={archived ? undefined : (id) => saveChecklist(() => runOrQueue(checklistRemoveAction(taskId, id, () => cl.remove(id))), tx('Couldn’t delete the checklist item.')).then((r) => (r === 'queued' ? undefined : r))}
             checklistActions={archived ? undefined : {
-              addItems: (at, texts) => saveChecklist(() => cl.addMany(taskId, texts, placeOf(at)), 'Couldn’t add the items.').then((r) => (Array.isArray(r?.items) ? r.items.map((i) => i.id) : undefined)),
-              duplicate: (id) => saveChecklist(() => cl.duplicate(id), 'Couldn’t duplicate the item.').then(() => undefined),
-              move: (id, how) => saveChecklist(() => cl.move(id, how), 'Couldn’t move the item.').then(() => undefined),
-              assign: (id, userId) => saveChecklist(() => cl.assign(id, userId), 'Couldn’t change who it’s for.').then(() => undefined),
-              setDue: (id, day) => saveChecklist(() => cl.setDue(id, day), 'Couldn’t save the due date.').then(() => undefined),
-              addList: (title, afterId) => saveChecklist(() => cl.addList(taskId, title, afterId), 'Couldn’t add the checklist.').then((list) => list.id),
-              renameList: (id, title) => saveChecklist(() => cl.renameList(id, title), 'Couldn’t rename the checklist.').then(() => undefined),
-              duplicateList: (id) => saveChecklist(() => cl.duplicateList(id), 'Couldn’t duplicate the checklist.').then(() => undefined),
-              removeList: (id) => saveChecklist(() => cl.removeList(id), 'Couldn’t delete the checklist.'),
-              restore: (batchId) => saveChecklist(() => cl.restore(taskId, batchId), 'Couldn’t restore it.').then(() => undefined),
+              addItems: (at, texts) => saveChecklist(() => cl.addMany(taskId, texts, placeOf(at)), tx('Couldn’t add the items.')).then((r) => (Array.isArray(r?.items) ? r.items.map((i) => i.id) : undefined)),
+              duplicate: (id) => saveChecklist(() => cl.duplicate(id), tx('Couldn’t duplicate the item.')).then(() => undefined),
+              move: (id, how) => saveChecklist(() => cl.move(id, how), tx('Couldn’t move the item.')).then(() => undefined),
+              assign: (id, userId) => saveChecklist(() => cl.assign(id, userId), tx('Couldn’t change who it’s for.')).then(() => undefined),
+              setDue: (id, day) => saveChecklist(() => cl.setDue(id, day), tx('Couldn’t save the due date.')).then(() => undefined),
+              addList: (title, afterId) => saveChecklist(() => cl.addList(taskId, title, afterId), tx('Couldn’t add the checklist.')).then((list) => list.id),
+              renameList: (id, title) => saveChecklist(() => cl.renameList(id, title), tx('Couldn’t rename the checklist.')).then(() => undefined),
+              duplicateList: (id) => saveChecklist(() => cl.duplicateList(id), tx('Couldn’t duplicate the checklist.')).then(() => undefined),
+              removeList: (id) => saveChecklist(() => cl.removeList(id), tx('Couldn’t delete the checklist.')),
+              restore: (batchId) => saveChecklist(() => cl.restore(taskId, batchId), tx('Couldn’t restore it.')).then(() => undefined),
             }}
             checklistFocusItemId={focusItemId}
             bookmarks={bookmarks}
@@ -668,7 +668,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               body: c.body,
               // 1.23: a client's comment names its writer itself (clients aren't in the directory).
               // Automatic rules (15 Dec 2026): a rule's comment names the rule, not the administrator it acts as.
-              authorName: c.byRule ? `Automatic rule: ${c.byRule}` : c.fromClient ? c.clientAuthor?.name || 'Client' : authorName(c.userId),
+              authorName: c.byRule ? tx('Automatic rule: {rule}', { rule: c.byRule }) : c.fromClient ? c.clientAuthor?.name || tx('Client') : authorName(c.userId),
               // A reply to their reply starts "@username" (clients can't be mentioned).
               authorUsername: c.fromClient || c.byRule ? null : (directory.find((d) => d.id === c.userId)?.username ?? null),
               mine: !c.fromClient && !c.byRule && c.userId === myId,
@@ -685,17 +685,17 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               canEdit: !c.byRule && c.userId === myId,
               canDelete: c.userId === myId || isAdmin,
             }))}
-            onAddComment={archived ? undefined : (body) => attempt(() => addCommentM.mutateAsync({ body }), 'Couldn’t post the comment.').then((saved) => saved?.id)}
+            onAddComment={archived ? undefined : (body) => attempt(() => addCommentM.mutateAsync({ body }), tx('Couldn’t post the comment.')).then((saved) => saved?.id)}
             onReplyComment={archived ? undefined : (parentId, body, clientVisible) =>
-              attempt(() => addCommentM.mutateAsync({ body, reply: { parentId, clientVisible } }), 'Couldn’t send the reply.').then(() => undefined)
+              attempt(() => addCommentM.mutateAsync({ body, reply: { parentId, clientVisible } }), tx('Couldn’t send the reply.')).then(() => undefined)
             }
-            onEditComment={archived ? undefined : (id, body) => attempt(() => editCommentM.mutateAsync({ id, body }), 'Couldn’t save the comment.').then(() => undefined)}
+            onEditComment={archived ? undefined : (id, body) => attempt(() => editCommentM.mutateAsync({ id, body }), tx('Couldn’t save the comment.')).then(() => undefined)}
             onDeleteComment={archived ? undefined : (id) => deleteCommentM.mutate(id)}
             mentionable={mentionable}
             assignees={(assigneesQ.data ?? []).map((a) => ({ id: a.id, name: fullName(a), avatarUrl: avatarOf(a.id) }))}
             assignableUsers={members.map((u) => ({ id: u.id, name: fullName(u), avatarUrl: avatarOf(u.id) }))}
-            onAssignUser={archived ? undefined : (userId) => attempt(() => assignM.mutateAsync(userId), 'Couldn’t assign that person.').then(() => undefined)}
-            onUnassignUser={archived ? undefined : (userId) => attempt(() => unassignM.mutateAsync(userId), 'Couldn’t remove that assignee.').then(() => undefined)}
+            onAssignUser={archived ? undefined : (userId) => attempt(() => assignM.mutateAsync(userId), tx('Couldn’t assign that person.')).then(() => undefined)}
+            onUnassignUser={archived ? undefined : (userId) => attempt(() => unassignM.mutateAsync(userId), tx('Couldn’t remove that assignee.')).then(() => undefined)}
             attachments={(attachmentsQ.data ?? []).map((a) => ({
               id: a.id,
               filename: a.filename,
@@ -724,22 +724,22 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                     } catch (e) {
                       // A refusal says why in the server's words (who may; an archived project).
                       const said = e instanceof ApiError && e.status === 403 && !/^Request failed/.test(e.message) ? e.message : '';
-                      throw new Error(said || failureText(e, 'Couldn’t change who sees the file.'));
+                      throw new Error(said || failureText(e, tx('Couldn’t change who sees the file.')));
                     }
                   }
                 : undefined
             }
-            onUploadFile={archived ? undefined : (file, onProgress) => attempt(() => uploadM.mutateAsync({ file, onProgress }), 'Couldn’t upload that file.')}
+            onUploadFile={archived ? undefined : (file, onProgress) => attempt(() => uploadM.mutateAsync({ file, onProgress }), tx('Couldn’t upload that file.'))}
             onPreviewAttachment={(id) => attachmentsApi(apiClient).preview(id)}
-            onDeleteAttachment={archived ? undefined : (id) => attempt(() => deleteM.mutateAsync(id), 'Couldn’t remove the attachment.').then(() => undefined)}
+            onDeleteAttachment={archived ? undefined : (id) => attempt(() => deleteM.mutateAsync(id), tx('Couldn’t remove the attachment.')).then(() => undefined)}
             dependencies={dependencies}
             availableTasks={[...taskRefs.values()]}
-            onAddDependency={archived ? undefined : (id) => attempt(() => addDepM.mutateAsync(id), 'Couldn’t add the blocker.').then(() => undefined)}
-            onRemoveDependency={archived ? undefined : (id) => attempt(() => removeDepM.mutateAsync(id), 'Couldn’t remove the blocker.').then(() => undefined)}
-            onSetRecurrence={archived ? undefined : (rule) => attempt(() => recurrenceM.mutateAsync(rule), 'Couldn’t save the repeat rule.').then(() => undefined)}
+            onAddDependency={archived ? undefined : (id) => attempt(() => addDepM.mutateAsync(id), tx('Couldn’t add the blocker.')).then(() => undefined)}
+            onRemoveDependency={archived ? undefined : (id) => attempt(() => removeDepM.mutateAsync(id), tx('Couldn’t remove the blocker.')).then(() => undefined)}
+            onSetRecurrence={archived ? undefined : (rule) => attempt(() => recurrenceM.mutateAsync(rule), tx('Couldn’t save the repeat rule.')).then(() => undefined)}
             statusColumns={columns.map((c) => ({ id: c.id, name: c.name, category: c.category }))}
             onChangeStatus={archived ? undefined : (columnId) =>
-              attempt(() => moveM.mutateAsync(columnId), 'Couldn’t change the status.').then((t) => {
+              attempt(() => moveM.mutateAsync(columnId), tx('Couldn’t change the status.')).then((t) => {
                 if (t === 'queued') return;
                 // A task that needs approval, finished by someone who can't approve, waits instead.
                 const notice = approvalNotice(columnId, t);
@@ -753,13 +753,13 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               createdAt: a.createdAt,
               meta: a.meta ?? null,
             }))}
-            onSaveEdit={archived ? undefined : (patch, scope) => attempt(() => editM.mutateAsync({ patch, scope }), 'Couldn’t save your changes.').then(() => undefined)}
+            onSaveEdit={archived ? undefined : (patch, scope) => attempt(() => editM.mutateAsync({ patch, scope }), tx('Couldn’t save your changes.')).then(() => undefined)}
             // Only admins and this project's managers may delete tasks at all — the others get no button.
             // Of those, someone else's task (not theirs alone) shows it greyed out, saying why.
             onDelete={runsProject ? (scope) => deleteTaskM.mutate(scope) : undefined}
             // Offline app (Task 15): deleting, moving and merging need the server — "Needs internet" offline.
-            deleteBlocked={runsProject && !canDeleteTask ? DELETE_NOT_ALLOWED : needsInternet ? NEEDS_INTERNET : null}
-            seriesDeleteBlocked={runsProject && !canDeleteSeries ? DELETE_SERIES_NOT_ALLOWED : null}
+            deleteBlocked={runsProject && !canDeleteTask ? tx(DELETE_NOT_ALLOWED) : needsInternet ? tx(NEEDS_INTERNET) : null}
+            seriesDeleteBlocked={runsProject && !canDeleteSeries ? tx(DELETE_SERIES_NOT_ALLOWED) : null}
             seriesSize={taskQ.data.seriesSize ?? null}
             watching={watchStatusQ.data ?? false}
             watcherCount={Array.isArray(watchersQ.data) ? watchersQ.data.length : 0}
@@ -790,7 +790,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onMoveToProject={canMove && !archived ? () => setMoving(true) : undefined}
             // Duplicate: anyone who can open the task (the form offers the projects they may add tasks to; the server checks).
             onDuplicate={() => setDuplicating(true)}
-            moveUnavailable={needsInternet ? NEEDS_INTERNET : canMove?.reason}
+            moveUnavailable={needsInternet ? tx(NEEDS_INTERNET) : canMove?.reason}
             // Save as template: whoever runs the project (the server checks too).
             onSaveAsTemplate={runsProject ? () => setSavingTemplate(true) : undefined}
             // Show to client: whoever runs the project (the server checks too).
@@ -814,20 +814,20 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                       const updated = await clientSharesApi(apiClient).setTaskVisible(taskId, true, show);
                       queryClient.setQueryData(['task', taskId], (old: unknown) => (old && typeof old === 'object' ? { ...old, clientVisible: updated.clientVisible ?? true, clientShowDescription: updated.clientShowDescription ?? show } : old));
                       refreshTaskViews();
-                    }, 'Couldn’t change it.')
+                    }, tx('Couldn’t change it.'))
                 : undefined
             }
             approval={
               archived ? undefined : <TaskApproval
                 task={taskQ.data!}
-                onSetNeedsApproval={(on) => attempt(() => tickM.mutateAsync(on), 'Couldn’t change “Needs approval”.').then(() => undefined)}
-                onApprove={() => attempt(() => approveM.mutateAsync(), 'Couldn’t approve it.').then(() => undefined)}
-                onSendBack={(reason) => attempt(() => sendBackM.mutateAsync(reason), 'Couldn’t send it back.').then(() => undefined)}
+                onSetNeedsApproval={(on) => attempt(() => tickM.mutateAsync(on), tx('Couldn’t change “Needs approval”.')).then(() => undefined)}
+                onApprove={() => attempt(() => approveM.mutateAsync(), tx('Couldn’t approve it.')).then(() => undefined)}
+                onSendBack={(reason) => attempt(() => sendBackM.mutateAsync(reason), tx('Couldn’t send it back.')).then(() => undefined)}
               />
             }
-            onAddGuest={archived ? undefined : (guestId) => saveTaskPart(() => guestsApi(apiClient).addToTask(taskId, guestId), 'Couldn’t add the guest.')}
-            onRemoveGuest={archived ? undefined : (guestId) => saveTaskPart(() => guestsApi(apiClient).removeFromTask(taskId, guestId), 'Couldn’t remove the guest.')}
-            onSetGuestNote={archived ? undefined : (guestId, note) => saveTaskPart(() => guestsApi(apiClient).setNote(taskId, guestId, note), 'Couldn’t save the note.')}
+            onAddGuest={archived ? undefined : (guestId) => saveTaskPart(() => guestsApi(apiClient).addToTask(taskId, guestId), tx('Couldn’t add the guest.'))}
+            onRemoveGuest={archived ? undefined : (guestId) => saveTaskPart(() => guestsApi(apiClient).removeFromTask(taskId, guestId), tx('Couldn’t remove the guest.'))}
+            onSetGuestNote={archived ? undefined : (guestId, note) => saveTaskPart(() => guestsApi(apiClient).setNote(taskId, guestId, note), tx('Couldn’t save the note.'))}
             categoryChoices={projectCategories?.categories ?? null}
             requireCategory={projectCategories?.requireCategory === true}
             // Fix round 1 (M-7): as in the task form — offline the change is kept and sent later (categoriesAction).
@@ -837,7 +837,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                 : (ids) => {
                     const before = (taskQ.data!.categories ?? []).map((c) => c.id);
                     const diff = { add: ids.filter((i) => !before.includes(i)), remove: before.filter((i) => !ids.includes(i)) };
-                    return saveTaskPart(() => runOrQueue(categoriesAction(taskId, diff, () => categoriesApi(apiClient).setForTask(taskId, ids), before)), 'Couldn’t save the categories.');
+                    return saveTaskPart(() => runOrQueue(categoriesAction(taskId, diff, () => categoriesApi(apiClient).setForTask(taskId, ids), before)), tx('Couldn’t save the categories.'));
                   }
             }
             taskFields={
@@ -850,7 +850,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
                       ? undefined
                       : (values) => {
                           const before = { ...(taskQ.data!.fields ?? {}) };
-                          return saveTaskPart(() => runOrQueue(fieldsAction(taskId, values, () => taskFieldsApi(apiClient).setForTask(taskId, values), before)), 'Couldn’t save the task fields.');
+                          return saveTaskPart(() => runOrQueue(fieldsAction(taskId, values, () => taskFieldsApi(apiClient).setForTask(taskId, values), before)), tx('Couldn’t save the task fields.'));
                         }
                   }
                 />
@@ -869,7 +869,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               ) : undefined
             }
             onMerge={canMerge?.show && !archived ? () => setMerging(true) : undefined}
-            mergeUnavailable={needsInternet ? NEEDS_INTERNET : canMerge?.reason}
+            mergeUnavailable={needsInternet ? tx(NEEDS_INTERNET) : canMerge?.reason}
             mergeNotice={mergeNotice}
             checklistFromKeys={labels?.checklist}
             activityFromKeys={labels?.activity}
@@ -889,24 +889,23 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
           // Recycle Bin: a deleted task — read-only with Restore for someone who may restore it, else "This task was deleted".
           <DeletedTaskPanel taskId={taskId} onClose={requestClose} closeButton={closeButton} />
         ) : taskQ.isError ? (
-          <div role="dialog" aria-modal="true" aria-label="Task not available" className="flex h-full w-full flex-col gap-3 border-l border-line bg-surface p-5">
+          <div role="dialog" aria-modal="true" aria-label={tx('Task not available')} className="flex h-full w-full flex-col gap-3 border-s border-line bg-surface p-5">
             <p role="alert" className="text-sm text-ink">
               {taskQ.error instanceof ApiError && (taskQ.error.status === 404 || taskQ.error.status === 403)
-                ? 'Task not found, or you don’t have access to it. It may have been deleted.'
-                : 'Couldn’t load this task.'}
+                ? tx('Task not found, or you don’t have access to it. It may have been deleted.')
+                : tx(tx('Couldn’t load this task.'))}
             </p>
             <div className="flex gap-2">
               {closeButton}
               {!(taskQ.error instanceof ApiError && (taskQ.error.status === 404 || taskQ.error.status === 403)) ? (
                 <button onClick={() => void taskQ.refetch()} className="rounded-lg px-3 py-1.5 text-sm font-medium text-brand hover:bg-ground">
-                  Retry
-                </button>
+                  {tx('Retry')}</button>
               ) : null}
             </div>
           </div>
         ) : (
-          <div role="dialog" aria-modal="true" aria-label="Loading task" aria-busy="true" className="flex h-full w-full flex-col gap-3 border-l border-line bg-surface p-5 text-ink-2">
-            <p role="status">Loading…</p>
+          <div role="dialog" aria-modal="true" aria-label={tx('Loading task')} aria-busy="true" className="flex h-full w-full flex-col gap-3 border-s border-line bg-surface p-5 text-ink-2">
+            <p role="status">{tx('Loading…')}</p>
             {closeButton}
           </div>
         )}
@@ -976,24 +975,23 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
       ) : null}
       {askClose ? (
         <ConfirmDialog
-          title="Discard your changes?"
-          confirmLabel="Discard"
-          keepLabel="Keep editing"
+          title={tx('Discard your changes?')}
+          confirmLabel={tx('Discard')}
+          keepLabel={tx('Keep editing')}
           onConfirm={() => {
             setAskClose(false);
             onClose();
           }}
           onClose={() => setAskClose(false)}
         >
-          What you typed in this task hasn’t been saved. It is lost if you close the task.
-        </ConfirmDialog>
+          {tx('What you typed in this task hasn’t been saved. It is lost if you close the task.')}</ConfirmDialog>
       ) : null}
       {toast ? (
         // Above the panel, so it is seen while the task stays open.
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4" onClick={(e) => e.stopPropagation()}>
           <p role="status" className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-lift">
             <span>{toast}</span>
-            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="text-ink-2 hover:text-ink">
+            <button type="button" onClick={() => setToast(null)} aria-label={tx('Dismiss')} className="text-ink-2 hover:text-ink">
               ✕
             </button>
           </p>

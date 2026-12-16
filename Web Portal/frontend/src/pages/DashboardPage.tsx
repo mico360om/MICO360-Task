@@ -1,7 +1,7 @@
 import { useWorkingTime } from '../lib/useWorkingTime';
 import { workingDaysLate, type WorkCalendar } from '../lib/working-days';
 import { useEffectiveAdmin } from '../lib/manager-view';
-import { dayText, instantDayText } from '../lib/day-words';
+import { dayText, instantDayText } from '../lib/i18n/day-words-b1';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -56,6 +56,8 @@ import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSl
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
 import { useMyAppreciations } from '../components/appreciation/useMyAppreciations';
 import { themeStyle } from '../lib/appreciation';
+import { currentLang, plural, t as tx } from '../lib/i18n';
+import { fill } from '../components/i18n/fill';
 
 /** Traffic-light colour for a completion percentage, so the bar reads its health at a glance (1.23.8: the health colours). */
 const completionColor = (pct: number): string => healthColour(pct >= 67 ? 'ON_TRACK' : pct >= 34 ? 'AT_RISK' : 'LATE');
@@ -82,26 +84,43 @@ function StatIcon({ children }: { children: ReactNode }) {
   );
 }
 
-const ACTION_LABEL: Record<string, string> = {
-  CREATED: 'created', MOVED: 'moved', COMPLETED: 'completed', REOPENED: 'reopened', ASSIGNED: 'assigned',
+// Arabic version: the verb in the language in force (context 'activity': a past-tense verb in a "who did what" line).
+const ACTION_LABEL: Record<string, () => string> = {
+  CREATED: () => tx('created', undefined, 'activity'),
+  MOVED: () => tx('moved', undefined, 'activity'),
+  COMPLETED: () => tx('completed', undefined, 'activity'),
+  REOPENED: () => tx('reopened', undefined, 'activity'),
+  ASSIGNED: () => tx('assigned', undefined, 'activity'),
   // Task approvals.
-  APPROVAL_REQUESTED: 'asked for approval on', APPROVED: 'approved', SENT_BACK: 'sent back', APPROVAL_WITHDRAWN: 'withdrew the approval request on',
+  APPROVAL_REQUESTED: () => tx('asked for approval on', undefined, 'activity'),
+  APPROVED: () => tx('approved', undefined, 'activity'),
+  SENT_BACK: () => tx('sent back', undefined, 'activity'),
+  APPROVAL_WITHDRAWN: () => tx('withdrew the approval request on', undefined, 'activity'),
   // Companies: a project's companies changed (a line on the project, no task).
-  PROJECT_COMPANIES_CHANGED: 'changed the companies of',
+  PROJECT_COMPANIES_CHANGED: () => tx('changed the companies of', undefined, 'activity'),
+  COMMENTED: () => tx('commented', undefined, 'activity'),
+  UPDATED: () => tx('updated', undefined, 'activity'),
+  ATTACHED: () => tx('attached', undefined, 'activity'),
+  UNASSIGNED: () => tx('unassigned', undefined, 'activity'),
+  DELETED: () => tx('deleted', undefined, 'activity'),
+  RESTORED: () => tx('restored', undefined, 'activity'),
+  ARCHIVED: () => tx('archived', undefined, 'activity'),
+  UNARCHIVED: () => tx('unarchived', undefined, 'activity'),
 };
-const actionLabel = (a: string) => ACTION_LABEL[a] ?? (a || '').toLowerCase().replace(/_/g, ' ');
+// Any other action: its name in English (as before); in another language the general "changed".
+const actionLabel = (a: string) => ACTION_LABEL[a]?.() ?? (currentLang() === 'en' ? (a || '').toLowerCase().replace(/_/g, ' ') : tx('changed', undefined, 'activity'));
 const actionTone = (a: string): string =>
   a === 'COMPLETED' || a === 'APPROVED' ? 'text-success' : a === 'SENT_BACK' ? 'text-warning' : a === 'MOVED' ? 'text-info' : a === 'CREATED' ? 'text-brand' : a === 'REOPENED' ? 'text-warning' : 'text-ink-2';
 
 function timeAgo(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
   if (!Number.isFinite(s) || s < 0) return '';
-  if (s < 60) return 'just now';
+  if (s < 60) return tx('just now');
   const m = Math.round(s / 60);
-  if (m < 60) return `${m}m ago`;
+  if (m < 60) return tx('{count}m ago', { count: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h}h ago`;
-  return `${Math.round(h / 24)}d ago`;
+  if (h < 24) return tx('{count}h ago', { count: h });
+  return tx('{count}d ago', { count: Math.round(h / 24) });
 }
 
 /**
@@ -112,13 +131,13 @@ function timeAgo(iso: string): string {
 export function dueMeta(due: string, timeZone: string, cal: WorkCalendar | null = null, now: Date = new Date()): { label: string; overdue: boolean } {
   const days = daysUntilDue(due, timeZone, now) ?? 0;
   if (days < 0) {
-    if (!cal) return { label: `${-days}d overdue`, overdue: true };
+    if (!cal) return { label: tx('{count}d overdue', { count: -days }), overdue: true };
     const n = workingDaysLate(dueDayKey(due, timeZone)!, todayKey(timeZone, now), cal);
-    return { label: n > 0 ? `${n} working day${n === 1 ? '' : 's'} overdue` : 'Overdue', overdue: true };
+    return { label: n > 0 ? plural(n, { one: '{count} working day overdue', other: '{count} working days overdue' }) : tx('Overdue'), overdue: true };
   }
-  if (days === 0) return { label: 'Due today', overdue: false };
-  if (days === 1) return { label: 'Due tomorrow', overdue: false };
-  return { label: `Due in ${days}d`, overdue: false };
+  if (days === 0) return { label: tx('Due today'), overdue: false };
+  if (days === 1) return { label: tx('Due tomorrow'), overdue: false };
+  return { label: tx('Due in {count}d', { count: days }), overdue: false };
 }
 
 /** 1.25.3: the person's dashboard arrangement as last seen on this device (a convenience: any failure = none). */
@@ -216,13 +235,13 @@ export function DashboardPage() {
   const chooseTarget = (target: LayoutTarget) => {
     setEditError(null);
     setEditing({ target, draft: target === 'mine' ? saved : defaultsQ.data ? defaultOf(target) : { widgets: [] }, reset: false });
-    setSaid(`Arranging: ${CUSTOMIZE_WORDS[target]}.`);
+    setSaid(tx('Arranging: {what}.', { what: tx(CUSTOMIZE_WORDS[target]) }));
   };
   const resetDraft = () => {
     if (!editing) return;
     const draft = editing.target === 'mine' ? layoutOrDefault(layoutQ.data?.defaultLayout ?? builtInLayout(isAdmin), isAdmin) : builtInLayout(editing.target === 'admins');
     setEditing({ ...editing, draft, reset: true });
-    setSaid(`${CUSTOMIZE_WORDS.resetDone} ${editing.target === 'mine' ? CUSTOMIZE_WORDS.done : CUSTOMIZE_WORDS.saveDefault} keeps it.`);
+    setSaid(tx('{reset} {button} keeps it.', { reset: tx(CUSTOMIZE_WORDS.resetDone), button: editing.target === 'mine' ? tx('Done', undefined, 'button') : tx(CUSTOMIZE_WORDS.saveDefault) }));
   };
   async function finishEditing() {
     if (!editing) return;
@@ -235,7 +254,7 @@ export function DashboardPage() {
         const unchanged = !layoutQ.data?.customized && sameLayout(editing.draft, { widgets: layoutOrDefault(layoutQ.data?.defaultLayout, isAdmin).widgets.filter(allowed) });
         const answer = await api.saveMyLayout(editing.reset || unchanged ? null : editing.draft);
         qc.setQueryData(MY_LAYOUT_KEY, answer);
-        setSaid(CUSTOMIZE_WORDS.saved);
+        setSaid(tx(CUSTOMIZE_WORDS.saved));
       } else {
         const answer = await api.saveDefault(editing.target, editing.reset ? null : editing.draft);
         qc.setQueryData(LAYOUT_DEFAULTS_KEY, answer);
@@ -244,7 +263,7 @@ export function DashboardPage() {
       }
       closeEditing();
     } catch {
-      setEditError(CUSTOMIZE_WORDS.saveFailed);
+      setEditError(tx(CUSTOMIZE_WORDS.saveFailed));
     } finally {
       setSaving(false);
     }
@@ -260,7 +279,7 @@ export function DashboardPage() {
   const statusData = Object.entries(statusQ.data ?? {})
     .sort(([a], [b]) => statusRank(a) - statusRank(b))
     .map(([category, count]) => ({
-      label: STATUS_META[category]?.label ?? category, value: count, color: statusColour(category),
+      label: STATUS_META[category] ? tx(STATUS_META[category].label) : category, value: count, color: statusColour(category),
     }));
   const perfFiltered = projectFilter ? perf.filter((p) => p.projectId === projectFilter) : perf;
   const perfData = perfFiltered.map((p) => ({ label: p.projectName, value: p.completionPct, color: completionColor(p.completionPct) }));
@@ -283,7 +302,7 @@ export function DashboardPage() {
   // in company days and the company's week (its week start; Sunday until an administrator sets one).
   const companyWeekStart = useCompanyWeekStart();
   const mine = useMemo(() => myDueCounts(myTasksQ.data ?? [], { timeZone, weekStart: companyWeekStart }), [myTasksQ.data, timeZone, companyWeekStart]);
-  const weekHint = mine.weekEnd === mine.today ? 'Today, the week’s last day' : `Today – ${dayText(mine.weekEnd, { weekday: 'short', year: false })}`;
+  const weekHint = mine.weekEnd === mine.today ? tx('Today, the week’s last day') : tx('Today – {day}', { day: dayText(mine.weekEnd, { weekday: 'short', year: false }) });
   const recent = (activityQ.data ?? []).slice(0, rowsForHeight(6, windowHeight));
   // A company's (or a newcomer's) first day: no project and no task yet, as the server says (never
   // while loading or after a failed load). Empty charts and "nothing due" would say nothing useful:
@@ -307,7 +326,7 @@ export function DashboardPage() {
     switch (id) {
       case 'your-day':
         return (
-          <Suspense fallback={<section className="card card-pad" aria-busy="true"><h2 className="eyebrow">Your day</h2></section>}>
+          <Suspense fallback={<section className="card card-pad" aria-busy="true"><h2 className="eyebrow">{tx('Your day')}</h2></section>}>
             <YourDayWidget onOpenTask={openTask} size={size} />
           </Suspense>
         );
@@ -318,25 +337,25 @@ export function DashboardPage() {
         // their own overdue work and what is due this week. Two to a row on a phone (and when Small).
         return (
           <div data-testid="stat-tiles" data-count={4} className={`grid grid-cols-2 gap-3 ${size === 'wide' ? 'lg:grid-cols-4' : ''}`}>
-            <Reveal delay={1} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label="My tasks" value={myTasksQ.data?.length ?? '—'} tone="brand" icon={<StatIcon>{icon.tasks}</StatIcon>} hint="Assigned to you" /></Link></Reveal>
-            <Reveal delay={2} className="h-full"><Link to="/projects" className={TILE_LINK}><StatTile label="Projects" value={projectsQ.data?.length ?? '—'} tone="info" icon={<StatIcon>{icon.folder}</StatIcon>} hint="Active workspaces" /></Link></Reveal>
-            {isAdmin ? <Reveal delay={3} className="h-full"><Link to="/reports" className={TILE_LINK}><StatTile label="All tasks" value={perfQ.data ? totals.total : '—'} tone="success" icon={<StatIcon>{icon.layers}</StatIcon>} hint={perfQ.data ? `${totals.completed} completed` : undefined} /></Link></Reveal> : null}
-            {isAdmin ? <Reveal delay={4} className="h-full"><Link to="/reports" className={TILE_LINK}><StatTile label="Overdue" value={perfQ.data ? totals.overdue : '—'} tone="overdue" icon={<StatIcon>{icon.alert}</StatIcon>} hint={perfQ.data ? (totals.total ? `${Math.round((totals.overdue / totals.total) * 100)}% of tasks` : 'No tasks yet') : undefined} /></Link></Reveal> : null}
-            {!isAdmin ? <Reveal delay={3} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label="Overdue" value={myTasksQ.data ? mine.overdue : '—'} tone="overdue" icon={<StatIcon>{icon.alert}</StatIcon>} hint={myTasksQ.data ? (mine.overdue ? 'Past their due day' : 'Nothing late') : undefined} /></Link></Reveal> : null}
-            {!isAdmin ? <Reveal delay={4} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label="Due this week" value={myTasksQ.data ? mine.dueThisWeek : '—'} tone="soon" icon={<StatIcon>{icon.week}</StatIcon>} hint={myTasksQ.data ? weekHint : undefined} /></Link></Reveal> : null}
+            <Reveal delay={1} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label={tx('My tasks')} value={myTasksQ.data?.length ?? '—'} tone="brand" icon={<StatIcon>{icon.tasks}</StatIcon>} hint={tx('Assigned to you')} /></Link></Reveal>
+            <Reveal delay={2} className="h-full"><Link to="/projects" className={TILE_LINK}><StatTile label={tx('Projects')} value={projectsQ.data?.length ?? '—'} tone="info" icon={<StatIcon>{icon.folder}</StatIcon>} hint={tx('Active workspaces')} /></Link></Reveal>
+            {isAdmin ? <Reveal delay={3} className="h-full"><Link to="/reports" className={TILE_LINK}><StatTile label={tx('All tasks')} value={perfQ.data ? totals.total : '—'} tone="success" icon={<StatIcon>{icon.layers}</StatIcon>} hint={perfQ.data ? tx('{count} completed', { count: totals.completed }) : undefined} /></Link></Reveal> : null}
+            {isAdmin ? <Reveal delay={4} className="h-full"><Link to="/reports" className={TILE_LINK}><StatTile label={tx('Overdue')} value={perfQ.data ? totals.overdue : '—'} tone="overdue" icon={<StatIcon>{icon.alert}</StatIcon>} hint={perfQ.data ? (totals.total ? tx('{pct}% of tasks', { pct: Math.round((totals.overdue / totals.total) * 100) }) : tx('No tasks yet')) : undefined} /></Link></Reveal> : null}
+            {!isAdmin ? <Reveal delay={3} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label={tx('Overdue')} value={myTasksQ.data ? mine.overdue : '—'} tone="overdue" icon={<StatIcon>{icon.alert}</StatIcon>} hint={myTasksQ.data ? (mine.overdue ? tx('Past their due day') : tx('Nothing late')) : undefined} /></Link></Reveal> : null}
+            {!isAdmin ? <Reveal delay={4} className="h-full"><Link to="/my-tasks" className={TILE_LINK}><StatTile label={tx('Due this week')} value={myTasksQ.data ? mine.dueThisWeek : '—'} tone="soon" icon={<StatIcon>{icon.week}</StatIcon>} hint={myTasksQ.data ? weekHint : undefined} /></Link></Reveal> : null}
           </div>
         );
       case 'status-chart':
         return (
           <Reveal>
             <section className="card card-pad">
-              <h2 className="eyebrow mb-3">Tasks by status</h2>
+              <h2 className="eyebrow mb-3">{tx('Tasks by status')}</h2>
               {statusQ.isLoading ? (
-                <div className="skeleton h-40 rounded-lg" aria-label="Loading the status chart" />
+                <div className="skeleton h-40 rounded-lg" aria-label={tx('Loading the status chart')} />
               ) : statusQ.isError ? (
-                <LoadError what="the status chart" onRetry={() => void statusQ.refetch()} />
+                <LoadError what={tx('the status chart')} onRetry={() => void statusQ.refetch()} />
               ) : (
-                <BarChart data={statusData} ariaLabel="Tasks by status" />
+                <BarChart data={statusData} ariaLabel={tx('Tasks by status')} />
               )}
             </section>
           </Reveal>
@@ -346,23 +365,23 @@ export function DashboardPage() {
           <Reveal delay={1}>
             <section className="card card-pad">
               <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="eyebrow">Project completion</h2>
+                <h2 className="eyebrow">{tx('Project completion')}</h2>
                 <div className="w-44">
                   <SearchableSelect
-                    ariaLabel="Filter by project"
+                    ariaLabel={tx('Filter by project')}
                     value={projectFilter}
                     onChange={(v) => setProjectFilter(v)}
-                    options={[{ value: '', label: 'All projects' }, ...perf.map((p) => namedProjectOption(p.projectId, p.projectName, Array.isArray(projectsQ.data) ? projectsQ.data : null))]}
+                    options={[{ value: '', label: tx('All projects') }, ...perf.map((p) => namedProjectOption(p.projectId, p.projectName, Array.isArray(projectsQ.data) ? projectsQ.data : null))]}
                   />
                 </div>
               </div>
               {/* An outage must not read as "no data yet". */}
               {perfQ.isLoading ? (
-                <div className="skeleton h-40 rounded-lg" aria-label="Loading project completion" />
+                <div className="skeleton h-40 rounded-lg" aria-label={tx('Loading project completion')} />
               ) : perfQ.isError ? (
-                <LoadError what="project completion" onRetry={() => void perfQ.refetch()} />
+                <LoadError what={tx('project completion')} onRetry={() => void perfQ.refetch()} />
               ) : (
-                <BarChart data={perfData} unit="%" max={100} ariaLabel="Project completion" />
+                <BarChart data={perfData} unit="%" max={100} ariaLabel={tx('Project completion')} />
               )}
             </section>
           </Reveal>
@@ -372,15 +391,15 @@ export function DashboardPage() {
           <Reveal>
             <section className="card card-pad">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="eyebrow">Your open tasks</h2>
-                <Link to="/my-tasks" className="tap text-xs font-semibold text-brand hover:underline">View all</Link>
+                <h2 className="eyebrow">{tx('Your open tasks')}</h2>
+                <Link to="/my-tasks" className="tap text-xs font-semibold text-brand hover:underline">{tx('View all')}</Link>
               </div>
               {myTasksQ.isLoading ? (
-                <RowsSkeleton label="Loading your tasks" rows={6} stacked={size === 'small'} />
+                <RowsSkeleton label={tx('Loading your tasks')} rows={6} stacked={size === 'small'} />
               ) : myTasksQ.isError ? (
-                <LoadError what="your tasks" onRetry={() => void myTasksQ.refetch()} className="py-4 text-center" />
+                <LoadError what={tx('your tasks')} onRetry={() => void myTasksQ.refetch()} className="py-4 text-center" />
               ) : openTasks.length === 0 ? (
-                <EmptyState bare title="Nothing open assigned to you" description="Open tasks assigned to you will appear here." />
+                <EmptyState bare title={tx('Nothing open assigned to you')} description={tx('Open tasks assigned to you will appear here.')} />
               ) : (
                 <ul className="flex flex-col">
                   {openTasks.slice(0, rowsForHeight(8, windowHeight)).map((t) => (
@@ -399,16 +418,16 @@ export function DashboardPage() {
           <Reveal delay={1}>
             <section className="card card-pad">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="eyebrow">Due soon</h2>
-                <Link to="/calendar" className="tap text-xs font-semibold text-brand hover:underline">Calendar</Link>
+                <h2 className="eyebrow">{tx('Due soon')}</h2>
+                <Link to="/calendar" className="tap text-xs font-semibold text-brand hover:underline">{tx('Calendar')}</Link>
               </div>
               {allTasksQ.isLoading ? (
-                <RowsSkeleton label="Loading due tasks" rows={6} stacked={size === 'small'} />
+                <RowsSkeleton label={tx('Loading due tasks')} rows={6} stacked={size === 'small'} />
               ) : allTasksQ.isError ? (
                 // An outage must never read as "all clear".
-                <LoadError what="due tasks" onRetry={() => void allTasksQ.refetch()} className="py-4 text-center" />
+                <LoadError what={tx('due tasks')} onRetry={() => void allTasksQ.refetch()} className="py-4 text-center" />
               ) : dueSoon.length === 0 ? (
-                <p className="flex items-center justify-center gap-1.5 py-4 text-center text-sm text-ink-2"><span className="text-success">{Icon.checkCircle}</span>Nothing due — you’re all clear.</p>
+                <p className="flex items-center justify-center gap-1.5 py-4 text-center text-sm text-ink-2"><span className="text-success">{Icon.checkCircle}</span>{tx('Nothing due — you’re all clear.')}</p>
               ) : (
                 <ul className="flex flex-col">
                   {dueSoon.map((t) => (
@@ -424,15 +443,15 @@ export function DashboardPage() {
           <Reveal delay={2}>
             <section className="card card-pad">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="eyebrow">Recent activity</h2>
-                <Link to="/activity" className="tap text-xs font-semibold text-brand hover:underline">View all</Link>
+                <h2 className="eyebrow">{tx('Recent activity')}</h2>
+                <Link to="/activity" className="tap text-xs font-semibold text-brand hover:underline">{tx('View all')}</Link>
               </div>
               {activityQ.isError ? (
-                <LoadError what="recent activity" onRetry={() => void activityQ.refetch()} className="py-4 text-center" />
+                <LoadError what={tx('recent activity')} onRetry={() => void activityQ.refetch()} className="py-4 text-center" />
               ) : activityQ.isLoading ? (
-                <RowsSkeleton label="Loading recent activity" rows={6} activity />
+                <RowsSkeleton label={tx('Loading recent activity')} rows={6} activity />
               ) : recent.length === 0 ? (
-                <p className="py-4 text-center text-sm text-ink-2">No activity yet — new, moved and finished tasks show up here.</p>
+                <p className="py-4 text-center text-sm text-ink-2">{tx('No activity yet — new, moved and finished tasks show up here.')}</p>
               ) : (
                 <ul className="flex flex-col gap-3">
                   {recent.map((a) => (
@@ -505,18 +524,19 @@ export function DashboardPage() {
         className={`relative overflow-hidden rounded-2xl ${appreciation ? 'ap-band shadow-soft ' : 'bg-brand-gradient shadow-brand text-white '}px-5 py-4 animate-fade-in-up phone:px-4 phone:py-3 sm:px-6`}
         {...(appreciation ? { style: themeStyle(appreciation.theme), 'data-appreciation-theme': appreciation.theme } : {})}
       >
-        <div className={`pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full ${appreciation ? 'ap-veil-soft' : 'bg-white/10'} blur-2xl`} />
-        <div className="pointer-events-none absolute -bottom-16 right-24 h-32 w-32 rounded-full bg-black/10 blur-2xl" />
+        <div className={`pointer-events-none absolute -end-10 -top-16 h-40 w-40 rounded-full ${appreciation ? 'ap-veil-soft' : 'bg-white/10'} blur-2xl`} />
+        <div className="pointer-events-none absolute -bottom-16 end-24 h-32 w-32 rounded-full bg-black/10 blur-2xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider ap-ink-90">{today}</div>
             <h1 className="font-display text-2xl font-extrabold tracking-tightish sm:text-[1.75rem]">
-              {firstDay ? 'Welcome' : 'Welcome back'}, <bdi>{greetingName(user)}</bdi>.
+              {/* One sentence (Arabic word order), the name in its own direction (it read ".Khurram ,Welcome back"). */}
+              {fill(firstDay ? tx('Welcome, {name}.') : tx('Welcome back, {name}.'), { name: <bdi dir="auto">{greetingName(user)}</bdi> })}
             </h1>
             <p className="mt-0.5 hidden text-sm sm:block">
               {firstDay
-                ? 'Your workspace is ready. A few steps and your team’s work will show up here.'
-                : 'Here’s a snapshot of your work. Jump into a board, review what’s due, and keep things moving.'}
+                ? tx('Your workspace is ready. A few steps and your team’s work will show up here.')
+                : tx('Here’s a snapshot of your work. Jump into a board, review what’s due, and keep things moving.')}
             </p>
             {/* Offline app (12 Dec 2026): "Offline ready · synced 10:42" — installed app only (a tab: nothing). */}
             <div className="mt-2 flex min-w-0 empty:hidden">
@@ -528,11 +548,9 @@ export function DashboardPage() {
             <div className="flex flex-wrap gap-2">
               {/* Phone app (15 Dec 2026): a phone has My Tasks on its tab bar and the board in More — Customize alone here. */}
               <Link to="/board" className={`${BAND_LINK} phone:hidden bg-white text-[#8B1E1E] shadow-soft hover:shadow-lift`}>
-                Open board
-              </Link>
+                {tx('Open board')}</Link>
               <Link to="/my-tasks" className={`${BAND_LINK} phone:hidden ap-ghost backdrop-blur`}>
-                View my tasks
-              </Link>
+                {tx('View my tasks')}</Link>
               <button
                 ref={customizeButton}
                 type="button"
@@ -544,7 +562,7 @@ export function DashboardPage() {
                 className={`${BAND_LINK} ap-ghost gap-1.5 backdrop-blur disabled:opacity-70`}
               >
                 <CustomizeIcon />
-                {CUSTOMIZE_WORDS.open}
+                {tx(CUSTOMIZE_WORDS.open)}
               </button>
             </div>
           )}
@@ -598,7 +616,7 @@ export function DashboardPage() {
           room, three on a big monitor; Wide takes the whole row, Small one column, and the last in a row that
           isn't full stretches to fill it. Cards in a row end level (index.css .dash-cell). */}
       {!widgetsReady ? (
-        <div data-testid="dashboard-widgets-loading" aria-busy="true" aria-label="Loading your dashboard" className="grid gap-4 sm:grid-cols-2">
+        <div data-testid="dashboard-widgets-loading" aria-busy="true" aria-label={tx('Loading your dashboard')} className="grid gap-4 sm:grid-cols-2">
           <div className="skeleton h-40 rounded-xl sm:col-span-2" />
           <div className="skeleton h-72 rounded-xl" />
           <div className="skeleton h-72 rounded-xl" />
@@ -625,11 +643,11 @@ export function DashboardPage() {
           <EmptyState
             titleAs="h2"
             icon={FirstStepsIcon}
-            title={isAdmin ? 'Set up your workspace' : 'You’re not on a project yet'}
+            title={isAdmin ? tx('Set up your workspace') : tx('You’re not on a project yet')}
             description={
               isAdmin
-                ? 'Create your first project, then add the people who will work in it. Their tasks, due dates and progress will show up here.'
-                : 'Ask your administrator to add you to a project, or create your own to start adding tasks.'
+                ? tx('Create your first project, then add the people who will work in it. Their tasks, due dates and progress will show up here.')
+                : tx('Ask your administrator to add you to a project, or create your own to start adding tasks.')
             }
             action={<FirstStepsActions />}
           />
@@ -655,7 +673,7 @@ function TaskRow({ task, onOpen, showDue, timeZone, stacked }: { task: ApiTask; 
     <li>
       <button
         onClick={onOpen}
-        className={`flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-2 py-2 text-left text-sm transition-colors hover:bg-ground sm:flex-nowrap ${stacked ? 'lg:flex-wrap 2xl:flex-nowrap' : ''}`}
+        className={`flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-2 py-2 text-start text-sm transition-colors hover:bg-ground sm:flex-nowrap ${stacked ? 'lg:flex-wrap 2xl:flex-nowrap' : ''}`}
       >
         <TaskKey value={task.key} />
         <span dir="auto" title={task.title} className={`order-first min-w-0 flex-1 basis-full truncate text-start text-ink sm:order-none sm:basis-0 ${stacked ? 'lg:order-first lg:basis-full 2xl:order-none 2xl:basis-0' : ''}`}>{task.title}</span>
@@ -688,7 +706,7 @@ function RowsSkeleton({ label, rows, stacked = false, activity = false }: { labe
 }
 
 function ActivityRow({ a, onOpenTask }: { a: ApiActivity; onOpenTask: (taskId: string) => void }) {
-  const who = a.actor?.name ?? 'Someone';
+  const who = a.actor?.name ?? tx('Someone');
   // "Aisha Khan assigned MICO-3 to Omar Ahmed" (it read "assigned to MICO-3").
   const assignee = a.action === 'ASSIGNED' && typeof a.meta?.assignee === 'string' ? a.meta.assignee : null;
   return (
@@ -696,17 +714,17 @@ function ActivityRow({ a, onOpenTask }: { a: ApiActivity; onOpenTask: (taskId: s
       <Avatar name={who} src={a.actor?.avatarUrl} size="sm" decorative />
       <div className="min-w-0 flex-1">
         <p className="leading-snug text-ink">
-          <bdi className="font-semibold">{who}</bdi> <span className={actionTone(a.action)}>{actionLabel(a.action)}</span>{' '}
-          {a.task ? (
-            <TaskKeyButton value={a.task.key} onClick={() => onOpenTask(a.task!.id)} className="align-middle" />
-          ) : a.project ? (
-            <bdi className="text-ink-2">{a.project.name}</bdi>
-          ) : null}
-          {assignee ? (
-            <>
-              {' '}to <bdi className="font-medium">{assignee}</bdi>
-            </>
-          ) : null}
+          {/* One sentence in the language in force: "Aisha Khan assigned MICO-3 to Omar Ahmed". */}
+          {fill(assignee ? tx('{who} {action} {target} to {assignee}') : tx('{who} {action} {target}'), {
+            who: <bdi dir="auto" className="font-semibold">{who}</bdi>,
+            action: <span className={actionTone(a.action)}>{actionLabel(a.action)}</span>,
+            target: a.task ? (
+              <TaskKeyButton value={a.task.key} onClick={() => onOpenTask(a.task!.id)} className="align-middle" />
+            ) : a.project ? (
+              <bdi dir="auto" className="text-ink-2">{a.project.name}</bdi>
+            ) : null,
+            assignee: <bdi dir="auto" className="font-medium">{assignee}</bdi>,
+          })}
         </p>
         <p className="text-[11px] text-ink-2">{timeAgo(a.createdAt)}</p>
       </div>

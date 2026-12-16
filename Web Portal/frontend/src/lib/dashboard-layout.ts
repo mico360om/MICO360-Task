@@ -1,3 +1,4 @@
+import { msg, t } from './i18n';
 import { WIDGET_IDS, type DashboardLayout, type LayoutGroup, type WidgetId, type WidgetPlace, type WidgetSize } from '../api/dashboard';
 
 /**
@@ -8,39 +9,39 @@ import { WIDGET_IDS, type DashboardLayout, type LayoutGroup, type WidgetId, type
  */
 
 export const WIDGET_NAME: Record<WidgetId, string> = {
-  priorities: 'My Priorities Today',
-  stats: 'Stat tiles',
-  'open-tasks': 'Your open tasks',
-  approvals: 'Approvals',
-  'due-soon': 'Due soon',
-  activity: 'Recent activity',
-  'status-chart': 'Tasks by status',
-  completion: 'Project completion',
-  'your-day': 'Your day',
+  priorities: msg('My Priorities Today'),
+  stats: msg('Stat tiles'),
+  'open-tasks': msg('Your open tasks'),
+  approvals: msg('Approvals'),
+  'due-soon': msg('Due soon'),
+  activity: msg('Recent activity'),
+  'status-chart': msg('Tasks by status'),
+  completion: msg('Project completion'),
+  'your-day': msg('Your day'),
 };
 
 /** Only administrators see these (owner call 1). */
 export const ADMIN_ONLY_WIDGETS: ReadonlySet<WidgetId> = new Set<WidgetId>(['status-chart', 'completion']);
 
 export const CUSTOMIZE_WORDS = {
-  open: 'Customize dashboard',
-  title: 'Customize dashboard',
-  note: 'Drag a widget by its handle, or use Move up and Move down. Hide what you don’t need, and make each one Small or Wide.',
-  phoneNote: 'On a phone every widget takes the full width; your order and hidden widgets still apply.',
-  reset: 'Reset to default',
-  done: 'Done',
-  cancel: 'Cancel',
-  saveDefault: 'Save as the default',
-  mine: 'My dashboard',
-  admins: 'Default for administrators',
-  everyone: 'Default for everyone else',
-  arranging: 'Arranging',
-  defaultNote: 'People who never customized their Dashboard follow this default. “Reset to default” returns to it.',
-  everyoneNote: 'Everyone else doesn’t see the administrators’ charts, so they aren’t listed here.',
-  saved: 'Your dashboard is saved.',
-  savedDefault: (group: LayoutGroup) => (group === 'admins' ? 'Saved the default for administrators.' : 'Saved the default for everyone else.'),
-  resetDone: 'Back to the default.',
-  saveFailed: 'Couldn’t save the arrangement. Please try again.',
+  open: msg('Customize dashboard'),
+  title: msg('Customize dashboard'),
+  note: msg('Drag a widget by its handle, or use Move up and Move down. Hide what you don’t need, and make each one Small or Wide.'),
+  phoneNote: msg('On a phone every widget takes the full width; your order and hidden widgets still apply.'),
+  reset: msg('Reset to default'),
+  done: msg('Done'),
+  cancel: msg('Cancel'),
+  saveDefault: msg('Save as the default'),
+  mine: msg('My dashboard'),
+  admins: msg('Default for administrators'),
+  everyone: msg('Default for everyone else'),
+  arranging: msg('Arranging'),
+  defaultNote: msg('People who never customized their Dashboard follow this default. “Reset to default” returns to it.'),
+  everyoneNote: msg('Everyone else doesn’t see the administrators’ charts, so they aren’t listed here.'),
+  saved: msg('Your dashboard is saved.'),
+  savedDefault: (group: LayoutGroup) => (group === 'admins' ? t('Saved the default for administrators.') : t('Saved the default for everyone else.')),
+  resetDone: msg('Back to the default.'),
+  saveFailed: msg('Couldn’t save the arrangement. Please try again.'),
 } as const;
 
 const place = (id: WidgetId, size: WidgetSize = 'small', hidden = false): WidgetPlace => ({ id, hidden, size });
@@ -91,7 +92,7 @@ export function moveTo(layout: DashboardLayout, id: WidgetId, overId: WidgetId):
 /** What a screen reader hears: "Due soon moved to position 4 of 6." */
 export function movedAnnouncement(layout: DashboardLayout, id: WidgetId): string {
   const at = layout.widgets.findIndex((w) => w.id === id);
-  return `${WIDGET_NAME[id]} moved to position ${at + 1} of ${layout.widgets.length}.`;
+  return t('{name} moved to position {at} of {count}.', { name: t(WIDGET_NAME[id]), at: at + 1, count: layout.widgets.length });
 }
 
 export function toggleHidden(layout: DashboardLayout, id: WidgetId): DashboardLayout {

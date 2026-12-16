@@ -6,6 +6,7 @@ import { CategoryChip } from '../CategoryChip';
 import { CategoryPicker, type PickableCategory } from '../task-form/category-picker';
 import { PencilIcon } from './inline-text';
 import { SaveIndicator, useSaveState, useOwnEscape } from './save-state';
+import { t } from '../../lib/i18n';
 
 /**
  * 1.24 The task panel's "Categories": the task's categories as chips in their colours, and — for
@@ -79,12 +80,12 @@ export function CategoriesBox({
               save.reset();
               setEditing(true);
             }}
-            aria-label="Edit categories"
-            title="Edit categories"
+            aria-label={t('Edit categories')}
+            title={t('Edit categories')}
             className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand/10 ${TOUCH_TALL}`}
           >
             <PencilIcon />
-            <span aria-hidden="true">Edit</span>
+            <span aria-hidden="true">{t('Edit')}</span>
           </button>
         ) : null}
       </div>
@@ -115,16 +116,14 @@ export function CategoriesBox({
               disabled={save.busy}
               className={`h-8 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}
             >
-              Save
-            </button>
+              {t('Save')}</button>
             <button
               type="button"
               onClick={close}
               disabled={save.busy}
               className={`h-8 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_TALL}`}
             >
-              Cancel
-            </button>
+              {t('Cancel')}</button>
           </div>
         </div>
       ) : categories.length > 0 ? (

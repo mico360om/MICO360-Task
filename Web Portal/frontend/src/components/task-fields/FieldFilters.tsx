@@ -3,6 +3,7 @@ import { activeFieldFilter, type FieldColumn } from '../../lib/task-field-column
 import type { FieldFilter } from '../../lib/task-fields';
 import { TOUCH_TALL } from '../../lib/touch';
 import { useOwnEscape } from '../task-drawer/save-state';
+import { t as tx } from '../../lib/i18n';
 
 export type FieldFilterState = Record<string, FieldFilter>;
 
@@ -46,7 +47,7 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
         data-field-filters-button
         className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors touch-wide:h-11 ${count ? 'border-brand bg-brand/5 text-brand' : 'border-line bg-surface text-ink-2 hover:text-ink'}`}
       >
-        Task fields{count ? <span className="tabular-nums">· {count}</span> : null}
+        {tx('Task fields')}{count ? <span className="tabular-nums">· {count}</span> : null}
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={open ? 'rotate-180' : ''}>
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -56,7 +57,7 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
           ref={panelRef}
           id={panelId}
           role="group"
-          aria-label="Filter by task fields"
+          aria-label={tx('Filter by task fields')}
           className="absolute z-30 mt-1 w-[min(22rem,calc(100vw-2rem))] space-y-3 rounded-xl border border-line bg-surface p-3 shadow-lift max-sm:fixed max-sm:inset-x-4 max-sm:w-auto"
         >
           {columns.map((c) => {
@@ -68,14 +69,14 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
               const type = c.type === 'DATE' ? 'date' : 'text';
               control = (
                 <div className="flex items-center gap-2">
-                  <input id={id} type={type} inputMode={type === 'text' ? 'decimal' : undefined} aria-label={`${c.name} from`} placeholder="From" value={r.from ?? ''} onChange={(e) => set(c.id, { ...r, from: e.target.value })} className={BOX} />
-                  <span className="text-xs text-ink-3">to</span>
-                  <input type={type} inputMode={type === 'text' ? 'decimal' : undefined} aria-label={`${c.name} to`} placeholder="To" value={r.to ?? ''} onChange={(e) => set(c.id, { ...r, to: e.target.value })} className={BOX} />
+                  <input id={id} type={type} inputMode={type === 'text' ? 'decimal' : undefined} aria-label={tx('{name} from', { name: c.name })} placeholder={tx('From')} value={r.from ?? ''} onChange={(e) => set(c.id, { ...r, from: e.target.value })} className={BOX} />
+                  <span className="text-xs text-ink-3">{tx('to')}</span>
+                  <input type={type} inputMode={type === 'text' ? 'decimal' : undefined} aria-label={tx('{name} to', { name: c.name })} placeholder={tx('To')} value={r.to ?? ''} onChange={(e) => set(c.id, { ...r, to: e.target.value })} className={BOX} />
                 </div>
               );
             } else if (c.type === 'DROPDOWN' || c.type === 'YES_NO') {
               const picked = f?.kind === 'pick' ? f.values : [];
-              const choices = c.type === 'YES_NO' ? [{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No' }] : c.options.map((o) => ({ v: o, l: o }));
+              const choices = c.type === 'YES_NO' ? [{ v: 'yes', l: tx('Yes') }, { v: 'no', l: tx('No') }] : c.options.map((o) => ({ v: o, l: o }));
               control = (
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {choices.map((o) => (
@@ -92,15 +93,15 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
                 </div>
               );
             } else {
-              const t = f?.kind === 'text' ? f.contains : '';
-              control = <input id={id} type="search" placeholder="Contains…" value={t} onChange={(e) => set(c.id, { kind: 'text', contains: e.target.value })} className={BOX} />;
+              const contains = f?.kind === 'text' ? f.contains : '';
+              control = <input id={id} type="search" placeholder={tx('Contains…')} value={contains} onChange={(e) => set(c.id, { kind: 'text', contains: e.target.value })} className={BOX} />;
             }
             return (
               <div key={c.id} data-field-filter={c.name}>
                 {c.type === 'DROPDOWN' || c.type === 'YES_NO' ? (
-                  <div className="mb-1 text-xs font-semibold text-ink-2">{c.name}</div>
+                  <div dir="auto" className="mb-1 text-xs font-semibold text-ink-2">{c.name}</div>
                 ) : (
-                  <label htmlFor={id} className="mb-1 block text-xs font-semibold text-ink-2">{c.name}</label>
+                  <label htmlFor={id} dir="auto" className="mb-1 block text-xs font-semibold text-ink-2">{c.name}</label>
                 )}
                 {control}
               </div>
@@ -108,11 +109,9 @@ export function FieldFilters({ columns, value, onChange }: { columns: FieldColum
           })}
           <div className="flex justify-between gap-2">
             <button type="button" onClick={() => onChange({})} disabled={!count} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-40 ${TOUCH_TALL}`}>
-              Clear
-            </button>
+              {tx('Clear')}</button>
             <button type="button" onClick={() => setOpen(false)} className={`rounded-lg px-3 py-1 text-xs font-semibold text-brand hover:bg-brand/10 ${TOUCH_TALL}`}>
-              Done
-            </button>
+              {tx('Done', undefined, 'button')}</button>
           </div>
         </div>
       ) : null}

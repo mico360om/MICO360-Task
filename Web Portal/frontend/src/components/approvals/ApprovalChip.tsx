@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 /** The hourglass of a task waiting for approval. */
 export function WaitingIcon({ size = 12 }: { size?: number }) {
   return (
@@ -15,11 +16,10 @@ export function ApprovalChip({ size = 'xs', className = '' }: { size?: 'xs' | 's
   return (
     <span
       data-testid="approval-chip"
-      title="Finished, waiting for a project manager to approve it"
+      title={t('Finished, waiting for a project manager to approve it')}
       className={`inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-md bg-warning-soft font-semibold text-warning ${size === 'xs' ? 'px-1 py-0.5 text-[11px]' : 'px-1.5 py-0.5 text-xs'} ${className}`}
     >
       <WaitingIcon size={size === 'xs' ? 11 : 12} />
-      Waiting for approval
-    </span>
+      {t('Waiting for approval')}</span>
   );
 }

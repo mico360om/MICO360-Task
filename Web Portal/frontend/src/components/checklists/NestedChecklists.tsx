@@ -12,6 +12,7 @@ import {
   CHECKLIST_DEPTH_MAX,
   CHECKLIST_TEXT_MAX,
   CHECKLISTS_MAX,
+  DEFAULT_CHECKLIST_TITLE,
   composerKey,
   dueWords,
   findNode,
@@ -28,6 +29,7 @@ import {
 } from '../../lib/checklist-tree';
 import { ActionsMenu, AssignStrip, ChevronIcon, DueStrip, ICON_BUTTON, ProgressBar, SuggestionReview, type MenuEntry } from './checklist-parts';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** What a delete answers when it can be undone (the batch to restore). */
 export interface ChecklistRemovedBatch {
@@ -93,7 +95,6 @@ const NOTE_MS = 4000;
 const NO_ACTIONS: ChecklistActions = {};
 const INDENT_PX = 20;
 const INDENT_LEVELS = 4;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const quote = (s: string) => `“${s}”`;
 const isEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing;
 
@@ -306,7 +307,7 @@ export function NestedChecklists({
     if (texts.length === 0) return Promise.resolve(null);
     const work = addQueue.current.then(async () => {
       let last: string | null = null;
-      const ok = await run(at.listId || null, 'Couldn’t add the item.', async () => {
+      const ok = await run(at.listId || null, tx('Couldn’t add the item.'), async () => {
         let place = at;
         if (texts.length > 1 && actions.addItems) {
           for (let i = 0; i < texts.length; i += BATCH_MAX) {
@@ -337,7 +338,7 @@ export function NestedChecklists({
     if (node.children.length > 0) {
       // A parent follows its sub-items (owner, 6 Nov): it says why and changes nothing.
       const open = node.subTotal - node.subDone;
-      setNote({ id, text: open > 0 ? `${plural(open, 'sub-item')} still open` : 'Its sub-items are all done — reopen one of them instead.' });
+      setNote({ id, text: open > 0 ? plural(open, { one: '{count} sub-item still open', other: '{count} sub-items still open' }) : tx('Its sub-items are all done — reopen one of them instead.') });
       return;
     }
     const next = !node.done;
@@ -361,26 +362,26 @@ export function NestedChecklists({
           if (!latest()) return;
           // Not saved: the tick goes back as it was.
           setTicks(drop);
-          setProblem({ listId: listId || null, text: failureMessage(err, 'Couldn’t update the checklist.') });
+          setProblem({ listId: listId || null, text: failureMessage(err, tx('Couldn’t update the checklist.')) });
         },
       );
   }
 
   async function removeItem(id: string, text: string, subItems: number, listId: string) {
     let answer: ChecklistRemovedBatch | void = undefined;
-    const ok = await run(listId, 'Couldn’t delete it.', async () => {
+    const ok = await run(listId, tx('Couldn’t delete it.'), async () => {
       answer = await actions.remove?.(id);
     });
     if (!ok) return;
     if (editing === id) setEditing(null);
-    afterDelete(answer, `Deleted ${quote(text)}${subItems ? ` and its ${plural(subItems, 'sub-item')}` : ''}.`, listId);
+    afterDelete(answer, subItems ? plural(subItems, { one: 'Deleted {item} and its {count} sub-item.', other: 'Deleted {item} and its {count} sub-items.' }, { item: quote(text) }) : tx('Deleted {item}.', { item: quote(text) }), listId);
   }
   async function removeList(id: string, title: string, listId: string) {
     let answer: ChecklistRemovedBatch | void = undefined;
-    const ok = await run(listId, 'Couldn’t delete the checklist.', async () => {
+    const ok = await run(listId, tx('Couldn’t delete the checklist.'), async () => {
       answer = await actions.removeList?.(id);
     });
-    if (ok) afterDelete(answer, `Deleted the checklist ${quote(title)}.`, null);
+    if (ok) afterDelete(answer, tx('Deleted the checklist {name}.', { name: quote(title) }), null);
   }
   /** After a delete: Undo (when it can be undone), focused, so nothing is lost by a misclick. */
   function afterDelete(answer: ChecklistRemovedBatch | void, text: string, listId: string | null) {
@@ -395,8 +396,8 @@ export function NestedChecklists({
   async function undoDelete() {
     const batchId = undo?.batchId;
     if (!batchId || !actions.restore) return;
-    const ok = await run(null, 'Couldn’t restore it.', () => actions.restore!(batchId));
-    setUndo(ok ? { batchId: null, text: 'Restored.' } : null);
+    const ok = await run(null, tx('Couldn’t restore it.'), () => actions.restore!(batchId));
+    setUndo(ok ? { batchId: null, text: tx('Restored.') } : null);
   }
 
   function askDelete(node: CLNode, listId: string) {
@@ -410,10 +411,10 @@ export function NestedChecklists({
     setProblem(null);
     try {
       const steps = (await onSuggest()) ?? [];
-      if (steps.length === 0) setProblem({ listId: listId || null, text: 'The AI had no steps to suggest for this task.' });
+      if (steps.length === 0) setProblem({ listId: listId || null, text: tx('The AI had no steps to suggest for this task.') });
       else setSuggestion({ listId, steps });
     } catch (err) {
-      setProblem({ listId: listId || null, text: failureMessage(err, 'The AI suggestion failed.') });
+      setProblem({ listId: listId || null, text: failureMessage(err, tx('The AI suggestion failed.')) });
     } finally {
       setSuggesting(null);
     }
@@ -469,7 +470,7 @@ export function NestedChecklists({
     const title = (newList ?? '').trim();
     if (!title || !actions.addList) return;
     let id: string | void = undefined;
-    const ok = await run(null, 'Couldn’t add the checklist.', async () => {
+    const ok = await run(null, tx('Couldn’t add the checklist.'), async () => {
       id = await actions.addList!(title.slice(0, CHECKLIST_TEXT_MAX), lastListId);
     });
     if (!ok) return;
@@ -489,12 +490,12 @@ export function NestedChecklists({
           renaming={renamingList === card.list.id}
           onRenamed={() => setRenamingList(null)}
           menu={[
-            ...(actions.renameList && !card.implicit ? [{ label: 'Rename', onSelect: () => setRenamingList(card.list.id) }] : []),
-            ...(actions.duplicateList && !card.implicit ? [{ label: 'Duplicate', onSelect: () => void run(card.list.id, 'Couldn’t duplicate the checklist.', () => actions.duplicateList!(card.list.id)) }] : []),
+            ...(actions.renameList && !card.implicit ? [{ label: tx('Rename'), onSelect: () => setRenamingList(card.list.id) }] : []),
+            ...(actions.duplicateList && !card.implicit ? [{ label: tx('Duplicate'), onSelect: () => void run(card.list.id, tx('Couldn’t duplicate the checklist.'), () => actions.duplicateList!(card.list.id)) }] : []),
             ...(hasParents(card.list.id)
               ? [
                   {
-                    label: 'Collapse all',
+                    label: tx('Collapse all'),
                     onSelect: () => {
                       const next = new Set(collapsed);
                       const walk = (ns: CLNode[]) => ns.forEach((n) => (n.children.length ? (next.add(n.item.id), walk(n.children)) : null));
@@ -503,7 +504,7 @@ export function NestedChecklists({
                     },
                   },
                   {
-                    label: 'Expand all',
+                    label: tx('Expand all'),
                     onSelect: () => {
                       const next = new Set(collapsed);
                       const walk = (ns: CLNode[]) => ns.forEach((n) => (next.delete(n.item.id), walk(n.children)));
@@ -513,11 +514,11 @@ export function NestedChecklists({
                   },
                 ]
               : []),
-            ...(onSuggest && canAdd ? [{ label: 'Suggest steps (AI)', onSelect: () => void suggestFor(card.list.id) }] : []),
+            ...(onSuggest && canAdd ? [{ label: tx('Suggest steps (AI)'), onSelect: () => void suggestFor(card.list.id) }] : []),
             ...(actions.removeList && !card.implicit
               ? [
                   {
-                    label: 'Delete',
+                    label: tx('Delete'),
                     danger: true,
                     onSelect: () => setConfirm({ kind: 'list', id: card.list.id, title: card.list.title, count: countItems(card.roots) }),
                   },
@@ -545,7 +546,7 @@ export function NestedChecklists({
             onClick={() => setNewList('')}
             className="inline-flex h-9 items-center gap-1.5 self-start rounded-lg border border-dashed border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand sm:h-8 touch-wide:h-11"
           >
-            <span aria-hidden="true">+</span> Add checklist
+            <span aria-hidden="true">+</span> {tx('Add checklist')}
           </button>
         ) : (
           <NewListBox value={newList} onChange={setNewList} onSubmit={() => void createList()} onCancel={() => setNewList(null)} />
@@ -561,20 +562,19 @@ export function NestedChecklists({
           <section aria-labelledby="task-checklist-heading">
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
               <h3 id="task-checklist-heading" className="eyebrow">
-                Checklists
-              </h3>
-              {overall.total > 0 ? <span className="text-xs font-medium tabular-nums text-ink-2">{`${overall.done}/${overall.total} completed`}</span> : null}
+                {tx('Checklists')}</h3>
+              {overall.total > 0 ? <span className="text-xs font-medium tabular-nums text-ink-2">{tx('{done}/{total} completed', { done: overall.done, total: overall.total })}</span> : null}
               {onSuggest && canAdd ? (
                 <button
                   type="button"
                   onClick={() => void suggestFor(cards[0]!.list.id)}
                   disabled={suggesting !== null}
-                  title="Let AI break this task into steps — you review them before any are added"
+                  title={tx('Let AI break this task into steps — you review them before any are added')}
                   className="ms-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-2.5 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-60 sm:h-8 touch-wide:h-11"
                 >
                   {suggesting ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-brand/30 border-t-brand" aria-hidden /> : <Sparkle />}
-                  {suggesting ? 'Thinking…' : 'Suggest steps'}
-                  <span className="rounded bg-brand px-1 py-px text-[9px] font-bold uppercase tracking-wide text-white">AI</span>
+                  {suggesting ? tx('Thinking…') : tx('Suggest steps')}
+                  <span className="rounded bg-brand px-1 py-px text-[9px] font-bold uppercase tracking-wide text-white">{tx('AI')}</span>
                 </button>
               ) : null}
             </div>
@@ -589,10 +589,9 @@ export function NestedChecklists({
                 <span className="min-w-0 flex-1 break-words">{undo.text}</span>
                 {undo.batchId ? (
                   <button type="button" data-undo onClick={() => void undoDelete()} className="h-9 rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand/10 sm:h-8 touch-wide:h-11">
-                    Undo
-                  </button>
+                    {tx('Undo')}</button>
                 ) : null}
-                <button type="button" onClick={() => setUndo(null)} aria-label="Dismiss" className={ICON_BUTTON}>
+                <button type="button" onClick={() => setUndo(null)} aria-label={tx('Dismiss')} className={ICON_BUTTON}>
                   ✕
                 </button>
               </div>
@@ -613,12 +612,12 @@ export function NestedChecklists({
         <ConfirmDialog
           title={
             confirm.kind === 'item'
-              ? `Delete ${quote(confirm.title)} and its ${plural(confirm.count, 'sub-item')}?`
+              ? plural(confirm.count, { one: 'Delete {item} and its {count} sub-item?', other: 'Delete {item} and its {count} sub-items?' }, { item: quote(confirm.title) })
               : confirm.count
-                ? `Delete the checklist ${quote(confirm.title)} and its ${plural(confirm.count, 'item')}?`
-                : `Delete the checklist ${quote(confirm.title)}?`
+                ? plural(confirm.count, { one: 'Delete the checklist {name} and its {count} item?', other: 'Delete the checklist {name} and its {count} items?' }, { name: quote(confirm.title) })
+                : tx('Delete the checklist {name}?', { name: quote(confirm.title) })
           }
-          confirmLabel="Delete"
+          confirmLabel={tx('Delete')}
           onConfirm={() => {
             const c = confirm;
             setConfirm(null);
@@ -629,7 +628,7 @@ export function NestedChecklists({
           }}
           onClose={() => setConfirm(null)}
         >
-          {panel && actions.restore ? 'You can undo it straight away, or restore it from the task’s history for 30 days.' : null}
+          {panel && actions.restore ? tx('You can undo it straight away, or restore it from the task’s history for 30 days.') : null}
         </ConfirmDialog>
       ) : null}
     </ChecklistContext.Provider>
@@ -647,8 +646,8 @@ function NewListBox({ value, onChange, onSubmit, onCancel }: { value: string; on
       <input
         ref={ref}
         dir="auto"
-        aria-label="New checklist title"
-        placeholder="e.g. Electrical"
+        aria-label={tx('New checklist title')}
+        placeholder={tx('e.g. Electrical')}
         maxLength={CHECKLIST_TEXT_MAX}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -661,11 +660,9 @@ function NewListBox({ value, onChange, onSubmit, onCancel }: { value: string; on
         className="h-9 min-w-0 flex-[1_1_12rem] rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
       />
       <button type="button" onClick={onSubmit} disabled={!value.trim()} className="h-9 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-2 disabled:opacity-50 sm:h-8 touch-wide:h-11">
-        Add checklist
-      </button>
+        {tx('Add checklist')}</button>
       <button type="button" onClick={onCancel} className="h-9 rounded-lg px-2.5 text-xs font-medium text-ink-2 hover:bg-ground sm:h-8 touch-wide:h-11">
-        Cancel
-      </button>
+        {tx('Cancel')}</button>
     </div>
   );
 }
@@ -700,18 +697,18 @@ function ChecklistCard({
     <div role="group" aria-labelledby={titleId} data-testid="checklist-card" data-list-id={listId} className="rounded-xl border border-line bg-surface p-2.5 sm:p-3">
       <div className="mb-1.5 flex items-center gap-2">
         {renaming ? (
-          <ListTitleEditor id={titleId} title={title} onDone={onRenamed} onSave={(next) => c.run(listId, 'Couldn’t rename the checklist.', () => c.actions.renameList?.(listId, next))} />
+          <ListTitleEditor id={titleId} title={title} onDone={onRenamed} onSave={(next) => c.run(listId, tx('Couldn’t rename the checklist.'), () => c.actions.renameList?.(listId, next))} />
         ) : (
           <Heading id={titleId} dir="auto" className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">
-            {title}
+            {title === DEFAULT_CHECKLIST_TITLE ? tx('Checklist') : title}
           </Heading>
         )}
         {c.panel && card.total > 0 ? <span className="flex-none text-xs font-semibold tabular-nums text-ink-2">{`${card.done}/${card.total}`}</span> : null}
-        <ActionsMenu label={`Actions for the checklist ${quote(title)}`} entries={menu} />
+        <ActionsMenu label={tx('Actions for the checklist {name}', { name: quote(title) })} entries={menu} />
       </div>
       {c.panel && card.total > 0 ? (
         <div className="mb-2">
-          <ProgressBar label={`Progress of ${quote(title)}`} done={card.done} total={card.total} />
+          <ProgressBar label={tx('Progress of {name}', { name: quote(title) })} done={card.done} total={card.total} />
         </div>
       ) : null}
       {problem ? (
@@ -721,7 +718,7 @@ function ChecklistCard({
       ) : null}
       {suggestion}
       {card.roots.length === 0 && c.panel ? (
-        <p className="py-1 text-sm text-ink-3">{c.actions.addItem || c.actions.addItems ? 'No steps yet — break the work down below.' : 'No checklist items.'}</p>
+        <p className="py-1 text-sm text-ink-3">{c.actions.addItem || c.actions.addItems ? tx('No steps yet — break the work down below.') : tx('No checklist items.')}</p>
       ) : null}
       <ItemList nodes={card.roots} parent={null} listId={listId} listTitle={title} />
       {c.actions.addItem || c.actions.addItems || c.addBoxDisabled ? <EndBox card={card} slot={slot} /> : null}
@@ -753,7 +750,7 @@ function ListTitleEditor({ id, title, onSave, onDone }: { id: string; title: str
       ref={ref}
       id={id}
       dir="auto"
-      aria-label="Checklist title"
+      aria-label={tx('Checklist title')}
       maxLength={CHECKLIST_TEXT_MAX}
       value={value}
       data-unsaved={value.trim() !== title || undefined}
@@ -778,6 +775,7 @@ function ItemList({ nodes, parent, listId, listTitle = '', id }: { nodes: CLNode
   const endComposer = parentId !== null && here(c.composer, null);
   if (nodes.length === 0 && !endComposer) return null;
   const depth = parent ? parent.depth + 1 : 0;
+  const [fromBefore = '', fromAfter = ''] = tx('From {key}').split('{key}');
   return (
     <ul id={id} className="flex flex-col">
       {nodes.map((node, index) => {
@@ -788,15 +786,15 @@ function ItemList({ nodes, parent, listId, listTitle = '', id }: { nodes: CLNode
           <Fragment key={node.item.id}>
             {fromKey && fromKey !== before ? (
               <li data-testid="checklist-from" className="mt-2 px-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
-                From <span dir="ltr" translate="no" className="font-mono normal-case">{fromKey}</span>
+                {fromBefore}<span dir="ltr" translate="no" className="font-mono normal-case">{fromKey}</span>{fromAfter}
               </li>
             ) : null}
             <ItemRow node={node} listId={listId} />
-            {here(c.composer, node.item.id) ? <Composer at={c.composer!} depth={depth} label={`New item after ${quote(node.item.text)}`} /> : null}
+            {here(c.composer, node.item.id) ? <Composer at={c.composer!} depth={depth} label={tx('New item after {item}', { item: quote(node.item.text) })} /> : null}
           </Fragment>
         );
       })}
-      {endComposer ? <Composer at={c.composer!} depth={depth} label={`New sub-item of ${quote(parent!.item.text)}`} /> : null}
+      {endComposer ? <Composer at={c.composer!} depth={depth} label={tx('New sub-item of {item}', { item: quote(parent!.item.text) })} /> : null}
     </ul>
   );
 }
@@ -817,29 +815,29 @@ function ItemRow({ node, listId }: { node: CLNode; listId: string }) {
   const can = (how: ChecklistMove) => Boolean(moves?.[how]);
   const menu: MenuEntry[] = [
     ...((c.actions.addItem || c.actions.addItems) && node.depth < CHECKLIST_DEPTH_MAX - 1
-      ? [{ label: 'Add sub-item', onSelect: () => c.openComposer({ listId, parentId: it.id, afterId: null }) }]
+      ? [{ label: tx('Add sub-item'), onSelect: () => c.openComposer({ listId, parentId: it.id, afterId: null }) }]
       : []),
-    ...(c.panel && c.actions.assign && c.people.length ? [{ label: 'Assign…', onSelect: () => c.setStrip({ id: it.id, kind: 'assign' }) }] : []),
-    ...(c.panel && c.actions.setDue ? [{ label: 'Due date…', onSelect: () => c.setStrip({ id: it.id, kind: 'due' }) }] : []),
-    ...(c.actions.duplicate ? [{ label: 'Duplicate', onSelect: () => void c.run(listId, 'Couldn’t duplicate it.', () => c.actions.duplicate!(it.id)) }] : []),
+    ...(c.panel && c.actions.assign && c.people.length ? [{ label: tx('Assign…'), onSelect: () => c.setStrip({ id: it.id, kind: 'assign' }) }] : []),
+    ...(c.panel && c.actions.setDue ? [{ label: tx('Due date…'), onSelect: () => c.setStrip({ id: it.id, kind: 'due' }) }] : []),
+    ...(c.actions.duplicate ? [{ label: tx('Duplicate'), onSelect: () => void c.run(listId, tx('Couldn’t duplicate it.'), () => c.actions.duplicate!(it.id)) }] : []),
     ...(['indent', 'outdent', 'up', 'down'] as const)
       .filter(can)
-      .map((how) => ({ label: { indent: 'Indent', outdent: 'Outdent', up: 'Move up', down: 'Move down' }[how], onSelect: () => void c.run(listId, 'Couldn’t move it.', () => c.actions.move!(it.id, how)) })),
-    ...(c.actions.remove ? [{ label: 'Delete', danger: true, onSelect: () => c.askDelete(node, listId) }] : []),
+      .map((how) => ({ label: { indent: tx('Indent'), outdent: tx('Outdent'), up: tx('Move up'), down: tx('Move down') }[how], onSelect: () => void c.run(listId, tx('Couldn’t move it.'), () => c.actions.move!(it.id, how)) })),
+    ...(c.actions.remove ? [{ label: tx('Delete'), danger: true, onSelect: () => c.askDelete(node, listId) }] : []),
   ];
   const deep = node.depth > INDENT_LEVELS;
   const reserve = c.hasParents(listId);
   return (
     <li id={`checklist-item-${it.id}`} data-testid="checklist-item" data-depth={node.depth} data-item-id={it.id} data-from-key={c.fromKeys?.[it.id] ?? undefined} className="scroll-mt-24 rounded-lg outline-none data-[found=true]:ring-2 data-[found=true]:ring-brand/50">
       <div data-row className="group flex items-start gap-0.5 rounded-lg transition-colors hover:bg-ground/70" style={{ paddingInlineStart: indentOf(node.depth) }}>
-        {deep ? <span data-guide aria-hidden="true" title={`Level ${node.depth + 1}`} className="my-1 me-1 w-0.5 flex-none self-stretch rounded-full bg-brand/30" /> : null}
+        {deep ? <span data-guide aria-hidden="true" title={tx('Level {level}', { level: node.depth + 1 })} className="my-1 me-1 w-0.5 flex-none self-stretch rounded-full bg-brand/30" /> : null}
         {parent ? (
           <button
             type="button"
             onClick={() => c.toggleCollapsed(it.id)}
             aria-expanded={expanded}
             aria-controls={expanded ? childListId : undefined}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${quote(it.text)}`}
+            aria-label={expanded ? tx('Collapse {item}', { item: quote(it.text) }) : tx('Expand {item}', { item: quote(it.text) })}
             className="grid h-9 w-6 flex-none place-items-center rounded-md text-ink-3 hover:bg-ground hover:text-ink sm:h-8 touch-wide:h-11 touch-wide:w-11"
           >
             <ChevronIcon open={expanded} />
@@ -866,11 +864,10 @@ function ItemRow({ node, listId }: { node: CLNode; listId: string }) {
           {it.offlinePending ? (
             // Offline app: kept on this device, sent when back online.
             <span data-offline-waiting className="text-xs font-medium text-ink-2">
-              Waiting to send
-            </span>
+              {tx('Waiting to send')}</span>
           ) : null}
         </div>
-        <ActionsMenu label={`More actions for ${quote(it.text)}`} entries={menu} className="sm:opacity-60 sm:group-hover:opacity-100 sm:focus-within:opacity-100" />
+        <ActionsMenu label={tx('More actions for {item}', { item: quote(it.text) })} entries={menu} className="sm:opacity-60 sm:group-hover:opacity-100 sm:focus-within:opacity-100" />
       </div>
       {c.note?.id === it.id ? (
         <p role="status" className="mb-1 ms-1 rounded-md bg-warning-soft px-2 py-1 text-xs font-medium text-ink" style={{ marginInlineStart: indentOf(node.depth) }}>
@@ -925,8 +922,8 @@ function ItemText({ node }: { node: CLNode }) {
       type="button"
       data-edit-for={it.id}
       onClick={() => c.setEditing(it.id)}
-      aria-label={`Edit ${quote(it.text)}`}
-      title="Edit"
+      aria-label={tx('Edit {item}', { item: quote(it.text) })}
+      title={tx('Edit')}
       dir="auto"
       className={`min-w-0 flex-[1_1_7rem] cursor-text rounded [overflow-wrap:anywhere] px-0.5 text-start text-sm hover:bg-surface ${tone}`}
     >
@@ -947,7 +944,7 @@ function ItemFacts({ node, late, countId }: { node: CLNode; late: boolean; count
     <span className="ms-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       {who ? (
         canAssign ? (
-          <button type="button" onClick={() => c.setStrip({ id: it.id, kind: 'assign' })} aria-label={`For ${who.name} — change who it’s for`} title={who.name} className="grid h-7 w-7 place-items-center rounded-full hover:ring-2 hover:ring-brand/30 touch-wide:h-11 touch-wide:w-11">
+          <button type="button" onClick={() => c.setStrip({ id: it.id, kind: 'assign' })} aria-label={tx('For {name} — change who it’s for', { name: who.name })} title={who.name} className="grid h-7 w-7 place-items-center rounded-full hover:ring-2 hover:ring-brand/30 touch-wide:h-11 touch-wide:w-11">
             <span aria-hidden="true" className="contents">
               <Avatar name={who.name} src={who.avatarUrl ?? null} size="sm" />
             </span>
@@ -965,23 +962,23 @@ function ItemFacts({ node, late, countId }: { node: CLNode; late: boolean; count
           <button
             type="button"
             onClick={() => c.setStrip({ id: it.id, kind: 'due' })}
-            aria-label={`Due ${due}${late ? ', overdue' : ''} — change the due date`}
+            aria-label={late ? tx('Due {date}, overdue — change the due date', { date: due }) : tx('Due {date} — change the due date', { date: due })}
             className={`inline-flex h-7 items-center rounded-md px-1.5 text-xs font-medium tabular-nums transition-colors hover:bg-surface touch-wide:h-11 ${late ? `${OVERDUE_CLASS.chip} font-semibold` : 'bg-ground text-ink-2'}`}
           >
             {due}
           </button>
         ) : (
           <span className={`inline-flex h-6 items-center rounded-md px-1.5 text-xs font-medium tabular-nums ${late ? `${OVERDUE_CLASS.chip} font-semibold` : 'bg-ground text-ink-2'}`}>
-            <span className="sr-only">Due </span>
+            <span className="sr-only">{tx('Due')}{' '}</span>
             {due}
-            {late ? <span className="sr-only">, overdue</span> : null}
+            {late ? <span className="sr-only">{tx(', overdue')}</span> : null}
           </span>
         )
       ) : null}
       {node.children.length ? (
         <span id={countId} className="text-xs font-semibold tabular-nums text-ink-2">
           <span aria-hidden="true">{`${node.subDone}/${node.subTotal}`}</span>
-          <span className="sr-only">{`${node.subDone} of ${plural(node.subTotal, 'sub-item')} done`}</span>
+          <span className="sr-only">{plural(node.subTotal, { one: '{done} of {count} sub-item done', other: '{done} of {count} sub-items done' }, { done: node.subDone })}</span>
         </span>
       ) : null}
     </span>
@@ -1015,7 +1012,7 @@ function ItemEditor({ node, listId }: { node: CLNode; listId: string }) {
       setProblem(null);
       return true;
     } catch (err) {
-      setProblem(failureMessage(err, 'Couldn’t rename it.'));
+      setProblem(failureMessage(err, tx('Couldn’t rename it.')));
       return false;
     }
   }
@@ -1031,14 +1028,14 @@ function ItemEditor({ node, listId }: { node: CLNode; listId: string }) {
   }
   async function shift(how: 'indent' | 'outdent') {
     if (!(await save())) return;
-    await c.run(listId, 'Couldn’t move it.', () => c.actions.move!(it.id, how));
+    await c.run(listId, tx('Couldn’t move it.'), () => c.actions.move!(it.id, how));
     ref.current?.focus();
   }
   return (
     <div className="min-w-0 flex-1">
       <input
         ref={ref}
-        aria-label="Checklist item"
+        aria-label={tx('Checklist item')}
         dir="auto"
         maxLength={CHECKLIST_TEXT_MAX}
         value={draft}
@@ -1145,7 +1142,7 @@ function Composer({ at, depth, label }: { at: ChecklistAt; depth: number; label:
         ref={ref}
         dir="auto"
         aria-label={label}
-        placeholder="New item…"
+        placeholder={tx('New item…')}
         maxLength={CHECKLIST_TEXT_MAX * 20}
         value={value}
         data-unsaved={value.trim() !== '' || undefined}
@@ -1181,8 +1178,8 @@ function EndBox({ card, slot }: { card: CLCard; slot: string }) {
       <input
         dir="auto"
         data-add-for={card.list.id}
-        aria-label={`Add an item to ${quote(card.list.title)}`}
-        placeholder="Add an item…"
+        aria-label={tx('Add an item to {name}', { name: quote(card.list.title) })}
+        placeholder={tx('Add an item…')}
         maxLength={CHECKLIST_TEXT_MAX * 20}
         value={value}
         disabled={disabled}
@@ -1204,8 +1201,7 @@ function EndBox({ card, slot }: { card: CLCard; slot: string }) {
         disabled={disabled || value.trim() === ''}
         className="h-10 flex-none rounded-lg border border-line px-3 text-xs font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 sm:h-9 touch-wide:h-11"
       >
-        Add item
-      </button>
+        {tx('Add item')}</button>
     </div>
   );
 }

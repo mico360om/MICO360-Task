@@ -74,7 +74,7 @@ export function StatTile({ label, value, hint, icon, tone = 'brand', onClick, ac
   // the tile's whole width. (Beside all three, a phone's half-width tile split "workspaces" in two.)
   const body = (
     <>
-      <span className="pointer-events-none absolute -right-8 -top-10 block h-24 w-24 rounded-full bg-brand/5 blur-2xl transition-opacity duration-300 group-hover:opacity-80" />
+      <span className="pointer-events-none absolute -end-8 -top-10 block h-24 w-24 rounded-full bg-brand/5 blur-2xl transition-opacity duration-300 group-hover:opacity-80" />
       {icon ? (
         <span data-stat-icon aria-hidden="true" className={`absolute end-4 top-4 grid h-10 w-10 place-items-center rounded-xl ${t.bubble}`}>{icon}</span>
       ) : null}

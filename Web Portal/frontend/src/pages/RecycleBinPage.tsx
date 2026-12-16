@@ -21,6 +21,8 @@ import { Button } from '../components/ui/Button';
 import { StatusPill } from '../components/ui/StatusPill';
 import { TaskKey } from '../components/TaskKey';
 import { ProjectAvatar } from '../components/ProjectAvatar';
+import { plural, t } from '../lib/i18n';
+import { fill } from '../components/i18n/fill';
 
 /** Rows per page ("Show more" asks for the next page). */
 export const BIN_PAGE_SIZE = 50;
@@ -156,7 +158,7 @@ export function RecycleBinPage() {
     setPicked(new Set());
     void queryClient.invalidateQueries({ queryKey: BIN_KEY });
   };
-  const failed = (e: unknown) => setMessage({ text: e instanceof ApiError && e.message ? e.message : 'Couldn’t do that. Check your connection and try again.', problem: true });
+  const failed = (e: unknown) => setMessage({ text: e instanceof ApiError && e.message ? e.message : t('Couldn’t do that. Check your connection and try again.'), problem: true });
   const restoreM = useMutation({
     mutationFn: async ({ ids, whole }: { ids: string[]; whole: boolean }) => {
       // The server takes 200 at a time: a longer selection goes in turns, one answer for all of it.
@@ -197,23 +199,21 @@ export function RecycleBinPage() {
   const busy = restoreM.isPending || eraseM.isPending;
   const restoreRow = (r: BinRow) => (r.batch ? setAskBatch(r) : restoreM.mutate({ ids: [r.id], whole: false }));
 
-  const projectOptions = [{ value: '', label: 'All projects' }, ...(first?.facets.projects ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.code }))];
-  const deleterOptions = [{ value: '', label: 'Anyone' }, ...(first?.facets.deleters ?? []).map((p) => ({ value: p.id, label: p.name }))];
+  const projectOptions = [{ value: '', label: t('All projects') }, ...(first?.facets.projects ?? []).map((p) => ({ value: p.id, label: p.name, hint: p.code }))];
+  const deleterOptions = [{ value: '', label: t('Anyone') }, ...(first?.facets.deleters ?? []).map((p) => ({ value: p.id, label: p.name }))];
   // A site with several companies, nothing picked at the top: the bin can be narrowed to one company.
-  const companyOptions = companies.length > 1 && pick === null ? [{ value: '', label: 'All companies' }, ...companies.map((c) => ({ value: c.id, label: c.name }))] : null;
+  const companyOptions = companies.length > 1 && pick === null ? [{ value: '', label: t('All companies') }, ...companies.map((c) => ({ value: c.id, label: c.name }))] : null;
   const forbidden = list.error instanceof ApiError && list.error.status === 403;
   const when = (iso: string) => binDay(iso, timeZone, today);
   const people = (r: BinRow) => (r.assignees.length ? r.assignees.map((a) => a.name).join(', ') : '—');
 
   const rowActions = (r: BinRow) => (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
-      <Button size="sm" variant="secondary" onClick={() => restoreRow(r)} disabled={busy} aria-label={`Restore ${r.key}`} className={TOUCH_TALL}>
-        Restore
-      </Button>
+      <Button size="sm" variant="secondary" onClick={() => restoreRow(r)} disabled={busy} aria-label={t('Restore {key}', { key: r.key })} className={TOUCH_TALL}>
+        {t('Restore')}</Button>
       {canErase ? (
-        <Button size="sm" variant="ghost" onClick={() => setAskErase([r])} disabled={busy} aria-label={`Delete forever: ${r.key}`} className={`!text-danger hover:!bg-danger-soft ${TOUCH_TALL}`}>
-          Delete forever
-        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setAskErase([r])} disabled={busy} aria-label={t('Delete forever: {key}', { key: r.key })} className={`!text-danger hover:!bg-danger-soft ${TOUCH_TALL}`}>
+          {t('Delete forever')}</Button>
       ) : null}
     </div>
   );
@@ -229,43 +229,38 @@ export function RecycleBinPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Workspace"
-        title="Recycle Bin"
-        subtitle="Deleted tasks are kept 60 days, then erased. Restore one to bring it back with everything it had."
+        eyebrow={t('Workspace')}
+        title={t('Recycle Bin')}
+        subtitle={t('Deleted tasks are kept 60 days, then erased. Restore one to bring it back with everything it had.')}
       />
 
       <div className="card mb-4 grid grid-cols-2 items-end gap-2 p-2.5 lg:flex lg:flex-wrap">
         <label className="col-span-2 flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2 lg:w-64">
-          Search
-          <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Number, title or description" maxLength={200} aria-label="Search deleted tasks" className={inputClass} />
+          {t('Search')}<input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('Number, title or description')} maxLength={200} aria-label={t('Search deleted tasks')} className={inputClass} />
         </label>
         <div className="min-w-0 lg:w-48">
-          <SearchableSelect ariaLabel="Filter by project" value={filters.project} onChange={(v) => set({ project: v })} options={projectOptions} />
+          <SearchableSelect ariaLabel={t('Filter by project')} value={filters.project} onChange={(v) => set({ project: v })} options={projectOptions} />
         </div>
         <div className="min-w-0 lg:w-44">
-          <SearchableSelect ariaLabel="Filter by who deleted it" value={filters.deletedBy} onChange={(v) => set({ deletedBy: v })} options={deleterOptions} />
+          <SearchableSelect ariaLabel={t('Filter by who deleted it')} value={filters.deletedBy} onChange={(v) => set({ deletedBy: v })} options={deleterOptions} />
         </div>
         {companyOptions ? (
           <div className="min-w-0 lg:w-44">
-            <SearchableSelect ariaLabel="Filter by company" value={filters.company} onChange={(v) => set({ company: v })} options={companyOptions} />
+            <SearchableSelect ariaLabel={t('Filter by company')} value={filters.company} onChange={(v) => set({ company: v })} options={companyOptions} />
           </div>
         ) : null}
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
-          Deleted from
-          <input type="date" aria-label="Deleted from" value={filters.from} max={filters.to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className={inputClass} />
+          {t('Deleted from')}<input type="date" aria-label={t('Deleted from')} value={filters.from} max={filters.to || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ from: e.target.value })} className={inputClass} />
         </label>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2">
-          Deleted to
-          <input type="date" aria-label="Deleted to" value={filters.to} min={filters.from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className={inputClass} />
+          {t('Deleted to')}<input type="date" aria-label={t('Deleted to')} value={filters.to} min={filters.from || undefined} aria-invalid={backwards || undefined} onChange={(e) => set({ to: e.target.value })} className={inputClass} />
         </label>
         <label className={`flex items-center gap-2 self-center rounded-lg px-1 text-sm text-ink ${TOUCH_TALL}`}>
-          <input type="checkbox" checked={filters.soon} onChange={(e) => set({ soon: e.target.checked })} className="h-4 w-4 accent-brand" />7 days or less left
-        </label>
+          <input type="checkbox" checked={filters.soon} onChange={(e) => set({ soon: e.target.checked })} className="h-4 w-4 accent-brand" />{t('7 days or less left')}</label>
         <label className="flex min-w-0 flex-col gap-0.5 text-[11px] text-ink-2 lg:ms-auto">
-          Sort
-          <select value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters['sort'] })} aria-label="Sort" className={inputClass}>
-            <option value="deleted">Deleted on, newest first</option>
-            <option value="daysLeft">Days left, fewest first</option>
+          {t('Sort')}<select value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters['sort'] })} aria-label={t('Sort')} className={inputClass}>
+            <option value="deleted">{t('Deleted on, newest first')}</option>
+            <option value="daysLeft">{t('Days left, fewest first')}</option>
           </select>
         </label>
         {filtered ? (
@@ -277,91 +272,84 @@ export function RecycleBinPage() {
             }}
             className={`col-span-2 self-center justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}
           >
-            Clear filters
-          </button>
+            {t('Clear filters')}</button>
         ) : null}
       </div>
 
       {message ? (
         <p role={message.problem ? 'alert' : 'status'} className={`mb-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium ${message.problem ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <span>{message.text}</span>
-          <button type="button" onClick={() => setMessage(null)} aria-label="Dismiss" className={`text-current opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+          <button type="button" onClick={() => setMessage(null)} aria-label={t('Dismiss')} className={`text-current opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
             ✕
           </button>
         </p>
       ) : null}
 
       {selected.length ? (
-        <div role="region" aria-label="Selected tasks" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-soft">
-          <span className="text-sm font-semibold text-ink">{selected.length} selected</span>
+        <div role="region" aria-label={t('Selected tasks')} className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-soft">
+          <span className="text-sm font-semibold text-ink">{plural(selected.length, { one: '{count} selected', other: '{count} selected' })}</span>
           <Button size="sm" onClick={() => restoreM.mutate({ ids: selected.map((r) => r.id), whole: false })} disabled={busy} loading={restoreM.isPending} className={TOUCH_TALL}>
-            Restore
-          </Button>
+            {t('Restore')}</Button>
           {canErase ? (
             <Button size="sm" variant="danger" onClick={() => setAskErase(selected)} disabled={busy} className={TOUCH_TALL}>
-              Delete forever
-            </Button>
+              {t('Delete forever')}</Button>
           ) : null}
           <button type="button" onClick={() => setPicked(new Set())} className={`rounded-lg px-2 text-sm font-medium text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
-            Clear selection
-          </button>
+            {t('Clear selection')}</button>
         </div>
       ) : null}
 
       {backwards ? (
         <p role="alert" className="card card-pad text-sm text-danger">
-          The start date must be on or before the end date.
-        </p>
+          {t('The start date must be on or before the end date.')}</p>
       ) : forbidden ? (
-        <EmptyState icon={BinIcon} title="The Recycle Bin is for administrators and the people who run a project." />
+        <EmptyState icon={BinIcon} title={t('The Recycle Bin is for administrators and the people who run a project.')} />
       ) : list.isLoading ? (
         <p role="status" className="card card-pad text-ink-2">
-          Loading…
-        </p>
+          {t('Loading…')}</p>
       ) : list.isError ? (
         <p role="alert" className="card card-pad text-danger">
-          Couldn’t load the Recycle Bin.{' '}
+          {t('Couldn’t load the Recycle Bin.')}{' '}
           <button type="button" onClick={() => void list.refetch()} className="font-semibold underline">
-            Retry
-          </button>
+            {t('Retry')}</button>
         </p>
       ) : rows.length === 0 ? (
         <EmptyState
           icon={BinIcon}
-          title={filtered ? 'No deleted tasks match these filters' : 'The Recycle Bin is empty'}
-          description={filtered ? 'Try other words, or clear the filters.' : 'Deleted tasks are kept here for 60 days, then erased.'}
+          title={filtered ? t('No deleted tasks match these filters') : t('The Recycle Bin is empty')}
+          description={filtered ? t('Try other words, or clear the filters.') : t('Deleted tasks are kept here for 60 days, then erased.')}
         />
       ) : (
         <>
           <p className="mb-2 text-xs text-ink-2" aria-live="polite">
-            {total === 1 ? '1 deleted task' : `${total} deleted tasks`}
+            {total === 1 ? t('1 deleted task') : plural(total, { one: '{count} deleted tasks', other: '{count} deleted tasks' })}
           </p>
           {/* Desktop and tablet: a table. */}
           <div className="card relative hidden table-scroll overflow-x-auto md:block">
             <table className="w-full text-sm">
-              <caption className="sr-only">Deleted tasks</caption>
+              <caption className="sr-only">{t('Deleted tasks')}</caption>
               <thead>
-                <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-ink-3">
+                <tr className="border-b border-line text-start text-xs font-semibold uppercase tracking-wide text-ink-3">
                   <th scope="col" className="w-10 px-3 py-2">
                     <label className={TICK}>
                       <input
                         type="checkbox"
-                        aria-label="Select every task shown"
+                        aria-label={t('Select every task shown')}
                         checked={allPicked}
                         onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((r) => r.id)))}
                         className="h-4 w-4 accent-brand"
                       />
                     </label>
                   </th>
-                  <th scope="col" className="px-3 py-2">Task</th>
-                  <th scope="col" className="px-3 py-2">Project</th>
-                  <th scope="col" className="px-3 py-2">Deleted by</th>
-                  <th scope="col" className="px-3 py-2">Deleted on</th>
-                  <th scope="col" className="px-3 py-2">Days left</th>
-                  <th scope="col" className="hidden px-3 py-2 xl:table-cell">Assigned to</th>
-                  <th scope="col" className="hidden px-3 py-2 lg:table-cell">Status</th>
-                  <th scope="col" className="px-3 py-2 text-right">
-                    <span className="sr-only">Actions</span>
+                  <th scope="col" className="px-3 py-2">{t('Task')}</th>
+                  <th scope="col" className="px-3 py-2">{t('Project')}</th>
+                  <th scope="col" className="px-3 py-2">{t('Deleted by')}</th>
+                  <th scope="col" className="px-3 py-2">{t('Deleted on')}</th>
+                  <th scope="col" className="px-3 py-2">{t('Days left')}</th>
+                  <th scope="col" className="hidden px-3 py-2 xl:table-cell">{t('Assigned to')}</th>
+                  <th scope="col" className="hidden px-3 py-2 lg:table-cell">{t('Status')}</th>
+                  <th scope="col" className="px-3 py-2 text-end">
+                    <span className="sr-only">{t('Actions')}</span>
                   </th>
                 </tr>
               </thead>
@@ -370,12 +358,12 @@ export function RecycleBinPage() {
                   <tr key={r.id} data-bin-row={r.id} className="border-b border-line last:border-0 hover:bg-ground/60">
                     <td className="px-3 py-2">
                       <label className={TICK}>
-                        <input type="checkbox" aria-label={`Select ${r.key}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="h-4 w-4 accent-brand" />
+                        <input type="checkbox" aria-label={t('Select {key}', { key: r.key })} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="h-4 w-4 accent-brand" />
                       </label>
                     </td>
                     <td className="max-w-[22rem] px-3 py-2">
                       {taskButton(r)}
-                      {r.batch ? <p className="mt-0.5 text-xs text-ink-3">Deleted with its series ({r.batch.size} tasks)</p> : null}
+                      {r.batch ? <p className="mt-0.5 text-xs text-ink-3">{plural(r.batch.size, { one: 'Deleted with its series ({count} tasks)', other: 'Deleted with its series ({count} tasks)' })}</p> : null}
                     </td>
                     <td className="px-3 py-2">
                       <span className="flex min-w-0 items-center gap-1.5">
@@ -383,12 +371,12 @@ export function RecycleBinPage() {
                         <bdi className="truncate">{r.project.name}</bdi>
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-ink-2">{r.deletedBy?.name ?? 'Unknown'}</td>
+                    <td dir={r.deletedBy ? 'auto' : undefined} className="whitespace-nowrap px-3 py-2 text-ink-2">{r.deletedBy?.name ?? t('Unknown')}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-ink-2">{when(r.deletedAt)}</td>
                     <td className="px-3 py-2">
                       <Countdown daysLeft={r.daysLeft} />
                     </td>
-                    <td className="hidden max-w-[12rem] truncate px-3 py-2 text-ink-2 xl:table-cell">{people(r)}</td>
+                    <td dir="auto" className="hidden max-w-[12rem] truncate px-3 py-2 text-ink-2 xl:table-cell">{people(r)}</td>
                     <td className="hidden px-3 py-2 lg:table-cell">
                       <StatusPill category={r.status.category} label={r.status.name} />
                     </td>
@@ -399,12 +387,12 @@ export function RecycleBinPage() {
             </table>
           </div>
           {/* Phones: cards with the same facts and actions. */}
-          <ul className="space-y-2 md:hidden" aria-label="Deleted tasks">
+          <ul className="space-y-2 md:hidden" aria-label={t('Deleted tasks')}>
             {rows.map((r) => (
               <li key={r.id} data-bin-card={r.id} className="card p-3">
                 <div className="flex items-start gap-3">
                   <label className={`mt-1 flex-none ${TICK} min-h-11 min-w-11`}>
-                    <input type="checkbox" aria-label={`Select ${r.key}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="h-5 w-5 accent-brand" />
+                    <input type="checkbox" aria-label={t('Select {key}', { key: r.key })} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="h-5 w-5 accent-brand" />
                   </label>
                   <div className="min-w-0 flex-1">
                     {taskButton(r)}
@@ -413,14 +401,14 @@ export function RecycleBinPage() {
                       <bdi className="truncate">{r.project.name}</bdi>
                     </p>
                     <p className="mt-1 text-xs text-ink-2">
-                      Deleted by {r.deletedBy?.name ?? 'Unknown'} on {when(r.deletedAt)}
-                      {r.batch ? ` · with its series (${r.batch.size} tasks)` : ''}
+                      {fill(t('Deleted by {name} on {day}'), { name: <bdi>{r.deletedBy?.name ?? t('Unknown')}</bdi>, day: when(r.deletedAt) })}
+                      {r.batch ? ` · ${plural(r.batch.size, { one: 'with its series ({count} tasks)', other: 'with its series ({count} tasks)' })}` : ''}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <Countdown daysLeft={r.daysLeft} />
                       <StatusPill category={r.status.category} label={r.status.name} />
                     </div>
-                    {r.assignees.length ? <p className="mt-1 text-xs text-ink-2">Assigned to {people(r)}</p> : null}
+                    {r.assignees.length ? <p className="mt-1 text-xs text-ink-2">{fill(t('Assigned to {names}'), { names: <bdi>{people(r)}</bdi> })}</p> : null}
                     <div className="mt-2">{rowActions(r)}</div>
                   </div>
                 </div>
@@ -430,8 +418,7 @@ export function RecycleBinPage() {
           {list.hasNextPage ? (
             <div className="mt-3 flex justify-center">
               <Button variant="secondary" size="sm" onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage} className={TOUCH_TALL}>
-                Show more
-              </Button>
+                {t('Show more')}</Button>
             </div>
           ) : null}
         </>
@@ -439,31 +426,43 @@ export function RecycleBinPage() {
 
       {askBatch ? (
         <ConfirmDialog
-          title={`Restore ${askBatch.key}?`}
+          title={t('Restore {key}?', { key: askBatch.key })}
           tone="primary"
-          confirmLabel={`Restore all ${askBatch.batch?.size ?? ''}`.trim()}
-          keepLabel="Cancel"
+          confirmLabel={askBatch.batch ? plural(askBatch.batch.size, { one: 'Restore all {count}', other: 'Restore all {count}' }) : t('Restore all')}
+          keepLabel={t('Cancel')}
           busy={restoreM.isPending}
           onConfirm={() => restoreM.mutate({ ids: [askBatch.id], whole: true })}
           onClose={() => setAskBatch(null)}
         >
-          <p>It was deleted with its repeating series ({askBatch.batch?.size} tasks). Restore all of them, or only this task?</p>
+          <p>
+            {plural(askBatch.batch?.size ?? 0, {
+              one: 'It was deleted with its repeating series ({count} tasks). Restore all of them, or only this task?',
+              other: 'It was deleted with its repeating series ({count} tasks). Restore all of them, or only this task?',
+            })}
+          </p>
           <div className="mt-3">
             <Button size="sm" variant="secondary" onClick={() => restoreM.mutate({ ids: [askBatch.id], whole: false })} disabled={restoreM.isPending} className={TOUCH_TALL}>
-              Only this task
-            </Button>
+              {t('Only this task')}</Button>
           </div>
         </ConfirmDialog>
       ) : null}
       {askErase ? (
         <ConfirmDialog
-          title="Delete forever?"
-          confirmLabel="Delete forever"
+          title={t('Delete forever?')}
+          confirmLabel={t('Delete forever')}
           busy={eraseM.isPending}
           onConfirm={() => eraseM.mutate(askErase.map((r) => r.id))}
           onClose={() => setAskErase(null)}
         >
-          {askErase.length === 1 ? `${askErase[0]!.key} “${askErase[0]!.title}”` : `${askErase.length} tasks`} and everything {askErase.length === 1 ? 'it' : 'they'} had — comments, files, checklists and history — will be deleted. This can’t be undone.
+          {askErase.length === 1
+            ? fill(t('{key} “{title}” and everything it had — comments, files, checklists and history — will be deleted. This can’t be undone.'), {
+                key: askErase[0]!.key,
+                title: <bdi>{askErase[0]!.title}</bdi>,
+              })
+            : plural(askErase.length, {
+                one: '{count} tasks and everything they had — comments, files, checklists and history — will be deleted. This can’t be undone.',
+                other: '{count} tasks and everything they had — comments, files, checklists and history — will be deleted. This can’t be undone.',
+              })}
         </ConfirmDialog>
       ) : null}
     </div>

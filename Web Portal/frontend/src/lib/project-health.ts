@@ -7,6 +7,7 @@ import type { Priority } from '../api/tasks';
 import type { ApiProject, ProjectCompletion } from '../api/projects';
 import type { Rag, RagReason } from '../api/management';
 import { RAG_WORD } from './management';
+import { plural, t } from './i18n';
 
 export const WEIGHT_MIN = 1;
 export const WEIGHT_MAX = 10;
@@ -34,11 +35,11 @@ export function effectiveWeight(task: { weight?: number | null; priority: Priori
 /** Only a project counting by weight shows weights (the task form, the panel, the table). */
 export const countsByWeight = (p: WeightProject | null | undefined): boolean => p?.completionMode === 'WEIGHT';
 
-const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+const points = (n: number) => plural(n, { one: '{count} point', other: '{count} points' });
 
 /** A weight picker's choices: "Default (3)" (no weight of its own), then 1–10 points. */
 export function weightChoices(defaultWeight: number): { value: string; label: string }[] {
-  return [{ value: '', label: `Default (${defaultWeight})` }, ...Array.from({ length: WEIGHT_MAX - WEIGHT_MIN + 1 }, (_, i) => ({ value: String(i + WEIGHT_MIN), label: points(i + WEIGHT_MIN) }))];
+  return [{ value: '', label: t('Default ({weight})', { weight: defaultWeight }) }, ...Array.from({ length: WEIGHT_MAX - WEIGHT_MIN + 1 }, (_, i) => ({ value: String(i + WEIGHT_MIN), label: points(i + WEIGHT_MIN) }))];
 }
 
 /** "62% by weight · 70% by count", or "70% done" for a project counting by number. */

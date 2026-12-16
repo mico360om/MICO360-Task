@@ -1,11 +1,12 @@
 import { useId, useRef, useState } from 'react';
 import type { ApiTaskField } from '../../api/task-fields';
 import { fieldEdits, formFields, type FieldDraft } from '../../lib/task-field-form';
-import { formatFieldValue } from '../../lib/task-fields';
+import { fieldProblem, shownFieldValue } from './field-words';
 import { TOUCH_TALL } from '../../lib/touch';
 import { PencilIcon } from '../task-drawer/inline-text';
 import { SaveIndicator, useOwnEscape, useSaveState } from '../task-drawer/save-state';
 import { FieldValueInput } from './FieldValueInput';
+import { t } from '../../lib/i18n';
 
 /** A value as shown: a link opens in a new tab; long text keeps its lines. */
 function Shown({ field, value }: { field: ApiTaskField; value: string }) {
@@ -16,7 +17,7 @@ function Shown({ field, value }: { field: ApiTaskField; value: string }) {
       </a>
     );
   }
-  return <span className={field.type === 'LONG_TEXT' ? 'whitespace-pre-wrap' : ''}>{formatFieldValue(field, value)}</span>;
+  return <span className={field.type === 'LONG_TEXT' ? 'whitespace-pre-wrap' : ''}>{shownFieldValue(field, value)}</span>;
 }
 
 /**
@@ -56,7 +57,7 @@ export function TaskFieldsBox({ fields, values, onSave }: { fields: ApiTaskField
   return (
     <section aria-labelledby={headingId} data-task-fields-box className="rounded-xl border border-line p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 id={headingId} className="eyebrow">Task fields</h3>
+        <h3 id={headingId} className="eyebrow">{t('Task fields')}</h3>
         {onSave && !editing ? (
           <button
             ref={editRef}
@@ -67,12 +68,12 @@ export function TaskFieldsBox({ fields, values, onSave }: { fields: ApiTaskField
               save.reset();
               setEditing(true);
             }}
-            aria-label="Edit task fields"
-            title="Edit task fields"
+            aria-label={t('Edit task fields')}
+            title={t('Edit task fields')}
             className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand/10 ${TOUCH_TALL}`}
           >
             <PencilIcon />
-            <span aria-hidden="true">Edit</span>
+            <span aria-hidden="true">{t('Edit')}</span>
           </button>
         ) : null}
       </div>
@@ -83,7 +84,7 @@ export function TaskFieldsBox({ fields, values, onSave }: { fields: ApiTaskField
             const problem = problems[f.id];
             return (
               <div key={f.id} data-field-name={f.name}>
-                <label htmlFor={id} className="mb-1 block text-xs font-semibold text-ink-2">{f.name}</label>
+                <label htmlFor={id} dir="auto" className="mb-1 block text-xs font-semibold text-ink-2">{f.name}</label>
                 <FieldValueInput
                   field={f}
                   id={id}
@@ -98,18 +99,16 @@ export function TaskFieldsBox({ fields, values, onSave }: { fields: ApiTaskField
                   onEnter={() => void apply()}
                 />
                 {problem ? (
-                  <p id={`${id}-err`} role="alert" className="mt-1 text-xs font-medium text-danger">{problem}</p>
+                  <p id={`${id}-err`} role="alert" className="mt-1 text-xs font-medium text-danger">{fieldProblem(problem)}</p>
                 ) : null}
               </div>
             );
           })}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void apply()} disabled={save.busy} className={`h-8 rounded-lg bg-brand px-3 text-xs font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}>
-              Save
-            </button>
+              {t('Save')}</button>
             <button type="button" onClick={close} disabled={save.busy} className={`h-8 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_TALL}`}>
-              Cancel
-            </button>
+              {t('Cancel')}</button>
           </div>
         </div>
       ) : (
@@ -118,7 +117,7 @@ export function TaskFieldsBox({ fields, values, onSave }: { fields: ApiTaskField
             const v = values[f.id];
             return (
               <div key={f.id} data-field-name={f.name} className="contents">
-                <dt className="text-ink-2 [overflow-wrap:anywhere]">{f.name}</dt>
+                <dt dir="auto" className="text-ink-2 [overflow-wrap:anywhere]">{f.name}</dt>
                 <dd className="min-w-0 text-ink [overflow-wrap:anywhere]">{v ? <Shown field={f} value={v} /> : <span className="text-ink-3">—</span>}</dd>
               </div>
             );

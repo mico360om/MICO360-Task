@@ -1,6 +1,7 @@
 import type { PriorityRow } from '../api/dashboard';
-import { dayText } from './day-words';
+import { dayText } from './i18n/day-words-b1';
 import { shiftDayKey } from './due-date';
+import { msg, plural, t } from './i18n';
 
 /**
  * 1.23.41 "My Priorities Today" as a compact grouped list (owner, 18 Nov 2026): the groups in the owner's
@@ -14,24 +15,24 @@ export type PriorityGroupId = 'today' | 'overdue' | 'approvals' | 'blocked' | 'u
 export const GROUP_ORDER: readonly PriorityGroupId[] = ['today', 'overdue', 'approvals', 'blocked', 'upcoming', 'team', 'other'];
 
 export const GROUP_LABEL: Record<PriorityGroupId, string> = {
-  today: 'Today',
-  overdue: 'Overdue',
-  approvals: 'Approvals',
-  blocked: 'Blocked',
-  upcoming: 'Upcoming',
-  team: 'Team',
-  other: 'Other priorities',
+  today: msg('Today'),
+  overdue: msg('Overdue'),
+  approvals: msg('Approvals'),
+  blocked: msg('Blocked'),
+  upcoming: msg('Upcoming'),
+  team: msg('Team'),
+  other: msg('Other priorities'),
 };
 
 /** What an empty group says. */
 export const GROUP_EMPTY: Record<PriorityGroupId, string> = {
-  today: 'Nothing due today.',
-  overdue: 'Nothing late.',
-  approvals: 'Nothing waiting for your approval.',
-  blocked: 'Nothing blocked.',
-  upcoming: 'Nothing due in the next few days.',
-  team: 'Nothing needs you on the team.',
-  other: 'Nothing else.',
+  today: msg('Nothing due today.'),
+  overdue: msg('Nothing late.'),
+  approvals: msg('Nothing waiting for your approval.'),
+  blocked: msg('Nothing blocked.'),
+  upcoming: msg('Nothing due in the next few days.'),
+  team: msg('Nothing needs you on the team.'),
+  other: msg('Nothing else.'),
 };
 
 /** A group shows five rows, then "Show more" (five more) and "Show all N". */
@@ -64,10 +65,9 @@ export function groupRows(rows: readonly PriorityRow[], { manager }: { manager: 
     if (g === 'blocked' || g === 'other') return n > 0;
     if (g === 'team') return manager || n > 0;
     return true;
-  }).map((g) => ({ id: g, label: GROUP_LABEL[g], rows: by.get(g)! }));
+  }).map((g) => ({ id: g, label: t(GROUP_LABEL[g]), rows: by.get(g)! }));
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Days between two 'YYYY-MM-DD' keys (b − a). */
 function daysBetween(a: string, b: string): number {
@@ -78,9 +78,9 @@ function daysBetween(a: string, b: string): number {
 export function dueLabel(due: string | null | undefined, today: string): { text: string; late: boolean } | null {
   if (!due) return null;
   const day = due.slice(0, 10);
-  if (day === today) return { text: 'Today', late: false };
-  if (day === shiftDayKey(today, 1)) return { text: 'Tomorrow', late: false };
-  if (day < today) return { text: `${plural(daysBetween(day, today), 'day', 'days')} late`, late: true };
+  if (day === today) return { text: t('Today'), late: false };
+  if (day === shiftDayKey(today, 1)) return { text: t('Tomorrow'), late: false };
+  if (day < today) return { text: plural(daysBetween(day, today), { one: '{count} day late', other: '{count} days late' }), late: true };
   return { text: dayText(day, { weekday: 'short', year: day.slice(0, 4) !== today.slice(0, 4) }), late: false };
 }
 
@@ -111,7 +111,14 @@ export function movableOverdue(rows: readonly PriorityRow[]): { movable: Priorit
 
 /** The confirmation: "Move 22 tasks to today? 2 you can’t change will stay." */
 export function bulkConfirmText({ count, staying, allTasks, day, today }: { count: number; staying: number; allTasks: boolean; day: string; today: string }): string {
-  const what = allTasks ? plural(count, 'task', 'tasks') : plural(count, 'item', 'items');
-  const when = day === today ? 'today' : dayText(day, { weekday: 'short', year: day.slice(0, 4) !== today.slice(0, 4) });
-  return `Move ${what} to ${when}?${staying > 0 ? ` ${staying} you can’t change will stay.` : ''}`;
+  const when = dayText(day, { weekday: 'short', year: day.slice(0, 4) !== today.slice(0, 4) });
+  const ask =
+    day === today
+      ? allTasks
+        ? plural(count, { one: 'Move {count} task to today?', other: 'Move {count} tasks to today?' })
+        : plural(count, { one: 'Move {count} item to today?', other: 'Move {count} items to today?' })
+      : allTasks
+        ? plural(count, { one: 'Move {count} task to {day}?', other: 'Move {count} tasks to {day}?' }, { day: when })
+        : plural(count, { one: 'Move {count} item to {day}?', other: 'Move {count} items to {day}?' }, { day: when });
+  return staying > 0 ? `${ask} ${plural(staying, { one: '{count} you can’t change will stay.', other: '{count} you can’t change will stay.' })}` : ask;
 }

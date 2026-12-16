@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SaveIndicator, useOwnEscape, useSaveState } from './save-state';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { t } from '../../lib/i18n';
 
 /** The task title column's limit (VARCHAR 191) — enforced here so a save can't be rejected for it. */
 export const TITLE_MAX = 191;
@@ -41,7 +42,7 @@ export function InlineTitle({ title, onSave }: { title: string; onSave?: (title:
     if (draft === null || !active.current || save.busy) return;
     const next = draft.trim();
     if (!next) {
-      save.fail('A title is required.');
+      save.fail(t('A title is required.'));
       return;
     }
     if (next === title) {
@@ -61,7 +62,7 @@ export function InlineTitle({ title, onSave }: { title: string; onSave?: (title:
       <div>
         <input
           ref={inputRef}
-          aria-label="Title"
+          aria-label={t('Title')}
           dir="auto"
           maxLength={TITLE_MAX}
           value={draft}
@@ -81,7 +82,7 @@ export function InlineTitle({ title, onSave }: { title: string; onSave?: (title:
         />
         <div className="mt-1 flex items-center gap-2 text-[11px] text-ink-3">
           <SaveIndicator state={save.state} />
-          {save.state.status !== 'saving' ? <span className="hidden sm:inline">Enter to save · Esc to cancel</span> : null}
+          {save.state.status !== 'saving' ? <span className="hidden sm:inline">{t('Enter to save · Esc to cancel')}</span> : null}
         </div>
       </div>
     );
@@ -100,8 +101,8 @@ export function InlineTitle({ title, onSave }: { title: string; onSave?: (title:
           <button
             type="button"
             onClick={() => setDraft(title)}
-            aria-label="Edit title"
-            title="Edit title"
+            aria-label={t('Edit title')}
+            title={t('Edit title')}
             className="mt-0.5 grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-brand sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 touch-wide:h-11 touch-wide:w-11 [@media(pointer:coarse)]:opacity-100"
           >
             <PencilIcon />
@@ -150,7 +151,7 @@ export function InlineDescription({ description, onSave }: { description: string
       <div className="flex flex-col gap-2">
         <textarea
           ref={boxRef}
-          aria-label="Description"
+          aria-label={t('Description')}
           dir="auto"
           autoFocus
           rows={4}
@@ -163,7 +164,7 @@ export function InlineDescription({ description, onSave }: { description: string
               void commit();
             }
           }}
-          placeholder="What needs doing, and how will we know it’s done?"
+          placeholder={t('What needs doing, and how will we know it’s done?')}
           className="min-h-[96px] w-full resize-y rounded-lg border border-brand bg-surface px-3 py-2 text-sm leading-relaxed text-ink outline-none ring-2 ring-brand/20"
         />
         <div className="flex flex-wrap items-center gap-2">
@@ -171,10 +172,10 @@ export function InlineDescription({ description, onSave }: { description: string
             type="button"
             onClick={() => void commit()}
             disabled={save.busy}
-            aria-label="Save description"
+            aria-label={t('Save description')}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-2 disabled:opacity-60 sm:h-8 touch-wide:h-11"
           >
-            {save.busy ? 'Saving…' : 'Save'}
+            {save.busy ? t('Saving…') : t('Save')}
           </button>
           <button
             type="button"
@@ -185,9 +186,8 @@ export function InlineDescription({ description, onSave }: { description: string
             disabled={save.busy}
             className="h-9 rounded-lg px-3 text-xs font-medium text-ink-2 transition-colors hover:bg-ground disabled:opacity-60 sm:h-8"
           >
-            Cancel
-          </button>
-          <span className="hidden text-[11px] text-ink-3 sm:inline">{submitKeys} to save · Esc to cancel</span>
+            {t('Cancel')}</button>
+          <span className="hidden text-[11px] text-ink-3 sm:inline">{t('{keys} to save · Esc to cancel', { keys: submitKeys })}</span>
         </div>
         <SaveIndicator state={save.state} />
       </div>
@@ -203,10 +203,9 @@ export function InlineDescription({ description, onSave }: { description: string
             className="flex !min-h-[44px] w-full items-center gap-2 rounded-lg border border-dashed border-line px-3 text-start text-sm text-ink-3 transition-colors hover:border-brand hover:text-brand"
           >
             <PencilIcon />
-            Add a description
-          </button>
+            {t('Add a description')}</button>
         ) : (
-          <p className="text-sm italic text-ink-3">No description.</p>
+          <p className="text-sm italic text-ink-3">{t('No description.')}</p>
         )}
         <SaveIndicator state={save.state} />
       </div>
@@ -214,15 +213,18 @@ export function InlineDescription({ description, onSave }: { description: string
   }
   return (
     <div className="group relative">
-      <p dir="auto" className="whitespace-pre-wrap break-words pe-9 text-start text-sm leading-relaxed text-ink-2">
-        {description}
-      </p>
+      {/* The room for the pencil follows the page (its end); the text keeps its own direction (dir="auto" inside). */}
+      <div className="pe-9">
+        <p dir="auto" className="whitespace-pre-wrap break-words text-start text-sm leading-relaxed text-ink-2">
+          {description}
+        </p>
+      </div>
       {onSave ? (
         <button
           type="button"
           onClick={() => setDraft(description)}
-          aria-label="Edit description"
-          title="Edit description"
+          aria-label={t('Edit description')}
+          title={t('Edit description')}
           className="absolute end-0 top-0 grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-ground hover:text-brand sm:h-7 sm:w-7 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 touch-wide:h-11 touch-wide:w-11 [@media(pointer:coarse)]:opacity-100"
         >
           <PencilIcon />

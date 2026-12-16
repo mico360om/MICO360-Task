@@ -1,10 +1,11 @@
 import type { ApiNotification } from '../../api/notifications';
-import { clockText } from '../../lib/day-words';
+import { clockText } from '../../lib/i18n/day-words-b1';
 import { TOUCH_SQUARE } from '../../lib/touch';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { NotificationKindIcon, notificationKindLook } from './NotificationKindIcon';
 import { TaskKey, bodyWithoutKey } from '../TaskKey';
 import { DENSE_TEXT } from '../../lib/density-tokens';
+import { t } from '../../lib/i18n';
 
 export interface NotificationRowProps {
   n: ApiNotification;
@@ -34,17 +35,17 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
     <li
       data-notification-id={n.id}
       // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-      className={`flex items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 transition-colors hover:border-brand/40 sm:gap-3 sm:p-3 compact:gap-2 compact:p-2 ${read ? '' : 'border-l-4 border-l-brand'} ${selected ? 'ring-2 ring-brand/40' : ''}`}
+      className={`flex items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 transition-colors hover:border-brand/40 sm:gap-3 sm:p-3 compact:gap-2 compact:p-2 ${read ? '' : 'border-s-4 border-s-brand'} ${selected ? 'ring-2 ring-brand/40' : ''}`}
     >
       {selectable ? (
         <label className="-m-1 grid h-10 w-8 flex-none cursor-pointer place-items-center compact:h-8 touch-wide:h-11 touch-wide:w-11">
-          <input type="checkbox" aria-label={`Select: ${n.title}`} checked={selected} onChange={onToggleSelect} className="h-4 w-4 cursor-pointer accent-brand" />
+          <input type="checkbox" aria-label={t('Select: {title}', { title: n.title })} checked={selected} onChange={onToggleSelect} className="h-4 w-4 cursor-pointer accent-brand" />
         </label>
       ) : null}
       <NotificationKindIcon type={n.type} />
       {/* data-open: where the keyboard goes when a neighbouring row is removed. */}
       <button type="button" data-open onClick={onOpen} className="min-w-0 flex-1 rounded text-start touch-wide:!min-h-11">
-        <span className="sr-only">{`${kind.name}:`} </span>
+        <span className="sr-only">{t('{kind}:', { kind: kind.name })} </span>
         <span dir="auto" className={`block text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}
         {n.taskKey ? (
@@ -64,7 +65,7 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       </button>
       <div className="flex flex-none items-center gap-0.5 self-start">
         {time ? <time dateTime={n.createdAt} className="me-1 text-xs tabular-nums text-ink-3">{time}</time> : null}
-        <button type="button" onClick={onToggleRead} aria-label={`${read ? 'Mark unread' : 'Mark read'}: ${n.title}`} title={read ? 'Mark unread' : 'Mark read'} className={ICON_BUTTON}>
+        <button type="button" onClick={onToggleRead} aria-label={read ? t('Mark unread: {title}', { title: n.title }) : t('Mark read: {title}', { title: n.title })} title={read ? t('Mark unread') : t('Mark read')} className={ICON_BUTTON}>
           {read ? (
             // Unread again: the unread dot.
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor" /></svg>
@@ -72,7 +73,7 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
           )}
         </button>
-        <button type="button" onClick={onRemove} aria-label={`Remove: ${n.title}`} title="Remove" className={`${ICON_BUTTON} hover:text-danger`}>
+        <button type="button" onClick={onRemove} aria-label={t('Remove: {title}', { title: n.title })} title={t('Remove')} className={`${ICON_BUTTON} hover:text-danger`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
       </div>

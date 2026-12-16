@@ -4,8 +4,10 @@ import { taskMergeApi, type UndoResult } from '../../api/task-merge';
 import { ApiError } from '../../lib/api-client';
 import { undoNotes } from '../../lib/task-merge';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { fmtList } from '../../lib/i18n/format';
+import { t as tx } from '../../lib/i18n';
 
-const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : `${fallback} Check your connection and try again.`);
+const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : tx('{reason} Check your connection and try again.', { reason: fallback }));
 
 /**
  * "Undo this merge?": asks first, saying what comes back, what was deleted since (it can't come back)
@@ -16,13 +18,13 @@ export function UndoMergeDialog({ mergeId, onClose, onUndone }: { mergeId: strin
   const undo = useMutation({ mutationFn: () => taskMergeApi(apiClient).undo(mergeId), onSuccess: onUndone });
   const p = previewQ.data;
   const keys = p ? p.tasks.map((t) => t.key) : [];
-  const words = keys.length === 1 ? keys[0] : keys.length > 1 ? `${keys.slice(0, -1).join(', ')} and ${keys[keys.length - 1]}` : 'the merged tasks';
-  const problem = previewQ.isError ? failureText(previewQ.error, 'Couldn’t check the merge.') : p && !p.canUndo ? p.reason : undo.isError ? failureText(undo.error, 'Couldn’t undo the merge.') : null;
+  const words = keys.length >= 1 ? fmtList(keys) : '';
+  const problem = previewQ.isError ? failureText(previewQ.error, tx('Couldn’t check the merge.')) : p && !p.canUndo ? p.reason : undo.isError ? failureText(undo.error, tx('Couldn’t undo the merge.')) : null;
   return (
     <ConfirmDialog
-      title="Undo this merge?"
-      confirmLabel="Undo merge"
-      keepLabel="Keep merged"
+      title={tx('Undo this merge?')}
+      confirmLabel={tx('Undo merge')}
+      keepLabel={tx('Keep merged')}
       tone="primary"
       busy={undo.isPending}
       error={problem}
@@ -35,7 +37,11 @@ export function UndoMergeDialog({ mergeId, onClose, onUndone }: { mergeId: strin
       {p ? (
         <div className="flex flex-col gap-2">
           <p>
-            {words} {keys.length === 1 ? 'becomes a separate task' : 'become separate tasks'} again, with {keys.length === 1 ? 'its' : 'their'} own number, comments, files, checklist and people as at the merge. Anything added to {p.mainKey} since stays on {p.mainKey}.
+            {keys.length === 1
+              ? tx('{keys} becomes a separate task again, with its own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.', { keys: words, main: p.mainKey })
+              : keys.length > 1
+                ? tx('{keys} become separate tasks again, with their own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.', { keys: words, main: p.mainKey })
+                : tx('The merged tasks become separate tasks again, with their own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.', { main: p.mainKey })}
           </p>
           {undoNotes(p).map((line) => (
             <p key={line} className="text-warning">
@@ -44,7 +50,7 @@ export function UndoMergeDialog({ mergeId, onClose, onUndone }: { mergeId: strin
           ))}
         </div>
       ) : (
-        <p role="status">Checking the merge…</p>
+        <p role="status">{tx('Checking the merge…')}</p>
       )}
     </ConfirmDialog>
   );

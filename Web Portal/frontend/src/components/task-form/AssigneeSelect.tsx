@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../ui/Avatar';
 import { ComboPicker } from '../task-drawer/combo-picker';
+import { t } from '../../lib/i18n';
 
 export interface PersonOption {
   id: string;
@@ -23,10 +24,10 @@ export function AssigneeSelect({
   note,
   noteId,
   disabled = false,
-  listLabel = 'Assigned people',
-  addLabel = 'Add people',
-  noPeopleText = 'No one is on this project yet',
-  allChosenText = 'Everyone on this project is assigned.',
+  listLabel = t('Assigned people'),
+  addLabel = t('Add people'),
+  noPeopleText = t('No one is on this project yet'),
+  allChosenText = t('Everyone on this project is assigned.'),
   required,
   invalid,
   describedBy,
@@ -64,7 +65,7 @@ export function AssigneeSelect({
 }) {
   const [query, setQuery] = useState('');
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
-  const chosen = value.map((id) => byId.get(id) ?? { id, name: 'Someone' });
+  const chosen = value.map((id) => byId.get(id) ?? { id, name: t('Someone') });
   const rest = people.filter((p) => !value.includes(p.id));
   const q = fold(query.trim());
   const matches = q ? rest.filter((p) => fold(p.name).includes(q) || (p.username ? fold(p.username).includes(q) : false)) : rest;
@@ -81,8 +82,8 @@ export function AssigneeSelect({
                 type="button"
                 onClick={() => onChange(value.filter((id) => id !== p.id))}
                 disabled={disabled}
-                aria-label={`Remove ${p.name}`}
-                title={`Remove ${p.name}`}
+                aria-label={t('Remove {name}', { name: p.name })}
+                title={t('Remove {name}', { name: p.name })}
                 className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors hover:bg-danger-soft hover:text-danger touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -96,7 +97,7 @@ export function AssigneeSelect({
       {picker ?? (
       <ComboPicker
         label={addLabel}
-        placeholder={people.length ? 'Search by name…' : noPeopleText}
+        placeholder={people.length ? t('Search by name…') : noPeopleText}
         query={query}
         onQuery={setQuery}
         openOnFocus
@@ -109,9 +110,9 @@ export function AssigneeSelect({
           id: p.id,
           label: p.name,
           lead: <span aria-hidden="true" className="flex"><Avatar name={p.name} size="sm" src={p.avatarUrl} /></span>,
-          trail: p.username ? <span className="flex-none text-xs text-ink-2">@{p.username}</span> : undefined,
+          trail: p.username ? <span dir="ltr" className="flex-none text-xs text-ink-2">@{p.username}</span> : undefined,
         }))}
-        emptyText={rest.length === 0 ? allChosenText : `No one matches “${query.trim()}”.`}
+        emptyText={rest.length === 0 ? allChosenText : t('No one matches “{query}”.', { query: query.trim() })}
         onPick={(id) => {
           onChange([...value, id]);
           setQuery('');

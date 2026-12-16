@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 /** An archive box: the lid and the box with its slot. */
 export const ArchiveIcon = ({ size = 14 }: { size?: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -14,11 +15,10 @@ export function ArchivedBadge({ title, className = '' }: { title?: string; class
   return (
     <span
       data-archived-badge
-      title={title ?? 'Archived: out of boards and lists, read-only until unarchived'}
+      title={title ?? t('Archived: out of boards and lists, read-only until unarchived')}
       className={`inline-flex flex-none items-center gap-1 rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-semibold text-ink-2 ring-1 ring-inset ring-line ${className}`}
     >
       <ArchiveIcon size={11} />
-      Archived
-    </span>
+      {t('Archived')}</span>
   );
 }

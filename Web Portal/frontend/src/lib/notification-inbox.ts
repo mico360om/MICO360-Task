@@ -4,8 +4,9 @@
  * on their own. The server owns which notification types each chip stands for
  * (backend notifications/notification-kinds.ts); a test checks the two name the same chips.
  */
-import { dayKeyIn, dayText } from './day-words';
+import { dayKeyIn, dayText } from './i18n/day-words-b1';
 import { shiftDayKey, todayKey } from './due-date';
+import { msg, t } from './i18n';
 
 export type NotificationKind = 'mentions' | 'assigned' | 'due' | 'comments' | 'approvals' | 'meetings' | 'training';
 
@@ -15,17 +16,21 @@ export interface NotificationKindInfo {
   label: string;
   /** What an empty list of it is "no …" of. */
   noun: string;
+  /** An empty list's title, whole (Arabic: its own word order): "No mentions", and on the Unread tab "No unread mentions". */
+  none: string;
+  noneUnread: string;
 }
 
+// English kept with msg(): the page shows each through t() (Arabic version).
 export const NOTIFICATION_KINDS: readonly NotificationKindInfo[] = [
-  { key: 'mentions', label: 'Mentions', noun: 'mentions' },
-  { key: 'assigned', label: 'Assigned to me', noun: 'assignments' },
-  { key: 'due', label: 'Due & overdue', noun: 'due or overdue reminders' },
-  { key: 'comments', label: 'Comments', noun: 'comments' },
-  { key: 'approvals', label: 'Approvals', noun: 'approvals' },
-  { key: 'meetings', label: 'Meetings', noun: 'meeting reminders' },
+  { key: 'mentions', label: msg('Mentions'), noun: 'mentions', none: msg('No mentions'), noneUnread: msg('No unread mentions') },
+  { key: 'assigned', label: msg('Assigned to me'), noun: 'assignments', none: msg('No assignments'), noneUnread: msg('No unread assignments') },
+  { key: 'due', label: msg('Due & overdue'), noun: 'due or overdue reminders', none: msg('No due or overdue reminders'), noneUnread: msg('No unread due or overdue reminders') },
+  { key: 'comments', label: msg('Comments'), noun: 'comments', none: msg('No comments'), noneUnread: msg('No unread comments') },
+  { key: 'approvals', label: msg('Approvals'), noun: 'approvals', none: msg('No approvals'), noneUnread: msg('No unread approvals') },
+  { key: 'meetings', label: msg('Meetings'), noun: 'meeting reminders', none: msg('No meeting reminders'), noneUnread: msg('No unread meeting reminders') },
   // Training Center: courses assigned, due and overdue, certificates expiring, questions and answers.
-  { key: 'training', label: 'Training', noun: 'training notices' },
+  { key: 'training', label: msg('Training'), noun: 'training notices', none: msg('No training notices'), noneUnread: msg('No unread training notices') },
 ];
 const KIND_KEYS = NOTIFICATION_KINDS.map((k) => k.key);
 const isKind = (v: unknown): v is NotificationKind => typeof v === 'string' && (KIND_KEYS as string[]).includes(v);
@@ -94,7 +99,7 @@ export function groupByDay<T extends { createdAt: string }>(rows: readonly T[], 
     const key = Number.isNaN(at.getTime()) ? today : dayKeyIn(at, timeZone);
     let group = groups[groups.length - 1];
     if (!group || group.key !== key) {
-      const label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : dayText(key, { weekday: 'short', year: key.slice(0, 4) !== today.slice(0, 4) });
+      const label = key === today ? t('Today') : key === yesterday ? t('Yesterday') : dayText(key, { weekday: 'short', year: key.slice(0, 4) !== today.slice(0, 4) });
       group = { key, label, rows: [] };
       groups.push(group);
     }
@@ -115,13 +120,18 @@ export function emptyInbox({ tab, kinds }: InboxFilter): EmptyInbox {
   const unread = tab === 'unread';
   if (kinds.length === 0) {
     return unread
-      ? { title: 'No unread notifications', description: 'You’ve read them all.', clear: 'tab' }
-      : { title: 'You’re all caught up', description: 'Mentions, assignments and task updates will appear here.', clear: null };
+      ? { title: t('No unread notifications'), description: t('You’ve read them all.'), clear: 'tab' }
+      : { title: t('You’re all caught up'), description: t('Mentions, assignments and task updates will appear here.'), clear: null };
   }
-  const noun = kinds.length === 1 ? NOTIFICATION_KINDS.find((k) => k.key === kinds[0])!.noun : 'notifications of these types';
+  const one = kinds.length === 1 ? NOTIFICATION_KINDS.find((k) => k.key === kinds[0])! : null;
+  const title = one ? t(unread ? one.noneUnread : one.none) : unread ? t('No unread notifications of these types') : t('No notifications of these types');
   return {
-    title: `No ${unread ? 'unread ' : ''}${noun}`,
-    description: unread ? 'You’ve read every one of these.' : `None of your notifications are of ${kinds.length === 1 ? 'this type' : 'these types'}.`,
+    title,
+    description: unread
+      ? t('You’ve read every one of these.')
+      : kinds.length === 1
+        ? t('None of your notifications are of this type.')
+        : t('None of your notifications are of these types.'),
     clear: 'kinds',
   };
 }

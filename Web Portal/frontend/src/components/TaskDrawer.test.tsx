@@ -741,7 +741,7 @@ describe('TaskDrawer — a task the person may not delete', () => {
     const row = button.parentElement!;
     expect(row.className).toMatch(/\bjustify-end\b/);
     const note = screen.getByText(REASON);
-    expect(note.className).toMatch(/\btext-right\b/);
+    expect(note.className).toMatch(/\btext-end\b/);
     // The note comes before the button (reading order and Tab order follow what is seen).
     expect(note.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(button).toHaveAccessibleDescription(REASON);
@@ -754,14 +754,14 @@ describe('TaskDrawer — a task the person may not delete', () => {
     // On a phone the question takes its own line above the buttons (they stay together), right-aligned like them.
     // Recycle Bin: it can be restored for 60 days.
     const question = screen.getByText('Move to the Recycle Bin? You (or an admin) can restore it for 60 days.');
-    expect(question.className).toMatch(/\btext-right\b/);
+    expect(question.className).toMatch(/\btext-end\b/);
     expect(question.className).toMatch(/(^|\s)max-sm:basis-full(\s|$)/);
   });
 
   it('1.23.2: a series that can’t be deleted says why at the right as well', async () => {
     render(<TaskDrawer task={{ ...task, recurrenceRule: { freq: 'WEEKLY', interval: 1 } }} checklist={[]} comments={[]} onDelete={vi.fn()} seriesDeleteBlocked={SERIES} onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: /delete task/i }));
-    expect(screen.getByText(SERIES).className).toMatch(/\btext-right\b/);
+    expect(screen.getByText(SERIES).className).toMatch(/\btext-end\b/);
     expect(screen.getByRole('button', { name: /entire series/i })).toHaveAccessibleDescription(SERIES);
   });
 

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import { FRESH_FOR_MS, newCommentsText } from '../lib/comment-feed';
+import { FRESH_FOR_MS } from '../lib/comment-feed';
+import { plural, t } from '../lib/i18n';
+
+const newCommentsText = (count: number) => plural(count, { one: '{count} new comment', other: '{count} new comments' });
 
 type Seen = 'held' | 'fresh' | 'seen';
 
@@ -73,8 +76,8 @@ export function useCommentArrivals({
       }
       if (shownNow.length === 1) {
         const who = nameOf?.(shownNow[0]!);
-        const what = parentOf?.(shownNow[0]!) ? 'New reply' : 'New comment';
-        said.current = who ? `${what} from ${who}` : what;
+        const reply = Boolean(parentOf?.(shownNow[0]!));
+        said.current = who ? (reply ? t('New reply from {name}', { name: who }) : t('New comment from {name}', { name: who })) : reply ? t('New reply') : t('New comment');
       } else if (shownNow.length > 1) said.current = newCommentsText(shownNow.length);
     }
   }
@@ -130,6 +133,6 @@ export function useCommentArrivals({
     fresh,
     arrived: arrivedRef.current,
     reveal,
-    announcement: held.size > 0 ? `${newCommentsText(held.size)} above` : said.current,
+    announcement: held.size > 0 ? plural(held.size, { one: '{count} new comment above', other: '{count} new comments above' }) : said.current,
   };
 }

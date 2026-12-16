@@ -3,6 +3,7 @@ import { ArchiveIcon } from '../task-archive/ArchivedBadge';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 import { ShortcutHint, useShortcutHint } from '../shortcuts/ShortcutProvider';
+import { t } from '../../lib/i18n';
 
 /**
  * A small popup menu's open state: Escape closes it (and only it — not the drawer around it) and
@@ -80,21 +81,19 @@ export function ExportMenu({ onExport, className = '' }: { onExport: (format: 'x
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={busy}
-        title={failed ? 'Couldn’t export the task. Try again.' : 'Download this task as Excel or PDF'}
+        title={failed ? t('Couldn’t export the task. Try again.') : t('Download this task as Excel or PDF')}
         className={`${headerButtonClass} ${failed ? 'border-danger/40 text-danger' : 'border-line text-ink-2 hover:border-brand hover:text-brand'}`}
       >
         <DownloadIcon />
-        {busy ? 'Exporting…' : failed ? 'Export failed' : 'Export'}
+        {busy ? t('Exporting…') : failed ? t('Export failed') : t('Export')}
       </button>
       </NeedsInternet>
       {open ? (
-        <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift">
+        <div role="menu" className="absolute end-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift">
           <button role="menuitem" type="button" onClick={() => void run('xlsx')} className={menuItemClass}>
-            Excel (.xlsx)
-          </button>
+            {t('Excel (.xlsx)')}</button>
           <button role="menuitem" type="button" onClick={() => void run('pdf')} className={menuItemClass}>
-            PDF
-          </button>
+            {t('PDF')}</button>
         </div>
       ) : null}
     </div>
@@ -110,11 +109,11 @@ export function WatchButton({ watching, count, onToggle, className = '' }: { wat
       type="button"
       onClick={onToggle}
       aria-pressed={watching}
-      title={watching ? 'Stop watching this task' : 'Watch this task for updates'}
+      title={watching ? t('Stop watching this task') : t('Watch this task for updates')}
       className={`${headerButtonClass} ${watching ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:border-brand hover:text-brand'} ${className}`}
     >
       <EyeIcon filled={watching} />
-      {watching ? 'Watching' : 'Watch'}
+      {watching ? t('Watching') : t('Watch')}
       {count ? <span className="tabular-nums">{count}</span> : null}
     </button>
     </NeedsInternet>
@@ -204,7 +203,7 @@ export function MoreActionsMenu({
   };
   /** Shown but can't be chosen now, saying why. */
   const unavailable = (label: string, icon: ReactNode, why: string, extra = '') => (
-    <button role="menuitem" type="button" aria-disabled="true" data-needs-internet={why === NEEDS_INTERNET ? '' : undefined} className={`${menuItemClass} cursor-default items-start text-ink-3 hover:bg-transparent ${extra}`}>
+    <button role="menuitem" type="button" aria-disabled="true" data-needs-internet={why === t(NEEDS_INTERNET) ? '' : undefined} className={`${menuItemClass} cursor-default items-start text-ink-3 hover:bg-transparent ${extra}`}>
       <span className="mt-0.5 flex-none">{icon}</span>
       <span className="min-w-0">
         <span className="block">{label}</span>
@@ -214,7 +213,7 @@ export function MoreActionsMenu({
   );
   const item = (label: string, act: () => void, icon: ReactNode, extra = '', shortcut?: 'duplicate') =>
     offline ? (
-      unavailable(label, icon, NEEDS_INTERNET, extra)
+      unavailable(label, icon, t(NEEDS_INTERNET), extra)
     ) : (
       <button role="menuitem" type="button" onClick={() => choose(act)} aria-keyshortcuts={shortcut ? duplicateHint?.aria : undefined} className={`${menuItemClass} ${extra}`}>
         {icon}
@@ -230,8 +229,8 @@ export function MoreActionsMenu({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="More actions"
-        title="More actions"
+        aria-label={t('More actions')}
+        title={t('More actions')}
         className="grid h-9 w-9 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11"
       >
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -241,27 +240,27 @@ export function MoreActionsMenu({
         </svg>
       </button>
       {open ? (
-        <div role="menu" aria-label="More actions" className="absolute right-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift">
-          {onToggleWatch ? item(watching ? 'Stop watching' : 'Watch this task', onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
-          {onExport ? item('Export as Excel', () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
-          {onExport ? item('Export as PDF', () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
-          {onDuplicate ? item('Duplicate…', onDuplicate, <DuplicateIcon />, '', 'duplicate') : null}
+        <div role="menu" aria-label={t('More actions')} className="absolute end-0 top-full z-30 mt-1 w-64 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lift">
+          {onToggleWatch ? item(watching ? t('Stop watching') : t('Watch this task'), onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
+          {onExport ? item(t('Export as Excel'), () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
+          {onExport ? item(t('Export as PDF'), () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
+          {onDuplicate ? item(t('Duplicate…'), onDuplicate, <DuplicateIcon />, '', 'duplicate') : null}
           {onMoveToProject ? (
             moveUnavailable ? (
-              unavailable('Move to another project…', <MoveIcon />, moveUnavailable)
+              unavailable(t('Move to another project…'), <MoveIcon />, moveUnavailable)
             ) : (
-              item('Move to another project…', onMoveToProject, <MoveIcon />)
+              item(t('Move to another project…'), onMoveToProject, <MoveIcon />)
             )
           ) : null}
           {onMerge ? (
             mergeUnavailable ? (
-              unavailable('Merge with other tasks…', <MergeIcon />, mergeUnavailable)
+              unavailable(t('Merge with other tasks…'), <MergeIcon />, mergeUnavailable)
             ) : (
-              item('Merge with other tasks…', onMerge, <MergeIcon />)
+              item(t('Merge with other tasks…'), onMerge, <MergeIcon />)
             )
           ) : null}
-          {onSaveAsTemplate ? item('Save as template…', onSaveAsTemplate, <TemplateIcon />) : null}
-          {onArchive ? item('Archive', onArchive, <ArchiveIcon />) : null}
+          {onSaveAsTemplate ? item(t('Save as template…'), onSaveAsTemplate, <TemplateIcon />) : null}
+          {onArchive ? item(t('Archive'), onArchive, <ArchiveIcon />) : null}
         </div>
       ) : null}
     </div>

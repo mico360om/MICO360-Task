@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Avatar } from './ui/Avatar';
 import { tokenizeMentions, type MentionPerson } from '../lib/mentions';
 import type { MentionAutocomplete } from '../hooks/useMentionAutocomplete';
+import { t } from '../lib/i18n';
 
 /** The part of the screen an element can show in: the viewport, cut down by any scrolling/clipping ancestors. */
 function visibleArea(el: HTMLElement): { top: number; bottom: number } {
@@ -26,7 +27,7 @@ export function MentionList({
   mentions,
   placement = 'auto',
   className = '',
-  emptyText = (query) => `No one matches “@${query}”.`,
+  emptyText = (query) => t('No one matches “@{query}”.', { query }),
 }: {
   mentions: MentionAutocomplete;
   placement?: 'auto' | 'above';
@@ -63,8 +64,7 @@ export function MentionList({
   return (
     <div ref={ref} className={boxClass}>
       <div id={`${listId}-label`} className="border-b border-line px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-        Mention someone
-      </div>
+        {t('Mention someone')}</div>
       <ul role="listbox" id={listId} aria-labelledby={`${listId}-label`}>
         {matches.map((p, i) => (
           <li

@@ -12,13 +12,13 @@ import { failureMessage } from '../task-drawer/save-state';
 import { TaskKey } from '../TaskKey';
 import { DENSE_TEXT } from '../../lib/density-tokens';
 import { dueTone } from '../../lib/colour-classes';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** The query behind My Tasks' "Checklist items for me" (refreshed with every task view). */
 export const MY_CHECKLIST_KEY = ['my-checklist-items'] as const;
 
 /** How many show before "Show all". */
 const FIRST = 8;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * My Tasks' "Checklist items for me" (1.23.3, owner): the open checklist items assigned to me, across
@@ -55,7 +55,7 @@ export function MyChecklistItems() {
     setProblem(null);
     try {
       const saved = await runOrQueue(checklistUpdateAction(item.taskId, item.id, { done }, () => checklistApi(apiClient).toggle(item.id, done), { done: item.done }));
-      setSaid(done ? `Ticked “${item.text}” on ${item.taskKey}.` : `Unticked “${item.text}” on ${item.taskKey}.`);
+      setSaid(done ? tx('Ticked “{item}” on {key}.', { item: item.text, key: item.taskKey }) : tx('Unticked “{item}” on {key}.', { item: item.text, key: item.taskKey }));
       if (saved === 'queued') {
         // Offline app: kept to send later — the tick stays as made (no connection to read the list again).
         qc.setQueryData<MyChecklistItem[]>(MY_CHECKLIST_KEY, (old) => (Array.isArray(old) ? old.map((i) => (i.id === item.id ? { ...i, done } : i)) : old));
@@ -69,7 +69,7 @@ export function MyChecklistItems() {
     } catch (err) {
       // Not saved: the tick goes back as it was.
       settle();
-      setProblem({ id: item.id, text: failureMessage(err, 'Couldn’t tick it. Please try again.') });
+      setProblem({ id: item.id, text: failureMessage(err, tx('Couldn’t tick it. Please try again.')) });
     }
   }
 
@@ -81,7 +81,7 @@ export function MyChecklistItems() {
     ) : null;
   }
   const shown = all ? items : items.slice(0, FIRST);
-  const heading = `Checklist items for me (${items.length})`;
+  const heading = tx('Checklist items for me ({count})', { count: items.length });
   return (
     <section aria-label={heading} data-testid="my-checklist-items" className="card mb-4 p-4">
       <h2 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
@@ -90,7 +90,7 @@ export function MyChecklistItems() {
         </svg>
         {heading}
       </h2>
-      <p className="mt-0.5 text-xs text-ink-2">Steps of other tasks that were given to you. Tick them here or open the task.</p>
+      <p className="mt-0.5 text-xs text-ink-2">{tx('Steps of other tasks that were given to you. Tick them here or open the task.')}</p>
       <p role="status" aria-live="polite" className={said ? 'mt-2 text-xs font-medium text-success' : 'sr-only'}>
         {said}
       </p>
@@ -109,7 +109,7 @@ export function MyChecklistItems() {
               <button
                 type="button"
                 onClick={() => openTask(item.taskId, undefined, { item: item.id })}
-                aria-label={`Open ${item.taskKey} at “${item.text}”`}
+                aria-label={tx('Open {key} at “{item}”', { key: item.taskKey, item: item.text })}
                 className="flex min-w-0 flex-[1_1_14rem] flex-col items-start gap-0.5 text-start touch-wide:min-h-11"
               >
                 <span className="flex min-w-0 max-w-full items-center gap-2">
@@ -120,8 +120,8 @@ export function MyChecklistItems() {
                   <bdi>{item.listTitle}</bdi> · <bdi>{item.taskTitle}</bdi>
                 </span>
               </button>
-              {item.isParent ? <span className="flex-none rounded-md bg-ground px-1.5 py-0.5 text-xs font-medium text-ink-2">{`${plural(item.openSubItems, 'sub-item')} still open`}</span> : null}
-              {due ? <span className={`flex-none text-xs tabular-nums ${dueTone({ late })}`}>{late ? `Overdue · ${due}` : due}</span> : null}
+              {item.isParent ? <span className="flex-none rounded-md bg-ground px-1.5 py-0.5 text-xs font-medium text-ink-2">{plural(item.openSubItems, { one: '{count} sub-item still open', other: '{count} sub-items still open' })}</span> : null}
+              {due ? <span className={`flex-none text-xs tabular-nums ${dueTone({ late })}`}>{late ? tx('Overdue · {date}', { date: due }) : due}</span> : null}
               {problem?.id === item.id ? (
                 <p role="alert" className="basis-full text-xs font-medium text-danger">
                   {problem.text}
@@ -133,7 +133,7 @@ export function MyChecklistItems() {
       </ul>
       {items.length > FIRST ? (
         <button type="button" onClick={() => setAll((a) => !a)} aria-expanded={all} className="mt-2 h-9 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-ground sm:h-8 touch-wide:h-11">
-          {all ? 'Show fewer' : `Show all ${items.length}`}
+          {all ? tx('Show fewer') : tx('Show all {count}', { count: items.length })}
         </button>
       ) : null}
     </section>
