@@ -641,6 +641,9 @@ await block('Ctrl+S / Ctrl+Enter in forms (project, meeting, new task, custom fi
   if (await addRule.count()) {
     await addRule.click();
     await settle(page, 500);
+    // Since the ready-made rules (Dec 2026), New rule first offers them: start from a blank one.
+    const blank = page.getByRole("button", { name: /^Blank rule$/ });
+    if (await blank.count()) { await blank.click(); await settle(page, 500); }
     const ruleName = page.getByLabel(/rule name|^name/i).first();
     await ruleName.fill(`Keys rule ${stamp}`);
     const before = (must(await call(admin, 'GET', '/automation-rules'), 'rules') ?? []).length;
