@@ -6,6 +6,7 @@ import type { Logger } from '../../lib/logger';
 import type { TaskService } from './task-service';
 import type { TaskRecord } from './task-repository';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
+import { withNextOccurrences, type NextOccurrenceLoader } from './next-occurrence';
 
 /** Someone asking about approvals. */
 export interface ApprovalViewer {
@@ -55,6 +56,8 @@ export interface ApprovalRouteDeps {
   accessibleProjectIds?: (userId: string, roles: string[], pick?: string | null) => Promise<string[] | null>;
   /** companies: the request's picked company (X-Company-Id). Absent: no pick. */
   pickOf?: PickOf;
+  /** 16 Dec 2026: an approval that finishes a repeating task answers its next copy (nextOccurrence; absent: null). */
+  nextOccurrences?: NextOccurrenceLoader;
 }
 
 const approveSchema = z.object({ expectedVersion: z.number().int().optional() });
@@ -99,10 +102,10 @@ export async function registerTaskApprovalRoutes(app: FastifyInstance, deps: App
     const { id } = req.params as { id: string };
     const body = approveSchema.parse(req.body ?? {});
     if (!(await visible(req, id))) return reply.status(404).send(notFound);
-    const task = await deps.taskService.approveTask(id, req.user!.id, { expectedVersion: body.expectedVersion });
+    const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => deps.taskService.approveTask(id, req.user!.id, { expectedVersion: body.expectedVersion }));
     await audit(req, 'task.approve', task);
     deps.broadcast?.(task.projectId, 'task:moved', task);
-    return { data: task };
+    return { data: task, nextOccurrence };
   });
 
   app.post('/tasks/:id/send-back', { preHandler: guard.authenticate }, async (req, reply) => {

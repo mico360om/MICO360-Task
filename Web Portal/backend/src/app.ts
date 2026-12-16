@@ -49,6 +49,7 @@ import type { BinService } from './modules/recycle-bin/bin-service';
 import { registerTaskDuplicateRoutes } from './modules/tasks/task-duplicate-routes';
 import { registerTaskArchiveRoutes } from './modules/tasks/task-archive-routes';
 import { registerTaskBulkRoutes } from './modules/tasks/bulk/task-bulk-routes';
+import type { NextOccurrence } from './modules/tasks/next-occurrence';
 import type { TaskBulkService } from './modules/tasks/bulk/task-bulk';
 import type { TaskArchiveService } from './modules/tasks/task-archive';
 import type { TaskDuplicateService } from './modules/tasks/task-duplicate';
@@ -242,6 +243,11 @@ export interface AppDeps extends AuthRouteDeps {
   approvalSource?: ApprovalSource;
   /** A task's approval as its details show it to one person. */
   taskApprovalDetails?: (viewer: ApprovalViewer, task: TaskRecord) => Promise<TaskApprovalDetails>;
+  /**
+   * 16 Dec 2026: the next copies of repeating tasks a change just made (next-occurrence), as the move, edit, approve
+   * and bulk answers carry them (`nextOccurrence`). Absent: those answers say null.
+   */
+  nextOccurrences?: (copyIds: string[]) => Promise<NextOccurrence[]>;
   /** 1.23.4 Smarter Dashboard: "My Priorities Today" (GET /dashboard/priorities). */
   dashboardPriorities?: Pick<PrioritiesService, 'get'>;
   /** 1.23.4 Smarter Dashboard: each person's widget arrangement and the administrators' two defaults. */
@@ -1133,6 +1139,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           taskMeeting: deps.taskMeeting ?? taskMeetingFrom(deps),
           taskInspectionForm: deps.taskInspectionForm,
           taskApproval: deps.taskApprovalDetails,
+          nextOccurrences: deps.nextOccurrences,
           // 1.23.1: the tasks merged into a task (its "Merged from" panel opens from them).
           mergedFrom: deps.taskMergeService ? (id) => deps.taskMergeService!.mergedInto(id) : undefined,
           // Duplicate Task: "Duplicated from MSSP-34" and "Copies: …" (only those the reader may open).
@@ -1167,6 +1174,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           logger: deps.logger,
           accessibleProjectIds, // companies: the To approve list follows the pick
           pickOf,
+          nextOccurrences: deps.nextOccurrences,
         });
       }
       if (deps.dashboardPriorities || deps.dashboardLayouts) {
@@ -1199,7 +1207,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.taskBulkService) {
         // Bulk changes: staff only (client sessions are refused by the guard's route table).
-        await registerTaskBulkRoutes(api, { service: deps.taskBulkService, guard, ...(deps.bulkPerMinute ? { perMinute: deps.bulkPerMinute } : {}) });
+        await registerTaskBulkRoutes(api, { service: deps.taskBulkService, guard, ...(deps.bulkPerMinute ? { perMinute: deps.bulkPerMinute } : {}), ...(deps.nextOccurrences ? { nextOccurrences: deps.nextOccurrences } : {}) });
       }
       if (deps.taskDuplicateService) {
         // Duplicate Task: staff only (client sessions are refused by the guard's route table).

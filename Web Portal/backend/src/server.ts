@@ -68,6 +68,8 @@ import { createMoveNotifier } from './modules/tasks/task-move-notices';
 import { createTaskMergeService, type MergeResult, type UndoResult } from './modules/task-merge/merge-service';
 import { mergedNoticeTitle } from './modules/task-merge/merge-rules';
 import { createStatusChangeEffects, type StatusChangeEffects } from './modules/tasks/task-status-effects';
+import { createNextRepeatNotices, outsideNextOccurrences, toNextOccurrence, type NextOccurrence } from './modules/tasks/next-occurrence';
+import { currentRule } from './lib/rule-marks';
 import { createPrismaApprovalSource } from './modules/tasks/prisma-approval-source';
 import { createRuleEngine } from './modules/automation/rule-engine';
 import { createRuleService } from './modules/automation/rule-service';
@@ -557,6 +559,8 @@ async function main(): Promise<void> {
   let smsKick: () => void = () => {};
 
   const companyTz = resolveTimeZone(env.COMPANY_TIMEZONE);
+  /** 16 Dec 2026: a repeating task's next copy as answers carry it (next-occurrence). */
+  const nextOccurrenceSelect = { id: true, key: true, title: true, dueDate: true, startDate: true, projectId: true } as const;
   // Task search: one normalised text per task (task_search_index), refreshed after every change the
   // services make (the hooks below call taskChanged), healed by the sweeps further down, and searched
   // by the top-bar search and the Search results page (GET /search/tasks).
@@ -1350,13 +1354,28 @@ async function main(): Promise<void> {
     (await prisma.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } })).map((r) => r.role.name);
   statusChanged = createStatusChangeEffects({
     column: (id) => prisma.kanbanColumn.findUnique({ where: { id }, select: { name: true, category: true } }),
+    // 16 Dec 2026: on-schedule series too (their start day dates one with no due day) — not a scheduled inspection check.
     nextCopy: (task) =>
-      recurrenceService.onTaskCompleted({ id: task.id, dueDate: task.dueDate, recurrenceRule: task.recurrenceRule, recurrenceParentId: task.recurrenceParentId }),
+      recurrenceService.onTaskCompleted({ id: task.id, dueDate: task.dueDate, startDate: task.startDate, recurrenceRule: task.recurrenceRule, recurrenceParentId: task.recurrenceParentId, inspectionFormId: task.inspectionFormId ?? null }),
     // Open boards show the new occurrence at once (its CREATED activity is written by the port).
     announceCopy: async (copyId, projectId) => {
       await taskSearchIndex.taskChanged(copyId);
       broadcast(projectId, 'task:created', await taskService.getTask(copyId));
     },
+    // 16 Dec 2026 (owner): the request that finished it answers the copy; "Created the next repeat OPS-18" on its
+    // timeline; the new task's people hear "A recurring task is ready" and whoever finished it "Next repeat created: …".
+    copyMade: createNextRepeatNotices({
+      copyOf: async (copyId) => {
+        const t = await prisma.task.findFirst({ where: { id: copyId, deletedAt: null }, select: nextOccurrenceSelect });
+        return t ? toNextOccurrence(t) : null;
+      },
+      recipients: (copyId) => taskRecipientIds(copyId),
+      canOpen: (copyId, userIds) => visibleTaskRecipients(copyId, userIds, null),
+      notify: (n) => notificationService.notify(n),
+      record: (entry) => activityService.record(entry),
+      timeZone: companyTz,
+      byRule: () => currentRule() !== null,
+    }),
     // Security review (Dec 2026): the items those action items were copied from close only where the person
     // who moved the task may change them (as PATCH /action-items/:id), with each meeting's History; with no
     // person (a sweep), only the tracked items themselves.
@@ -1600,7 +1619,8 @@ async function main(): Promise<void> {
     engine: ruleEngine,
     audit: async (e) => void (await auditService.record({ userId: e.actorId, ip: null, module: 'automation', action: e.action, entityId: e.ruleId, oldValue: e.oldValue ?? null, newValue: e.newValue ?? null })),
   });
-  const ruleEvent = (event: RuleEvent) => void ruleEngine.handle(event);
+  // 16 Dec 2026: a rule runs after the change that started it — a next copy it makes is not in that request's answer.
+  const ruleEvent = (event: RuleEvent) => outsideNextOccurrences(() => void ruleEngine.handle(event));
   ruleHook = ruleEvent;
   {
     // Each hook's own steps first (history line, notices), then the rules.
@@ -3616,6 +3636,9 @@ async function main(): Promise<void> {
     // Task approvals: the To approve list, and who may approve a task (its details).
     approvalSource,
     taskApprovalDetails: (viewer, task) => approvalSource.details(viewer, task),
+    // 16 Dec 2026: the next copies a move, edit, approval or bulk change made, as their answers carry them.
+    nextOccurrences: async (copyIds): Promise<NextOccurrence[]> =>
+      (await prisma.task.findMany({ where: { id: { in: copyIds }, deletedAt: null }, select: nextOccurrenceSelect })).map(toNextOccurrence),
     // A task's details name the form it carries (a form deleted since still names itself, marked).
     taskInspectionForm: async (id) => {
       const f = await prisma.inspectionForm.findUnique({ where: { id }, select: { id: true, title: true, deletedAt: true } });

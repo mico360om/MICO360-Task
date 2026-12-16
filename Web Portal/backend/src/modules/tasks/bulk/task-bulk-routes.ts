@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthGuard } from '../../auth/auth-guard';
 import { idString } from '../validation';
 import { BULK_STATUSES, MAX_BULK_TASKS, type BulkAction, type TaskBulkService } from './task-bulk';
+import { withNextOccurrences, type NextOccurrenceLoader } from '../next-occurrence';
 
 /** People or guests named in one change. */
 const MAX_NAMED = 20;
@@ -48,6 +49,8 @@ export interface TaskBulkRouteDeps {
   guard: AuthGuard;
   /** Bulk changes one person may send a minute (each can touch 500 tasks). */
   perMinute?: number;
+  /** 16 Dec 2026: the next copies of the repeating tasks a bulk "Done" finished, in its result (nextOccurrences; absent: none). */
+  nextOccurrences?: NextOccurrenceLoader;
 }
 
 export const BULK_PER_MINUTE = 30;
@@ -64,7 +67,11 @@ export async function registerTaskBulkRoutes(app: FastifyInstance, deps: TaskBul
 
   app.post('/tasks/bulk', { preHandler: guard.authenticate, config: limit }, async (req) => {
     const body = runSchema.parse(req.body);
-    return { data: await service.run(actor(req), { taskIds: body.taskIds, action: body.action as BulkAction, dryRun: body.dryRun ?? false, ip: req.ip ?? null }) };
+    const { result, nextOccurrences } = await withNextOccurrences(deps.nextOccurrences, () =>
+      service.run(actor(req), { taskIds: body.taskIds, action: body.action as BulkAction, dryRun: body.dryRun ?? false, ip: req.ip ?? null }),
+    );
+    // New field only: the result as before, with the copies made (none on a dry run).
+    return { data: { ...result, nextOccurrences } };
   });
 
   app.post('/tasks/bulk/:bulkId/undo', { preHandler: guard.authenticate, config: limit }, async (req) => {

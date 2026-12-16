@@ -725,6 +725,7 @@
     "components/DensityButton.tsx",
     "lib/release.ts",
     "lib/column-words.ts",
-    "components/training/TourDialog.tsx"
+    "components/training/TourDialog.tsx",
+    "lib/recur-notice.ts"
   ]
 }

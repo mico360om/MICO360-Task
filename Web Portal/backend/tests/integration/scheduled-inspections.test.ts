@@ -171,7 +171,8 @@ function world(clock: { at: Date }, opts: { noticesFail?: boolean } = {}) {
   const recurrenceSvc = createRecurrenceService({ tasks: createPrismaRecurrencePort(prisma, { timeZone: TZ, now: nowFn }), timeZone: TZ, now: nowFn });
   const effects = createStatusChangeEffects({
     column: (id) => prisma.kanbanColumn.findUnique({ where: { id }, select: { name: true, category: true } }),
-    nextCopy: (task) => recurrenceSvc.onTaskCompleted({ id: task.id, dueDate: task.dueDate, recurrenceRule: task.recurrenceRule, recurrenceParentId: task.recurrenceParentId }),
+    // As the server wires it: a scheduled check (its form) never makes an early copy.
+    nextCopy: (task) => recurrenceSvc.onTaskCompleted({ id: task.id, dueDate: task.dueDate, startDate: task.startDate, recurrenceRule: task.recurrenceRule, recurrenceParentId: task.recurrenceParentId, inspectionFormId: task.inspectionFormId ?? null }),
     announceCopy: async () => {},
     followActionItems: async () => {},
     recipients: async (taskId, actorId) => (await prisma.taskAssignee.findMany({ where: { taskId } })).map((a) => a.userId).filter((u) => u !== actorId),

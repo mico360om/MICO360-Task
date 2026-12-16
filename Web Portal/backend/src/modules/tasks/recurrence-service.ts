@@ -16,6 +16,11 @@ export interface RecurringTask {
    * so its next copy still needs approval, as completing it gives the copy (task-status-effects keepApprovalOnCopy).
    */
   keepApproval?: boolean;
+  /**
+   * A scheduled inspection check carries its form: its checks always come on their dates (owner's ruling), so
+   * finishing one early makes no early copy — the one exception to "moved to Done makes the next one" (16 Dec 2026).
+   */
+  inspectionFormId?: string | null;
 }
 
 export interface SpawnedTask {
@@ -117,13 +122,19 @@ export function createRecurrenceService({ tasks, now = () => new Date(), timeZon
   }
 
   /**
-   * Called when a task is completed. If it recurs (and makes its next copy on completion) and the
-   * series hasn't ended, create the next copy and return it.
+   * Called when a task is completed. If it recurs and the series hasn't ended, create the next copy and
+   * return it. 16 Dec 2026 (owner: "when a recurring task is moved to Done, create the next occurrence"):
+   * an on-schedule series too — dated by its schedule (the next date that isn't past, from its due day,
+   * else its start day as the sweep reads it); the sweep then finds the task already has its copy.
    */
   async function onTaskCompleted(task: RecurringTask): Promise<SpawnedTask | null> {
     const rule = activeRule(task);
-    // An on-schedule series makes its copies on their dates, done or not (runSchedule).
-    if (!rule || rule.createNext === 'ON_SCHEDULE') return null;
+    if (!rule) return null;
+    // A scheduled inspection check: the next check comes on its date (the schedule sweep), never early.
+    if (rule.createNext === 'ON_SCHEDULE' && task.inspectionFormId) return null;
+    if (rule.createNext === 'ON_SCHEDULE' && !task.dueDate && !rule.resumeFrom && task.startDate) {
+      return spawnFollowing({ ...task, dueDate: dayStart(boardDateKey(task.startDate, timeZone)) }, rule);
+    }
     return spawnFollowing(task, rule);
   }
 

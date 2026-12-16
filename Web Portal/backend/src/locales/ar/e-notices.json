@@ -498,5 +498,7 @@
   },
   "Open it from My learning in the Learning Hub.": "افتحه من \"تعلّمي\" في مركز التعلّم.",
   "Question about {course}": "سؤال عن {course}",
-  "Problem reported: {course}": "بلاغ عن مشكلة: {course}"
+  "Problem reported: {course}": "بلاغ عن مشكلة: {course}",
+  "Next repeat created: {key} · {title} (due {day})": "أُنشئ التكرار التالي: {key} · {title} (الاستحقاق {day})",
+  "Next repeat created: {key} · {title}": "أُنشئ التكرار التالي: {key} · {title}"
 }

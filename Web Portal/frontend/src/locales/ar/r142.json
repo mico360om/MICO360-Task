@@ -209,5 +209,9 @@
   "email kind|Task assigned": "إسناد مهمة",
   "email kind|Trusted browser": "متصفح موثوق",
   "email kind|Welcome": "ترحيب",
-  "email kind|Workflow": "سير العمل"
+  "email kind|Workflow": "سير العمل",
+  "created the next repeat": "أنشأ التكرار التالي",
+  "created the next repeat {key}": "أنشأ التكرار التالي {key}",
+  "created this task because {key} repeats": "أنشأ هذه المهمة لأن {key} تتكرر",
+  "made the next repeat of": "أنشأ التكرار التالي لـ"
 }

@@ -358,6 +358,8 @@ describe('Moving one task', () => {
     expect(w.onStatusChanged).not.toHaveBeenCalled();
     const reopened = await w.service.moveTask(aisha, 't7', { projectId: 'rig', columnId: 'r-todo' });
     expect(reopened.task).toMatchObject({ columnId: 'r-todo', completedAt: null, progress: 40 });
+    // 16 Dec: reopened, it is back on today's board (not left on the day it was finished).
+    expect(reopened.task.boardDate).toEqual(TODAY_BOARD);
     expect(reopened.statusChange).toBe('REOPENED');
     expect(w.onStatusChanged).toHaveBeenCalledWith(expect.objectContaining({ id: 't7' }), 'o-done', 'aisha');
   });

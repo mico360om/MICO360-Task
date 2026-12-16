@@ -890,7 +890,8 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
         await audit({ action: 'mico-ai.task.update', entityId: current.id, oldValue: before, newValue: { via: VIA, key: current.key, ...change } });
         await mark(item.id, {
           status: 'done',
-          message: joinWarnings(warnings),
+          // 16 Dec 2026 (owner): finishing a repeating task made its next one — say so.
+          message: joinWarnings([...warnings, nextCopy ? `${current.key} repeats, so its next one was created: ${nextCopy}.` : null]),
           link,
           undo: { kind: 'task-updated', taskId: current.id, projectId: current.projectId, touch: touchOf(after), before, ...(nextCopy ? { nextCopy } : {}) },
         });

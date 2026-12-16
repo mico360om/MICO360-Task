@@ -23,12 +23,22 @@ export function defaultCompanyTimeZone(): string {
  * completing forced progress to 100%, so it goes back to what its checklist says (0% without one).
  */
 export async function columnEntryChange(
-  current: { id: string; completedAt: Date | null },
+  current: { id: string; completedAt: Date | null; boardDate?: Date | null },
   category: string,
   opts: { at: Date; todayAnchor: Date; reopenedProgress?: (taskId: string) => Promise<number> },
 ): Promise<{ progress?: number; completedAt?: Date | null; boardDate?: Date }> {
   if (category === 'DONE') return current.completedAt ? { progress: 100 } : { progress: 100, completedAt: opts.at, boardDate: opts.todayAnchor };
-  if (current.completedAt) return { completedAt: null, progress: opts.reopenedProgress ? await opts.reopenedProgress(current.id) : 0 };
+  if (current.completedAt) {
+    // 16 Dec 2026 (owner: a reopened old task moved to In Progress didn't show on the Kanban board): a reopened
+    // task comes back onto today's board. It used to stay on the day it was finished (weeks ago), out of sight,
+    // because the daily carry-forward had already run. A board day later than today (planned ahead) is kept.
+    const backToToday = !current.boardDate || current.boardDate.getTime() < opts.todayAnchor.getTime();
+    return {
+      completedAt: null,
+      progress: opts.reopenedProgress ? await opts.reopenedProgress(current.id) : 0,
+      ...(backToToday ? { boardDate: opts.todayAnchor } : {}),
+    };
+  }
   return {};
 }
 

@@ -11,6 +11,15 @@ describe('Activity page lines: the Recycle Bin', () => {
   });
 });
 
+// 16 Dec 2026 (owner): a repeating task finished made its next one.
+describe('Activity page lines: a repeating task’s next copy', () => {
+  it('the finished task: "made the next repeat of … → OPS-18"; the new one: "created … because OPS-17 repeats"', () => {
+    expect([ACTION_VERB.NEXT_REPEAT_CREATED, detailOf(line('NEXT_REPEAT_CREATED', { key: 'OPS-18' })), ACTION_TONE.NEXT_REPEAT_CREATED]).toEqual(['made the next repeat of', '→ OPS-18', 'text-info']);
+    expect(detailOf(line('CREATED', { title: 'X', recurring: true, sourceKey: 'OPS-17' }))).toBe('because OPS-17 repeats');
+    expect(detailOf(line('CREATED', { title: 'X' }))).toBe('');
+  });
+});
+
 describe('1.34.1 (review 7 Dec 2026, row 67 item 1): the Activity list’s day headings', () => {
   // 21:30 UTC on 9 Dec = 01:30 on 10 Dec in Muscat (the company's zone), whatever the PC's zone is.
   const now = new Date('2026-12-10T06:00:00Z');
