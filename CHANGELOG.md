@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-12-16
+
 ### New features
 - Give an appreciation (My appreciations, or the account menu): thank up to five colleagues at once. Each one counts toward your 5 a week and the one-a-day rule for that colleague; the window shows how many you have picked and how many are left, and stops you picking more than you can send. If some can’t be sent (for example you already thanked that person today), the result lists each person as sent or not sent, with the reason.
 - Language and Look on the top bar: two small buttons on the right of the top bar, before your picture. **EN** / **ع** opens English / العربية; the sun, moon or half circle opens Light, Dark or Auto (follow device). Your choice shows at once (no reload), is saved on your account and follows you to every computer, phone and browser you sign in on. Alt+Shift+L still switches the language. On a phone both are at the top of the More menu.
