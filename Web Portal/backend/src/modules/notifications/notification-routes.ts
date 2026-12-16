@@ -6,7 +6,7 @@ import type { ListScope } from './notification-repository';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import type { AuthGuard } from '../auth/auth-guard';
 import { dailyEmailOn, dailyEmailPrefs, normalizePreferences, weeklySummaryOn, DAILY_EMAIL_TIME, MAX_REMINDER_LEAD_MINUTES, NEW_DAILY_EMAIL_PARTS, NEW_PART_MATCH, OLD_DAILY_EMAIL_PARTS, type DailyEmailPrefs, type NotificationPreferences } from './notification-preferences';
-import { legacyMutedView, mergeLegacyMuted, type NotificationPolicy } from '../notify-policy/policy';
+import { KIND_TYPES, legacyMutedView, mergeLegacyMuted, POLICY_KINDS, type NotificationPolicy } from '../notify-policy/policy';
 import { cleanBreakThrough, cleanChannels, cleanPauseUntil, cleanQuietHours, syncMutedWithChannels } from '../notify-policy/person-prefs';
 import { HttpError, ValidationError } from '../../lib/http-errors';
 import { saidLang } from '../../lib/request-lang';
@@ -42,6 +42,9 @@ const prefsSchema = z.object({
   // My settings v2: Undo after a preset — the person's own choices exactly as they were (kinds left out go back to
   // the company default) and the muted list older apps read. Replaces `channels`/`muted` when sent.
   restoreChannels: z.object({ channels: z.unknown(), muted: z.array(z.string().max(60)).max(200) }).optional(),
+  // Notification clarity (Dec 2026): "Use company default" — these kinds drop the person's own choices (and the
+  // older apps' mutes of their types), so they follow the company's defaults again, also when those change.
+  resetChannels: z.array(z.enum(POLICY_KINDS)).max(POLICY_KINDS.length).optional(),
   quietHours: z
     .object({ mode: z.enum(['company', 'custom', 'off']), start: z.string().max(5).optional(), end: z.string().max(5).optional(), daysOff: z.boolean().optional() })
     .nullable()
@@ -210,11 +213,20 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       channels = cleanChannels(body.restoreChannels.channels) ?? {};
       muted = body.restoreChannels.muted;
     }
+    if (body.resetChannels?.length) {
+      channels = { ...(channels ?? {}) };
+      const types = new Set<string>();
+      for (const k of body.resetChannels) {
+        delete channels[k];
+        for (const t of KIND_TYPES[k]) types.add(t);
+      }
+      muted = muted.filter((t) => !types.has(t));
+    }
     let pauseUntil = current.pauseUntil;
     if (body.pauseUntil === null) pauseUntil = undefined;
     else if (body.pauseUntil !== undefined) {
       pauseUntil = cleanPauseUntil(body.pauseUntil);
-      if (!pauseUntil) throw new ValidationError('Pause for up to two weeks.');
+      if (!pauseUntil) throw new ValidationError('Pause for up to 14 days.');
     }
     const keep = <T>(sent: T | null | undefined, now: T | undefined, clean: (v: unknown) => T | undefined) => (sent === null ? undefined : sent !== undefined ? clean(sent) : now);
     const merged = {

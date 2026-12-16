@@ -106,3 +106,32 @@ describe('what happens to one notice', () => {
     expect(decideDelivery('TASK_OVERDUE', prefs(), ctx(SUN_2000, { calendar: { workingDays: [], holidays: [] } })).push).toBe('now');
   });
 });
+
+describe('notification clarity: what Settings says about quiet hours and Pause', () => {
+  it('quiet now: says when it ends; not quiet: says when the next quiet hours start', async () => {
+    const { quietStatus } = await import('./delivery');
+    // Sunday 20:00 (after work): quiet until Monday 08:00.
+    expect(quietStatus(new Date(SUN_2000), quietSpecFor(prefs(), ctx(SUN_2000)))).toEqual({ now: true, endsAt: MON_0800, nextStart: null });
+    // Sunday 09:00 (at work): the next quiet hours start at 17:00.
+    expect(quietStatus(new Date(SUN_0900), quietSpecFor(prefs(), ctx(SUN_0900)))).toEqual({ now: false, endsAt: null, nextStart: '2026-11-15T13:00:00.000Z' });
+    // Own hours 22:00–06:30 with days off loud, Sunday 09:00: next 22:00 tonight.
+    const own = prefs({ quietHours: { mode: 'custom', start: '22:00', end: '06:30', daysOff: false } });
+    expect(quietStatus(new Date(SUN_0900), quietSpecFor(own, ctx(SUN_0900))).nextStart).toBe('2026-11-15T18:00:00.000Z');
+    // A day off is quiet from its midnight: Thursday 16:00 → quiet from 17:00, and Friday is a day off anyway.
+    expect(quietStatus(new Date('2026-11-12T12:00:00Z'), quietSpecFor(prefs(), ctx('2026-11-12T12:00:00Z'))).nextStart).toBe('2026-11-12T13:00:00.000Z');
+    // None at all.
+    const off = prefs({ quietHours: { mode: 'off', start: '22:00', end: '07:00', daysOff: true } });
+    expect(quietStatus(new Date(SUN_2000), quietSpecFor(off, ctx(SUN_2000)))).toEqual({ now: false, endsAt: null, nextStart: null });
+  });
+
+  it('a pause: required notices wait until it ends — or until the quiet hours after it end', async () => {
+    const { pauseRelease } = await import('./delivery');
+    // Paused until Sunday 12:00 (working time): required notices go at 12:00.
+    expect(pauseRelease(prefs({ pauseUntil: '2026-11-15T08:00:00.000Z' }), ctx(SUN_0900))?.toISOString()).toBe('2026-11-15T08:00:00.000Z');
+    // Paused until Sunday 20:00 (quiet hours): they go at Monday 08:00.
+    expect(pauseRelease(prefs({ pauseUntil: SUN_2000 }), ctx(SUN_0900))?.toISOString()).toBe(MON_0800);
+    // No pause, or one already over.
+    expect(pauseRelease(prefs(), ctx(SUN_0900))).toBeNull();
+    expect(pauseRelease(prefs({ pauseUntil: '2026-11-15T04:00:00.000Z' }), ctx(SUN_0900))).toBeNull();
+  });
+});

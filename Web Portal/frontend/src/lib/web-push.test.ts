@@ -115,3 +115,20 @@ describe('web push on this device', () => {
     expect(a.saved).toEqual([{ endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: 'BKey', auth: 'Auth' } }]);
   });
 });
+
+describe('notification clarity: this device’s permission and subscription', () => {
+  it('says whether the browser allows notices (or hasn’t asked yet) and whether this device is subscribed for this person', async () => {
+    expect(await createWebPush(world({ supported: false }).w, api()).device('u1')).toEqual({ permission: 'unsupported', subscribed: false });
+    expect(await createWebPush(world({ noWorker: true }).w, api()).device('u1')).toEqual({ permission: 'unsupported', subscribed: false });
+    expect(await createWebPush(world({ permission: 'denied' }).w, api()).device('u1')).toEqual({ permission: 'denied', subscribed: false });
+    expect(await createWebPush(world().w, api()).device('u1')).toEqual({ permission: 'default', subscribed: false });
+    // Allowed, with a subscription someone else turned on here: not subscribed for this person.
+    const other = world({ permission: 'granted', existing: true });
+    other.store.set('mico360.webPush.owner', 'someone-else');
+    expect(await createWebPush(other.w, api()).device('u1')).toEqual({ permission: 'granted', subscribed: false });
+    const { w } = world({ permission: 'granted' });
+    const wp = createWebPush(w, api());
+    await wp.turnOn('u1');
+    expect(await wp.device('u1')).toEqual({ permission: 'granted', subscribed: true });
+  });
+});

@@ -201,6 +201,7 @@
     "lib/kpi-words.ts",
     "lib/management.ts",
     "lib/report-range.ts",
+    "lib/my-settings/notice-groups.ts",
     "lib/my-settings/presets.ts",
     "lib/notify-kinds.ts",
     "lib/onboarding.ts",

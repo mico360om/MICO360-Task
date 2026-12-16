@@ -54,7 +54,7 @@
   "That answer doesn’t exist.": "هذه الإجابة غير موجودة.",
   "MICO AI took too long to answer, so it stopped. Try a narrower question, for example one project or one week.": "استغرق MICO AI وقتًا طويلًا في الإجابة، فتوقف. جرّب سؤالًا أضيق، مثل مشروع واحد أو أسبوع واحد.",
   "Invalid cursor.": "المؤشر غير صالح.",
-  "Pause for up to two weeks.": "يمكن الإيقاف المؤقت لمدة أقصاها أسبوعان.",
+  "Pause for up to 14 days.": "يمكن الإيقاف المؤقت لمدة أقصاها 14 يومًا.",
   "Too many test notices. Please wait a minute and try again.": "إشعارات تجريبية كثيرة جدًا. يُرجى الانتظار دقيقة ثم المحاولة مرة أخرى.",
   "Notification not found.": "لم يتم العثور على الإشعار.",
   "Choose at least one notification.": "اختر إشعارًا واحدًا على الأقل.",

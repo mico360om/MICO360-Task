@@ -23,6 +23,8 @@ export function pageWebPush(): WebPush {
 }
 
 export const WEB_PUSH_STATE_KEY = ['web-push-state'] as const;
+/** This device's permission and subscription (Settings → Notifications, beside the Phone column). */
+export const WEB_PUSH_DEVICE_KEY = ['web-push-device'] as const;
 export const BANNER_DONE_KEY = 'mico360.webPush.bannerDone';
 
 export function useWebPushState(webPush: WebPush) {
@@ -71,6 +73,7 @@ export function WebPushBanner({ webPush = pageWebPush(), installed, frameClass =
       /* Settings → Notifications can try again */
     } finally {
       setBusy(false);
+      void qc.invalidateQueries({ queryKey: WEB_PUSH_DEVICE_KEY });
       done();
     }
   };

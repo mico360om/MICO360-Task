@@ -20,7 +20,7 @@ export const DAILY_EMAIL_ANCHOR = 'daily-email';
 /** The parts of the email, in its order, with what each one holds (the redesign of Nov 2026). */
 const PARTS: Array<{ key: DailyEmailPart; label: string; hint: string }> = [
   { key: 'glance', label: msg('Today at a glance'), hint: msg('Your open, in progress, not started and overdue tasks, and those done this week, as numbers.') },
-  { key: 'week', label: msg('This week'), hint: msg('How many of this week’s tasks are done, and what you completed each day of the last week.') },
+  { key: 'week', label: msg('This week'), hint: msg('How many of this week’s tasks are done, and what you completed on each of the last 7 days.') },
   { key: 'priority', label: msg('By priority'), hint: msg('Your open tasks by priority: urgent, high, normal and low.') },
   { key: 'urgent', label: msg('Overdue and due today'), hint: msg('Your overdue tasks (most days late first) and those due today.') },
   { key: 'comingUp', label: msg('Coming up'), hint: msg('Your tasks due in the next 7 days, and those that start on a later day.') },

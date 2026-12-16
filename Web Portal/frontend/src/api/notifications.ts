@@ -75,6 +75,8 @@ export type NotificationPreferencesSave = Partial<Omit<NotificationPreferences, 
   reminderLeadMinutes?: number | null;
   /** My settings v2: Undo after a preset — the own channel choices and muted list exactly as they were. */
   restoreChannels?: { channels: NonNullable<NotificationPreferences['channels']>; muted: string[] };
+  /** Notification clarity (Dec 2026): "Use company default" — these kinds follow the company's defaults again. */
+  resetChannels?: string[];
   quietHours?: PersonQuietHours | null;
   breakThrough?: { meetings?: boolean; mentions?: boolean } | null;
   pauseUntil?: string | null;

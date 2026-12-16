@@ -4,10 +4,10 @@ import { ApiError } from '../../lib/api-client';
 import type { PushState, WebPush } from '../../lib/web-push';
 import { Toggle } from '../ui/Toggle';
 import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
-import { pageWebPush, useWebPushState, WEB_PUSH_STATE_KEY } from './WebPushBanner';
+import { pageWebPush, useWebPushState, WEB_PUSH_DEVICE_KEY, WEB_PUSH_STATE_KEY } from './WebPushBanner';
 import { msg, t } from '../../lib/i18n';
 
-export { BANNER_DONE_KEY, pageWebPush, WEB_PUSH_STATE_KEY, WebPushBanner } from './WebPushBanner';
+export { BANNER_DONE_KEY, pageWebPush, WEB_PUSH_DEVICE_KEY, WEB_PUSH_STATE_KEY, WebPushBanner } from './WebPushBanner';
 
 /** Settings → Notifications & emails → "Notices on this device" (this browser only; the Phone column, quiet hours and Pause decide which notices come). */
 const BLOCKED = msg('Notices are blocked for this site in the browser’s settings. Allow them there, then turn this on.');
@@ -51,6 +51,7 @@ export function WebPushSetting({ webPush = pageWebPush() }: { webPush?: WebPush 
       else setProblem(on ? t('Couldn’t turn notices off. Please try again.') : t('Couldn’t turn notices on. Please try again.'));
     } finally {
       setBusy(false);
+      void qc.invalidateQueries({ queryKey: WEB_PUSH_DEVICE_KEY });
     }
   };
 

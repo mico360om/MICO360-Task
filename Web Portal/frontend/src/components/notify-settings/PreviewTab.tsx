@@ -32,7 +32,7 @@ export function PreviewTab({ companyId, data }: TabProps) {
 
   return (
     <Panel title={t('Preview for a person')} id="nst-preview">
-      <p className="mb-3 text-sm text-ink-2">{t('What someone would get this week from their tasks — by their own settings and quiet hours. (Comments, assignments and other events aren’t planned, so they aren’t shown.)')}</p>
+      <p className="mb-3 text-sm text-ink-2">{t('What someone would get in the next 7 days from their tasks — by their own settings and quiet hours. (Comments, assignments and other events aren’t planned, so they aren’t shown.)')}</p>
       <label className="flex max-w-sm flex-col gap-1 text-xs font-medium text-ink-2">
         {t('Person')}<select value={userId} onChange={(e) => setUserId(e.target.value)} className={inputClass}>
           <option value="">{t('Choose a person…')}</option>

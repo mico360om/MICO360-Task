@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { notificationsApi, type NotificationPreferences, type NotificationPreferencesSave, type PersonQuietHours } from '../../api/notifications';
@@ -10,7 +11,11 @@ import { Button } from '../ui/Button';
 import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
 import { KIND_WORDS, momentText, pauseChoices, workingDaysText } from '../../lib/notify-kinds';
 import { canChange, kindsForPerson, matchingPreset, NOTICE_PRESETS, presetPatch, undoPatch, type NoticePreset } from '../../lib/my-settings/presets';
+import { channelWords, groupRows, rowStanding, type RowStanding } from '../../lib/my-settings/notice-groups';
 import { urgentChoiceFrom, urgentSwitches } from '../../lib/my-settings/profile';
+import type { PushDevice, WebPush } from '../../lib/web-push';
+import { useAuthStore } from '../../stores/auth-store';
+import { pageWebPush, WEB_PUSH_DEVICE_KEY, WEB_PUSH_STATE_KEY } from './WebPushBanner';
 import { SMS_ME_KEY } from './SmsSettings';
 import { msg, plural, t as tx } from '../../lib/i18n';
 
@@ -24,7 +29,8 @@ const LEAD_OPTIONS: { label: string; value: number | null }[] = [
   { label: msg('4 hours before'), value: 240 },
   { label: msg('1 day before'), value: 1440 },
   { label: msg('2 days before'), value: 2880 },
-  { label: msg('1 week before'), value: 10080 },
+  // Notification clarity: limits in days, like "up to 14 days" for a pause.
+  { label: msg('7 days before'), value: 10080 },
 ];
 
 /** The matrix's columns: the bell, phone push and email always; SMS and WhatsApp only where the site sends them. */
@@ -46,6 +52,8 @@ const SMS_FOR_KIND: Partial<Record<PolicyKind, { key: keyof SmsPersonKinds; site
 
 const field = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11';
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Where the company's notification rules are changed (administrators): required kinds and reminders on the Reminders tab. */
+const ADMIN_RULES = '/admin/settings/notifications?tab=reminders';
 
 /** The company's quiet hours in words. */
 function companyQuietText(p: PersonPolicy): string {
@@ -60,33 +68,68 @@ export function noticesChip(paused: boolean, preset: NoticePreset | null): Setti
   return p ? { text: tx(p.label), tone: 'success' } : { text: tx('Your own mix'), tone: 'info' };
 }
 
-/** A row of the matrix: its name, one line, a note (required, off), and a switch (or nothing) per column. */
+/** A row of the matrix: its name, one line, a note (texts), where it stands against the company, and a switch (or nothing) per column. */
 interface Row {
   key: string;
   label: string;
   desc: string;
   note?: { text: string; tone: 'brand' | 'muted' } | null;
+  standing?: { kind: RowStanding; defaults: string; reset: () => void } | null;
   cells: Partial<Record<Column, { on: boolean; locked: boolean; toggle: () => void; hint?: string } | null>>;
+}
+
+/** The small lock drawn before "Required by …" and "Turned off by …". */
+const LOCK = (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none">
+    <rect x="4" y="11" width="16" height="10" rx="2" />
+    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>
+);
+
+/** A short list under a heading ("Still arrives during a pause"). */
+function StillList({ id, title, items }: { id: string; title: string; items: ReactNode[] }) {
+  return (
+    <div className="mt-2">
+      <p id={id} className="text-sm font-medium text-ink">
+        {title}</p>
+      <ul aria-labelledby={id} className="mt-1 list-disc space-y-0.5 ps-5 text-sm text-ink-2">
+        {items.map((it, i) => (
+          <li key={i}>{it}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
  * Settings → Notifications → What reaches you (My settings v2, Dec 2026; the Notification & Scheduling centre before):
  * - presets: Everything · Important only · Quiet (one tap; Undo), or the person's own mix;
- * - one matrix: each kind × In the app · Phone · Email, and SMS / WhatsApp where the site sends them (Super Urgent
- *   tasks by text; meeting, approval and overdue texts). The company sets the defaults and may make some required;
- * - Pause until…, quiet hours (saved as they change), what comes through them, a reminder before due;
- * - "Send me a test notice".
+ * - Pause until… — each choice says when it ends; what a pause affects and what still arrives (what the server lets
+ *   through: sign-in codes, MICO AI answers, meeting reminder emails, the daily and weekly emails; required notices
+ *   wait for its end);
+ * - this browser beside the Phone column: notices allowed, blocked or not asked yet, and subscribed or not (with
+ *   "Turn on for this device"), so a Phone column that is on is never mistaken for a working device;
+ * - one matrix, grouped (Tasks, Comments & @mentions, Approvals & escalations, Meetings, …) under column names that
+ *   stay in view: each kind × In the app · Phone · Email, and SMS / WhatsApp where the site sends them. Each row says
+ *   where it stands: required by the company (why, and that only an administrator can change it), turned off by the
+ *   company, the company's default (the person may change it), or their own choice (with "Use company default");
+ * - quiet hours (saved as they change): quiet now until when, or when they next start, what waits and what comes
+ *   through; a reminder before due; "Send me a test notice".
  * `admin` / `runsProjects`: rows that can't reach the person (escalations) are left out; by default every row shows.
  */
-export function NotificationSettings({ admin = true, runsProjects = true }: { admin?: boolean; runsProjects?: boolean } = {}) {
+export function NotificationSettings({ admin = true, runsProjects = true, webPush = pageWebPush() }: { admin?: boolean; runsProjects?: boolean; webPush?: WebPush } = {}) {
   const qc = useQueryClient();
   const prefsQ = useQuery({ queryKey: PREFS_KEY, queryFn: () => notificationsApi(apiClient).getPreferences() });
   const policyQ = useQuery({ queryKey: PERSON_POLICY_KEY, queryFn: () => notificationSettingsApi(apiClient).personPolicy() });
   const smsQ = useQuery({ queryKey: SMS_ME_KEY, queryFn: () => smsApi(apiClient).me() });
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  // This browser: asked again when the window comes back (the person may have changed it in the browser's settings).
+  const deviceQ = useQuery({ queryKey: [...WEB_PUSH_DEVICE_KEY, userId], queryFn: () => webPush.device(userId), enabled: !!userId, refetchOnWindowFocus: true });
   const prefs: NotificationPreferences = prefsQ.data ?? { muted: [] };
   const policy = policyQ.data && Array.isArray(policyQ.data.kinds) ? policyQ.data : null;
   const sms: SmsPersonSettings | undefined = smsQ.data;
   const [problem, setProblem] = useState<string | null>(null);
+  const [deviceBusy, setDeviceBusy] = useState(false);
   // A channel just switched, shown as switched until the server's answer comes back.
   const [pending, setPending] = useState<Partial<Record<PolicyKind, Partial<Channels>>>>({});
   // Undo after a preset: what the switches showed (`patch`) and the person's own choices exactly as stored (`restore`,
@@ -98,6 +141,9 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     return () => window.clearInterval(t);
   }, []);
 
+  const undoShown = useRef<Partial<Record<PolicyKind, Partial<Channels>>>>({});
+  // "Use company default": what the switches showed for each kind reset (the company's defaults).
+  const resetShown = useRef<Partial<Record<PolicyKind, Partial<Channels>>>>({});
   // One save at a time (a scope): each sends only its change, so two quick flips never overwrite each other.
   const save = useMutation({
     scope: { id: 'notification-preferences' },
@@ -111,7 +157,13 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
       await Promise.all([qc.invalidateQueries({ queryKey: PREFS_KEY }), qc.invalidateQueries({ queryKey: PERSON_POLICY_KEY })]);
       // A kind goes back to the server's answer only when nothing was flipped since this save (a later flip
       // still waiting keeps showing its own value — never a flicker back).
-      const sent = (body?.restoreChannels ? undoShown.current : (body?.channels ?? {})) as Record<string, Partial<Channels>>;
+      const sent = (
+        body?.restoreChannels
+          ? undoShown.current
+          : body?.resetChannels
+            ? Object.fromEntries(body.resetChannels.map((k) => [k, resetShown.current[k as PolicyKind] ?? {}]))
+            : (body?.channels ?? {})
+      ) as Record<string, Partial<Channels>>;
       setPending((p) =>
         Object.fromEntries(Object.entries(p).filter(([k, v]) => !(sent[k] && Object.entries(sent[k]!).every(([ch, on]) => v[ch as keyof Channels] === on)))),
       );
@@ -125,7 +177,6 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v),
     onError: () => setProblem(tx('Couldn’t save that change. Please try again.')),
   });
-  const undoShown = useRef<Partial<Record<PolicyKind, Partial<Channels>>>>({});
   const test = useMutation({ meta: { quiet: true }, mutationFn: () => notificationsApi(apiClient).sendTest() });
 
   type Kind = PersonPolicy['kinds'][number];
@@ -135,6 +186,13 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     setUndo(null);
     setPending((p) => ({ ...p, [k.key]: { ...(p[k.key] ?? {}), [ch]: next, ...(ch === 'bell' && !next ? { push: false } : {}) } }));
     save.mutate({ channels: { [k.key]: { [ch]: next } } });
+  };
+  const resetKind = (k: Kind) => {
+    const shown: Channels = { bell: k.defaults.bell, push: k.defaults.bell && k.defaults.push, email: k.emailChannel && k.defaults.email };
+    setUndo(null);
+    resetShown.current = { ...resetShown.current, [k.key]: shown };
+    setPending((p) => ({ ...p, [k.key]: shown }));
+    save.mutate({ resetChannels: [k.key] });
   };
 
   const kinds = policy ? kindsForPerson(policy.kinds, { admin, runsProjects }) : [];
@@ -163,6 +221,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
 
   const paused = prefs.pauseUntil && Date.parse(prefs.pauseUntil) > now.getTime() ? prefs.pauseUntil : null;
   const zone = policy?.personZone ?? policy?.timeZone ?? 'Asia/Muscat';
+  const company = policy?.companyName ?? null;
   const breakThrough = {
     meetings: prefs.breakThrough?.meetings ?? policy?.quietHours.meetings ?? true,
     mentions: prefs.breakThrough?.mentions ?? policy?.quietHours.mentions ?? true,
@@ -181,6 +240,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   // ── Texts ──
   const smsOn = sms?.smsAvailable === true;
   const waOn = sms?.whatsappAvailable === true;
+  const textsOn = smsOn || waOn;
   const hasPhone = Boolean(sms?.smsPhone);
   const columns: Column[] = ['bell', 'push', 'email', ...(smsOn ? (['sms'] as const) : []), ...(waOn ? (['whatsapp'] as const) : [])];
   const urgent = sms ? urgentSwitches(sms) : { sms: false, whatsapp: false };
@@ -193,7 +253,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   const flipSmsKind = (key: keyof SmsPersonKinds) => saveSms.mutate({ ...smsBase(), kinds: { ...personKinds, [key]: !personKinds[key] } });
 
   const rows: Row[] = [];
-  if (sms && (smsOn || waOn)) {
+  if (sms && textsOn) {
     rows.push({
       key: 'superUrgent',
       label: tx('Super Urgent tasks'),
@@ -215,7 +275,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
       key: k.key,
       label: words.label,
       desc: words.desc,
-      note: !k.on ? { text: tx('Off for your company'), tone: 'muted' } : k.required ? { text: tx('Required by your company'), tone: 'brand' } : null,
+      standing: { kind: rowStanding(k, ch), defaults: channelWords(k.defaults, k.emailChannel), reset: () => resetKind(k) },
       cells: {
         bell: { on: k.on && ch.bell, locked: !canChange(k, 'bell'), toggle: () => flip(k, 'bell') },
         push: { on: k.on && ch.push, locked: !canChange(k, 'push') || !ch.bell, toggle: () => flip(k, 'push') },
@@ -225,7 +285,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     });
   }
   // Automatic rules (16 Dec 2026): texts a rule sends — the person's own switch, by their own way (SMS or WhatsApp).
-  if (sms && (smsOn || waOn) && sms.kindsOn?.rule === true) {
+  if (sms && textsOn && sms.kindsOn?.rule === true) {
     const cell = { on: personKinds.smsRule, locked: !hasPhone, toggle: () => flipSmsKind('smsRule'), hint: tx('SMS or WhatsApp') };
     rows.push({
       key: 'ruleTexts',
@@ -239,16 +299,141 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     rows.push({ key: 'system', label: tx('System alerts'), desc: tx('A failed backup, a failing job, a crash or the SMS phone offline'), cells: { sms: { on: personKinds.smsSystem, locked: !hasPhone, toggle: () => flipSmsKind('smsSystem') } } });
   }
 
-  const grid = { gridTemplateColumns: `minmax(0,1fr) repeat(${columns.length}, 4.5rem)` };
+  const grid = { gridTemplateColumns: `minmax(0,1fr) repeat(${columns.length}, 5.5rem)` };
+  const adminLink = policy?.companyId ? `${ADMIN_RULES}&company=${encodeURIComponent(policy.companyId)}` : ADMIN_RULES;
+  const byCompany = (text: string, textNone: string, vars: Record<string, string> = {}) => (company ? tx(text, { company, ...vars }) : tx(textNone, vars));
+
+  /** Where a row stands against the company, in words (and the way back to the company's default). */
+  const standingOf = (r: Row) => {
+    const s = r.standing;
+    if (!s) return null;
+    if (s.kind === 'required' || s.kind === 'off') {
+      const required = s.kind === 'required';
+      return (
+        <div data-standing={s.kind} className="mt-1.5">
+          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-semibold ${required ? 'bg-brand/10 text-brand' : 'bg-ground text-ink-2'}`}>
+            {LOCK}
+            {required ? byCompany(msg('Required by {company}'), msg('Required by your company')) : byCompany(msg('Turned off by {company}'), msg('Turned off by your company'))}
+          </span>
+          <p className="mt-1 text-sm text-ink-2">
+            {required
+              ? byCompany(msg('{company} makes sure everyone gets this in the app and on their phone. Only an administrator can change that; email stays your choice.'), msg('Your company makes sure everyone gets this in the app and on their phone. Only an administrator can change that; email stays your choice.'))
+              : byCompany(msg('{company} doesn’t send this one. Only an administrator can turn it back on.'), msg('Your company doesn’t send this one. Only an administrator can turn it back on.'))}
+          </p>
+          {admin ? (
+            <Link to={adminLink} className="mt-0.5 inline-flex min-h-8 items-center text-sm font-semibold text-brand underline-offset-2 hover:underline touch-wide:min-h-11">
+              {tx('Change it in Notification & Scheduling')}</Link>
+          ) : null}
+        </div>
+      );
+    }
+    if (s.kind === 'default') {
+      return (
+        <span data-standing="default" className="mt-1.5 inline-flex rounded-full border border-line px-2 py-0.5 text-sm text-ink-2">
+          {tx('Company default — you can change it')}</span>
+      );
+    }
+    return (
+      <div data-standing="own" className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex rounded-full bg-info-soft px-2 py-0.5 text-sm font-semibold text-info">{tx('Your choice')}</span>
+        <span className="text-sm text-ink-2">{tx('Company default: {channels}', { channels: s.defaults })}</span>
+        <button
+          type="button"
+          onClick={s.reset}
+          aria-label={tx('Use the company default for {notice}', { notice: r.label })}
+          className="inline-flex min-h-8 items-center rounded-md px-1.5 text-sm font-semibold text-brand hover:bg-brand/10 touch-wide:min-h-11"
+        >
+          {tx('Use company default')}</button>
+      </div>
+    );
+  };
+
+  // ── This browser, beside the Phone column ──
+  const device: PushDevice | undefined = deviceQ.data;
+  const phoneOn = shownKinds.some((k) => k.on && k.current.bell && k.current.push);
+  const deviceWorks = device?.permission === 'granted' && device.subscribed;
+  const canTurnOn = !!device && (device.permission === 'default' || (device.permission === 'granted' && !device.subscribed));
+  const deviceLine = !device
+    ? null
+    : device.permission === 'unsupported'
+      ? tx('This browser: can’t show notices from the site.')
+      : device.permission === 'denied'
+        ? tx('This browser: blocked.')
+        : device.permission === 'default'
+          ? tx('This browser: not asked yet.')
+          : device.subscribed
+            ? tx('This browser: allowed, and turned on for you. Phone notices arrive here.')
+            : tx('This browser: allowed, but not turned on for you here.');
+  const deviceShort = !device
+    ? null
+    : device.permission === 'unsupported'
+      ? tx('Not available here')
+      : device.permission === 'denied'
+        ? tx('Blocked here')
+        : device.permission === 'default'
+          ? tx('Not asked here')
+          : device.subscribed
+            ? tx('On here')
+            : tx('Off here');
+  const turnOnHere = async () => {
+    if (!userId || deviceBusy) return;
+    setDeviceBusy(true);
+    setProblem(null);
+    try {
+      qc.setQueryData([...WEB_PUSH_STATE_KEY, userId], await webPush.turnOn(userId));
+    } catch {
+      setProblem(tx('Couldn’t turn notices on. Please try again.'));
+    } finally {
+      setDeviceBusy(false);
+      await qc.invalidateQueries({ queryKey: WEB_PUSH_DEVICE_KEY });
+    }
+  };
+
+  // ── What a pause and quiet hours let through (the server's rules: notify-policy/delivery.ts, sms-plan.ts) ──
+  const requiredNames = kinds.filter((k) => k.on && k.required).map((k) => (KIND_WORDS[k.key] ? tx(KIND_WORDS[k.key].label) : k.key));
+  const requiredList = requiredNames.join(tx(', ', undefined, 'list separator'));
+  const releaseAt = paused && policy?.pause?.until === paused ? policy.pause.requiredAt : null;
+  const requiredVars = { kinds: requiredList, moment: releaseAt ? momentText(releaseAt, zone) : '' };
+  const requiredText =
+    requiredNames.length === 0
+      ? null
+      : releaseAt && releaseAt !== paused
+        ? byCompany(msg('Required by {company} ({kinds}): on your phone at {moment}, after the quiet hours that follow the pause'), msg('Required by your company ({kinds}): on your phone at {moment}, after the quiet hours that follow the pause'), requiredVars)
+        : releaseAt
+          ? byCompany(msg('Required by {company} ({kinds}): on your phone when the pause ends, at {moment}'), msg('Required by your company ({kinds}): on your phone when the pause ends, at {moment}'), requiredVars)
+          : byCompany(msg('Required by {company} ({kinds}): on your phone once the pause ends'), msg('Required by your company ({kinds}): on your phone once the pause ends'), requiredVars);
+  const alwaysThrough = [tx('Sign-in codes'), tx('MICO AI answers to your own questions'), tx('Meeting reminder emails your company sends'), tx('Your daily and weekly emails, at their usual time')];
+  const pauseStill = [...(requiredText ? [requiredText] : []), ...alwaysThrough];
+  const pauseAffects = textsOn
+    ? tx('Affects phone notices, emails and texts. Every notice still lands in the app (the bell).')
+    : tx('Affects phone notices and emails. Every notice still lands in the app (the bell).');
+
+  const qs = policy?.quiet;
+  const quietLine =
+    quiet.mode === 'off'
+      ? tx('No quiet hours — phone notices and emails come straight away.')
+      : !qs
+        ? null
+        : qs.now && qs.endsAt
+          ? tx('Quiet now — until {moment} ({zone}).', { moment: momentText(qs.endsAt, qs.zone), zone: qs.zone })
+          : qs.nextStart
+            ? tx('Next quiet hours start {moment} ({zone}).', { moment: momentText(qs.nextStart, qs.zone), zone: qs.zone })
+            : null;
+  const quietThrough = [
+    ...(breakThrough.meetings ? [tx('Meeting reminders')] : []),
+    ...(breakThrough.mentions ? [tx('@mentions and direct messages')] : []),
+    ...(textsOn ? [tx('The first text about a Super Urgent task, and meeting texts')] : []),
+    ...alwaysThrough,
+  ];
 
   return (
     <section id="notifications" className="card card-pad scroll-mt-36 lg:scroll-mt-20" aria-labelledby="notifications-heading">
       <SettingCardTitle id="notifications-heading" icon="bell" chip={policy && prefsQ.data ? noticesChip(paused !== null, preset) : null}>
         {tx('What reaches you')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        {policy?.companyName
-          ? tx('{company} sets the defaults; change them for yourself here. Outside working hours, phone notices and emails wait for the next working morning.', { company: policy.companyName })
-          : tx('Your company sets the defaults; change them for yourself here. Outside working hours, phone notices and emails wait for the next working morning.')}</p>
+        {company
+          ? tx('{company} sets the defaults; change them for yourself here. During your quiet hours, phone notices and emails wait until they end.', { company })
+          : tx('Your company sets the defaults; change them for yourself here. During your quiet hours, phone notices and emails wait until they end.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {prefsQ.isError || policyQ.isError ? (
         <LoadError what={tx('your notification settings')} onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />
@@ -292,81 +477,119 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
             {preset === null ? <p className="text-xs text-ink-2">{tx('You have your own mix below. A preset replaces it (and you can undo).')}</p> : null}
           </div>
 
-          {/* Pause */}
-          <div className="mb-4 rounded-xl border border-line bg-ground/60 p-3">
+          {/* Pause: when it ends, what it affects, what still arrives */}
+          <div data-testid="pause-box" data-pause-box className="mb-4 rounded-xl border border-line bg-ground/60 p-3">
             {paused ? (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p role="status" className="text-sm text-ink">
-                  <span className="font-semibold">{tx('Paused until {moment}.', { moment: momentText(paused, zone) })}</span>{' '}
-                  {tx('Only what your company requires still comes through.')}
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <p role="status" className="min-w-0 text-sm text-ink">
+                  <span className="font-semibold">{tx('Paused until {moment} ({zone}).', { moment: momentText(paused, zone), zone })}</span>
                 </p>
                 <Button size="sm" variant="secondary" onClick={() => save.mutate({ pauseUntil: null })} className="touch-wide:!min-h-11">
                   {tx('Resume now')}</Button>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-2">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-ink">{tx('Pause everything except required')}</div>
-                  <div className="text-xs text-ink-2">{tx('The bell still fills; nothing else reaches you until then.')}</div>
+                  <div className="text-sm font-medium text-ink">{tx('Pause phone notices and emails')}</div>
+                  <div className="text-sm text-ink-2">{tx('Choose how long. You can resume at any time.')}</div>
                 </div>
                 <div role="group" aria-label={tx('Pause notifications')} className="flex flex-wrap gap-1.5">
-                  {pauseChoices(now, zone, policy.weekStart).map((c) => (
-                    <button
-                      key={c.key}
-                      type="button"
-                      onClick={() => save.mutate({ pauseUntil: c.until })}
-                      className="inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-brand/40 touch-wide:!min-h-11"
-                    >
-                      {c.label}
-                    </button>
-                  ))}
+                  {pauseChoices(now, zone, policy.weekStart).map((c) => {
+                    const ends = tx('until {moment}', { moment: momentText(c.until, zone) });
+                    return (
+                      <button
+                        key={c.key}
+                        type="button"
+                        aria-label={tx('{choice}, {ends}', { choice: c.label, ends })}
+                        onClick={() => save.mutate({ pauseUntil: c.until })}
+                        className="inline-flex min-h-11 flex-col items-start justify-center rounded-lg border border-line bg-surface px-3 py-1 text-start transition-colors hover:border-brand/40"
+                      >
+                        <span className="text-sm font-semibold text-ink">{c.label}</span>
+                        <span className="text-xs text-ink-2">{ends}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
+            <p className="mt-2 text-sm text-ink-2">{pauseAffects}</p>
+            <StillList id="pause-still" title={tx('Still arrives during a pause')} items={pauseStill} />
           </div>
 
-          {/* Each kind × channel */}
+          {/* This browser, beside the Phone column */}
+          <div data-testid="push-device" data-push-device={device ? (deviceWorks ? 'on' : device.permission) : 'loading'} className="mb-4 rounded-xl border border-line p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 text-sm text-ink">
+                <span className="font-semibold">{tx('Phone column')}</span> · {deviceLine ?? tx('Checking this browser…')}</p>
+              {canTurnOn ? (
+                <Button size="sm" variant="secondary" onClick={() => void turnOnHere()} loading={deviceBusy} className="touch-wide:!min-h-11">
+                  {tx('Turn on for this device')}</Button>
+              ) : null}
+            </div>
+            {device && !deviceWorks && phoneOn ? (
+              <p data-push-warning className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium text-warning">
+                {tx('Your Phone column is on, but this browser won’t show those notices.')}</p>
+            ) : null}
+            {device?.permission === 'denied' ? <p className="mt-2 text-sm text-ink-2">{tx('Allow notifications for this site in the browser’s settings, then reload this page.')}</p> : null}
+            <p className="mt-1 text-sm text-ink-2">{tx('Phone notices also reach the MICO360 Tasks app, and other browsers where you turned them on.')}</p>
+          </div>
+
+          {/* Each kind × channel, grouped; the column names stay in view while the list scrolls */}
           <div data-notice-matrix className="text-sm">
-            <div aria-hidden="true" className="hidden items-end gap-x-2 border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3 sm:grid" style={grid}>
+            <div
+              data-notice-columns
+              aria-hidden="true"
+              className="sticky top-28 z-[5] hidden items-end gap-x-2 border-b border-line bg-surface pb-2 pt-2 text-xs font-semibold text-ink-2 sm:grid lg:top-14"
+              style={grid}
+            >
               <span>{tx('Notice')}</span>
               {columns.map((c) => (
-                <span key={c} className="text-center">
-                  {tx(COLUMN_WORDS[c].head)}
+                <span key={c} className="flex flex-col items-center text-center">
+                  <span className="text-sm text-ink">{tx(COLUMN_WORDS[c].head)}</span>
+                  {c === 'push' && deviceShort ? <span className={`text-[11px] font-medium ${deviceWorks ? 'text-success' : 'text-warning'}`}>{deviceShort}</span> : null}
                 </span>
               ))}
             </div>
-            <ul aria-label={tx('What reaches you, and how')}>
-              {rows.map((r) => (
-                <li key={r.key} data-notice-row={r.key} className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0 sm:grid sm:items-center sm:gap-x-2 sm:py-2.5" style={grid}>
-                  <div className="min-w-0">
-                    <div className="font-medium text-ink">{r.label}</div>
-                    <div className="text-xs text-ink-2">{r.desc}</div>
-                    {r.note ? <div className={`mt-0.5 text-xs font-semibold ${r.note.tone === 'brand' ? 'text-brand' : 'text-ink-3'}`}>{r.note.text}</div> : null}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 sm:contents">
-                    {columns.map((c) => {
-                      const cell = r.cells[c];
-                      if (!cell)
-                        return (
-                          <div key={c} aria-hidden="true" className="hidden text-center text-[11px] text-ink-3 sm:block">
-                            —
-                          </div>
-                        );
-                      return (
-                        <div key={c} className="flex items-center gap-2 sm:flex-col sm:justify-center sm:gap-0">
-                          {/* Never disabled while saving: a switch keeps keyboard focus (saves queue one after another). */}
-                          <Toggle on={cell.on} onChange={cell.toggle} label={tx('{notice}: {channel}', { notice: r.label, channel: tx(COLUMN_WORDS[c].word) })} disabled={cell.locked} />
-                          <span aria-hidden="true" className="text-xs text-ink-2 sm:hidden">
-                            {cell.hint ? tx('{channel} ({hint})', { channel: tx(COLUMN_WORDS[c].head), hint: cell.hint }) : tx(COLUMN_WORDS[c].head)}
-                          </span>
-                          {cell.hint ? <span className="hidden text-center text-[10px] leading-tight text-ink-3 sm:block">{cell.hint}</span> : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {groupRows(rows).map(({ group, rows: inGroup }) => (
+              <section key={group.id} aria-labelledby={`notice-group-${group.id}`} data-notice-group={group.id} className="pt-3">
+                <h4 id={`notice-group-${group.id}`} className="border-b border-line pb-1.5 text-sm font-semibold text-brand">
+                  {tx(group.label)}
+                </h4>
+                <ul>
+                  {inGroup.map((r) => (
+                    <li key={r.key} data-testid={`notice-row-${r.key}`} data-notice-row={r.key} className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0 sm:grid sm:items-center sm:gap-x-2" style={grid}>
+                      <div className="min-w-0">
+                        <div className="font-medium text-ink">{r.label}</div>
+                        <div className="text-sm text-ink-2">{r.desc}</div>
+                        {r.note ? <div className={`mt-0.5 text-sm font-semibold ${r.note.tone === 'brand' ? 'text-brand' : 'text-ink-3'}`}>{r.note.text}</div> : null}
+                        {standingOf(r)}
+                      </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 sm:contents">
+                        {columns.map((c) => {
+                          const cell = r.cells[c];
+                          if (!cell)
+                            return (
+                              <div key={c} aria-hidden="true" className="hidden text-center text-xs text-ink-3 sm:block">
+                                —
+                              </div>
+                            );
+                          return (
+                            <div key={c} className="flex items-center gap-2 sm:flex-col sm:justify-center sm:gap-0">
+                              {/* Never disabled while saving: a switch keeps keyboard focus (saves queue one after another). */}
+                              <Toggle on={cell.on} onChange={cell.toggle} label={tx('{notice}: {channel}', { notice: r.label, channel: tx(COLUMN_WORDS[c].word) })} disabled={cell.locked} />
+                              <span aria-hidden="true" className="text-sm text-ink-2 sm:hidden">
+                                {cell.hint ? tx('{channel} ({hint})', { channel: tx(COLUMN_WORDS[c].head), hint: cell.hint }) : tx(COLUMN_WORDS[c].head)}
+                              </span>
+                              {cell.hint ? <span className="hidden text-center text-[11px] leading-tight text-ink-3 sm:block">{cell.hint}</span> : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
             {waOn && urgent.whatsapp && !urgent.sms ? (
               <label className="mt-2 flex items-center gap-2 text-sm text-ink touch-wide:min-h-11">
                 <input
@@ -377,7 +600,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
                 />
                 {tx('If WhatsApp doesn’t work, send an SMS instead')}</label>
             ) : null}
-            {smsOn || waOn ? <p className="mt-2 text-xs text-ink-2">{tx('Texts go to your mobile number. Your quiet hours and Pause hold reminders; meeting texts come anyway.')}</p> : null}
+            {textsOn ? <p className="mt-2 text-sm text-ink-2">{tx('Texts go to your mobile number. Pause holds them until it ends; quiet hours hold reminders.')}</p> : null}
             {sms?.countryNote ? (
               <p data-sms-country-note role="status" className="mt-2 text-sm text-warning">
                 {sms.countryNote}
@@ -385,10 +608,24 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
             ) : null}
           </div>
 
-          {/* Quiet hours */}
+          {/* Quiet hours: now or next, what waits, what comes through */}
           <fieldset className="mt-5 border-t border-line pt-4">
             <legend className="text-sm font-medium text-ink">{tx('Quiet hours')}</legend>
-            <p className="mb-2 text-xs text-ink-2">{tx('Phone notices and emails wait until quiet hours end; the bell still fills.')}</p>
+            <div data-testid="quiet-box" data-quiet-box className="mb-3 mt-1">
+              {quietLine ? (
+                <p role="status" className="text-sm font-semibold text-ink">
+                  {quietLine}</p>
+              ) : null}
+              {quiet.mode !== 'off' ? (
+                <>
+                  <p className="mt-1 text-sm text-ink-2">
+                    {tx('Phone notices and emails wait until quiet hours end, then come together. Every notice still lands in the app (the bell).')}
+                    {textsOn ? ` ${tx('Text reminders about Super Urgent tasks wait too.')}` : ''}</p>
+                  <StillList id="quiet-through" title={tx('Still comes through quiet hours')} items={quietThrough} />
+                  <p className="mt-1 text-sm text-ink-2">{tx('Required notices wait too.')}</p>
+                </>
+              ) : null}
+            </div>
             <div className="flex flex-col gap-1">
               {(
                 [
@@ -438,7 +675,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <div className="min-w-0">
               <div className="text-sm font-medium text-ink">{tx('Remind me before due')}</div>
-              <div className="text-xs text-ink-2">{tx('One extra “due soon” reminder for your tasks.')}</div>
+              <div className="text-sm text-ink-2">{tx('One extra “due soon” reminder for your tasks.')}</div>
             </div>
             <select
               aria-label={tx('Reminder timing')}
