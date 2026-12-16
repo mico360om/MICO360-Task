@@ -85,6 +85,8 @@ export interface DoorStatus {
    * page shows the name when there are several. Older servers leave it out; the app only carries it along.
    */
   screen?: { name: string; count: number } | null;
+  /** Arabic version (1.42.0): the language the door page shows (the room’s Screen language). Older servers leave it out; the app only carries it along. */
+  language?: 'en' | 'ar';
 }
 
 export interface QrRequest {
