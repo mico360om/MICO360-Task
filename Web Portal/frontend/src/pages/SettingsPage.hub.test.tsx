@@ -33,7 +33,7 @@ const nav = () => within(screen.getByRole('navigation', { name: 'Setting categor
 const categoryNames = () => nav().getAllByRole('link').map((a) => a.textContent?.replace(/\s+/g, ' ').trim());
 
 /** Each category, and what it holds for an Employee (headings, switches, buttons) — everything the page had before. */
-const EMPLOYEE: Record<string, { hash: string; ready: () => Promise<unknown>; headings: string[]; switches?: string[]; buttons?: string[]; groups?: string[] }> = {
+const EMPLOYEE: Record<string, { hash: string; ready: () => Promise<unknown>; headings: string[]; switches?: string[]; buttons?: (string | RegExp)[]; groups?: string[] }> = {
   Profile: { hash: '#profile', ready: () => screen.findByText('Site engineer · Acme Projects'), headings: ['Your details'], buttons: ['Edit profile', 'Upload photo'] },
   'Sign-in & security': {
     hash: '#security',
@@ -46,7 +46,8 @@ const EMPLOYEE: Record<string, { hash: string; ready: () => Promise<unknown>; he
     ready: () => screen.findByRole('switch', { name: 'Assigned to me: in the app' }),
     headings: ['What reaches you', 'Notices on this device'],
     switches: ['Assigned to me: in the app', 'Assigned to me: phone push', 'Assigned to me: email', 'Meeting reminders: phone push', 'Meeting reminders come through quiet hours', '@mentions and direct messages come through quiet hours', 'Phone notices on this device'],
-    buttons: ['Everything', 'Important only', 'Quiet', '1 hour', 'Rest of today', 'Until Sunday', 'Send me a test notice'],
+    // Notification clarity: each pause choice also says when it ends (“1 hour, until …”).
+    buttons: ['Everything', 'Important only', 'Quiet', /^1 hour, until /, /^Rest of today, until /, /^Until Sunday, until /, 'Send me a test notice'],
     groups: ['Pause notifications'],
   },
   Emails: { hash: '#emails', ready: () => screen.findByRole('switch', { name: 'Send me the daily email' }), headings: ['Daily email'], buttons: ['Preview my email', 'Send me a test'] },
@@ -67,7 +68,7 @@ async function expectCategory(name: string, want: (typeof EMPLOYEE)[string]) {
   expect(screen.getByRole('heading', { level: 2, name }), name).toBeInTheDocument();
   for (const h of want.headings) expect(screen.getAllByRole('heading', { name: h }).length, h).toBeGreaterThan(0);
   for (const s of want.switches ?? []) expect(screen.getByRole('switch', { name: s }), s).toBeInTheDocument();
-  for (const b of want.buttons ?? []) expect(screen.getAllByRole('button', { name: b }).length, b).toBeGreaterThan(0);
+  for (const b of want.buttons ?? []) expect(screen.getAllByRole('button', { name: b }).length, String(b)).toBeGreaterThan(0);
   for (const g of want.groups ?? []) expect(screen.getAllByRole('group', { name: new RegExp(`^${g}`) }).length, g).toBeGreaterThan(0);
 }
 

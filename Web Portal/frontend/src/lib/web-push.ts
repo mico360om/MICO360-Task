@@ -6,6 +6,11 @@ import type { WebPushApi } from '../api/web-push';
  * Signing out on this device turns it off first (forgetOnSignOut).
  */
 export type PushState = 'unsupported' | 'blocked' | 'off' | 'on';
+/** This device for the Phone column: the browser's permission (or no push here) and whether it is subscribed for the person. */
+export interface PushDevice {
+  permission: NotificationPermission | 'unsupported';
+  subscribed: boolean;
+}
 
 interface SubscriptionLike {
   endpoint: string;
@@ -79,6 +84,19 @@ export function createWebPush(w: PushWorld, api: WebPushApi) {
     return sub && storageGet(w, OWNER_KEY) === userId ? 'on' : 'off';
   }
 
+  /**
+   * Notification clarity (Dec 2026): this device as Settings → Notifications shows it beside the Phone column — whether
+   * the browser allows notices ('default': it hasn't asked yet) and whether this device is subscribed for this person.
+   */
+  async function device(userId: string | null | undefined): Promise<PushDevice> {
+    const pm = await manager();
+    if (!pm) return { permission: 'unsupported', subscribed: false };
+    const permission = w.permission();
+    if (permission !== 'granted' || !userId) return { permission, subscribed: false };
+    const sub = await pm.getSubscription().catch(() => null);
+    return { permission, subscribed: !!sub && storageGet(w, OWNER_KEY) === userId };
+  }
+
   async function turnOn(userId: string): Promise<PushState> {
     const pm = await manager();
     if (!pm) return 'unsupported';
@@ -122,7 +140,7 @@ export function createWebPush(w: PushWorld, api: WebPushApi) {
     }
   }
 
-  return { state, turnOn, turnOff, resync };
+  return { state, device, turnOn, turnOff, resync };
 }
 
 export type WebPush = ReturnType<typeof createWebPush>;

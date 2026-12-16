@@ -13,6 +13,7 @@ function fake(initial: PushState, onTurnOn: PushState = 'on') {
   const wp: WebPush & { calls: string[] } = {
     calls: [],
     state: vi.fn(async () => s),
+    device: vi.fn(async () => ({ permission: s === 'blocked' ? 'denied' : s === 'unsupported' ? 'unsupported' : s === 'on' ? 'granted' : 'default', subscribed: s === 'on' }) as const),
     turnOn: vi.fn(async () => (wp.calls.push('on'), (s = onTurnOn))),
     turnOff: vi.fn(async () => void (wp.calls.push('off'), (s = 'off'))),
     resync: vi.fn(async () => undefined),

@@ -6,7 +6,7 @@ import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { normalizePreferences, type NotificationPreferences, type PreferenceStore } from '../notifications/notification-preferences';
 import type { CreateNotificationData } from '../notifications/notification-repository';
 import type { HeldNotice, NotificationDelivery } from '../notifications/notification-service';
-import { decideDelivery, quietSpecFor, type DeliveryContext } from './delivery';
+import { decideDelivery, pauseRelease, quietSpecFor, quietStatus, type DeliveryContext } from './delivery';
 import type { HoldRow, HoldStore } from './holds';
 import { planReminders } from './planner';
 import { loadPlannerFacts, type PlannerSweepDeps } from './planner-sweep';
@@ -205,8 +205,12 @@ export function createPolicyWiring(deps: PolicyWiringDeps) {
   /** Settings → Notifications: the person's company rules beside their own choices. */
   async function personPolicy(userId: string) {
     const p = await person(userId);
-    const { rules } = await contextFor(userId, new Date());
+    const now = new Date();
+    const { rules, ctx } = await contextFor(userId, now);
     const prefs = await deps.preferences.get(userId);
+    // Notification clarity (Dec 2026): Settings says when the quiet hours end (or start) and when a pause ends.
+    const spec = quietSpecFor(prefs, ctx);
+    const release = pauseRelease(prefs, ctx);
     const company = p.companyId ? await prisma.company.findUnique({ where: { id: p.companyId }, select: { name: true } }) : null;
     return {
       companyId: p.companyId,
@@ -217,6 +221,10 @@ export function createPolicyWiring(deps: PolicyWiringDeps) {
       workingDays: [...rules.calendar.workingDays],
       hours: rules.hours,
       quietHours: rules.policy.quietHours,
+      /** The quiet hours in force now: quiet until when, or when they next start (in the zone they follow). */
+      quiet: { ...quietStatus(now, spec), zone: spec.zone },
+      /** A pause in force: when it ends, and when the required notices it holds go (after any quiet hours that follow). */
+      pause: release && prefs.pauseUntil ? { until: prefs.pauseUntil, requiredAt: release.toISOString() } : null,
       kinds: POLICY_KINDS.map((k) => ({
         key: k,
         types: [...KIND_TYPES[k]],

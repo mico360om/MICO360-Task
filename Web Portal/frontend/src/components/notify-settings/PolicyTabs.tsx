@@ -135,7 +135,7 @@ export function QuietHoursTab({ companyId, data }: TabProps) {
   return (
     <Panel title={t('Quiet hours')} id="nst-quiet">
       <p className="mb-4 text-sm text-ink-2">
-        {t('In quiet hours the bell still fills; phone pushes and emails wait for the next working morning and then go as one message. Days off are always quiet. Each person can set their own.')}</p>
+        {t('In quiet hours the bell still fills; phone pushes and emails wait until quiet hours end and then go as one message. Days off are always quiet. Each person can set their own.')}</p>
       <fieldset>
         <legend className="sr-only">{t('When it is quiet')}</legend>
         <div className="flex flex-col gap-2">
@@ -197,6 +197,8 @@ export function ChannelsTab({ companyId, data }: TabProps) {
       <Panel title={t('Channels')} id="nst-channels">
         <p className="mb-3 text-sm text-ink-2">
           {t('What everyone gets until they change it in their own Settings. A phone push is the in-app notice on the phone, so it needs it. Email for task notices is new: the daily email already covers them.')}</p>
+        <p className="mb-3 text-sm text-ink-2">
+          {t('In their Settings people see these as “Company default — you can change it”. A kind marked Required (Reminders tab) shows as “Required by” the company, with why it is locked and that only an administrator can change it.')}</p>
         <div role="table" aria-label={t('Defaults for each kind of notice')} className="text-sm">
           <div role="row" className="grid grid-cols-[minmax(0,1fr)_repeat(3,3.25rem)] items-end gap-x-2 border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,5rem)]">
             <span role="columnheader">{t('Notice')}</span>

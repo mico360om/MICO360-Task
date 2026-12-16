@@ -88,6 +88,27 @@ describe('Notification preferences: daily task emails', () => {
     expect((await put({ restoreChannels: { channels: {}, muted: 'x' } })).statusCode).toBe(400);
   });
 
+  it('notification clarity: "Use company default" drops a kind’s own choices (and its mutes), nothing else', async () => {
+    const a = await appWithStore();
+    const auth = { authorization: `Bearer ${await token()}` };
+    const put = (payload: unknown) => a.inject({ method: 'PUT', url: '/api/v1/notifications/preferences', headers: auth, payload: payload as object });
+    await put({ muted: ['TASK_COMMENT', 'TASK_ASSIGNED'] });
+    await put({ channels: { comments: { email: true }, mentions: { push: false } } });
+    const res = await put({ resetChannels: ['comments'] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.channels).toEqual({ mentions: { push: false } });
+    expect(res.json().data.muted).toEqual(['TASK_ASSIGNED']);
+    expect((await put({ resetChannels: ['nonsense'] })).statusCode).toBe(400);
+  });
+
+  it('notification clarity: a pause longer than 14 days is refused in the same words Settings uses', async () => {
+    const a = await appWithStore();
+    const auth = { authorization: `Bearer ${await token()}` };
+    const res = await a.inject({ method: 'PUT', url: '/api/v1/notifications/preferences', headers: auth, payload: { pauseUntil: new Date(Date.now() + 20 * 86_400_000).toISOString() } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toBe('Pause for up to 14 days.');
+  });
+
   it('reads the daily email settings, on at 06:00 by default', async () => {
     const a = await appWithStore();
     const res = await a.inject({ method: 'GET', url: '/api/v1/notifications/preferences', headers: { authorization: `Bearer ${await token()}` } });

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createPrismaPolicyStore } from '../../src/modules/notify-policy/policy-store';
 import { createNotifyPolicyService } from '../../src/modules/notify-policy/policy-service';
 import { createPrismaHoldStore } from '../../src/modules/notify-policy/holds';
+import { createPolicyWiring, type PolicyWiringDeps } from '../../src/modules/notify-policy/policy-wiring';
 import { createPlannerSweep, createPrismaFirstRun, createPrismaReminderKeys, leadDaysOf, PLANNER_SINCE_KEY } from '../../src/modules/notify-policy/planner-sweep';
 import { projectRunnerIds } from '../../src/modules/projects/prisma-member-repository';
 import { createPrismaApprovalSource } from '../../src/modules/tasks/prisma-approval-source';
@@ -213,6 +214,22 @@ describe('Notification & Scheduling centre (integration)', () => {
     await prisma.reminderLog.createMany({ data: [{ dedupeKey: `np:esc2:${TAG}`, createdAt: old }, { dedupeKey: `TASK_OVERDUE:${TAG}:x:2026-01-01`, createdAt: old }] });
     await pruneReminderLog(prisma);
     expect((await prisma.reminderLog.findMany({ where: { dedupeKey: { contains: TAG } } })).map((r) => r.dedupeKey)).toEqual([`np:esc2:${TAG}`]);
+  });
+
+  it('notification clarity: a person’s rules say when their pause ends, when held required notices go, and their quiet hours', async () => {
+    const until = new Date(Date.now() + 3600_000).toISOString();
+    await prisma.user.update({ where: { id: ids.ann }, data: { notificationPrefs: { muted: [], pauseUntil: until, quietHours: { mode: 'off', start: '22:00', end: '07:00', daysOff: true } } } });
+    const store = createPrismaPreferenceStore(watched);
+    const wiring = createPolicyWiring({ prisma: watched, service: service(), timeZone: TZ, personCompany: async () => COMPANY, preferences: store } as unknown as PolicyWiringDeps);
+    const mine = (await wiring.personPolicy(ids.ann!)) as unknown as { companyName: string; pause: { until: string; requiredAt: string } | null; quiet: { now: boolean; endsAt: string | null; nextStart: string | null; zone: string } };
+    expect(mine.companyName).toBe('NT Integration Co');
+    // No quiet hours of their own: held required notices go the moment the pause ends.
+    expect(mine.pause).toEqual({ until, requiredAt: until });
+    expect(mine.quiet).toEqual({ now: false, endsAt: null, nextStart: null, zone: TZ });
+    // The company’s quiet hours (outside 08:00–17:00, days off): either quiet now with an end, or a next start.
+    const pm = (await wiring.personPolicy(ids.pm!)) as unknown as typeof mine;
+    expect(pm.pause).toBeNull();
+    expect(pm.quiet.now ? pm.quiet.endsAt : pm.quiet.nextStart).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it('held notices: each is taken once; emails wait to be folded in, then are done', async () => {

@@ -140,6 +140,10 @@ export interface PersonPolicy {
   workingDays: number[];
   hours: { start: string; end: string };
   quietHours: CompanyQuietHours;
+  /** Notification clarity (Dec 2026): the quiet hours in force — quiet now until `endsAt`, or next from `nextStart` (in `zone`). */
+  quiet?: { now: boolean; endsAt: string | null; nextStart: string | null; zone: string };
+  /** A pause in force: when it ends, and when the required notices it holds reach the phone. */
+  pause?: { until: string; requiredAt: string } | null;
   kinds: {
     key: PolicyKind;
     types: string[];

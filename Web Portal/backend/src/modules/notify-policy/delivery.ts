@@ -111,6 +111,29 @@ export function quietEnd(at: Date, spec: QuietSpec): Date | null {
 
 const later = (a: Date, b: Date | null): Date => (b && b.getTime() > a.getTime() ? b : a);
 
+/**
+ * Notification clarity (Dec 2026): what Settings → Notifications says about quiet hours at `at` — quiet now and
+ * until when, or when the next quiet hours start (within the next 8 days; null when there are none).
+ */
+export function quietStatus(at: Date, spec: QuietSpec): { now: boolean; endsAt: string | null; nextStart: string | null } {
+  if (spec.off) return { now: false, endsAt: null, nextStart: null };
+  if (isQuiet(at, spec)) return { now: true, endsAt: quietEnd(at, spec)?.toISOString() ?? null, nextStart: null };
+  // Quiet can only begin at a day's start-of-quiet time, or at a midnight (entering a day off).
+  let day = zonedDay(at, spec.zone);
+  for (let i = 0; i < 9; i++, day = shiftDay(day, 1)) {
+    const candidates = [zonedInstant(day, '00:00', spec.zone), zonedInstant(day, spec.start, spec.zone)].sort((a, b) => a.getTime() - b.getTime());
+    for (const c of candidates) if (c.getTime() > at.getTime() && isQuiet(c, spec)) return { now: false, endsAt: null, nextStart: c.toISOString() };
+  }
+  return { now: false, endsAt: null, nextStart: null };
+}
+
+/** While paused: when the required notices it holds go (the pause's end, or the end of the quiet hours after it). */
+export function pauseRelease(prefs: PersonDeliveryPrefs, ctx: DeliveryContext): Date | null {
+  const until = prefs.pauseUntil ? new Date(prefs.pauseUntil) : null;
+  if (!until || Number.isNaN(until.getTime()) || until.getTime() <= ctx.now.getTime()) return null;
+  return later(until, quietEnd(until, quietSpecFor(prefs, ctx)));
+}
+
 /** Decide the bell, push and email of one notice (`expiresAt`: a held push after it is pointless, e.g. a meeting's start). */
 export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: DeliveryContext, opts: { expiresAt?: Date | null } = {}): DeliveryDecision {
   const ch = channelsForType(prefs, type, ctx.policy);

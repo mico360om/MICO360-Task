@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Settings → Notifications is easier to read: notices are grouped (Tasks, Comments & @mentions, Approvals & escalations, Meetings, Training & appreciation) under column names that stay in view while you scroll; each row says whether your company requires it (why, and that only an administrator can change it — with a link for administrators), turned it off, or it follows the company default you can change, with “Use company default” to undo your own choice. Pause and quiet hours say exactly when they end, which channels they hold and what still comes through, and the Phone column shows whether this browser is allowed to show notices and is turned on, with “Turn on for this device”.
+
 ## [1.42.0] - 2026-12-16
 
 ### New features
