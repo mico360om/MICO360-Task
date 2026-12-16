@@ -35,6 +35,21 @@ const TARGET = {
   android: path.join(OUT, '3-Android-App'),
   extension: path.join(OUT, '4-Chrome-Extension'),
 };
+/**
+ * The signed Room Display app (meeting-room door tablets), kept in Installer/5-Room-Display-App by its own release
+ * (it has its own version and key, see Room Display App/SETUP.md), copied into a downloads/ folder as
+ * MICO360-Room-Display.apk — the one address the website offers (/downloads/MICO360-Room-Display.apk).
+ */
+function copyRoomDisplayApk(downloadsDir, what) {
+  const version = readJson(path.join(ROOT, 'Room Display App', 'app.json')).expo.version;
+  const apk = path.join(OUT, '5-Room-Display-App', `MICO360-Room-Display-${version}.apk`);
+  if (!fs.existsSync(apk)) {
+    console.warn(`! ${path.relative(ROOT, apk)} not found — the ${what} will not include the Room Display app (sign it first).`);
+    return;
+  }
+  fs.mkdirSync(downloadsDir, { recursive: true });
+  fs.copyFileSync(apk, path.join(downloadsDir, 'MICO360-Room-Display.apk'));
+}
 const STAGE = path.resolve(process.env.RELEASE_STAGE_DIR || path.join(os.tmpdir(), 'mico360-release'));
 const MYSQL_HOME = process.env.MYSQL_HOME || 'D:/mico-mysql/mysql-8.0.46-winx64';
 const BACKEND = path.join(ROOT, 'Web Portal', 'backend');
@@ -303,6 +318,8 @@ function buildWindows() {
   } else {
     console.warn(`! ${path.relative(ROOT, apk)} not found — the installer will not include the Android app (run build-apk.sh first).`);
   }
+  // The Room Display app for meeting-room door tablets (Admin › Manage rooms → Door screens links to it).
+  copyRoomDisplayApk(path.join(payload, 'app', 'web', 'downloads'), 'installer');
 
   // Launcher + uninstaller.
   makeIcon(path.join(ROOT, 'Android App', 'assets', 'icon.png'), path.join(stage, 'app.ico'));
@@ -463,6 +480,7 @@ function buildHostinger() {
   } else {
     console.warn(`! ${path.relative(ROOT, siteApk)} not found — the site package will not include the Android app (run build-apk.sh first).`);
   }
+  copyRoomDisplayApk(path.join(pkg, 'public_html', 'downloads'), 'site package');
   copy(path.join(ROOT, 'deploy'), path.join(pkg, 'deploy'));
   fs.mkdirSync(path.join(pkg, 'docs'));
   for (const doc of ['DEPLOY-HOSTINGER.md', 'DEPLOYMENT.md', 'EMAIL.md', 'BACKUPS.md']) fs.copyFileSync(path.join(ROOT, 'docs', doc), path.join(pkg, 'docs', doc));
@@ -490,6 +508,8 @@ public_html/  The web app. Upload its contents (including .well-known/ and downl
               button always downloads https://task.mico360.com/downloads/MICO360-Tasks.apk. To publish a
               new build later, replace that one file (same name); the address never changes. Until the
               file is there the button says "Not available yet".
+              downloads/MICO360-Room-Display.apk (when present) is the meeting-room door tablet app:
+              Admin › Manage rooms → Door screens offers it. Replace it the same way for a new build.
 deploy/       Reference nginx config and security headers.
 docs/         Deployment, email, backups and Hostinger runbooks.
 

@@ -80,6 +80,11 @@ export interface DoorStatus {
   template?: string;
   /** 1.34.0: the building's home company (name and logo); older servers leave it out. The app only carries it along. */
   homeCompany?: DoorCompany | null;
+  /**
+   * Several doors per room (Dec 2026): this screen's own name and how many screens the room has — the website's door
+   * page shows the name when there are several. Older servers leave it out; the app only carries it along.
+   */
+  screen?: { name: string; count: number } | null;
 }
 
 export interface QrRequest {

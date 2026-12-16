@@ -9,7 +9,7 @@ import { createFileLinks, type FileViewer } from './modules/files/file-links';
 import { createFileAccess, createPrismaFileRowsStore } from './modules/files/file-access';
 import { registerUploads } from './modules/files/file-route';
 import { corsOrigin, parseCorsOrigins } from './lib/cors-origins';
-import { registerWebApp, androidAppLink, downloadsDirFor, emailDownloadLinks } from './lib/web-app';
+import { registerWebApp, androidAppLink, downloadsDirFor, emailDownloadLinks, roomDisplayApkPaths, roomDisplayAppLink } from './lib/web-app';
 import { createWelcomeService } from './modules/users/welcome-service';
 import { createPrismaDepartments } from './modules/users/prisma-departments';
 import { STAFF_ONLY_WHERE, createIsClient } from './modules/clients/client-kind';
@@ -3988,6 +3988,15 @@ async function main(): Promise<void> {
         resolvePath(downloadsDir, 'MICO360-Tasks.apk'),
         env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT, 'downloads', 'MICO360-Tasks.apk') : null,
       ]),
+      // The Room Display app this site hosts (the downloads folder, then the web root), with the version inside it.
+      roomDisplayApp: (() => {
+        const webRoot = env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT) : null;
+        const version = createHostedApkVersion(roomDisplayApkPaths(webRoot, downloadsDir));
+        return () => {
+          const url = roomDisplayAppLink(webRoot, downloadsDir);
+          return url ? { url, version: version() } : null;
+        };
+      })(),
     },
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
     rateLimitMax: env.RATE_LIMIT_MAX,

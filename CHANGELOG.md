@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Door screens (Admin › Manage rooms → Door screens) offer the MICO360 Room Display app for door tablets from the website itself (/downloads/MICO360-Room-Display.apk), with its version, once the file is on the site. Before, a Room Display file put in the site's downloads folder answered "not found". MICO360 Room Display 1.3.0 (the door tablet app, released separately as a new APK) carries the fixes listed under 1.34.1 for "Leave kiosk mode", a page refreshed after an offline start, one clock for dimming and waking, and a pairing that can't be saved
+
 ## [1.41.1] - 2026-12-16
 
 ### Improvements

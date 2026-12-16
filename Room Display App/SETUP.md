@@ -20,11 +20,19 @@ after that, door changes come from the website.
   tablet's Chrome — the website keeps the page and the last schedule.)
 - **Screen on during the room's hours only.** See "Screen at night" below.
 
+**1.3.0 (versionCode 4, 16 Dec 2026)** is a safety and reliability update (no new screens): Leave kiosk mode asks
+only the paired server, a fresh page after the network returns, dimming and waking by the server's clock, and a
+pairing that can't be saved still works for that run. Details: `RELEASE.md`. A tablet with the signed 1.2.0
+updates in place (`adb install -r`, or open the downloaded file) and keeps its pairing.
+
+**Download:** once the signed file is on the website, Admin › Manage rooms → Door screens shows
+**Download the Room Display app 1.3.0** (`<site>/downloads/MICO360-Room-Display.apk`).
+
 **Before real tablets:** the app has to be built and **signed with the release key** first. The test APK
-(`MICO360-Room-Display-1.2.0-test.apk`) is signed with a debug key and is only for the emulator and trials.
+(`MICO360-Room-Display-<version>-test.apk`) is signed with a debug key and is only for the emulator and trials.
 
 ### Installing the test APK (emulator or a trial tablet)
-`adb install -r MICO360-Room-Display-1.2.0-test.apk` (from `D:/mico-release/apk-test/`). A tablet that has the
+`adb install -r MICO360-Room-Display-1.3.0-test.apk` (from `C:/mico-dev/rd130/out/`). A tablet that has the
 signed app must uninstall it first (`adb uninstall com.mico360.roomdisplay`) — the keys differ — and the signed
 APK later needs the same uninstall the other way. Uninstalling clears the pairing.
 

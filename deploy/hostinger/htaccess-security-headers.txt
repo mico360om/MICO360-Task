@@ -54,6 +54,11 @@
     Header set Cache-Control "no-cache"
     Header set Content-Disposition "attachment; filename=\"MICO360-Tasks.apk\""
   </FilesMatch>
+  # The Room Display app for meeting-room door tablets (downloads/MICO360-Room-Display.apk), the same way.
+  <FilesMatch "^MICO360-Room-Display\.apk$">
+    Header set Cache-Control "no-cache"
+    Header set Content-Disposition "attachment; filename=\"MICO360-Room-Display.apk\""
+  </FilesMatch>
 </IfModule>
 
 # The web build keeps hidden source maps beside its scripts (the server reads them for the Error

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import { configApi } from '../../api/config';
 import { roomsApi, ROOMS_KEY, type AdminRoom, type TabletRow } from '../../api/rooms';
 import { problemText } from '../company/company-admin';
 import { Badge } from '../ui/Badge';
@@ -98,6 +99,24 @@ function TabletItem({ t, onCode, onTurnOff, codeBusy }: { t: TabletRow; onCode: 
 }
 
 /**
+ * Room Display 1.3.0 (16 Dec 2026): the door tablet app's download, from this site's own /downloads (like the phone
+ * app). Shown only when the site has the file (/config says so), so the link never leads to "not found".
+ */
+export function RoomDisplayAppLink() {
+  const configQ = useQuery({ queryKey: ['app-config'], queryFn: () => configApi(apiClient).get(), staleTime: Infinity, refetchOnWindowFocus: false });
+  const app = configQ.data?.roomDisplayApp;
+  if (!app?.url || !app.url.startsWith('/downloads/')) return null;
+  return (
+    <p className="text-sm text-ink-2">
+      For a tablet fixed on the door, install the MICO360 Room Display app for Android:{' '}
+      <a href={app.url} download className="font-medium text-brand underline underline-offset-2">
+        Download the Room Display app{app.version ? ` ${app.version}` : ''}
+      </a>
+    </p>
+  );
+}
+
+/**
  * 1.28 stage 1b: Admin › Manage rooms → Door screens for one room. Add a screen to get a one-time pairing code
  * (15 minutes) to type on the tablet's /door page; see each screen's state, last contact, battery and version; give
  * a new code or turn a screen off (it stops at once).
@@ -145,6 +164,7 @@ export function RoomTabletsDialog({ room, onClose }: { room: AdminRoom; onClose:
       <p className="text-sm text-ink-2">
         On the tablet, open <span className="font-medium text-ink">{doorUrl}</span> and type the pairing code. The screen keeps its own key — no one’s sign-in. A room with several doors can have a screen at each one. Each door’s screen needs its own name, such as North door or South door.
       </p>
+      <RoomDisplayAppLink />
       <p className="text-sm text-ink-2">
         To unpair a screen in the Room Display app, get a <span className="font-medium text-ink">New code</span> for it here, then on the tablet hold the top-left corner for 3 seconds and type that code. To stop a lost tablet, or a screen in a browser, turn it off here.
       </p>

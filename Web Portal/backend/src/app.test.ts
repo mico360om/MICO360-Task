@@ -266,6 +266,21 @@ describe('public client config', () => {
     const none = await buildApp({ authService, tokenService, appConfig: { timeZone: 'Asia/Muscat', productName: 'P', companyName: 'C' } });
     expect((await none.inject({ method: 'GET', url: '/api/v1/config' })).json().data).toHaveProperty('androidAppVersion', null);
   });
+
+  it('Room Display 1.3.0: says whether this site offers the door tablet app, and which version (asked each time), null when not', async () => {
+    let hosted: { url: string; version: string | null } | null = null;
+    const app = await buildApp({ authService, tokenService, appConfig: { timeZone: 'Asia/Muscat', productName: 'P', companyName: 'C', roomDisplayApp: () => hosted } });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/config' })).json().data).toHaveProperty('roomDisplayApp', null);
+    hosted = { url: '/downloads/MICO360-Room-Display.apk', version: '1.3.0' };
+    expect((await app.inject({ method: 'GET', url: '/api/v1/config' })).json().data.roomDisplayApp).toEqual({ url: '/downloads/MICO360-Room-Display.apk', version: '1.3.0' });
+    // Not set up (an older wiring) or a file that can't be read: no link, and /config still answers.
+    const none = await buildApp({ authService, tokenService, appConfig: { timeZone: 'Asia/Muscat', productName: 'P', companyName: 'C' } });
+    expect((await none.inject({ method: 'GET', url: '/api/v1/config' })).json().data).toHaveProperty('roomDisplayApp', null);
+    const broken = await buildApp({ authService, tokenService, appConfig: { timeZone: 'Asia/Muscat', productName: 'P', companyName: 'C', roomDisplayApp: () => { throw new Error('disk'); } } });
+    const res = await broken.inject({ method: 'GET', url: '/api/v1/config' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toHaveProperty('roomDisplayApp', null);
+  });
 });
 
 describe('task PDF pictures', () => {

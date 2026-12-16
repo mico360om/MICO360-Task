@@ -21,6 +21,11 @@ export interface AppConfig {
   roomsEnabled?: boolean;
   /** Offline app (Dec 2026): may the installed app keep an offline copy, and for how many days (0 = no limit). Absent (an older server): on, 7 days. */
   offline?: { enabled: boolean; maxDays: number };
+  /**
+   * Room Display 1.3.0 (Dec 2026): the door tablet app this site hosts (its address and the version inside the file),
+   * or null when the site has none. Absent (an older server): none.
+   */
+  roomDisplayApp?: { url: string; version: string | null } | null;
 }
 
 export function configApi(client: ApiClient) {
