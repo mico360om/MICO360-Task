@@ -4,6 +4,7 @@
  * offer, its initials, and a code suggested from its name.
  */
 import { letterWords } from './initials';
+import { msg, t } from './i18n';
 
 /** 24×24 outline paths for each icon. */
 export const PROJECT_ICON_PATHS = {
@@ -39,10 +40,13 @@ export const isProjectIcon = (v: unknown): v is ProjectIconKey => typeof v === '
 
 /** Words people would call each icon (its accessible name). */
 export const PROJECT_ICON_LABEL: Record<ProjectIconKey, string> = {
-  briefcase: 'Briefcase', rocket: 'Rocket', building: 'Building', chart: 'Chart', code: 'Code', cog: 'Gear', globe: 'Globe', heart: 'Heart',
-  leaf: 'Leaf', bulb: 'Light bulb', megaphone: 'Megaphone', shield: 'Shield', star: 'Star', truck: 'Truck', users: 'People', wrench: 'Wrench',
-  flask: 'Flask', book: 'Book', camera: 'Camera', cart: 'Cart', plane: 'Plane', ship: 'Ship', bolt: 'Lightning', oil: 'Oil drop',
+  briefcase: msg('Briefcase'), rocket: msg('Rocket'), building: msg('Building'), chart: msg('Chart'), code: msg('Code'), cog: msg('Gear'), globe: msg('Globe'), heart: msg('Heart'),
+  leaf: msg('Leaf'), bulb: msg('Light bulb'), megaphone: msg('Megaphone'), shield: msg('Shield'), star: msg('Star'), truck: msg('Truck'), users: msg('People'), wrench: msg('Wrench'),
+  flask: msg('Flask'), book: msg('Book'), camera: msg('Camera'), cart: msg('Cart'), plane: msg('Plane'), ship: msg('Ship'), bolt: msg('Lightning'), oil: msg('Oil drop'),
 };
+
+/** An icon's name in the language in force ("Code" the icon is not "Code" the project field). */
+export const projectIconLabel = (icon: ProjectIconKey): string => (icon === 'code' ? t('Code', undefined, 'icon') : t(PROJECT_ICON_LABEL[icon]));
 
 export function ProjectIconGlyph({ icon, size = 18, strokeWidth = 1.9 }: { icon: ProjectIconKey; size?: number; strokeWidth?: number }) {
   return (
@@ -92,10 +96,10 @@ export const CODE_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
 /** Why a code can't be used (null when it can). */
 export function codeProblem(code: string): string | null {
   const c = code.trim();
-  if (!c) return 'A project needs a code.';
-  if (!/^[A-Za-z0-9]+$/.test(c)) return 'Use letters and digits only (no spaces or symbols).';
-  if (!/^[A-Za-z]/.test(c)) return 'Codes start with a letter.';
-  if (c.length < 2 || c.length > 10) return 'Use 2–10 letters or digits.';
+  if (!c) return t('A project needs a code.');
+  if (!/^[A-Za-z0-9]+$/.test(c)) return t('Use letters and digits only (no spaces or symbols).');
+  if (!/^[A-Za-z]/.test(c)) return t('Codes start with a letter.');
+  if (c.length < 2 || c.length > 10) return t('Use 2–10 letters or digits.');
   return null;
 }
 

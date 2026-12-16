@@ -7,6 +7,7 @@ import { CATEGORY_WORDS } from '../../lib/task-categories';
 import { isTaskDone } from '../../lib/due-display';
 import { taskCategoryChoices } from '../../lib/guest-category-filter';
 import { useProjectCategories } from '../../lib/useProjectCategories';
+import { plural, t } from '../../lib/i18n';
 
 export interface CategoryBreakdown {
   /** Each category with its open tasks, in the project's order (a retired one only while open tasks have it). */
@@ -47,7 +48,7 @@ export function ByCategoryCard({ projectId, tasks, ready }: { projectId: string;
   if (list === undefined || b.rows.length === 0) return null;
   const pct = (n: number) => (b.open ? Math.round((n / b.open) * 100) : 0);
   return (
-    <SectionCard id="pd-by-category" title={CATEGORY_WORDS.byCategory}>
+    <SectionCard id="pd-by-category" title={t(CATEGORY_WORDS.byCategory)}>
       {!ready ? (
         <div className="skeleton h-20 rounded-lg" />
       ) : (
@@ -61,19 +62,19 @@ export function ByCategoryCard({ projectId, tasks, ready }: { projectId: string;
                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
                   <span className="cat-swatch block h-full rounded-full" style={{ ...categoryStyle(category.color), width: `${pct(count)}%` }} />
                 </span>
-                <span className="w-6 flex-none text-right text-sm font-semibold tabular-nums text-ink-2">{count}</span>
+                <span className="w-6 flex-none text-end text-sm font-semibold tabular-nums text-ink-2">{count}</span>
               </li>
             ))}
             <li className="flex items-center gap-3">
-              <span className="w-28 flex-none truncate text-sm text-ink-2">{CATEGORY_WORDS.noneOnTask}</span>
+              <span className="w-28 flex-none truncate text-sm text-ink-2">{t(CATEGORY_WORDS.noneOnTask)}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
                 <span className="block h-full rounded-full bg-ink-3/50" style={{ width: `${pct(b.none)}%` }} />
               </span>
-              <span className="w-6 flex-none text-right text-sm font-semibold tabular-nums text-ink-2">{b.none}</span>
+              <span className="w-6 flex-none text-end text-sm font-semibold tabular-nums text-ink-2">{b.none}</span>
             </li>
           </ul>
           <p className="mt-3 border-t border-line pt-3 text-xs text-ink-2">
-            {b.open} open {b.open === 1 ? 'task' : 'tasks'} · a task with several categories counts under each
+            {plural(b.open, { one: '{count} open task · a task with several categories counts under each', other: '{count} open tasks · a task with several categories counts under each' })}
           </p>
         </>
       )}

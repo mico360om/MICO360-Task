@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DensityButton } from '../DensityButton';
+import { t } from '../../lib/i18n';
 
 /** The view icons: a list, a table, a board. */
 export const VIEW_ICONS: Record<'list' | 'table' | 'board', ReactNode> = {
@@ -56,8 +57,8 @@ export function ViewSwitch<V extends string>({
               key={o.value}
               type="button"
               aria-pressed={on}
-              aria-label={`${o.label} view`}
-              title={`${o.label} view`}
+              aria-label={t('{name} view', { name: o.label })}
+              title={t('{name} view', { name: o.label })}
               onClick={() => onChange(o.value)}
               className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors touch-wide:h-11 touch-wide:!min-w-11 ${on ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
             >

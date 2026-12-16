@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { isMonthKey, shiftMonth } from '../../lib/board-month';
-import { MONTH_NAMES, monthTitle, yearChoices } from '../../lib/month-view';
+import { MONTH_NAMES, monthName, monthTitle, yearChoices } from '../../lib/month-view';
+import { msg, t } from '../../lib/i18n';
 import { TOUCH_TALL } from '../../lib/touch';
 import type { BoardPeriod } from './useBoardPeriod';
 
@@ -8,7 +9,7 @@ import type { BoardPeriod } from './useBoardPeriod';
 export const PERIODS: { value: BoardPeriod; label: string; icon: ReactNode }[] = [
   {
     value: 'day',
-    label: 'Day',
+    label: msg('Day'),
     icon: (
       <>
         <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -19,7 +20,7 @@ export const PERIODS: { value: BoardPeriod; label: string; icon: ReactNode }[] =
   },
   {
     value: 'month',
-    label: 'Month',
+    label: msg('Month'),
     icon: (
       <>
         <rect x="3" y="4" width="18" height="17" rx="2" />
@@ -57,23 +58,23 @@ export function MonthBar({
   const [year, mm] = month.split('-') as [string, string];
   return (
     <>
-      <div role="group" aria-label={`Month: ${monthTitle(month)}`} className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
-        <button type="button" onClick={() => onChange(shiftMonth(month, -1))} disabled={!isMonthKey(shiftMonth(month, -1))} aria-label="Previous month" title="Previous month" className={ARROW}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      <div role="group" aria-label={t('Month: {month}', { month: monthTitle(month) })} className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
+        <button type="button" onClick={() => onChange(shiftMonth(month, -1))} disabled={!isMonthKey(shiftMonth(month, -1))} aria-label={t('Previous month')} title={t('Previous month')} className={ARROW}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
-        <select aria-label="Month" value={mm} onChange={(e) => onChange(`${year}-${e.target.value}`)} className={SELECT}>
-          {MONTH_NAMES.map((name, i) => {
+        <select aria-label={t('Month')} value={mm} onChange={(e) => onChange(`${year}-${e.target.value}`)} className={SELECT}>
+          {MONTH_NAMES.map((_, i) => {
             const value = String(i + 1).padStart(2, '0');
-            return <option key={value} value={value}>{name}</option>;
+            return <option key={value} value={value}>{monthName(i)}</option>;
           })}
         </select>
-        <select aria-label="Year" value={Number(year)} onChange={(e) => onChange(`${e.target.value}-${mm}`)} className={`${SELECT} tabular-nums`}>
+        <select aria-label={t('Year')} value={Number(year)} onChange={(e) => onChange(`${e.target.value}-${mm}`)} className={`${SELECT} tabular-nums`}>
           {yearChoices(month, thisMonth).map((y) => (
             <option key={y} value={y}>{y}</option>
           ))}
         </select>
-        <button type="button" onClick={() => onChange(shiftMonth(month, 1))} disabled={!isMonthKey(shiftMonth(month, 1))} aria-label="Next month" title="Next month" className={ARROW}>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+        <button type="button" onClick={() => onChange(shiftMonth(month, 1))} disabled={!isMonthKey(shiftMonth(month, 1))} aria-label={t('Next month')} title={t('Next month')} className={ARROW}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
         </button>
       </div>
       {month !== thisMonth ? (
@@ -82,7 +83,7 @@ export function MonthBar({
           onClick={() => onChange(thisMonth)}
           className={`rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}
         >
-          This month
+          {t('This month')}
         </button>
       ) : null}
       {undated > 0 || showUndated ? (
@@ -90,7 +91,7 @@ export function MonthBar({
           type="button"
           aria-pressed={showUndated}
           onClick={() => onShowUndated(!showUndated)}
-          title={showUndated ? 'Hide the tasks without dates' : 'Show the tasks without dates too'}
+          title={showUndated ? t('Hide the tasks without dates') : t('Show the tasks without dates too')}
           className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${TOUCH_TALL} ${
             showUndated ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:text-ink'
           }`}
@@ -98,7 +99,7 @@ export function MonthBar({
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {showUndated ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <path d="M12 5v14M5 12h14" />}
           </svg>
-          No date ({undated})
+          {t('No date ({count})', { count: undated })}
         </button>
       ) : null}
     </>

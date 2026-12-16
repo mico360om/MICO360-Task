@@ -19,6 +19,7 @@ import { FieldLabel, FieldError, fieldClass } from './ui/Field';
 import { statusMeta, STATUS_ORDER } from '../lib/taskStatus';
 import { statusClass } from '../lib/colour-classes';
 import type { ApiColumn, ColumnCategory } from '../api/columns';
+import { plural, t } from '../lib/i18n';
 
 /** s137: a column as Manage columns lists it — with its live task count when the server gave one. */
 export type ManagedColumn = ApiColumn & { taskCount?: number };
@@ -48,7 +49,7 @@ const TAP_FIELD = 'max-lg:min-h-11 touch-wide:min-h-11';
 /** A text button: its height (the compact density's min-height rule would beat a min-height). */
 const TAP_BUTTON = 'max-lg:h-11 touch-wide:h-11';
 
-const taskWord = (n: number) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+const taskWord = (n: number) => plural(n, { one: '{count} task', other: '{count} tasks' });
 
 /**
  * Admin column management: add / rename / remap status / show-hide / reorder / delete (T7.5). 1.23.8: no
@@ -93,16 +94,16 @@ export function ColumnManager({
         <div data-testid="columns-head" className={`hidden px-2 text-[11px] font-semibold uppercase tracking-wider text-ink-3 ${ROW_GRID}`}>
           <span aria-hidden />
           <span aria-hidden />
-          <span>Name</span>
-          <span>Status</span>
-          <span className="text-center">Tasks</span>
-          <span className="text-center">Visible</span>
-          <span className="text-center">Order</span>
+          <span>{t('Name')}</span>
+          <span>{t('Status')}</span>
+          <span className="text-center">{t('Tasks')}</span>
+          <span className="text-center">{t('Visible')}</span>
+          <span className="text-center">{t('Order')}</span>
           <span aria-hidden />
         </div>
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 px-2 text-xs text-ink-3">
-          <span>Colours follow the status</span>
-          <span>Hidden columns keep their tasks</span>
+          <span>{t('Colours follow the status')}</span>
+          <span>{t('Hidden columns keep their tasks')}</span>
         </p>
       </div>
 
@@ -136,7 +137,7 @@ export function ColumnManager({
           e.preventDefault();
           const v = newName.trim();
           if (!v) {
-            setNameError('Column name is required.');
+            setNameError(t('Column name is required.'));
             nameRef.current?.focus();
             return;
           }
@@ -147,7 +148,7 @@ export function ColumnManager({
         }}
       >
         <FieldLabel htmlFor="new-column-name" required>
-          Add a column
+          {t('Add a column')}
         </FieldLabel>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <input
@@ -163,23 +164,23 @@ export function ColumnManager({
               setNewName(e.target.value);
               if (nameError) setNameError(null);
             }}
-            placeholder="e.g. In Review"
+            placeholder={t('e.g. In Review')}
             className={fieldClass(!!nameError, `min-w-0 flex-1 basis-48 lg:max-w-[28rem] ${TAP_FIELD}`)}
           />
           <select
-            aria-label="Status of the new column"
+            aria-label={t('Status of the new column')}
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value as ColumnCategory)}
             className={fieldClass(false, `w-full flex-none sm:w-[9.5rem] ${TAP_FIELD}`)}
           >
-            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{statusMeta(cat).label}</option>)}
+            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{t(statusMeta(cat).label)}</option>)}
           </select>
           <button
             type="submit"
             className={`inline-flex flex-none items-center gap-1.5 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-white shadow-brand transition-colors hover:bg-brand-2 max-sm:w-full max-sm:justify-center ${TAP_BUTTON}`}
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            Add column
+            {t('Add column')}
           </button>
         </div>
         <FieldError id="new-column-error">{nameError}</FieldError>
@@ -215,7 +216,8 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
   const meta = statusMeta(col.category);
   const count = col.taskCount;
   // Today's rule (the server's): a column with live tasks stays until they are moved.
-  const cantDelete = count !== undefined && count > 0 ? `Move its ${taskWord(count)} first` : null;
+  const cantDelete = count !== undefined && count > 0 ? plural(count, { one: 'Move its {count} task first', other: 'Move its {count} tasks first' }) : null;
+  const statusLabel = t(meta.label);
   const iconButton = `grid h-8 w-8 flex-none place-items-center rounded-lg transition-colors ${TAP}`;
 
   return (
@@ -223,13 +225,13 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
       ref={setNodeRef}
       style={style}
       aria-label={col.name}
-      className={`flex flex-col gap-2 rounded-xl border bg-surface p-2 transition-colors lg:gap-y-1 lg:py-1.5 lg:pl-1 ${ROW_GRID} ${isDragging ? 'border-brand/40 shadow-lift' : 'border-line'} ${col.enabled ? '' : 'opacity-70'}`}
+      className={`flex flex-col gap-2 rounded-xl border bg-surface p-2 transition-colors lg:gap-y-1 lg:py-1.5 lg:ps-1 ${ROW_GRID} ${isDragging ? 'border-brand/40 shadow-lift' : 'border-line'} ${col.enabled ? '' : 'opacity-70'}`}
     >
       {/* Top of a phone's card: drag, colour, name and status. */}
       <div className="flex flex-wrap items-center gap-2 lg:contents">
         <button
           type="button"
-          aria-label={`Drag ${col.name}`}
+          aria-label={t('Drag {name}', { name: col.name })}
           {...attributes}
           {...listeners}
           className={`grid h-8 w-7 flex-none cursor-grab touch-none place-items-center rounded text-ink-3 transition-colors hover:text-ink active:cursor-grabbing ${TAP}`}
@@ -238,10 +240,10 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
         </button>
 
         {/* Its colour: its status kind's (1.23.8 one scheme), named for screen readers. */}
-        <span role="img" aria-label={`${col.name}: ${meta.label} colour`} title={`${meta.label} colour`} className={`h-6 w-6 flex-none rounded-md border border-line shadow-soft ${statusClass(col.category).dot}`} />
+        <span role="img" aria-label={t('{name}: {status} colour', { name: col.name, status: statusLabel })} title={t('{status} colour', { status: statusLabel })} className={`h-6 w-6 flex-none rounded-md border border-line shadow-soft ${statusClass(col.category).dot}`} />
 
         <input
-          aria-label={`Name of ${col.name}`}
+          aria-label={t('Name of {name}', { name: col.name })}
           dir="auto"
           defaultValue={col.name}
           onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== col.name) onRename(col.id, v); }}
@@ -250,17 +252,17 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
 
         {onSetCategory ? (
           <select
-            aria-label={`Status of ${col.name}`}
+            aria-label={t('Status of {name}', { name: col.name })}
             value={col.category}
             onChange={(e) => onSetCategory(col.id, e.target.value as ColumnCategory)}
             className={fieldClass(false, `w-full flex-none ${TAP_FIELD}`)}
           >
-            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{statusMeta(cat).label}</option>)}
+            {STATUS_ORDER.map((cat) => <option key={cat} value={cat}>{t(statusMeta(cat).label)}</option>)}
           </select>
         ) : (
           <span className="inline-flex w-full flex-none items-center gap-1.5 rounded-md bg-ground px-2 py-1 text-xs font-medium text-ink-2">
             <span className={`h-2 w-2 rounded-full ${statusClass(col.category).dot}`} aria-hidden />
-            {meta.label}
+            {statusLabel}
           </span>
         )}
       </div>
@@ -269,26 +271,30 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
       <div className="flex items-center justify-between gap-2 lg:contents">
         <span className="text-sm tabular-nums text-ink-2 lg:text-center">
           <span aria-hidden>
-            {count === undefined ? '–' : count}
-            <span className="lg:hidden"> {count === 1 ? 'task' : 'tasks'}</span>
+            {count === undefined ? '–' : (
+              <>
+                <span className="lg:hidden">{taskWord(count)}</span>
+                <span className="hidden lg:inline">{count}</span>
+              </>
+            )}
           </span>
-          <span className="sr-only">{count === undefined ? 'Task count not known' : taskWord(count)}</span>
+          <span className="sr-only">{count === undefined ? t('Task count not known') : taskWord(count)}</span>
         </span>
 
-        <label className={`flex flex-none items-center justify-center gap-2 lg:justify-self-center ${TAP_FIELD}`} title={col.enabled ? 'Visible on the board' : 'Hidden from the board'}>
-          <span className="text-xs text-ink-2 lg:hidden" aria-hidden>Visible</span>
-          <input type="checkbox" aria-label={`Enable ${col.name}`} checked={col.enabled} onChange={(e) => onToggleEnabled(col.id, e.target.checked)} className="peer sr-only" />
+        <label className={`flex flex-none items-center justify-center gap-2 lg:justify-self-center ${TAP_FIELD}`} title={col.enabled ? t('Visible on the board') : t('Hidden from the board')}>
+          <span className="text-xs text-ink-2 lg:hidden" aria-hidden>{t('Visible')}</span>
+          <input type="checkbox" aria-label={t('Enable {name}', { name: col.name })} checked={col.enabled} onChange={(e) => onToggleEnabled(col.id, e.target.checked)} className="peer sr-only" />
           {/* The knob is inside the track, so it is moved from the track (`peer-checked` only reaches siblings of the box). */}
-          <span data-switch-track className="relative h-5 w-9 cursor-pointer rounded-full bg-line transition-colors peer-checked:bg-brand peer-checked:[&>span]:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40">
-            <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform" />
+          <span data-switch-track className="relative h-5 w-9 cursor-pointer rounded-full bg-line transition-colors peer-checked:bg-brand peer-checked:[&>span]:translate-x-4 rtl:peer-checked:[&>span]:-translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40">
+            <span className="absolute start-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform" />
           </span>
         </label>
 
         <div className="flex flex-none items-center justify-center gap-0.5">
-          <button type="button" onClick={() => onMove(col.id, 'up')} disabled={first} aria-label={`Move ${col.name} up`} className={`${iconButton} text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent`}>
+          <button type="button" onClick={() => onMove(col.id, 'up')} disabled={first} aria-label={t('Move {name} up', { name: col.name })} className={`${iconButton} text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent`}>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
           </button>
-          <button type="button" onClick={() => onMove(col.id, 'down')} disabled={last} aria-label={`Move ${col.name} down`} className={`${iconButton} text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent`}>
+          <button type="button" onClick={() => onMove(col.id, 'down')} disabled={last} aria-label={t('Move {name} down', { name: col.name })} className={`${iconButton} text-ink-2 hover:bg-ground hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent`}>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
           </button>
         </div>
@@ -296,7 +302,7 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
         <button
           type="button"
           onClick={() => (cantDelete ? setSaidWhy(cantDelete) : onAskDelete())}
-          aria-label={`Delete ${col.name}`}
+          aria-label={t('Delete {name}', { name: col.name })}
           aria-disabled={cantDelete ? true : undefined}
           aria-describedby={cantDelete ? reasonId : undefined}
           aria-expanded={cantDelete ? undefined : confirming}
@@ -311,9 +317,9 @@ function ColumnRow({ col, first, last, confirming, onRename, onSetCategory, onTo
       {/* The confirmation, under the row (a 44 px cell has no room for two buttons). */}
       {confirming && !cantDelete ? (
         <div className="flex flex-wrap items-center justify-end gap-2 lg:col-[3/-1] lg:pb-1">
-          <span className="me-auto text-xs text-ink-2">Delete the “{col.name}” column?</span>
-          <button type="button" onClick={onConfirmDelete} className={`rounded-lg bg-danger px-3 py-1 text-xs font-semibold text-white transition-colors hover:brightness-95 ${TAP_BUTTON}`}>Delete</button>
-          <button type="button" onClick={onCancelDelete} aria-label={`Cancel deleting ${col.name}`} className={`rounded-lg px-3 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground ${TAP_BUTTON}`}>Cancel</button>
+          <span className="me-auto text-xs text-ink-2">{t('Delete the “{name}” column?', { name: col.name })}</span>
+          <button type="button" onClick={onConfirmDelete} className={`rounded-lg bg-danger px-3 py-1 text-xs font-semibold text-white transition-colors hover:brightness-95 ${TAP_BUTTON}`}>{t('Delete')}</button>
+          <button type="button" onClick={onCancelDelete} aria-label={t('Cancel deleting {name}', { name: col.name })} className={`rounded-lg px-3 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground ${TAP_BUTTON}`}>{t('Cancel')}</button>
         </div>
       ) : null}
 

@@ -38,6 +38,7 @@ import { revealInRow, useScrollRow } from '../lib/scroll-row';
 import { useMyProjectsOnly, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
 import { MY_PROJECTS_WORDS } from '../components/settings/MyProjectsSettings';
 import { MyProjectsLine } from '../components/projects/MyProjectsLine';
+import { msg, t } from '../lib/i18n';
 
 // AI for projects (Dec 2026): "Plan with AI" — a new project from a sentence, in its own chunk.
 const PlanProjectButton = lazy(() => import('../components/ai-projects/PlanProjectButton'));
@@ -56,12 +57,12 @@ const tabId = (t: StatusTab) => `projects-tab-${t}`;
 
 /** What an empty tab says when nothing is filtered. */
 const EMPTY_TAB: Record<StatusTab, string> = {
-  all: 'No open projects',
-  active: 'No active projects',
-  planning: 'No projects in planning',
-  'on-hold': 'No projects on hold',
-  completed: 'No completed projects',
-  archived: 'No archived projects',
+  all: msg('No open projects'),
+  active: msg('No active projects'),
+  planning: msg('No projects in planning'),
+  'on-hold': msg('No projects on hold'),
+  completed: msg('No completed projects'),
+  archived: msg('No archived projects'),
 };
 
 /** Owner and Sort: side by side at half width on a phone, their own width on a larger screen. */
@@ -152,7 +153,7 @@ export function ProjectsPage() {
     },
     onError: (_err, { project }, ctx) => {
       if (ctx?.before) qc.setQueryData(OVERVIEW_KEY, ctx.before);
-      setProblem(`Couldn’t change the status of ${project.name}. Try again.`);
+      setProblem(t('Couldn’t change the status of {name}. Try again.', { name: project.name }));
     },
     onSettled: (_d, _e, { project }) => invalidate(project.id),
   });
@@ -173,7 +174,7 @@ export function ProjectsPage() {
     try {
       setForm(await qc.fetchQuery({ queryKey: ['project', project.id], queryFn: () => projectsApi(apiClient).get(project.id), staleTime: 0 }));
     } catch {
-      setProblem(`Couldn’t open ${project.name} for editing. Try again.`);
+      setProblem(t('Couldn’t open {name} for editing. Try again.', { name: project.name }));
     }
   }
 
@@ -195,7 +196,9 @@ export function ProjectsPage() {
 
   function onTabKey(e: KeyboardEvent<HTMLDivElement>) {
     const at = STATUS_TABS.findIndex((t) => t.value === state.status);
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: STATUS_TABS.length - 1 }[e.key];
+    // Right to left (Arabic): the arrow keys follow the row as it is drawn.
+    const step = document.documentElement.dir === 'rtl' ? -1 : 1;
+    const to = { ArrowRight: at + step, ArrowLeft: at - step, Home: 0, End: STATUS_TABS.length - 1 }[e.key];
     if (to === undefined) return;
     e.preventDefault();
     const next = STATUS_TABS[(to + STATUS_TABS.length) % STATUS_TABS.length]!.value;
@@ -220,11 +223,11 @@ export function ProjectsPage() {
     <div>
       <div className="relative z-20 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 animate-fade-in-up">
         <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <PageTitle eyebrow="Workspace" title="Projects" learn="projects" />
+          <PageTitle eyebrow={t('Workspace')} title={t('Projects')} learn="projects" />
           {summary ? <p className="text-sm text-ink-2">{summary}</p> : loading ? <span className="skeleton inline-block h-4 w-40 self-center" aria-hidden="true" /> : null}
         </div>
-        <Button onClick={() => setForm('new')} title="New project" shortcut="new" className="touch-wide:!min-h-11">
-          + New project
+        <Button onClick={() => setForm('new')} title={t('New project')} shortcut="new" className="touch-wide:!min-h-11">
+          {t('+ New project')}
         </Button>
         <Suspense fallback={null}>
           <PlanProjectButton />
@@ -232,7 +235,7 @@ export function ProjectsPage() {
         {settingsAdmin ? (
           // Excel/CSV import (3 Dec 2026): projects from a spreadsheet (administrators).
           <Link to="/import?kind=projects" className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
-            Import projects
+            {t('Import projects')}
           </Link>
         ) : null}
         {/* 1.24.3: the cards shown, in their order, with the tab and filters in words. */}
@@ -242,11 +245,11 @@ export function ProjectsPage() {
               tab: state.status,
               ids: visible.map((p) => p.id),
               filters: [
-                q.trim() ? `Search: “${q.trim()}”` : '',
-                owner ? `Owner: ${owners.find((o) => o.id === owner)?.name ?? 'the chosen owner'}` : '',
-                client ? `Client: ${client}` : '',
-                mineTicked ? 'Only my projects' : '',
-                `Sort: ${PROJECT_SORTS.find((x) => x.value === state.sort)?.label ?? 'Needs attention'}`,
+                q.trim() ? t('Search: “{words}”', { words: q.trim() }) : '',
+                owner ? t('Owner: {name}', { name: owners.find((o) => o.id === owner)?.name ?? t('the chosen owner') }) : '',
+                client ? t('Client: {name}', { name: client }) : '',
+                mineTicked ? t('Only my projects') : '',
+                t('Sort: {order}', { order: t(PROJECT_SORTS.find((x) => x.value === state.sort)?.label ?? 'Needs attention') }),
               ].filter(Boolean),
             })
           }
@@ -258,13 +261,13 @@ export function ProjectsPage() {
       {firstRun ? (
         <EmptyState
           icon={FOLDER_ICON}
-          title="No projects yet"
+          title={t('No projects yet')}
           description={
             admin
-              ? 'A project holds one piece of work — a contract, a client job or an in-house task list — with its board, people, meetings and inspections. Create the first one to get started.'
-              : 'Projects you’re part of will appear here — or create one with “New project”.'
+              ? t('A project holds one piece of work — a contract, a client job or an in-house task list — with its board, people, meetings and inspections. Create the first one to get started.')
+              : t('Projects you’re part of will appear here — or create one with “New project”.')
           }
-          action={<Button onClick={() => setForm('new')} className="touch-wide:!min-h-11">+ New project</Button>}
+          action={<Button onClick={() => setForm('new')} className="touch-wide:!min-h-11">{t('+ New project')}</Button>}
         />
       ) : (
       <>
@@ -274,29 +277,29 @@ export function ProjectsPage() {
         ref={tabRow.ref}
         data-more={tabRow.more}
         role="tablist"
-        aria-label="Project status"
+        aria-label={t('Project status')}
         onKeyDown={onTabKey}
         className="scroll-row relative mb-3 flex gap-2 overflow-x-auto max-md:-mx-1 max-md:-mt-1 max-md:mb-2 max-md:p-1 md:flex-wrap md:overflow-visible"
       >
-        {STATUS_TABS.map((t) => {
-          const selected = t.value === state.status;
+        {STATUS_TABS.map((tab) => {
+          const selected = tab.value === state.status;
           return (
             <button
-              key={t.value}
-              id={tabId(t.value)}
+              key={tab.value}
+              id={tabId(tab.value)}
               type="button"
               role="tab"
               aria-selected={selected}
               aria-controls={PANEL_ID}
               tabIndex={selected ? 0 : -1}
-              onClick={() => update({ status: t.value })}
+              onClick={() => update({ status: tab.value })}
               className={`inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors touch-wide:h-11 ${
                 selected ? 'border-transparent bg-brand-gradient text-white shadow-sm' : 'border-line bg-surface text-ink-2 hover:border-brand/30 hover:text-ink'
               }`}
             >
-              {t.label}{' '}
+              {t(tab.label)}{' '}
               <span className={`min-w-[1.5rem] rounded-full px-1.5 text-center text-xs tabular-nums ${selected ? 'bg-black/20 text-white' : 'bg-ground text-ink-2'}`}>
-                {loading || query.isError ? '–' : counts[t.value]}
+                {loading || query.isError ? '–' : counts[tab.value]}
               </span>
             </button>
           );
@@ -312,28 +315,28 @@ export function ProjectsPage() {
             ref={searchRef}
             type="search"
             data-page-search
-            aria-label="Search projects"
+            aria-label={t('Search projects')}
             dir="auto"
             value={state.q}
             onChange={(e) => update({ q: e.target.value })}
-            placeholder="Search name, code, client or project number…"
+            placeholder={t('Search name, code, client or project number…')}
             className="h-10 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm touch-wide:h-11 text-ink outline-none placeholder:text-ink-3 focus:border-brand focus:ring-2 focus:ring-brand/20"
           />
         </div>
         <div className={SELECT_BOX}>
-          <label htmlFor="pl-owner" className="flex-none text-ink-2">Owner</label>
+          <label htmlFor="pl-owner" className="flex-none text-ink-2">{t('Owner')}</label>
           <select id="pl-owner" value={owner} onChange={(e) => update({ owner: e.target.value })} className={`${SELECT} flex-1 sm:max-w-[12rem]`}>
-            <option value="">Anyone</option>
+            <option value="">{t('Anyone')}</option>
             {owners.map((o) => (
               <option key={o.id} value={o.id}>{o.name}</option>
             ))}
           </select>
         </div>
         <div className={SELECT_BOX}>
-          <label htmlFor="pl-sort" className="flex-none text-ink-2">Sort</label>
+          <label htmlFor="pl-sort" className="flex-none text-ink-2">{t('Sort')}</label>
           <select id="pl-sort" value={state.sort} onChange={(e) => update({ sort: e.target.value as ProjectSort })} className={`${SELECT} flex-1`}>
             {PROJECT_SORTS.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
+              <option key={s.value} value={s.value}>{t(s.label)}</option>
             ))}
           </select>
         </div>
@@ -346,7 +349,7 @@ export function ProjectsPage() {
               onChange={(e) => saveMyOnly.mutate(e.target.checked)}
               className="h-4 w-4 accent-[rgb(var(--c-brand))]"
             />
-            Only my projects
+            {t('Only my projects')}
           </label>
         ) : null}
       </div>
@@ -355,21 +358,21 @@ export function ProjectsPage() {
         <p className="-mt-1 mb-3 flex flex-wrap items-center gap-2 text-sm text-ink-2" data-client-filter>
           <span className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-brand/10 py-0.5 pe-1 ps-3 text-brand">
             <span>
-              Client: <bdi className="font-semibold">{client}</bdi>
+              {t('Client:')} <bdi className="font-semibold">{client}</bdi>
             </span>
-            <button type="button" onClick={() => update({ client: '' })} aria-label={`Show every client’s projects (not only ${client})`} className="grid h-6 w-6 place-items-center rounded-full hover:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={() => update({ client: '' })} aria-label={t('Show every client’s projects (not only {name})', { name: client })} className="grid h-6 w-6 place-items-center rounded-full hover:bg-brand/15 touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </span>
         </p>
       ) : null}
-      {saveMyOnly.isError ? <p role="alert" className="-mt-1 mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{MY_PROJECTS_WORDS.failed}</p> : null}
+      {saveMyOnly.isError ? <p role="alert" className="-mt-1 mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(MY_PROJECTS_WORDS.failed)}</p> : null}
       {myOnly ? <MyProjectsLine className="-mt-1 mb-3" /> : null}
 
       {problem ? (
         <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           <span>{problem}</span>
-          <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
+          <button type="button" onClick={() => setProblem(null)} aria-label={t('Dismiss')} className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
@@ -380,7 +383,7 @@ export function ProjectsPage() {
         </p>
 
         {loading ? (
-          <div className="grid project-grid gap-4" aria-busy="true" role="status" aria-label="Loading projects">
+          <div className="grid project-grid gap-4" aria-busy="true" role="status" aria-label={t('Loading projects')}>
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="card card-pad">
                 <div className="flex gap-3">
@@ -396,7 +399,7 @@ export function ProjectsPage() {
             ))}
           </div>
         ) : query.isError ? (
-          <LoadError what="projects" onRetry={() => void query.refetch()} />
+          <LoadError what={t('projects')} onRetry={() => void query.refetch()} />
         ) : visible.length > 0 ? (
           <div className="grid project-grid gap-4 animate-fade-in">
             {visible.map((p) => {
@@ -426,21 +429,21 @@ export function ProjectsPage() {
                 <span className="grid h-11 w-11 place-items-center rounded-2xl bg-brand/10 text-brand transition-transform group-hover:scale-105" aria-hidden="true">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
                 </span>
-                <span className="font-semibold text-ink">Start another project</span>
-                <span className="max-w-[16rem] text-sm text-ink-2">Keep each job, client or site in a project of its own.</span>
+                <span className="font-semibold text-ink">{t('Start another project')}</span>
+                <span className="max-w-[16rem] text-sm text-ink-2">{t('Keep each job, client or site in a project of its own.')}</span>
               </button>
             ) : null}
           </div>
         ) : filtersOn ? (
           <EmptyState
-            title="No projects match"
-            description="Try other words or another owner, or clear the filters to see every project."
-            action={<Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
+            title={t('No projects match')}
+            description={t('Try other words or another owner, or clear the filters to see every project.')}
+            action={<Button variant="secondary" onClick={clearFilters}>{t('Clear filters')}</Button>}
           />
         ) : (
           <EmptyState
-            title={EMPTY_TAB[state.status]}
-            description={state.status === 'archived' ? 'Archived projects are kept here, out of the other lists.' : undefined}
+            title={t(EMPTY_TAB[state.status])}
+            description={state.status === 'archived' ? t('Archived projects are kept here, out of the other lists.') : undefined}
           />
         )}
       </div>
@@ -450,15 +453,15 @@ export function ProjectsPage() {
       {form ? <ProjectFormDialog project={form === 'new' ? null : form} onClose={() => setForm(null)} /> : null}
       {archiving ? (
         <ConfirmDialog
-          title={`Archive ${archiving.name}?`}
-          confirmLabel="Archive"
+          title={t('Archive {name}?', { name: archiving.name })}
+          confirmLabel={t('Archive')}
           tone="primary"
           busy={archiveMut.isPending}
-          error={archiveMut.isError ? 'Couldn’t archive the project. Try again.' : null}
+          error={archiveMut.isError ? t('Couldn’t archive the project. Try again.') : null}
           onConfirm={() => archiveMut.mutate(archiving)}
           onClose={() => setArchiving(null)}
         >
-          It moves to the Archived tab, out of the other lists. Its tasks stay as they are, and you can change its status back at any time.
+          {t('It moves to the Archived tab, out of the other lists. Its tasks stay as they are, and you can change its status back at any time.')}
         </ConfirmDialog>
       ) : null}
     </div>

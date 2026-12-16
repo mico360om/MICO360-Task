@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import type { CalItem } from '../../lib/calendar-model';
 import type { CalMeeting } from '../../lib/calendar-meetings';
 import type { CalendarChecklistItem } from '../../lib/calendar-checklist';
-import { monthOf, monthWeeks, weekDays, weekdayLabels, type WeekStart } from '../../lib/calendar';
-import { ChecklistChip, MeetingChip, STATUS_META, TaskChip, dayLabel } from './calendar-ui';
+import { monthOf, monthWeeks, weekDays, type WeekStart } from '../../lib/calendar';
+import { ChecklistChip, MeetingChip, STATUS_META, TaskChip, dayLabel, listJoin, weekdayNames } from './calendar-ui';
+import { currentLang, plural, t } from '../../lib/i18n';
 import { OVERDUE_CLASS, statusClass } from '../../lib/colour-classes';
 
 /** Overdue tasks listed before "Show all" in the agenda. */
 const OVERDUE_PREVIEW = 8;
 
-const FULL_DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** What every view needs to draw and act on tasks. */
 export interface ViewProps {
@@ -30,12 +30,16 @@ export interface ViewProps {
   onOpenChecklistItem?: (item: CalendarChecklistItem) => void;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const countLabel = (n: number, meetings = 0, steps = 0) =>
-  [meetings ? plural(meetings, 'meeting', 'meetings') : '', n ? plural(n, 'task', 'tasks') : '', steps ? plural(steps, 'checklist item', 'checklist items') : '']
-    .filter(Boolean)
-    .map((s) => `, ${s}`)
-    .join('');
+/** A day's name with what it holds: "Mon 5 Oct, 1 meeting, 3 tasks". */
+const dayName = (day: string, n: number, meetings = 0, steps = 0) =>
+  listJoin(
+    [
+      dayLabel(day),
+      meetings ? plural(meetings, { one: '{count} meeting', other: '{count} meetings' }) : '',
+      n ? plural(n, { one: '{count} task', other: '{count} tasks' }) : '',
+      steps ? plural(steps, { one: '{count} checklist item', other: '{count} checklist items' }) : '',
+    ].filter(Boolean),
+  );
 const meetingsOf = (p: ViewProps, day: string) => p.meetingsByDay?.get(day) ?? [];
 const stepsOf = (p: ViewProps, day: string) => p.checklistByDay?.get(day) ?? [];
 /** A checklist item's chip in a view (late: an open item before today). */
@@ -43,7 +47,7 @@ function StepChip({ p, item, lines = 2 }: { p: ViewProps; item: CalendarChecklis
   return <ChecklistChip item={item} lines={lines} late={!item.done && item.dueDate.slice(0, 10) < p.today} onOpen={(i) => p.onOpenChecklistItem?.(i)} />;
 }
 /** A meeting's line under its title: its times and place. */
-const meetingMeta = (m: CalMeeting) => [m.time, m.location, m.cancelled ? 'Cancelled' : null].filter(Boolean).join(' · ');
+const meetingMeta = (m: CalMeeting) => [m.time, m.location, m.cancelled ? t('Cancelled') : null].filter(Boolean).join(' · ');
 
 /** Drag-and-drop on a day: highlight while a task is over it, move the task when dropped. */
 function useDropTarget(day: string, onDrop: ViewProps['onDrop']) {
@@ -74,13 +78,16 @@ export function MobileMonth({ cursor, p, label, renderDayList }: { cursor: strin
   const inMonth = (key: string) => key.slice(0, 7) === cursor.slice(0, 7);
   const [selected, setSelected] = useState(() => (inMonth(p.today) ? p.today : `${cursor.slice(0, 7)}-01`));
   const chosen = inMonth(selected) ? selected : `${cursor.slice(0, 7)}-01`;
+  const fullNames = weekdayNames(p.weekStart, 'long');
+  // Two letters in English ("Mo"); the language's own narrow names otherwise.
+  const shortNames = currentLang() === 'en' ? weekdayNames(p.weekStart).map((l) => l.slice(0, 2)) : weekdayNames(p.weekStart, 'narrow');
   return (
     <div className="flex flex-col gap-3">
       <div role="table" aria-label={label} className="rounded-xl border border-line bg-surface p-1">
         <div role="row" className="grid grid-cols-7">
-          {weekdayLabels(p.weekStart).map((l, i) => (
-            <div key={l} role="columnheader" className="py-1 text-center text-[11px] font-semibold uppercase text-ink-2">
-              <abbr title={FULL_DAY[(p.weekStart + i) % 7]} className="no-underline">{l.slice(0, 2)}</abbr>
+          {shortNames.map((l, i) => (
+            <div key={fullNames[i]} role="columnheader" className="py-1 text-center text-[11px] font-semibold uppercase text-ink-2">
+              <abbr title={fullNames[i]} className="no-underline">{l}</abbr>
             </div>
           ))}
         </div>
@@ -97,7 +104,7 @@ export function MobileMonth({ cursor, p, label, renderDayList }: { cursor: strin
                   <button
                     type="button"
                     onClick={() => setSelected(cell.key)}
-                    aria-label={`${dayLabel(cell.key)}${countLabel(items.length, meetings.length, steps.length)}`}
+                    aria-label={dayName(cell.key, items.length, meetings.length, steps.length)}
                     aria-current={isToday ? 'date' : undefined}
                     aria-pressed={isChosen}
                     className={`flex h-12 w-full flex-col items-center justify-center gap-1 rounded-lg text-sm font-semibold tabular-nums transition-colors ${
@@ -159,15 +166,15 @@ function WeekDay({ day, p, phone, meta, fit }: { day: string; p: ViewProps; phon
       <button
         type="button"
         onClick={() => p.onOpenDay(day)}
-        aria-label={`${dayLabel(day)}${countLabel(items.length, meetings.length, steps.length)}`}
+        aria-label={dayName(day, items.length, meetings.length, steps.length)}
         aria-current={isToday ? 'date' : undefined}
         className={`flex items-baseline justify-between rounded-md px-1.5 py-1 text-start transition-colors hover:bg-ground touch-wide:!min-h-11 [@media(pointer:coarse)]:items-center ${isToday ? 'text-brand' : 'text-ink'}`}
       >
-        <span className="text-xs font-bold uppercase tracking-wide">{dayLabel(day, { weekday: 'short' })}{isToday ? ' · Today' : ''}</span>
+        <span className="text-xs font-bold uppercase tracking-wide">{dayLabel(day, { weekday: 'short' })}{isToday ? ` · ${t('Today')}` : ''}</span>
         <span className="text-sm font-semibold tabular-nums">{dayLabel(day, { day: 'numeric', month: 'short' })}</span>
       </button>
       {items.length === 0 && meetings.length === 0 && steps.length === 0 ? (
-        <p className="px-1.5 text-xs text-ink-3">Nothing due</p>
+        <p className="px-1.5 text-xs text-ink-3">{t('Nothing due')}</p>
       ) : (
         <ul className={`flex flex-col gap-1 ${fit ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''}`}>
           {meetings.map((m) => (
@@ -228,19 +235,19 @@ export function AgendaView({
   return (
     <div className="flex flex-col gap-4">
       {overdue.length > 0 ? (
-        <section aria-label={`Overdue (${overdue.length})`} className="rounded-xl border border-overdue/30 bg-overdue-soft/40 p-3">
-          <h3 className={`mb-2 text-sm font-bold ${OVERDUE_CLASS.text}`}>Overdue · {overdue.length}</h3>
+        <section aria-label={t('Overdue ({count})', { count: overdue.length })} className="rounded-xl border border-overdue/30 bg-overdue-soft/40 p-3">
+          <h3 className={`mb-2 text-sm font-bold ${OVERDUE_CLASS.text}`}>{t('Overdue · {count}', { count: overdue.length })}</h3>
           <ul className="grid gap-1.5 sm:grid-cols-2">{overdueShown.map(chip)}</ul>
           {overdue.length > OVERDUE_PREVIEW ? (
             <button type="button" onClick={() => setAllOverdue((v) => !v)} aria-expanded={allOverdue} className={`mt-2 text-xs font-semibold ${OVERDUE_CLASS.text} underline-offset-2 hover:underline touch-wide:!min-h-11`}>
-              {allOverdue ? 'Show fewer' : `Show all ${overdue.length} overdue tasks`}
+              {allOverdue ? t('Show fewer') : plural(overdue.length, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
             </button>
           ) : null}
         </section>
       ) : null}
       {earlier.length > 0 ? (
         <button type="button" onClick={() => setShowEarlier((v) => !v)} aria-expanded={showEarlier} className="self-start rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink-2 hover:border-brand hover:text-brand touch-wide:!min-h-11">
-          {showEarlier ? 'Hide earlier days' : `Show earlier days this month (${earlier.length})`}
+          {showEarlier ? t('Hide earlier days') : t('Show earlier days this month ({count})', { count: earlier.length })}
         </button>
       ) : null}
       {listed.length === 0 && overdue.length === 0 ? empty : null}
@@ -252,7 +259,7 @@ export function AgendaView({
           <section key={d} data-day={d} aria-labelledby={`agenda-${d}`} className="grid gap-2 sm:grid-cols-[9rem_1fr]">
             <h3 id={`agenda-${d}`} className={`pt-1 text-sm font-bold ${isToday ? 'text-brand' : 'text-ink'}`}>
               {dayLabel(d)}
-              {isToday ? <span className="ms-2 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold uppercase text-white">Today</span> : null}
+              {isToday ? <span className="ms-2 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold uppercase text-white">{t('Today')}</span> : null}
             </h3>
             <ul className="flex flex-col gap-1.5">
               {meetings.map((m) => (

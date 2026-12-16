@@ -7,6 +7,7 @@ import type { BarAction, BulkBarActionId } from '../../lib/bulk-words';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { ModalPortal } from '../ui/ModalPortal';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { plural, t } from '../../lib/i18n';
 
 /** Shown as their own buttons on a computer; the rest wait under "More actions". */
 const MAIN: ReadonlySet<BulkBarActionId> = new Set(['status', 'priority', 'assign', 'dueDate', 'project']);
@@ -35,7 +36,7 @@ const buttonClass =
 export function BulkBar({ count, hidden, actions: given, onAction, onClear }: BulkBarProps) {
   // Offline app (Task 15): bulk changes are made on the server — each is shown, unavailable, "Needs internet".
   const offline = useNeedsInternet();
-  const actions = offline ? given.map((a) => ({ ...a, unavailable: a.unavailable ?? NEEDS_INTERNET })) : given;
+  const actions = offline ? given.map((a) => ({ ...a, unavailable: a.unavailable ?? t(NEEDS_INTERNET) })) : given;
   const phone = useMediaQuery(PHONE_QUERY);
   const [sheet, setSheet] = useState(false);
   const words = selectedText(count, hidden);
@@ -43,7 +44,7 @@ export function BulkBar({ count, hidden, actions: given, onAction, onClear }: Bu
 
   if (phone) {
     return (
-      <div role="region" aria-label="Bulk actions" className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-2xl border border-line bg-surface/95 py-1.5 pe-1.5 ps-4 shadow-lift backdrop-blur">
+      <div role="region" aria-label={t('Bulk actions')} className="pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-2xl border border-line bg-surface/95 py-1.5 pe-1.5 ps-4 shadow-lift backdrop-blur">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
           {words}
         </span>
@@ -53,7 +54,7 @@ export function BulkBar({ count, hidden, actions: given, onAction, onClear }: Bu
           aria-haspopup="dialog"
           className={`inline-flex h-9 flex-none items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand/90 ${TOUCH_TALL}`}
         >
-          Actions
+          {t('Actions')}
         </button>
         {sheet ? (
           <ActionSheet
@@ -78,19 +79,19 @@ export function BulkBar({ count, hidden, actions: given, onAction, onClear }: Bu
   const main = actions.filter((a) => MAIN.has(a.id));
   const more = actions.filter((a) => !MAIN.has(a.id));
   return (
-    <div role="region" aria-label="Bulk actions" className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 px-3 py-2 shadow-lift backdrop-blur">
+    <div role="region" aria-label={t('Bulk actions')} className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 px-3 py-2 shadow-lift backdrop-blur">
       <span className="flex items-center gap-2 pe-1 text-sm font-semibold text-ink">
         {words}
       </span>
-      {over ? <span data-bulk-limit className="text-xs font-medium text-danger">{BULK_LIMIT_TEXT}</span> : null}
+      {over ? <span data-bulk-limit className="text-xs font-medium text-danger">{t(BULK_LIMIT_TEXT)}</span> : null}
       <span className="h-5 w-px bg-line" aria-hidden />
       {main.map((a) => (
         <BarButton key={a.id} action={a} onAction={onAction} />
       ))}
       {more.length ? <MoreMenu actions={more} onAction={onAction} /> : null}
       <span className="h-5 w-px bg-line" aria-hidden />
-      <button type="button" onClick={onClear} aria-label="Clear selection" className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
-        Clear
+      <button type="button" onClick={onClear} aria-label={t('Clear selection')} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
+        {t('Clear')}
       </button>
     </div>
   );
@@ -138,7 +139,10 @@ function MoreMenu({ actions, onAction }: { actions: BarAction[]; onAction: (id: 
   const toggle = () => {
     if (open) return setPlace(null);
     const r = trigger.current?.getBoundingClientRect();
-    setPlace({ bottom: Math.max(8, window.innerHeight - (r?.top ?? window.innerHeight) + 6), left: Math.max(8, Math.min(r?.left ?? 8, window.innerWidth - 264)) });
+    // Its start edge on the button's: the left in a left-to-right page, the right in Arabic (the menu is 16rem wide).
+    const rtl = trigger.current ? getComputedStyle(trigger.current).direction === 'rtl' : false;
+    const start = rtl ? (r?.right ?? 264) - 256 : (r?.left ?? 8);
+    setPlace({ bottom: Math.max(8, window.innerHeight - (r?.top ?? window.innerHeight) + 6), left: Math.max(8, Math.min(start, window.innerWidth - 264)) });
   };
   useEffect(() => {
     if (!open) return;
@@ -170,7 +174,7 @@ function MoreMenu({ actions, onAction }: { actions: BarAction[]; onAction: (id: 
   return (
     <>
       <button ref={trigger} type="button" onClick={toggle} aria-haspopup="menu" aria-expanded={open} className={`${buttonClass} ${TOUCH_TALL}`}>
-        More actions
+        {t('More actions')}
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m6 15 6-6 6 6" />
         </svg>
@@ -180,7 +184,7 @@ function MoreMenu({ actions, onAction }: { actions: BarAction[]; onAction: (id: 
             <div
               ref={menu}
               role="menu"
-              aria-label="More actions"
+              aria-label={t('More actions')}
               onKeyDown={onKey}
               style={{ bottom: place.bottom, left: place.left }}
               className="fixed z-50 w-64 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lift"
@@ -249,13 +253,13 @@ function ActionSheet({
         >
           <div className="flex flex-none items-center justify-between gap-2 border-b border-line py-1 pe-1 ps-4">
             <h2 id={titleId} className="text-base font-semibold text-ink">
-              Actions for {count} task{count === 1 ? '' : 's'}
+              {plural(count, { one: 'Actions for {count} task', other: 'Actions for {count} tasks' })}
             </h2>
-            <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
+            <button type="button" onClick={onClose} aria-label={t('Close')} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
               ✕
             </button>
           </div>
-          {over ? <p data-bulk-limit className="flex-none px-4 pt-2 text-sm font-medium text-danger">{BULK_LIMIT_TEXT}</p> : null}
+          {over ? <p data-bulk-limit className="flex-none px-4 pt-2 text-sm font-medium text-danger">{t(BULK_LIMIT_TEXT)}</p> : null}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
             {actions.map((a) => (
               <button
@@ -275,7 +279,7 @@ function ActionSheet({
               </button>
             ))}
             <button type="button" onClick={onClear} className={`${row} border-t border-line text-ink-2`}>
-              Clear selection
+              {t('Clear selection')}
             </button>
           </div>
         </div>

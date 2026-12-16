@@ -9,7 +9,7 @@ const SHARE: ClientShare = { id: 's1', name: 'Sam Lee', email: 'sam@client.com',
 const PANEL = 'frontend/src/components/client-share/ClientSharePanel.tsx';
 
 describe.skipIf(!hasWeb(PANEL, 'frontend/src/pages/ProjectDetailPage.tsx'))('the website’s panel', () => {
-  it('the project header’s action is named as the website’s', () => expect(readWeb('frontend/src/pages/ProjectDetailPage.tsx')).toContain(`title="${SHARE_ACTION_LABEL}"`));
+  it('the project header’s action is named as the website’s', () => expect(readWeb('frontend/src/pages/ProjectDetailPage.tsx')).toContain(`title={t('${SHARE_ACTION_LABEL}')}`));
   it('says what Resend does in the 1.19 words', () => expect(normalise(readWeb(PANEL)).replace(/\s+/g, ' ')).toContain(SHARE_WORDS.resendExplains));
   it('every word is the website’s', () => {
     const web = readWeb(PANEL);

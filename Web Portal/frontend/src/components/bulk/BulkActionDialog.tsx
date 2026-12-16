@@ -21,6 +21,7 @@ import { AssigneeSelect, type PersonOption } from '../task-form/AssigneeSelect';
 import { CategoryPicker } from '../task-form/category-picker';
 import { GuestBadge, GuestPicker, guestChipText, type PickedGuest } from '../task-form/guest-picker';
 import { SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../../lib/super-urgent';
+import { msg, plural, t } from '../../lib/i18n';
 
 /** Every bulk change but a move to another project (that one has its own dialog: MoveTaskDialog). */
 export type BulkDialogType = Exclude<BulkActionType, 'project'>;
@@ -44,39 +45,39 @@ const DIRECT: ReadonlySet<BulkDialogType> = new Set(['duplicate', 'archive', 'un
 /** The most people (or guests) one change adds. */
 const MAX_PEOPLE = 20;
 const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 'SUPER_URGENT', label: 'Super Urgent' },
-  { value: 'URGENT', label: 'Urgent' },
-  { value: 'HIGH', label: 'High' },
-  { value: 'NORMAL', label: 'Normal' },
-  { value: 'LOW', label: 'Low' },
+  { value: 'SUPER_URGENT', label: msg('Super Urgent') },
+  { value: 'URGENT', label: msg('Urgent') },
+  { value: 'HIGH', label: msg('High') },
+  { value: 'NORMAL', label: msg('Normal') },
+  { value: 'LOW', label: msg('Low') },
 ];
 
-const plural = (n: number) => `${n} task${n === 1 ? '' : 's'}`;
 function chooseTitle(type: BulkDialogType, n: number): string {
   switch (type) {
     case 'status':
-      return `Change the status of ${plural(n)}`;
+      return plural(n, { one: 'Change the status of {count} task', other: 'Change the status of {count} tasks' });
     case 'priority':
-      return `Change the priority of ${plural(n)}`;
+      return plural(n, { one: 'Change the priority of {count} task', other: 'Change the priority of {count} tasks' });
     case 'assign':
-      return `Assign people to ${plural(n)}`;
+      return plural(n, { one: 'Assign people to {count} task', other: 'Assign people to {count} tasks' });
     case 'reassign':
-      return `Reassign ${plural(n)}`;
+      return plural(n, { one: 'Reassign {count} task', other: 'Reassign {count} tasks' });
     case 'unassign':
-      return `Unassign people from ${plural(n)}`;
+      return plural(n, { one: 'Unassign people from {count} task', other: 'Unassign people from {count} tasks' });
     case 'dueDate':
-      return `Change the due date of ${plural(n)}`;
+      return plural(n, { one: 'Change the due date of {count} task', other: 'Change the due date of {count} tasks' });
     case 'category':
-      return `Change the categories of ${plural(n)}`;
+      return plural(n, { one: 'Change the categories of {count} task', other: 'Change the categories of {count} tasks' });
     case 'guests':
-      return `Add guests to ${plural(n)}`;
+      return plural(n, { one: 'Add guests to {count} task', other: 'Add guests to {count} tasks' });
     default:
-      return `Change ${plural(n)}`;
+      return plural(n, { one: 'Change {count} task', other: 'Change {count} tasks' });
   }
 }
 
-const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : `${fallback} Check your connection and try again.`);
-const fullName = (u: { firstName?: string | null; lastName?: string | null; username?: string | null }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Someone';
+/** `fallback`: the first sentence, already in the language in force. */
+const failureText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : t('{problem} Check your connection and try again.', { problem: fallback }));
+const fullName = (u: { firstName?: string | null; lastName?: string | null; username?: string | null }) => [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || t('Someone');
 /** A complete, plausible calendar date — never a half-typed year like 0002. */
 const isCompleteDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number(v.slice(0, 4)) >= 2000 && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
@@ -143,29 +144,29 @@ export function BulkActionDialog({ type, taskIds, projectIds, assigned = [], tod
   } else if (checking) {
     body = (
       <p role="status" className="text-sm text-ink-2">
-        Checking what will change…
+        {t('Checking what will change…')}
       </p>
     );
     foot = (
       <div className={footer}>
         <Button variant="secondary" onClick={onClose} data-bulk-focus className={TOUCH_TALL}>
-          Cancel
+          {t('Cancel')}
         </Button>
       </div>
     );
   } else if (check.isError) {
     body = (
       <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-        {failureText(check.error, 'Couldn’t check what would change.')}
+        {failureText(check.error, t('Couldn’t check what would change.'))}
       </p>
     );
     foot = (
       <div className={footer}>
         <Button variant="secondary" onClick={onClose} className={TOUCH_TALL}>
-          Close
+          {t('Close')}
         </Button>
         <Button variant="secondary" onClick={() => check.mutate(action)} data-bulk-focus className={TOUCH_TALL}>
-          Try again
+          {t('Try again')}
         </Button>
       </div>
     );
@@ -182,7 +183,7 @@ export function BulkActionDialog({ type, taskIds, projectIds, assigned = [], tod
         </ul>
         {apply.isError ? (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-            {failureText(apply.error, 'Couldn’t apply the change.')}
+            {failureText(apply.error, t('Couldn’t apply the change.'))}
           </p>
         ) : null}
       </div>
@@ -190,7 +191,7 @@ export function BulkActionDialog({ type, taskIds, projectIds, assigned = [], tod
     foot = nothing ? (
       <div className={footer}>
         <Button onClick={onClose} data-bulk-focus className={TOUCH_TALL}>
-          Close
+          {t('Close')}
         </Button>
       </div>
     ) : (
@@ -206,14 +207,14 @@ export function BulkActionDialog({ type, taskIds, projectIds, assigned = [], tod
             disabled={busy}
             className={`sm:me-auto ${TOUCH_TALL}`}
           >
-            Back
+            {t('Back')}
           </Button>
         ) : null}
         <Button variant="secondary" onClick={onClose} disabled={busy} data-bulk-focus className={TOUCH_TALL}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button variant={type === 'delete' ? 'danger' : 'primary'} loading={busy} onClick={() => apply.mutate(action)} className={TOUCH_TALL}>
-          Apply
+          {t('Apply')}
         </Button>
       </div>
     );
@@ -274,11 +275,11 @@ function Choose({ type, projectIds, assigned, onGo, onCancel }: { type: BulkDial
     case 'status':
       return (
         <>
-          <div role="group" aria-label="Status" className="flex flex-col gap-1.5">
+          <div role="group" aria-label={t('Status')} className="flex flex-col gap-1.5">
             {STATUS_ORDER.map((s) => (
               <button key={s} type="button" onClick={() => onGo({ type: 'status', status: s as BulkStatus })} className={choiceRow}>
                 <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: statusMeta(s).color }} aria-hidden="true" />
-                {statusMeta(s).label}
+                {t(statusMeta(s).label)}
               </button>
             ))}
           </div>
@@ -288,15 +289,15 @@ function Choose({ type, projectIds, assigned, onGo, onCancel }: { type: BulkDial
     case 'priority':
       return (
         <>
-          <div role="group" aria-label="Priority" className="flex flex-col gap-1.5">
+          <div role="group" aria-label={t('Priority')} className="flex flex-col gap-1.5">
             {PRIORITIES.map((p) => (
               <button
                 key={p.value}
                 type="button"
-                aria-label={p.label}
+                aria-label={t(p.label)}
                 onClick={() => onGo({ type: 'priority', priority: p.value })}
                 className={`${choiceRow} disabled:cursor-not-allowed disabled:opacity-50`}
-                {...(p.value === 'SUPER_URGENT' && superUrgentLocked ? { disabled: true, title: SUPER_URGENT_WORDS.set } : {})}
+                {...(p.value === 'SUPER_URGENT' && superUrgentLocked ? { disabled: true, title: t(SUPER_URGENT_WORDS.set) } : {})}
               >
                 <PriorityBadge priority={p.value} />
               </button>
@@ -325,11 +326,11 @@ function ContinueRow({ disabled, onClick, onCancel }: { disabled?: boolean; onCl
   return (
     <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       <Button variant="secondary" onClick={onCancel} className={TOUCH_TALL}>
-        Cancel
+        {t('Cancel')}
       </Button>
       {onClick ? (
         <Button onClick={onClick} disabled={disabled} className={TOUCH_TALL}>
-          Continue
+          {t('Continue')}
         </Button>
       ) : null}
     </div>
@@ -349,15 +350,15 @@ function ChoosePeople({ type, projectIds, assigned, onGo, onCancel }: { type: 'a
       value={picked}
       onChange={(ids) => setPicked(ids.slice(0, MAX_PEOPLE))}
       disabled={everyone}
-      listLabel="Picked people"
-      addLabel="Add people"
-      noPeopleText={loading ? 'Loading people…' : 'No one can be assigned here'}
-      allChosenText={full ? `Up to ${MAX_PEOPLE} people at a time.` : 'Everyone is picked.'}
+      listLabel={t('Picked people')}
+      addLabel={t('Add people')}
+      noPeopleText={loading ? t('Loading people…') : t('No one can be assigned here')}
+      allChosenText={full ? t('Up to {count} people at a time.', { count: MAX_PEOPLE }) : t('Everyone is picked.')}
       note={
         type === 'reassign'
-          ? 'Everyone assigned now is replaced by the people picked here.'
+          ? t('Everyone assigned now is replaced by the people picked here.')
           : projectIds.length > 1
-            ? 'People of every selected task’s project. A task whose team doesn’t have someone is skipped.'
+            ? t('People of every selected task’s project. A task whose team doesn’t have someone is skipped.')
             : undefined
       }
     />
@@ -365,14 +366,14 @@ function ChoosePeople({ type, projectIds, assigned, onGo, onCancel }: { type: 'a
   return (
     <div className="flex flex-col gap-3">
       {type === 'unassign' ? (
-        <div role="radiogroup" aria-label="Who to take off" className="flex flex-col gap-1">
+        <div role="radiogroup" aria-label={t('Who to take off')} className="flex flex-col gap-1">
           <label className={radioRow}>
             <input type="radio" name={group} checked={everyone} onChange={() => setEveryone(true)} className="h-4 w-4 accent-brand" />
-            Everyone
+            {t('Everyone')}
           </label>
           <label className={radioRow}>
             <input type="radio" name={group} checked={!everyone} onChange={() => setEveryone(false)} className="h-4 w-4 accent-brand" />
-            Pick people
+            {t('Pick people')}
           </label>
         </div>
       ) : null}
@@ -404,14 +405,14 @@ function ChooseDueDate({ onGo, onCancel }: { onGo: (a: BulkAction) => void; onCa
   const ready = mode === 'clear' || (mode === 'set' ? isCompleteDate(date) : okDays);
   return (
     <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label="Due date change" className="flex flex-col gap-2">
+      <div role="radiogroup" aria-label={t('Due date change')} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <label className={radioRow}>
             <input type="radio" name={modeName} checked={mode === 'set'} onChange={() => setMode('set')} className="h-4 w-4 accent-brand" />
-            Set a date
+            {t('Set a date')}
           </label>
           <label htmlFor={dateId} className="sr-only">
-            Due date
+            {t('Due date')}
           </label>
           <input
             id={dateId}
@@ -427,17 +428,17 @@ function ChooseDueDate({ onGo, onCancel }: { onGo: (a: BulkAction) => void; onCa
         </div>
         <label className={radioRow}>
           <input type="radio" name={modeName} checked={mode === 'clear'} onChange={() => setMode('clear')} className="h-4 w-4 accent-brand" />
-          Clear the due date
+          {t('Clear the due date')}
         </label>
         <div className="flex flex-col gap-1.5">
           <label className={radioRow}>
             <input type="radio" name={modeName} checked={mode === 'shift'} onChange={() => setMode('shift')} className="h-4 w-4 accent-brand" />
-            Move by days
+            {t('Move by days')}
           </label>
           <div className="flex flex-wrap items-center gap-3 ps-7">
             <input
               type="number"
-              aria-label="Days"
+              aria-label={t('Days')}
               min={1}
               max={365}
               value={days}
@@ -448,18 +449,18 @@ function ChooseDueDate({ onGo, onCancel }: { onGo: (a: BulkAction) => void; onCa
               }}
               className={fieldClass(mode === 'shift' && !okDays, 'h-9 w-20')}
             />
-            <div role="radiogroup" aria-label="Which way" className="flex items-center gap-3">
+            <div role="radiogroup" aria-label={t('Which way')} className="flex items-center gap-3">
               <label className={radioRow}>
                 <input type="radio" name={dirName} checked={later} onChange={() => { setLater(true); setMode('shift'); }} className="h-4 w-4 accent-brand" />
-                Later
+                {t('Later')}
               </label>
               <label className={radioRow}>
                 <input type="radio" name={dirName} checked={!later} onChange={() => { setLater(false); setMode('shift'); }} className="h-4 w-4 accent-brand" />
-                Earlier
+                {t('Earlier')}
               </label>
             </div>
           </div>
-          {mode === 'shift' && !okDays ? <p className="ps-7 text-xs text-danger">Between 1 and 365 days.</p> : null}
+          {mode === 'shift' && !okDays ? <p className="ps-7 text-xs text-danger">{t('Between 1 and 365 days.')}</p> : null}
         </div>
       </div>
       <ContinueRow
@@ -483,27 +484,27 @@ function ChooseCategories({ projectId, onGo, onCancel }: { projectId: string | u
       <ContinueRow onCancel={onCancel} />
     </>
   );
-  if (!projectId) return only('Select tasks of one project to change their categories.');
-  if (list === undefined) return only('Loading the categories…', true);
+  if (!projectId) return only(t('Select tasks of one project to change their categories.'));
+  if (list === undefined) return only(t('Loading the categories…'), true);
   const categories = list?.categories ?? [];
-  if (categories.length === 0) return only('This project has no categories yet.');
+  if (categories.length === 0) return only(t('This project has no categories yet.'));
   const names = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   const all = categories.map((c) => c.id);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <p className="text-sm font-medium text-ink" aria-hidden="true">
-          Add
+          {t('Add')}
         </p>
-        <CategoryPicker label="Add" categories={categories} value={add} onChange={(ids) => { setAdd(ids); setRemove((r) => r.filter((x) => !ids.includes(x))); }} />
+        <CategoryPicker label={t('Add')} categories={categories} value={add} onChange={(ids) => { setAdd(ids); setRemove((r) => r.filter((x) => !ids.includes(x))); }} />
       </div>
       <div className="flex flex-col gap-1.5">
         <p className="text-sm font-medium text-ink" aria-hidden="true">
-          Take off
+          {t('Take off')}
         </p>
-        <CategoryPicker label="Take off" categories={categories} kept={all} value={remove} onChange={(ids) => { setRemove(ids); setAdd((a) => a.filter((x) => !ids.includes(x))); }} />
+        <CategoryPicker label={t('Take off')} categories={categories} kept={all} value={remove} onChange={(ids) => { setRemove(ids); setAdd((a) => a.filter((x) => !ids.includes(x))); }} />
       </div>
-      {list?.requireCategory ? <p className="text-xs text-ink-2">Every task in this project needs a category: a task left with none is skipped.</p> : null}
+      {list?.requireCategory ? <p className="text-xs text-ink-2">{t('Every task in this project needs a category: a task left with none is skipped.')}</p> : null}
       <ContinueRow
         onCancel={onCancel}
         disabled={add.length === 0 && remove.length === 0}
@@ -518,7 +519,7 @@ function ChooseGuests({ projectId, onGo, onCancel }: { projectId: string | undef
   if (!projectId) {
     return (
       <>
-        <p className="text-sm text-ink-2">Select tasks of one project to add guests.</p>
+        <p className="text-sm text-ink-2">{t('Select tasks of one project to add guests.')}</p>
         <ContinueRow onCancel={onCancel} />
       </>
     );
@@ -526,7 +527,7 @@ function ChooseGuests({ projectId, onGo, onCancel }: { projectId: string | undef
   return (
     <div className="flex flex-col gap-3">
       {picked.length ? (
-        <ul aria-label="Guests to add" className="flex flex-wrap gap-1.5">
+        <ul aria-label={t('Guests to add')} className="flex flex-wrap gap-1.5">
           {picked.map((g) => (
             <li key={g.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-ground py-1 pe-1 ps-2.5 text-sm text-ink">
               <GuestBadge />
@@ -536,7 +537,7 @@ function ChooseGuests({ projectId, onGo, onCancel }: { projectId: string | undef
               <button
                 type="button"
                 onClick={() => setPicked((p) => p.filter((x) => x.id !== g.id))}
-                aria-label={`Remove ${g.name}`}
+                aria-label={t('Remove {name}', { name: g.name })}
                 className="grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 hover:bg-danger-soft hover:text-danger touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
               >
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
@@ -548,7 +549,7 @@ function ChooseGuests({ projectId, onGo, onCancel }: { projectId: string | undef
         </ul>
       ) : null}
       <GuestPicker projectId={projectId} exclude={picked.map((g) => g.id)} onPick={(g) => setPicked((p) => (p.length >= MAX_TASK_GUESTS || p.some((x) => x.id === g.id) ? p : [...p, g]))} />
-      <p className="text-xs text-ink-2">A task gets a guest only when it has someone from the team on it too; the others are skipped.</p>
+      <p className="text-xs text-ink-2">{t('A task gets a guest only when it has someone from the team on it too; the others are skipped.')}</p>
       <ContinueRow
         onCancel={onCancel}
         disabled={picked.length === 0}

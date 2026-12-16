@@ -18,8 +18,9 @@ import { EMPTY_TABLE_FILTERS, ME, NO_PERSON, sortRows, tableFiltersActive, type 
 import { filterTaskRows, taskRowEditable, taskSortValue, type TaskStatus, type TaskTableContext } from '../../lib/task-table';
 import { statusMeta, STATUS_ORDER } from '../../lib/taskStatus';
 import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
-import { formatDueDay, isTaskDone, isTaskLate } from '../../lib/due-display';
-import { dayText } from '../../lib/day-words';
+import { isTaskDone, isTaskLate } from '../../lib/due-display';
+import { dueDayText } from '../../lib/day-words-local';
+
 import { weekDays } from '../../lib/calendar';
 import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useDateSettings } from '../../lib/useDatePrefs';
@@ -52,6 +53,9 @@ import { moveTaskOnline } from '../../lib/offline-replay';
 import { runOrQueue, taskMoveAction, taskUpdateAction } from '../../lib/offline/task-actions';
 import { FIELD_COLUMN_PREFIX, fieldCellText, fieldColumns, fieldSortValue } from '../../lib/task-field-columns';
 import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
+// `tx`: this file names its tasks `t` (lib/i18n's t()).
+import { currentLang, msg, plural, t as tx } from '../../lib/i18n';
+import { boardDayText } from '../../lib/board-date';
 
 export interface TaskTableProps {
   /** Which page's table (what it remembers for the person: sort, filters, columns). */
@@ -109,7 +113,7 @@ export interface TaskTableSelection {
   onSelectAll?: (tasks: ApiTask[], on: boolean) => void;
 }
 
-const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
+const PRIORITY_LABEL: Record<Priority, string> = { SUPER_URGENT: msg('Super Urgent'), URGENT: msg('Urgent'), HIGH: msg('High'), NORMAL: msg('Normal'), LOW: msg('Low') };
 /** The priority pill's own colours (ui/PriorityBadge, the 1.23.8 scheme), for its chip. */
 const PRIORITY_CHIP: Record<Priority, string> = {
   LOW: PRIORITY_CLASS.LOW.chip,
@@ -198,31 +202,34 @@ export function TaskTable({
       const col = columnOf(t);
       const cat = col?.category ?? t.columnCategory ?? 'TODO';
       // One project: by its own column. Several: by stage (each project has its own columns).
-      if (columns) return { value: t.columnId, label: col?.name ?? statusMeta(cat).label, rank: col ? columnsByProject.get(t.projectId)!.indexOf(col) : 99 };
-      return { value: cat, label: col?.name ?? statusMeta(cat).label, rank: STATUS_ORDER.indexOf(cat as (typeof STATUS_ORDER)[number]) * 100 + (col?.position ?? 0) };
+      if (columns) return { value: t.columnId, label: col?.name ?? tx(statusMeta(cat).label), rank: col ? columnsByProject.get(t.projectId)!.indexOf(col) : 99 };
+      return { value: cat, label: col?.name ?? tx(statusMeta(cat).label), rank: STATUS_ORDER.indexOf(cat as (typeof STATUS_ORDER)[number]) * 100 + (col?.position ?? 0) };
     },
   };
 
   // The filter bar's choices: the columns (one project) or the six stages; the people on the rows.
+  const lang = currentLang();
   const statusOptions = useMemo(
     () => [
-      { value: '', label: 'Any status' },
+      { value: '', label: tx('Any status') },
       ...(columns
         ? [...columns].sort((a, b) => a.position - b.position).filter((c) => c.enabled !== false).map((c) => ({ value: c.id, label: c.name, icon: dot(statusColour(c.category)) }))
-        : STATUS_ORDER.map((s) => ({ value: s, label: statusMeta(s).label, icon: dot(statusMeta(s).color) }))),
+        : STATUS_ORDER.map((s) => ({ value: s, label: tx(statusMeta(s).label), icon: dot(statusMeta(s).color) }))),
     ],
-    [columns],
+    // `lang`: the words change with the language.
+    [columns, lang],
   );
   const personOptions = useMemo(() => {
     const m = new Map<string, string>();
     for (const t of tasks) for (const a of t.assignees ?? []) if (a.id !== myId) m.set(a.id, a.name);
     return [
-      { value: '', label: 'Anyone' },
-      { value: ME, label: 'Me' },
-      { value: NO_PERSON, label: 'Unassigned' },
+      { value: '', label: tx('Anyone') },
+      { value: ME, label: tx('Me') },
+      { value: NO_PERSON, label: tx('Unassigned') },
       ...[...m].sort((a, b) => a[1].localeCompare(b[1], 'en')).map(([value, label]) => ({ value, label })),
     ];
-  }, [tasks, myId]);
+    // `lang`: the words change with the language.
+  }, [tasks, myId, lang]);
   // Remembered for the page, not for each project or day: a status (another project's column) or a
   // person not among this table's choices is let go here, never an empty table with a blank box.
   const filters = {
@@ -313,13 +320,13 @@ export function TaskTable({
       ? [
           {
             id: 'select',
-            label: 'Select',
+            label: tx('Select'),
             hideLabel: !selection.onSelectAll,
             header: selection.onSelectAll ? (
               <label className="mx-auto grid h-8 w-8 cursor-pointer place-items-center compact:h-7 compact:w-7 touch-wide:h-11 touch-wide:w-11">
                 <SelectAllBox
                   state={allState}
-                  label={`Select all ${rows.length}${filterBar && tableFiltersActive(filters) ? ' matching' : ''}`}
+                  label={filterBar && tableFiltersActive(filters) ? tx('Select all {count} matching', { count: rows.length }) : tx('Select all {count}', { count: rows.length })}
                   onChange={() => selection.onSelectAll?.(rows, allState !== 'all')}
                   className="h-4 w-4 cursor-pointer accent-brand"
                 />
@@ -341,10 +348,10 @@ export function TaskTable({
           },
         ]
       : []),
-    { id: 'key', label: 'No.', sortable: true, phoneHidden: true, className: 'w-px whitespace-nowrap', cell: (t) => <TaskKey value={t.key} dense="compact" /> },
+    { id: 'key', label: tx('No.'), sortable: true, phoneHidden: true, className: 'w-px whitespace-nowrap', cell: (t) => <TaskKey value={t.key} dense="compact" /> },
     {
       id: 'title',
-      label: 'Title',
+      label: tx('Title'),
       sortable: true,
       pin: true,
       rowHeader: true,
@@ -353,8 +360,8 @@ export function TaskTable({
         const done = t.columnCategory === 'DONE' || !!t.completedAt;
         const marks = (
           <>
-            {t.isMilestone ? <span className="mt-1 flex-none text-brand" role="img" aria-label="Milestone" title="Milestone"><FlagIcon size={13} /></span> : null}
-            {t.clientVisible ? <span className="mt-1 flex-none text-info" role="img" aria-label="Visible to client" title="Visible to client"><ClientEyeIcon size={13} /></span> : null}
+            {t.isMilestone ? <span className="mt-1 flex-none text-brand" role="img" aria-label={tx('Milestone')} title={tx('Milestone')}><FlagIcon size={13} /></span> : null}
+            {t.clientVisible ? <span className="mt-1 flex-none text-info" role="img" aria-label={tx('Visible to client')} title={tx('Visible to client')}><ClientEyeIcon size={13} /></span> : null}
           </>
         );
         return (
@@ -363,11 +370,11 @@ export function TaskTable({
             <span className="md:hidden"><TaskKey value={t.key} dense="compact" /></span>
             <TitleCell
               value={t.title}
-              what={`the title of ${t.key}`}
+              what={tx('the title of {key}', { key: t.key })}
               editable={editable(t)}
               onSave={(next) => setTitle(t, next)}
               onOpen={() => open(t)}
-              emptyMessage="A task needs a title."
+              emptyMessage={tx('A task needs a title.')}
               done={done}
               lead={marks}
             />
@@ -390,7 +397,7 @@ export function TaskTable({
       ? [
           {
             id: 'project',
-            label: 'Project',
+            label: tx('Project'),
             sortable: true,
             className: 'max-w-[12rem]',
             cell: (t: ApiTask) => {
@@ -409,21 +416,21 @@ export function TaskTable({
       : []),
     {
       id: 'assignee',
-      label: 'Assignees',
+      label: tx('Assignees'),
       sortable: true,
       className: 'min-w-[9rem] max-w-[14rem]',
       cell: (t) => <TaskPeopleCell task={t} project={projectById.get(t.projectId)} editable={editable(t)} onToggle={(p, on) => togglePerson(t, p, on)} />,
     },
     {
       id: 'priority',
-      label: 'Priority',
+      label: tx('Priority'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (t) =>
         editable(t) ? (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Priority of ${t.key}: ${PRIORITY_LABEL[t.priority]}`}
+            ariaLabel={tx('Priority of {key}: {priority}', { key: t.key, priority: tx(PRIORITY_LABEL[t.priority]) })}
             value={t.priority}
             onChange={(v) => v !== t.priority && setPriority(t, v as Priority)}
             options={taskPriorityOptions({ maySetSuperUrgent: maySetSuperUrgent(t.projectId), current: t.priority }).map(({ icon: _icon, ...o }) => o)}
@@ -442,14 +449,14 @@ export function TaskTable({
     }),
     {
       id: 'due',
-      label: 'Due date',
+      label: tx('Due date'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (t) => <DueCell task={t} timeZone={timeZone} today={today} weekStart={weekStart} editable={editable(t)} onPick={(day) => setDue(t, day)} />,
     },
     {
       id: 'status',
-      label: 'Status',
+      label: tx('Status'),
       sortable: true,
       className: 'w-px whitespace-nowrap',
       cell: (t) => {
@@ -471,7 +478,7 @@ export function TaskTable({
         return (
           <SearchableSelect
             size="chip"
-            ariaLabel={`Status of ${t.key}: ${status.label}`}
+            ariaLabel={tx('Status of {key}: {status}', { key: t.key, status: status.label })}
             value={t.columnId}
             onChange={(v) => {
               const to = choices.find((c) => c.id === v);
@@ -483,10 +490,10 @@ export function TaskTable({
         );
       },
     },
-    { id: 'start', label: 'Start date', optional: true, sortable: true, className: 'w-px whitespace-nowrap', cell: (t) => <span className="text-ink-2">{formatDueDay(t.startDate, timeZone) || '—'}</span> },
+    { id: 'start', label: tx('Start date'), optional: true, sortable: true, className: 'w-px whitespace-nowrap', cell: (t) => <span className="text-ink-2">{dueDayText(t.startDate, timeZone) || '—'}</span> },
     {
       id: 'progress',
-      label: 'Progress',
+      label: tx('Progress'),
       optional: true,
       sortable: true,
       firstDir: 'desc',
@@ -494,7 +501,7 @@ export function TaskTable({
       cell: (t) => {
         const pct = Math.max(0, Math.min(100, t.progress ?? 0));
         return (
-          <span className="flex items-center gap-1.5" title={`${pct}% done`}>
+          <span className="flex items-center gap-1.5" title={tx('{percent}% done', { percent: pct })}>
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
               <span className="block h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
             </span>
@@ -505,7 +512,7 @@ export function TaskTable({
     },
     {
       id: 'tags',
-      label: 'Tags',
+      label: tx('Tags'),
       optional: true,
       className: 'min-w-[8rem]',
       cell: (t) =>
@@ -525,7 +532,7 @@ export function TaskTable({
     // 1.24: its guests (people outside the company, named for the record) and its categories.
     {
       id: 'guests',
-      label: GUEST_WORDS.heading,
+      label: tx(GUEST_WORDS.heading),
       optional: true,
       sortable: true,
       className: 'min-w-[9rem] max-w-[16rem]',
@@ -533,7 +540,7 @@ export function TaskTable({
     },
     {
       id: 'categories',
-      label: CATEGORY_WORDS.heading,
+      label: tx(CATEGORY_WORDS.heading),
       optional: true,
       sortable: true,
       className: 'min-w-[8rem] max-w-[16rem]',
@@ -555,21 +562,21 @@ export function TaskTable({
     ),
     {
       id: 'open',
-      label: 'Open',
+      label: tx('Open'),
       hideLabel: true,
       className: 'w-px !px-1.5 text-end',
       cell: (t) => (
         <span className="inline-flex items-center gap-0.5">
           {/* A table only to look at (an archived or completed project) leaves Duplicate to the task panel. */}
           {readOnly ? null : (
-            <button type="button" onClick={() => setDuplicatingId(t.id)} aria-label={`Duplicate ${t.key}: ${t.title}`} title="Duplicate" className={rowButton}>
+            <button type="button" onClick={() => setDuplicatingId(t.id)} aria-label={tx('Duplicate {key}: {title}', { key: t.key, title: t.title })} title={tx('Duplicate')} className={rowButton}>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="8" y="8" width="13" height="13" rx="2" />
                 <path d="M4 16V5a1 1 0 0 1 1-1h11" />
               </svg>
             </button>
           )}
-          <button type="button" onClick={() => open(t)} aria-label={`Open ${t.key}: ${t.title}`} title="Open" className={rowButton}>
+          <button type="button" onClick={() => open(t)} aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })} title={tx('Open')} className={rowButton}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M7 17 17 7M9 7h8v8" />
             </svg>
@@ -585,11 +592,12 @@ export function TaskTable({
       onChange={memory.setFilters}
       statusOptions={statusOptions}
       personOptions={personOptions}
-      personLabel="assignee"
+      personLabel={tx('assignee')}
       words={wordsBox}
       shown={rows.length}
       total={tasks.length}
       noun={['task', 'tasks']}
+      countText={(n) => plural(n, { one: '{count} task', other: '{count} tasks' })}
     />
   ) : (
     toolbar
@@ -619,13 +627,13 @@ export function TaskTable({
       notice={messages}
       empty={
         tasks.length === 0 ? (
-          (empty ?? <p className="card p-6 text-center text-sm text-ink-2">No tasks.</p>)
+          (empty ?? <p className="card p-6 text-center text-sm text-ink-2">{tx('No tasks.')}</p>)
         ) : (
           <div className="card flex flex-col items-center gap-2 p-6 text-center">
-            <p className="text-sm font-semibold text-ink">No tasks match these filters</p>
+            <p className="text-sm font-semibold text-ink">{tx('No tasks match these filters')}</p>
             {filterBar && tableFiltersActive(filters) ? (
               <button type="button" onClick={() => memory.setFilters({ ...EMPTY_TABLE_FILTERS })} className={`text-sm font-semibold text-brand underline ${TOUCH_TALL}`}>
-                Clear filters
+                {tx('Clear filters')}
               </button>
             ) : null}
           </div>
@@ -656,9 +664,9 @@ function GuestsCell({ task }: { task: ApiTask }) {
   return (
     <span className="flex flex-wrap gap-1">
       {labels.map((g) => (
-        <span key={g.key} data-testid="table-guest" title={`${GUEST_WORDS.one}: ${g.text}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-[11px] font-medium text-ink-2">
+        <span key={g.key} data-testid="table-guest" title={tx('{label}: {value}', { label: tx(GUEST_WORDS.one), value: g.text })} className="inline-flex max-w-full items-center gap-1 rounded-full bg-ground px-2 py-0.5 text-[11px] font-medium text-ink-2">
           <GuestIcon size={11} />
-          <span className="sr-only">{GUEST_WORDS.one}: </span>
+          <span className="sr-only">{tx('{label}:', { label: tx(GUEST_WORDS.one) })} </span>
           <span dir="auto" className="truncate">{g.text}</span>
         </span>
       ))}
@@ -671,7 +679,7 @@ function Banner({ tone, onDismiss, children }: { tone: 'danger' | 'warning'; onD
   return (
     <p role={tone === 'danger' ? 'alert' : 'status'} className={`mb-2 flex items-start justify-between gap-3 rounded-lg px-3 py-2 text-sm ${tone === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
       <span>{children}</span>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss" className={`flex-none rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+      <button type="button" onClick={onDismiss} aria-label={tx('Dismiss')} className={`flex-none rounded px-1 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
         ✕
       </button>
     </p>
@@ -682,19 +690,23 @@ function Banner({ tone, onDismiss, children }: { tone: 'danger' | 'warning'; onD
 function DueCell({ task, timeZone, today, weekStart, editable, onPick }: { task: ApiTask; timeZone: string; today: string; weekStart: 0 | 1 | 6; editable: boolean; onPick: (day: string | null) => void }) {
   const day = dueDayKey(task.dueDate, timeZone);
   const late = isTaskLate(task, timeZone);
-  const words = day ? dayText(day, { year: day.slice(0, 4) !== today.slice(0, 4) }) : 'No due date';
-  const text = late ? `Overdue · ${words}` : words;
+  const words = day ? boardDayText(day, { year: day.slice(0, 4) !== today.slice(0, 4) }) : tx('No due date');
+  const text = late ? tx('Overdue · {dates}', { dates: words }) : words;
   const soon = !late && !!day && !isTaskDone(task) && (day === today || day === shiftDayKey(today, 1));
   const tone = dueTone({ late, soon }, day ? 'text-ink' : 'text-ink-3');
   if (!editable) return <span className={`text-xs ${tone}`}>{text}</span>;
   return (
     <DayPickerButton
-      ariaLabel={`Due date of ${task.key}: ${day ? dayText(day) : 'No due date'}${late ? ', overdue' : ''}`}
+      ariaLabel={
+        late
+          ? tx('Due date of {key}: {date}, overdue', { key: task.key, date: day ? boardDayText(day) : tx('No due date') })
+          : tx('Due date of {key}: {date}', { key: task.key, date: day ? boardDayText(day) : tx('No due date') })
+      }
       value={day ?? ''}
       today={today}
       weekStart={weekStart}
-      placeholder="No due date"
-      clearLabel="No due date"
+      placeholder={tx('No due date')}
+      clearLabel={tx('No due date')}
       onPick={(next) => {
         if ((next ?? null) !== (day ?? null)) onPick(next);
       }}

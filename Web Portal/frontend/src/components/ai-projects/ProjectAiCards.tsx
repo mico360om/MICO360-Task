@@ -6,6 +6,7 @@ import TeamUpdateCard from './TeamUpdateCard';
 import EarlyWarningsCard from './EarlyWarningsCard';
 import WorkloadCard from './WorkloadCard';
 import { Sparkle, smallButton } from './parts';
+import { t } from '../../lib/i18n';
 
 const PlanWithAiDialog = lazy(() => import('./PlanWithAiDialog'));
 
@@ -26,7 +27,7 @@ export default function ProjectAiCards({ projectId, projectName, onOpenTask, fal
       {a.plan ? (
         <div className="flex justify-end">
           <button type="button" className={`${smallButton} text-brand`} onClick={() => setPlanning(true)} data-plan-open>
-            <Sparkle />Plan with AI
+            <Sparkle />{t('Plan with AI')}
           </button>
         </div>
       ) : null}

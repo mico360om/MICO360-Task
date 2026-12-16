@@ -14,6 +14,7 @@ import { TaskKey } from '../TaskKey';
 import { calendarOrder } from '../../lib/calendar-order';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { msg, plural, t, t as tx } from '../../lib/i18n';
 
 /** The meeting fields the panel reads beyond the calendar's item (the list sends your own row and answer). */
 export type PanelMeeting = Meeting & { myAttendeeId?: string | null; myResponse?: string | null };
@@ -56,7 +57,7 @@ export interface DayPanelProps {
 /** Late tasks from before today listed before "Show all". */
 const LATE_PREVIEW = 8;
 
-const RESPONSE_WORDS: Record<string, string> = { ACCEPTED: 'Going', TENTATIVE: 'Maybe', DECLINED: 'Not going', PENDING: 'No answer yet' };
+const RESPONSE_WORDS: Record<string, string> = { ACCEPTED: msg('Going'), TENTATIVE: msg('Maybe'), DECLINED: msg('Not going'), PENDING: msg('No answer yet') };
 
 function Section({ id, title, icon, count, children, startOpen = true }: { id: string; title: string; icon?: ReactNode; count: number; children: ReactNode; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen);
@@ -136,21 +137,21 @@ export function DayPanel(p: DayPanelProps) {
             <span dir="auto" className="min-w-0 font-medium text-ink [overflow-wrap:anywhere]">{t.title}</span>
           </span>
           <span className={`block text-[11px] ${late ? OVERDUE_CLASS.text : 'text-ink-2'}`}>
-            {[late ? 'Overdue' : s.label, t.assignees?.map((a) => a.name).join(', ') || null].filter(Boolean).join(' · ')}
+            {[late ? tx('Overdue') : tx(s.label), t.assignees?.map((a) => a.name).join(', ') || null].filter(Boolean).join(' · ')}
           </span>
         </button>
         {act ? (
-          <span role="group" aria-label={`Actions for ${t.key}`} className="flex flex-none items-center gap-1">
-            <button type="button" className={iconButton} onClick={() => p.onComplete(item)} aria-label={`Complete ${t.key}`} title="Complete">
+          <span role="group" aria-label={tx('Actions for {key}', { key: t.key })} className="flex flex-none items-center gap-1">
+            <button type="button" className={iconButton} onClick={() => p.onComplete(item)} aria-label={tx('Complete {key}', { key: t.key })} title={tx('Complete')}>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
             </button>
-            <button type="button" className={iconButton} onClick={() => p.onPlanTime(day, item)} aria-label={`Plan time for ${t.key}`} title="Plan time">
+            <button type="button" className={iconButton} onClick={() => p.onPlanTime(day, item)} aria-label={tx('Plan time for {key}', { key: t.key })} title={tx('Plan time')}>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
             </button>
-            <button type="button" className={iconButton} onClick={() => p.onRemind(item)} aria-label={`Remind me about ${t.key}`} title="Remind me">
+            <button type="button" className={iconButton} onClick={() => p.onRemind(item)} aria-label={tx('Remind me about {key}', { key: t.key })} title={tx('Remind me')}>
               <BellIcon size={14} />
             </button>
-            <button type="button" className={iconButton} onClick={() => p.onOpenTask(t.id)} aria-label={`Open ${t.key}`} title="Open">
+            <button type="button" className={iconButton} onClick={() => p.onOpenTask(t.id)} aria-label={tx('Open {key}', { key: t.key })} title={tx('Open')}>
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:-scale-x-100"><path d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5" /></svg>
             </button>
           </span>
@@ -164,24 +165,24 @@ export function DayPanel(p: DayPanelProps) {
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id="day-panel-heading" className="text-sm font-bold text-ink">{heading}</h3>
-          {p.dayOff ? <p className="text-xs text-ink-2">{p.dayOff.kind === 'holiday' ? `${p.dayOff.name} — a day off` : 'A day off (weekend)'}</p> : null}
+          {p.dayOff ? <p className="text-xs text-ink-2">{p.dayOff.kind === 'holiday' ? t('{name} — a day off', { name: p.dayOff.name }) : t('A day off (weekend)')}</p> : null}
         </div>
         {p.canCreate ? (
           <div className="flex flex-none flex-wrap gap-1.5">
-            <button type="button" onClick={() => p.onNewTask(day)} aria-label={`Add a task on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
-              + Task
+            <button type="button" onClick={() => p.onNewTask(day)} aria-label={t('Add a task on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
+              {t('+ Task')}
             </button>
-            <button type="button" onClick={() => p.onPlanTime(day)} aria-label={`Plan time on ${dayLabel(day)}`} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand touch-wide:h-11">
-              Plan time
+            <button type="button" onClick={() => p.onPlanTime(day)} aria-label={t('Plan time on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand touch-wide:h-11">
+              {t('Plan time')}
             </button>
           </div>
         ) : null}
       </div>
       {total === 0 ? (
-        <p className="py-3 text-sm text-ink-2">Nothing on this day{p.filtered ? ' with these filters' : ''}.</p>
+        <p className="py-3 text-sm text-ink-2">{p.filtered ? t('Nothing on this day with these filters.') : t('Nothing on this day.')}</p>
       ) : (
         <div className="flex flex-col gap-2">
-          <Section id={`dp-${day}-m`} title="Meetings" count={p.meetings.length}>
+          <Section id={`dp-${day}-m`} title={t('Meetings')} count={p.meetings.length}>
             {p.meetings.map((m) => {
               const full = p.meetingOf(m.id);
               const mine = full?.myAttendeeId && full.myResponse !== undefined && !m.cancelled;
@@ -190,13 +191,13 @@ export function DayPanel(p: DayPanelProps) {
                   <MeetingChip meeting={m} color={m.projectId ? p.colorOf(m.projectId) : undefined} meta={[m.time, m.location].filter(Boolean).join(' · ')} lines={2} />
                   {full?.onlineLink ? (
                     <a href={full.onlineLink} target="_blank" rel="noreferrer" className="ms-2 inline-flex w-fit items-center gap-1 text-xs font-semibold text-brand hover:underline touch-wide:min-h-11">
-                      {full.onlineMeetingProvider === 'TEAMS' ? 'Join on Teams' : 'Join online'}
+                      {full.onlineMeetingProvider === 'TEAMS' ? t('Join on Teams') : t('Join online')}
                       <span className="sr-only"> — {m.title}</span>
                     </a>
                   ) : null}
                   {mine && full ? (
-                    <div role="group" aria-label={`Your answer for ${m.title}`} className="ms-2 flex flex-wrap items-center gap-1 text-xs">
-                      <span className="text-ink-2">You: {RESPONSE_WORDS[full.myResponse ?? 'PENDING'] ?? 'No answer yet'}</span>
+                    <div role="group" aria-label={t('Your answer for {title}', { title: m.title })} className="ms-2 flex flex-wrap items-center gap-1 text-xs">
+                      <span className="text-ink-2">{t('You: {answer}', { answer: t(RESPONSE_WORDS[full.myResponse ?? 'PENDING'] ?? 'No answer yet') })}</span>
                       {/* Offline app (fix round 1): an answer goes to the organizer at once — it needs the server. */}
                       {(['ACCEPTED', 'TENTATIVE', 'DECLINED'] as const).map((r) => (
                         <NeedsInternet key={r}>
@@ -206,7 +207,7 @@ export function DayPanel(p: DayPanelProps) {
                           onClick={() => p.onRsvp(full, full.myResponse === r ? 'PENDING' : r)}
                           className={`min-h-7 rounded-md border px-2 font-medium touch-wide:min-h-11 ${full.myResponse === r ? 'border-brand/40 bg-brand/10 text-brand' : 'border-line text-ink-2 hover:text-ink'}`}
                         >
-                          {r === 'ACCEPTED' ? 'Accept' : r === 'TENTATIVE' ? 'Maybe' : 'Decline'}
+                          {r === 'ACCEPTED' ? t('Accept') : r === 'TENTATIVE' ? t('Maybe') : t('Decline')}
                         </button>
                         </NeedsInternet>
                       ))}
@@ -216,30 +217,30 @@ export function DayPanel(p: DayPanelProps) {
               );
             })}
           </Section>
-          <Section id={`dp-${day}-s`} title="Starting" icon={<StartIcon size={11} />} count={starting.length}>
+          <Section id={`dp-${day}-s`} title={t('Starting')} icon={<StartIcon size={11} />} count={starting.length}>
             {starting.map((i) => taskRow(i, 'start', `s:${i.key}`))}
           </Section>
-          <Section id={`dp-${day}-d`} title={day === p.today && allLate.length ? 'Due today and overdue' : 'Due'} icon={<DueIcon size={12} />} count={due.length + allLate.length}>
+          <Section id={`dp-${day}-d`} title={day === p.today && allLate.length ? t('Due today and overdue') : t('Due')} icon={<DueIcon size={12} />} count={due.length + allLate.length}>
             {[...due.filter((i) => i.status === 'overdue'), ...lateBefore, ...due.filter((i) => i.status !== 'overdue')].map((i) => taskRow(i, 'due', `d:${i.key}`))}
             {allLate.length > LATE_PREVIEW ? (
               <li>
                 <button type="button" onClick={() => setAllLateShown((v) => !v)} aria-expanded={allLateShown} className="text-xs font-semibold text-overdue underline-offset-2 hover:underline touch-wide:!min-h-11">
-                  {allLateShown ? 'Show fewer' : `Show all ${allLate.length} overdue tasks`}
+                  {allLateShown ? t('Show fewer') : plural(allLate.length, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
                 </button>
               </li>
             ) : null}
           </Section>
-          <Section id={`dp-${day}-o`} title="Under way" count={ongoing.length} startOpen={false}>
+          <Section id={`dp-${day}-o`} title={t('Under way')} count={ongoing.length} startOpen={false}>
             {ongoing.map((i) => taskRow(i, 'none', `o:${i.key}`))}
           </Section>
-          <Section id={`dp-${day}-b`} title="Planned time" count={p.blocks.length}>
+          <Section id={`dp-${day}-b`} title={t('Planned time')} count={p.blocks.length}>
             {p.blocks.map((b) => (
               <li key={b.id}>
                 <BlockChip block={b} timeZone={p.timeZone} onOpen={p.onOpenBlock} draggable={false} tall />
               </li>
             ))}
           </Section>
-          <Section id={`dp-${day}-r`} title="My reminders" icon={<BellIcon size={11} />} count={p.reminders.length}>
+          <Section id={`dp-${day}-r`} title={t('My reminders')} icon={<BellIcon size={11} />} count={p.reminders.length}>
             {p.reminders.map((r) => (
               <li key={r.id}>
                 <button type="button" onClick={() => p.onOpenReminder(r)} className={`flex w-full items-start gap-2 rounded-lg border border-line bg-surface px-2 py-1.5 text-start text-sm hover:border-brand/60 touch-wide:!min-h-11 ${r.state === 'muted' || r.state === 'missed' ? 'opacity-70' : ''}`}>
@@ -251,17 +252,17 @@ export function DayPanel(p: DayPanelProps) {
                       <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{r.taskTitle}</span>
                     </span>
                     <span className="block text-[11px] text-ink-2">
-                      {[r.setByName ? `Set by ${r.setByName}` : null, r.state === 'muted' ? 'Muted' : r.state === 'sent' ? 'Sent' : r.state === 'missed' ? 'Missed' : null].filter(Boolean).join(' · ') || 'Yours'}
+                      {[r.setByName ? t('Set by {name}', { name: r.setByName }) : null, r.state === 'muted' ? t('Muted') : r.state === 'sent' ? t('Sent') : r.state === 'missed' ? t('Missed') : null].filter(Boolean).join(' · ') || t('Yours')}
                     </span>
                   </span>
                 </button>
               </li>
             ))}
           </Section>
-          <Section id={`dp-${day}-p`} title="Repeats (not created yet)" count={repeats.length}>
+          <Section id={`dp-${day}-p`} title={t('Repeats (not created yet)')} count={repeats.length}>
             {repeats.map((i) => taskRow(i, 'none', `p:${i.key}`))}
           </Section>
-          <Section id={`dp-${day}-c`} title="Checklist items" count={p.steps.length}>
+          <Section id={`dp-${day}-c`} title={t('Checklist items')} count={p.steps.length}>
             {p.steps.map((s) => (
               <li key={`cl:${s.id}`}>
                 <ChecklistChip item={s} late={!s.done && s.dueDate.slice(0, 10) < p.today} onOpen={p.onOpenStep} />

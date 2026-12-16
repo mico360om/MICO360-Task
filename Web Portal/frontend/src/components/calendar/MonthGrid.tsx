@@ -2,15 +2,16 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { CalMeeting } from '../../lib/calendar-meetings';
 import type { CalendarChecklistItem } from '../../lib/calendar-checklist';
 import type { CalBlock, CalReminder } from '../../api/calendar';
-import { monthOf, monthWeeks, weekdayLabels, type WeekStart } from '../../lib/calendar';
+import { monthOf, monthWeeks, type WeekStart } from '../../lib/calendar';
 import { laneView, packLanes, weekSegments, type SpanItem, type WeekSegment } from '../../lib/calendar-span';
 import { columnAt, readDrag, type DragPayload } from '../../lib/calendar-dnd';
 import { isTouchScreen } from '../../lib/calendar-fit';
-import { ChecklistChip, MeetingChip, dayLabel } from './calendar-ui';
+import { ChecklistChip, MeetingChip, dayLabel, listJoin, weekdayNames } from './calendar-ui';
+import { plural, t } from '../../lib/i18n';
 import { BlockChip, DayOffTag, ReminderBell, TaskBar, type KeyMove } from './schedule-chips';
 import { calendarOrder } from '../../lib/calendar-order';
 
-const FULL_DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
 /** A day's top: padding, its 24px header and the gap under it (see lib/calendar-fit.ts). */
 const HEAD = 28;
 const CHROME = 35;
@@ -68,7 +69,14 @@ function useHeight(ref: RefObject<HTMLElement | null>): number | undefined {
   return height;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** "3 more tasks on Mon 5 Oct" — what a crowded day's "+N more" hides, by kind. */
+function moreName(kinds: Set<string>, n: number, day: string): string {
+  if (kinds.size !== 1) return plural(n, { one: '{count} more items on {day}', other: '{count} more items on {day}' }, { day });
+  if (kinds.has('task')) return plural(n, { one: '{count} more task on {day}', other: '{count} more tasks on {day}' }, { day });
+  if (kinds.has('meeting')) return plural(n, { one: '{count} more meeting on {day}', other: '{count} more meetings on {day}' }, { day });
+  if (kinds.has('block')) return plural(n, { one: '{count} more planned blocks on {day}', other: '{count} more planned blocks on {day}' }, { day });
+  return plural(n, { one: '{count} more checklist item on {day}', other: '{count} more checklist items on {day}' }, { day });
+}
 
 /**
  * The month as weeks of seven days (calendar scheduling): each task a bar from ▶ its start to ⚑ its
@@ -78,7 +86,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function MonthGrid(p: MonthGridProps) {
   const { year, month0 } = monthOf(p.cursor);
   const weeks = monthWeeks(year, month0, p.weekStart);
-  const labels = weekdayLabels(p.weekStart);
+  const labels = weekdayNames(p.weekStart);
+  const fullNames = weekdayNames(p.weekStart, 'long');
   const bodyRef = useRef<HTMLDivElement>(null);
   const bodyHeight = useHeight(bodyRef);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -92,7 +101,7 @@ export function MonthGrid(p: MonthGridProps) {
         <div role="row" className="grid grid-cols-7 border-b border-line bg-ground">
           {labels.map((l, i) => (
             <div key={l} role="columnheader" className="px-2 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-              <abbr title={FULL_DAY[(p.weekStart + i) % 7]} className="no-underline">{l}</abbr>
+              <abbr title={fullNames[i]} className="no-underline">{l}</abbr>
             </div>
           ))}
         </div>
@@ -198,16 +207,18 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
         const isToday = day === p.today;
         const c = countsOf(day);
         const reminders = p.remindersByDay.get(day) ?? [];
-        const counts = [c.meetings ? plural(c.meetings, 'meeting', 'meetings') : '', c.tasks ? plural(c.tasks, 'task', 'tasks') : '', c.blocks ? plural(c.blocks, 'planned block', 'planned blocks') : '', c.steps ? plural(c.steps, 'checklist item', 'checklist items') : '']
-          .filter(Boolean)
-          .map((s) => `, ${s}`)
-          .join('');
-        const offWords = off?.kind === 'holiday' ? `, ${off.name} (a day off)` : off ? ', a day off' : '';
+        const dayName = listJoin(
+          [
+            dayLabel(day),
+            c.meetings ? plural(c.meetings, { one: '{count} meeting', other: '{count} meetings' }) : '',
+            c.tasks ? plural(c.tasks, { one: '{count} task', other: '{count} tasks' }) : '',
+            c.blocks ? plural(c.blocks, { one: '{count} planned block', other: '{count} planned blocks' }) : '',
+            c.steps ? plural(c.steps, { one: '{count} checklist item', other: '{count} checklist items' }) : '',
+            off?.kind === 'holiday' ? t('{name} (a day off)', { name: off.name }) : off ? t('a day off') : '',
+          ].filter(Boolean),
+        );
         const more = closed.more[col] ?? 0;
         const hiddenKinds = new Set(placed.filter((x) => x.lane >= lanesOn(col) && x.startCol <= col && x.endCol >= col).map((x) => x.kind));
-        const one = more === 1;
-        const moreNoun =
-          hiddenKinds.size !== 1 ? 'items' : hiddenKinds.has('task') ? (one ? 'task' : 'tasks') : hiddenKinds.has('meeting') ? (one ? 'meeting' : 'meetings') : hiddenKinds.has('block') ? 'planned blocks' : one ? 'checklist item' : 'checklist items';
         return (
           <div
             key={day}
@@ -225,7 +236,7 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
           >
             <div className="flex h-6 items-center justify-between gap-1 ps-1">
               <span className="flex min-w-0 items-center gap-1">
-                {isToday ? <span className="text-[11px] font-bold uppercase tracking-wide text-brand">Today</span> : null}
+                {isToday ? <span className="text-[11px] font-bold uppercase tracking-wide text-brand">{t('Today')}</span> : null}
                 {off?.kind === 'holiday' ? <DayOffTag name={off.name} /> : null}
               </span>
               <span className="flex flex-none items-center gap-0.5">
@@ -233,7 +244,7 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                 <button
                   type="button"
                   onClick={() => p.onSelectDay(day)}
-                  aria-label={`${dayLabel(day)}${counts}${offWords}`}
+                  aria-label={dayName}
                   aria-current={isToday ? 'date' : undefined}
                   aria-pressed={p.selected !== null ? p.selected === day : undefined}
                   className={`grid h-6 min-w-6 place-items-center rounded-full px-1 text-[13px] font-semibold tabular-nums transition-colors hover:bg-ground touch-wide:h-7 touch-wide:min-w-7 ${isToday ? 'bg-brand text-white hover:bg-brand' : cell.inMonth ? 'text-ink' : 'text-ink-3'}`}
@@ -291,11 +302,11 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                 aria-expanded={open}
                 // Design pass (10 Dec 2026): a lane's fixed height like the chips (the 44px touch floor pushed it out of the last row).
                 data-touch-dense
-                aria-label={open ? `Show fewer on ${dayLabel(day)}` : `${more} more ${moreNoun} on ${dayLabel(day)}`}
+                aria-label={open ? t('Show fewer on {day}', { day: dayLabel(day) }) : moreName(hiddenKinds, more, dayLabel(day))}
                 className="absolute z-10 flex h-6 items-center rounded px-1.5 text-[11px] font-semibold text-brand hover:bg-brand/[0.06] hover:underline touch-wide:h-[28px]"
                 style={{ top: HEAD + lanesOn(col) * pitch, insetInlineStart: 2 }}
               >
-                {open ? 'Show fewer' : `+${more} more`}
+                {open ? t('Show fewer') : t('+{count} more', { count: more })}
               </button>
             ) : null}
           </div>

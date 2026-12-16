@@ -3,6 +3,7 @@ import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { Avatar } from '../ui/Avatar';
 import { TOUCH_TALL } from '../../lib/touch';
 import { DENSE_FACE, DENSE_STACK } from '../../lib/density-tokens';
+import { t } from '../../lib/i18n';
 
 /**
  * The Table view's quick-edit cells (1.23.0). A cell the person may change is a quiet control — words
@@ -33,12 +34,12 @@ export function TitleCell({
   onSave,
   onOpen,
   openLabel,
-  emptyMessage = 'It needs a title.',
+  emptyMessage = t('It needs a title.'),
   done = false,
   lead,
 }: {
   value: string;
-  /** What it is, for its names: "the title of MICO-12". */
+  /** What it is, for its names: "the title of MICO-12" (the caller's words, in the language in force). */
   what: string;
   editable: boolean;
   onSave?: (next: string) => void;
@@ -146,8 +147,8 @@ export function TitleCell({
           <button
             ref={button}
             type="button"
-            title="Click to change"
-            aria-label={`Change ${what}: ${value}`}
+            title={t('Click to change')}
+            aria-label={t('Change {what}: {value}', { what, value })}
             onClick={() => {
               setDraft(value);
               setEditing(true);
@@ -183,7 +184,7 @@ export function MinutesCell({ value, what, editable, onSave }: { value: number |
       button.current?.focus();
     }
   }, [editing]);
-  const text = value != null ? `${value} min` : '—';
+  const text = value != null ? t('{count} min', { count: value }) : '—';
   if (!editable) return <span className="whitespace-nowrap text-ink-2">{text}</span>;
 
   const finish = (save: boolean, viaKey: boolean) => {
@@ -222,8 +223,8 @@ export function MinutesCell({ value, what, editable, onSave }: { value: number |
     <button
       ref={button}
       type="button"
-      title="Click to change"
-      aria-label={`Change ${what}: ${value != null ? `${value} min` : 'none'}`}
+      title={t('Click to change')}
+      aria-label={t('Change {what}: {value}', { what, value: value != null ? t('{count} min', { count: value }) : t('none') })}
       onClick={() => {
         setDraft(value != null ? String(value) : '');
         setEditing(true);
@@ -243,8 +244,8 @@ export interface CellPerson {
 
 /** Faces (and the name, for one person): who is on it. */
 function Faces({ chosen }: { chosen: CellPerson[] }) {
-  if (chosen.length === 0) return <span className="text-ink-3">Unassigned</span>;
-  const names = chosen.map((p) => p.name).join(', ');
+  if (chosen.length === 0) return <span className="text-ink-3">{t('Unassigned')}</span>;
+  const names = chosen.map((p) => p.name).join(t(', '));
   if (chosen.length === 1) {
     const p = chosen[0]!;
     return (
@@ -259,7 +260,7 @@ function Faces({ chosen }: { chosen: CellPerson[] }) {
   const shown = chosen.slice(0, 3);
   return (
     <span className="flex items-center" title={names}>
-      <span aria-hidden="true" className={`flex -space-x-1.5 ${DENSE_STACK}`}>
+      <span aria-hidden="true" className={`flex -space-x-1.5 rtl:space-x-reverse ${DENSE_STACK}`}>
         {shown.map((p) => <Avatar key={p.id} name={p.name} src={p.avatarUrl} size="sm" dense />)}
         {chosen.length > 3 ? <span className={`grid h-6 w-6 place-items-center rounded-full border border-line bg-ground text-[10px] font-semibold text-ink-2 ${DENSE_FACE}`}>+{chosen.length - 3}</span> : null}
       </span>
@@ -292,7 +293,7 @@ export function PeopleCell({
   const anchor = useRef<HTMLButtonElement>(null);
   const headingId = useId();
   if (!editable) return <Faces chosen={chosen} />;
-  const names = chosen.length ? chosen.map((p) => p.name).join(', ') : 'Unassigned';
+  const names = chosen.length ? chosen.map((p) => p.name).join(t(', ')) : t('Unassigned');
   const ids = new Set(chosen.map((p) => p.id));
   // Someone on it who has since left the project's team stays in the list, to be taken off.
   const list = people ? [...people, ...chosen.filter((c) => !people.some((p) => p.id === c.id))] : null;
@@ -301,7 +302,7 @@ export function PeopleCell({
       <button
         ref={anchor}
         type="button"
-        aria-label={`People on ${what}: ${names}`}
+        aria-label={t('People on {what}: {names}', { what, names })}
         aria-haspopup="dialog"
         aria-expanded={open}
         onPointerEnter={onActivate}
@@ -318,12 +319,12 @@ export function PeopleCell({
       {open ? (
         <AnchoredPopover anchor={anchor} labelledBy={headingId} onClose={() => setOpen(false)} className="w-64 rounded-xl border border-line bg-surface p-2 shadow-lift">
           <p id={headingId} data-popover-heading tabIndex={-1} className="px-2 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-3 outline-none">
-            People on {what}
+            {t('People on {what}', { what })}
           </p>
           {list === null ? (
-            <p role="status" className="px-2 py-1.5 text-sm text-ink-2">Loading…</p>
+            <p role="status" className="px-2 py-1.5 text-sm text-ink-2">{t('Loading…')}</p>
           ) : list.length === 0 ? (
-            <p className="px-2 py-1.5 text-sm text-ink-2">No one is on this project’s team.</p>
+            <p className="px-2 py-1.5 text-sm text-ink-2">{t('No one is on this project’s team.')}</p>
           ) : (
             <div className="max-h-64 overflow-y-auto">
               {list.map((p) => (

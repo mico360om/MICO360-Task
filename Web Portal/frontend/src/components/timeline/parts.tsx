@@ -3,6 +3,7 @@ import type { ProjectHealth } from '../../api/planning';
 import { HEALTH_LABEL, initialsOf } from '../../lib/timeline';
 import { HEALTH_CLASS } from '../../lib/colour-classes';
 import { usePersonPhoto } from '../ui/Avatar';
+import { t } from '../../lib/i18n';
 
 /** The chart's left column and the weeks, the same in every row. */
 export const ROW = 'grid grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)]';
@@ -59,7 +60,7 @@ export function HealthPill({ health, className = '' }: { health: ProjectHealth; 
   return (
     <span data-health={health} className={`inline-flex flex-none items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${p.tone} ${className}`}>
       {p.icon ? <Glyph size={12}>{p.icon}</Glyph> : null}
-      {HEALTH_LABEL[health]}
+      {t(HEALTH_LABEL[health])}
     </span>
   );
 }
@@ -92,8 +93,8 @@ export function ExpandButton({ name, expanded, onToggle, children, className = '
       onClick={onToggle}
       aria-expanded={expanded}
       // One name, open or not: aria-expanded says which.
-      aria-label={`Tasks of ${name}`}
-      title={expanded ? 'Hide its tasks' : 'Show its tasks'}
+      aria-label={t('Tasks of {name}', { name })}
+      title={expanded ? t('Hide its tasks') : t('Show its tasks')}
       className={`inline-flex flex-none items-center justify-center gap-1 rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand ${className}`}
     >
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none transition-transform ${expanded ? 'rotate-90' : 'rtl:rotate-180'}`}>
@@ -123,11 +124,11 @@ function Face({ person }: { person: { name: string; avatarUrl?: string | null } 
  */
 export function Initials({ people, announce = false, className = '' }: { people: { id: string; name: string; avatarUrl?: string | null }[]; announce?: boolean; className?: string }) {
   if (people.length === 0) return null;
-  const names = people.map((p) => p.name).join(', ');
+  const names = people.map((p) => p.name).join(t(', ', undefined, 'list'));
   const chip = CHIP;
   return (
     <span title={names} className={`flex flex-none gap-0.5 ${className}`}>
-      {announce ? <span className="sr-only">, assigned to {names}</span> : null}
+      {announce ? <span className="sr-only">{t(', assigned to {names}', { names })}</span> : null}
       {people.slice(0, 2).map((p) => (
         <Face key={p.id} person={p} />
       ))}

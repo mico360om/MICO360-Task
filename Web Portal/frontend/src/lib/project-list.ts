@@ -1,5 +1,7 @@
 import type { ProjectOverview, ProjectOverviewWithHealth, ProjectStats, ProjectStatus } from '../api/projects';
 import { dueDayKey, shiftDayKey, zonedDayKey } from './due-date';
+import { currentLang, msg, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 /**
  * The Projects page's list rules: which tab a project sits under, search, the owner and "only
@@ -25,20 +27,20 @@ export interface ProjectListState {
 
 /** The tabs in order. "All" is every project except the archived ones, which only show under their own tab. */
 export const STATUS_TABS: { value: StatusTab; label: string; status: ProjectStatus | null }[] = [
-  { value: 'all', label: 'All', status: null },
-  { value: 'active', label: 'Active', status: 'ACTIVE' },
-  { value: 'planning', label: 'Planning', status: 'PLANNING' },
-  { value: 'on-hold', label: 'On hold', status: 'ON_HOLD' },
-  { value: 'completed', label: 'Completed', status: 'COMPLETED' },
-  { value: 'archived', label: 'Archived', status: 'ARCHIVED' },
+  { value: 'all', label: msg('All'), status: null },
+  { value: 'active', label: msg('Active'), status: 'ACTIVE' },
+  { value: 'planning', label: msg('Planning'), status: 'PLANNING' },
+  { value: 'on-hold', label: msg('On hold'), status: 'ON_HOLD' },
+  { value: 'completed', label: msg('Completed'), status: 'COMPLETED' },
+  { value: 'archived', label: msg('Archived'), status: 'ARCHIVED' },
 ];
 
 export const PROJECT_SORTS: { value: ProjectSort; label: string; phrase: string }[] = [
-  { value: 'attention', label: 'Needs attention', phrase: 'most overdue first' },
-  { value: 'name', label: 'Name', phrase: 'A to Z' },
-  { value: 'updated', label: 'Recently updated', phrase: 'recently updated first' },
-  { value: 'target', label: 'Target date', phrase: 'nearest target date first' },
-  { value: 'progress', label: 'Progress', phrase: 'least done first' },
+  { value: 'attention', label: msg('Needs attention'), phrase: msg('most overdue first') },
+  { value: 'name', label: msg('Name'), phrase: msg('A to Z') },
+  { value: 'updated', label: msg('Recently updated'), phrase: msg('recently updated first') },
+  { value: 'target', label: msg('Target date'), phrase: msg('nearest target date first') },
+  { value: 'progress', label: msg('Progress'), phrase: msg('least done first') },
 ];
 
 export const DEFAULT_LIST_STATE: ProjectListState = { status: 'all', q: '', owner: '', sort: 'attention', mine: false, client: '' };
@@ -126,21 +128,21 @@ export function needsAttention(p: ProjectOverview, today: string, timeZone = 'UT
   return p.stats.overdue > 0 || targetPassed(p, today, timeZone);
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const projectsText = (n: number) => plural(n, { one: '{count} project', other: '{count} projects' });
 
 /** "12 projects · 3 need attention" — open projects (not archived) and how many of them need attention. */
 export function headerSummary(projects: ProjectOverview[], today: string, timeZone = 'UTC'): string {
-  if (projects.length === 0) return 'No projects yet';
+  if (projects.length === 0) return t('No projects yet');
   const open = projects.filter((p) => p.status !== 'ARCHIVED');
   const attention = open.filter((p) => needsAttention(p, today, timeZone)).length;
-  const base = plural(open.length, 'project');
-  return attention ? `${base} · ${attention} ${attention === 1 ? 'needs' : 'need'} attention` : base;
+  const base = projectsText(open.length);
+  return attention ? plural(attention, { one: '{projects} · {count} needs attention', other: '{projects} · {count} need attention' }, { projects: base }) : base;
 }
 
 /** "8 projects · most overdue first" — announced as the filters change. */
 export function countLine(n: number, sort: ProjectSort): string {
-  if (n === 0) return 'No projects';
-  return `${plural(n, 'project')} · ${PROJECT_SORTS.find((s) => s.value === sort)!.phrase}`;
+  if (n === 0) return t('No projects');
+  return t('{projects} · {order}', { projects: projectsText(n), order: t(PROJECT_SORTS.find((s) => s.value === sort)!.phrase) });
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -177,39 +179,47 @@ export function sortProjects(projects: ProjectOverview[], sort: ProjectSort, tod
 
 /** "63% done · 25 of 40 tasks". Rounded as on the Dashboard and in Reports, but 100% only once every task is done. */
 export function progressOf(s: Pick<ProjectStats, 'total' | 'done'>): { pct: number; text: string } {
-  if (!s.total) return { pct: 0, text: 'No tasks yet' };
+  if (!s.total) return { pct: 0, text: t('No tasks yet') };
   const pct = s.done >= s.total ? 100 : Math.min(99, Math.round((s.done / s.total) * 100));
-  return { pct, text: `${pct}% done · ${s.done} of ${plural(s.total, 'task')}` };
+  return { pct, text: plural(s.total, { one: '{pct}% done · {done} of {count} task', other: '{pct}% done · {done} of {count} tasks' }, { pct, done: s.done }) };
 }
 
 const noon = (key: string) => new Date(`${key}T12:00:00.000Z`);
 const part = (key: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).format(noon(key));
 const daysBetween = (from: string, to: string) => Math.round((noon(to).getTime() - noon(from).getTime()) / 86_400_000);
+/** Another language than English: the day in its own words (Intl), read as written (UTC noon). */
+const local = (key: string, opts: Intl.DateTimeFormatOptions) => fmtDate(noon(key), { ...opts, timeZone: 'UTC' });
 /** "30 Nov", or "15 Jan 2027" in another year. */
 const dayMonth = (key: string, today: string) =>
-  `${part(key, { day: 'numeric' })} ${part(key, { month: 'short' })}${key.slice(0, 4) === today.slice(0, 4) ? '' : ` ${key.slice(0, 4)}`}`;
+  currentLang() !== 'en'
+    ? local(key, key.slice(0, 4) === today.slice(0, 4) ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
+    : `${part(key, { day: 'numeric' })} ${part(key, { month: 'short' })}${key.slice(0, 4) === today.slice(0, 4) ? '' : ` ${key.slice(0, 4)}`}`;
 const longDay = (key: string) =>
-  `${part(key, { weekday: 'long' })} ${part(key, { day: 'numeric' })} ${part(key, { month: 'long' })} ${key.slice(0, 4)}`;
+  currentLang() !== 'en'
+    ? local(key, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : `${part(key, { weekday: 'long' })} ${part(key, { day: 'numeric' })} ${part(key, { month: 'long' })} ${key.slice(0, 4)}`;
+const daysText = (n: number) => plural(n, { one: '{count} day', other: '{count} days' });
 
 /** "Target 30 Nov · 38 days", "Target passed 3 days ago" (late), "No target date". A finished project shows just the day. */
 export function targetLabel(p: Pick<ProjectOverview, 'targetDate' | 'status'>, today: string, timeZone = 'UTC'): { text: string; late: boolean } {
   const key = targetKey(p, timeZone);
-  if (!key) return { text: 'No target date', late: false };
-  if (finished(p.status)) return { text: `Target ${dayMonth(key, today)}`, late: false };
+  if (!key) return { text: t('No target date'), late: false };
+  if (finished(p.status)) return { text: t('Target {day}', { day: dayMonth(key, today) }), late: false };
   const days = daysBetween(today, key);
-  if (days === 0) return { text: 'Target today', late: false };
-  if (days === -1) return { text: 'Target passed yesterday', late: true };
-  if (days < 0) return { text: `Target passed ${-days} days ago`, late: true };
-  return { text: `Target ${dayMonth(key, today)} · ${plural(days, 'day')}`, late: false };
+  if (days === 0) return { text: t('Target today'), late: false };
+  if (days === -1) return { text: t('Target passed yesterday'), late: true };
+  if (days < 0) return { text: plural(-days, { one: 'Target passed {count} day ago', other: 'Target passed {count} days ago' }), late: true };
+  return { text: t('Target {day} · {days}', { day: dayMonth(key, today), days: daysText(days) }), late: false };
 }
 
 /** The "Next due" figure: "Today", "Tomorrow", "Mon 26" this week, else "12 Nov"; `long` is the full day for screen readers. */
 export function nextDueLabel(key: string | null, today: string): { short: string; long: string } {
-  if (!key) return { short: '—', long: 'No upcoming due date' };
+  if (!key) return { short: '—', long: t('No upcoming due date') };
   const days = daysBetween(today, key);
-  if (days === 0) return { short: 'Today', long: `Today, ${longDay(key)}` };
-  if (days === 1) return { short: 'Tomorrow', long: `Tomorrow, ${longDay(key)}` };
-  const short = days > 1 && days <= 6 ? `${part(key, { weekday: 'short' })} ${part(key, { day: 'numeric' })}` : dayMonth(key, today);
+  if (days === 0) return { short: t('Today'), long: t('Today, {day}', { day: longDay(key) }) };
+  if (days === 1) return { short: t('Tomorrow'), long: t('Tomorrow, {day}', { day: longDay(key) }) };
+  const weekDay = currentLang() !== 'en' ? local(key, { weekday: 'short', day: 'numeric' }) : `${part(key, { weekday: 'short' })} ${part(key, { day: 'numeric' })}`;
+  const short = days > 1 && days <= 6 ? weekDay : dayMonth(key, today);
   return { short, long: longDay(key) };
 }
 
@@ -218,13 +228,13 @@ export function updatedLabel(iso: string, now: Date, timeZone: string): string {
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return '';
   const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
-  if (minutes < 1) return 'Updated just now';
-  if (minutes < 60) return `Updated ${minutes} min ago`;
+  if (minutes < 1) return t('Updated just now');
+  if (minutes < 60) return t('Updated {count} min ago', { count: minutes });
   const today = zonedDayKey(now, timeZone);
   const day = zonedDayKey(then, timeZone);
-  if (day === today) return `Updated ${Math.floor(minutes / 60)} h ago`;
-  if (day === shiftDayKey(today, -1)) return 'Updated yesterday';
+  if (day === today) return t('Updated {count} h ago', { count: Math.floor(minutes / 60) });
+  if (day === shiftDayKey(today, -1)) return t('Updated yesterday');
   const days = daysBetween(day, today);
-  if (days < 7) return `Updated ${days} days ago`;
-  return `Updated ${dayMonth(day, today)}`;
+  if (days < 7) return plural(days, { one: 'Updated {count} day ago', other: 'Updated {count} days ago' });
+  return t('Updated {day}', { day: dayMonth(day, today) });
 }

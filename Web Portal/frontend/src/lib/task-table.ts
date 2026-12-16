@@ -6,6 +6,7 @@ import { isWaitingForApproval } from './approvals';
 import { matchesTaskNumber } from './task-number';
 import { projectReadOnly, type ProjectReadOnly } from './project-archive';
 import { guestLabel } from './guest-contacts';
+import { msg, t } from './i18n';
 
 /**
  * Task tables (1.23.0: the project's Tasks and Board tabs, My Tasks, the Board page): how a task row
@@ -114,26 +115,30 @@ export function myTasksSortValue(sort: SortState | null): string {
   return sort.dir === myTasksFirstDir(sort.column) ? sort.column : `${sort.column}:${sort.dir}`;
 }
 
+/** Each way round of a column in the Sort menu: its name alone, or with how it is ordered. */
+const BARE = msg('{name}');
+const AZ = msg('{name} (A–Z)');
+const ZA = msg('{name} (Z–A)');
 /** Each column's words in the Sort menu: its name, then its first way and the other way round. */
 const SORT_WORDS: Record<string, [string, string, string]> = {
-  due: ['Due date', '', ' (latest first)'],
-  priority: ['Priority', '', ' (lowest first)'],
-  progress: ['Progress', '', ' (least first)'],
-  title: ['Title', ' (A–Z)', ' (Z–A)'],
-  key: ['Number', '', ' (highest first)'],
-  status: ['Status', '', ' (reversed)'],
-  project: ['Project', ' (A–Z)', ' (Z–A)'],
-  assignee: ['Assignee', ' (A–Z)', ' (Z–A)'],
-  start: ['Start date', '', ' (latest first)'],
-  guests: ['Guests', ' (A–Z)', ' (Z–A)'],
-  categories: ['Categories', ' (A–Z)', ' (Z–A)'],
+  due: [msg('Due date'), BARE, msg('{name} (latest first)')],
+  priority: [msg('Priority'), BARE, msg('{name} (lowest first)')],
+  progress: [msg('Progress'), BARE, msg('{name} (least first)')],
+  title: [msg('Title'), AZ, ZA],
+  key: [msg('Number'), BARE, msg('{name} (highest first)')],
+  status: [msg('Status'), BARE, msg('{name} (reversed)')],
+  project: [msg('Project'), AZ, ZA],
+  assignee: [msg('Assignee'), AZ, ZA],
+  start: [msg('Start date'), BARE, msg('{name} (latest first)')],
+  guests: [msg('Guests'), AZ, ZA],
+  categories: [msg('Categories'), AZ, ZA],
 };
 
 /** A My Tasks sort value in the Sort menu's words ("Title (Z–A)", "Due date (latest first)"). */
 export function myTasksSortLabel(value: string): string {
   const s = myTasksSort(value);
-  const [name, first, other] = SORT_WORDS[s.column] ?? ['Due date', '', ' (latest first)'];
-  return name + (s.dir === myTasksFirstDir(s.column) ? first : other);
+  const [name, first, other] = SORT_WORDS[s.column] ?? SORT_WORDS.due!;
+  return t(s.dir === myTasksFirstDir(s.column) ? first : other, { name: t(name) });
 }
 
 /**

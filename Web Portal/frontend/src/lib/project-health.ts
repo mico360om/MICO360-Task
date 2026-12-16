@@ -7,6 +7,7 @@ import type { Priority } from '../api/tasks';
 import type { ApiProject, ProjectCompletion } from '../api/projects';
 import type { Rag, RagReason } from '../api/management';
 import { RAG_WORD } from './management';
+import { plural, t } from './i18n';
 
 export const WEIGHT_MIN = 1;
 export const WEIGHT_MAX = 10;
@@ -34,21 +35,29 @@ export function effectiveWeight(task: { weight?: number | null; priority: Priori
 /** Only a project counting by weight shows weights (the task form, the panel, the table). */
 export const countsByWeight = (p: WeightProject | null | undefined): boolean => p?.completionMode === 'WEIGHT';
 
-const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
+const points = (n: number) => plural(n, { one: '{count} point', other: '{count} points' });
 
 /** A weight picker's choices: "Default (3)" (no weight of its own), then 1–10 points. */
 export function weightChoices(defaultWeight: number): { value: string; label: string }[] {
-  return [{ value: '', label: `Default (${defaultWeight})` }, ...Array.from({ length: WEIGHT_MAX - WEIGHT_MIN + 1 }, (_, i) => ({ value: String(i + WEIGHT_MIN), label: points(i + WEIGHT_MIN) }))];
+  return [{ value: '', label: t('Default ({weight})', { weight: defaultWeight }) }, ...Array.from({ length: WEIGHT_MAX - WEIGHT_MIN + 1 }, (_, i) => ({ value: String(i + WEIGHT_MIN), label: points(i + WEIGHT_MIN) }))];
 }
 
 /** "62% by weight · 70% by count", or "70% done" for a project counting by number. */
 export function completionText(c: ProjectCompletion): string {
-  return c.mode === 'WEIGHT' ? `${c.weightPct}% by weight · ${c.countPct}% by count` : `${c.countPct}% done`;
+  return c.mode === 'WEIGHT' ? t('{weight}% by weight · {count}% by count', { weight: c.weightPct, count: c.countPct }) : t('{pct}% done', { pct: c.countPct });
+}
+
+/** Red / Amber / Green in the language in force. */
+export function ragWord(rag: Rag): string {
+  if (rag === 'RED') return t('Red', undefined, 'health');
+  if (rag === 'AMBER') return t('Amber', undefined, 'health');
+  if (rag === 'GREEN') return t('Green', undefined, 'health');
+  return t(RAG_WORD[rag]);
 }
 
 /** The badge in words for screen readers and its hover: "Health: Amber — 1 task blocked for over 7 days; 2 late tasks". */
 export function healthSummary(h: { rag: Rag; reasons: RagReason[] }): string {
-  return `Health: ${RAG_WORD[h.rag]} — ${h.reasons.map((r) => r.text).join('; ')}`;
+  return t('Health: {rag} — {reasons}', { rag: ragWord(h.rag), reasons: h.reasons.map((r) => r.text).join(t('; ', undefined, 'list')) });
 }
 
 /**

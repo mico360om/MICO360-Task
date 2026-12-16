@@ -13,6 +13,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { projectOption } from '../components/project-option';
 import { useProjectsWith } from '../lib/useProjectsWith';
 import { projectReadOnly } from '../lib/project-archive';
+import { msg, t } from '../lib/i18n';
 
 // The board itself (1.22.3) is components/board/Board.tsx — the same one a project page's Board tab shows.
 export { emptyDayText } from '../components/board/Board';
@@ -33,7 +34,7 @@ function readHidden(userId: string | undefined): Set<string> {
 
 const ALL_OPTION = {
   value: ALL_PROJECTS,
-  label: 'All projects',
+  label: msg('All projects'),
   icon: (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
@@ -110,30 +111,30 @@ export function BoardPage() {
       projectStrip
       header={(boardActions) => (
         <PageHeader
-          eyebrow={<Link to="/projects" className={`tap hover:text-ink hover:underline ${TOUCH_TALL} inline-flex items-center`}>Projects</Link>}
-          title="Kanban Board"
+          eyebrow={<Link to="/projects" className={`tap hover:text-ink hover:underline ${TOUCH_TALL} inline-flex items-center`}>{t('Projects')}</Link>}
+          title={t('Kanban Board')}
           learn="board"
           // The chosen project is in the picker. A subtitle here would squeeze the title (a long project
           // name cut it to "Kanban …"); the All projects hint sits in the date row instead.
-          subtitle={projectsQ.isSuccess && !projectId ? 'Drag tasks across columns to update their status.' : undefined}
+          subtitle={projectsQ.isSuccess && !projectId ? t('Drag tasks across columns to update their status.') : undefined}
           actions={
             projectsQ.isLoading ? (
               <span className="skeleton block h-10 w-72 max-w-full" aria-hidden="true" />
             ) : projectId ? (
               <>
                 {projects.length > 1 ? (
-                  <div className="w-52 xl:w-64" title={isAll ? ALL_OPTION.label : project?.name}>
+                  <div className="w-52 xl:w-64" title={isAll ? t(ALL_OPTION.label) : project?.name}>
                     <SearchableSelect
-                      ariaLabel="Select project"
+                      ariaLabel={t('Select project')}
                       value={projectId}
                       onChange={(v) => chooseProject(v)}
-                      options={[ALL_OPTION, ...projects.map(projectOption)]}
+                      options={[{ ...ALL_OPTION, label: t(ALL_OPTION.label) }, ...projects.map(projectOption)]}
                     />
                   </div>
                 ) : null}
                 {project ? (
                   <Link to={`/projects/${encodeURIComponent(project.id)}`} className={buttonClass('secondary', 'md', `min-h-10 flex-none whitespace-nowrap ${TOUCH_TALL}`)}>
-                    Open project
+                    {t('Open project')}
                   </Link>
                 ) : null}
                 {isAll ? <ProjectFilter projects={shownProjects} hidden={hiddenProjects} onChange={chooseHidden} /> : null}

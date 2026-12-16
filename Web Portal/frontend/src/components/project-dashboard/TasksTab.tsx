@@ -5,7 +5,7 @@ import { Avatar } from '../ui/Avatar';
 import { taskPhase, upcomingDay, type TaskPhase } from '../../lib/project-dashboard';
 import { startsText } from '../../lib/scheduled-start';
 import { matchesTaskNumber } from '../../lib/task-number';
-import { formatDueDay } from '../../lib/due-display';
+import { dueDayText } from '../../lib/day-words-local';
 import { EmptyNote, FlagIcon } from './parts';
 import { ClientEyeIcon } from '../TaskCard';
 import { TOUCH_TALL } from '../../lib/touch';
@@ -33,18 +33,19 @@ import { SelectAllBox, TaskSelectBox } from '../bulk/select-boxes';
 import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task-fields/FieldFilters';
 import { fieldColumns, matchesFieldFilters } from '../../lib/task-field-columns';
 import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
+import { msg, t } from '../../lib/i18n';
 
 export type TaskFilter = 'all' | TaskPhase | 'milestones';
 
 const FILTERS: Array<{ v: TaskFilter; label: string }> = [
-  { v: 'all', label: 'All' },
-  { v: 'ongoing', label: 'Ongoing' },
-  { v: 'pending', label: 'Pending' },
+  { v: 'all', label: msg('All') },
+  { v: 'ongoing', label: msg('Ongoing') },
+  { v: 'pending', label: msg('Pending') },
   // Tasks scheduled for the future: waiting for a later start day.
-  { v: 'upcoming', label: 'Upcoming' },
-  { v: 'overdue', label: 'Overdue' },
-  { v: 'completed', label: 'Completed' },
-  { v: 'milestones', label: 'Milestones' },
+  { v: 'upcoming', label: msg('Upcoming') },
+  { v: 'overdue', label: msg('Overdue') },
+  { v: 'completed', label: msg('Completed') },
+  { v: 'milestones', label: msg('Milestones') },
 ];
 
 export interface TaskGroup {
@@ -70,8 +71,8 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {/* At least 4rem so the titles line up; a longer number (MICO360-10) widens it, never breaks. */}
         <span className="flex min-w-16 flex-none"><TaskKey value={task.key} dense="compact" /></span>
-        {task.isMilestone ? <span className="text-brand" role="img" aria-label="Milestone" title="Milestone"><FlagIcon /></span> : null}
-        {task.clientVisible ? <span className="text-info" role="img" aria-label="Visible to client" title="Visible to client"><ClientEyeIcon size={13} /></span> : null}
+        {task.isMilestone ? <span className="text-brand" role="img" aria-label={t('Milestone')} title={t('Milestone')}><FlagIcon /></span> : null}
+        {task.clientVisible ? <span className="text-info" role="img" aria-label={t('Visible to client')} title={t('Visible to client')}><ClientEyeIcon size={13} /></span> : null}
         <span className="flex min-w-0 flex-1 flex-col">
           {/* 1.24: its categories beside the title (Detailed: every one, on a line under it). */}
           <span className={`flex min-w-0 items-center gap-x-2 gap-y-0.5 ${detailed ? 'flex-wrap' : 'max-sm:flex-wrap'}`}>
@@ -90,23 +91,23 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
         {startsOn ? <span className="inline-flex flex-none items-center rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info">{startsOn}</span> : null}
         {task.approvalRequestedAt ? <ApprovalChip /> : null}
         <PriorityBadge priority={task.priority} />
-        <span className="flex w-20 items-center gap-1.5" title={`${progress}% done`}>
+        <span className="flex w-20 items-center gap-1.5" title={t('{pct}% done', { pct: progress })}>
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
             <span className={`block h-full rounded-full ${phase === 'completed' ? STATUS_CLASS.DONE.dot : 'bg-brand'}`} style={{ width: `${progress}%` }} />
           </span>
           <span className="w-8 text-end text-[11px] tabular-nums text-ink-2">{progress}%</span>
         </span>
         {assignees.length ? (
-          <span className={`flex items-center -space-x-1.5 ${DENSE_STACK}`} title={assignees.map((a) => a.name).join(', ')}>
+          <span className={`flex items-center -space-x-1.5 rtl:space-x-reverse ${DENSE_STACK}`} title={assignees.map((a) => a.name).join(t(', ', undefined, 'list'))}>
             {assignees.slice(0, 3).map((a) => <Avatar key={a.id} name={a.name} src={a.avatarUrl} size="sm" dense />)}
             {assignees.length > 3 ? <span className={`grid h-6 w-6 place-items-center rounded-full border border-line bg-ground text-[10px] font-semibold text-ink-2 ${DENSE_FACE}`}>+{assignees.length - 3}</span> : null}
           </span>
         ) : (
-          <span className="text-xs text-ink-3">Unassigned</span>
+          <span className="text-xs text-ink-3">{t('Unassigned')}</span>
         )}
         {/* Wide enough for "Overdue · Oct 27, 2026" on one line, so every row is the same height. */}
         <span className={`w-24 flex-none text-xs tabular-nums sm:text-end lg:w-40 lg:whitespace-nowrap ${dueTone({ late: overdue })}`}>
-          {overdue ? 'Overdue · ' : ''}{dueText || 'No due date'}
+          {overdue ? t('Overdue · {day}', { day: dueText || t('No due date') }) : dueText || t('No due date')}
         </span>
       </span>
     </button>
@@ -123,8 +124,8 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
 }
 
 const VIEWS = [
-  { value: 'list' as const, label: 'List', icon: VIEW_ICONS.list },
-  { value: 'table' as const, label: 'Table', icon: VIEW_ICONS.table },
+  { value: 'list' as const, label: msg('List'), icon: VIEW_ICONS.list },
+  { value: 'table' as const, label: msg('Table'), icon: VIEW_ICONS.table },
 ];
 
 /**
@@ -194,7 +195,7 @@ export function TasksTab({
   const upcoming = all.filter((t) => waiting(t) && keep(t)).sort((a, b) => upcomingDay(a, today)!.localeCompare(upcomingDay(b, today)!, 'en'));
   const shown = [
     ...groups.map((g) => ({ ...g, tasks: g.tasks.filter((t) => !waiting(t) && keep(t)) })),
-    { id: UPCOMING_GROUP, name: 'Upcoming', color: '', tasks: upcoming },
+    { id: UPCOMING_GROUP, name: t('Upcoming'), color: '', tasks: upcoming },
   ].filter((g) => g.tasks.length > 0);
   // Bulk changes (owner, 10 Nov): ticked tasks stay ticked through the chips, words and filters.
   // A project that takes no changes (archived or completed) has no boxes.
@@ -210,18 +211,22 @@ export function TasksTab({
   // project (all of it moved, archived or deleted) keeps its summary and Undo.
   const tools = selecting && project ? <BulkTools selection={sel} visibleIds={shownIds} projects={[project]} assignedOf={(id) => all.find((t) => t.id === id)?.assignees} merge /> : null;
   let body: ReactNode;
-  if (loading) body = <div className="skeleton h-40 rounded-xl" role="status" aria-label="Loading tasks" />;
+  if (loading) body = <div className="skeleton h-40 rounded-xl" role="status" aria-label={t('Loading tasks')} />;
   else if (all.length === 0) {
     body = (
       <EmptyState
-        title="No tasks in this project yet"
-        description={`Tasks are the work to be done: each has its people, a due date and a place on the board.${canAdd ? ' Add one with New task at the top of the page.' : ''}`}
+        title={t('No tasks in this project yet')}
+        description={
+          canAdd
+            ? t('Tasks are the work to be done: each has its people, a due date and a place on the board. Add one with New task at the top of the page.')
+            : t('Tasks are the work to be done: each has its people, a due date and a place on the board.')
+        }
       />
     );
   } else body = (
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div role="group" aria-label="Show tasks" className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-ground p-1">
+        <div role="group" aria-label={t('Show tasks')} className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-ground p-1">
           {FILTERS.map((f) => (
             <button
               key={f.v}
@@ -232,16 +237,16 @@ export function TasksTab({
               // (shrunk to their 44px touch minimum, the words ran into each other).
               className={`flex-none whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${TOUCH_TALL} touch-wide:!min-w-11 ${filter === f.v ? 'bg-surface text-ink shadow-soft' : 'text-ink-2 hover:text-ink'} ${f.v === 'overdue' && counts.overdue ? OVERDUE_CLASS.text : ''}`}
             >
-              {f.label} <span className="tabular-nums text-ink-3">{counts[f.v]}</span>
+              {t(f.label)} <span className="tabular-nums text-ink-3">{counts[f.v]}</span>
             </button>
           ))}
         </div>
         <div className="flex items-center gap-2">
           <label className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
-            <span className="sr-only">Find a task</span>
-            <input type="search" data-page-search value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a task…" className="h-9 touch-wide:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
+            <span className="sr-only">{t('Find a task')}</span>
+            <input type="search" data-page-search dir="auto" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Find a task…')} className="h-9 touch-wide:h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20" />
           </label>
-          {project && columns ? <ViewSwitch label="Show tasks as" value={view} onChange={setView} options={VIEWS} /> : null}
+          {project && columns ? <ViewSwitch label={t('Show tasks as')} value={view} onChange={setView} options={VIEWS.map((o) => ({ ...o, label: t(o.label) }))} /> : null}
         </div>
       </div>
       {/* 1.24: Guest, Guest company and Category — each only when the project's tasks give it a choice. */}
@@ -250,15 +255,14 @@ export function TasksTab({
         <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
         {guestCategoryFiltersActive(picked) > 0 ? (
           <button type="button" onClick={() => setPicked(EMPTY_GUEST_CATEGORY_FILTERS)} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
-            Clear
+            {t('Clear')}
           </button>
         ) : null}
       </div>
       {selecting && shownTasks.length > 0 ? (
         <label className={`flex w-fit items-center gap-1.5 text-xs font-medium text-ink-2 ${TOUCH_TALL}`}>
           <SelectAllBox state={allState} onChange={() => (allState === 'all' ? sel.deselect(shownIds) : sel.selectAll(shownRefs))} />
-          Select all {shownTasks.length}
-          {narrowed ? ' matching' : ''}
+          {narrowed ? t('Select all {count} matching', { count: shownTasks.length }) : t('Select all {count}', { count: shownTasks.length })}
         </label>
       ) : null}
       {view === 'table' && project && columns && readOnly ? (
@@ -275,21 +279,21 @@ export function TasksTab({
         // The tab's phase chips and words apply; the rows as the list has them, column by column.
         <TaskTable
           page="project-tasks"
-          label={`Tasks of ${project.name}`}
+          label={t('Tasks of {name}', { name: project.name })}
           tasks={shown.flatMap((g) => g.tasks)}
           projects={[project]}
           columns={columns}
           readOnly={readOnly}
           onOpen={(id, ids) => onOpen(id, ids)}
-          empty={<EmptyNote>No tasks match.</EmptyNote>}
+          empty={<EmptyNote>{t('No tasks match.')}</EmptyNote>}
           // (Its "Select all" is the tab's own, above.)
           selection={selecting ? { selected: sel.selected, onToggle: (t, { shift, order }) => sel.toggle(taskRef(t), { shift, order: order.map(taskRef) }) } : undefined}
         />
       ) : shown.length === 0 ? (
-        <EmptyNote>No tasks match.</EmptyNote>
+        <EmptyNote>{t('No tasks match.')}</EmptyNote>
       ) : (
         shown.map((g) => (
-          <section key={g.id} aria-label={`${g.name}, ${g.tasks.length}`}>
+          <section key={g.id} aria-label={t('{name}, {count}', { name: g.name, count: g.tasks.length })}>
             <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
               {g.id === UPCOMING_GROUP ? (
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-info">
@@ -298,9 +302,9 @@ export function TasksTab({
               ) : (
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} aria-hidden />
               )}
-              <h2 className="text-sm font-bold text-ink">{g.name}</h2>
+              <h2 dir="auto" className="text-sm font-bold text-ink">{g.name}</h2>
               <span className="rounded-full bg-ground px-2 text-xs font-semibold text-ink-2">{g.tasks.length}</span>
-              {g.id === UPCOMING_GROUP ? <span className="text-xs text-ink-2">Scheduled to start later — each joins the list on its start day.</span> : null}
+              {g.id === UPCOMING_GROUP ? <span className="text-xs text-ink-2">{t('Scheduled to start later — each joins the list on its start day.')}</span> : null}
             </div>
             <div className="card divide-y divide-line overflow-hidden">
               {g.tasks.map((t) => {
@@ -311,7 +315,7 @@ export function TasksTab({
                     task={t}
                     statusName={columnOf.get(t.id) ?? g.name}
                     phase={taskPhase(t, today, timeZone)}
-                    dueText={formatDueDay(t.dueDate, timeZone)}
+                    dueText={dueDayText(t.dueDate, timeZone)}
                     startsOn={startsOn ? startsText(startsOn, today) : null}
                     onOpen={() => onOpen(t.id, shownIds)}
                     selected={sel.has(t.id)}

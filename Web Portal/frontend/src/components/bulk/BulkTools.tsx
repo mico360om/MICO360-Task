@@ -21,6 +21,7 @@ import { UndoMergeDialog } from '../task-merge/UndoMergeDialog';
 import { BulkBar } from './BulkBar';
 import { BulkActionDialog, type BulkDialogType } from './BulkActionDialog';
 import { BulkSummary } from './BulkSummary';
+import { t } from '../../lib/i18n';
 
 export interface BulkToolsProps {
   selection: BulkSelection;
@@ -100,7 +101,7 @@ export function BulkTools({ selection, visibleIds, projects, assignedOf, merge =
     <>
       {/* The count, said to screen readers as it changes. */}
       <div className="sr-only" aria-live="polite" data-bulk-count>
-        {bar ? selectedSpoken(count, hidden) : spokeBefore.current ? 'No tasks selected' : ''}
+        {bar ? selectedSpoken(count, hidden) : spokeBefore.current ? t('No tasks selected') : ''}
       </div>
       {bar ? <div aria-hidden="true" className="h-20" /> : null}
       {bar || summary ? (

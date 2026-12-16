@@ -3,6 +3,7 @@ import { PAGE_SIZE, nextSort, sortRows, type SortDir, type SortState, type SortV
 import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { TOUCH_TALL } from '../../lib/touch';
 import { DENSE_TEXT } from '../../lib/density-tokens';
+import { t } from '../../lib/i18n';
 
 /**
  * The shared table of the Table view (1.23.0) — tasks on the project page, My Tasks and the Board,
@@ -192,7 +193,7 @@ export function DataTable<Row>({
                         ) : c.sortable ? (
                           <button
                             type="button"
-                            title={`Sort by ${c.label}`}
+                            title={t('Sort by {column}', { column: c.label })}
                             onClick={() => onSort(nextSort(sort, c.id, c.firstDir))}
                             className={`-mx-1 inline-flex items-center gap-1 whitespace-nowrap rounded px-1 uppercase tracking-wide transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${sorted ? 'text-ink' : ''} ${TOUCH_TALL}`}
                           >
@@ -237,7 +238,7 @@ export function DataTable<Row>({
                 onClick={() => setLimit((l) => l + PAGE_SIZE)}
                 className={`rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-brand/40 hover:text-brand ${TOUCH_TALL}`}
               >
-                {left > next ? `Show ${next} more (${left} left)` : `Show ${next} more`}
+                {left > next ? t('Show {count} more ({left} left)', { count: next, left }) : t('Show {count} more', { count: next })}
               </button>
             </div>
           ) : null}
@@ -274,12 +275,12 @@ function ColumnsMenu<Row>({ columns, shown, onChange }: { columns: DataColumn<Ro
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <path d="M9 4v16M15 4v16" />
         </svg>
-        Columns
+        {t('Columns')}
       </button>
       {open ? (
         <AnchoredPopover anchor={anchor} labelledBy={headingId} onClose={() => setOpen(false)} className="w-56 rounded-xl border border-line bg-surface p-2 shadow-lift">
           <p id={headingId} data-popover-heading tabIndex={-1} className="px-2 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wide text-ink-3 outline-none">
-            Show columns
+            {t('Show columns')}
           </p>
           {columns.map((c) => (
             <label key={c.id} className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink hover:bg-ground ${TOUCH_TALL}`}>

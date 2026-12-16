@@ -8,7 +8,8 @@ import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { downloadBlob, fileNameOf } from '../../lib/download';
-import { formatKpiValue } from '../../lib/kpi-format';
+import { kpiValueWords as formatKpiValue } from '../../lib/kpi-words';
+import { t } from '../../lib/i18n';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { LIGHT_LOOK, PeriodPicker, usePeriodParam } from './kpi-ui';
 import { NeedsInternet } from '../offline/NeedsInternet';
@@ -56,7 +57,7 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
       const blob = kind === 'xlsx' ? await kpisApi(apiClient).managementXlsx(filters, period) : await kpisApi(apiClient).managementPdf(filters, period);
       downloadBlob(fileNameOf(blob) ?? `management-kpis-${today}.${kind}`, blob);
     } catch {
-      setProblem('Couldn’t make the file. Please try again.');
+      setProblem(t('Couldn’t make the file. Please try again.'));
     } finally {
       setBusy(null);
     }
@@ -67,22 +68,22 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h2 id="mgmt-kpis" className="eyebrow">
-            Project KPIs
+            {t('Project KPIs')}
           </h2>
           <p className="text-sm text-ink-2" aria-live="polite">
-            {data ? `${data.period.label} · sort by a KPI to see the furthest off target first` : 'Loading…'}
+            {data ? t('{period} · sort by a KPI to see the furthest off target first', { period: data.period.label }) : t('Loading…')}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <PeriodPicker value={period} onChange={setPeriod} today={data?.today ?? today} customOpen={customOpen} onCustomOpen={setCustomOpen} />
           <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'xlsx'} onClick={() => void file('xlsx')} className={TOUCH_TALL}>
-            Excel
+            {t('Excel')}
           </Button>
           </NeedsInternet>
           <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'pdf'} onClick={() => void file('pdf')} className={TOUCH_TALL}>
-            PDF
+            {t('PDF')}
           </Button>
           </NeedsInternet>
         </div>
@@ -93,16 +94,16 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
         </p>
       ) : null}
       {q.isError && !data ? (
-        <LoadError what="the KPIs" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the KPIs')} onRetry={() => void q.refetch()} />
       ) : !data ? (
         <div className="skeleton h-48 rounded-xl" aria-hidden="true" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-2">No projects match these filters.</p>
+        <p className="text-sm text-ink-2">{t('No projects match these filters.')}</p>
       ) : (
         <div className={`transition-opacity ${q.isFetching && q.isPlaceholderData ? 'opacity-60' : ''}`}>
           {/* Below 1280 px: a card per project (every figure in view, as the health cards); the table from 1280 px. */}
           <label className="mb-3 flex max-w-xs flex-col gap-1 text-xs font-medium text-ink-2 xl:hidden">
-            Sort by
+            {t('Sort by')}
             <select
               value={`${sort.key}|${sort.desc ? 'desc' : 'asc'}`}
               onChange={(e) => {
@@ -111,15 +112,15 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
               }}
               className={`rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink ${TOUCH_TALL}`}
             >
-              <option value="name|asc">Project name</option>
+              <option value="name|asc">{t('Project name')}</option>
               {data.metrics.map((m) => (
                 <option key={m.metric} value={`${m.metric}|asc`}>
-                  {m.label}: furthest off target first
+                  {t('{label}: furthest off target first', { label: m.label })}
                 </option>
               ))}
             </select>
           </label>
-          <ul className="grid gap-3 sm:grid-cols-2 xl:hidden" aria-label="Project KPIs">
+          <ul className="grid gap-3 sm:grid-cols-2 xl:hidden" aria-label={t('Project KPIs')}>
             {rows.map((r) => (
               <li key={r.project.id} className="rounded-xl border border-line p-3">
                 <Link to={`/projects/${encodeURIComponent(r.project.id)}?tab=kpis`} className={`flex min-w-0 items-center gap-2 font-semibold text-ink hover:text-brand ${TOUCH_TALL}`}>
@@ -141,19 +142,19 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
           </ul>
           {/* Design pass (10 Dec 2026): with many KPIs the table is wider than a 1280px screen — it scrolls in its own box
               (a shadow at the edge says more is there) instead of being cut off at the page's edge. A long project name is\n              cut at 16rem (tooltip) and each KPI column keeps 7.5rem, so figures don't wrap word by word. */}
-          <div role="region" aria-label="Project KPIs table" tabIndex={0} className="table-scroll hidden overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 xl:block">
+          <div role="region" aria-label={t('Project KPIs table')} tabIndex={0} className="table-scroll hidden overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-brand/40 xl:block">
             <table className="w-full text-sm">
-              <caption className="sr-only">Each project’s KPIs for {data.period.label}, with their lights</caption>
+              <caption className="sr-only">{t('Each project’s KPIs for {period}, with their lights', { period: data.period.label })}</caption>
               <thead>
-                <tr className="border-b border-line text-left text-xs font-semibold text-ink-3">
-                  <th scope="col" aria-sort={ariaSort('name')} className="py-2 pe-3">
+                <tr className="border-b border-line text-start text-xs font-semibold text-ink-3">
+                  <th scope="col" aria-sort={ariaSort('name')} className="py-2 pe-3 text-start">
                     <button type="button" onClick={() => sortBy('name')} className={`font-semibold hover:text-ink ${TOUCH_SQUARE}`}>
-                      Project
+                      {t('Project')}
                     </button>
                   </th>
                   {data.metrics.map((m) => (
-                    <th key={m.metric} scope="col" aria-sort={ariaSort(m.metric)} className="min-w-[7.5rem] py-2 pe-3 text-right align-bottom">
-                      <button type="button" onClick={() => sortBy(m.metric)} className={`text-right font-semibold hover:text-ink ${TOUCH_SQUARE}`}>
+                    <th key={m.metric} scope="col" aria-sort={ariaSort(m.metric)} className="min-w-[7.5rem] py-2 pe-3 text-end align-bottom">
+                      <button type="button" onClick={() => sortBy(m.metric)} className={`text-end font-semibold hover:text-ink ${TOUCH_SQUARE}`}>
                         {m.label}
                       </button>
                     </th>
@@ -163,14 +164,14 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.project.id} className="border-b border-line/70">
-                    <th scope="row" className="max-w-[16rem] py-2 pe-3 text-left font-medium">
+                    <th scope="row" className="max-w-[16rem] py-2 pe-3 text-start font-medium">
                       <Link to={`/projects/${encodeURIComponent(r.project.id)}?tab=kpis`} className={`flex min-w-0 max-w-full items-center gap-2 text-ink hover:text-brand ${TOUCH_TALL}`} title={r.project.name}>
                         <ProjectAvatar project={r.project} size="xs" />
                         <bdi className="truncate">{r.project.name}</bdi>
                       </Link>
                     </th>
                     {data.metrics.map((m) => (
-                      <td key={m.metric} className="min-w-[7.5rem] py-2 pe-3 text-right tabular-nums">
+                      <td key={m.metric} className="min-w-[7.5rem] py-2 pe-3 text-end tabular-nums">
                         <Figure f={r.figures[m.metric]!} metric={m.metric} unit={m.unit} align="end" />
                       </td>
                     ))}
@@ -179,7 +180,7 @@ export function ManagementKpiTable({ filters, today }: { filters: ManagementFilt
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-ink-2">On target: at or better than the target. Close: within its amber band (10% of the target unless set). Off target: further off. Targets are the company’s unless a project sets its own.</p>
+          <p className="mt-2 text-xs text-ink-2">{t('On target: at or better than the target. Close: within its amber band (10% of the target unless set). Off target: further off. Targets are the company’s unless a project sets its own.')}</p>
         </div>
       )}
     </section>

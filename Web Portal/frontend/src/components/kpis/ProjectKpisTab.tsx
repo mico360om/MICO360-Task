@@ -17,6 +17,7 @@ import { TargetsEditor } from './TargetsEditor';
 import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { t as tx } from '../../lib/i18n';
 
 /** The project's own targets (whoever runs it): the company's unless set here. */
 function ProjectTargetsDialog({ projectId, onClose }: { projectId: string; onClose: () => void }) {
@@ -39,13 +40,13 @@ function ProjectTargetsDialog({ projectId, onClose }: { projectId: string; onClo
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
         <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1} className={`card relative ${dialogPanel('form')} flex flex-col overflow-y-auto p-5 outline-none animate-scale-in`}>
           <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">
-            This project’s targets
+            {tx('This project’s targets')}
           </h2>
           <div className="mt-3">
             {q.isError ? (
-              <LoadError what="the targets" onRetry={() => void q.refetch()} />
+              <LoadError what={tx('the targets')} onRetry={() => void q.refetch()} />
             ) : q.data ? (
-              <TargetsEditor metrics={q.data.metrics} level="project" busy={save.isPending} error={save.error ? (save.error instanceof ApiError ? save.error.message : 'Couldn’t save the targets.') : null} onSave={(c) => save.mutate(c)} onCancel={onClose} />
+              <TargetsEditor metrics={q.data.metrics} level="project" busy={save.isPending} error={save.error ? (save.error instanceof ApiError ? save.error.message : tx('Couldn’t save the targets.')) : null} onSave={(c) => save.mutate(c)} onCancel={onClose} />
             ) : (
               <div className="skeleton h-64 rounded-xl" aria-hidden="true" />
             )}
@@ -63,7 +64,7 @@ const download = async (make: () => Promise<Blob>, fallback: string, setProblem:
     const blob = await make();
     downloadBlob(fileNameOf(blob) ?? fallback, blob);
   } catch {
-    setProblem('Couldn’t make the file. Please try again.');
+    setProblem(tx('Couldn’t make the file. Please try again.'));
   } finally {
     setBusy(null);
   }
@@ -95,26 +96,26 @@ export function ProjectKpisTab({ projectId, onOpenTask, settingsAllowed = true }
     <div className="space-y-4" data-kpis="project">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-lg font-semibold text-ink">KPIs</h2>
+          <h2 className="font-display text-lg font-semibold text-ink">{tx('KPIs')}</h2>
           <p className="text-sm text-ink-2" aria-live="polite">
-            {data ? data.period.label : 'Loading…'}
+            {data ? data.period.label : tx('Loading…')}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <PeriodPicker value={period} onChange={setPeriod} today={today} customOpen={customOpen} onCustomOpen={setCustomOpen} />
           {data?.can.manage && settingsAllowed ? (
             <Button size="sm" variant="secondary" onClick={() => setTargets(true)} className={TOUCH_TALL}>
-              Targets
+              {tx('Targets')}
             </Button>
           ) : null}
           <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'pdf'} onClick={() => void download(() => kpisApi(apiClient).projectPdf(projectId, period), `project-kpis-${today}.pdf`, setProblem, setBusy, 'pdf')} className={TOUCH_TALL}>
-            PDF
+            {tx('PDF')}
           </Button>
           </NeedsInternet>
           <NeedsInternet>
           <Button size="sm" variant="secondary" disabled={!data} loading={busy === 'xlsx'} onClick={() => void download(() => kpisApi(apiClient).projectXlsx(projectId, period), `project-kpis-${today}.xlsx`, setProblem, setBusy, 'xlsx')} className={TOUCH_TALL}>
-            Excel
+            {tx('Excel')}
           </Button>
           </NeedsInternet>
         </div>
@@ -125,17 +126,17 @@ export function ProjectKpisTab({ projectId, onOpenTask, settingsAllowed = true }
         </p>
       ) : null}
       {q.isError && !data ? (
-        <LoadError what="the KPIs" onRetry={() => void q.refetch()} />
+        <LoadError what={tx('the KPIs')} onRetry={() => void q.refetch()} />
       ) : !data ? (
-        <div aria-busy="true" aria-label="Loading the KPIs" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div aria-busy="true" aria-label={tx('Loading the KPIs')} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="skeleton h-40 rounded-2xl" />
           ))}
         </div>
       ) : (
         <div className={`space-y-4 transition-opacity ${q.isFetching && q.isPlaceholderData ? 'opacity-60' : ''}`}>
-          {data.project.archived ? <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">This project is archived: its KPIs can be read and downloaded, not changed.</p> : null}
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPIs">
+          {data.project.archived ? <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{tx('This project is archived: its KPIs can be read and downloaded, not changed.')}</p> : null}
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={tx('KPIs')}>
             {data.tiles.map((t) => (
               <li key={t.metric} className="min-w-0">
                 <KpiTileCard

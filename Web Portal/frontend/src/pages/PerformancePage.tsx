@@ -18,11 +18,13 @@ import { todayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/company-clock';
 import { usePageName } from '../lib/page-meta';
 import { useAuthStore } from '../stores/auth-store';
+import { msg, t } from '../lib/i18n';
 
+/** English (msg): shown with t(). */
 const SCOPE_WORDS = {
-  self: 'Your own tasks in every project you’re on.',
-  admin: 'Their tasks in every project (you’re an administrator).',
-  manager: 'Their tasks in the projects you run only.',
+  self: msg('Your own tasks in every project you’re on.'),
+  admin: msg('Their tasks in every project (you’re an administrator).'),
+  manager: msg('Their tasks in the projects you run only.'),
 } as const;
 
 /**
@@ -53,7 +55,7 @@ export function PerformancePage() {
     retryDelay: queryRetryDelay,
   });
   const data = q.data;
-  usePageName(self ? 'My performance' : data ? `${data.person.name} · Performance` : 'Performance');
+  usePageName(self ? t('My performance') : data ? t('{name} · Performance', { name: data.person.name }) : t('Performance'));
   const [sheet, setSheet] = useState<KpiTile | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const today = data?.today ?? todayKey(timeZone);
@@ -61,7 +63,7 @@ export function PerformancePage() {
   const pickable = peopleQ.data ?? [];
   const personOptions: SelectOption[] | null = pickable.length
     ? [
-        { value: '', label: 'Me', hint: 'My performance' },
+        { value: '', label: t('Me'), hint: t('My performance') },
         ...pickable.map((p) => ({ value: p.id, label: p.name, icon: <Avatar name={p.name} src={p.avatarUrl} size="sm" decorative /> })),
         // Opened from a link (Workload, a project's team) for someone not in the list: still shown as chosen.
         ...(!self && data && !pickable.some((p) => p.id === param) ? [{ value: param!, label: data.person.name }] : []),
@@ -82,23 +84,23 @@ export function PerformancePage() {
 
   return (
     <div data-page="performance">
-      <PageHeader eyebrow="Workspace" title={self ? 'My performance' : (data?.person.name ?? 'Performance')} subtitle={self ? 'Your KPIs: on time, days late, workload and more. Only you, the managers of your projects and administrators see them.' : 'Their KPIs, as their manager or an administrator sees them.'}
+      <PageHeader eyebrow={t('Workspace')} title={self ? t('My performance') : (data?.person.name ?? t('Performance'))} subtitle={self ? t('Your KPIs: on time, days late, workload and more. Only you, the managers of your projects and administrators see them.') : t('Their KPIs, as their manager or an administrator sees them.')}
         // 1.24.3: the period shown; the server reads the same KPIs as this page, as you.
         actions={<DownloadPdfButton make={() => pagePdfApi(apiClient).performance(userId, period)} fallbackName={self ? 'My performance.pdf' : 'Performance.pdf'} disabled={!data || refused} />}
       />
       {refused ? (
         <div role="alert" className="card card-pad text-sm text-ink">
-          <p className="font-semibold">You can’t see this person’s performance.</p>
-          <p className="mt-1 text-ink-2">Only the person, the managers of their projects and administrators can.</p>
+          <p className="font-semibold">{t('You can’t see this person’s performance.')}</p>
+          <p className="mt-1 text-ink-2">{t('Only the person, the managers of their projects and administrators can.')}</p>
           <Link to="/performance" className="mt-2 inline-block font-semibold text-brand hover:underline touch-wide:!min-h-11">
-            Open my performance
+            {t('Open my performance')}
           </Link>
         </div>
       ) : null}
       {personOptions ? (
         <div data-person-picker className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span aria-hidden="true" className="text-sm font-semibold text-ink-2">View performance of</span>
-          <SearchableSelect ariaLabel="View performance of" value={self ? '' : param!} onChange={pickPerson} options={personOptions} size="lg" className="w-full sm:w-72" placeholder="Choose a person…" emptyText="No one by that name" />
+          <span aria-hidden="true" className="text-sm font-semibold text-ink-2">{t('View performance of')}</span>
+          <SearchableSelect ariaLabel={t('View performance of')} value={self ? '' : param!} onChange={pickPerson} options={personOptions} size="lg" className="w-full sm:w-72" placeholder={t('Choose a person…')} emptyText={t('No one by that name')} />
         </div>
       ) : null}
       {refused ? null : (
@@ -108,28 +110,28 @@ export function PerformancePage() {
               {data && !self ? <Avatar name={data.person.name} src={data.person.avatarUrl} size="md" /> : null}
               <div className="min-w-0">
                 <p className="text-sm font-medium text-ink" aria-live="polite">
-                  {data ? data.period.label : 'Loading…'}
+                  {data ? data.period.label : t('Loading…')}
                 </p>
-                {data ? <p className="text-xs text-ink-2">{SCOPE_WORDS[data.scope]}{!data.person.active ? ' This account is not active.' : ''}</p> : null}
+                {data ? <p className="text-xs text-ink-2">{t(SCOPE_WORDS[data.scope])}{!data.person.active ? ` ${t('This account is not active.')}` : ''}</p> : null}
               </div>
             </div>
             <PeriodPicker value={period} onChange={setPeriod} today={today} customOpen={customOpen} onCustomOpen={setCustomOpen} />
           </div>
           {q.isError && !data ? (
-            <LoadError what="the KPIs" onRetry={() => void q.refetch()} />
+            <LoadError what={t('the KPIs')} onRetry={() => void q.refetch()} />
           ) : !data ? (
-            <div aria-busy="true" aria-label="Loading the KPIs" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div aria-busy="true" aria-label={t('Loading the KPIs')} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="skeleton h-40 rounded-2xl" />
               ))}
             </div>
           ) : (
             <div className={`space-y-4 transition-opacity ${q.isFetching && q.isPlaceholderData ? 'opacity-60' : ''}`}>
-              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="KPIs">
-                {data.tiles.map((t) => (
-                  <li key={t.metric} className="min-w-0">
+              <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={t('KPIs')}>
+                {data.tiles.map((tile) => (
+                  <li key={tile.metric} className="min-w-0">
                     <KpiTileCard
-                      tile={t}
+                      tile={tile}
                       points={data.trend.points}
                       onOpen={(tile, from) => {
                         opener.current = from;
@@ -142,7 +144,7 @@ export function PerformancePage() {
               <TrendNote kind={data.trend.kind} points={data.trend.points} />
               <section className="card card-pad" aria-labelledby="perf-projects">
                 <h2 id="perf-projects" className="eyebrow mb-2">
-                  Projects counted
+                  {t('Projects counted')}
                 </h2>
                 {data.projects.length ? (
                   <ul className="flex flex-wrap gap-2">
@@ -156,7 +158,7 @@ export function PerformancePage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-ink-2">No projects yet.</p>
+                  <p className="text-sm text-ink-2">{t('No projects yet.')}</p>
                 )}
               </section>
             </div>

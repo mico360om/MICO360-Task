@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { aiProjectsApi } from '../../api/ai-projects';
 import { Sparkle } from './parts';
+import { t } from '../../lib/i18n';
 
 const PlanWithAiDialog = lazy(() => import('./PlanWithAiDialog'));
 
@@ -19,7 +20,7 @@ export default function PlanProjectButton() {
         data-plan-new
         className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand touch-wide:min-h-11"
       >
-        <Sparkle />Plan with AI
+        <Sparkle />{t('Plan with AI')}
       </button>
       {open ? (
         <Suspense fallback={null}>

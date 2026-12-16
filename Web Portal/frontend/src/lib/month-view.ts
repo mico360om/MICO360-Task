@@ -1,5 +1,8 @@
 import { dayKeyOf, isMonthTaskDone, monthPlace, type DateLike, type MonthClock, type MonthTask } from './board-month';
-import { dayKeyIn, dayText } from './day-words';
+import { dayKeyIn } from './day-words';
+import { boardDayText as dayText } from './board-date';
+import { currentLang, t } from './i18n';
+import { fmtDate } from './i18n/format';
 import { todayKey } from './due-date';
 
 /**
@@ -14,14 +17,24 @@ export { MONTH_NAMES };
 
 const yearOf = (month: string) => Number(month.slice(0, 4));
 const nameOf = (month: string) => MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? '';
+const monthDate = (month: string) => new Date(Date.UTC(yearOf(month), Number(month.slice(5, 7)) - 1, 15, 12));
+
+/** A month's name in the language in force ("November" / "نوفمبر"; `short`: "Nov"). */
+export function monthName(index: number, short = false): string {
+  const en = MONTH_NAMES[index] ?? '';
+  if (currentLang() === 'en') return short ? en.slice(0, 3) : en;
+  return fmtDate(new Date(Date.UTC(2026, index, 15, 12)), { timeZone: 'UTC', month: short ? 'short' : 'long' });
+}
 
 /** "November 2026". */
 export function monthTitle(month: string): string {
+  if (currentLang() !== 'en') return fmtDate(monthDate(month), { timeZone: 'UTC', month: 'long', year: 'numeric' });
   return `${nameOf(month)} ${yearOf(month)}`;
 }
 
 /** A month in a word beside the one shown: "Dec", or "Jan 2027" in another year. */
 export function monthWord(month: string, shown: string): string {
+  if (currentLang() !== 'en') return fmtDate(monthDate(month), { timeZone: 'UTC', month: 'short', ...(yearOf(month) === yearOf(shown) ? {} : { year: 'numeric' }) });
   const short = nameOf(month).slice(0, 3);
   return yearOf(month) === yearOf(shown) ? short : `${short} ${yearOf(month)}`;
 }
@@ -39,9 +52,9 @@ export function yearChoices(shown: string, thisMonth: string): number[] {
 
 /** What a month with no tasks on it says. */
 export function emptyMonthText(month: string, thisMonth: string): string {
-  if (month === thisMonth) return 'Nothing on this month’s board yet. Add a task with “New task” or a column’s +.';
-  if (month > thisMonth) return `Nothing planned for ${monthTitle(month)} yet.`;
-  return `Nothing was on the board in ${monthTitle(month)}.`;
+  if (month === thisMonth) return t('Nothing on this month’s board yet. Add a task with “New task” or a column’s +.');
+  if (month > thisMonth) return t('Nothing planned for {month} yet.', { month: monthTitle(month) });
+  return t('Nothing was on the board in {month}.', { month: monthTitle(month) });
 }
 
 /** A card's dates in the month view; `title` (on hover) gives a carried card's due day. */
@@ -54,27 +67,27 @@ export interface MonthCardDate {
 /** What a card reads: the shared rule's fields, and whether it waits for approval. */
 export type MonthCardTask = MonthTask & { approvalRequestedAt?: DateLike };
 
-export function monthCardDate(t: MonthCardTask, month: string, clock: MonthClock): MonthCardDate {
+export function monthCardDate(task: MonthCardTask, month: string, clock: MonthClock): MonthCardDate {
   const shownYear = month.slice(0, 4);
   // "5 Nov", or "5 Nov 2027" in another year than the month shown.
   const at = (key: string) => dayText(key, { year: key.slice(0, 4) !== shownYear });
-  if (isMonthTaskDone(t)) {
-    const when = t.completedAt ?? t.updatedAt;
+  if (isMonthTaskDone(task)) {
+    const when = task.completedAt ?? task.updatedAt;
     const d = when ? new Date(when) : null;
-    return { text: d && !Number.isNaN(d.getTime()) ? `Done ${at(dayKeyIn(d, clock.timeZone))}` : 'Done', overdue: false };
+    return { text: d && !Number.isNaN(d.getTime()) ? t('Done {date}', { date: at(dayKeyIn(d, clock.timeZone)) }) : t('Done'), overdue: false };
   }
-  const place = monthPlace(t, month, clock);
-  if (place === 'undated') return { text: 'No date', overdue: false };
-  const start = dayKeyOf(t.startDate, clock.timeZone);
-  const due = dayKeyOf(t.dueDate, clock.timeZone);
+  const place = monthPlace(task, month, clock);
+  if (place === 'undated') return { text: t('No date'), overdue: false };
+  const start = dayKeyOf(task.startDate, clock.timeZone);
+  const due = dayKeyOf(task.dueDate, clock.timeZone);
   // Waiting for approval is never late (owner, 30 Oct): its badge says so instead.
-  const late = Boolean(due) && !t.approvalRequestedAt && due! < clock.today;
-  if (place === 'carried' && late) return { text: `Overdue · from ${monthWord(due!.slice(0, 7), month)}`, overdue: true, title: `Due ${at(due!)}` };
+  const late = Boolean(due) && !task.approvalRequestedAt && due! < clock.today;
+  if (place === 'carried' && late) return { text: t('Overdue · from {month}', { month: monthWord(due!.slice(0, 7), month) }), overdue: true, title: t('Due {date}', { date: at(due!) }) };
   let text = '';
   if (due && start && start < due) text = span(start, due, at, shownYear);
-  else if (due) text = late ? at(due) : `Due ${at(due)}`;
-  else if (start) text = `From ${at(start)}`;
-  return late ? { text: `Overdue · ${text}`, overdue: true } : { text, overdue: false };
+  else if (due) text = late ? at(due) : t('Due {date}', { date: at(due) });
+  else if (start) text = t('From {date}', { date: at(start) });
+  return late ? { text: t('Overdue · {dates}', { dates: text }), overdue: true } : { text, overdue: false };
 }
 
 /** "5–20 Nov", "28 Oct – 4 Dec", "28 Dec – 4 Jan 2027". */
@@ -83,7 +96,7 @@ function span(start: string, due: string, at: (key: string) => string, shownYear
     const year = due.slice(0, 4) !== shownYear ? ` ${due.slice(0, 4)}` : '';
     return `${Number(start.slice(8, 10))}–${dayText(due, { year: false })}${year}`;
   }
-  return `${at(start)} – ${at(due)}`;
+  return t('{from} – {to}', { from: at(start), to: at(due) });
 }
 
 // ── The board in the month view ──

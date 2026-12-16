@@ -8,6 +8,7 @@ import { Glyph, ICONS, Initials, ROW } from './parts';
 import { WaitingIcon } from '../approvals/ApprovalChip';
 import { TaskKey } from '../TaskKey';
 import { OVERDUE_CLASS, STATUS_CLASS, dueTone } from '../../lib/colour-classes';
+import { plural, t as tx } from '../../lib/i18n';
 
 /**
  * One project's task lane for the shown weeks, read when its row is opened, and again as tasks or
@@ -21,23 +22,21 @@ function useTimelineTasks(projectId: string, range: { from: string; to: string }
 }
 
 /** "Show all 12 open tasks", on the project's own Tasks tab. */
-const allOpen = (n: number) => (n === 0 ? 'Open its tasks' : n === 1 ? 'Show its 1 open task' : `Show all ${n} open tasks`);
+const allOpen = (n: number) => (n === 0 ? tx('Open its tasks') : plural(n, { one: 'Show its 1 open task', other: 'Show all {count} open tasks' }));
 
 /** Under the rows: when some were cut, how many show and the project's open tasks; and its open tasks with no due date. */
 function footerParts(projectId: string, data: TimelineTasksData): ReactNode[] {
   const parts: ReactNode[] = [];
-  if (data.tasks.length === 0) parts.push(<span key="none">No tasks in these weeks.</span>);
+  if (data.tasks.length === 0) parts.push(<span key="none">{tx('No tasks in these weeks.')}</span>);
   if (data.matched > data.tasks.length) {
     parts.push(
-      <span key="shown">
-        {data.tasks.length} of {data.matched} shown
-      </span>,
+      <span key="shown">{tx('{shown} of {total} shown', { shown: data.tasks.length, total: data.matched })}</span>,
       <Link key="all" to={`/projects/${encodeURIComponent(projectId)}?tab=tasks`} className="font-semibold text-brand hover:underline">
         {allOpen(data.open)}
       </Link>,
     );
   }
-  if (data.undated) parts.push(<span key="undated">{data.undated === 1 ? '1 open task has no due date' : `${data.undated} open tasks have no due date`}</span>);
+  if (data.undated) parts.push(<span key="undated">{plural(data.undated, { one: '1 open task has no due date', other: '{count} open tasks have no due date' })}</span>);
   return parts;
 }
 
@@ -54,26 +53,26 @@ function TaskMark({ t, range, today }: { t: TimelineTask; range: { from: string;
         aria-hidden="true"
         data-tone={toneOf(t)}
         className={`absolute top-1/2 h-3 -translate-y-1/2 rounded ${TONE[toneOf(t)]} ${shape.startsBefore ? 'rounded-s-none' : ''} ${shape.endsAfter ? 'rounded-e-none' : ''}`}
-        style={{ left: `${shape.left}%`, width: `${shape.width}%` }}
+        style={{ insetInlineStart: `${shape.left}%`, width: `${shape.width}%` }}
       />
     );
   }
   if (shape.kind === 'marker') {
     return (
-      <span aria-hidden="true" className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rtl:translate-x-1/2" style={{ left: `${shape.x}%` }}>
+      <span aria-hidden="true" className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 rtl:translate-x-1/2" style={{ insetInlineStart: `${shape.x}%` }}>
         <span data-tone={toneOf(t)} className={`block h-2.5 w-2.5 ${t.isMilestone ? 'rotate-45 rounded-[2px]' : 'rounded-full'} ${TONE[toneOf(t)]}`} />
       </span>
     );
   }
   // Due before or after the shown weeks: a note at that edge.
-  const words = `due ${shortDay(t.due, today)}`;
+  const day = shortDay(t.due, today);
   return (
     <span
       aria-hidden="true"
       data-tone={toneOf(t)}
       className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px] font-semibold ${shape.kind === 'before' ? 'start-1.5' : 'end-1.5'} ${t.overdue ? OVERDUE_CLASS.text : 'text-ink-2'}`}
     >
-      {shape.kind === 'before' ? `◂ ${words}${t.overdue ? ' · overdue' : ''}` : `${words} ▸`}
+      {shape.kind === 'before' ? (t.overdue ? tx('◂ due {day} · overdue', { day }) : tx('◂ due {day}', { day })) : tx('due {day} ▸', { day })}
     </span>
   );
 }
@@ -110,15 +109,15 @@ export function ChartTaskRows({
   );
 
   return (
-    <ul aria-label={`Tasks of ${name}`} aria-busy={query.isLoading} className="border-t border-line-2 bg-surface-2/50">
+    <ul aria-label={tx('Tasks of {name}', { name })} aria-busy={query.isLoading} className="border-t border-line-2 bg-surface-2/50">
       {query.isLoading ? (
-        note('Loading tasks…')
+        note(tx('Loading tasks…'))
       ) : query.isError || !data ? (
         note(
           <>
-            <span>Couldn’t load these tasks.</span>
+            <span>{tx('Couldn’t load these tasks.')}</span>
             <button type="button" onClick={() => void query.refetch()} className="font-semibold text-brand hover:underline">
-              Try again
+              {tx('Try again')}
             </button>
           </>,
         )
@@ -140,11 +139,11 @@ export function ChartTaskRows({
                   {t.isMilestone ? <Glyph size={12} data-icon="milestone">{ICONS.diamond}</Glyph> : null}
                   {/* Waiting for approval: an hourglass (its words are in the row's name, and on hover). */}
                   {t.waiting && !t.done ? (
-                    <span data-icon="waiting" title="Waiting for approval" className="flex-none text-warning">
+                    <span data-icon="waiting" title={tx('Waiting for approval')} className="flex-none text-warning">
                       <WaitingIcon size={12} />
                     </span>
                   ) : null}
-                  <span className="min-w-0 truncate">{t.title}</span>
+                  <span dir="auto" className="min-w-0 truncate">{t.title}</span>
                 </button>
                 {/* Above the stretched button, so their names show on hover; the button's name says them too. */}
                 <Initials people={t.assignees} className="relative z-20" />
@@ -169,15 +168,15 @@ export function PhoneTaskList({ projectId, name, range, today, onOpenTask }: { p
   const footer = data ? footerParts(projectId, data) : [];
   const note = (content: ReactNode) => <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3.5 py-2 text-xs text-ink-2">{content}</li>;
   return (
-    <ul aria-label={`Tasks of ${name}`} aria-busy={query.isLoading} className="divide-y divide-line-2 border-t border-line-2">
+    <ul aria-label={tx('Tasks of {name}', { name })} aria-busy={query.isLoading} className="divide-y divide-line-2 border-t border-line-2">
       {query.isLoading ? (
-        note('Loading tasks…')
+        note(tx('Loading tasks…'))
       ) : query.isError || !data ? (
         note(
           <>
-            <span>Couldn’t load these tasks.</span>
+            <span>{tx('Couldn’t load these tasks.')}</span>
             <button type="button" onClick={() => void query.refetch()} className="min-h-[2rem] font-semibold text-brand">
-              Try again
+              {tx('Try again')}
             </button>
           </>,
         )
@@ -189,7 +188,7 @@ export function PhoneTaskList({ projectId, name, range, today, onOpenTask }: { p
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-[13px] ${t.done ? 'text-ink-3' : 'text-ink'}`}>
                     <TaskKey value={t.key} />
-                    <span className="ms-1.5">{t.title}</span>
+                    <span dir="auto" className="ms-1.5">{t.title}</span>
                   </span>
                   <span className={`block text-xs ${dueTone({ late: t.overdue })}`}>{phoneTaskLine(t, today)}</span>
                 </span>

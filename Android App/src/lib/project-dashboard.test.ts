@@ -371,9 +371,10 @@ describe.skipIf(!existsSync(webDashboard) || !existsSync(webParts))('the same as
 
   it('shows one completion figure under Work done, as the website’s Overview (components/project-dashboard/OverviewTab.tsx)', () => {
     const overview = readFileSync(resolve(webParts, '../OverviewTab.tsx'), 'utf8');
-    expect(overview).toContain('`${stats.completed} of ${stats.total} tasks · ${stats.pct}% done`');
+    // Arabic version (Dec 2026): the website's words are in t()/plural() — the English forms are the same text.
+    expect(overview).toContain("other: '{completed} of {count} tasks · {pct}% done' }, { completed: stats.completed, pct: stats.pct })");
     // 1.23.5: the website's bar follows a project's own completion (by weight when it counts so); the app shows the count.
-    expect(overview).toContain('<ProgressBar value={p.statsReady ? (p.completion?.pct ?? stats.pct) : 0} label="Work done"');
+    expect(overview).toContain("<ProgressBar value={p.statsReady ? (p.completion?.pct ?? stats.pct) : 0} label={t('Work done')}");
     const s = taskStats(sample, TODAY, 'UTC');
     expect(workDoneText(s, true)).toBe(`${s.completed} of ${s.total} tasks · ${s.pct}% done`);
   });

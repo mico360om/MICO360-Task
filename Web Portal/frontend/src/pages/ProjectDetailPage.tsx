@@ -54,18 +54,19 @@ import { isTaskDone } from '../lib/due-display';
 import { ArchiveIcon } from '../components/task-archive/ArchivedBadge';
 import { NeedsInternet, NeedsInternetArea } from '../components/offline/NeedsInternet';
 import { useNeedsInternet } from '../lib/offline/online-only';
+import { msg, t } from '../lib/i18n';
 
 type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'team';
 const TABS: Array<{ v: Tab; label: string }> = [
-  { v: 'overview', label: 'Overview' },
+  { v: 'overview', label: msg('Overview') },
   // 1.22.3 (owner): the project's Kanban board, inside its page (?tab=board).
-  { v: 'board', label: 'Board' },
-  { v: 'tasks', label: 'Tasks' },
-  { v: 'meetings', label: 'Meetings' },
-  { v: 'inspections', label: 'Inspections' },
+  { v: 'board', label: msg('Board') },
+  { v: 'tasks', label: msg('Tasks') },
+  { v: 'meetings', label: msg('Meetings') },
+  { v: 'inspections', label: msg('Inspections') },
   // Project KPIs: its KPIs with targets, lights and trends, and its own monthly KPIs (?tab=kpis).
-  { v: 'kpis', label: 'KPIs' },
-  { v: 'team', label: 'Team' },
+  { v: 'kpis', label: msg('KPIs') },
+  { v: 'team', label: msg('Team') },
 ];
 
 const PROJECT_STATUS_TONE: Record<string, BadgeTone> = {
@@ -75,7 +76,8 @@ const PROJECT_STATUS_TONE: Record<string, BadgeTone> = {
   COMPLETED: 'brand',
   ARCHIVED: 'neutral',
 };
-const statusLabel = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace('_', ' ');
+const STATUS_WORD: Record<string, string> = { PLANNING: msg('Planning'), ACTIVE: msg('Active'), ON_HOLD: msg('On hold'), COMPLETED: msg('Completed'), ARCHIVED: msg('Archived') };
+const statusLabel = (s: string) => (STATUS_WORD[s] ? t(STATUS_WORD[s]!) : s.charAt(0) + s.slice(1).toLowerCase().replace('_', ' '));
 
 /**
  * A project's dashboard: its details, progress, milestones and deadlines (Overview); its tasks by
@@ -172,10 +174,10 @@ export function ProjectDetailPage() {
   const teamRefused = (e: unknown) =>
     setTeamProblem(
       e instanceof ApiError && e.status === 403
-        ? 'Only this project’s owner, its managers or an administrator can change its team.'
+        ? t('Only this project’s owner, its managers or an administrator can change its team.')
         : e instanceof ApiError && e.message && !/^Request failed/.test(e.message)
           ? e.message
-          : 'Couldn’t change the team. Please try again.',
+          : t('Couldn’t change the team. Please try again.'),
     );
   const teamChange = { onMutate: () => setTeamProblem(null), onError: teamRefused, onSuccess: afterTeamChange };
   const addM = useMutation({ mutationFn: (userId: string) => membersApi(apiClient).add(id, userId), ...teamChange });
@@ -217,9 +219,9 @@ export function ProjectDetailPage() {
     : directory.filter((u) => u.active !== false).map((u) => ({ id: u.id, name: name(u), role: 'MEMBER' as const }));
   const personById = (userId: string) => {
     const u = directory.find((d) => d.id === userId);
-    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : 'Unknown';
+    return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : t('Unknown');
   };
-  const ownerName = (ownerId: string | null) => (ownerId ? personById(ownerId) : 'No owner');
+  const ownerName = (ownerId: string | null) => (ownerId ? personById(ownerId) : t('No owner'));
   // The named manager runs the project too: shown wherever the owner is.
   const managerName = project?.managerId ? personById(project.managerId) : null;
   // Avatar hotfix: a person's photo, from the team list or the people list (null: initials).
@@ -232,10 +234,10 @@ export function ProjectDetailPage() {
     onError: (e) =>
       setDetailsProblem(
         e instanceof ApiError && e.status === 403
-          ? 'Only this project’s owner, its managers or an administrator can change its owner.'
+          ? t('Only this project’s owner, its managers or an administrator can change its owner.')
           : e instanceof ApiError && e.status === 400 && e.message
             ? e.message
-            : 'Couldn’t change the owner. Please try again.',
+            : t('Couldn’t change the owner. Please try again.'),
       ),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['project', id] });
@@ -277,7 +279,7 @@ export function ProjectDetailPage() {
     // 1.23.8 one colour scheme: a column's colour is its status kind's.
     const base: TaskGroup[] = columns.map((c) => ({ id: c.id, name: c.name, color: statusColour(c.category), tasks: tasks.filter((t) => t.columnId === c.id) }));
     const orphans = tasks.filter((t) => !known.has(t.columnId));
-    if (orphans.length) base.push({ id: '__orphan', name: 'Uncategorized', color: 'rgb(var(--c-ink-3))', tasks: orphans });
+    if (orphans.length) base.push({ id: '__orphan', name: t('Uncategorized'), color: 'rgb(var(--c-ink-3))', tasks: orphans });
     return base;
   }, [columns, tasks]);
 
@@ -312,10 +314,10 @@ export function ProjectDetailPage() {
     const missing = isMissing(projectQ.error);
     return (
       <PageProblem
-        title={missing ? 'Project not found' : 'Couldn’t load this project'}
-        message={missing ? 'It may have been deleted, or the link is wrong.' : 'Check your connection and try again.'}
+        title={missing ? t('Project not found') : t('Couldn’t load this project')}
+        message={missing ? t('It may have been deleted, or the link is wrong.') : t('Check your connection and try again.')}
         backTo="/projects"
-        backLabel="Back to projects"
+        backLabel={t('Back to projects')}
         onRetry={missing ? undefined : () => void projectQ.refetch()}
         retrying={projectQ.isFetching}
       />
@@ -333,7 +335,7 @@ export function ProjectDetailPage() {
 
   return (
     <div>
-      <Breadcrumbs items={[{ label: 'Projects', to: '/projects' }, { label: project && !firstLoad ? <bdi>{project.name}</bdi> : '…' }]}>
+      <Breadcrumbs items={[{ label: t('Projects'), to: '/projects' }, { label: project && !firstLoad ? <bdi>{project.name}</bdi> : '…' }]}>
         {/* 1.22: Previous / Next project, in the Projects page's order (else active projects A–Z). */}
         <ProjectSteps projectId={id} />
       </Breadcrumbs>
@@ -358,11 +360,11 @@ export function ProjectDetailPage() {
           </div>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
               <span className="font-mono">{project.code}</span>
-              {project.number ? <><span aria-hidden>·</span><span>Project no. <span className="font-mono">{project.number}</span></span></> : null}
+              {project.number ? <><span aria-hidden>·</span><span>{t('Project no.')} <span dir="ltr" className="font-mono">{project.number}</span></span></> : null}
               {project.clientName ? <><span aria-hidden>·</span><span dir="auto">{project.clientName}</span></> : null}
               <span aria-hidden>·</span>
-              <span>Owner: {ownerName(project.ownerId)}</span>
-              {managerName ? <><span aria-hidden>·</span><span>Project manager: {managerName}</span></> : null}
+              <span>{t('Owner: {name}', { name: ownerName(project.ownerId) })}</span>
+              {managerName ? <><span aria-hidden>·</span><span>{t('Project manager: {name}', { name: managerName })}</span></> : null}
             </p>
           {/* Companies: only on a site with two or more (or a project in two or more). */}
           <ProjectCompanies project={project} />
@@ -374,61 +376,61 @@ export function ProjectDetailPage() {
           <button
             type="button"
             onClick={() => setSharing(true)}
-            title="Share this project with a client (read-only)"
+            title={t('Share this project with a client (read-only)')}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
             </svg>
-            <span className="max-sm:sr-only">Share with client</span>
+            <span className="max-sm:sr-only">{t('Share with client')}</span>
           </button>
         ) : null}
         {canEditProject && project ? (
           <button
             type="button"
             onClick={() => setSavingTemplate(true)}
-            title="Save this project’s board and tasks as a template for new projects"
+            title={t('Save this project’s board and tasks as a template for new projects')}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             {TemplateGlyph.save}
-            <span className="max-sm:sr-only">Save as template</span>
+            <span className="max-sm:sr-only">{t('Save as template')}</span>
           </button>
         ) : null}
         {canEditProject && project && readOnly === null ? (
           // Excel/CSV import (3 Dec 2026): tasks from a spreadsheet, into this project (whoever runs it).
           <Link
             to={`/import?kind=tasks&project=${encodeURIComponent(project.id)}`}
-            title="Add tasks to this project from an Excel or CSV file"
+            title={t('Add tasks to this project from an Excel or CSV file')}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
             </svg>
-            <span className="max-sm:sr-only">Import tasks</span>
+            <span className="max-sm:sr-only">{t('Import tasks')}</span>
           </Link>
         ) : null}
         {canEditProject && project ? (
           // Recycle Bin: this project's deleted tasks (the bin, filtered to it) — for the people who run it.
           <Link
             to={`/recycle-bin?project=${encodeURIComponent(project.id)}`}
-            title="This project’s deleted tasks (kept 60 days)"
+            title={t('This project’s deleted tasks (kept 60 days)')}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6M10 11v6M14 11v6" />
             </svg>
-            <span className="max-sm:sr-only">Deleted tasks</span>
+            <span className="max-sm:sr-only">{t('Deleted tasks')}</span>
           </Link>
         ) : null}
         {project ? (
           // Task archive: this project's archived tasks — anyone on it may look (read-only); Unarchive for the people who run it.
           <Link
             to={`/projects/${encodeURIComponent(project.id)}/archived`}
-            title="This project’s archived tasks (hidden from the board and lists, kept read-only)"
+            title={t('This project’s archived tasks (hidden from the board and lists, kept read-only)')}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             <ArchiveIcon size={16} />
-            <span className="max-sm:sr-only">Archived tasks</span>
+            <span className="max-sm:sr-only">{t('Archived tasks')}</span>
           </Link>
         ) : null}
         {canEditProject && project ? (
@@ -436,14 +438,14 @@ export function ProjectDetailPage() {
           <button
             type="button"
             onClick={() => setEditing(true)}
-            title={editHint?.title('Edit project')}
+            title={editHint?.title(t('Edit project'))}
             aria-keyshortcuts={editHint?.aria}
             className={`inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand ${TOUCH_SQUARE}`}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
             </svg>
-            <span className="max-sm:sr-only">Edit project</span>
+            <span className="max-sm:sr-only">{t('Edit project')}</span>
             <ShortcutHint action="edit" />
           </button>
           </NeedsInternet>
@@ -459,11 +461,11 @@ export function ProjectDetailPage() {
       {/* Stat tiles — a snapshot of every task by where it stands */}
       <div className={TILE_GRID}>
         {/* "—" until the tasks arrive: a zero would read as "this project has no tasks". */}
-        <StatTile label="Total tasks" value={statsReady ? stats.total : '—'} hint={statsReady && stats.pending ? `${stats.pending} not started` : ''} className={TILE_SPAN[0]} />
-        <StatTile label="Completed" value={statsReady ? stats.completed : '—'} tone="done" className={TILE_SPAN[1]} />
-        <StatTile label="Ongoing" value={statsReady ? stats.ongoing : '—'} tone="info" className={TILE_SPAN[2]} />
-        <StatTile label="Overdue" value={statsReady ? stats.overdue : '—'} tone="overdue" className={TILE_SPAN[3]} />
-        <StatTile label="Completion" value={statsReady ? `${completion.pct}%` : '—'} hint={statsReady && completion.mode === 'WEIGHT' ? `by weight · ${completion.countPct}% by count` : ''} tone="brand" className={TILE_SPAN[4]} />
+        <StatTile label={t('Total tasks')} value={statsReady ? stats.total : '—'} hint={statsReady && stats.pending ? t('{count} not started', { count: stats.pending }) : ''} className={TILE_SPAN[0]} />
+        <StatTile label={t('Completed')} value={statsReady ? stats.completed : '—'} tone="done" className={TILE_SPAN[1]} />
+        <StatTile label={t('Ongoing')} value={statsReady ? stats.ongoing : '—'} tone="info" className={TILE_SPAN[2]} />
+        <StatTile label={t('Overdue')} value={statsReady ? stats.overdue : '—'} tone="overdue" className={TILE_SPAN[3]} />
+        <StatTile label={t('Completion')} value={statsReady ? `${completion.pct}%` : '—'} hint={statsReady && completion.mode === 'WEIGHT' ? t('by weight · {pct}% by count', { pct: completion.countPct }) : ''} tone="brand" className={TILE_SPAN[4]} />
       </div>
       {/* The completion tile as a bar (its track drawn in the line colour: on the page ground it was invisible). */}
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
@@ -472,34 +474,34 @@ export function ProjectDetailPage() {
 
       {/* Tabs */}
       <div className="mt-5 flex items-end justify-between gap-3 border-b border-line">
-        <div role="tablist" aria-label="Project dashboard" className="-mb-px flex min-w-0 gap-1 overflow-x-auto">
-          {TABS.map((t) => (
+        <div role="tablist" aria-label={t('Project dashboard')} className="-mb-px flex min-w-0 gap-1 overflow-x-auto">
+          {TABS.map((one) => (
             <button
-              key={t.v}
+              key={one.v}
               type="button"
               role="tab"
-              aria-selected={tab === t.v}
-              onClick={() => show(t.v)}
-              className={`flex flex-none items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium ${TOUCH_TALL} ${tab === t.v ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'}`}
+              aria-selected={tab === one.v}
+              onClick={() => show(one.v)}
+              className={`flex flex-none items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium ${TOUCH_TALL} ${tab === one.v ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'}`}
             >
-              {t.label}
-              {tabCount(t.v) ? <span className="rounded-full bg-ground px-1.5 text-xs text-ink-2">{tabCount(t.v)}</span> : null}
+              {t(one.label)}
+              {tabCount(one.v) ? <span className="rounded-full bg-ground px-1.5 text-xs text-ink-2">{tabCount(one.v)}</span> : null}
             </button>
           ))}
         </div>
         {live ? (
-          <span className="mb-2 hidden flex-none items-center gap-1.5 text-xs text-ink-2 sm:inline-flex" title="Changes by others appear here as they happen">
+          <span className="mb-2 hidden flex-none items-center gap-1.5 text-xs text-ink-2 sm:inline-flex" title={t('Changes by others appear here as they happen')}>
             <span className="h-2 w-2 animate-pulse rounded-full bg-success" aria-hidden="true" />
-            Live
+            {t('Live')}
           </span>
         ) : null}
       </div>
 
-      <div className="mt-4" role="tabpanel" aria-label={TABS.find((t) => t.v === tab)!.label}>
+      <div className="mt-4" role="tabpanel" aria-label={t(TABS.find((one) => one.v === tab)!.label)}>
         {tab === 'overview' ? (
           projectQ.isError ? (
             <p role="alert" className="text-danger">
-              Couldn’t load this project. <button className="font-semibold underline" onClick={() => projectQ.refetch()}>Retry</button>
+              {t('Couldn’t load this project.')} <button className="font-semibold underline" onClick={() => projectQ.refetch()}>{t('Retry')}</button>
             </p>
           ) : (
             <OverviewTab
@@ -519,7 +521,7 @@ export function ProjectDetailPage() {
                   // Offline app (fix round 1): the owner, the team and the project's own details need the server.
                   <NeedsInternetArea>
                   <div className="w-60 max-w-full">
-                    <SearchableSelect ariaLabel="Project owner" placeholder="No owner" value={project.ownerId ?? ''} options={ownerOptions} onChange={(v) => ownerMut.mutate(v || null)} />
+                    <SearchableSelect ariaLabel={t('Project owner')} placeholder={t('No owner')} value={project.ownerId ?? ''} options={ownerOptions} onChange={(v) => ownerMut.mutate(v || null)} />
                   </div>
                   </NeedsInternetArea>
                 ) : null
@@ -575,17 +577,17 @@ export function ProjectDetailPage() {
         {tab === 'team' ? (
           <>
           <section className="card card-pad">
-            <h2 className="eyebrow mb-3">Team members</h2>
+            <h2 className="eyebrow mb-3">{t('Team members')}</h2>
             {project ? (
               <p className="mb-3 flex flex-wrap gap-x-2 text-sm text-ink-2">
-                <span>Owner: {ownerName(project.ownerId)}</span>
-                {managerName ? <><span aria-hidden>·</span><span>Project manager: {managerName}</span></> : null}
+                <span>{t('Owner: {name}', { name: ownerName(project.ownerId) })}</span>
+                {managerName ? <><span aria-hidden>·</span><span>{t('Project manager: {name}', { name: managerName })}</span></> : null}
               </p>
             ) : null}
             {teamProblem ? (
               <p role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
                 <span>{teamProblem}</span>
-                <button type="button" onClick={() => setTeamProblem(null)} aria-label="Dismiss" className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
+                <button type="button" onClick={() => setTeamProblem(null)} aria-label={t('Dismiss')} className="shrink-0 rounded px-1 opacity-80 hover:opacity-100">✕</button>
               </p>
             ) : null}
             <NeedsInternetArea when={canManage}>
@@ -637,8 +639,8 @@ function ProjectPageSkeleton() {
         </div>
       </div>
       <div className={TILE_GRID}>
-        {['Total tasks', 'Completed', 'Ongoing', 'Overdue', 'Completion'].map((label, i) => (
-          <StatTile key={label} label={label} value="—" hint={i === 0 ? '' : undefined} className={TILE_SPAN[i]} />
+        {[msg('Total tasks'), msg('Completed'), msg('Ongoing'), msg('Overdue'), msg('Completion')].map((label, i) => (
+          <StatTile key={label} label={t(label)} value="—" hint={i === 0 ? '' : undefined} className={TILE_SPAN[i]} />
         ))}
       </div>
       <div className="mt-3 h-2 rounded-full bg-line" />
@@ -648,7 +650,7 @@ function ProjectPageSkeleton() {
         ))}
       </div>
       {/* About a screen tall, so the page footer stays out of view until the page is drawn. */}
-      <div className="skeleton mt-4 h-[60vh] min-h-[16rem] rounded-2xl" role="status" aria-label="Loading project" />
+      <div className="skeleton mt-4 h-[60vh] min-h-[16rem] rounded-2xl" role="status" aria-label={t('Loading project')} />
     </div>
   );
 }

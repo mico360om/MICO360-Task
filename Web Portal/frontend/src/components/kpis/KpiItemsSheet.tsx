@@ -7,6 +7,7 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { LoadError } from '../ui/LoadError';
 import { TaskKey } from '../TaskKey';
 import { HEALTH_CLASS } from '../../lib/colour-classes';
+import { plural, t } from '../../lib/i18n';
 
 /** A row's words in the one scheme's tones: on time = on track, late = late. */
 const TONE: Record<KpiItemRow['tone'], string> = {
@@ -16,7 +17,6 @@ const TONE: Record<KpiItemRow['tone'], string> = {
   neutral: 'text-ink-2',
 };
 const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground touch-wide:!min-h-11';
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * The list behind a KPI's number, in a side sheet: the tasks (approvals, action items) it was counted
@@ -39,7 +39,7 @@ export function KpiItemsSheet({ title, queryKey, load, onClose, onOpenTask }: { 
       </span>
       <span className="flex min-w-0 flex-wrap gap-x-2 text-xs text-ink-2">
         {row.project ? <bdi className="truncate" title={row.project.name}>{row.project.name}</bdi> : null}
-        {row.peopleNames.length ? <bdi className="truncate" title={row.peopleNames.join(', ')}>{row.peopleNames.join(', ')}</bdi> : null}
+        {row.peopleNames.length ? <bdi className="truncate" title={row.peopleNames.join(t(', ', undefined, 'list'))}>{row.peopleNames.join(t(', ', undefined, 'list'))}</bdi> : null}
       </span>
       <span className={`block text-xs font-medium ${TONE[row.tone]}`}>
         <bdi>{row.detail}</bdi>
@@ -65,10 +65,20 @@ export function KpiItemsSheet({ title, queryKey, load, onClose, onOpenTask }: { 
                 <bdi>{title}</bdi>
               </h2>
               <p className="text-sm text-ink-2" role="status">
-                {data ? (data.total ? plural(data.total, data.metric === 'actionItems' ? 'action item' : data.metric === 'approvalTurnaround' ? 'decision' : 'task') : 'Nothing here.') : q.isLoading ? 'Loading…' : ''}
+                {data
+                  ? data.total
+                    ? data.metric === 'actionItems'
+                      ? plural(data.total, { one: '{count} action item', other: '{count} action items' })
+                      : data.metric === 'approvalTurnaround'
+                        ? plural(data.total, { one: '{count} decision', other: '{count} decisions' })
+                        : plural(data.total, { one: '{count} task', other: '{count} tasks' })
+                    : t('Nothing here.')
+                  : q.isLoading
+                    ? t('Loading…')
+                    : ''}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={onClose} aria-label={t('Close')} className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
@@ -82,7 +92,7 @@ export function KpiItemsSheet({ title, queryKey, load, onClose, onOpenTask }: { 
                 ))}
               </div>
             ) : q.isError ? (
-              <LoadError what="this list" onRetry={() => void q.refetch()} className="p-3" />
+              <LoadError what={t('this list')} onRetry={() => void q.refetch()} className="p-3" />
             ) : data && data.rows.length ? (
               <ul className="divide-y divide-line">
                 {data.rows.map((row, i) => (
@@ -102,10 +112,10 @@ export function KpiItemsSheet({ title, queryKey, load, onClose, onOpenTask }: { 
                 ))}
               </ul>
             ) : (
-              <p className="p-3 text-sm text-ink-2">Nothing to list.</p>
+              <p className="p-3 text-sm text-ink-2">{t('Nothing to list.')}</p>
             )}
           </div>
-          {data && data.total > data.rows.length ? <p className="border-t border-line px-4 py-2 text-xs text-ink-2">Showing the first {data.rows.length} of {data.total}.</p> : null}
+          {data && data.total > data.rows.length ? <p className="border-t border-line px-4 py-2 text-xs text-ink-2">{t('Showing the first {shown} of {total}.', { shown: data.rows.length, total: data.total })}</p> : null}
         </div>
       </div>
     </ModalPortal>

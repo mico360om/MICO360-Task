@@ -61,6 +61,6 @@ describe('words on a phone too (1.23.8, the month view’s minor 7)', () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
     const board = readFileSync(resolve(__dirname, '../board/Board.tsx'), 'utf8');
-    expect(board).toMatch(/options=\{PERIODS\}\s*density=\{false\}\s*words="always"/);
+    expect(board).toMatch(/options=\{PERIODS(\.map\([^\n]*\))?\}\s*density=\{false\}\s*words="always"/);
   });
 });

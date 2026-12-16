@@ -1,4 +1,4 @@
-import { clockText, dateTimeText } from '../lib/day-words';
+import { clockText, dateTimeText } from '../lib/day-words-local';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,19 +19,27 @@ import { readUserValue, writeUserValue } from '../lib/user-storage';
 import { useAuthStore } from '../stores/auth-store';
 import { DENSE_TEXT } from '../lib/density-tokens';
 import { ACTION_DOT, ACTION_TONE, ACTION_VERB, PROJECT_LINES, activityDayHeader, detailOf, titleOf } from '../lib/activity-lines';
+import { msg, t } from '../lib/i18n';
 
 const FILTERS: { value: ActivityKind | ''; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'CREATED', label: 'Created' },
-  { value: 'MOVED', label: 'Moved' },
-  { value: 'COMPLETED', label: 'Completed' },
-  { value: 'ASSIGNED', label: 'Assigned' },
+  { value: '', label: msg('All') },
+  { value: 'CREATED', label: msg('Created') },
+  { value: 'MOVED', label: msg('Moved') },
+  { value: 'COMPLETED', label: msg('Completed') },
+  { value: 'ASSIGNED', label: msg('Assigned') },
 ];
+/** "No created activity" — each filter's own empty title (its label, lower case, as before). */
+const NO_KIND_ACTIVITY: Partial<Record<string, string>> = {
+  CREATED: msg('No created activity'),
+  MOVED: msg('No moved activity'),
+  COMPLETED: msg('No completed activity'),
+  ASSIGNED: msg('No assigned activity'),
+};
 /** List (the newest 50) or Calendar (1.22). */
 type View = 'list' | 'calendar';
 const VIEWS: { value: View; label: string }[] = [
-  { value: 'list', label: 'List' },
-  { value: 'calendar', label: 'Calendar' },
+  { value: 'list', label: msg('List') },
+  { value: 'calendar', label: msg('Calendar') },
 ];
 
 
@@ -72,17 +80,17 @@ export function ActivityPage() {
     // The full content width, like the other list pages (owner, 19 Nov: "increase width"); the
     // page frame already caps it at 1680px, and the calendar view gets room for its days.
     <div>
-      <PageHeader eyebrow="Workspace" title="Activity" subtitle="Who did what, across your tasks and projects." />
+      <PageHeader eyebrow={t('Workspace')} title={t('Activity')} subtitle={t('Who did what, across your tasks and projects.')} />
 
       {/* Nothing to filter yet (the feed came back empty): no filters over an empty page. */}
       {nothingYet ? null : (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="flex flex-wrap gap-1.5">
             {FILTERS.map((f) => (
-              <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)} className={chip(filter === f.value)}>{f.label}</button>
+              <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)} className={chip(filter === f.value)}>{t(f.label)}</button>
             ))}
           </div>
-          <div role="group" aria-label="View" className="ms-auto inline-flex rounded-xl border border-line bg-surface p-0.5">
+          <div role="group" aria-label={t('View')} className="ms-auto inline-flex rounded-xl border border-line bg-surface p-0.5">
             {VIEWS.map((v) => (
               <button
                 key={v.value}
@@ -91,7 +99,7 @@ export function ActivityPage() {
                 onClick={() => setView(v.value)}
                 className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${view === v.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
-                {v.label}
+                {t(v.label)}
               </button>
             ))}
           </div>
@@ -109,31 +117,31 @@ export function ActivityPage() {
           {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-lg" />)}
         </div>
       ) : q.isError ? (
-        <LoadError what="activity" onRetry={() => void q.refetch()} />
+        <LoadError what={t('activity')} onRetry={() => void q.refetch()} />
       ) : rows.length === 0 && filter ? (
         // The feed has entries, just none of this kind: say that, not "no activity yet".
         <EmptyState
-          title={`No ${(FILTERS.find((f) => f.value === filter)?.label ?? 'matching').toLowerCase()} activity`}
-          action={<Button variant="secondary" size="sm" onClick={() => setFilter('')}>Show all activity</Button>}
+          title={t(NO_KIND_ACTIVITY[filter] ?? 'No matching activity')}
+          action={<Button variant="secondary" size="sm" onClick={() => setFilter('')}>{t('Show all activity')}</Button>}
         />
       ) : rows.length === 0 ? (
         noProjectsYet ? (
           // A company's first day: point to the first steps.
           <EmptyState
             icon={FirstStepsIcon}
-            title="No activity yet"
-            description="Who created, moved, finished or assigned which task will show up here. It all starts with a project."
+            title={t('No activity yet')}
+            description={t('Who created, moved, finished or assigned which task will show up here. It all starts with a project.')}
             action={<FirstStepsActions />}
           />
         ) : (
-          <EmptyState title="No activity yet" description="Task creations, moves, completions and assignments will show up here." />
+          <EmptyState title={t('No activity yet')} description={t('Task creations, moves, completions and assignments will show up here.')} />
         )
       ) : (
         <div className="flex flex-col gap-5">
           {groups.map(([header, items]) => (
             <section key={header}>
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-2">{header}</h2>
-              <ol className="ml-2 flex flex-col gap-1.5 border-l border-line pl-5 compact:gap-1">
+              <ol className="ms-2 flex flex-col gap-1.5 border-s border-line ps-5 compact:gap-1">
                 {items.map((a) => <ActivityRow key={a.id} a={a} onOpenTask={setOpenTaskId} />)}
               </ol>
             </section>
@@ -154,7 +162,7 @@ function ActivityRow({ a, onOpenTask, clockIn }: { a: ApiActivity; onOpenTask: (
   return (
     <li className="relative">
       <span
-        className={`absolute -left-[26px] top-3 h-2.5 w-2.5 rounded-full ring-4 ring-ground compact:top-2.5 ${ACTION_DOT[a.action] ?? 'bg-ink-3'}`}
+        className={`absolute -start-[26px] top-3 h-2.5 w-2.5 rounded-full ring-4 ring-ground compact:top-2.5 ${ACTION_DOT[a.action] ?? 'bg-ink-3'}`}
         aria-hidden="true"
       />
       {/* Compact rows (1.23.0, lib/density): less padding, the face and the words a step smaller. */}
@@ -162,20 +170,20 @@ function ActivityRow({ a, onOpenTask, clockIn }: { a: ApiActivity; onOpenTask: (
         <Avatar name={a.actor?.name ?? '?'} src={a.actor?.avatarUrl} size="sm" dense decorative />
         <div className="min-w-0 flex-1">
           <p className={`text-sm leading-snug text-ink ${DENSE_TEXT}`}>
-            <bdi className="font-semibold">{a.actor?.name ?? 'Someone'}</bdi>{' '}
-            <span className={ACTION_TONE[a.action] ?? 'text-ink-2'}>{ACTION_VERB[a.action] ?? a.action.toLowerCase().replace(/_/g, ' ')}</span>{' '}
+            <bdi className="font-semibold">{a.actor?.name ?? t('Someone')}</bdi>{' '}
+            <span className={ACTION_TONE[a.action] ?? 'text-ink-2'}>{ACTION_VERB[a.action] ? t(ACTION_VERB[a.action]!) : a.action.toLowerCase().replace(/_/g, ' ')}</span>{' '}
             {a.task ? (
               <TaskKeyButton value={a.task.key} onClick={() => onOpenTask(a.task!.id)} className="align-middle" />
             ) : PROJECT_LINES.has(a.action) && a.project ? (
               <bdi className="font-medium text-ink">{a.project.name}</bdi>
             ) : (
-              <span className="text-ink-2">a task</span>
+              <span className="text-ink-2">{t('a task')}</span>
             )}
             {/* A change the person confirmed in MICO AI says so, as in the task's own history. */}
             {a.meta?.via === 'mico-ai' ? (
               <>
                 {' '}
-                <span className="text-xs text-ink-2">via MICO AI</span>
+                <span className="text-xs text-ink-2">{t('via MICO AI')}</span>
               </>
             ) : null}
           </p>

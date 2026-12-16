@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client';
 import { projectsApi } from '../../api/projects';
 import { defaultProjectOrder, projectOrderOf, projectOrderState } from '../../lib/project-steps';
 import { stepsAt } from '../../lib/task-steps';
+import { t } from '../../lib/i18n';
 
 const STEP =
   'inline-flex h-8 flex-none items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-default disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink max-sm:h-11 max-sm:w-11 max-sm:px-0 touch-wide:h-11 touch-wide:!min-w-11';
@@ -32,30 +33,30 @@ export function ProjectSteps({ projectId }: { projectId: string }) {
   const nameOf = (id: string) => projects.find((p) => p.id === id)?.name;
   const tab = params.get('tab');
   const go = (id: string) => navigate({ pathname: `/projects/${encodeURIComponent(id)}`, search: tab ? `?tab=${encodeURIComponent(tab)}` : '' }, { state: projectOrderState(order) });
-  const titleFor = (label: string, id: string | null) => (id && nameOf(id) ? `${label}: ${nameOf(id)}` : label);
+  const titleFor = (label: string, id: string | null) => (id && nameOf(id) ? t('{label}: {name}', { label, name: nameOf(id) }) : label);
 
   return (
-    <nav aria-label="Step through projects" className="ms-auto flex flex-none items-center gap-1.5">
+    <nav aria-label={t('Step through projects')} className="ms-auto flex flex-none items-center gap-1.5">
       <button
         type="button"
         onClick={() => place.previous && go(place.previous)}
         disabled={!place.previous}
-        aria-label="Previous project"
-        title={titleFor('Previous project', place.previous)}
+        aria-label={t('Previous project')}
+        title={titleFor(t('Previous project'), place.previous)}
         className={STEP}
       >
         <Chevron back />
-        <span className="max-sm:sr-only">Previous project</span>
+        <span className="max-sm:sr-only">{t('Previous project')}</span>
       </button>
       <button
         type="button"
         onClick={() => place.next && go(place.next)}
         disabled={!place.next}
-        aria-label="Next project"
-        title={titleFor('Next project', place.next)}
+        aria-label={t('Next project')}
+        title={titleFor(t('Next project'), place.next)}
         className={STEP}
       >
-        <span className="max-sm:sr-only">Next project</span>
+        <span className="max-sm:sr-only">{t('Next project')}</span>
         <Chevron />
       </button>
     </nav>

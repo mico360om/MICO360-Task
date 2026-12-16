@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tx, useLanguage } from '../lib/i18n';
 
 export interface LineSeries {
   name: string;
@@ -51,6 +52,10 @@ function axisStep(max: number): number {
 export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', maxTicks = 6 }: LineChartProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
+  // Arabic version (Dec 2026): in a right-to-left page time runs right to left (as the calendar and the timeline),
+  // the value axis on the right. Drawn by mirroring every x position; the words themselves are never mirrored.
+  useLanguage();
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 
   useEffect(() => {
     const el = ref.current;
@@ -71,7 +76,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
   if (!hasData) {
     return (
       <div ref={ref}>
-        <p className="py-8 text-center text-sm text-ink-2">No data to chart yet.</p>
+        <p className="py-8 text-center text-sm text-ink-2">{tx('No data to chart yet.')}</p>
       </div>
     );
   }
@@ -82,7 +87,12 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
   const step = axisStep(rawMax);
   const top = Math.ceil(rawMax / step) * step;
 
-  const x = (i: number) => (n <= 1 ? PAD.left + plotW / 2 : PAD.left + (i / (n - 1)) * plotW);
+  /** An x position as drawn: mirrored in a right-to-left page. */
+  const mx = (v: number) => (rtl ? width - v : v);
+  /** Where a value sits along the time axis, left to right (the label thinning below works in these). */
+  const xu = (i: number) => (n <= 1 ? PAD.left + plotW / 2 : PAD.left + (i / (n - 1)) * plotW);
+  const x = (i: number) => mx(xu(i));
+  const flip = (a: 'start' | 'middle' | 'end') => (!rtl || a === 'middle' ? a : a === 'start' ? 'end' : 'start');
   const y = (v: number) => PAD.top + (1 - v / top) * plotH;
   const baseY = PAD.top + plotH;
 
@@ -91,7 +101,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
 
   // The first and last axis labels sit against their edge, so they are never cut off.
   const anchorOf = (i: number): 'start' | 'middle' | 'end' => (n <= 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle');
-  const tickX = (i: number) => (anchorOf(i) === 'start' ? Math.max(2, x(i) - 6) : anchorOf(i) === 'end' ? Math.min(width - 2, x(i) + 6) : x(i));
+  const tickX = (i: number) => (anchorOf(i) === 'start' ? Math.max(2, xu(i) - 6) : anchorOf(i) === 'end' ? Math.min(width - 2, xu(i) + 6) : xu(i));
 
   // Thin the x labels so a 30-day axis doesn't collide: about maxTicks of them, the last always shown,
   // and any that would run into the one before it (a narrow chart) left out.
@@ -128,12 +138,12 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
     `M ${x(run[0]!.i).toFixed(1)},${baseY.toFixed(1)} ` + run.map((p) => `L ${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') + ` L ${x(run.at(-1)!.i).toFixed(1)},${baseY.toFixed(1)} Z`;
   return (
     <div ref={ref} className="w-full">
-      <svg role="img" aria-label={ariaLabel} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block w-full">
+      <svg role="img" aria-label={ariaLabel} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block w-full" style={{ direction: 'ltr' }}>
         {/* gridlines + y labels */}
         {gridRows.map((g, idx) => (
           <g key={idx}>
-            <line x1={PAD.left} y1={g.yy} x2={width - PAD.right} y2={g.yy} stroke="rgb(var(--c-line))" strokeWidth={1} />
-            <text x={PAD.left - 6} y={g.yy + 3} textAnchor="end" fontSize={10} fill="rgb(var(--c-ink-3))">
+            <line x1={mx(PAD.left)} y1={g.yy} x2={mx(width - PAD.right)} y2={g.yy} stroke="rgb(var(--c-line))" strokeWidth={1} />
+            <text x={mx(PAD.left - 6)} y={g.yy + 3} textAnchor={flip('end')} fontSize={10} fill="rgb(var(--c-ink-3))">
               {g.v}
               {unit}
             </text>
@@ -173,7 +183,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
 
         {/* x tick labels */}
         {ticks.map(({ label, i }) => (
-          <text key={i} x={tickX(i)} y={height - 8} textAnchor={anchorOf(i)} fontSize={10} fill="rgb(var(--c-ink-3))">
+          <text key={i} x={mx(tickX(i))} y={height - 8} textAnchor={flip(anchorOf(i))} fontSize={10} fill="rgb(var(--c-ink-3))">
             {label}
           </text>
         ))}
@@ -184,7 +194,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
         {series.map((s) => (
           <li key={s.name} className="flex items-center gap-1.5 text-xs text-ink-2">
             <span className="inline-block h-2.5 w-2.5 flex-none rounded-sm" style={{ background: s.color }} aria-hidden />
-            {s.name}
+            <span dir="auto">{s.name}</span>
           </li>
         ))}
       </ul>

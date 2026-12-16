@@ -11,6 +11,7 @@ import { CategoryColourPicker } from '../categories/CategoryColourPicker';
 import { useOwnEscape } from '../task-drawer/save-state';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Toggle } from '../ui/Toggle';
+import { msg, plural, t } from '../../lib/i18n';
 
 /** A project's categories (every part of the site reads them under this key). */
 /** The task views whose rows carry categories (refreshed after a change to the list). */
@@ -20,7 +21,7 @@ export const categoriesKey = (projectId: string) => ['categories', projectId] as
 
 /** Below 768px: the section starts folded, so the rest of the window stays in reach on a phone. */
 const PHONE_QUERY = '(max-width: 47.9375em)';
-const SAVED_AT_ONCE = 'Changes to categories save straight away.';
+const SAVED_AT_ONCE = msg('Changes to categories save straight away.');
 const ROW_BUTTON = `rounded-lg border border-line px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${TOUCH_TALL}`;
 const ICON_BUTTON = `grid h-7 w-7 place-items-center rounded-lg border border-line text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${TOUCH_SQUARE}`;
 const BOX = `w-full rounded-lg border bg-surface px-3 py-1.5 text-sm text-ink outline-none focus:ring-2 ${TOUCH_TALL}`;
@@ -31,15 +32,15 @@ const isData = (d: unknown): d is ProjectCategories => !!d && typeof d === 'obje
 /** The server's words for a refused change (409 duplicate name → the shared words), else a plain retry line. */
 function problemOf(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.code === 'CATEGORY_DUPLICATE') return CATEGORY_WORDS.duplicate;
-    if (err.code === 'CATEGORY_IN_USE') return CATEGORY_WORDS.inUse;
+    if (err.code === 'CATEGORY_DUPLICATE') return t(CATEGORY_WORDS.duplicate);
+    if (err.code === 'CATEGORY_IN_USE') return t(CATEGORY_WORDS.inUse);
     if (err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return err.message;
   }
-  if (err instanceof TypeError) return 'The server couldn’t be reached. Please try again.';
-  return 'Couldn’t save that. Please try again.';
+  if (err instanceof TypeError) return t('The server couldn’t be reached. Please try again.');
+  return t('Couldn’t save that. Please try again.');
 }
 
-const tasksText = (n: number) => (n <= 0 ? 'No tasks' : `On ${n} ${n === 1 ? 'task' : 'tasks'}`);
+const tasksText = (n: number) => (n <= 0 ? t('No tasks') : plural(n, { one: 'On {count} task', other: 'On {count} tasks' }));
 
 const ARROW = (up: boolean) => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -62,7 +63,7 @@ function Swatch({ color }: { color: string }) {
   return (
     <>
       <span aria-hidden="true" style={categoryStyle(color)} className="cat-swatch h-3 w-3 flex-none rounded-[3px]" />
-      <span className="sr-only">{categoryTones(color).label}, </span>
+      <span className="sr-only">{t('{colour}, ', { colour: t(categoryTones(color).label) })}</span>
     </>
   );
 }
@@ -146,7 +147,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
     const before = qc.getQueryData(key);
     pendingFocus.current = focusKey ? { id: movedId, focusKey } : null;
     qc.setQueryData<ProjectCategories>(key, { ...data, categories: order.map((id, position) => ({ ...byId.get(id)!, position })) });
-    setAnnounce(`${byId.get(movedId)?.name ?? ''} moved to place ${order.indexOf(movedId) + 1} of ${order.length}.`);
+    setAnnounce(t('{name} moved to place {place} of {total}.', { name: byId.get(movedId)?.name ?? '', place: order.indexOf(movedId) + 1, total: order.length }));
     const ok = await change(() => api.reorder(projectId, order));
     if (!ok) qc.setQueryData(key, before);
   }
@@ -177,7 +178,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
     if (adding) return;
     const check = checkCategoryName(addName);
     if (!check.ok) {
-      setAddProblem(check.problem);
+      setAddProblem(t(check.problem));
       addRef.current?.focus();
       return;
     }
@@ -200,7 +201,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
     if (!renaming || renaming.busy) return;
     const current = categories.find((c) => c.id === renaming.id);
     const check = checkCategoryName(renaming.value);
-    if (!check.ok) return setRenaming({ ...renaming, problem: check.problem });
+    if (!check.ok) return setRenaming({ ...renaming, problem: t(check.problem) });
     if (current && check.name === current.name) return setRenaming(null);
     setRenaming({ ...renaming, busy: true, problem: null });
     try {
@@ -232,7 +233,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
   function askDelete(c: ApiCategory) {
     setMessage(null);
     if ((c.taskCount ?? 0) > 0) {
-      setMessage(CATEGORY_WORDS.inUse);
+      setMessage(t(CATEGORY_WORDS.inUse));
       return;
     }
     setDeleteError(null);
@@ -330,7 +331,7 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           {manage ? (
-            <span aria-hidden="true" title="Drag to reorder" className="flex-none cursor-grab text-ink-3 active:cursor-grabbing">
+            <span aria-hidden="true" title={t('Drag to reorder')} className="flex-none cursor-grab text-ink-3 active:cursor-grabbing">
               {GRIP}
             </span>
           ) : null}
@@ -353,43 +354,43 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
             // letter a line); when both don't fit, the buttons go to the next line, from the row's start.
             <span className={`flex min-w-0 flex-[1_1_10rem] flex-wrap items-baseline gap-x-2 ${c.retired ? 'text-ink-2' : 'text-ink'}`}>
               <bdi className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{c.name}</bdi>
-              {c.retired ? <span className="rounded bg-ground px-1.5 text-[11px] font-medium text-ink-2">{CATEGORY_WORDS.retired}</span> : null}
+              {c.retired ? <span className="rounded bg-ground px-1.5 text-[11px] font-medium text-ink-2">{t(CATEGORY_WORDS.retired)}</span> : null}
               {manage && c.taskCount !== undefined ? <span className="text-xs text-ink-3">{tasksText(c.taskCount)}</span> : null}
             </span>
           )}
           {manage && !renamingThis ? (
             <span className="flex flex-wrap items-center gap-1">
-              <button type="button" data-focus-key="up" onClick={() => move(c.id, -1, 'up')} disabled={i === 0} aria-label={`${CATEGORY_WORDS.moveUp} ${c.name}`} title={`${CATEGORY_WORDS.moveUp} (Alt+↑)`} aria-keyshortcuts="Alt+ArrowUp" className={ICON_BUTTON}>
+              <button type="button" data-focus-key="up" onClick={() => move(c.id, -1, 'up')} disabled={i === 0} aria-label={t('Move up {name}', { name: c.name })} title={t('Move up (Alt+↑)')} aria-keyshortcuts="Alt+ArrowUp" className={ICON_BUTTON}>
                 {ARROW(true)}
               </button>
-              <button type="button" data-focus-key="down" onClick={() => move(c.id, 1, 'down')} disabled={i === categories.length - 1} aria-label={`${CATEGORY_WORDS.moveDown} ${c.name}`} title={`${CATEGORY_WORDS.moveDown} (Alt+↓)`} aria-keyshortcuts="Alt+ArrowDown" className={ICON_BUTTON}>
+              <button type="button" data-focus-key="down" onClick={() => move(c.id, 1, 'down')} disabled={i === categories.length - 1} aria-label={t('Move down {name}', { name: c.name })} title={t('Move down (Alt+↓)')} aria-keyshortcuts="Alt+ArrowDown" className={ICON_BUTTON}>
                 {ARROW(false)}
               </button>
-              <button type="button" data-focus-key="rename" onClick={() => { setRecolouring(null); setRenaming({ id: c.id, value: c.name, problem: null, busy: false }); }} aria-label={`${CATEGORY_WORDS.rename} ${c.name}`} className={ROW_BUTTON}>
-                {CATEGORY_WORDS.rename}
+              <button type="button" data-focus-key="rename" onClick={() => { setRecolouring(null); setRenaming({ id: c.id, value: c.name, problem: null, busy: false }); }} aria-label={t('Rename {name}', { name: c.name })} className={ROW_BUTTON}>
+                {t(CATEGORY_WORDS.rename)}
               </button>
-              <button type="button" data-focus-key="colour" onClick={() => { setRenaming(null); setRecolouring(recolouringThis ? null : { id: c.id, color: c.color, busy: false }); }} aria-expanded={!!recolouringThis} aria-label={`Change colour of ${c.name}`} className={ROW_BUTTON}>
-                {CATEGORY_WORDS.colour}
+              <button type="button" data-focus-key="colour" onClick={() => { setRenaming(null); setRecolouring(recolouringThis ? null : { id: c.id, color: c.color, busy: false }); }} aria-expanded={!!recolouringThis} aria-label={t('Change colour of {name}', { name: c.name })} className={ROW_BUTTON}>
+                {t(CATEGORY_WORDS.colour)}
               </button>
               <button
                 type="button"
                 data-focus-key="retire"
                 onClick={() => void change(() => api.update(c.id, { retired: !c.retired }))}
-                aria-label={c.retired ? `Use ${c.name} again` : `${CATEGORY_WORDS.retire} ${c.name}`}
+                aria-label={c.retired ? t('Use {name} again', { name: c.name }) : t('Retire {name}', { name: c.name })}
                 className={ROW_BUTTON}
               >
-                {c.retired ? CATEGORY_WORDS.unretire : CATEGORY_WORDS.retire}
+                {c.retired ? t(CATEGORY_WORDS.unretire) : t(CATEGORY_WORDS.retire)}
               </button>
               <button
                 type="button"
                 data-focus-key="delete"
                 onClick={() => askDelete(c)}
-                aria-label={`${CATEGORY_WORDS.remove} ${c.name}`}
+                aria-label={t('Delete {name}', { name: c.name })}
                 aria-disabled={inUse ? true : undefined}
-                title={inUse ? CATEGORY_WORDS.inUse : undefined}
+                title={inUse ? t(CATEGORY_WORDS.inUse) : undefined}
                 className={`${ROW_BUTTON} ${inUse ? 'cursor-not-allowed opacity-40 hover:border-line hover:bg-transparent hover:text-ink-2' : 'hover:text-danger'}`}
               >
-                {CATEGORY_WORDS.remove}
+                {t(CATEGORY_WORDS.remove)}
               </button>
             </span>
           ) : null}
@@ -414,9 +415,9 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
   return (
     <section aria-labelledby={ids.heading} onKeyDown={keepEnterHere} className="rounded-2xl border border-line px-4 py-3">
       <h3 id={ids.heading} className="text-sm font-semibold text-ink">
-        <button type="button" aria-expanded={open} aria-controls={ids.panel} onClick={() => setOpen((o) => !o)} className={`-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1 text-left ${TOUCH_TALL}`}>
+        <button type="button" aria-expanded={open} aria-controls={ids.panel} onClick={() => setOpen((o) => !o)} className={`-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-1 text-start ${TOUCH_TALL}`}>
           <span className="flex-1">
-            {CATEGORY_WORDS.heading}
+            {t(CATEGORY_WORDS.heading)}
             {data && categories.length > 0 ? <span className="ms-1.5 font-normal text-ink-2">· {categories.length}</span> : null}
           </span>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`flex-none text-ink-2 transition-transform ${open ? 'rotate-180' : ''}`}>
@@ -425,43 +426,43 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
         </button>
       </h3>
       <div id={ids.panel} hidden={!open} className="mt-1 space-y-3">
-        <p id={ids.hint} className="text-xs text-ink-2">{CATEGORY_WORDS.settingsHint}</p>
+        <p id={ids.hint} className="text-xs text-ink-2">{t(CATEGORY_WORDS.settingsHint)}</p>
         {q.isLoading ? (
-          <p className="text-sm text-ink-2">Loading…</p>
+          <p className="text-sm text-ink-2">{t('Loading…')}</p>
         ) : q.isError && !data ? (
           <p role="alert" className="text-sm text-danger">
-            Couldn’t load the categories.{' '}
-            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">Retry</button>
+            {t('Couldn’t load the categories.')}{' '}
+            <button type="button" onClick={() => void q.refetch()} className="font-semibold underline">{t('Retry')}</button>
           </p>
         ) : (
           <>
-            {manage ? <p className="text-xs font-medium text-ink">{SAVED_AT_ONCE}</p> : <p className="text-xs text-ink-2">{CATEGORY_WORDS.notManager}</p>}
+            {manage ? <p className="text-xs font-medium text-ink">{t(SAVED_AT_ONCE)}</p> : <p className="text-xs text-ink-2">{t(CATEGORY_WORDS.notManager)}</p>}
             {message ? (
               <p role="alert" className="flex items-start justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
                 <span>{message}</span>
-                <button type="button" onClick={() => setMessage(null)} aria-label="Dismiss" className={`shrink-0 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>✕</button>
+                <button type="button" onClick={() => setMessage(null)} aria-label={t('Dismiss')} className={`shrink-0 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>✕</button>
               </p>
             ) : null}
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <div className="text-sm font-medium text-ink">{CATEGORY_WORDS.require}</div>
-                <p id={ids.requireHint} className="text-xs text-ink-2">{CATEGORY_WORDS.requireHint}</p>
+                <div className="text-sm font-medium text-ink">{t(CATEGORY_WORDS.require)}</div>
+                <p id={ids.requireHint} className="text-xs text-ink-2">{t(CATEGORY_WORDS.requireHint)}</p>
               </div>
               <Toggle
                 on={data?.requireCategory === true}
                 onChange={() => void toggleRequired()}
-                label={CATEGORY_WORDS.require}
+                label={t(CATEGORY_WORDS.require)}
                 describedBy={ids.requireHint}
                 disabled={!manage || (data?.requireCategory !== true && !categories.some((c) => !c.retired))}
               />
             </div>
             {manage && data?.requireCategory !== true && !categories.some((c) => !c.retired) ? (
-              <p className="text-xs text-ink-2">Add a category first: with none in use, nobody could add a task.</p>
+              <p className="text-xs text-ink-2">{t('Add a category first: with none in use, nobody could add a task.')}</p>
             ) : null}
             {categories.length === 0 ? (
-              <p className="text-sm text-ink-2">{CATEGORY_WORDS.none}</p>
+              <p className="text-sm text-ink-2">{t(CATEGORY_WORDS.none)}</p>
             ) : (
-              <ol ref={listRef} aria-label="Categories, in order" className="flex flex-col gap-1.5">
+              <ol ref={listRef} aria-label={t('Categories, in order')} className="flex flex-col gap-1.5">
                 {categories.map(row)}
               </ol>
             )}
@@ -473,9 +474,9 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
             {manage ? (
               // data-shortcut-form: Ctrl+S / Ctrl+Enter in here adds the category, not the project form's Save.
               <div role="group" aria-labelledby={ids.add} data-shortcut-form className="space-y-2 rounded-xl bg-ground/60 p-3">
-                <div id={ids.add} className="text-sm font-semibold text-ink">{CATEGORY_WORDS.add}</div>
+                <div id={ids.add} className="text-sm font-semibold text-ink">{t(CATEGORY_WORDS.add)}</div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={ids.addName} className="text-xs font-medium text-ink-2">Category name</label>
+                  <label htmlFor={ids.addName} className="text-xs font-medium text-ink-2">{t('Category name')}</label>
                   <div className="flex gap-2">
                     <input
                       id={ids.addName}
@@ -493,13 +494,13 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
                       }}
                       dir="auto"
                       maxLength={CATEGORY_NAME_MAX}
-                      placeholder="e.g. Electrical"
+                      placeholder={t('e.g. Electrical')}
                       aria-invalid={addProblem ? true : undefined}
                       aria-describedby={addProblem ? ids.addProblem : undefined}
                       className={`${box(!!addProblem)} min-w-0 flex-1`}
                     />
                     <button type="button" data-shortcut-submit onClick={() => void add()} disabled={adding} className={`flex-none rounded-lg bg-brand px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-95 disabled:opacity-60 ${TOUCH_TALL}`}>
-                      Add
+                      {t('Add')}
                     </button>
                   </div>
                   {addProblem ? (
@@ -509,8 +510,8 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
                   ) : null}
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-ink-2" aria-hidden="true">{CATEGORY_WORDS.colour}: {CATEGORY_TONES[newColor as keyof typeof CATEGORY_TONES]?.label ?? ''}</span>
-                  <CategoryColourPicker label={CATEGORY_WORDS.colour} value={newColor} onChange={setAddColor} />
+                  <span className="text-xs font-medium text-ink-2" aria-hidden="true">{t('Colour: {colour}', { colour: t(CATEGORY_TONES[newColor as keyof typeof CATEGORY_TONES]?.label ?? '') })}</span>
+                  <CategoryColourPicker label={t(CATEGORY_WORDS.colour)} value={newColor} onChange={setAddColor} />
                 </div>
               </div>
             ) : null}
@@ -519,15 +520,15 @@ export function CategoriesEditor({ projectId }: { projectId: string }) {
       </div>
       {deleting ? (
         <ConfirmDialog
-          title={`${CATEGORY_WORDS.remove} ${deleting.name}?`}
-          confirmLabel="Delete category"
-          keepLabel="Cancel"
+          title={t('Delete {name}?', { name: deleting.name })}
+          confirmLabel={t('Delete category')}
+          keepLabel={t('Cancel')}
           busy={deleteBusy}
           error={deleteError}
           onConfirm={() => void confirmDelete()}
           onClose={() => setDeleting(null)}
         >
-          No task uses it, so no task changes. This can’t be undone.
+          {t('No task uses it, so no task changes. This can’t be undone.')}
         </ConfirmDialog>
       ) : null}
     </section>
@@ -555,16 +556,16 @@ function RenameBox({ name, value, problem, busy, onChange, onSave, onCancel }: {
           }}
           dir="auto"
           maxLength={CATEGORY_NAME_MAX}
-          aria-label={`New name for ${name}`}
+          aria-label={t('New name for {name}', { name })}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? problemId : undefined}
           className={`${box(!!problem)} min-w-[8rem] flex-1`}
         />
         <button type="button" data-shortcut-submit onClick={onSave} disabled={busy} className={`rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
-          Save
+          {t('Save')}
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={ROW_BUTTON}>
-          Cancel
+          {t('Cancel')}
         </button>
       </span>
       {problem ? (
@@ -585,13 +586,13 @@ function ColourPanel({ name, color, busy, onChange, onSave, onCancel }: { name: 
   }, []);
   return (
     <div ref={ref} className="mt-2 flex flex-col gap-2 border-t border-line pt-2">
-      <CategoryColourPicker label={`Colour for ${name}`} value={color} onChange={onChange} disabled={busy} />
+      <CategoryColourPicker label={t('Colour for {name}', { name })} value={color} onChange={onChange} disabled={busy} />
       <div className="flex gap-2">
         <button type="button" onClick={onSave} disabled={busy} className={`rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white disabled:opacity-60 ${TOUCH_TALL}`}>
-          Save colour
+          {t('Save colour')}
         </button>
         <button type="button" onClick={onCancel} disabled={busy} className={ROW_BUTTON}>
-          Cancel
+          {t('Cancel')}
         </button>
       </div>
     </div>

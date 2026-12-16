@@ -206,7 +206,7 @@ describe('waiting for approval on the calendar (Stage 3)', () => {
     expect(itemName(item!)).toBe(`Pump check, ${STATUS_LABEL['in-progress'].toLowerCase()}, repeats, waiting for approval, high priority`);
     expect(itemName(item!)).toBe('Pump check, in progress, repeats, waiting for approval, high priority');
     expect(waits({ ...item!, status: 'done' })).toBe(false);
-    if (hasWeb('frontend/src/components/calendar/calendar-ui.tsx')) expect(readWeb('frontend/src/components/calendar/calendar-ui.tsx')).toContain("if (waits(item)) parts.push('waiting for approval');");
+    if (hasWeb('frontend/src/components/calendar/calendar-ui.tsx')) expect(readWeb('frontend/src/components/calendar/calendar-ui.tsx')).toContain("if (waits(item)) parts.push(tx('waiting for approval'));");
   });
   it('a repeat not created yet never waits, nor does a task nobody asked to approve', () => {
     const [item] = buildItems({ tasks: [task({ dueDate: '2026-10-31', approvalRequestedAt: null })], occurrences: [], series: [] }, CTX);

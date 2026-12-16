@@ -7,17 +7,20 @@ import { Button } from '../ui/Button';
 import { formatMeetingTimes, meetingStatusTone } from '../../lib/meetingFormat';
 import { meetingRepeatText } from '../../lib/meeting-repeat';
 import { zonedDayKey } from '../../lib/due-date';
-import { EmptyNote, RepeatIcon, SectionCard, dayText } from './parts';
+import { EmptyNote, RepeatIcon, SectionCard } from './parts';
+import { dayWords as dayText } from './words';
+import { msg, plural, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 import { TOUCH_TALL } from '../../lib/touch';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 
 type Filter = MeetingPhase | 'all';
-const FILTERS: Array<{ v: Filter; label: string }> = [
-  { v: 'upcoming', label: 'Upcoming' },
-  { v: 'ongoing', label: 'Under way' },
-  { v: 'completed', label: 'Held' },
-  { v: 'cancelled', label: 'Cancelled' },
-  { v: 'all', label: 'All' },
+const FILTERS: Array<{ v: Filter; label: string; none: string; show: string }> = [
+  { v: 'upcoming', label: msg('Upcoming'), none: msg('No upcoming meetings.'), show: msg('Show upcoming ({count})') },
+  { v: 'ongoing', label: msg('Under way'), none: msg('No under way meetings.'), show: msg('Show under way ({count})') },
+  { v: 'completed', label: msg('Held'), none: msg('No held meetings.'), show: msg('Show held ({count})') },
+  { v: 'cancelled', label: msg('Cancelled'), none: msg('No cancelled meetings.'), show: msg('Show cancelled ({count})') },
+  { v: 'all', label: msg('All'), none: msg('No all meetings.'), show: msg('Show all ({count})') },
 ];
 
 const ITEMS_SHOWN = 8;
@@ -28,7 +31,7 @@ function MeetingCard({ m, timeZone }: { m: ProjectMeeting; timeZone: string }) {
   const zone = m.timeZone || timeZone;
   const minutes = MINUTES[m.minutes];
   const muted = m.phase === 'cancelled' || m.phase === 'completed';
-  const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: zone }).format(new Date(m.startAt));
+  const day = fmtDate(m.startAt, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: zone });
   return (
     <li className="flex gap-3 rounded-xl border border-line bg-surface p-3 transition-colors hover:border-brand/30 sm:p-4" data-meeting={m.id}>
       <DateLeaf iso={m.startAt} timeZone={zone} tone={muted ? 'muted' : 'upcoming'} />
@@ -37,24 +40,24 @@ function MeetingCard({ m, timeZone }: { m: ProjectMeeting; timeZone: string }) {
           <Link to={`/meetings/${m.id}`} className={`min-w-0 break-words font-semibold hover:text-brand [@media(pointer:coarse)]:inline-flex touch-wide:min-h-11 [@media(pointer:coarse)]:items-center ${m.phase === 'cancelled' ? 'text-ink-3 line-through' : 'text-ink'}`}>
             <bdi>{m.title}</bdi>
           </Link>
-          {m.phase === 'ongoing' ? <Badge tone="brand" dot>Under way</Badge> : m.status !== 'SCHEDULED' ? <Badge tone={meetingStatusTone(m.status)}>{MEETING_STATUS_LABELS[m.status]}</Badge> : null}
+          {m.phase === 'ongoing' ? <Badge tone="brand" dot>{t('Under way')}</Badge> : m.status !== 'SCHEDULED' ? <Badge tone={meetingStatusTone(m.status)}>{t(MEETING_STATUS_LABELS[m.status])}</Badge> : null}
           {m.seriesId ? (
-            <span className="inline-flex items-center gap-1 text-xs text-ink-3" title="A repeating meeting"><RepeatIcon /> Repeats</span>
+            <span className="inline-flex items-center gap-1 text-xs text-ink-3" title={t('A repeating meeting')}><RepeatIcon /> {t('Repeats')}</span>
           ) : null}
         </div>
         <p className="mt-0.5 text-sm text-ink-2">
           <span className="sr-only">{day}, </span>
           {formatMeetingTimes(m.startAt, m.endAt, zone)}
-          {m.location ? <> · <bdi>{m.location}</bdi></> : m.onlineLink ? ' · Online' : ''}
+          {m.location ? <> · <bdi>{m.location}</bdi></> : m.onlineLink ? ` · ${t('Online')}` : ''}
         </p>
         <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-2">
-          <li title={m.attendees.join(', ')}>
-            {m.attendeeCount === 0 ? 'No attendees yet' : `${m.attendeeCount} ${m.attendeeCount === 1 ? 'person' : 'people'}`}
-            {m.attendees.length ? <span className="text-ink-3"> · <bdi>{m.attendees.slice(0, 3).join(', ')}</bdi>{m.attendeeCount > 3 ? ` +${m.attendeeCount - 3}` : ''}</span> : null}
+          <li title={m.attendees.join(t(', ', undefined, 'list'))}>
+            {m.attendeeCount === 0 ? t('No attendees yet') : plural(m.attendeeCount, { one: '{count} person', other: '{count} people' })}
+            {m.attendees.length ? <span className="text-ink-3"> · <bdi>{m.attendees.slice(0, 3).join(t(', ', undefined, 'list'))}</bdi>{m.attendeeCount > 3 ? ` +${m.attendeeCount - 3}` : ''}</span> : null}
           </li>
-          {minutes ? <li><Badge tone={minutes.tone}>{minutes.label}</Badge></li> : null}
-          {m.decisionCount ? <li>{m.decisionCount} {m.decisionCount === 1 ? 'decision' : 'decisions'}</li> : null}
-          {m.openActionItemCount ? <li className="font-medium text-warning">{m.openActionItemCount} open action {m.openActionItemCount === 1 ? 'item' : 'items'}</li> : null}
+          {minutes ? <li><Badge tone={minutes.tone}>{t(minutes.label)}</Badge></li> : null}
+          {m.decisionCount ? <li>{plural(m.decisionCount, { one: '{count} decision', other: '{count} decisions' })}</li> : null}
+          {m.openActionItemCount ? <li className="font-medium text-warning">{plural(m.openActionItemCount, { one: '{count} open action item', other: '{count} open action items' })}</li> : null}
         </ul>
       </div>
     </li>
@@ -106,11 +109,11 @@ export function MeetingsTab({
   if (failed && !data) {
     return (
       <p role="alert" className="card card-pad text-sm text-danger">
-        Couldn’t load the project’s meetings. <button type="button" className="font-semibold underline" onClick={onRetry}>Retry</button>
+        {t('Couldn’t load the project’s meetings.')} <button type="button" className="font-semibold underline" onClick={onRetry}>{t('Retry')}</button>
       </p>
     );
   }
-  if (loading && !data) return <div className="skeleton h-48 rounded-xl" role="status" aria-label="Loading meetings" />;
+  if (loading && !data) return <div className="skeleton h-48 rounded-xl" role="status" aria-label={t('Loading meetings')} />;
 
   const items = data?.actionItems ?? [];
   const openItems = items.filter((x) => x.status !== 'COMPLETED' && x.status !== 'CANCELLED');
@@ -120,7 +123,7 @@ export function MeetingsTab({
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="min-w-0 space-y-3 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div role="group" aria-label="Show meetings" className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-ground p-1">
+          <div role="group" aria-label={t('Show meetings')} className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-ground p-1">
             {FILTERS.map((f) => (
               <button
                 key={f.v}
@@ -132,29 +135,29 @@ export function MeetingsTab({
                 }}
                 className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${TOUCH_TALL} touch-wide:!min-w-11 ${filter === f.v ? 'bg-surface text-ink shadow-soft' : 'text-ink-2 hover:text-ink'}`}
               >
-                {f.label} <span className="tabular-nums text-ink-3">{counts[f.v]}</span>
+                {t(f.label)} <span className="tabular-nums text-ink-3">{counts[f.v]}</span>
               </button>
             ))}
           </div>
-          {onNew ? <Button size="sm" onClick={onNew} className={TOUCH_TALL}>+ New meeting</Button> : null}
+          {onNew ? <Button size="sm" onClick={onNew} className={TOUCH_TALL}>{t('+ New meeting')}</Button> : null}
         </div>
         {shown.length === 0 ? (
           // On the page itself (not in a card), so it gets a box of its own.
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-2">
             <p>
               {meetings.length === 0
-                ? 'No meetings in this project yet. Schedule one — it can repeat daily, weekly or monthly.'
-                : `No ${FILTERS.find((f) => f.v === filter)!.label.toLowerCase()} meetings.`}
+                ? t('No meetings in this project yet. Schedule one — it can repeat daily, weekly or monthly.')
+                : t(FILTERS.find((f) => f.v === filter)!.none)}
             </p>
             {elsewhere ? (
               <button type="button" onClick={() => setFilter(elsewhere.v)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
-                Show {elsewhere.label.toLowerCase()} ({counts[elsewhere.v]})
+                {t(elsewhere.show, { count: counts[elsewhere.v] })}
               </button>
             ) : null}
           </div>
         ) : (
           <>
-            <ul aria-label="Meetings" className="flex flex-col gap-2">
+            <ul aria-label={t('Meetings')} className="flex flex-col gap-2">
               {(allMeetings ? shown : shown.slice(0, MEETINGS_SHOWN)).map((m) => <MeetingCard key={m.id} m={m} timeZone={timeZone} />)}
             </ul>
             {shown.length > MEETINGS_SHOWN ? (
@@ -164,7 +167,7 @@ export function MeetingsTab({
                 aria-expanded={allMeetings}
                 className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-brand transition-colors hover:border-brand"
               >
-                {allMeetings ? 'Show fewer' : `Show all ${shown.length} meetings`}
+                {allMeetings ? t('Show fewer') : t('Show all {count} meetings', { count: shown.length })}
               </button>
             ) : null}
           </>
@@ -172,9 +175,9 @@ export function MeetingsTab({
       </div>
 
       <div className="min-w-0 space-y-4">
-        <SectionCard id="pd-series" title="Repeating meetings">
+        <SectionCard id="pd-series" title={t('Repeating meetings')}>
           {(data?.series ?? []).length === 0 ? (
-            <EmptyNote>No repeating meetings.</EmptyNote>
+            <EmptyNote>{t('No repeating meetings.')}</EmptyNote>
           ) : (
             <ul className="flex flex-col gap-2.5">
               {data!.series.map((s) => (
@@ -185,8 +188,8 @@ export function MeetingsTab({
                   </Link>
                   <p className="text-xs text-ink-2">{meetingRepeatText(s.rule, s.firstStartAt ?? s.nextStartAt ?? new Date().toISOString(), timeZone)}</p>
                   <p className="text-xs text-ink-3">
-                    {s.nextStartAt ? `Next: ${dayText(zonedDayKey(new Date(s.nextStartAt), timeZone))}` : 'No upcoming meeting'}
-                    {s.upcoming > 1 ? ` · ${s.upcoming} planned` : ''}
+                    {s.nextStartAt ? t('Next: {day}', { day: dayText(zonedDayKey(new Date(s.nextStartAt), timeZone)) }) : t('No upcoming meeting')}
+                    {s.upcoming > 1 ? ` · ${t('{count} planned', { count: s.upcoming })}` : ''}
                   </p>
                 </li>
               ))}
@@ -194,16 +197,16 @@ export function MeetingsTab({
           )}
         </SectionCard>
 
-        <SectionCard id="pd-decisions" title="Decisions">
+        <SectionCard id="pd-decisions" title={t('Decisions')}>
           {(data?.decisions ?? []).length === 0 ? (
-            <EmptyNote>No decisions recorded yet. Notes marked “Decision” in a meeting appear here.</EmptyNote>
+            <EmptyNote>{t('No decisions recorded yet. Notes marked “Decision” in a meeting appear here.')}</EmptyNote>
           ) : (
             <ul className="flex flex-col gap-2.5">
               {data!.decisions.slice(0, ITEMS_SHOWN).map((d) => (
                 <li key={d.id} className="border-s-2 border-success/50 ps-2.5">
                   <p dir="auto" className="text-start text-sm text-ink [overflow-wrap:anywhere]">{d.text}</p>
                   <p className="text-xs text-ink-3">
-                    <Link to={`/meetings/${d.meetingId}`} className="hover:text-brand"><bdi>{d.meetingTitle ?? 'Meeting'}</bdi></Link> · {dayText(zonedDayKey(new Date(d.at), timeZone))}
+                    <Link to={`/meetings/${d.meetingId}`} className="hover:text-brand"><bdi>{d.meetingTitle ?? t('Meeting')}</bdi></Link> · {dayText(zonedDayKey(new Date(d.at), timeZone))}
                   </p>
                 </li>
               ))}
@@ -213,17 +216,17 @@ export function MeetingsTab({
 
         <SectionCard
           id="pd-actions"
-          title="Action items"
+          title={t('Action items')}
           action={items.length > openItems.slice(0, ITEMS_SHOWN).length ? (
             <button type="button" onClick={() => setAllItems((v) => !v)} aria-expanded={allItems} className="text-xs font-semibold text-brand hover:underline">
-              {allItems ? 'Open only' : `Show all ${items.length}`}
+              {allItems ? t('Open only') : t('Show all {count}', { count: items.length })}
             </button>
           ) : null}
         >
           {items.length === 0 ? (
-            <EmptyNote>No action items yet.</EmptyNote>
+            <EmptyNote>{t('No action items yet.')}</EmptyNote>
           ) : itemsShown.length === 0 ? (
-            <EmptyNote>Every action item is done.</EmptyNote>
+            <EmptyNote>{t('Every action item is done.')}</EmptyNote>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {itemsShown.map((x) => {
@@ -232,12 +235,12 @@ export function MeetingsTab({
                   <li key={x.id} className="py-2 first:pt-0 last:pb-0">
                     <p dir="auto" className={`text-start text-sm [overflow-wrap:anywhere] ${done ? 'text-ink-3 line-through' : 'text-ink'}`}>{x.description}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
-                      <span>{x.assignee ? <bdi>{x.assignee.name}</bdi> : 'Unassigned'}</span>
+                      <span>{x.assignee ? <bdi>{x.assignee.name}</bdi> : t('Unassigned')}</span>
                       {x.dueDate ? (
-                        <span className={x.overdue ? `font-semibold ${OVERDUE_CLASS.text}` : ''}>{x.overdue ? 'Overdue · ' : 'Due '}{dayText(x.dueDate.slice(0, 10))}</span>
+                        <span className={x.overdue ? `font-semibold ${OVERDUE_CLASS.text}` : ''}>{x.overdue ? t('Overdue · {day}', { day: dayText(x.dueDate.slice(0, 10)) }) : t('Due {day}', { day: dayText(x.dueDate.slice(0, 10)) })}</span>
                       ) : null}
-                      {x.status !== 'OPEN' ? <span className="text-ink-3">{ACTION_STATUS_LABELS[x.status]}</span> : null}
-                      {x.meetingId ? <Link to={`/meetings/${x.meetingId}`} className="text-ink-3 hover:text-brand">· <bdi>{x.meetingTitle ?? 'Meeting'}</bdi></Link> : null}
+                      {x.status !== 'OPEN' ? <span className="text-ink-3">{t(ACTION_STATUS_LABELS[x.status])}</span> : null}
+                      {x.meetingId ? <Link to={`/meetings/${x.meetingId}`} className="text-ink-3 hover:text-brand">· <bdi>{x.meetingTitle ?? t('Meeting')}</bdi></Link> : null}
                     </p>
                   </li>
                 );

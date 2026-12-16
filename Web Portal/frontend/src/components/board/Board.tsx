@@ -69,16 +69,18 @@ import { projectHealthKey } from '../../api/project-health';
 import { NEEDS_INTERNET, NeedsInternetError, useNeedsInternet } from '../../lib/offline/online-only';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { announceNeedsInternet } from '../offline/NeedsInternetNotice';
+// `tx`: this file names its tasks `t` (lib/i18n's t()).
+import { msg, t as tx } from '../../lib/i18n';
 /** Fix round 1: the offline board's words. */
-const OFFLINE_BOARD_NOTE = 'Offline — showing every synced task';
-const ORDER_NEEDS_INTERNET = 'Order changes need internet.';
+const OFFLINE_BOARD_NOTE = msg('Offline — showing every synced task');
+const ORDER_NEEDS_INTERNET = msg('Order changes need internet.');
 
 /** The board's columns and cards — and (1.23.0, for its Table view) the project's columns and tasks as the server sent them. */
 type BoardData = { columns: KanbanColumnData[]; idByKey: Record<string, string>; apiColumns?: ApiColumn[]; tasks?: ApiTask[] };
 type MoveVars = { id: string; toColumnId: string; taskKey: string; toIndex: number; orderedIds: string[] };
 
 /** Offline (the installed app keeps the move to send later; a tab queues it in the old queue): what the board says. */
-const OFFLINE_MOVE = 'You’re offline — the move was saved and will sync when you reconnect.';
+const OFFLINE_MOVE = msg('You’re offline — the move was saved and will sync when you reconnect.');
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError && e.message ? e.message : fallback);
 // Admin-triggered carry-forward runs at most once per app session (the server sweep handles the rest).
@@ -87,8 +89,8 @@ const NO_PROJECTS: ReadonlySet<string> = new Set();
 /** No search: no card's text is read. */
 const NO_DOCS: ReadonlyMap<string, string> = new Map();
 const VIEWS = [
-  { value: 'board' as const, label: 'Board', icon: VIEW_ICONS.board },
-  { value: 'table' as const, label: 'Table', icon: VIEW_ICONS.table },
+  { value: 'board' as const, label: msg('Board'), icon: VIEW_ICONS.board },
+  { value: 'table' as const, label: msg('Table'), icon: VIEW_ICONS.table },
 ];
 
 export interface BoardProps {
@@ -220,7 +222,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     try {
       await fn();
     } catch (e) {
-      setColumnError(errorText(e, 'Couldn’t save that column change. Check your connection and try again.'));
+      setColumnError(errorText(e, tx('Couldn’t save that column change. Check your connection and try again.')));
     } finally {
       refreshBoard();
     }
@@ -312,7 +314,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     // (After onMutate: the context's type comes from it.)
     onSuccess: (result, vars, ctx) => {
       if (result === 'queued') {
-        setNotice(OFFLINE_MOVE);
+        setNotice(tx(OFFLINE_MOVE));
         return;
       }
       const { moved, orderSaved } = result;
@@ -320,8 +322,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       forgetQueuedMoves(vars.id, ctx?.sentAt ?? 0, ctx?.ownerId ?? null);
       const waits = approvalNotice(vars.toColumnId, moved);
       if (waits) setNotice(waits);
-      else if (!orderSaved) setNotice(ORDER_NOT_SAVED);
-      tellWhere(moved, (word) => `Moved — it’s in ${word} now.`);
+      else if (!orderSaved) setNotice(tx(ORDER_NOT_SAVED));
+      tellWhere(moved, (word) => tx('Moved — it’s in {month} now.', { month: word }));
     },
     onError: (e, vars, ctx) => {
       // Fix round 2: refused offline by the api client (an approval move goes online only) — back where it was,
@@ -403,13 +405,13 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     },
     onSuccess: (moved, vars, ctx) => {
       if (moved === 'queued') {
-        setNotice(OFFLINE_MOVE);
+        setNotice(tx(OFFLINE_MOVE));
         return;
       }
       forgetQueuedMoves(vars.id, ctx?.sentAt ?? 0, ctx?.ownerId ?? null); // review fix #16 (only the mover's queue)
       const waits = approvalNotice(vars.toColumnId, moved);
       if (waits) setNotice(waits);
-      tellWhere(moved, (word) => `Moved — it’s in ${word} now.`);
+      tellWhere(moved, (word) => tx('Moved — it’s in {month} now.', { month: word }));
     },
     onError: (e, vars, ctx) => {
       // Fix round 2: refused offline by the api client (an approval move goes online only) — back where it was,
@@ -444,8 +446,13 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     }
     const target = targetColumnFor(columns, status);
     if (!target) {
-      const name = projects.find((p) => p.id === t.projectId)?.name ?? 'Its project';
-      setNotice(`${name} has no “${STATUS_META[status]!.label}” column, so ${taskKey} stayed where it was.`);
+      const name = projects.find((p) => p.id === t.projectId)?.name;
+      const statusWord = tx(STATUS_META[status]!.label);
+      setNotice(
+        name
+          ? tx('{project} has no “{status}” column, so {key} stayed where it was.', { project: name, status: statusWord, key: taskKey })
+          : tx('Its project has no “{status}” column, so {key} stayed where it was.', { status: statusWord, key: taskKey }),
+      );
       return;
     }
     statusMoveMut.mutate({ id: t.id, toColumnId: target, taskKey, status });
@@ -473,9 +480,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const cardMenu = (key: string): CardMenuItem[] | null => {
     const ref = refByKey.get(key);
     if (!ref) return null;
-    const items: CardMenuItem[] = [{ label: 'Duplicate…', onSelect: () => setDuplicatingId(ref.id), unavailable: needsInternet ? NEEDS_INTERNET : null }];
+    const items: CardMenuItem[] = [{ label: tx('Duplicate…'), onSelect: () => setDuplicatingId(ref.id), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null }];
     const name = projects.find((p) => p.id === ref.projectId)?.name;
-    if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: 'Move to another project…', onSelect: () => setMovingTask(ref), unavailable: needsInternet ? NEEDS_INTERNET : null });
+    if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: tx('Move to another project…'), onSelect: () => setMovingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
     return items;
   };
 
@@ -487,7 +494,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     if (!search) return;
     const own = isAll ? projects.find((p) => p.id === t.projectId) : undefined;
     const card = { key: t.key, title: t.title, description: t.description, assignees: t.assignees ?? [], tags: t.tags, formerKeys: t.formerKeys, project: own ? { name: own.name, code: own.code } : undefined };
-    if (!matchesBoardSearch(card, search, { project: searchProject })) setNotice(`${t.key} was saved, but your search “${search.text}” hides it. Clear the search to see it.`);
+    if (!matchesBoardSearch(card, search, { project: searchProject })) setNotice(tx('{key} was saved, but your search “{words}” hides it. Clear the search to see it.', { key: t.key, words: search.text }));
   }
 
   /** Where keyboard focus goes once a moved card has left the board: the next card in its column (else the one before), else the board. */
@@ -497,7 +504,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     const neighbour = column ? (column.tasks[at + 1] ?? column.tasks[at - 1]) : undefined;
     return () => {
       const card = neighbour ? document.querySelector<HTMLElement>(`[data-card-key="${CSS.escape(neighbour.key)}"]`) : null;
-      (card ?? document.querySelector<HTMLElement>('[role="region"][aria-label="Board columns"]'))?.focus();
+      (card ?? document.querySelector<HTMLElement>('[role="region"][data-board-columns]'))?.focus();
     };
   }
 
@@ -645,7 +652,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         void qc.invalidateQueries({ queryKey: ['projects'] });
         if (projectId === ALL_PROJECTS) void qc.invalidateQueries({ queryKey: ['board', ALL_PROJECTS] });
         if (removedId && removedId === projectId) {
-          setNotice(`You were removed from ${project?.name ?? 'this project'}, so its board was closed.`);
+          setNotice(
+            project?.name
+              ? tx('You were removed from {project}, so its board was closed.', { project: project.name })
+              : tx('You were removed from this project, so its board was closed.'),
+          );
           setAddingTask(false);
           removed.current?.();
           // Close an open task with the board (and leave the project named in the address).
@@ -704,7 +715,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   function onReorder(columnId: string, orderedKeys: string[]) {
     // Fix round 1 (I-3): a card's order in its column is saved on the server only — offline it stays as it was, saying so.
     if (needsInternet) {
-      setNotice(ORDER_NEEDS_INTERNET);
+      setNotice(tx(ORDER_NEEDS_INTERNET));
       return;
     }
     const orderedIds = orderedKeys.map((k) => boardQ.data?.idByKey[k]).filter((x): x is string => Boolean(x));
@@ -743,7 +754,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       aria-expanded={manageColumns}
       className={`rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}
     >
-      {manageColumns ? 'Done' : 'Manage columns'}
+      {manageColumns ? tx('Done', undefined, 'finish') : tx('Manage columns')}
     </button>
     </NeedsInternet>
   ) : null;
@@ -756,10 +767,10 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           ...(isMonth ? { month } : { date: boardDate }),
           columns: boardColumns.map((c) => ({ id: c.id, keys: c.tasks.filter((t) => !t.leaving).map((t) => t.key) })),
           filters: [
-            words.words.trim() ? `Search: “${words.words.trim()}”` : '',
+            words.words.trim() ? tx('Search: “{words}”', { words: words.words.trim() }) : '',
             ...guestCategoryWords(filterRows, picked, undefined, categoryChoices),
-            isMonth && showUndated ? 'With cards without dates' : '',
-            isAll && hiddenProjects.size ? `Left out: ${projects.filter((p) => hiddenProjects.has(p.id)).map((p) => p.name).join(', ')}` : '',
+            isMonth && showUndated ? tx('With cards without dates') : '',
+            isAll && hiddenProjects.size ? tx('Left out: {projects}', { projects: projects.filter((p) => hiddenProjects.has(p.id)).map((p) => p.name).join(tx(', ')) }) : '',
           ].filter(Boolean),
         })
       }
@@ -790,13 +801,13 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <BoardSearchBox words={words.words} onWords={words.setWords} searching={search !== null} shown={searched.shown} total={searched.total} />
           <ViewSwitch
-            label="Show the board for"
+            label={tx('Show the board for')}
             value={period}
             onChange={(p) => {
               setElsewhere(null);
               choosePeriod(p);
             }}
-            options={PERIODS}
+            options={PERIODS.map((o) => ({ ...o, label: tx(o.label) }))}
             density={false}
             words="always"
           />
@@ -814,24 +825,24 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           <div className="inline-flex items-center rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
             <button
               onClick={() => setSelectedDate(shiftKey(boardDate, -1))}
-              aria-label="Previous day"
+              aria-label={tx('Previous day')}
               className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M15 18l-6-6 6-6" /></svg>
             </button>
             <input
               type="date"
-              aria-label="Board date"
+              aria-label={tx('Board date')}
               value={boardDate}
               onChange={(e) => setSelectedDate(e.target.value || null)}
               className="border-0 bg-transparent px-1 text-sm text-ink outline-none touch-wide:h-11"
             />
             <button
               onClick={() => setSelectedDate(shiftKey(boardDate, 1))}
-              aria-label="Next day"
+              aria-label={tx('Next day')}
               className="grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11"
             >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
             </button>
           </div>
           <span className="text-sm font-semibold text-ink">{formatKeyLabel(boardDate)}</span>
@@ -843,19 +854,19 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
               onClick={() => setSelectedDate(null)}
               className={`rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}
             >
-              Jump to today
+              {tx('Jump to today')}
             </button>
           ) : null}
           </>
           )}
-          <ViewSwitch label="Show the board as" value={view} onChange={setView} options={VIEWS} />
+          <ViewSwitch label={tx('Show the board as')} value={view} onChange={setView} options={VIEWS.map((o) => ({ ...o, label: tx(o.label) }))} />
           {/* Bulk changes: Select puts a box on every card (dragging waits meanwhile); again, or Escape, leaves. */}
           {view === 'board' && !locked ? (
             <button
               type="button"
               aria-pressed={selecting}
               onClick={() => (selecting ? leaveSelect() : setSelectMode(true))}
-              title={selecting ? 'Leave Select mode (Esc)' : 'Select tasks to change several at once'}
+              title={selecting ? tx('Leave Select mode (Esc)') : tx('Select tasks to change several at once')}
               className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${TOUCH_TALL} ${
                 selecting ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink hover:border-brand/30 hover:bg-ground'
               }`}
@@ -864,7 +875,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
                 <rect x="3" y="3" width="18" height="18" rx="3" />
                 <path d="m8 12 3 3 5-6" />
               </svg>
-              Select
+              {tx('Select')}
             </button>
           ) : null}
           {/* 1.23.8: how wide the columns are, the person's own (board view only). */}
@@ -874,11 +885,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
           {filtering ? (
             <button type="button" onClick={clearFilters} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
-              Clear filters
+              {tx('Clear filters')}
             </button>
           ) : null}
           {isAll && myOnly ? <MyProjectsLine /> : null}
-          {isAll ? <p className="ms-auto hidden text-sm text-ink-2 lg:block">All projects — drag a card to change its status in its own project.</p> : null}
+          {isAll ? <p className="ms-auto hidden text-sm text-ink-2 lg:block">{tx('All projects — drag a card to change its status in its own project.')}</p> : null}
           {/* 1.22: who can open this project's board (not on All projects). */}
           {!isAll && project ? <div className="ms-auto"><BoardPeople project={project} /></div> : null}
           {header || !actions ? null : <div className={`flex flex-wrap items-center gap-2 ${!isAll && project ? '' : 'ms-auto'}`}>{actions}</div>}
@@ -889,7 +900,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
       {manageColumns && projectId && !isAll && !locked ? (
         <div className="card mb-4 p-5">
-          <h2 className="eyebrow mb-3">Columns</h2>
+          <h2 className="eyebrow mb-3">{tx('Columns')}</h2>
           <ColumnManager
             columns={columnsQ.data ?? []}
             onAdd={(name, category) => void columnAction(() => columnsApi(apiClient).add(projectId, { name, category }))}
@@ -920,21 +931,21 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
       {moveError ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          Couldn’t move that task — it was put back. Please try again.
+          {tx('Couldn’t move that task — it was put back. Please try again.')}
         </p>
       ) : null}
 
       {/* Fix round 1 (M-5): offline the day board is the synced copy — every synced task, not the server's day rule. */}
       {needsInternet && projectId && !isMonth ? (
         <p data-offline-board-note className="mb-3 text-xs text-ink-2">
-          {OFFLINE_BOARD_NOTE}
+          {tx(OFFLINE_BOARD_NOTE)}
         </p>
       ) : null}
 
       {notice ? (
         <p role="status" className="mb-3 flex items-center justify-between gap-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
           <span>{notice}</span>
-          <button onClick={() => setNotice(null)} className={`flex-none text-xs font-semibold underline ${TOUCH_TALL}`}>Dismiss</button>
+          <button onClick={() => setNotice(null)} className={`flex-none text-xs font-semibold underline ${TOUCH_TALL}`}>{tx('Dismiss')}</button>
         </p>
       ) : null}
 
@@ -944,9 +955,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           <span>{elsewhere.text}</span>
           <span className="flex flex-none items-center gap-3">
             <button type="button" onClick={() => { chooseMonth(elsewhere.month); setElsewhere(null); }} className={`text-xs font-semibold text-brand underline ${TOUCH_TALL}`}>
-              Show {monthTitle(elsewhere.month)}
+              {tx('Show {month}', { month: monthTitle(elsewhere.month) })}
             </button>
-            <button type="button" onClick={() => setElsewhere(null)} className={`text-xs font-semibold underline ${TOUCH_TALL}`}>Dismiss</button>
+            <button type="button" onClick={() => setElsewhere(null)} className={`text-xs font-semibold underline ${TOUCH_TALL}`}>{tx('Dismiss')}</button>
           </span>
         </p>
       ) : null}
@@ -954,12 +965,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       {loading ? (
         <BoardSkeleton fit={fit} />
       ) : error ? (
-        <LoadError what="the board" onRetry={() => { list?.retry(); void (isAll ? allQ.refetch() : boardQ.refetch()); }} />
+        <LoadError what={tx('the board')} onRetry={() => { list?.retry(); void (isAll ? allQ.refetch() : boardQ.refetch()); }} />
       ) : !projectId ? (
         <EmptyState
-          title="No projects yet"
-          description="Create a project to get started: its board shows here."
-          action={<Button onClick={() => navigate('/projects?new=1')} className={TOUCH_TALL}>+ New project</Button>}
+          title={tx('No projects yet')}
+          description={tx('Create a project to get started: its board shows here.')}
+          action={<Button onClick={() => navigate('/projects?new=1')} className={TOUCH_TALL}>{tx('+ New project')}</Button>}
         />
       ) : (
         <div className={fit ? 'flex min-h-0 flex-1 flex-col' : undefined}>
@@ -971,21 +982,21 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         ) : null}
         {noneMatch ? (
           <p role="status" className="mb-3 flex flex-none items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2">
-            <span>No cards on this board match these filters.</span>
+            <span>{tx('No cards on this board match these filters.')}</span>
             <button type="button" onClick={clearFilters} className={`flex-none text-xs font-semibold text-brand underline ${TOUCH_TALL}`}>
-              Show every card
+              {tx('Show every card')}
             </button>
           </p>
         ) : null}
         {noneFound && search ? (
           <p role="status" className="mb-3 flex flex-none flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2">
-            <span dir="auto">No cards on this board match “{search.text}”.</span>
+            <span dir="auto">{tx('No cards on this board match “{words}”.', { words: search.text })}</span>
             <button
               type="button"
               onClick={() => navigate(`/search?${everythingAddress({ q: search.text, type: 'task' })}`)}
               className={`flex-none text-xs font-semibold text-brand underline ${TOUCH_TALL}`}
             >
-              Search all tasks
+              {tx('Search all tasks')}
             </button>
           </p>
         ) : null}
@@ -995,8 +1006,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
             page={viewPlace}
             label={
               isMonth
-                ? `${isAll ? 'All projects' : project?.name ?? 'Board'} in ${monthTitle(month)}`
-                : isAll ? `All projects on ${formatKeyLabel(boardDate)}` : `${project?.name ?? 'Board'} on ${formatKeyLabel(boardDate)}`
+                ? tx('{board} in {month}', { board: isAll ? tx('All projects') : project?.name ?? tx('Board'), month: monthTitle(month) })
+                : tx('{board} on {date}', { board: isAll ? tx('All projects') : project?.name ?? tx('Board'), date: formatKeyLabel(boardDate) })
             }
             tasks={tableTasks}
             projects={isAll ? shownProjects : projects}
@@ -1034,7 +1045,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           onReorder={canReorderCards({ isAll, isMonth, hiding: Boolean(filtering || hidingUndated || search), locked: Boolean(locked), selecting: Boolean(selecting) }) ? onReorder : undefined}
           select={boardSelect}
           // 12 Dec 2026: why the cards can't be moved, said to the keyboard and screen readers (instead of a pick-up).
-          lockedReason={locked && readOnly ? READ_ONLY_NOTICE[readOnly] : selecting ? 'Turn off Select to move cards.' : undefined}
+          lockedReason={locked && readOnly ? READ_ONLY_NOTICE[readOnly] : selecting ? tx('Turn off Select to move cards.') : undefined}
           onAddTask={locked ? undefined : (columnId) => openAddTask(columnId)}
           cardMenu={locked ? undefined : cardMenu}
           onTaskClick={(key) => {
@@ -1082,7 +1093,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
           <p role="status" className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-lift">
             <span>{movedToast}</span>
-            <button type="button" onClick={() => setMovedToast(null)} aria-label="Dismiss" className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
+            <button type="button" onClick={() => setMovedToast(null)} aria-label={tx('Dismiss')} className={`text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
               ✕
             </button>
           </p>
@@ -1097,11 +1108,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           // Month view: today's defaults (it keeps no board day).
           boardDate={isMonth ? undefined : boardDate}
           onCreated={(t) => {
-            tellWhere(t, (word) => `Saved — it’s in ${word}.`);
+            tellWhere(t, (word) => tx('Saved — it’s in {month}.', { month: word }));
             hiddenBySearch(t);
           }}
           onClose={() => setAddingTask(false)}
-          onQueued={() => setNotice('You’re offline — the task was saved and will sync when you reconnect.')}
+          onQueued={() => setNotice(tx('You’re offline — the task was saved and will sync when you reconnect.'))}
         />
       ) : null}
     </div>
@@ -1110,15 +1121,15 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
 /** What a board day with no tasks on it says: why it may be empty, and what to do. */
 export function emptyDayText(day: string, today: string): string {
-  if (day === today) return 'Nothing on today’s board yet. Add a task with “New task” or a column’s +.';
-  if (day > today) return 'Nothing planned for this day yet. A task added with a column’s + waits on this day’s board.';
-  return 'Nothing was on the board this day. Tasks still open move on to the next day by themselves.';
+  if (day === today) return tx('Nothing on today’s board yet. Add a task with “New task” or a column’s +.');
+  if (day > today) return tx('Nothing planned for this day yet. A task added with a column’s + waits on this day’s board.');
+  return tx('Nothing was on the board this day. Tasks still open move on to the next day by themselves.');
 }
 
 /** The board's place while it loads: columns of card-shaped placeholders, as tall as the board's lanes. */
 function BoardSkeleton({ fit }: { fit: boolean }) {
   return (
-    <div role="status" aria-label="Loading the board" className={`flex gap-3 overflow-hidden pb-3 ${fit ? 'min-h-0 flex-1' : 'h-[calc(100dvh-12rem)] min-h-[20rem]'}`}>
+    <div role="status" aria-label={tx('Loading the board')} className={`flex gap-3 overflow-hidden pb-3 ${fit ? 'min-h-0 flex-1' : 'h-[calc(100dvh-12rem)] min-h-[20rem]'}`}>
       {[3, 2, 2, 1].map((cards, i) => (
         <div key={i} className="flex min-w-[var(--board-col,15rem)] flex-1 basis-0 flex-col gap-2.5 rounded-2xl border border-line bg-surface/70 p-2.5" aria-hidden="true">
           <span className="skeleton block h-5 w-28" />

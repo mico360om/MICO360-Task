@@ -7,7 +7,8 @@ import { laneView, packLanes, weekSegments, type SpanItem } from '../../lib/cale
 import { HOUR_PX, clipToDay, layoutColumns, minutesAt, snapMinutes, timeLabel, workingBand } from '../../lib/calendar-hours';
 import { columnAt, endDrag, readDrag, startDrag, type DragPayload } from '../../lib/calendar-dnd';
 import { calendarOrder } from '../../lib/calendar-order';
-import { ChecklistChip, dayLabel, meetingName } from './calendar-ui';
+import { ChecklistChip, dayLabel, listJoin, meetingName } from './calendar-ui';
+import { plural, t } from '../../lib/i18n';
 import { BellIcon, DayOffTag, HATCH_STYLE, PeopleIcon, TaskBar, blockName, blockTimes, keyMoveOf, reminderName, type KeyMove } from './schedule-chips';
 
 /** The All day row: Week's narrow days take two lines a task (its number and title readable), two lanes a day before "+N more"; Day one wide line, three lanes. */
@@ -164,7 +165,13 @@ export function HourGrid(p: HourGridProps) {
                 onClick={() => p.onSelectDay(day)}
                 aria-current={isToday ? 'date' : undefined}
                 aria-pressed={p.selected !== null ? p.selected === day : undefined}
-                aria-label={`${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}${off?.kind === 'holiday' ? `, ${off.name} (a day off)` : off ? ', a day off' : ''}${bells ? `, ${bells} ${bells === 1 ? 'reminder' : 'reminders'}` : ''}`}
+                aria-label={listJoin(
+                  [
+                    dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' }),
+                    off?.kind === 'holiday' ? t('{name} (a day off)', { name: off.name }) : off ? t('a day off') : null,
+                    bells ? plural(bells, { one: '{count} reminder', other: '{count} reminders' }) : null,
+                  ].filter((x): x is string => !!x),
+                )}
                 className={`flex w-full flex-col items-center rounded-md px-1 py-0.5 transition-colors hover:bg-surface touch-wide:min-h-11 ${isToday ? 'text-brand' : 'text-ink'} ${p.selected === day ? 'ring-2 ring-brand' : ''}`}
               >
                 <span className="text-[11px] font-bold uppercase tracking-wide">{dayLabel(day, { weekday: 'short' })}</span>
@@ -178,11 +185,11 @@ export function HourGrid(p: HourGridProps) {
 
       {/* All day */}
       <div className="grid flex-none border-b border-line" style={{ gridTemplateColumns: cols }}>
-        <div className="flex items-start justify-end pe-1.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-2">All day</div>
+        <div className="flex items-start justify-end pe-1.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-2">{t('All day')}</div>
         <div
           data-allday
           role="list"
-          aria-label="All day"
+          aria-label={t('All day')}
           className="relative"
           style={{ gridColumn: `2 / span ${n}`, height: allDayHeight }}
           onDragOver={(e) => {
@@ -236,7 +243,7 @@ export function HourGrid(p: HourGridProps) {
           {anyMore && allDayOpen ? (
             <div role="listitem" className="absolute z-10 flex" style={{ top: 3 + total * LANE_PITCH, insetInlineStart: 2 }}>
               <button type="button" onClick={() => setAllDayOpen(false)} aria-expanded className={MORE_BUTTON}>
-                Show fewer
+                {t('Show fewer')}
               </button>
             </div>
           ) : null}
@@ -250,10 +257,10 @@ export function HourGrid(p: HourGridProps) {
                       type="button"
                       onClick={() => setAllDayOpen(true)}
                       aria-expanded={false}
-                      aria-label={`${more} more all day on ${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}`}
+                      aria-label={t('{count} more all day on {day}', { count: more, day: dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' }) })}
                       className={MORE_BUTTON}
                     >
-                      +{more} more
+                      {t('+{count} more', { count: more })}
                     </button>
                   </div>
                 );
@@ -281,7 +288,7 @@ export function HourGrid(p: HourGridProps) {
                 key={day}
                 data-hours={day}
                 role="list"
-                aria-label={`${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}, by the hour`}
+                aria-label={t('{day}, by the hour', { day: dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' }) })}
                 className="relative border-s border-line"
                 style={{
                   backgroundImage: `linear-gradient(to bottom, transparent ${HOUR_PX - 1}px, rgb(var(--c-line)) ${HOUR_PX - 1}px)`,
@@ -434,11 +441,11 @@ function WorkBlock({
         }}
         aria-keyshortcuts={draggable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown Delete' : undefined}
         aria-label={blockName(b, timeZone)}
-        title={`${blockName(b, timeZone)}${b.canChange ? ' — drag to move, its lower edge to resize' : ''}`}
+        title={b.canChange ? t('{name} — drag to move, its lower edge to resize', { name: blockName(b, timeZone) }) : blockName(b, timeZone)}
         className={`flex min-w-0 flex-1 flex-col px-1.5 py-0.5 text-start text-[11px] leading-4 text-ink focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${draggable ? 'cursor-grab' : ''}`}
       >
         <span className="truncate font-semibold">
-          <span className="text-brand">Planned:</span> {b.taskKey}
+          <span className="text-brand">{t('Planned:')}</span> {b.taskKey}
           {b.mine ? '' : ` · ${b.userName}`}
         </span>
         <span dir="auto" className="truncate">{b.taskTitle}</span>
@@ -448,8 +455,8 @@ function WorkBlock({
         <button
           type="button"
           onClick={() => onRemove(b)}
-          aria-label={`Remove planned time: ${b.taskKey} ${blockTimes(b, timeZone)}`}
-          title="Remove this planned time"
+          aria-label={t('Remove planned time: {key} {time}', { key: b.taskKey, time: blockTimes(b, timeZone) })}
+          title={t('Remove this planned time')}
           className="grid h-5 w-5 flex-none place-items-center self-start rounded text-ink-2 opacity-70 hover:bg-ink/10 hover:text-ink hover:opacity-100 group-hover/block:opacity-100 touch-wide:h-7 touch-wide:w-7"
         >
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
@@ -459,7 +466,7 @@ function WorkBlock({
         <span
           aria-hidden="true"
           draggable
-          title="Drag to change the end"
+          title={t('Drag to change the end')}
           data-grip="end"
           onDragStart={(e) => {
             e.stopPropagation();

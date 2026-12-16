@@ -5,6 +5,7 @@ import { DraggableTaskCard } from './DraggableTaskCard';
 import { TaskCard, type TaskCardTask } from './TaskCard';
 import { CardMenu, type CardMenuItem } from './board/CardMenu';
 import { SelectAllBox, TaskSelectBox } from './bulk/select-boxes';
+import { t } from '../lib/i18n';
 
 /** Bulk changes' Select mode on the board: the cards' boxes and each column's "Select all" box. */
 export interface BoardSelect {
@@ -57,15 +58,17 @@ const PLUS = <path d="M12 5v14M5 12h14" />;
  */
 function ColumnCount({ shown, total, className }: { shown: number; total: number | undefined; className: string }) {
   if (total === undefined) return <span data-testid="column-count" className={className}>{shown}</span>;
+  // "3 of 12": the words between the numbers in the language in force.
+  const between = t('{shown} of {total}').replace('{shown}', '').replace('{total}', '');
   return (
     <span data-testid="column-count" className={`relative whitespace-nowrap ${className}`}>
       <span aria-hidden="true">
         {shown}
-        <span className="[@media(pointer:coarse)]:hidden"> of </span>
+        <span className="[@media(pointer:coarse)]:hidden">{between}</span>
         <span className="hidden [@media(pointer:coarse)]:inline">/</span>
         {total}
       </span>
-      <span className="sr-only">{`${shown} of ${total}`}</span>
+      <span className="sr-only">{t('{shown} of {total}', { shown, total })}</span>
     </span>
   );
 }
@@ -76,8 +79,8 @@ function AddTaskButton({ name, onAddTask }: { name: string; onAddTask: () => voi
     <button
       type="button"
       onClick={onAddTask}
-      aria-label={`Add a task to ${name}`}
-      title={`Add a task to ${name}`}
+      aria-label={t('Add a task to {name}', { name })}
+      title={t('Add a task to {name}', { name })}
       className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
     >
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">{PLUS}</svg>
@@ -106,10 +109,10 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
       >
         <button
           onClick={() => setCollapsed(false)}
-          aria-label={`Expand ${column.name}`}
+          aria-label={t('Expand {name}', { name: column.name })}
           className="grid h-6 w-6 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:h-11 touch-wide:w-11"
         >
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6" /></svg>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
         </button>
         <ColumnCount shown={found.length} total={column.total} className="min-w-[1.5rem] rounded-full bg-ground px-1.5 text-center text-xs font-semibold text-ink-2" />
         {onAddTask ? <AddTaskButton name={column.name} onAddTask={onAddTask} /> : null}
@@ -134,7 +137,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
         <div className="flex min-w-0 items-center gap-2">
           {select && column.tasks.length > 0 ? (
             <label className="-my-1 grid h-6 w-6 flex-none cursor-pointer place-items-center touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11">
-              <SelectAllBox state={select.columnState(column.id)} onChange={() => select.onToggleColumn(column.id)} label={`Select every task in ${column.name}`} className="h-4 w-4 cursor-pointer accent-brand" />
+              <SelectAllBox state={select.columnState(column.id)} onChange={() => select.onToggleColumn(column.id)} label={t('Select every task in {name}', { name: column.name })} className="h-4 w-4 cursor-pointer accent-brand" />
             </label>
           ) : null}
           <span className="h-2.5 w-2.5 flex-none rounded-full ring-2 ring-surface" style={{ background: column.color }} />
@@ -145,10 +148,10 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
           {onAddTask ? <AddTaskButton name={column.name} onAddTask={onAddTask} /> : null}
           <button
             onClick={() => setCollapsed(true)}
-            aria-label={`Collapse ${column.name}`}
+            aria-label={t('Collapse {name}', { name: column.name })}
             className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
           >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6" /></svg>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
         </div>
       </header>
@@ -199,16 +202,18 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
               className="group flex flex-1 flex-col items-center justify-start gap-1.5 rounded-xl border border-dashed border-line/70 px-2 py-7 text-center transition-colors max-md:flex-none hover:border-brand/60 hover:bg-brand/5 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-ink-3 group-hover:text-brand"><rect x="3" y="3" width="18" height="18" rx="2.5" /><path d="M12 8v8M8 12h8" /></svg>
-              <span className="text-xs font-medium text-ink-3">{searching ? 'No matching cards' : 'No tasks'}</span>
+              <span className="text-xs font-medium text-ink-3">{searching ? t('No matching cards') : t('No tasks')}</span>
               <span className="text-xs text-ink-3">
-                <span className="font-semibold text-brand">Add a task</span> or drop a card here
+                {t('{add} or drop a card here').split('{add}')[0]}
+                <span className="font-semibold text-brand">{t('Add a task')}</span>
+                {t('{add} or drop a card here').split('{add}')[1]}
               </span>
             </button>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-start gap-1.5 rounded-xl border border-dashed border-line/70 px-2 py-7 text-center max-md:flex-none">
               {canDrag ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-ink-3"><rect x="3" y="3" width="18" height="18" rx="2.5" /><path d="M12 8v8M8 12h8" /></svg> : null}
-              <p className="text-xs font-medium text-ink-3">{searching ? 'No matching cards' : 'No tasks'}</p>
-              {canDrag ? <p className="text-xs text-ink-3">Drop a card here</p> : null}
+              <p className="text-xs font-medium text-ink-3">{searching ? t('No matching cards') : t('No tasks')}</p>
+              {canDrag ? <p className="text-xs text-ink-3">{t('Drop a card here')}</p> : null}
             </div>
           )
         ) : null}

@@ -2,8 +2,9 @@ import { useId } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KpiLight, KpiPeriodAsk, KpiTile, PeriodKind, TrendPoint } from '../../api/kpis';
 import { HEALTH_CLASS } from '../../lib/colour-classes';
-import { formatKpiTarget, formatKpiValue } from '../../lib/kpi-format';
+import { kpiTargetWords, kpiValueWords } from '../../lib/kpi-words';
 import { TOUCH_TALL } from '../../lib/touch';
+import { msg, t as tx } from '../../lib/i18n';
 
 /**
  * Project KPIs and User KPIs — the shared pieces: a KPI's light (always with its words), its sparkline,
@@ -32,8 +33,8 @@ export function LightMark({ light, words, className = '' }: { light: KpiLight; w
   );
 }
 
-export const kpiValue = (t: Pick<KpiTile, 'metric' | 'unit' | 'value'>) => formatKpiValue(t.metric, t.unit, t.value);
-export const kpiTarget = (t: Pick<KpiTile, 'metric' | 'unit' | 'direction' | 'target'>) => formatKpiTarget(t.metric, t.unit, t.direction, t.target);
+export const kpiValue = (t: Pick<KpiTile, 'metric' | 'unit' | 'value'>) => kpiValueWords(t.metric, t.unit, t.value);
+export const kpiTarget = (t: Pick<KpiTile, 'metric' | 'unit' | 'direction' | 'target'>) => kpiTargetWords(t.metric, t.unit, t.direction, t.target);
 
 /** The trend as a small line (points with no figure are gaps); described for screen readers by the caller. */
 export function Sparkline({ values, light, className = '' }: { values: (number | null)[]; light: KpiLight; className?: string }) {
@@ -71,14 +72,15 @@ export function Sparkline({ values, light, className = '' }: { values: (number |
 
 /** "Trend: Jun 80%, Jul —, … Nov 85% (this month)" for a screen reader. */
 export function trendWords(t: Pick<KpiTile, 'metric' | 'unit' | 'trend'>, points: TrendPoint[]): string {
-  return `Trend: ${points.map((p, i) => `${p.label} ${t.trend[i] === null || t.trend[i] === undefined ? 'no figure' : formatKpiValue(t.metric, t.unit, t.trend[i]!)}`).join(', ')}`;
+  const each = points.map((p, i) => `${p.label} ${t.trend[i] === null || t.trend[i] === undefined ? tx('no figure') : kpiValueWords(t.metric, t.unit, t.trend[i]!)}`);
+  return tx('Trend: {points}', { points: each.join(tx(', ', undefined, 'list')) });
 }
 
 const KINDS: { kind: PeriodKind; label: string }[] = [
-  { kind: 'week', label: 'Week' },
-  { kind: 'month', label: 'Month' },
-  { kind: 'quarter', label: 'Quarter' },
-  { kind: 'custom', label: 'Custom' },
+  { kind: 'week', label: msg('Week') },
+  { kind: 'month', label: msg('Month') },
+  { kind: 'quarter', label: msg('Quarter') },
+  { kind: 'custom', label: msg('Custom') },
 ];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -117,7 +119,7 @@ export function PeriodPicker({ value, onChange, today, customOpen, onCustomOpen 
   const monthStart = `${today.slice(0, 7)}-01`;
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <div role="group" aria-label="Period" className="inline-flex rounded-lg border border-line bg-surface p-0.5">
+      <div role="group" aria-label={tx('Period')} className="inline-flex rounded-lg border border-line bg-surface p-0.5">
         {KINDS.map((k) => {
           const on = k.kind === 'custom' ? showCustom : value.kind === k.kind && !customOpen;
           return (
@@ -134,7 +136,7 @@ export function PeriodPicker({ value, onChange, today, customOpen, onCustomOpen 
               }}
               className={`rounded-md px-3 py-1 text-sm font-medium ${TOUCH_TALL} ${on ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
             >
-              {k.label}
+              {tx(k.label)}
             </button>
           );
         })}
@@ -151,15 +153,15 @@ export function PeriodPicker({ value, onChange, today, customOpen, onCustomOpen 
           }}
         >
           <label className="flex flex-col gap-0.5 text-xs font-medium text-ink-2" htmlFor={`${id}-from`}>
-            From
+            {tx('From')}
             <input id={`${id}-from`} name="from" type="date" max={today} defaultValue={value.kind === 'custom' ? value.from : monthStart} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink touch-wide:!min-h-11" />
           </label>
           <label className="flex flex-col gap-0.5 text-xs font-medium text-ink-2" htmlFor={`${id}-to`}>
-            To
+            {tx('To')}
             <input id={`${id}-to`} name="to" type="date" defaultValue={value.kind === 'custom' ? value.to : today} className="rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink touch-wide:!min-h-11" />
           </label>
           <button type="submit" className={`rounded-lg border border-line bg-surface px-3 py-1 text-sm font-semibold text-ink hover:bg-ground ${TOUCH_TALL}`}>
-            Show
+            {tx('Show')}
           </button>
         </form>
       ) : null}
@@ -179,7 +181,7 @@ export function KpiTileCard({ tile, points, onOpen }: { tile: KpiTile; points: T
       </span>
       <span className={`mt-1 block font-display text-2xl font-bold tabular-nums ${tile.value === null ? 'text-ink-3' : 'text-ink'}`}>{value}</span>
       <span id={describedBy} className="block">
-        <span className="block text-xs text-ink-2">{tile.target !== null || tile.targetSource !== 'default' || tile.light !== 'none' ? `Target: ${kpiTarget(tile)}` : tile.help}</span>
+        <span className="block text-xs text-ink-2">{tile.target !== null || tile.targetSource !== 'default' || tile.light !== 'none' ? tx('Target: {target}', { target: kpiTarget(tile) }) : tile.help}</span>
         {tile.detail ? <span className="mt-0.5 block text-xs text-ink-2">{tile.detail}</span> : null}
       </span>
       <span className="mt-2 block" title={trendWords(tile, points)}>
@@ -191,7 +193,7 @@ export function KpiTileCard({ tile, points, onOpen }: { tile: KpiTile; points: T
   const cls = 'card flex h-full w-full min-w-0 flex-col p-4 text-start';
   if (tile.list && onOpen) {
     return (
-      <button type="button" data-kpi={tile.metric} className={`${cls} transition-shadow hover:shadow-lift focus-visible:ring-2 focus-visible:ring-brand/40`} onClick={(e) => onOpen(tile, e.currentTarget)} aria-label={`${tile.label}: ${value}${tile.words ? `, ${tile.words}` : ''}. Show the list`} aria-describedby={describedBy}>
+      <button type="button" data-kpi={tile.metric} className={`${cls} transition-shadow hover:shadow-lift focus-visible:ring-2 focus-visible:ring-brand/40`} onClick={(e) => onOpen(tile, e.currentTarget)} aria-label={tile.words ? tx('{label}: {value}, {words}. Show the list', { label: tile.label, value, words: tile.words }) : tx('{label}: {value}. Show the list', { label: tile.label, value })} aria-describedby={describedBy}>
         {body}
       </button>
     );
@@ -208,8 +210,12 @@ export function TrendNote({ kind, points }: { kind: 'month' | 'week'; points: Tr
   const rebuilt = points.filter((p) => p.rebuilt);
   return (
     <p className="mt-2 text-xs text-ink-2">
-      Lines show the {kind === 'week' ? 'last 12 weeks' : 'last 6 months'} ({points[0]?.label} – {points.at(-1)?.label}, the last one so far).
-      {rebuilt.length ? ` ${rebuilt.map((p) => p.label).join(', ')} ${rebuilt.length === 1 ? 'was' : 'were'} worked out from task dates and history when the KPIs started.` : ''}
+      {kind === 'week'
+        ? tx('Lines show the last 12 weeks ({first} – {last}, the last one so far).', { first: points[0]?.label, last: points.at(-1)?.label })
+        : tx('Lines show the last 6 months ({first} – {last}, the last one so far).', { first: points[0]?.label, last: points.at(-1)?.label })}
+      {rebuilt.length
+        ? ` ${rebuilt.length === 1 ? tx('{names} was worked out from task dates and history when the KPIs started.', { names: rebuilt[0]!.label }) : tx('{names} were worked out from task dates and history when the KPIs started.', { names: rebuilt.map((p) => p.label).join(tx(', ', undefined, 'list')) })}`
+        : ''}
     </p>
   );
 }

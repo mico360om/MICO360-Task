@@ -1,6 +1,11 @@
 import type { ProjectHealth, TimelineMeeting, TimelineMilestone, TimelineProject } from '../api/planning';
 import { shiftDayKey } from './due-date';
 import { personInitials } from './initials';
+import { msg, plural, t } from './i18n';
+import { fmtDate, fmtList } from './i18n/format';
+
+/** t(), for the helpers whose task parameter is called `t`. */
+const tx = t;
 
 /**
  * The Timeline page's rules: which weeks a view shows, sorting, the owner and status filters, the
@@ -25,15 +30,15 @@ export interface TimelineState {
 
 /** Each view: how many weeks it shows, how many of them come before the anchor week, and how far ‹ › move. */
 export const TIMELINE_VIEWS: { value: TimelineView; label: string; weeks: number; before: number; step: number }[] = [
-  { value: 'month', label: 'Month', weeks: 6, before: 1, step: 4 },
-  { value: 'quarter', label: 'Quarter', weeks: 13, before: 2, step: 13 },
-  { value: 'half', label: 'Half year', weeks: 26, before: 4, step: 26 },
+  { value: 'month', label: msg('Month'), weeks: 6, before: 1, step: 4 },
+  { value: 'quarter', label: msg('Quarter'), weeks: 13, before: 2, step: 13 },
+  { value: 'half', label: msg('Half year'), weeks: 26, before: 4, step: 26 },
 ];
 
 export const TIMELINE_SORTS: { value: TimelineSort; label: string }[] = [
-  { value: 'attention', label: 'Needs attention' },
-  { value: 'name', label: 'Name' },
-  { value: 'target', label: 'Target date' },
+  { value: 'attention', label: msg('Needs attention') },
+  { value: 'name', label: msg('Name') },
+  { value: 'target', label: msg('Target date') },
 ];
 
 export const DEFAULT_TIMELINE_STATE: TimelineState = { view: 'quarter', at: null, owner: '', sort: 'attention', show: '' };
@@ -129,15 +134,14 @@ export function timelineSummary(projects: TimelineProject[]): TimelineSummary {
   };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What is shown, announced as the filters change. */
 export function statusLine(s: TimelineSummary, show: TimelineShow, shown: number): string {
-  if (show === 'late') return `Showing the ${plural(shown, 'late project')}`;
-  if (show === 'at-risk') return `Showing the ${plural(shown, 'project')} at risk`;
-  if (s.open === 0) return 'No open projects';
-  const base = plural(s.open, 'open project');
-  return s.late || s.atRisk ? `${base} · ${s.late} late · ${s.atRisk} at risk` : `${base} · none late or at risk`;
+  if (show === 'late') return plural(shown, { one: 'Showing the {count} late project', other: 'Showing the {count} late projects' });
+  if (show === 'at-risk') return plural(shown, { one: 'Showing the {count} project at risk', other: 'Showing the {count} projects at risk' });
+  if (s.open === 0) return t('No open projects');
+  const base = plural(s.open, { one: '{count} open project', other: '{count} open projects' });
+  return s.late || s.atRisk ? t('{open} · {late} late · {atRisk} at risk', { open: base, late: s.late, atRisk: s.atRisk }) : t('{open} · none late or at risk', { open: base });
 }
 
 /** Open tasks due each week across the projects shown. */
@@ -215,8 +219,7 @@ export function barShape(
   return { bar, over: late ? { left: late.left, width: late.width } : null };
 }
 
-const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' });
-const monthName = (key: string) => MONTH.format(new Date(`${key}T12:00:00.000Z`));
+const monthName = (key: string) => fmtDate(`${key}T12:00:00.000Z`, { month: 'long', timeZone: 'UTC' });
 const nextMonth = (key: string) => {
   const [y, m] = key.split('-').map(Number) as [number, number];
   return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
@@ -239,22 +242,25 @@ export function monthMarks(from: string, to: string): { key: string; label: stri
   return marks;
 }
 
-const SHORT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-/** "6 Nov", or "3 Feb 2027" in another year than `today`'s. */
+/** "6 Nov", or "3 Feb 2027" in another year than `today`'s (in the language in force). */
 export function shortDay(key: string, today: string): string {
-  const text = SHORT.format(new Date(`${key}T12:00:00.000Z`)).replace('Sept', 'Sep');
+  const text = fmtDate(`${key}T12:00:00.000Z`, { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('Sept', 'Sep');
   return key.slice(0, 4) === today.slice(0, 4) ? text : `${text} ${key.slice(0, 4)}`;
 }
 /** "10 Dec 2026". */
 const fullDay = (key: string) => `${shortDay(key, key)} ${key.slice(0, 4)}`;
 
-export const HEALTH_LABEL: Record<ProjectHealth, string> = { 'on-track': 'On track', 'at-risk': 'At risk', late: 'Late', 'no-target': 'No target' };
+/** English (msg): show with t(HEALTH_LABEL[h]). */
+export const HEALTH_LABEL: Record<ProjectHealth, string> = { 'on-track': msg('On track'), 'at-risk': msg('At risk'), late: msg('Late'), 'no-target': msg('No target') };
 
-function milestoneWords(p: TimelineProject, today: string): string {
+function milestoneWords(p: TimelineProject, today: string, capital = false): string {
   const m = p.nextMilestone;
-  if (!m) return p.milestoneCount ? 'every milestone reached' : 'no milestones';
-  const when = !m.date ? 'no date' : m.waiting ? 'waiting for approval' : m.date < today ? 'overdue' : shortDay(m.date, today);
-  return `next ◆ ${m.title} · ${when}`;
+  if (!m) {
+    if (capital) return p.milestoneCount ? t('Every milestone reached') : t('No milestones');
+    return p.milestoneCount ? t('every milestone reached') : t('no milestones');
+  }
+  const when = !m.date ? t('no date') : m.waiting ? t('waiting for approval') : m.date < today ? t('overdue') : shortDay(m.date, today);
+  return capital ? t('Next ◆ {title} · {when}', { title: m.title, when }) : t('next ◆ {title} · {when}', { title: m.title, when });
 }
 
 /** "62% · next ◆ Pilot on rig 3 · 12 Nov" — under the project's name. */
@@ -268,7 +274,7 @@ export const datesFromTasks = (p: Pick<TimelineProject, 'startFrom' | 'targetFro
 /** On the bar: "62%", "9% done · 45% of the time used", with " · dates from tasks" when they are. */
 export function barLabel(p: TimelineProject): string {
   const base = p.health === 'at-risk' ? riskLabel(p) : `${p.progress}%`;
-  return datesFromTasks(p) ? `${base} · dates from tasks` : base;
+  return datesFromTasks(p) ? t('{label} · dates from tasks', { label: base }) : base;
 }
 
 /** The weeks are at least this wide (rem); widths below are judged there, where room is least. */
@@ -313,57 +319,66 @@ export function lateNoteSpot(end: number, note: string): 'after' | 'edge' {
 
 /** "Next ◆ Beta build · 6 Nov", "No milestones" — a phone row's milestone line. */
 export function milestoneLine(p: TimelineProject, today: string): string {
-  const words = milestoneWords(p, today);
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return milestoneWords(p, today, true);
 }
 
 /** "9% done · 45% of the time used" — on an at-risk bar. */
 export function riskLabel(p: Pick<TimelineProject, 'progress' | 'timeUsed'>): string {
-  return `${p.progress}% done · ${p.timeUsed ?? 0}% of the time used`;
+  return t('{progress}% done · {used}% of the time used', { progress: p.progress, used: p.timeUsed ?? 0 });
 }
 
 /** "Target 21 Oct · 3 days late"; when the end comes from its tasks, "Last task was due 21 Oct · 3 days ago". */
 export function lateNote(p: Pick<TimelineProject, 'target' | 'daysLate'> & { targetFrom?: TimelineProject['targetFrom'] }, today: string): string {
   const day = p.target ? shortDay(p.target, today) : '—';
-  if (p.targetFrom === 'tasks') return `Last task was due ${day} · ${p.daysLate === 1 ? 'yesterday' : `${plural(p.daysLate, 'day')} ago`}`;
-  return `Target ${day} · ${plural(p.daysLate, 'day')} late`;
+  if (p.targetFrom === 'tasks') {
+    if (p.daysLate === 1) return t('Last task was due {day} · yesterday', { day });
+    return plural(p.daysLate, { one: 'Last task was due {day} · {count} day ago', other: 'Last task was due {day} · {count} days ago' }, { day });
+  }
+  return plural(p.daysLate, { one: 'Target {day} · {count} day late', other: 'Target {day} · {count} days late' }, { day });
 }
 
 /** "1 Oct → 10 Dec 2026". */
 export function datesLine(p: Pick<TimelineProject, 'start' | 'startIsCreated' | 'target'> & Partial<Pick<TimelineProject, 'startFrom' | 'targetFrom'>>): string {
   const sameYear = p.target !== null && p.target.slice(0, 4) === p.start.slice(0, 4);
-  const start = `${sameYear ? shortDay(p.start, p.start) : fullDay(p.start)}${p.startIsCreated ? ' (created)' : ''}`;
+  const startDay = sameYear ? shortDay(p.start, p.start) : fullDay(p.start);
+  const start = p.startIsCreated ? t('{day} (created)', { day: startDay }) : startDay;
+  const end = p.target ? fullDay(p.target) : t('no target date');
   const [a, b] = [p.startFrom === 'tasks', p.targetFrom === 'tasks'];
-  const from = a && b ? ' (from its tasks)' : a ? ' (start from its tasks)' : b ? ' (end from its tasks)' : '';
-  return `${start} → ${p.target ? fullDay(p.target) : 'no target date'}${from}`;
+  if (a && b) return t('{start} → {end} (from its tasks)', { start, end });
+  if (a) return t('{start} → {end} (start from its tasks)', { start, end });
+  if (b) return t('{start} → {end} (end from its tasks)', { start, end });
+  return t('{start} → {end}', { start, end });
 }
 
 /** "1 of 11 tasks (9%) · 45% of the time used". */
 export function doneLine(p: Pick<TimelineProject, 'tasks' | 'progress' | 'timeUsed' | 'health'>): string {
-  if (!p.tasks.total) return 'No tasks yet';
-  const base = `${p.tasks.done} of ${plural(p.tasks.total, 'task')} (${p.progress}%)`;
-  return p.timeUsed !== null && p.health !== 'late' ? `${base} · ${p.timeUsed}% of the time used` : base;
+  if (!p.tasks.total) return t('No tasks yet');
+  const base = plural(p.tasks.total, { one: '{done} of {count} task ({progress}%)', other: '{done} of {count} tasks ({progress}%)' }, { done: p.tasks.done, progress: p.progress });
+  return p.timeUsed !== null && p.health !== 'late' ? t('{base} · {used}% of the time used', { base, used: p.timeUsed }) : base;
 }
 
 /** "◆ Beta build, 6 Nov" — the next milestone in the details. */
 export function nextLine(p: TimelineProject, today: string): string {
   const m = p.nextMilestone;
-  if (!m) return p.milestoneCount ? 'Every milestone reached' : 'No milestones';
-  if (!m.date) return `◆ ${m.title}, no date`;
+  if (!m) return p.milestoneCount ? t('Every milestone reached') : t('No milestones');
+  if (!m.date) return t('◆ {title}, no date', { title: m.title });
+  const day = shortDay(m.date, today);
   // Waiting for approval: never overdue while it waits (owner, 30 Oct).
-  return `◆ ${m.title}, ${shortDay(m.date, today)}${m.waiting ? ' (waiting for approval)' : m.date < today ? ' (overdue)' : ''}`;
+  if (m.waiting) return t('◆ {title}, {day} (waiting for approval)', { title: m.title, day });
+  if (m.date < today) return t('◆ {title}, {day} (overdue)', { title: m.title, day });
+  return t('◆ {title}, {day}', { title: m.title, day });
 }
 
 /** A phone row's target: "Target 10 Dec", "Target 21 Oct · 3 days late", "No target date". */
 export function targetLine(p: TimelineProject, today: string): string {
-  if (!p.target) return 'No target date';
+  if (!p.target) return t('No target date');
   if (p.health === 'late') return lateNote(p, today);
-  return p.targetFrom === 'tasks' ? `Last task due ${shortDay(p.target, today)}` : `Target ${shortDay(p.target, today)}`;
+  return p.targetFrom === 'tasks' ? t('Last task due {day}', { day: shortDay(p.target, today) }) : t('Target {day}', { day: shortDay(p.target, today) });
 }
 
-const WEEKDAY_DAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** "Thu 22 Oct". */
-export const weekdayDay = (key: string) => WEEKDAY_DAY.format(new Date(`${key}T12:00:00.000Z`)).replace(',', '').replace('Sept', 'Sep');
+export const weekdayDay = (key: string) =>
+  fmtDate(`${key}T12:00:00.000Z`, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '').replace('Sept', 'Sep');
 
 /** How far apart (in days) markers start, so each stays a full 24px target that never overlaps the next — at the chart's narrowest. */
 export function markerSpanDays(weeks: number): number {
@@ -420,25 +435,27 @@ export function markerDays(g: Pick<Marker<unknown>, 'first' | 'last'>): string {
 
 /** "Meeting Design review, Tue 27 Oct", "3 meetings, 20–22 Oct". */
 export function markerLabel(g: MeetingMarker): string {
-  return g.items.length === 1 ? `Meeting ${g.items[0]!.title}, ${markerDays(g)}` : `${g.items.length} meetings, ${markerDays(g)}`;
+  const days = markerDays(g);
+  return g.items.length === 1 ? t('Meeting {title}, {days}', { title: g.items[0]!.title, days }) : plural(g.items.length, { one: '{count} meeting, {days}', other: '{count} meetings, {days}' }, { days });
 }
 
 /** "Milestone MOB-2 Beta build, 6 Nov, not reached yet" (its number first, 1.22.3), "2 milestones, 6–7 Nov, 1 reached". */
 export function milestoneMarkerLabel(g: MilestoneMarker, today: string): string {
   if (g.items.length === 1) {
     const m = g.items[0]!;
-    return `Milestone ${m.key ? `${m.key} ` : ''}${m.title}, ${shortDay(m.date!, today)}, ${m.done ? 'reached' : 'not reached yet'}`;
+    const vars = { name: m.key ? `${m.key} ${m.title}` : m.title, day: shortDay(m.date!, today) };
+    return m.done ? t('Milestone {name}, {day}, reached', vars) : t('Milestone {name}, {day}, not reached yet', vars);
   }
   const reached = g.items.filter((m) => m.done).length;
-  const state = reached === g.items.length ? 'all reached' : reached ? `${reached} reached` : 'not reached yet';
-  return `${g.items.length} milestones, ${dayRange(g, shortDay(g.first, today))}, ${state}`;
+  const state = reached === g.items.length ? t('all reached') : reached ? t('{count} reached', { count: reached }) : t('not reached yet');
+  return plural(g.items.length, { one: '{count} milestone, {days}, {state}', other: '{count} milestones, {days}, {state}' }, { days: dayRange(g, shortDay(g.first, today)), state });
 }
 
 /** A task row's days: "12 → 20 Oct", "30 Oct → 2 Nov", or "due 22 Oct" (no start). */
 export function taskWhen(t: { start: string | null; due: string }, today: string): string {
-  if (!t.start) return `due ${shortDay(t.due, today)}`;
+  if (!t.start) return tx('due {day}', { day: shortDay(t.due, today) });
   const [a, b] = [shortDay(t.start, today), shortDay(t.due, today)];
-  return t.start.slice(0, 7) === t.due.slice(0, 7) ? `${a.split(' ')[0]} → ${b}` : `${a} → ${b}`;
+  return tx('{start} → {end}', { start: t.start.slice(0, 7) === t.due.slice(0, 7) ? a.split(' ')[0] : a, end: b });
 }
 
 /** What a screen reader hears for a task row: "MOB-11 Login screen, 12 → 20 Oct, overdue, assigned to Sara Ahmed". */
@@ -447,15 +464,22 @@ export function taskLabel(
   today: string,
 ): string {
   const names = (t.assignees ?? []).map((a) => a.name);
-  const who = names.length ? `, assigned to ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}` : '';
+  const parts = [`${t.key} ${t.title}`, taskWhen(t, today)];
   // Waiting for approval is never overdue (ruling 45): it says it waits.
-  const state = t.done ? ', done' : t.waiting ? ', waiting for approval' : t.overdue ? ', overdue' : '';
-  return `${t.key} ${t.title}, ${taskWhen(t, today)}${state}${who}`;
+  if (t.done) parts.push(tx('done'));
+  else if (t.waiting) parts.push(tx('waiting for approval'));
+  else if (t.overdue) parts.push(tx('overdue'));
+  if (names.length) parts.push(tx('assigned to {names}', { names: fmtList(names) }));
+  return parts.reduce((a, b) => tx('{a}, {b}', { a, b }));
 }
 
 /** A task on a phone: "due 20 Oct · overdue", "due 22 Oct · ✓ done". */
 export function phoneTaskLine(t: { due: string; done: boolean; overdue: boolean; waiting?: boolean }, today: string): string {
-  return `due ${shortDay(t.due, today)}${t.done ? ' · ✓ done' : t.waiting ? ' · waiting for approval' : t.overdue ? ' · overdue' : ''}`;
+  const day = shortDay(t.due, today);
+  if (t.done) return tx('due {day} · ✓ done', { day });
+  if (t.waiting) return tx('due {day} · waiting for approval', { day });
+  if (t.overdue) return tx('due {day} · overdue', { day });
+  return tx('due {day}', { day });
 }
 
 export type TaskShape =
@@ -484,4 +508,4 @@ export function taskShape(t: { start: string | null; due: string }, range: { fro
 export const initialsOf = (name: string) => personInitials(name);
 
 /** "Today · 24 Oct". */
-export const todayLabel = (today: string) => `Today · ${shortDay(today, today)}`;
+export const todayLabel = (today: string) => t('Today · {day}', { day: shortDay(today, today) });

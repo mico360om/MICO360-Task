@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ProjectAvatar, type ProjectLook } from '../ProjectAvatar';
+import { t } from '../../lib/i18n';
 
 type FilterProject = ProjectLook & { id: string };
 
@@ -14,7 +15,7 @@ export function ProjectFilter({ projects, hidden, onChange }: { projects: Filter
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const shownCount = projects.filter((p) => !hidden.has(p.id)).length;
-  const label = shownCount === projects.length ? 'Projects: all' : `Projects: ${shownCount} of ${projects.length}`;
+  const label = shownCount === projects.length ? t('Projects: all') : t('Projects: {shown} of {total}', { shown: shownCount, total: projects.length });
   const listed = q.trim() ? projects.filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase())) : projects;
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export function ProjectFilter({ projects, hidden, onChange }: { projects: Filter
         <div
           id={panelId}
           role="dialog"
-          aria-label="Projects on the board"
+          aria-label={t('Projects on the board')}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();
@@ -62,16 +63,16 @@ export function ProjectFilter({ projects, hidden, onChange }: { projects: Filter
           className="absolute right-0 z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-card"
         >
           <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-            <button type="button" onClick={() => onChange(new Set())} className="rounded px-1.5 py-1 text-xs font-semibold text-brand hover:bg-ground">Show all</button>
-            <button type="button" onClick={() => onChange(new Set(projects.map((p) => p.id)))} className="rounded px-1.5 py-1 text-xs font-semibold text-ink-2 hover:bg-ground">Show none</button>
+            <button type="button" onClick={() => onChange(new Set())} className="rounded px-1.5 py-1 text-xs font-semibold text-brand hover:bg-ground">{t('Show all')}</button>
+            <button type="button" onClick={() => onChange(new Set(projects.map((p) => p.id)))} className="rounded px-1.5 py-1 text-xs font-semibold text-ink-2 hover:bg-ground">{t('Show none')}</button>
           </div>
           {projects.length > 8 ? (
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              aria-label="Find a project"
-              placeholder="Find a project"
+              aria-label={t('Find a project')}
+              placeholder={t('Find a project')}
               className="mb-1.5 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:border-brand"
             />
           ) : null}
@@ -85,7 +86,7 @@ export function ProjectFilter({ projects, hidden, onChange }: { projects: Filter
                 </label>
               </li>
             ))}
-            {listed.length === 0 ? <li className="px-2 py-2 text-xs text-ink-3">No project matches.</li> : null}
+            {listed.length === 0 ? <li className="px-2 py-2 text-xs text-ink-3">{t('No project matches.')}</li> : null}
           </ul>
         </div>
       ) : null}

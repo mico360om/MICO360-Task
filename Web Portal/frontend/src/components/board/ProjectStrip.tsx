@@ -12,6 +12,13 @@ import { readUserValue, writeUserValue } from '../../lib/user-storage';
 import { useAuthStore } from '../../stores/auth-store';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { HealthBadge } from '../projects/HealthBadge';
+import { plural, t } from '../../lib/i18n';
+
+/** A count's sentence around its number ("12 open" → ['', '12', ' open']), so the number can be styled. */
+function aroundCount(text: string, n: number): [string, string, string] {
+  const at = text.indexOf(String(n));
+  return at < 0 ? [text, '', ''] : [text.slice(0, at), String(n), text.slice(at + String(n).length)];
+}
 
 /** Per person, on this device (lib/user-storage): the strip folded away ('folded'), or open (nothing kept). */
 export const STRIP_PREF = 'board.projectStrip';
@@ -40,9 +47,9 @@ const CALENDAR = (
 /** One fact: an icon, the words (whole on hover), and what it is for screen readers. */
 function Fact({ icon, label, text, children }: { icon: ReactNode; label: string; text: string; children?: ReactNode }) {
   return (
-    <span title={`${label}: ${text}`} className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-ink-2">
+    <span title={t('{label}: {value}', { label, value: text })} className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-ink-2">
       {icon}
-      <span className="sr-only">{label}: </span>
+      <span className="sr-only">{t('{label}:', { label })} </span>
       <span dir="auto" className="min-w-0 truncate">{children ?? text}</span>
     </span>
   );
@@ -50,9 +57,9 @@ function Fact({ icon, label, text, children }: { icon: ReactNode; label: string;
 
 function Progress({ health, color }: { health: ProjectHealthDetail; color: string }) {
   const { pct, mode } = health.completion;
-  const label = mode === 'WEIGHT' ? 'Progress, by weight' : 'Progress';
+  const label = mode === 'WEIGHT' ? t('Progress, by weight') : t('Progress');
   return (
-    <span className="flex flex-none items-center gap-1.5" title={`${label}: ${pct}%`}>
+    <span className="flex flex-none items-center gap-1.5" title={t('{label}: {percent}%', { label, percent: pct })}>
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="block h-1.5 w-16 overflow-hidden rounded-full bg-ground sm:w-20">
         <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </span>
@@ -101,12 +108,12 @@ export function ProjectStrip({ project, today, timeZone }: { project: ApiProject
       type="button"
       onClick={toggle}
       aria-expanded={open}
-      aria-label="Project details"
-      title={open ? 'Hide project details' : 'Show project details'}
+      aria-label={t('Project details')}
+      title={open ? t('Hide project details') : t('Show project details')}
       className={`flex flex-none items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${roomy ? `h-7 ${TOUCH_SQUARE}` : TOUCH_TALL}`}
     >
       {/* On a phone the button says what it is ("Details"); elsewhere it is the small chevron at the line's end. */}
-      {roomy ? null : <span>Details</span>}
+      {roomy ? null : <span>{t('Details')}</span>}
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`}>
         <path d="m6 9 6 6 6-6" />
       </svg>
@@ -114,7 +121,7 @@ export function ProjectStrip({ project, today, timeZone }: { project: ApiProject
   );
   // One frame for both: the button keeps its place in it, so folding or opening never loses the keyboard (review I2).
   const frame = (strip: 'short' | 'full', content: ReactNode) => (
-    <section aria-label="Project details" data-project-strip={strip} className={`mb-3 flex flex-none items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm ${strip === 'short' ? 'py-1' : 'py-1.5'}`}>
+    <section aria-label={t('Project details')} data-project-strip={strip} className={`mb-3 flex flex-none items-center gap-2 rounded-xl border border-line bg-surface px-3 text-sm ${strip === 'short' ? 'py-1' : 'py-1.5'}`}>
       {content}
       {button}
     </section>
@@ -143,14 +150,16 @@ export function ProjectStrip({ project, today, timeZone }: { project: ApiProject
         <span className="flex-none rounded bg-ground px-1.5 py-px font-mono text-[11px] text-ink-2" translate="no">{project.code}</span>
         {project.number ? (
           <span className="flex-none whitespace-nowrap text-xs text-ink-2">
-            No. <bdi>{project.number}</bdi>
+            {t('No. {number}').split('{number}')[0]}
+            <bdi>{project.number}</bdi>
+            {t('No. {number}').split('{number}')[1]}
           </span>
         ) : null}
       </span>
-      {place ? <Fact icon={BUILDING} label={place.label} text={place.name} /> : null}
+      {place ? <Fact icon={BUILDING} label={t(place.label)} text={place.name} /> : null}
       {people ? <Fact icon={PERSON} label={people.label} text={people.names} /> : null}
       {dates.range ? (
-        <Fact icon={CALENDAR} label="Dates" text={dates.left ? `${dates.range} · ${dates.left.text}` : dates.range}>
+        <Fact icon={CALENDAR} label={t('Dates')} text={dates.left ? t('{dates} · {left}', { dates: dates.range, left: dates.left.text }) : dates.range}>
           {dates.range}
           {dates.left ? (
             <>
@@ -168,15 +177,27 @@ export function ProjectStrip({ project, today, timeZone }: { project: ApiProject
       ) : null}
       {counts ? (
         <span className="flex-none whitespace-nowrap text-xs text-ink-2">
-          <span className="font-semibold tabular-nums text-ink">{counts.open}</span> open
+          {(([a, n, b]) => (
+            <>
+              {a}
+              <span className="font-semibold tabular-nums text-ink">{n}</span>
+              {b}
+            </>
+          ))(aroundCount(t('{count} open', { count: counts.open }), counts.open))}
           <span aria-hidden="true" className="text-ink-3"> · </span>
           <span className={counts.overdue > 0 ? `font-semibold ${OVERDUE_CLASS.text}` : ''}>
-            <span className="tabular-nums">{counts.overdue}</span> overdue
+            {(([a, n, b]) => (
+              <>
+                {a}
+                <span className="tabular-nums">{n}</span>
+                {b}
+              </>
+            ))(aroundCount(plural(counts.overdue, { one: '{count} overdue', other: '{count} overdue' }), counts.overdue))}
           </span>
         </span>
       ) : null}
       <Link to={`/projects/${encodeURIComponent(project.id)}`} className={`ms-auto inline-flex flex-none items-center rounded px-1 text-xs font-semibold text-brand underline-offset-2 hover:underline ${TOUCH_TALL}`}>
-        Open project
+        {t('Open project')}
       </Link>
     </div>,
   );

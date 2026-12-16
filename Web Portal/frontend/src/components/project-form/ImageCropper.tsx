@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pictureFormat } from '../../lib/picture-format';
+import { t } from '../../lib/i18n';
 
 /** The crop frame on screen, and the size of the square picture that is saved. */
 const FRAME = 240;
@@ -22,7 +23,7 @@ function encode(canvas: HTMLCanvasElement): Promise<Blob> {
   const format = pictureFormat(pixels);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('The picture couldn’t be prepared.'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error(t('The picture couldn’t be prepared.')))),
       format.type,
       'quality' in format ? format.quality : undefined,
     );
@@ -68,8 +69,8 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
     if (!img) return;
     const w = img.naturalWidth;
     const h = img.naturalHeight;
-    if (!w || !h) return setProblem('This picture couldn’t be read. Try another file.');
-    if (w < MIN_SIDE || h < MIN_SIDE) return setProblem(`This picture is too small — use one at least ${MIN_SIDE} × ${MIN_SIDE} pixels.`);
+    if (!w || !h) return setProblem(t('This picture couldn’t be read. Try another file.'));
+    if (w < MIN_SIDE || h < MIN_SIDE) return setProblem(t('This picture is too small — use one at least {size} × {size} pixels.', { size: MIN_SIDE }));
     setNatural({ w, h });
     setScale(Math.max(FRAME / w, FRAME / h));
     setOffset({ x: 0, y: 0 });
@@ -84,7 +85,7 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
       canvas.width = OUTPUT;
       canvas.height = OUTPUT;
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('The picture couldn’t be prepared.');
+      if (!ctx) throw new Error(t('The picture couldn’t be prepared.'));
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       const k = OUTPUT / FRAME;
@@ -95,7 +96,7 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
       const blob = await encode(canvas);
       onDone({ blob, previewUrl: URL.createObjectURL(blob) });
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'The picture couldn’t be prepared.');
+      setProblem(err instanceof Error ? err.message : t('The picture couldn’t be prepared.'));
     } finally {
       setBusy(false);
     }
@@ -121,7 +122,7 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
     <div className="flex flex-col items-center gap-3">
       <div
         role="group"
-        aria-label="Drag to position the picture (arrow keys move it, + and − zoom)"
+        aria-label={t('Drag to position the picture (arrow keys move it, + and − zoom)')}
         tabIndex={0}
         onKeyDown={onKey}
         onPointerDown={(e) => {
@@ -146,9 +147,9 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
         <img
           ref={imgRef}
           src={url}
-          alt="Picture to crop"
+          alt={t('Picture to crop')}
           onLoad={onLoad}
-          onError={() => setProblem('This picture couldn’t be read. Try another file.')}
+          onError={() => setProblem(t('This picture couldn’t be read. Try another file.'))}
           draggable={false}
           className="pointer-events-none absolute max-w-none select-none"
           style={natural ? { width: shown.w, height: shown.h, left: FRAME / 2 + offset.x - shown.w / 2, top: FRAME / 2 + offset.y - shown.h / 2 } : { opacity: 0 }}
@@ -160,7 +161,7 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
         <span className="text-xs font-medium text-ink-2" aria-hidden="true">−</span>
         <input
           type="range"
-          aria-label="Zoom"
+          aria-label={t('Zoom')}
           min={min}
           max={max}
           step={(max - min) / 100 || 0.01}
@@ -173,13 +174,13 @@ export function ImageCropper({ file, onCancel, onDone }: { file: File; onCancel:
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <button type="button" onClick={() => { setScale(min); setOffset({ x: 0, y: 0 }); }} disabled={!natural} className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand disabled:opacity-50">
-          Fit whole picture
+          {t('Fit whole picture')}
         </button>
         <button type="button" onClick={onCancel} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-ink-2 hover:bg-ground">
-          Don’t use it
+          {t('Don’t use it')}
         </button>
         <button type="button" onClick={() => void apply()} disabled={!natural || busy} className="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-          {busy ? 'Preparing…' : 'Use this picture'}
+          {busy ? t('Preparing…') : t('Use this picture')}
         </button>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api-client';
 import { BULK_UNDO_SECONDS, summaryText, undoText } from '../../lib/bulk-words';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { TaskKey } from '../TaskKey';
+import { plural, t } from '../../lib/i18n';
 
 export interface BulkSummaryProps {
   /** What the change did. */
@@ -85,7 +86,7 @@ export function BulkSummary({ result, onSelectSkipped, onOpenTask, onDismiss, on
       // The Undo button (focused) is gone: focus stays in the summary, on its answer.
       setTimeout(() => words.current?.focus(), 0);
     } catch (e) {
-      setProblem(e instanceof ApiError && e.message ? e.message : 'Couldn’t undo it. Check your connection and try again.');
+      setProblem(e instanceof ApiError && e.message ? e.message : t('Couldn’t undo it. Check your connection and try again.'));
       setPhase('result');
       setUndoClosed(true);
     }
@@ -112,30 +113,30 @@ export function BulkSummary({ result, onSelectSkipped, onOpenTask, onDismiss, on
         </p>
         {canUndo ? (
           <button type="button" onClick={() => void undo()} disabled={phase === 'undoing'} className={linkButton}>
-            {phase === 'undoing' ? 'Undoing…' : `Undo (${seconds} s)`}
+            {phase === 'undoing' ? t('Undoing…') : t('Undo ({seconds} s)', { seconds })}
           </button>
         ) : null}
         {phase === 'result' && skipped.length ? (
           <>
             <button type="button" aria-expanded={open === 'skipped'} aria-controls={open === 'skipped' ? listId : undefined} onClick={() => setOpen(open === 'skipped' ? null : 'skipped')} className={linkButton}>
-              Show the {skipped.length} skipped
+              {plural(skipped.length, { one: 'Show the {count} skipped', other: 'Show the {count} skipped' })}
             </button>
             <button type="button" onClick={() => onSelectSkipped(skipped.map((s) => s.id))} className={linkButton}>
-              Select the {skipped.length} skipped
+              {plural(skipped.length, { one: 'Select the {count} skipped', other: 'Select the {count} skipped' })}
             </button>
           </>
         ) : null}
         {phase === 'result' && copies.length === 1 ? (
           <button type="button" onClick={() => onOpenTask(copies[0]!.id)} className={linkButton}>
-            Open {copies[0]!.key}
+            {t('Open {key}', { key: copies[0]!.key })}
           </button>
         ) : null}
         {phase === 'result' && copies.length > 1 ? (
           <button type="button" aria-expanded={open === 'copies'} aria-controls={open === 'copies' ? listId : undefined} onClick={() => setOpen(open === 'copies' ? null : 'copies')} className={linkButton}>
-            Show the {copies.length} copies
+            {plural(copies.length, { one: 'Show the {count} copy', other: 'Show the {count} copies' })}
           </button>
         ) : null}
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className={`grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
+        <button type="button" onClick={onDismiss} aria-label={t('Dismiss')} className={`grid h-8 w-8 place-items-center rounded-full text-ink-2 hover:text-ink ${TOUCH_SQUARE}`}>
           ✕
         </button>
       </div>
@@ -145,7 +146,7 @@ export function BulkSummary({ result, onSelectSkipped, onOpenTask, onDismiss, on
         </p>
       ) : null}
       {open === 'skipped' ? (
-        <ul id={listId} aria-label="Not changed" className="me-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto border-t border-line pt-2">
+        <ul id={listId} aria-label={t('Not changed')} className="me-2 flex max-h-56 flex-col gap-1.5 overflow-y-auto border-t border-line pt-2">
           {skipped.map((s) => (
             <li key={s.id} className="flex flex-col gap-0.5">
               <span className="flex min-w-0 items-center gap-1.5">
@@ -157,7 +158,7 @@ export function BulkSummary({ result, onSelectSkipped, onOpenTask, onDismiss, on
                     </span>
                   </>
                 ) : (
-                  <span className="font-medium text-ink-2">A task you can’t open</span>
+                  <span className="font-medium text-ink-2">{t('A task you can’t open')}</span>
                 )}
               </span>
               <span className="text-xs text-ink-2">{s.reason}</span>
@@ -166,11 +167,11 @@ export function BulkSummary({ result, onSelectSkipped, onOpenTask, onDismiss, on
         </ul>
       ) : null}
       {open === 'copies' ? (
-        <ul id={listId} aria-label="Copies" className="me-2 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto border-t border-line pt-2">
+        <ul id={listId} aria-label={t('Copies')} className="me-2 flex max-h-56 flex-wrap gap-1.5 overflow-y-auto border-t border-line pt-2">
           {copies.map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => onOpenTask(c.id)} className={`rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold text-brand hover:border-brand ${TOUCH_TALL}`}>
-                Open {c.key}
+                {t('Open {key}', { key: c.key })}
               </button>
             </li>
           ))}

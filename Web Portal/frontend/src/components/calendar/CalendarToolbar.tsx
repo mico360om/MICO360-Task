@@ -6,13 +6,21 @@ import { DEFAULT_FILTERS, PRIORITIES, STATUS_FILTERS, activeFilterCount, type Ca
 import { PRIORITY_LABEL, STATUS_META } from './calendar-ui';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import { msg, t } from '../../lib/i18n';
 
 const VIEWS: { v: CalendarView; label: string }[] = [
-  { v: 'month', label: 'Month' },
-  { v: 'week', label: 'Week' },
-  { v: 'day', label: 'Day' },
-  { v: 'agenda', label: 'Agenda' },
+  { v: 'month', label: msg('Month') },
+  { v: 'week', label: msg('Week') },
+  { v: 'day', label: msg('Day') },
+  { v: 'agenda', label: msg('Agenda') },
 ];
+
+/** "Previous month" / "Next week"… (whole sentences, for the language's own word order). */
+const STEP_WORDS = {
+  month: { prev: msg('Previous month'), next: msg('Next month') },
+  week: { prev: msg('Previous week'), next: msg('Next week') },
+  day: { prev: msg('Previous day'), next: msg('Next day') },
+} as const;
 
 // 44px on a touch screen (a tablet or phone), the dense 36px with a mouse.
 const iconButton = 'grid h-9 w-9 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:h-11 touch-wide:w-11';
@@ -46,18 +54,18 @@ export function CalendarToolbar({ view, onView, period, unit, onPrev, onNext, on
     <div className="contents">
       {/* On a very narrow phone the period goes under the buttons rather than squeezing "Today". */}
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <button type="button" onClick={onPrev} aria-label={`Previous ${unit}`} title={`Previous ${unit}`} className={iconButton}>
+        <button type="button" onClick={onPrev} aria-label={t(STEP_WORDS[unit].prev)} title={t(STEP_WORDS[unit].prev)} className={iconButton}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M15 18l-6-6 6-6" /></svg>
         </button>
-        <button type="button" onClick={onToday} className={`${pill} border-line bg-surface text-ink hover:border-brand hover:text-brand`}>Today</button>
-        <button type="button" onClick={onNext} aria-label={`Next ${unit}`} title={`Next ${unit}`} className={iconButton}>
+        <button type="button" onClick={onToday} className={`${pill} border-line bg-surface text-ink hover:border-brand hover:text-brand`}>{t('Today')}</button>
+        <button type="button" onClick={onNext} aria-label={t(STEP_WORDS[unit].next)} title={t(STEP_WORDS[unit].next)} className={iconButton}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="rtl:rotate-180"><path d="M9 18l6-6-6-6" /></svg>
         </button>
         <h2 aria-live="polite" className="ms-1.5 min-w-0 truncate font-display text-lg font-bold text-ink">{period}</h2>
       </div>
       <div className="ms-auto flex flex-wrap items-center gap-2">
         {layout && onLayout ? (
-          <div role="group" aria-label="Layout" className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+          <div role="group" aria-label={t('Layout')} className="inline-flex rounded-xl border border-line bg-surface p-0.5">
             {/* Offline app (fix round 1): the layout is remembered on the server — it needs internet. */}
             {(['split', 'full'] as const).map((l) => (
               <NeedsInternet key={l}>
@@ -65,16 +73,16 @@ export function CalendarToolbar({ view, onView, period, unit, onPrev, onNext, on
                 type="button"
                 onClick={() => onLayout(l)}
                 aria-pressed={layout === l}
-                title={l === 'split' ? 'The calendar and the chosen day’s list side by side' : 'The calendar across the whole width'}
+                title={l === 'split' ? t('The calendar and the chosen day’s list side by side') : t('The calendar across the whole width')}
                 className={`min-h-[2rem] rounded-lg px-3 text-sm font-semibold transition-colors ${layout === l ? 'bg-ink/10 text-ink' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
               >
-                {l === 'split' ? 'Split' : 'Full'}
+                {l === 'split' ? t('Split') : t('Full')}
               </button>
               </NeedsInternet>
             ))}
           </div>
         ) : null}
-        <div role="group" aria-label="View" className="inline-flex rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
+        <div role="group" aria-label={t('View')} className="inline-flex rounded-xl border border-line bg-surface p-0.5 touch-wide:p-0">
           {VIEWS.map(({ v, label }) => (
             <button
               key={v}
@@ -83,22 +91,22 @@ export function CalendarToolbar({ view, onView, period, unit, onPrev, onNext, on
               aria-pressed={view === v}
               className={`min-h-[2rem] rounded-lg px-3 text-sm font-semibold transition-colors touch-wide:!min-h-11 ${view === v ? 'bg-brand text-white shadow-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
         <label className="relative">
-          <span className="sr-only">Go to date</span>
+          <span className="sr-only">{t('Go to date')}</span>
           <input
             type="date"
-            aria-label="Go to date"
+            aria-label={t('Go to date')}
             value={cursor}
             onChange={(e) => e.target.value && onGoTo(e.target.value)}
             className="h-9 rounded-xl border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
           />
         </label>
         {onNew ? (
-          <button type="button" onClick={onNew} title={newHint ? newHint.title(newDayLabel ? `Add a task on ${newDayLabel}` : 'New task') : undefined} aria-keyshortcuts={newHint?.aria} className="h-9 whitespace-nowrap rounded-xl bg-brand-gradient px-3.5 text-sm font-semibold text-white shadow-brand max-sm:hidden touch-wide:h-11">{newDayLabel ? `Add on ${newDayLabel}` : '+ Task'}</button>
+          <button type="button" onClick={onNew} title={newHint ? newHint.title(newDayLabel ? t('Add a task on {day}', { day: newDayLabel }) : t('New task')) : undefined} aria-keyshortcuts={newHint?.aria} className="h-9 whitespace-nowrap rounded-xl bg-brand-gradient px-3.5 text-sm font-semibold text-white shadow-brand max-sm:hidden touch-wide:h-11">{newDayLabel ? t('Add on {day}', { day: newDayLabel }) : t('+ Task')}</button>
         ) : null}
       </div>
     </div>
@@ -109,7 +117,7 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   return (
     <label className="inline-flex min-h-[2.25rem] cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-ink hover:bg-ground touch-wide:min-h-11">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 accent-[rgb(var(--c-brand))]" />
-      {label}
+      {t(label)}
     </label>
   );
 }
@@ -137,12 +145,12 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
 
   const project = (
     <div className={compact ? 'min-w-0' : 'w-[calc(50%-0.25rem)] sm:w-44 lg:w-36 xl:w-44'}>
-      <SearchableSelect ariaLabel="Project" value={filters.projectId} onChange={(v) => set({ projectId: v })} options={projectOptions} />
+      <SearchableSelect ariaLabel={t('Project')} value={filters.projectId} onChange={(v) => set({ projectId: v })} options={projectOptions} />
     </div>
   );
   const assignee = (
     <div className={compact ? 'min-w-0' : 'w-[calc(50%-0.25rem)] sm:w-44 lg:w-36 xl:w-44'}>
-      <SearchableSelect ariaLabel="Assignee" value={filters.assigneeId} onChange={(v) => set({ assigneeId: v })} options={assigneeOptions} />
+      <SearchableSelect ariaLabel={t('Assignee')} value={filters.assigneeId} onChange={(v) => set({ assigneeId: v })} options={assigneeOptions} />
     </div>
   );
   const mine = (
@@ -152,13 +160,13 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
       aria-pressed={filters.mine}
       className={`${pill} ${filters.mine ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink hover:border-brand'}`}
     >
-      My tasks
+      {t('My tasks')}
     </button>
   );
   const clear =
     count > 0 ? (
       <button type="button" onClick={() => onChange(DEFAULT_FILTERS)} className="h-9 rounded-xl px-2.5 text-sm font-semibold text-ink-2 underline-offset-2 hover:text-brand hover:underline touch-wide:h-11">
-        Clear filters ({count})
+        {t('Clear filters ({count})', { count })}
       </button>
     ) : null;
 
@@ -174,8 +182,8 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
             data-page-search
             value={filters.q}
             onChange={(e) => set({ q: e.target.value })}
-            aria-label="Search tasks"
-            placeholder="Search tasks"
+            aria-label={t('Search tasks')}
+            placeholder={t('Search tasks')}
             className="h-9 w-full rounded-xl border border-line bg-surface pe-3 ps-9 text-sm text-ink outline-none placeholder:text-ink-2 focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
           />
         </label>
@@ -193,8 +201,7 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
           aria-controls="calendar-more-filters"
           className={`${pill} ${more || panelCount ? 'border-brand/60 text-brand' : 'border-line text-ink'} bg-surface hover:border-brand`}
         >
-          {compact ? 'Filters' : 'More filters'}
-          {panelCount ? ` (${panelCount})` : ''}
+          {compact ? (panelCount ? t('Filters ({count})', { count: panelCount }) : t('Filters')) : panelCount ? t('More filters ({count})', { count: panelCount }) : t('More filters')}
         </button>
         {compact ? null : clear}
         {trailing ? <div className="ms-auto">{trailing}</div> : null}
@@ -212,7 +219,7 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
             </div>
           ) : null}
           <fieldset>
-            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">Status</legend>
+            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Status')}</legend>
             <div className="flex flex-wrap">
               {STATUS_FILTERS.map((s) => (
                 <Check key={s} label={STATUS_META[s].label} checked={filters.statuses.includes(s)} onChange={() => set({ statuses: toggle(filters.statuses, s) })} />
@@ -220,7 +227,7 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">Priority</legend>
+            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Priority')}</legend>
             <div className="flex flex-wrap">
               {PRIORITIES.map((p) => (
                 <Check key={p} label={PRIORITY_LABEL[p]} checked={filters.priorities.includes(p)} onChange={() => set({ priorities: toggle(filters.priorities, p) })} />
@@ -228,13 +235,13 @@ export function CalendarFilterBar({ filters, onChange, projectOptions, assigneeO
             </div>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">Include</legend>
+            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Include')}</legend>
             <div className="flex flex-col">
-              <Check label="Show completed tasks" checked={filters.showCompleted} onChange={(v) => set({ showCompleted: v })} />
-              <Check label="Show tasks of archived projects" checked={filters.showArchived} onChange={(v) => set({ showArchived: v })} />
-              <Check label="Show repeats not created yet" checked={filters.showProjected} onChange={(v) => set({ showProjected: v })} />
+              <Check label={msg('Show completed tasks')} checked={filters.showCompleted} onChange={(v) => set({ showCompleted: v })} />
+              <Check label={msg('Show tasks of archived projects')} checked={filters.showArchived} onChange={(v) => set({ showArchived: v })} />
+              <Check label={msg('Show repeats not created yet')} checked={filters.showProjected} onChange={(v) => set({ showProjected: v })} />
               {/* Calendar scheduling: meetings are shown or hidden in "Show" (the person's own choice); an old address's meetings=0 still hides them. */}
-              {filters.showMeetings ? null : <Check label="Show meetings" checked={filters.showMeetings} onChange={(v) => set({ showMeetings: v })} />}
+              {filters.showMeetings ? null : <Check label={msg('Show meetings')} checked={filters.showMeetings} onChange={(v) => set({ showMeetings: v })} />}
             </div>
           </fieldset>
         </div>
@@ -277,10 +284,10 @@ export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; on
     onTeam?.(on);
   };
   const rows: { key: keyof ShowChoices; label: string }[] = [
-    { key: 'tasks', label: 'Tasks' },
-    { key: 'meetings', label: 'Meetings' },
-    { key: 'blocks', label: 'Planned time' },
-    { key: 'reminders', label: 'My reminders' },
+    { key: 'tasks', label: msg('Tasks') },
+    { key: 'meetings', label: msg('Meetings') },
+    { key: 'blocks', label: msg('Planned time') },
+    { key: 'reminders', label: msg('My reminders') },
   ];
   const hidden = rows.filter((r) => !mine.show[r.key]).length;
   return (
@@ -293,13 +300,13 @@ export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; on
         aria-controls="calendar-show"
         className={`${pill} ${open || hidden || mine.teamOn ? 'border-brand/60 text-brand' : 'border-line text-ink'} bg-surface hover:border-brand`}
       >
-        Show{hidden ? ` (${4 - hidden} of 4)` : ''}
-        {mine.teamOn ? ' · Team' : ''}
+        {hidden ? t('Show ({shown} of {total})', { shown: 4 - hidden, total: 4 }) : t('Show')}
+        {mine.teamOn ? ` · ${t('Team')}` : ''}
       </button>
       {open ? (
         <div id="calendar-show" className="absolute end-0 top-full z-30 mt-2 w-60 rounded-xl border border-line bg-surface p-2 shadow-lift animate-scale-in">
           <fieldset>
-            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">Show</legend>
+            <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Show')}</legend>
             <div className="flex flex-col">
               {rows.map((r) => (
                 <Check key={r.key} label={r.label} checked={mine.show[r.key]} onChange={(v) => pick({ [r.key]: v })} />
@@ -308,8 +315,8 @@ export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; on
           </fieldset>
           {team?.available && onTeam ? (
             <fieldset className="mt-2 border-t border-line pt-2">
-              <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">Projects you run</legend>
-              <Check label="Team’s planned time" checked={mine.teamOn} onChange={pickTeam} />
+              <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Projects you run')}</legend>
+              <Check label={msg('Team’s planned time')} checked={mine.teamOn} onChange={pickTeam} />
             </fieldset>
           ) : null}
         </div>

@@ -3,29 +3,33 @@
  * reads the same): the verb and its colour, the dot, the task's title and what changed.
  */
 import type { ApiActivity } from '../api/activity';
-import { dayKeyIn, instantDayText } from './day-words';
+import { dayKeyIn } from './day-words';
+import { instantDayText } from './day-words-local';
 import { shiftDayKey, todayKey } from './due-date';
+import { currentLang, msg, t } from './i18n';
+import { fmtDate, fmtList } from './i18n/format';
 
 export const ACTION_VERB: Record<string, string> = {
-  CREATED: 'created',
-  MOVED: 'moved',
-  COMPLETED: 'completed',
-  REOPENED: 'reopened',
-  ASSIGNED: 'assigned',
-  PROJECT_CHANGED: 'moved',
-  PROJECT_MOVED_OUT: 'moved',
+  // Arabic version: marked for the catalog; the place that shows a verb calls t().
+  CREATED: msg('created'),
+  MOVED: msg('moved'),
+  COMPLETED: msg('completed'),
+  REOPENED: msg('reopened'),
+  ASSIGNED: msg('assigned'),
+  PROJECT_CHANGED: msg('moved'),
+  PROJECT_MOVED_OUT: msg('moved'),
   // Task approvals.
-  APPROVAL_REQUESTED: 'asked for approval on',
-  APPROVED: 'approved',
-  SENT_BACK: 'sent back',
-  APPROVAL_WITHDRAWN: 'withdrew the approval request on',
+  APPROVAL_REQUESTED: msg('asked for approval on'),
+  APPROVED: msg('approved'),
+  SENT_BACK: msg('sent back'),
+  APPROVAL_WITHDRAWN: msg('withdrew the approval request on'),
   // Companies: a line on the project itself (no task).
-  PROJECT_COMPANIES_CHANGED: 'changed the companies of',
+  PROJECT_COMPANIES_CHANGED: msg('changed the companies of'),
   // Recycle Bin.
-  DELETED: 'deleted',
-  RESTORED: 'restored',
+  DELETED: msg('deleted'),
+  RESTORED: msg('restored'),
   // Automatic rules (15 Dec 2026): "Automatic rule: Late work ran on <task>".
-  RULE_RAN: 'ran on',
+  RULE_RAN: msg('ran on'),
 };
 /** Lines about a project itself: they name the project, not "a task". */
 export const PROJECT_LINES = new Set(['PROJECT_COMPANIES_CHANGED']);
@@ -70,19 +74,19 @@ export function detailOf(a: ApiActivity): string {
     case 'MOVED':
       return to ? `${from ?? '—'} → ${to}` : '';
     case 'COMPLETED':
-      return to ? `marked complete in ${to}` : 'marked complete';
+      return to ? t('marked complete in {column}', { column: to }) : t('marked complete');
     case 'REOPENED':
-      return to ? `re-opened in ${to}` : 're-opened';
+      return to ? t('re-opened in {column}', { column: to }) : t('re-opened');
     case 'APPROVED':
-      return to ? `done in ${to}` : '';
+      return to ? t('done in {column}', { column: to }) : '';
     case 'SENT_BACK':
       return str(m.reason) ? `“${str(m.reason)}”` : '';
     case 'ASSIGNED':
       return str(m.assignee) ? `→ ${str(m.assignee)}` : '';
     case 'DELETED':
-      return 'to the Recycle Bin';
+      return t('to the Recycle Bin');
     case 'RESTORED':
-      return 'from the Recycle Bin';
+      return t('from the Recycle Bin');
     case 'RULE_RAN': {
       const did = Array.isArray(m.did) ? m.did.filter((d): d is string => typeof d === 'string') : [];
       return did.join(' ');
@@ -92,25 +96,31 @@ export function detailOf(a: ApiActivity): string {
       const fromProject = str(m.fromProject);
       const toProject = str(m.toProject);
       const fromKey = str(m.fromKey);
-      if (!fromProject || !toProject) return toProject ? `to ${toProject}` : 'to another project';
-      return `from ${fromProject}${fromKey ? ` (${fromKey})` : ''} to ${toProject}`;
+      if (!fromProject || !toProject) return toProject ? t('to {project}', { project: toProject }) : t('to another project');
+      return fromKey ? t('from {from} ({key}) to {to}', { from: fromProject, key: fromKey, to: toProject }) : t('from {from} to {to}', { from: fromProject, to: toProject });
     }
     case 'PROJECT_MOVED_OUT': {
       // The old project's line, on no task: the key it had here, and where it went ("RIG-4 to Operations (OPS-17)").
       const key = str(m.key);
       const toProject = str(m.toProject);
       const toKey = str(m.toKey);
-      const where = toProject ? `to ${toProject}${toKey ? ` (${toKey})` : ''}` : 'to another project';
+      const where = toProject ? (toKey ? t('to {project} ({key})', { project: toProject, key: toKey }) : t('to {project}', { project: toProject })) : t('to another project');
       return key ? `${key} ${where}` : where;
     }
     case 'PROJECT_COMPANIES_CHANGED': {
       // "added Alpha Co; removed Prolens Projects LLC; main company now Alpha Co"
       const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-      const list = (n: string[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
+      const list = (n: string[]) => (currentLang() !== 'en' ? fmtList(n) : n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
       const added = names(m.added);
       const removed = names(m.removed);
       const main = str(m.main);
-      return [added.length ? `added ${list(added)}` : null, removed.length ? `removed ${list(removed)}` : null, main ? `main company now ${main}` : null].filter(Boolean).join('; ');
+      return [
+        added.length ? t('added {names}', { names: list(added) }) : null,
+        removed.length ? t('removed {names}', { names: list(removed) }) : null,
+        main ? t('main company now {name}', { name: main }) : null,
+      ]
+        .filter(Boolean)
+        .join(t('; ', undefined, 'list'));
     }
     default:
       return '';
@@ -125,7 +135,8 @@ export function activityDayHeader(iso: string, timeZone: string, now: Date = new
   const d = new Date(iso);
   const key = dayKeyIn(d, timeZone);
   const today = todayKey(timeZone, now);
-  if (key === today) return 'Today';
-  if (key === shiftDayKey(today, -1)) return 'Yesterday';
+  if (key === today) return t('Today');
+  if (key === shiftDayKey(today, -1)) return t('Yesterday');
+  if (currentLang() !== 'en') return fmtDate(`${key}T12:00:00Z`, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   return instantDayText(d, timeZone, { weekday: 'long', month: 'long' });
 }

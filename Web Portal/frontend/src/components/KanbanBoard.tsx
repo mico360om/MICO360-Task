@@ -22,6 +22,7 @@ import { dropIndex } from '../lib/board';
 import { boardCollisionDetection, boardKeyboardCoordinates } from '../lib/board-collision';
 import { BOARD_INSTRUCTIONS, DEFAULT_LOCKED_REASON, cancelledText, cantMoveHint, cantMoveText, droppedText, keepsOrderText, movedText, pickedUpText, spotOf, type BoardSpot } from '../lib/board-announce';
 import { MoveToColumnDialog } from './board/MoveToColumnDialog';
+import { t } from '../lib/i18n';
 
 export interface KanbanBoardProps {
   columns: KanbanColumnData[];
@@ -80,7 +81,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
   };
   const lastSpot = useRef<BoardSpot | null>(null);
   const lockedHintId = useId();
-  const reason = lockedReason ?? DEFAULT_LOCKED_REASON;
+  const reason = lockedReason ?? t(DEFAULT_LOCKED_REASON);
   const [movingKey, setMovingKey] = useState<string | null>(null);
   // After a keyboard move (or "Move to column…") the keyboard stays on the card: it is drawn again in the column it
   // landed in once the page has moved it (a moment later), so it is looked for there for a few seconds.
@@ -129,7 +130,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
   // "Move to column…" in each card's menu: the same move without dragging (the board's own items first).
   const menuFor = (key: string): CardMenuItem[] | null => {
     const own = cardMenu?.(key) ?? [];
-    const items = onMove ? [...own, { label: 'Move to column…', onSelect: () => setMovingKey(key) }] : own;
+    const items = onMove ? [...own, { label: t('Move to column…'), onSelect: () => setMovingKey(key) }] : own;
     return items.length > 0 ? items : null;
   };
   // Mouse drags after a small move; touch needs a short press so a swipe still scrolls the board;
@@ -209,7 +210,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
         lastSpot.current = null;
       }}
       // 12 Dec 2026: how to move a card is read when it gets focus; each step is said in the polite region below.
-      accessibility={{ announcements, screenReaderInstructions: { draggable: BOARD_INSTRUCTIONS } }}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: t(BOARD_INSTRUCTIONS) } }}
       // Columns scroll while a card is dragged (dnd-kit scrolls them near an edge): drop targets are
       // measured all along, not once when the drag starts.
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
@@ -223,7 +224,8 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
         className={`kanban-scroll flex gap-3 overflow-x-auto pb-3 max-md:items-start ${fit ? 'h-full min-h-0' : 'min-h-[calc(100dvh-12rem)]'}`}
         tabIndex={0}
         role="region"
-        aria-label="Board columns"
+        aria-label={t('Board columns')}
+        data-board-columns
         data-fit={fit ? 'true' : 'false'}
       >
         {columns.map((column) => (
@@ -264,7 +266,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
             setMovingKey(null);
             onMove?.(key, column.id, column.tasks.filter((t) => !t.leaving && t.key !== key).length);
             keepFocusOn(key, column.id);
-            say(`Moved ${key} to ${column.name}.`);
+            say(t('Moved {key} to {column}.', { key, column: column.name }));
           }}
         />
       ) : null}
