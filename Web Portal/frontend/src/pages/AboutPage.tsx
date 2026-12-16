@@ -12,17 +12,18 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { RUNNING_BUILD, formatLastUpdated } from '../lib/release';
 import { Highlighted } from '../components/ui/Highlighted';
 import type { HighlightRange } from '../lib/search-highlight';
+import { msg, plural, t } from '../lib/i18n';
+import { dayText } from '../lib/i18n/day-words-l10n';
 
 const SECTIONS: { key: keyof ReleaseEntry['sections']; title: string; adminOnly?: boolean }[] = [
-  { key: 'features', title: 'New features' },
-  { key: 'improvements', title: 'Improvements' },
-  { key: 'security', title: 'Security', adminOnly: true },
-  { key: 'fixes', title: 'Bug fixes' },
+  { key: 'features', title: msg('New features') },
+  { key: 'improvements', title: msg('Improvements') },
+  { key: 'security', title: msg('Security'), adminOnly: true },
+  { key: 'fixes', title: msg('Bug fixes') },
 ];
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** '2026-10-16' → '16 October 2026'. */
-const releaseDay = (date: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}` : date);
+/** '2026-10-16' → '16 October 2026' (in the language in force). */
+const releaseDay = (date: string) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? dayText(date, { month: 'long' }) : date);
 
 type SectionKey = keyof ReleaseEntry['sections'];
 
@@ -104,19 +105,16 @@ function AndroidApp() {
     <Card className="mb-6 p-5">
       <section aria-labelledby="about-android">
         <h2 id="about-android" className="font-display text-base font-bold text-ink">
-          Apps
-        </h2>
+          {t('Apps')}</h2>
         <p className="mt-1 text-sm text-ink-2">
-          Where your browser can, MICO360 Tasks installs as an app: Install App in your account menu (on iPhone and iPad, Add to Home Screen). An Android app is also available.
-        </p>
+          {t('Where your browser can, MICO360 Tasks installs as an app: Install App in your account menu (on iPhone and iPad, Add to Home Screen). An Android app is also available.')}</p>
         <a
           href={link.href}
           {...(link.hosted ? { download: 'MICO360-Tasks.apk' } : { target: '_blank', rel: 'noopener noreferrer' })}
-          title={link.hosted ? 'The MICO360 Tasks app for Android phones (an .apk file to install)' : 'The MICO360 Tasks app for Android phones'}
+          title={link.hosted ? t('The MICO360 Tasks app for Android phones (an .apk file to install)') : t('The MICO360 Tasks app for Android phones')}
           className="mt-2 inline-flex min-h-[28px] items-center text-sm font-semibold text-brand hover:underline touch-wide:min-h-11"
         >
-          Download for Android
-        </a>
+          {t('Download for Android')}</a>
       </section>
     </Card>
   );
@@ -126,7 +124,7 @@ function uptime(seconds: number): string {
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+  return d > 0 ? t('{d}d {h}h', { d, h }) : h > 0 ? t('{h}h {m}m', { h, m }) : t('{m}m', { m });
 }
 
 /**
@@ -151,18 +149,18 @@ export function AboutPage() {
 
   return (
     <div>
-      <PageHeader title="About MICO360 Tasks" subtitle="The version you are using, and what each release changed." />
+      <PageHeader title={t('About MICO360 Tasks')} subtitle={t('The version you are using, and what each release changed.')} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-4">
           <Card className="mb-6 p-5">
             {v ? (
               <>
-                <h2 className="font-display text-xl font-bold text-ink">Version {v.version}</h2>
-                <p className="mt-1 text-sm text-ink-2">Last updated {formatLastUpdated(v.deployedAt, timeZone)}</p>
+                <h2 className="font-display text-xl font-bold text-ink">{t('Version {version}', { version: v.version })}</h2>
+                <p className="mt-1 text-sm text-ink-2">{t('Last updated {date}', { date: formatLastUpdated(v.deployedAt, timeZone) })}</p>
               </>
             ) : versionQ.isError ? (
-              <LoadError what="the version" onRetry={() => void versionQ.refetch()} />
+              <LoadError what={t('the version')} onRetry={() => void versionQ.refetch()} />
             ) : (
               // Shaped like what arrives (for an administrator, the technical details too), so the
               // version history under it doesn't jump down.
@@ -180,44 +178,43 @@ export function AboutPage() {
             {isAdmin && v ? (
               <section aria-labelledby="about-tech" className="mt-4 border-t border-line pt-4">
                 <h3 id="about-tech" className="text-xs font-semibold uppercase tracking-wide text-ink-3">
-                  Technical details
-                </h3>
+                  {t('Technical details')}</h3>
                 <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                  <dt className="text-ink-2">Server</dt>
+                  <dt className="text-ink-2">{t('Server')}</dt>
                   <dd className="text-ink">
-                    v{v.version}, built {formatLastUpdated(v.deployedAt, timeZone)}
-                    {v.source === 'development' ? ' (running from source: no build information)' : ''}
+                    {t('v{version}, built {date}', { version: v.version, date: formatLastUpdated(v.deployedAt, timeZone) })}
+                    {v.source === 'development' ? t(' (running from source: no build information)') : ''}
                   </dd>
-                  <dt className="text-ink-2">Web app</dt>
+                  <dt className="text-ink-2">{t('Web app')}</dt>
                   <dd className="text-ink">
-                    v{RUNNING_BUILD.version}, built {formatLastUpdated(RUNNING_BUILD.builtAt, timeZone)}
-                    {webQ.data && webQ.data.builtAt !== RUNNING_BUILD.builtAt ? ` — v${webQ.data.version} has since been deployed; reload to use it` : ''}
+                    {t('v{version}, built {date}', { version: RUNNING_BUILD.version, date: formatLastUpdated(RUNNING_BUILD.builtAt, timeZone) })}
+                    {webQ.data && webQ.data.builtAt !== RUNNING_BUILD.builtAt ? t(' — v{version} has since been deployed; reload to use it', { version: webQ.data.version }) : ''}
                   </dd>
-                  <dt className="text-ink-2">Code revision</dt>
-                  <dd className="font-mono text-ink">{v.commit ?? 'not recorded'}</dd>
+                  <dt className="text-ink-2">{t('Code revision')}</dt>
+                  <dd className="font-mono text-ink">{v.commit ?? t('not recorded')}</dd>
                   {v.environment ? (
                     <>
-                      <dt className="text-ink-2">Environment</dt>
+                      <dt className="text-ink-2">{t('Environment')}</dt>
                       <dd className="text-ink">{v.environment}</dd>
                     </>
                   ) : null}
                   {v.nodeVersion ? (
                     <>
-                      <dt className="text-ink-2">Node.js</dt>
+                      <dt className="text-ink-2">{t('Node.js')}</dt>
                       <dd className="text-ink">{v.nodeVersion}</dd>
                     </>
                   ) : null}
                   {typeof v.uptimeSeconds === 'number' ? (
                     <>
-                      <dt className="text-ink-2">Running for</dt>
+                      <dt className="text-ink-2">{t('Running for')}</dt>
                       <dd className="text-ink">{uptime(v.uptimeSeconds)}</dd>
                     </>
                   ) : null}
                 </dl>
                 <p className={`mt-3 text-sm font-medium ${v.version === RUNNING_BUILD.version ? 'text-success' : 'text-danger'}`}>
                   {v.version === RUNNING_BUILD.version
-                    ? 'The server and web app are in step.'
-                    : `The server (v${v.version}) and web app (v${RUNNING_BUILD.version}) are different versions: deploy them together.`}
+                    ? t('The server and web app are in step.')
+                    : t('The server (v{server}) and web app (v{web}) are different versions: deploy them together.', { server: v.version, web: RUNNING_BUILD.version })}
                 </p>
               </section>
             ) : null}
@@ -230,13 +227,12 @@ export function AboutPage() {
           <div className="card card-pad mb-4">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h2 id="about-history" className="font-display text-lg font-bold text-ink">
-                Version history
-              </h2>
+                {t('Version history')}</h2>
               {releases.length > 0 ? (
                 <p className="text-sm text-ink-2" aria-live="polite">
                   {filtering
-                    ? `${changeCount} ${changeCount === 1 ? 'change' : 'changes'} in ${shown.length} ${shown.length === 1 ? 'release' : 'releases'}`
-                    : `${releases.length} ${releases.length === 1 ? 'release' : 'releases'}`}
+                    ? t('{changes} in {releases}', { changes: plural(changeCount, { one: '{count} change', other: '{count} changes' }), releases: plural(shown.length, { one: '{count} release', other: '{count} releases' }) })
+                    : plural(releases.length, { one: '{count} release', other: '{count} releases' })}
                 </p>
               ) : null}
             </div>
@@ -250,15 +246,15 @@ export function AboutPage() {
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search changes or a version (e.g. 1.29)"
-                  aria-label="Search the version history"
+                  placeholder={t('Search changes or a version (e.g. 1.29)')}
+                  aria-label={t('Search the version history')}
                   data-page-search
                   maxLength={200}
                   className="input w-full ps-9"
                 />
               </div>
-              <div role="group" aria-label="Kind of change" className="flex flex-wrap gap-2">
-                {[{ key: 'all' as const, title: 'All' }, ...kinds].map((k) => (
+              <div role="group" aria-label={t('Kind of change')} className="flex flex-wrap gap-2">
+                {[{ key: 'all' as const, title: msg('All') }, ...kinds].map((k) => (
                   <button
                     key={k.key}
                     type="button"
@@ -268,7 +264,7 @@ export function AboutPage() {
                       kind === k.key ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink-2 hover:border-ink-3 hover:text-ink'
                     }`}
                   >
-                    {k.title}
+                    {t(k.title)}
                   </button>
                 ))}
               </div>
@@ -276,21 +272,24 @@ export function AboutPage() {
           </div>
 
           {releasesQ.isError ? (
-            <LoadError what="the version history" onRetry={() => void releasesQ.refetch()} />
+            <LoadError what={t('the version history')} onRetry={() => void releasesQ.refetch()} />
           ) : releasesQ.isLoading ? (
             // Release cards' worth of room (the history is long): the footer no longer jumps away.
-            <div role="status" aria-label="Loading the version history" className="flex flex-col gap-4">
+            <div role="status" aria-label={t('Loading the version history')} className="flex flex-col gap-4">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="skeleton h-64 w-full rounded-2xl" />
               ))}
             </div>
           ) : releases.length === 0 ? (
-            <p className="text-sm text-ink-2">No release notes yet.</p>
+            <p className="text-sm text-ink-2">{t('No release notes yet.')}</p>
           ) : shown.length === 0 ? (
             <div className="card card-pad text-center">
               <p className="text-sm text-ink">
-                {query.trim() ? `No changes match “${query.trim()}”` : 'No changes of this kind yet'}
-                {query.trim() && kind !== 'all' ? ` in ${SECTIONS.find((s) => s.key === kind)?.title ?? ''}` : ''}.
+                {query.trim()
+                  ? kind !== 'all'
+                    ? t('No changes match “{query}” in {section}.', { query: query.trim(), section: t(SECTIONS.find((s) => s.key === kind)?.title ?? '') })
+                    : t('No changes match “{query}”.', { query: query.trim() })
+                  : t('No changes of this kind yet.')}
               </p>
               <button
                 type="button"
@@ -300,8 +299,7 @@ export function AboutPage() {
                 }}
                 className="btn btn-secondary mt-3"
               >
-                Clear search
-              </button>
+                {t('Clear search')}</button>
             </div>
           ) : (
             <ol className="flex flex-col gap-4">
@@ -313,12 +311,12 @@ export function AboutPage() {
                         v{r.version}
                       </h3>
                       <span className="text-sm text-ink-2">{releaseDay(r.date)}</span>
-                      {r.version === v?.version ? <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">Current</span> : null}
+                      {r.version === v?.version ? <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">{t('Current')}</span> : null}
                     </div>
                     <div className="mt-1 grid gap-x-8 xl:grid-cols-2">
                       {sections.map((s) => (
                         <section key={s.key} className="mt-3 min-w-0">
-                          <h4 className="text-sm font-semibold text-ink">{s.title}</h4>
+                          <h4 className="text-sm font-semibold text-ink">{t(s.title)}</h4>
                           <ul className="mt-1 list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-ink-2">
                             {s.items.map((item) => (
                               <li key={item.text}>{item.ranges ? <Highlighted text={item.text} ranges={item.ranges} /> : item.text}</li>
@@ -327,7 +325,7 @@ export function AboutPage() {
                         </section>
                       ))}
                     </div>
-                    {!isAdmin && r.securityUpdates && !filtering ? <p className="mt-3 text-sm text-ink-2">Includes security updates.</p> : null}
+                    {!isAdmin && r.securityUpdates && !filtering ? <p className="mt-3 text-sm text-ink-2">{t('Includes security updates.')}</p> : null}
                   </article>
                 </li>
               ))}

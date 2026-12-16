@@ -9,6 +9,7 @@ import {
   type SavedView,
   type TaskFilters,
 } from '../lib/savedViews';
+import { t } from '../lib/i18n';
 
 export interface SavedViewsBarProps {
   current: TaskFilters;
@@ -35,7 +36,7 @@ export function SavedViewsBar({ current, onApply }: SavedViewsBarProps) {
 
   return (
     <div className="phone-scroll-row mb-3 flex flex-wrap items-center gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">Views</span>
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{t('Views')}</span>
       {views.map((v) => {
         const active = v.id === activeId;
         return (
@@ -66,18 +67,18 @@ export function SavedViewsBar({ current, onApply }: SavedViewsBarProps) {
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Name this view…"
+            placeholder={t('Name this view…')}
             className="w-32 rounded-full bg-transparent px-1.5 py-0.5 text-xs text-ink outline-none touch-wide:!min-h-11"
           />
-          <button type="submit" disabled={name.trim() === ''} className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white disabled:opacity-50 touch-wide:!min-h-11 touch-wide:px-3">Save</button>
-          <button type="button" onClick={() => { setSaving(false); setName(''); }} aria-label="Cancel" className="px-1 text-ink-3 hover:text-ink touch-wide:!min-h-11 touch-wide:!min-w-9">×</button>
+          <button type="submit" disabled={name.trim() === ''} className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white disabled:opacity-50 touch-wide:!min-h-11 touch-wide:px-3">{t('Save')}</button>
+          <button type="button" onClick={() => { setSaving(false); setName(''); }} aria-label={t('Cancel')} className="px-1 text-ink-3 hover:text-ink touch-wide:!min-h-11 touch-wide:!min-w-9">×</button>
         </form>
       ) : canSave ? (
         <button
           onClick={() => setSaving(true)}
           className="inline-flex items-center gap-1 rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand hover:text-brand touch-wide:!min-h-11"
         >
-          <span aria-hidden>＋</span> Save view
+          <span aria-hidden>＋</span> {t('Save view')}
         </button>
       ) : null}
     </div>

@@ -2,11 +2,15 @@ import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { useMemo, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { activityActorName, activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';
-import { type FeedEntry, type TimelineKind } from '../../lib/activity-feed';
+import { setActivityDayFormat, type FeedEntry, type TimelineKind } from '../../lib/activity-feed';
 import { buildTaskTimeline } from '../../lib/task-history-extra';
 import { relativeTime } from './comments';
 import { t } from '../../lib/i18n';
 import { tParts } from '../i18n/fill';
+import { dayText } from '../../lib/i18n/day-words-l10n';
+
+// Arabic version (1.42.0): days in the timeline ("moved the due date from … to …") in the reader's language.
+setActivityDayFormat((key) => dayText(key));
 
 export type DrawerActivity = FeedEntry;
 

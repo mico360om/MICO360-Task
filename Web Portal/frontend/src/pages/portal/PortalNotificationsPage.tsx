@@ -7,7 +7,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { usePortalApi, usePortalPreview, usePreviewOff } from '../../components/portal/portal-context';
 import { noticesRead, usePortalMe, usePortalNotices } from '../../components/portal/portal-queries';
 import { Chip, LoadFailed, Loading, TOUCH, usePortalPageName } from '../../components/portal/portal-ui';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { msg, t } from '../../lib/i18n';
 
 /** What each kind of notice is, in a word or two (beside its title). */

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import type { PortalMeetingItem } from '../../api/portal';
 import { usePortalMeetings } from '../../components/portal/portal-queries';
 import { Chip, LoadFailed, Loading, RESPONSE_TONE, RESPONSE_WORDS, Section, StatusBadge } from '../../components/portal/portal-ui';
-import { clockText, dayText } from '../../lib/day-words';
+import { clockText, dayText } from '../../lib/i18n/day-words-l10n';
 import { NeedsModule, usePortalProjectContext } from './PortalProjectLayout';
 import { t } from '../../lib/i18n';
 

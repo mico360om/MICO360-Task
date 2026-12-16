@@ -14,6 +14,7 @@ import { ComboPicker } from './task-drawer/combo-picker';
 import { useMoveTargets } from './MoveTaskDialog';
 import { TaskKey } from './TaskKey';
 import { plural, t as tx } from '../lib/i18n';
+import { columnName } from '../lib/column-words';
 
 /** A task to merge, as the place it is merged from knows it. */
 export interface MergeTaskRef {
@@ -194,7 +195,7 @@ export function MergeTasksDialog({ tasks: initial, onClose, onMerged, onTop = fa
                               </span>
                             </span>
                             <span id={`${uid}-where-${t.id}`} className="mt-0.5 block text-xs text-ink-2">
-                              {[t.projectName, t.status.name].filter(Boolean).join(' · ')}
+                              {[t.projectName, t.status.name ? columnName(t.status.name) : null].filter(Boolean).join(' · ')}
                             </span>
                           </span>
                         </label>

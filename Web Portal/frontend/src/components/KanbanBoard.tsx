@@ -23,6 +23,7 @@ import { boardCollisionDetection, boardKeyboardCoordinates } from '../lib/board-
 import { BOARD_INSTRUCTIONS, DEFAULT_LOCKED_REASON, cancelledText, cantMoveHint, cantMoveText, droppedText, keepsOrderText, movedText, pickedUpText, spotOf, type BoardSpot } from '../lib/board-announce';
 import { MoveToColumnDialog } from './board/MoveToColumnDialog';
 import { t } from '../lib/i18n';
+import { columnName } from '../lib/column-words';
 
 export interface KanbanBoardProps {
   columns: KanbanColumnData[];
@@ -266,7 +267,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
             setMovingKey(null);
             onMove?.(key, column.id, column.tasks.filter((t) => !t.leaving && t.key !== key).length);
             keepFocusOn(key, column.id);
-            say(t('Moved {key} to {column}.', { key, column: column.name }));
+            say(t('Moved {key} to {column}.', { key, column: columnName(column.name) }));
           }}
         />
       ) : null}

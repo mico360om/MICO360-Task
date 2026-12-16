@@ -47,6 +47,7 @@ import { ArchivedBanner } from './task-archive/ArchivedBanner';
 import { TaskBookmarkButton, type TaskBookmarks } from './bookmarks/TaskBookmarks';
 import { NeedsInternetArea } from './offline/NeedsInternet';
 import { AiTranslate } from './ai-files/ai-files';
+import { columnName } from '../lib/column-words';
 
 /** A carried-forward day ('YYYY-MM-DD') in words — "20 Oct 2026" — as the rest of the panel writes days. */
 const carriedDay = (key: string) => dayText(key) || key;
@@ -499,7 +500,7 @@ export function TaskDrawer({
     () => {
       if (!doneTarget || !onChangeStatus) return;
       void onChangeStatus(doneTarget.id);
-      announce(t('Status: {status}', { status: doneTarget.name }));
+      announce(t('Status: {status}', { status: columnName(doneTarget.name) }));
     },
     { scope: rootRef, enabled: !!onChangeStatus && !!doneTarget && doneTarget.id !== task.columnId },
   );

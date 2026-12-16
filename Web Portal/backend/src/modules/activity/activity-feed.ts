@@ -147,9 +147,18 @@ const windowOf = (entry: FeedEntry) => (entry.action === 'CHECKLIST_ADDED' && st
 /** Made through MICO AI (the person confirmed it there). */
 const viaMicoAi = (entry: FeedEntry) => entry.meta?.via === 'mico-ai';
 
-/** "2026-10-12" → "12 Oct 2026" (the website's day words, the same in every locale and time zone); anything else as it came. */
+/**
+ * How a day key is written: the website's day words ("12 Oct 2026") unless the page set its own — the website, 1.42.0,
+ * sets the reader's language (Arabic month names); the server's copy keeps the English words.
+ */
+let dayFormat: (key: string) => string = (key) => dayWords(key);
+export function setActivityDayFormat(format: (key: string) => string): void {
+  dayFormat = format;
+}
+
+/** "2026-10-12" → "12 Oct 2026" (in the format set above); anything else as it came. */
 function dayText(key: unknown): string {
-  return dayWords(String(key ?? '')) || String(key ?? '');
+  return dayFormat(String(key ?? '')) || String(key ?? '');
 }
 const PRIORITY_NAME: Record<string, string> = { LOW: msg('Low'), NORMAL: msg('Normal'), HIGH: msg('High'), URGENT: msg('Urgent'), SUPER_URGENT: msg('Super Urgent') };
 const titleCase = (s: unknown) => {

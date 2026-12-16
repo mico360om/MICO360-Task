@@ -9,6 +9,9 @@ import { buildManagementPdf, managementPdfFileName } from './management-pdf';
 import { requestLang } from '../../lib/export-i18n';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import type { PdfBrand } from '../companies/company-branding';
+import type { Lang } from '../../lib/i18n-core';
+import { readerLang, sentenceIn } from '../../lib/reader-sentences';
+import { reasonsIn } from '../project-health/health-lang';
 
 export interface ManagementRouteDeps {
   service: ManagementService;
@@ -28,6 +31,8 @@ export interface ManagementRouteDeps {
    * company, else the reader's primary company; absent: the site's.
    */
   pdfBrand?: (req: FastifyRequest, projectId: string | null) => Promise<PdfBrand>;
+  /** Arabic version (1.42.0): a person's chosen language, when the page doesn't say (X-Lang). */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -112,7 +117,10 @@ export async function registerManagementRoutes(app: FastifyInstance, deps: Manag
   app.get('/management/overview', auth, async (req) => {
     const who = viewer(req);
     if (!allowRead(who.id)) throw tooMany();
-    return { data: await service.overview(who, parseManagementFilters(req.query), await pickOf(req)) };
+    const overview = await service.overview(who, parseManagementFilters(req.query), await pickOf(req));
+    // Arabic version (1.42.0): the health reasons (worked out in English) in the reader's language.
+    const lang = await readerLang(req, deps.langOf);
+    return { data: lang === 'en' ? overview : { ...overview, projects: overview.projects.map((p) => ({ ...p, reasons: reasonsIn(p.reasons, lang) })) } };
   });
 
   app.get('/management/items', auth, async (req) => {
@@ -120,7 +128,11 @@ export async function registerManagementRoutes(app: FastifyInstance, deps: Manag
     const filters = parseManagementFilters(req.query);
     const parsed = itemQuery.safeParse(req.query ?? {});
     if (!parsed.success) throw new ValidationError('Say which list to show.', validationDetails(parsed.error));
-    return { data: await service.items(viewer(req), filters, parsed.data, await pickOf(req)) };
+    const items = await service.items(viewer(req), filters, parsed.data, await pickOf(req));
+    // The projects list's detail is the health reasons, joined: each in the reader's language.
+    const lang = await readerLang(req, deps.langOf);
+    if (lang === 'en' || parsed.data.metric !== 'projects') return { data: items };
+    return { data: { ...items, rows: items.rows.map((r) => (r.kind === 'project' && r.detail ? { ...r, detail: r.detail.split(' · ').map((x) => sentenceIn(x, lang)).join(' · ') } : r)) } };
   });
 
   // A PDF takes real work to make: each person gets `pdfsPerMinute` a minute (counted after the

@@ -14,6 +14,7 @@ import { ClashReview } from './ClashReview';
 import { closeSyncPanel, useSyncPanel } from './sync-panel-store';
 import { SYNC_WORDS, whenText } from './sync-words';
 import { useSyncItems } from './useSyncItems';
+import { t } from '../../lib/i18n';
 
 const SMALL = (extra = '') => buttonClass('secondary', 'sm', `${TOUCH_TALL} ${extra}`.trim());
 
@@ -108,7 +109,7 @@ export function SyncPanel({ onClose }: { onClose: () => void }) {
                   {SYNC_WORDS.syncNow}
                 </button>
               </NeedsInternet>
-              <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
+              <button type="button" onClick={onClose} aria-label={t('Close')} className={`grid h-9 w-9 place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_SQUARE}`}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>

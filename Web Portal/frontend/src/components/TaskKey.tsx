@@ -1,4 +1,5 @@
 import { TOUCH_TALL } from '../lib/touch';
+import { t } from '../lib/i18n';
 
 export interface TaskKeyProps {
   /** The task's number (e.g. MICO-142). Nothing is shown without one. */
@@ -64,7 +65,7 @@ export function FoundTaskKey({ value, former, dense }: { value: string; former?:
   return (
     <span className="inline-flex flex-none flex-wrap items-baseline gap-x-1">
       <TaskKey value={value} dense={dense ?? false} />
-      {former && former.length > 0 ? <>{' '}<span className="whitespace-nowrap text-xs text-ink-3">(was {former.join(', ')})</span></> : null}
+      {former && former.length > 0 ? <>{' '}<span className="whitespace-nowrap text-xs text-ink-3">{t('(was {keys})', { keys: former.join(', ') })}</span></> : null}
     </span>
   );
 }

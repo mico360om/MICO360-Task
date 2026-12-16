@@ -65,3 +65,16 @@ export const dateTimeTextL = dateTimeText;
 export const dueDayText = formatDueDay;
 /** "5m ago", "3h ago", "2d ago", then the day — lib/relative-time already writes the language in force. */
 export const relativeTimeL = (iso: string, now?: number): string => relativeTime(iso, now);
+
+/**
+ * A month grid's weekday headings, starting on `weekStart` (0 = Sunday): English "Sun".."Sat"; other languages the
+ * shortest form (Arabic one letter: "ح", "ن"…), so seven fit across a small date picker.
+ */
+export function weekdayHeadings(weekStart = 0): string[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = (weekStart + i) % 7;
+    // 4 January 2026 was a Sunday.
+    const at = new Date(Date.UTC(2026, 0, 4 + day, 12));
+    return currentLang() === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]! : fmtDate(at, { timeZone: 'UTC', weekday: 'narrow' });
+  });
+}

@@ -1,5 +1,5 @@
 import type { CertificateRef, CertificateStatus, CourseCard, Difficulty, EnrolmentStatus, GroupKey, LessonKind, ModuleOutline, MyCourseState, MyTraining, TrainingModule } from '../../api/training';
-import { dayKeyIn, dayText, instantDayText } from '../../lib/day-words';
+import { dayKeyIn, dayText, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { currentLang, msg, plural, t } from '../../lib/i18n';
 import { fmtDate } from '../../lib/i18n/format';
 

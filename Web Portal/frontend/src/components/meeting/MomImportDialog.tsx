@@ -14,7 +14,7 @@ import { peopleOptions, userName, type MeetingPageUser } from './kit';
 import { meetingFailure } from './meeting-actions';
 import { formatMeetingDay } from '../../lib/meetingFormat';
 import { dueDayKey, todayKey } from '../../lib/due-date';
-import { dayText } from '../../lib/day-words';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { msg, plural, t } from '../../lib/i18n';
 import { fmtList } from '../../lib/i18n/format';

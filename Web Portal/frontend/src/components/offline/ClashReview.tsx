@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { isSetClash, type Clash, type OutboxItem, type ResolveChoice } from '../../lib/offline/outbox';
 import { useDateSettings } from '../../lib/useDatePrefs';
-import { dateTimeText, dayText } from '../../lib/day-words';
+import { dateTimeText, dayText } from '../../lib/i18n/day-words-l10n';
 import { buttonClass } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
 import { SYNC_WORDS, whenText } from './sync-words';

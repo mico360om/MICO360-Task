@@ -1,4 +1,4 @@
-import { clockText, dateTimeText } from '../../lib/day-words';
+import { clockText, dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { meetingsApi, type AiDraftState, type FinalMinutes, type FinalMinutesContent } from '../../api/meetings';

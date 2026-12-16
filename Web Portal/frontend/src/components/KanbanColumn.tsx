@@ -6,6 +6,7 @@ import { TaskCard, type TaskCardTask } from './TaskCard';
 import { CardMenu, type CardMenuItem } from './board/CardMenu';
 import { SelectAllBox, TaskSelectBox } from './bulk/select-boxes';
 import { t } from '../lib/i18n';
+import { columnName } from '../lib/column-words';
 
 /** Bulk changes' Select mode on the board: the cards' boxes and each column's "Select all" box. */
 export interface BoardSelect {
@@ -101,7 +102,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
     return (
       <section
         ref={setNodeRef}
-        aria-label={column.name}
+        aria-label={columnName(column.name)}
         data-column-id={column.id}
         className={`flex w-12 flex-none flex-col items-center gap-3 rounded-2xl border bg-surface/70 py-3 transition-all duration-200 ${
           isOver ? 'border-brand/40 bg-brand/5 ring-2 ring-brand/30' : 'border-line'
@@ -109,14 +110,14 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
       >
         <button
           onClick={() => setCollapsed(false)}
-          aria-label={t('Expand {name}', { name: column.name })}
+          aria-label={t('Expand {name}', { name: columnName(column.name) })}
           className="grid h-6 w-6 place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:h-11 touch-wide:w-11"
         >
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
         </button>
         <ColumnCount shown={found.length} total={column.total} className="min-w-[1.5rem] rounded-full bg-ground px-1.5 text-center text-xs font-semibold text-ink-2" />
-        {onAddTask ? <AddTaskButton name={column.name} onAddTask={onAddTask} /> : null}
-        <span dir="auto" className="flex-1 whitespace-nowrap text-sm font-bold text-ink [writing-mode:vertical-rl]">{column.name}</span>
+        {onAddTask ? <AddTaskButton name={columnName(column.name)} onAddTask={onAddTask} /> : null}
+        <span dir="auto" className="flex-1 whitespace-nowrap text-sm font-bold text-ink [writing-mode:vertical-rl]">{columnName(column.name)}</span>
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: column.color }} aria-hidden="true" />
       </section>
     );
@@ -125,7 +126,7 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
   return (
     <section
       ref={setNodeRef}
-      aria-label={column.name}
+      aria-label={columnName(column.name)}
       data-column-id={column.id}
       className={`flex min-w-[var(--board-col,15rem)] flex-1 basis-0 flex-col gap-2 overflow-hidden rounded-2xl border bg-surface/70 p-2.5 transition-all duration-200 ${fit ? 'min-h-0' : ''} ${
         isOver ? 'border-brand/40 bg-brand/5 shadow-card ring-2 ring-brand/30' : 'border-line'
@@ -137,18 +138,18 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
         <div className="flex min-w-0 items-center gap-2">
           {select && column.tasks.length > 0 ? (
             <label className="-my-1 grid h-6 w-6 flex-none cursor-pointer place-items-center touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11">
-              <SelectAllBox state={select.columnState(column.id)} onChange={() => select.onToggleColumn(column.id)} label={t('Select every task in {name}', { name: column.name })} className="h-4 w-4 cursor-pointer accent-brand" />
+              <SelectAllBox state={select.columnState(column.id)} onChange={() => select.onToggleColumn(column.id)} label={t('Select every task in {name}', { name: columnName(column.name) })} className="h-4 w-4 cursor-pointer accent-brand" />
             </label>
           ) : null}
           <span className="h-2.5 w-2.5 flex-none rounded-full ring-2 ring-surface" style={{ background: column.color }} />
-          <span dir="auto" title={column.name} className="line-clamp-2 break-words text-sm font-bold leading-tight text-ink">{column.name}</span>
+          <span dir="auto" title={columnName(column.name)} className="line-clamp-2 break-words text-sm font-bold leading-tight text-ink">{columnName(column.name)}</span>
           <ColumnCount shown={found.length} total={column.total} className="min-w-[1.25rem] flex-none rounded-full bg-ground px-1.5 text-center text-xs font-semibold tabular-nums text-ink-2" />
         </div>
         <div className="flex flex-none items-center gap-0.5">
-          {onAddTask ? <AddTaskButton name={column.name} onAddTask={onAddTask} /> : null}
+          {onAddTask ? <AddTaskButton name={columnName(column.name)} onAddTask={onAddTask} /> : null}
           <button
             onClick={() => setCollapsed(true)}
-            aria-label={t('Collapse {name}', { name: column.name })}
+            aria-label={t('Collapse {name}', { name: columnName(column.name) })}
             className="grid h-6 w-6 flex-none place-items-center rounded-md text-ink-2 transition-colors hover:bg-ground hover:text-brand touch-wide:-my-2.5 touch-wide:h-11 touch-wide:w-11"
           >
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M15 18l-6-6 6-6" /></svg>

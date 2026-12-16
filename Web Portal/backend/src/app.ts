@@ -1668,7 +1668,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         });
       }
       if (deps.management) {
-        await registerManagementRoutes(api, { ...deps.management, guard, pickOf, pdfBrand: scopeBrand }); // companies: follows the pick; pdfBrand
+        await registerManagementRoutes(api, { ...deps.management, guard, pickOf, pdfBrand: scopeBrand, langOf: deps.userLang }); // companies: follows the pick; pdfBrand
       }
       if (deps.kpis) {
         // Project KPIs and User KPIs: one project (who may see it — nobody without the project rules), the

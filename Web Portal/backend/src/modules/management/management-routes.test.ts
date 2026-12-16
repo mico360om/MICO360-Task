@@ -123,6 +123,19 @@ describe('Management routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/management/overview?weeks=5', headers: sara })).statusCode).toBe(400);
   });
 
+  it('Arabic version: the health reasons in the reader’s language (X-Lang); English untouched', async () => {
+    const app = await makeApp();
+    const headers = await auth('admin', ['ADMIN']);
+    const en = (await app.inject({ method: 'GET', url: '/api/v1/management/overview', headers })).json().data.projects;
+    const ar = (await app.inject({ method: 'GET', url: '/api/v1/management/overview', headers: { ...headers, 'x-lang': 'ar' } })).json().data.projects;
+    const enTexts = en.flatMap((p: { reasons: { text: string }[] }) => p.reasons.map((r) => r.text));
+    const arTexts = ar.flatMap((p: { reasons: { text: string }[] }) => p.reasons.map((r) => r.text));
+    expect(arTexts).toHaveLength(enTexts.length);
+    expect(arTexts.some((x: string, i: number) => x !== enTexts[i] && /[\u0600-\u06FF]/.test(x))).toBe(true);
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/management/items?metric=projects', headers: { ...headers, 'x-lang': 'ar' } })).json().data.rows;
+    expect(list.some((r: { detail?: string }) => /[\u0600-\u06FF]/.test(r.detail ?? ''))).toBe(true);
+  });
+
   it('items: the list behind a number, only inside the caller’s scope', async () => {
     const app = await makeApp();
     const sara = await auth('sara', ['EMPLOYEE']);

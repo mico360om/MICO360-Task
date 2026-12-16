@@ -4,6 +4,8 @@ import { Button } from '../ui/Button';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { TOUCH_TALL } from '../../lib/touch';
+import { t } from '../../lib/i18n';
+import { fill } from '../i18n/fill';
 
 const ICON = 'inline-block h-5 w-5 flex-none align-[-4px] text-brand';
 
@@ -48,33 +50,31 @@ function Guide({ onClose }: { onClose: () => void }) {
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="a2hs-title" className={`card relative ${dialogPanel('small')} animate-scale-in overflow-y-auto p-5`}>
           <h2 id="a2hs-title" className="font-display text-lg font-semibold text-ink">
-            Add MICO360 Tasks to your Home Screen
-          </h2>
+            {t('Add MICO360 Tasks to your Home Screen')}</h2>
           <ol className="mt-4 grid gap-3 text-sm text-ink">
             <li className="flex items-start gap-3">
               <span className={STEP_NUMBER} aria-hidden="true">1</span>
               <span className="pt-1">
-                Tap <strong>Share</strong> <ShareIcon /> in Safari’s toolbar. Don’t see it? Tap <strong>•••</strong> first.
+                {fill(t('Tap {share} in Safari’s toolbar. Don’t see it? Tap {more} first.'), { share: <><strong>{t('Share')}</strong> <ShareIcon /></>, more: <strong>•••</strong> })}
               </span>
             </li>
             <li className="flex items-start gap-3">
               <span className={STEP_NUMBER} aria-hidden="true">2</span>
               <span className="pt-1">
-                Scroll down and tap <strong>Add to Home Screen</strong> <AddIcon />.
+                {fill(t('Scroll down and tap {add}.'), { add: <><strong>{t('Add to Home Screen')}</strong> <AddIcon /></> })}
               </span>
             </li>
             <li className="flex items-start gap-3">
               <span className={STEP_NUMBER} aria-hidden="true">3</span>
               <span className="pt-1">
-                Tap <strong>Add</strong>. MICO360 Tasks is now on your Home Screen.
+                {fill(t('Tap {add}. MICO360 Tasks is now on your Home Screen.'), { add: <strong>{t('Add')}</strong> })}
               </span>
             </li>
           </ol>
-          <p className="mt-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">The app asks you to sign in once — it keeps its own sign-in, apart from Safari.</p>
+          <p className="mt-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('The app asks you to sign in once — it keeps its own sign-in, apart from Safari.')}</p>
           <div className="mt-5 flex justify-end">
             <Button onClick={onClose} className={`w-full sm:w-auto ${TOUCH_TALL}`}>
-              Done
-            </Button>
+              {t('Done')}</Button>
           </div>
         </div>
       </div>

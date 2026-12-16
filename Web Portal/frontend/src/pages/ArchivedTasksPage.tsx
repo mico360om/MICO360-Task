@@ -21,6 +21,7 @@ import { ArchiveIcon } from '../components/task-archive/ArchivedBadge';
 import { taskRef, useBulkSelection } from '../lib/bulk-selection';
 import { SelectAllBox, TaskSelectBox } from '../components/bulk/select-boxes';
 import { BulkTools } from '../components/bulk/BulkTools';
+import { plural, t as tx } from '../lib/i18n';
 
 /**
  * Task archive (bulk lane): a project's archived tasks — hidden from its boards and lists, kept here
@@ -39,7 +40,7 @@ export function ArchivedTasksPage() {
   const listQ = useQuery({ queryKey: archivedTasksKey(id), queryFn: () => tasksApi(apiClient).listArchived(id), enabled: !!id });
   const directoryQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   const project = projectQ.data;
-  usePageName(project ? `Archived tasks · ${project.name}` : 'Archived tasks');
+  usePageName(project ? tx('Archived tasks · {project}', { project: project.name }) : tx('Archived tasks'));
   const rows: ApiTask[] = Array.isArray(listQ.data) ? listQ.data : [];
   const canUnarchive = mayArchiveTasks({ isAdmin, project: project ?? null });
   const nameOf = (userId: string | null | undefined) => {
@@ -52,11 +53,11 @@ export function ArchivedTasksPage() {
     mutationFn: (t: ApiTask) => tasksApi(apiClient).unarchive(t.id),
     onMutate: () => setMessage(null),
     onSuccess: (_done, t) => {
-      setMessage({ text: `${t.key} unarchived — back on its board.`, problem: false });
+      setMessage({ text: tx('{key} unarchived — back on its board.', { key: t.key }), problem: false });
       void queryClient.invalidateQueries({ queryKey: archivedTasksKey(id) });
       void invalidateTaskQueries(queryClient);
     },
-    onError: (e) => setMessage({ text: e instanceof ApiError && e.message && !/^Request failed/.test(e.message) ? e.message : 'Couldn’t unarchive it. Please try again.', problem: true }),
+    onError: (e) => setMessage({ text: e instanceof ApiError && e.message && !/^Request failed/.test(e.message) ? e.message : tx('Couldn’t unarchive it. Please try again.'), problem: true }),
   });
 
   const ids = rows.map((t) => t.id);
@@ -72,12 +73,12 @@ export function ArchivedTasksPage() {
           <bdi>{project.name}</bdi>
         </Link>
       ) : null}
-      <PageHeader title="Archived tasks" subtitle="Hidden from the boards and lists, kept here read-only. Search still finds them. Unarchive one to bring it back." />
+      <PageHeader title={tx('Archived tasks')} subtitle={tx('Hidden from the boards and lists, kept here read-only. Search still finds them. Unarchive one to bring it back.')} />
 
       {message ? (
         <p role={message.problem ? 'alert' : 'status'} className={`mb-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium ${message.problem ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <span>{message.text}</span>
-          <button type="button" onClick={() => setMessage(null)} aria-label="Dismiss" className={`text-current opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
+          <button type="button" onClick={() => setMessage(null)} aria-label={tx('Dismiss')} className={`text-current opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>
             ✕
           </button>
         </p>
@@ -85,29 +86,27 @@ export function ArchivedTasksPage() {
 
       {listQ.isLoading ? (
         <p role="status" className="card card-pad text-ink-2">
-          Loading…
-        </p>
+          {tx('Loading…')}</p>
       ) : listQ.isError ? (
         <p role="alert" className="card card-pad text-danger">
-          {listQ.error instanceof ApiError && (listQ.error.status === 403 || listQ.error.status === 404) ? 'Project not found, or you don’t have access to it.' : 'Couldn’t load the archived tasks.'}{' '}
+          {listQ.error instanceof ApiError && (listQ.error.status === 403 || listQ.error.status === 404) ? tx('Project not found, or you don’t have access to it.') : tx('Couldn’t load the archived tasks.')}{' '}
           {listQ.error instanceof ApiError && (listQ.error.status === 403 || listQ.error.status === 404) ? null : (
             <button type="button" onClick={() => void listQ.refetch()} className="font-semibold underline">
-              Retry
-            </button>
+              {tx('Retry')}</button>
           )}
         </p>
       ) : rows.length === 0 ? (
-        <EmptyState icon={<ArchiveIcon size={24} />} title="No archived tasks." description="Archive a task from its ⋯ menu to hide it here, kept and read-only." />
+        <EmptyState icon={<ArchiveIcon size={24} />} title={tx('No archived tasks.')} description="Archive a task from its ⋯ menu to hide it here, kept and read-only." />
       ) : (
         <>
           <div className="mb-2 flex items-center gap-2 text-xs text-ink-2">
             <label className={`inline-flex items-center gap-2 ${TOUCH_TALL}`}>
-              <SelectAllBox state={allState} onChange={() => (allState === 'all' ? sel.deselect(ids) : sel.selectAll(refs))} label={`Select all ${rows.length}`} className="h-4 w-4 cursor-pointer accent-brand" />
-              <span aria-hidden="true">Select all</span>
+              <SelectAllBox state={allState} onChange={() => (allState === 'all' ? sel.deselect(ids) : sel.selectAll(refs))} label={tx('Select all {count}', { count: rows.length })} className="h-4 w-4 cursor-pointer accent-brand" />
+              <span aria-hidden="true">{tx('Select all')}</span>
             </label>
-            <p aria-live="polite">{rows.length === 1 ? '1 archived task' : `${rows.length} archived tasks`}</p>
+            <p aria-live="polite">{plural(rows.length, { one: '1 archived task', other: '{count} archived tasks' })}</p>
           </div>
-          <ul aria-label="Archived tasks" className="card divide-y divide-line">
+          <ul aria-label={tx('Archived tasks')} className="card divide-y divide-line">
             {rows.map((t) => (
               <li key={t.id} data-archived-row={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 md:flex-nowrap">
                 <TaskSelectBox task={t} checked={sel.selected.has(t.id)} onChange={(shift) => sel.toggle(taskRef(t), { shift, order: refs })} />
@@ -127,8 +126,7 @@ export function ArchivedTasksPage() {
                     aria-label={`Unarchive ${t.key}`}
                     className={`ms-auto inline-flex h-8 flex-none items-center rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:opacity-60 md:ms-0 ${TOUCH_TALL}`}
                   >
-                    Unarchive
-                  </button>
+                    {tx('Unarchive')}</button>
                 ) : null}
               </li>
             ))}

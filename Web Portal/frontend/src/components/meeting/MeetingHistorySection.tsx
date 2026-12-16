@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { meetingsApi } from '../../api/meetings';
 import { apiClient } from '../../api/client';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { describeHistoryEntry } from '../../lib/meeting-history';
 import { Button } from '../ui/Button';
 import { LoadError, Section } from './kit';

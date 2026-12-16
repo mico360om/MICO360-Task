@@ -34,6 +34,7 @@ import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task
 import { fieldColumns, matchesFieldFilters } from '../../lib/task-field-columns';
 import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
 import { msg, t } from '../../lib/i18n';
+import { columnName } from '../../lib/column-words';
 
 export type TaskFilter = 'all' | TaskPhase | 'milestones';
 
@@ -313,7 +314,7 @@ export function TasksTab({
                   <TaskRow
                     key={t.id}
                     task={t}
-                    statusName={columnOf.get(t.id) ?? g.name}
+                    statusName={columnName(columnOf.get(t.id) ?? g.name)}
                     phase={taskPhase(t, today, timeZone)}
                     dueText={dueDayText(t.dueDate, timeZone)}
                     startsOn={startsOn ? startsText(startsOn, today) : null}

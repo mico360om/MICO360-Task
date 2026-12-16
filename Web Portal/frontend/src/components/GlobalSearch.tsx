@@ -31,6 +31,7 @@ import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { moveTaskOnline } from '../lib/offline-replay';
 import { NEEDS_INTERNET, NEEDS_INTERNET_NOW, needsInternetNow } from '../lib/offline/online-only';
 import { plural, t as tx } from '../lib/i18n';
+import { columnName } from '../lib/column-words';
 
 /** "open …" typed (the open command, or a page: "open calendar"). */
 const OPEN_VERB = /^open\s/i;
@@ -208,7 +209,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       await moveTaskOnline(tasksApi(apiClient), task.id, col.id);
       // Targeted refresh — every task view, but not the entire cache (audit, chat…).
       void invalidateTaskQueries(qc);
-      return tx('Moved {key} → {column} ✓', { key: task.key, column: col.name });
+      return tx('Moved {key} → {column} ✓', { key: task.key, column: columnName(col.name) });
     });
 
   /** Where else a found task matched (its first place): "Comment by Bilal · 28 Oct 2026: …the scaffold permit…". */

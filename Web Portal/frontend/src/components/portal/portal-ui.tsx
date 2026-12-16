@@ -5,7 +5,7 @@ import type { FinalMinutesContent } from '../../api/meetings';
 import { NOT_SHARED, type PortalCompany, type PortalResponse } from '../../api/portal';
 import { BrandLogo } from '../ui/BrandLogo';
 import { buttonClass } from '../ui/Button';
-import { dayText } from '../../lib/day-words';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 import { usePageName } from '../../lib/page-meta';
 import { usePortalPreview } from './portal-context';
 import { OVERDUE_CLASS, STATUS_CLASS } from '../../lib/colour-classes';

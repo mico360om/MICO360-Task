@@ -11,7 +11,7 @@ import { ProjectAvatar } from '../components/ProjectAvatar';
 import { Button } from '../components/ui/Button';
 import { fieldClass } from '../components/ui/Field';
 import { askedTooSoon, codeStepMemory, linkTag, NEW_CODE_SENT, RESEND_AFTER_MS, waitFromAnswer, type CodeStepMemory } from '../lib/login-code-step';
-import { dateTimeText } from '../lib/day-words';
+import { dateTimeText } from '../lib/i18n/day-words-l10n';
 import { TaskKey } from '../components/TaskKey';
 import { OVERDUE_CLASS, STATUS_CLASS } from '../lib/colour-classes';
 import { currentLang, msg, t as tx } from '../lib/i18n';

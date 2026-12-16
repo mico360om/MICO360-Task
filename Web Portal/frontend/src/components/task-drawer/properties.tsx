@@ -18,6 +18,7 @@ import { NeedsInternetArea } from '../offline/NeedsInternet';
 import { SUPER_URGENT_WORDS, useMaySetSuperUrgent } from '../../lib/super-urgent';
 import { msg, t } from '../../lib/i18n';
 import { tParts } from '../i18n/fill';
+import { columnName } from '../../lib/column-words';
 
 export interface DrawerAssignee {
   id: string;
@@ -113,7 +114,7 @@ function StatusField({ task, columns, onChange }: { task: ApiTask; columns: Draw
         >
           {columns.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {columnName(c.name)}
             </option>
           ))}
         </select>

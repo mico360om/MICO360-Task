@@ -1,4 +1,4 @@
-import { clockText, instantDayText, weekdayText } from '../../lib/day-words';
+import { clockText, instantDayText, weekdayText } from '../../lib/i18n/day-words-l10n';
 import { LearnLink } from '../training/LearnLink';
 import { currentLang, t } from '../../lib/i18n';
 import { fmtDate } from '../../lib/i18n/format';

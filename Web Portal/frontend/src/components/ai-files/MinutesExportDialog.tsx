@@ -8,6 +8,7 @@ import { Button } from '../ui/Button';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { minutesFileName } from '../meeting/meeting-actions';
 import { aiProblem, untilDone } from './ai-job-poll';
+import { currentLang, t } from '../../lib/i18n';
 
 /**
  * AI lane D: "Export minutes (PDF)" for people whose language is Arabic — with a tick "Also include the translation"
@@ -54,21 +55,21 @@ export default function MinutesExportDialog({ meeting, version, onClose }: { mee
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={busy ? undefined : onClose} aria-hidden="true" />
         <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="minutes-export-title" className={`${dialogPanel('confirm')} card relative p-5`}>
           <h2 id="minutes-export-title" className="text-base font-semibold text-ink">
-            Export minutes (PDF)
-          </h2>
+            {t('Export minutes (PDF)')}</h2>
           <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 text-sm text-ink">
             <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none accent-[rgb(var(--c-brand))]" checked={withTranslation} disabled={!!busy} onChange={(e) => setWithTranslation(e.target.checked)} />
             <span>
               <span className="block font-medium">
-                Also include the translation · <span lang="ar" dir="rtl">أضف الترجمة أيضًا</span>
+                {t('Also include the translation')}
+                {/* English keeps its Arabic hint (the translation is usually Arabic); Arabic says it once. */}
+                {currentLang() === 'en' ? <> · <span lang="ar" dir="rtl">أضف الترجمة أيضًا</span></> : null}
               </span>
-              <span className="block text-xs text-ink-2">Arabic, or English if the minutes are in Arabic. Added at the end, marked “Translated by AI”.</span>
+              <span className="block text-xs text-ink-2">{t('Arabic, or English if the minutes are in Arabic. Added at the end, marked “Translated by AI”.')}</span>
             </span>
           </label>
           {busy === 'translating' ? (
             <p role="status" className="mt-3 text-sm text-ink-2">
-              Translating the minutes… this can take a minute.
-            </p>
+              {t('Translating the minutes… this can take a minute.')}</p>
           ) : null}
           {problem ? (
             <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -77,11 +78,9 @@ export default function MinutesExportDialog({ meeting, version, onClose }: { mee
           ) : null}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onClose} disabled={!!busy}>
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button onClick={() => void exportPdf()} loading={!!busy}>
-              Export PDF
-            </Button>
+              {t('Export PDF')}</Button>
           </div>
         </div>
       </div>

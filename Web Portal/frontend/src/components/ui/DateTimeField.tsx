@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { dayText } from '../../lib/day-words';
+import { dayText, weekdayHeadings } from '../../lib/i18n/day-words-l10n';
 import { shiftDayKey } from '../../lib/due-date';
-import { monthWeeks, weekdayLabels, type WeekStart } from '../../lib/calendar';
+import { monthWeeks, type WeekStart } from '../../lib/calendar';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { SearchableSelect } from './SearchableSelect';
 import { t as tx } from '../../lib/i18n';
@@ -230,8 +230,8 @@ export function DayCalendar({ value, today, weekStart, onPick, clearLabel }: { v
       <table ref={grid} onKeyDown={onKey} className="w-full table-fixed border-collapse text-center">
         <thead>
           <tr>
-            {weekdayLabels(weekStart).map((d) => (
-              <th key={d} scope="col" className="pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{d}</th>
+            {weekdayHeadings(weekStart).map((d, i) => (
+              <th key={i} scope="col" className="pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-3">{d}</th>
             ))}
           </tr>
         </thead>

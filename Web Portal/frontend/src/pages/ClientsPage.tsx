@@ -16,7 +16,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ApiError } from '../lib/api-client';
-import { instantDayText } from '../lib/day-words';
+import { instantDayText } from '../lib/i18n/day-words-l10n';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { inviteConfirmTitle, invitationLabel, invitationSentText, RESET_LINK_NOTE, welcomeBlockedReason } from '../lib/user-sign-in';

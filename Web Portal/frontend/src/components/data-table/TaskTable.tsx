@@ -56,6 +56,7 @@ import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
 // `tx`: this file names its tasks `t` (lib/i18n's t()).
 import { currentLang, msg, plural, t as tx } from '../../lib/i18n';
 import { boardDayText } from '../../lib/board-date';
+import { columnName } from '../../lib/column-words';
 
 export interface TaskTableProps {
   /** Which page's table (what it remembers for the person: sort, filters, columns). */
@@ -202,8 +203,8 @@ export function TaskTable({
       const col = columnOf(t);
       const cat = col?.category ?? t.columnCategory ?? 'TODO';
       // One project: by its own column. Several: by stage (each project has its own columns).
-      if (columns) return { value: t.columnId, label: col?.name ?? tx(statusMeta(cat).label), rank: col ? columnsByProject.get(t.projectId)!.indexOf(col) : 99 };
-      return { value: cat, label: col?.name ?? tx(statusMeta(cat).label), rank: STATUS_ORDER.indexOf(cat as (typeof STATUS_ORDER)[number]) * 100 + (col?.position ?? 0) };
+      if (columns) return { value: t.columnId, label: col ? columnName(col.name) : tx(statusMeta(cat).label), rank: col ? columnsByProject.get(t.projectId)!.indexOf(col) : 99 };
+      return { value: cat, label: col ? columnName(col.name) : tx(statusMeta(cat).label), rank: STATUS_ORDER.indexOf(cat as (typeof STATUS_ORDER)[number]) * 100 + (col?.position ?? 0) };
     },
   };
 
@@ -213,7 +214,7 @@ export function TaskTable({
     () => [
       { value: '', label: tx('Any status') },
       ...(columns
-        ? [...columns].sort((a, b) => a.position - b.position).filter((c) => c.enabled !== false).map((c) => ({ value: c.id, label: c.name, icon: dot(statusColour(c.category)) }))
+        ? [...columns].sort((a, b) => a.position - b.position).filter((c) => c.enabled !== false).map((c) => ({ value: c.id, label: columnName(c.name), icon: dot(statusColour(c.category)) }))
         : STATUS_ORDER.map((s) => ({ value: s, label: tx(statusMeta(s).label), icon: dot(statusMeta(s).color) }))),
     ],
     // `lang`: the words change with the language.
@@ -484,7 +485,7 @@ export function TaskTable({
               const to = choices.find((c) => c.id === v);
               if (to && v !== t.columnId) setStatus(t, to);
             }}
-            options={choices.map((c) => ({ value: c.id, label: c.name, icon: dot(statusColour(c.category)) }))}
+            options={choices.map((c) => ({ value: c.id, label: columnName(c.name), icon: dot(statusColour(c.category)) }))}
             chipClassName="bg-ground text-ink-2"
           />
         );

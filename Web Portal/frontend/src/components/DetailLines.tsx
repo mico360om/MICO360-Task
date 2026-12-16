@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { HighlightRange } from '../lib/search-highlight';
 import { Highlighted } from './ui/Highlighted';
+import { t } from '../lib/i18n';
 
 /**
  * 1.23.8 Detailed rows and cards (lib/density): the extra lines a task shows there — the description's first
@@ -42,9 +43,9 @@ export function ChecklistCount({ counts, className = '' }: { counts?: { checklis
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
-      <span className="sr-only">Checklist: </span>
+      <span className="sr-only">{t('Checklist:')}{' '}</span>
       {counts.checklistDone}/{counts.checklistTotal}
-      <span className="sr-only"> done</span>
+      <span className="sr-only"> {' '}{t('done')}</span>
     </span>
   );
 }
@@ -104,7 +105,7 @@ export function PeopleLine({
           <path d="M16 4.5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 6" />
         </svg>
       )}
-      <span className="sr-only">Assigned to </span>
+      <span className="sr-only">{t('Assigned to')}{' '}</span>
       <span dir="auto" className="min-w-0">
         {found?.length
           ? people.map((p, i) => (

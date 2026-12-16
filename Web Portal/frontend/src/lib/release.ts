@@ -5,13 +5,15 @@
  */
 
 /** This page's own build: its version and build time, set by the build (vite.config.ts). */
+import { currentLang, t } from './i18n';
+
 export const RUNNING_BUILD = { version: __APP_VERSION__, builtAt: __APP_BUILT_AT__ };
 
-/** "Oman Time" for the company's zone; another zone by its city: "Dubai time". */
+/** "Oman Time" for the company's zone; another zone by its city: "Dubai time" (in the language in force). */
 export function zoneLabel(timeZone: string): string {
-  if (timeZone === 'Asia/Muscat') return 'Oman Time';
+  if (timeZone === 'Asia/Muscat') return t('Oman Time');
   const city = timeZone.split('/').pop() ?? timeZone;
-  return `${city.replace(/_/g, ' ')} time`;
+  return t('{city} time', { city: city.replace(/_/g, ' ') });
 }
 
 /** "16/10/2026, 07:30 PM (Oman Time)": day/month/year, a 12-hour clock, in the company's zone. */
@@ -24,7 +26,10 @@ export function formatLastUpdated(iso: string, timeZone: string): string {
       .map((p) => [p.type, p.value]),
   ) as Record<string, string>;
   const hour = parts.hour === '24' ? '12' : parts.hour;
-  return `${parts.day}/${parts.month}/${parts.year}, ${hour}:${parts.minute} ${(parts.dayPeriod ?? '').toUpperCase()} (${zoneLabel(timeZone)})`;
+  const period = (parts.dayPeriod ?? '').toUpperCase();
+  if (currentLang() === 'en') return `${parts.day}/${parts.month}/${parts.year}, ${hour}:${parts.minute} ${period} (${zoneLabel(timeZone)})`;
+  // Arabic (1.42.0): the same numbers, the Arabic comma, ص/م and the zone in Arabic.
+  return t('{day}/{month}/{year}, {time} {period} ({zone})', { day: parts.day, month: parts.month, year: parts.year, time: `${hour}:${parts.minute}`, period: period === 'AM' ? t('AM', undefined, 'clock') : t('PM', undefined, 'clock'), zone: zoneLabel(timeZone) });
 }
 
 export interface WebBuild {

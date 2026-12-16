@@ -5,7 +5,7 @@ import { isNotShared } from '../../api/portal';
 import { ProjectAvatar } from '../../components/ProjectAvatar';
 import { usePortalProject } from '../../components/portal/portal-queries';
 import { BackLink, CompanyMark, LoadFailed, Loading, NotShared, StatusBadge, TOUCH, usePortalPageName } from '../../components/portal/portal-ui';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { msg, t as tx } from '../../lib/i18n';
 import { Phrase } from '../../components/portal/Phrase';
 

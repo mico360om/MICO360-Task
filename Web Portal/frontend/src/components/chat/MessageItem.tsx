@@ -1,4 +1,4 @@
-import { clockText, dateTimeText } from '../../lib/day-words';
+import { clockText, dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { memo, useRef, useState } from 'react';
 import { fileUrl, type ApiChatAttachment } from '../../api/chat';
 import { Avatar } from '../ui/Avatar';

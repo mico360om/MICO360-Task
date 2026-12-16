@@ -21,6 +21,7 @@ import { isProjectArchived } from '../../lib/project-archive';
 import { TaskKey } from '../TaskKey';
 import { statusColour } from '../../lib/colour-classes';
 import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { columnName } from '../../lib/column-words';
 
 /**
  * One change on MICO AI's card: what it will do (a new task's details; a task change as
@@ -376,7 +377,7 @@ function UpdateEditor({ item, onEdit }: { item: UpdateTaskChange; onEdit: EditFn
         <Labelled label={t('Status')}>
           <SearchableSelect
             ariaLabel={t('Status')}
-            options={columns.map((c) => ({ value: c.id, label: c.name, icon: <span className="h-2.5 w-2.5 rounded-full" style={{ background: statusColour(c.category) }} /> }))}
+            options={columns.map((c) => ({ value: c.id, label: columnName(c.name), icon: <span className="h-2.5 w-2.5 rounded-full" style={{ background: statusColour(c.category) }} /> }))}
             value={f.columnId}
             placeholder={columnsQ.isLoading ? t('Loading…') : t('Pick a status')}
             onChange={(v) => onEdit({ columnId: v }, { column: columns.find((c) => c.id === v)?.name ?? '' })}

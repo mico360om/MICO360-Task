@@ -1,4 +1,4 @@
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import type { ClientInspection, ClientInspectionSummary } from '../../api/inspections';
 import { highlightNames } from '../../lib/name-highlight';
 import { currentLang, msg, plural, t } from '../../lib/i18n';

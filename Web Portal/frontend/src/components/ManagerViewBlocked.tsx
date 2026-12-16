@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from './ui/Button';
 import { MANAGER_VIEW_WORDS, useSetManagerView } from '../lib/manager-view';
+import { t } from '../lib/i18n';
 
 /**
  * An admin page's address while Manager View is on (owner, 10 Nov): it says so, with Turn off — which opens
@@ -18,12 +19,12 @@ export function ManagerViewBlocked() {
         </svg>
       </div>
       <h1 id="manager-view-blocked" className="text-lg font-semibold text-ink">
-        {MANAGER_VIEW_WORDS.blockedTitle}
+        {t(MANAGER_VIEW_WORDS.blockedTitle)}
       </h1>
-      <p className="mt-2 text-sm text-ink-2">{MANAGER_VIEW_WORDS.blockedText}</p>
+      <p className="mt-2 text-sm text-ink-2">{t(MANAGER_VIEW_WORDS.blockedText)}</p>
       {failed ? (
         <p role="alert" className="mt-3 text-sm text-danger">
-          {MANAGER_VIEW_WORDS.failed}
+          {t(MANAGER_VIEW_WORDS.failed)}
         </p>
       ) : null}
       <div className="mt-5 flex justify-center">
@@ -36,7 +37,7 @@ export function ManagerViewBlocked() {
           }}
           className="touch-wide:!min-h-11"
         >
-          {turn.isPending ? MANAGER_VIEW_WORDS.turningOff : MANAGER_VIEW_WORDS.turnOff}
+          {turn.isPending ? t(MANAGER_VIEW_WORDS.turningOff) : t(MANAGER_VIEW_WORDS.turnOff)}
         </Button>
       </div>
     </section>

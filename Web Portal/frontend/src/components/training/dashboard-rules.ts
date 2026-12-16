@@ -1,5 +1,5 @@
 import { MODULE_LABELS, type CertificateRef, type CourseCard, type CourseDetail, type LessonOutline, type ModuleOutline, type MyCourseState, type TrainingModule } from '../../api/training';
-import { instantDayText } from '../../lib/day-words';
+import { instantDayText } from '../../lib/i18n/day-words-l10n';
 import { currentLang, msg, plural, t } from '../../lib/i18n';
 import { minutesText, shortDay } from './training-words';
 

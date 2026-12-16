@@ -17,6 +17,7 @@ import { RoomsGate } from './components/rooms-switch/RoomsGate';
 import { TabOfflineGate } from './components/offline/NeedsInternet';
 import { ImpersonationBar, ImpersonationNotice } from './components/impersonation/ImpersonationBar';
 import { useLanguageGate } from './lib/i18n/preview';
+import { t } from './lib/i18n';
 
 // Eager: the auth flow + the landing dashboard (first paint on a slow device should not wait
 // on a second chunk). Everything else is code-split so a low-resource client only downloads
@@ -128,7 +129,7 @@ const VerifyPage = lazyPage(() => import('./pages/training/VerifyPage'), 'Verify
 function RouteFallback() {
   return (
     <div className="grid min-h-[40vh] place-items-center text-sm text-ink-3" role="status" aria-live="polite">
-      <span className="animate-pulse motion-reduce:animate-none">Loading…</span>
+      <span className="animate-pulse motion-reduce:animate-none">{t('Loading…')}</span>
     </div>
   );
 }

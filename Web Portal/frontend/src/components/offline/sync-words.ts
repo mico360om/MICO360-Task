@@ -1,4 +1,4 @@
-import { clockText, dateTimeText, dayKeyIn, instantDayText } from '../../lib/day-words';
+import { clockText, dateTimeText, dayKeyIn, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { OFFLINE_SAVE_FAILED } from '../../lib/offline/online-only';
 
 /** Offline app (Task 15): the chip's and the Sync panel's words (the design's plain English, as briefed). */

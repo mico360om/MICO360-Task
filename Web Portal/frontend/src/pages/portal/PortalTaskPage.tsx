@@ -9,7 +9,7 @@ import { usePortalApi, usePreviewOff } from '../../components/portal/portal-cont
 import { taskChanged, usePortalTask } from '../../components/portal/portal-queries';
 import { BackLink, Chip, day, KeyChip, LoadFailed, Loading, NotShared, OWN_LINES, ProgressBar, Section, sizeWords, StatusBadge, TOUCH, usePortalPageName } from '../../components/portal/portal-ui';
 import { ApiError } from '../../lib/api-client';
-import { dateTimeText, instantDayText } from '../../lib/day-words';
+import { dateTimeText, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { NeedsModule, usePortalProjectContext } from './PortalProjectLayout';
 import { COMMENTS_PAGE, newestFirst, scrolledPast, scrollToListTop, type PendingComment } from '../../lib/comment-feed';

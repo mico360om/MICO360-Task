@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import type { KanbanColumnData } from '../KanbanColumn';
 import { t } from '../../lib/i18n';
+import { columnName } from '../../lib/column-words';
 
 /**
  * 12 Dec 2026 (owner): "Move to column…" from a card's ⋯ menu — the board's columns as buttons, a way to move a card
@@ -34,7 +35,7 @@ export function MoveToColumnDialog({ taskKey, columns, onChoose, onClose }: { ta
                     className="flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2 text-start text-sm text-ink transition-colors hover:border-brand/60 hover:bg-brand/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-default disabled:text-ink-3 disabled:hover:border-line disabled:hover:bg-transparent touch-wide:min-h-11"
                   >
                     <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ background: column.color }} aria-hidden="true" />
-                    <span dir="auto" className="min-w-0 flex-1 break-words">{column.name}</span>
+                    <span dir="auto" className="min-w-0 flex-1 break-words">{columnName(column.name)}</span>
                     {isHere ? <span className="flex-none text-xs text-ink-3">{t('(here now)')}</span> : null}
                   </button>
                 </li>

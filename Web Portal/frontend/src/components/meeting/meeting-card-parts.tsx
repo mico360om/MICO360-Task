@@ -1,7 +1,7 @@
 import type { MeetingFace, MinutesState } from '../../api/meetings';
 import type { BadgeTone } from '../ui/Badge';
 import { Avatar } from '../ui/Avatar';
-import { instantDayText } from '../../lib/day-words';
+import { instantDayText } from '../../lib/i18n/day-words-l10n';
 import { currentLang, msg, plural, t } from '../../lib/i18n';
 import { fmtDate } from '../../lib/i18n/format';
 

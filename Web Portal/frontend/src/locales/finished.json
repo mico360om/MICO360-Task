@@ -711,6 +711,19 @@
     "components/rooms/door/door-templates.ts",
     "pages/DoorScreensSettingsPage.tsx",
     "lib/page-pdf-words.ts",
-    "api/client-view.ts"
+    "api/client-view.ts",
+    "App.tsx",
+    "components/DetailLines.tsx",
+    "components/SavedViewsBar.tsx",
+    "components/TaskKey.tsx",
+    "components/ai-files/MinutesExportDialog.tsx",
+    "components/install/AddToHomeScreenGuide.tsx",
+    "components/offline/OfflineLocked.tsx",
+    "components/offline/SyncPanel.tsx",
+    "pages/ArchivedTasksPage.tsx",
+    "pages/AboutPage.tsx",
+    "components/DensityButton.tsx",
+    "lib/release.ts",
+    "lib/column-words.ts"
   ]
 }

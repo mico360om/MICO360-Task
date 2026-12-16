@@ -1,15 +1,20 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/ui/BrandLogo';
+import { currentLang, t } from '../lib/i18n';
+import { dayText } from '../lib/i18n/day-words-l10n';
 
 /**
  * Public privacy notice and terms of use, linked from the sign-in page and the phone app (the
  * Play Store requires a privacy policy address). Written for MICO360's own staff system; the
  * company should review the wording before publishing to the store.
+ *
+ * Arabic version (1.42.0): the page around the text is translated (title, back links, the date); the policy text itself
+ * stays English for now — a legal text needs a reviewed translation — and says so in Arabic.
  */
 
-const UPDATED = '29 September 2026';
-const CLIENT_UPDATED = '30 October 2026';
+const UPDATED = '2026-09-29';
+const CLIENT_UPDATED = '2026-10-30';
 const CONTACT = 'info@mico360.com';
 
 /** Back to where the reader came from (the shared project page), when they came from a page of this site. */
@@ -19,7 +24,7 @@ function BackButton() {
   if (useLocation().key === 'default') return null;
   return (
     <button type="button" onClick={() => navigate(-1)} className="tap text-sm font-semibold text-brand hover:underline">
-      Back
+      {t('Back')}
     </button>
   );
 }
@@ -34,15 +39,16 @@ function LegalLayout({ title, updated = UPDATED, back = 'login', children }: { t
           </span>
           {back === 'login' ? (
             <Link to="/login" className="tap text-sm font-semibold text-brand hover:underline">
-              Back to sign in
+              {t('Back to sign in')}
             </Link>
           ) : (
             <BackButton />
           )}
         </div>
         <h1 className="font-display text-3xl font-bold text-ink">{title}</h1>
-        <p className="mt-1 text-sm text-ink-3">Last updated {updated}</p>
-        <div className="mt-8 space-y-7 text-[15px] leading-relaxed text-ink-2">{children}</div>
+        <p className="mt-1 text-sm text-ink-3">{t('Last updated {date}', { date: dayText(updated, { month: 'long' }) })}</p>
+        {currentLang() === 'en' ? null : <p className="mt-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('This text is in English for now.')}</p>}
+        <div lang="en" dir="ltr" className="mt-8 space-y-7 text-start text-[15px] leading-relaxed text-ink-2">{children}</div>
       </article>
     </main>
   );
@@ -58,7 +64,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const List = ({ items }: { items: ReactNode[] }) => (
-  <ul className="list-disc space-y-1 pl-5">
+  <ul className="list-disc space-y-1 ps-5">
     {items.map((item, i) => (
       <li key={i}>{item}</li>
     ))}
@@ -67,7 +73,7 @@ const List = ({ items }: { items: ReactNode[] }) => (
 
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy policy">
+    <LegalLayout title={t('Privacy policy')}>
       <p>
         MICO360 Tasks is the task, project, chat and meeting system that MICO360 (Muscat, Sultanate of Oman) runs for its
         staff: the web app, the Android app and the Chrome extension. This notice explains what information the system
@@ -152,7 +158,7 @@ export function PrivacyPage() {
  */
 export function ClientPrivacyPage() {
   return (
-    <LegalLayout title="Privacy notice for clients" updated={CLIENT_UPDATED} back="previous">
+    <LegalLayout title={t('Privacy notice for clients')} updated={CLIENT_UPDATED} back="previous">
       <p>
         A company that uses MICO360 Tasks has shared one of its projects with you on a private, read-only page. This
         notice explains what that page shows you, what it never shows, how signing in works, and how your email address
@@ -205,7 +211,7 @@ export function ClientPrivacyPage() {
 
 export function TermsPage() {
   return (
-    <LegalLayout title="Terms of use">
+    <LegalLayout title={t('Terms of use')}>
       <p>
         MICO360 Tasks is provided by MICO360 to its staff and invited collaborators for company work. By signing in you
         agree to these terms.

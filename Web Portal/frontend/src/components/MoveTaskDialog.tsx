@@ -17,6 +17,7 @@ import { projectOption } from './project-option';
 import { dialogLayer, dialogPanel } from './ui/dialog-size';
 import { TaskKey } from './TaskKey';
 import { plural, t as tx } from '../lib/i18n';
+import { columnName } from '../lib/column-words';
 
 /** A task to move, as the place it is moved from knows it. */
 export interface MoveTaskRef {
@@ -202,7 +203,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
     : !columnId
       ? tx('Each task goes to the same kind of column it’s in now, or the first one when there isn’t one.')
       : null;
-  const columnOptions = [...(single ? [] : [{ value: '', label: tx('Same kind of column as now') }]), ...columns.map((c) => ({ value: c.id, label: c.name, hint: tx(statusMeta(c.category).label) }))];
+  const columnOptions = [...(single ? [] : [{ value: '', label: tx('Same kind of column as now') }]), ...columns.map((c) => ({ value: c.id, label: columnName(c.name), hint: tx(statusMeta(c.category).label) }))];
   const labels = assigneeChoiceLabels(outsiders);
 
   const footerButton = '!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50';

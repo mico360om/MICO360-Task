@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { meetingsApi, type MinutesSend, type MinutesSentAddress } from '../../api/meetings';
 import { apiClient } from '../../api/client';
-import { dateTimeText } from '../../lib/day-words';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';

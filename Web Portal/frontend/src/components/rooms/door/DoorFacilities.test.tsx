@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { DoorFacilities, facilityCells, facilityColumns, facilityRows } from './DoorFacilities';
 import { FACILITIES, FacilityChips, facilityLabel, roomFacilities } from '../room-facilities';
-import ar from '../../../locales/ar/fac-door.json';
+import facDoor from '../../../locales/ar/fac-door.json';
+import common from '../../../locales/ar/common.json';
+
+// 1.42.0: words several lanes share live once, in common.json.
+const ar: Record<string, unknown> = { ...common, ...facDoor };
 
 /**
  * Owner, 16 Dec 2026: "Improve the Room facilities properly" — on the door each facility is its icon AND its plain
@@ -14,7 +18,7 @@ describe('facility names', () => {
   it('every common facility has a short plain name and an Arabic one', () => {
     for (const f of FACILITIES) {
       expect(f.label.length, f.name).toBeLessThanOrEqual(18);
-      expect((ar as Record<string, string>)[f.label], f.label).toBeTruthy();
+      expect(ar[f.label], f.label).toBeTruthy();
     }
     expect(facilityLabel('LCD / TV screen')).toBe('TV screen');
     expect(facilityLabel('tv')).toBe('TV screen');
