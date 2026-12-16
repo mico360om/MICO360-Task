@@ -5,6 +5,9 @@
  * it is changed or cancelled with a RECURRENCE-ID event, and cancelled dates are EXDATEs.
  */
 
+import type { Lang } from './i18n-core';
+import { translator } from './server-i18n';
+
 export type IcsMethod = 'REQUEST' | 'CANCEL';
 
 export interface IcsPerson {
@@ -59,6 +62,17 @@ export interface IcsEvent {
   /** Overrides DTSTAMP (defaults to now) — injectable for deterministic tests. */
   stamp?: Date;
   prodId?: string;
+  /**
+   * Arabic version (Dec 2026): the language of the file's own words ("Join online: …"), the recipient's. The meeting's
+   * title, description and place are people's words and stay as written. Left out: English.
+   */
+  lang?: Lang;
+}
+
+/** "Join the Microsoft Teams meeting: …" / "Join online: …" in the reader's language. */
+function joinWords(link: string, teams: boolean, lang: Lang | undefined): string {
+  const tr = translator(lang ?? 'en');
+  return teams ? tr.t('Join the Microsoft Teams meeting: {link}', { link }) : tr.t('Join online: {link}', { link });
 }
 
 const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -263,7 +277,7 @@ function vevent(event: IcsEvent, method: IcsMethod): string[] {
   // 1.23: the meeting's link travels in the calendar file too (a Teams one also as Outlook's Teams property).
   const link = event.onlineLink && /^https?:\/\/\S+$/i.test(event.onlineLink.trim()) ? event.onlineLink.trim() : null;
   const teams = Boolean(link && event.onlineMeetingProvider === 'TEAMS');
-  const join = link ? (teams ? `Join the Microsoft Teams meeting: ${link}` : `Join online: ${link}`) : null;
+  const join = link ? joinWords(link, teams, event.lang) : null;
   const description = [event.description || null, join].filter(Boolean).join('\n\n');
   if (description) lines.push(`DESCRIPTION:${escapeText(description)}`);
   if (event.location) lines.push(`LOCATION:${escapeText(event.location)}`);
@@ -342,7 +356,7 @@ function nextDay(day: string): string {
 }
 
 /** One feed event's lines: no ORGANIZER or ATTENDEE (a subscribed calendar offers no RSVP), times in UTC. */
-function feedEvent(e: IcsFeedEvent, stamp: Date): string[] {
+function feedEvent(e: IcsFeedEvent, stamp: Date, lang?: Lang): string[] {
   const lines = ['BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${formatUtc(stamp)}`];
   if (e.kind === 'all-day') {
     lines.push(`DTSTART;VALUE=DATE:${dateValue(e.day)}`, `DTEND;VALUE=DATE:${dateValue(nextDay(e.day))}`);
@@ -357,7 +371,7 @@ function feedEvent(e: IcsFeedEvent, stamp: Date): string[] {
     lines.push(`SUMMARY:${escapeText(e.summary)}`);
     const link = e.onlineLink && /^https?:\/\/\S+$/i.test(e.onlineLink.trim()) ? e.onlineLink.trim() : null;
     const teams = Boolean(link && e.onlineMeetingProvider === 'TEAMS');
-    const join = link ? (teams ? `Join the Microsoft Teams meeting: ${link}` : `Join online: ${link}`) : null;
+    const join = link ? joinWords(link, teams, lang) : null;
     const description = [e.description || null, join].filter(Boolean).join('\n\n');
     if (description) lines.push(`DESCRIPTION:${escapeText(description)}`);
     if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
@@ -373,7 +387,7 @@ function feedEvent(e: IcsFeedEvent, stamp: Date): string[] {
  * 1.28 Calendar feed: a whole subscribed calendar (METHOD:PUBLISH) — tasks as all-day events, meetings with
  * their times. Calendar apps are asked to look again every hour (most poll on their own schedule anyway).
  */
-export function buildIcsFeed(input: { name: string; events: IcsFeedEvent[]; stamp?: Date }): string {
+export function buildIcsFeed(input: { name: string; events: IcsFeedEvent[]; stamp?: Date; lang?: Lang }): string {
   const stamp = input.stamp ?? new Date();
   const lines = [
     'BEGIN:VCALENDAR',
@@ -384,7 +398,7 @@ export function buildIcsFeed(input: { name: string; events: IcsFeedEvent[]; stam
     `X-WR-CALNAME:${escapeText(input.name)}`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
     'X-PUBLISHED-TTL:PT1H',
-    ...input.events.flatMap((e) => feedEvent(e, stamp)),
+    ...input.events.flatMap((e) => feedEvent(e, stamp, input.lang)),
     'END:VCALENDAR',
   ];
   return lines.map(fold).join('\r\n') + '\r\n';

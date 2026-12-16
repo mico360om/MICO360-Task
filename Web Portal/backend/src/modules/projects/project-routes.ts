@@ -1,3 +1,6 @@
+import { healthCardsIn } from '../project-health/health-lang';
+import { readerLang } from '../../lib/reader-sentences';
+import type { Lang } from '../../lib/i18n-core';
 import type { ManagerViewLookup } from '../auth/manager-view';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -82,6 +85,8 @@ const updateSchema = createSchema.partial().omit({ code: true, memberIds: true }
 export const CHANGE_REFUSED = 'Only this project’s owner, its managers or an administrator can change it.';
 
 export interface ProjectRouteDeps {
+  /** Arabic version: a person's language (health reasons on the cards). */
+  langOf?: (userId: string) => Promise<Lang>;
   projectService: ProjectService;
   guard: AuthGuard;
   /** Lists a project's tasks (with column category) so progress can be computed. */
@@ -176,7 +181,8 @@ export async function registerProjectRoutes(app: FastifyInstance, deps: ProjectR
   async function cardHealth(req: FastifyRequest, ids: string[]) {
     if (!deps.health || ids.length === 0) return null;
     try {
-      return await deps.health.cards(ids);
+      // Arabic version: the cards' health reasons in the reader's language.
+      return healthCardsIn(await deps.health.cards(ids), await readerLang(req, deps.langOf));
     } catch (err) {
       req.log.error({ err }, 'project health for the Projects page failed');
       return null;

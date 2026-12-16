@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { buildIcsFeed, type IcsFeedEvent } from '../../lib/ics';
 import { ForbiddenError } from '../../lib/http-errors';
+import type { Lang } from '../../lib/i18n-core';
 import type { SecretBox } from '../settings/secret-box';
 import type { CalendarFeedStore } from './calendar-feed-store';
 
@@ -13,6 +14,8 @@ export interface CalendarFeedServiceDeps {
   now?: () => Date;
   /** 32 random bytes as base64url (43 characters); injectable for tests. */
   randomToken?: () => string;
+  /** Arabic version (Dec 2026): the person's language — the feed's own words ("Join online: …") are in it. Left out: English. */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -37,7 +40,7 @@ function sameHash(a: string, b: string): boolean {
  * kept; Reset link replaces both, Turn off removes them. An unknown, reset or turned-off link, or one of an
  * account that is no longer active (or a client account), answers nothing (the route says 404).
  */
-export function createCalendarFeedService({ store, box, appUrl, now = () => new Date(), randomToken = () => randomBytes(32).toString('base64url') }: CalendarFeedServiceDeps) {
+export function createCalendarFeedService({ store, box, appUrl, now = () => new Date(), randomToken = () => randomBytes(32).toString('base64url'), langOf }: CalendarFeedServiceDeps) {
   const base = appUrl.replace(/\/+$/, '');
   const urlOf = (secret: string) => `${base}/api/v1/calendar-feed/${secret}.ics`;
 
@@ -109,7 +112,8 @@ export function createCalendarFeedService({ store, box, appUrl, now = () => new 
     ];
     const name = `${owner.firstName} ${owner.lastName}`.trim() || owner.username;
     await store.touch(row.userId, at).catch(() => undefined);
-    return buildIcsFeed({ name: `MICO360 Tasks — ${name}`, events, stamp: at });
+    const lang: Lang = langOf ? await langOf(row.userId).catch((): Lang => 'en') : 'en';
+    return buildIcsFeed({ name: `MICO360 Tasks — ${name}`, events, stamp: at, lang });
   }
 
   return { link, make, turnOff, render };

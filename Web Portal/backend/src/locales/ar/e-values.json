@@ -23,5 +23,15 @@
   "value|Employee": "موظف",
   "value|today": "اليوم",
   "value|tomorrow": "غدًا",
-  "value|yesterday": "أمس"
+  "value|yesterday": "أمس",
+  "value|To Do": "للتنفيذ",
+  "value|In Progress": "قيد التنفيذ",
+  "value|In Review": "قيد المراجعة",
+  "value|Backlog": "قائمة الانتظار",
+  "value|Completed": "مكتملة",
+  "value|Someone": "أحد الأشخاص",
+  "value|someone": "أحد الأشخاص",
+  "value|Your project manager": "مدير مشروعك",
+  "value|a course": "دورة",
+  "value|the meeting": "الاجتماع"
 }

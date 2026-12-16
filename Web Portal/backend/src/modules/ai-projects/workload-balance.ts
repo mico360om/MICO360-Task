@@ -66,7 +66,7 @@ export interface Balance {
 const byUrgency = (a: BalanceTask, b: BalanceTask) => b.daysLate - a.daysLate || (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.key.localeCompare(b.key, 'en', { numeric: true });
 
 export function balanceWorkload(people: BalancePerson[], tasks: BalanceTask[], ask: BalanceAsk = {}, lang: Lang = 'en'): Balance {
-  // Owner, 16 Dec 2026: the reasons in the viewer's language (Arabic words in locale-ar.ts).
+  // Owner, 16 Dec 2026: the reasons in the viewer's language (Arabic words in locales/ar/e-sentences.json).
   const T = tr(lang);
   const load = new Map(people.map((p) => [p.id, { ...p }]));
   const awayId = ask.away?.userId ?? null;

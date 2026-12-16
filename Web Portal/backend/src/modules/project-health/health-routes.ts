@@ -4,6 +4,9 @@ import type { ActivityRecord } from '../activity/activity-repository';
 import { withoutHiddenBlockers } from '../activity/hidden-blockers';
 import { NotFoundError } from '../../lib/http-errors';
 import type { ProjectHealthService } from './health-service';
+import type { Lang } from '../../lib/i18n-core';
+import { readerLang } from '../../lib/reader-sentences';
+import { healthDetailIn } from './health-lang';
 
 /** The project page's Recent activity: its latest entries. */
 export const RECENT_ACTIVITY = 10;
@@ -17,6 +20,8 @@ export interface HealthRouteDeps {
   recentActivity?: (projectId: string, limit: number) => Promise<ActivityRecord[]>;
   /** A blocker named in an activity line only for a reader who may open it. */
   canViewTask?: (userId: string, roles: string[], taskId: string) => Promise<boolean>;
+  /** Arabic version (Dec 2026): a person's own language, when the page doesn't say (X-Lang); absent: English. */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 /**
@@ -39,7 +44,7 @@ export async function registerHealthRoutes(app: FastifyInstance, deps: HealthRou
     const id = await visibleProject(req);
     const detail = await deps.health.detail(id);
     if (!detail) throw new NotFoundError('Project not found.');
-    return { data: detail };
+    return { data: healthDetailIn(detail, await readerLang(req, deps.langOf)) };
   });
 
   app.get('/projects/:id/next-actions', { preHandler: guard.authenticate }, async (req) => {

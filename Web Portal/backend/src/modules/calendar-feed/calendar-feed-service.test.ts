@@ -115,3 +115,30 @@ describe('calendar feed service', () => {
     expect(await svc.link('u1')).toEqual({ url: null });
   });
 });
+
+describe('calendar feed in the person’s language (Arabic version, Dec 2026)', () => {
+  const feedWith = async (langOf?: (userId: string) => Promise<'en' | 'ar'>) => {
+    const store = memory();
+    store.owners.set('u1', { firstName: 'Ada', lastName: 'Lovelace', username: 'ada', active: true, client: false });
+    store.meetingRows.push({
+      userId: 'u1', id: 'm1', title: 'Contoso site review', startAt: new Date('2026-12-07T05:00:00Z'), endAt: new Date('2026-12-07T06:00:00Z'),
+      location: 'Site office', onlineLink: 'https://teams.microsoft.com/l/x', onlineMeetingProvider: 'TEAMS', projectName: 'Contoso HQ',
+    });
+    const svc = createCalendarFeedService({ store, box, appUrl: 'https://task.example/', now: () => NOW, randomToken: () => 'secret1'.padEnd(43, 'x'), langOf });
+    const { url } = await svc.make('u1');
+    return (await svc.render(`${secretOf(url)}.ics`))!.replace(/\r\n /g, '');
+  };
+
+  it('an Arabic reader gets the feed’s own words in Arabic; titles and places stay as written', async () => {
+    const ics = await feedWith(async () => 'ar');
+    expect(ics).toContain('الانضمام إلى اجتماع Microsoft Teams: https://teams.microsoft.com/l/x');
+    expect(ics).toContain('SUMMARY:Contoso site review');
+    expect(ics).toContain('LOCATION:Site office');
+  });
+
+  it('English (or no lookup) is unchanged', async () => {
+    for (const ics of [await feedWith(), await feedWith(async () => 'en')]) {
+      expect(ics).toContain('Join the Microsoft Teams meeting: https://teams.microsoft.com/l/x');
+    }
+  });
+});

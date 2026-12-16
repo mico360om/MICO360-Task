@@ -3,6 +3,7 @@ import { zonedDay, zonedInstant } from '../../lib/working-days';
 import { STOP_WORDS } from './sms-plan';
 import type { SmsTaskFacts } from './sms-service';
 import type { SmsRow } from './sms-store';
+import type { Lang } from '../../lib/i18n-core';
 import { meetingSmsText, roomApprovalSmsText, taskApprovalSmsText, urgentOverdueSmsText, type ExtraSmsKind } from './sms-text';
 
 /**
@@ -98,7 +99,10 @@ export interface PlannedExtra {
   refId: string | null;
   refAt: Date | null;
   dueDay: string | null;
+  /** The text in English (kept for a person whose language is English, and when no language lookup is given). */
   text: string;
+  /** Arabic version (Dec 2026): the same text in the recipient's language (the sweep asks for theirs). */
+  textIn?: (lang: Lang) => string;
 }
 
 /** A source of one kind: what is due now, and why waiting messages must not go any more (row id → reason). */
@@ -163,9 +167,10 @@ export function planMeetingSms(input: { now: Date; meetings: MeetingFacts[]; app
   for (const m of input.meetings) {
     const start = m.startAt.getTime();
     if (m.deleted || m.status !== 'SCHEDULED' || t0 < start - MEETING_LEAD_MS || t0 >= start) continue;
-    const text = meetingSmsText({ title: m.title, startAt: m.startAt, timeZone: m.timeZone, where: m.where, link: meetingLinkOf(input.appUrl, m.id) });
+    const textIn = (lang: Lang) => meetingSmsText({ title: m.title, startAt: m.startAt, timeZone: m.timeZone, where: m.where, link: meetingLinkOf(input.appUrl, m.id), lang });
+    const text = textIn('en');
     for (const userId of meetingPeople(m)) {
-      out.push({ dedupeKey: `m:${m.id}:${userId}:${start}`, kind: 'MEETING', userId, taskId: null, refId: meetingRef(m.id), refAt: m.startAt, dueDay: null, text });
+      out.push({ dedupeKey: `m:${m.id}:${userId}:${start}`, kind: 'MEETING', userId, taskId: null, refId: meetingRef(m.id), refAt: m.startAt, dueDay: null, text, textIn });
     }
   }
   return out;
@@ -240,12 +245,13 @@ export function planApprovalSms(input: {
     if (!a.open || a.approverIds.length === 0) continue;
     if (input.now.getTime() - a.requestedAt.getTime() > APPROVAL_LOOKBACK_MS + input.hours * 3_600_000) continue;
     if (input.waited(a) < input.hours) continue;
-    const text =
+    const textIn = (lang: Lang) =>
       a.kind === 'TASK'
-        ? taskApprovalSmsText({ key: a.key ?? '', title: a.title, hours: input.hours, link: `${base}/tasks/${encodeURIComponent(a.taskId ?? '')}` })
-        : roomApprovalSmsText({ room: a.title, startAt: a.startAt ?? a.requestedAt, timeZone: a.timeZone, hours: input.hours, link: `${base}/admin/room-approvals`, now: input.now });
+        ? taskApprovalSmsText({ key: a.key ?? '', title: a.title, hours: input.hours, link: `${base}/tasks/${encodeURIComponent(a.taskId ?? '')}`, lang })
+        : roomApprovalSmsText({ room: a.title, startAt: a.startAt ?? a.requestedAt, timeZone: a.timeZone, hours: input.hours, link: `${base}/admin/room-approvals`, now: input.now, lang });
+    const text = textIn('en');
     for (const userId of new Set(a.approverIds)) {
-      out.push({ dedupeKey: `a:${a.ref}:${userId}:${a.requestedAt.getTime()}`, kind: 'APPROVAL', userId, taskId: a.taskId, refId: a.ref, refAt: a.requestedAt, dueDay: null, text });
+      out.push({ dedupeKey: `a:${a.ref}:${userId}:${a.requestedAt.getTime()}`, kind: 'APPROVAL', userId, taskId: a.taskId, refId: a.ref, refAt: a.requestedAt, dueDay: null, text, textIn });
     }
   }
   return out;
@@ -332,10 +338,11 @@ export function planUrgentOverdueSms(input: {
   for (const t of input.tasks) {
     if (!(today > t.dueDay)) continue;
     if ((Date.parse(today) - Date.parse(t.dueDay)) / DAY_MS > URGENT_OVERDUE_MAX_DAYS) continue;
-    const text = urgentOverdueSmsText({ key: t.key, title: t.title, dueDay: t.dueDay, now: input.now, timeZone: input.timeZone, link: `${base}/tasks/${encodeURIComponent(t.id)}` });
+    const textIn = (lang: Lang) => urgentOverdueSmsText({ key: t.key, title: t.title, dueDay: t.dueDay, now: input.now, timeZone: input.timeZone, link: `${base}/tasks/${encodeURIComponent(t.id)}`, lang });
+    const text = textIn('en');
     for (const userId of new Set(t.assigneeIds)) {
       if (input.superSent(t.id, userId, t.dueDay)) continue;
-      out.push({ dedupeKey: `uo:${t.id}:${userId}:${t.dueDay}`, kind: 'URGENT_OVERDUE', userId, taskId: t.id, refId: null, refAt: null, dueDay: t.dueDay, text });
+      out.push({ dedupeKey: `uo:${t.id}:${userId}:${t.dueDay}`, kind: 'URGENT_OVERDUE', userId, taskId: t.id, refId: null, refAt: null, dueDay: t.dueDay, text, textIn });
     }
   }
   return out;

@@ -4,6 +4,10 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import { ValidationError } from '../../lib/http-errors';
 import { MAX_INBOX_TASKS, type AiDailyService, type DailyViewer } from './ai-daily-service';
+import { plainCatchUp } from './ai-daily-facts';
+import type { Lang } from '../../lib/i18n-core';
+import { translator } from '../../lib/server-i18n';
+import { readerLang, sentenceIn } from '../../lib/reader-sentences';
 
 /** Photos the picture reader takes. */
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']);
@@ -36,6 +40,14 @@ export interface AiDailyRouteDeps {
   service: AiDailyService;
   guard: AuthGuard;
   pickOf?: PickOf;
+  /** Arabic version (Dec 2026): a person's own language, when the page doesn't say (X-Lang); absent: English. */
+  langOf?: (userId: string) => Promise<Lang>;
+}
+
+/** A note beside the facts ("AI isn’t set up — here are the facts.") in the reader's language. */
+export function noteIn(note: string | null, lang: Lang): string | null {
+  if (!note || lang === 'en') return note;
+  return note === 'Stopped.' ? translator(lang).t('Stopped.', undefined, 'aiDaily') : sentenceIn(note, lang);
 }
 
 /**
@@ -50,6 +62,12 @@ export interface AiDailyRouteDeps {
  */
 export async function registerAiDailyRoutes(app: FastifyInstance, deps: AiDailyRouteDeps): Promise<void> {
   const { service, guard } = deps;
+  const langOf = (req: FastifyRequest) => readerLang(req, deps.langOf);
+  /** The answer's own sentences (notes, the plain catch-up) in the reader's language; the AI's words already are. */
+  const withNote = async <T extends { note: string | null }>(req: FastifyRequest, out: T): Promise<T> => {
+    const lang = await langOf(req);
+    return lang === 'en' ? out : { ...out, note: noteIn(out.note, lang) };
+  };
   const viewerOf = async (req: FastifyRequest): Promise<DailyViewer> => ({ userId: req.user!.id, roles: req.user!.roles ?? [], pick: await (deps.pickOf ?? NO_PICK)(req) });
   /** The page closed (or the person pressed Stop): the AI call is given up. */
   const abortOnClose = (req: FastifyRequest) => {
@@ -64,10 +82,14 @@ export async function registerAiDailyRoutes(app: FastifyInstance, deps: AiDailyR
 
   app.get('/ai/brief', { preHandler: guard.authenticate }, async (req) => {
     const { refresh } = briefQuery.parse(req.query ?? {});
-    return { data: await service.brief(await viewerOf(req), { refresh: !!refresh }) };
+    const out = await service.brief(await viewerOf(req), { refresh: !!refresh });
+    const lang = await langOf(req);
+    if (lang === 'en') return { data: out };
+    const changes = { ...out.facts.changes, items: out.facts.changes.items.map((c) => ({ ...c, what: sentenceIn(c.what, lang) })) };
+    return { data: { ...out, note: noteIn(out.note, lang), facts: { ...out.facts, changes } } };
   });
 
-  app.get('/ai/brief/sentence', { preHandler: guard.authenticate }, async (req) => ({ data: await service.briefSentence(await viewerOf(req)) }));
+  app.get('/ai/brief/sentence', { preHandler: guard.authenticate }, async (req) => ({ data: await withNote(req, await service.briefSentence(await viewerOf(req))) }));
 
   app.post('/ai/inbox/propose', { preHandler: guard.authenticate }, async (req) => {
     const viewer = await viewerOf(req);
@@ -85,10 +107,10 @@ export async function registerAiDailyRoutes(app: FastifyInstance, deps: AiDailyR
         }
       }
       const body = proposeBody.parse({ text: fields.text || undefined, projectId: fields.projectId || null });
-      return { data: await service.proposeInbox(viewer, { text: body.text, photo, projectId: body.projectId ?? null }, abortOnClose(req)) };
+      return { data: await withNote(req, await service.proposeInbox(viewer, { text: body.text, photo, projectId: body.projectId ?? null }, abortOnClose(req))) };
     }
     const body = proposeBody.parse(req.body ?? {});
-    return { data: await service.proposeInbox(viewer, { text: body.text, projectId: body.projectId ?? null }, abortOnClose(req)) };
+    return { data: await withNote(req, await service.proposeInbox(viewer, { text: body.text, projectId: body.projectId ?? null }, abortOnClose(req))) };
   });
 
   app.post('/ai/inbox/create', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -99,12 +121,16 @@ export async function registerAiDailyRoutes(app: FastifyInstance, deps: AiDailyR
 
   app.post('/tasks/:id/ai/catch-up', { preHandler: guard.authenticate }, async (req) => {
     const { id: taskId } = req.params as { id: string };
-    return { data: await service.catchUp(await viewerOf(req), taskId, abortOnClose(req)) };
+    const out = await service.catchUp(await viewerOf(req), taskId, abortOnClose(req));
+    const lang = await langOf(req);
+    if (lang === 'en') return { data: out };
+    // Without AI the answer is the facts in fixed words: written again in the reader's language.
+    return { data: { ...out, ...(out.source === 'facts' ? plainCatchUp(out.facts, lang) : {}), note: noteIn(out.note, lang) } };
   });
 
   app.post('/tasks/:id/ai/reply', { preHandler: guard.authenticate }, async (req) => {
     const { id: taskId } = req.params as { id: string };
     const { commentId } = replyBody.parse(req.body ?? {});
-    return { data: await service.smartReply(await viewerOf(req), taskId, commentId, abortOnClose(req)) };
+    return { data: await withNote(req, await service.smartReply(await viewerOf(req), taskId, commentId, abortOnClose(req))) };
   });
 }

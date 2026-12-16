@@ -2,20 +2,19 @@
  * AI for projects: owner decision (16 Dec 2026) — AI-written text is in each viewer's own language (User.locale 'ar'
  * → Modern Standard Arabic, else English), with Western digits; notices in each recipient's language; the Team update
  * PDF in the language of the person who made it. The plain (server-written, no-AI) text follows the same rule: its
- * Arabic words are in locale-ar.ts (tr below).
+ * Arabic words are in the server's catalog (locales/ar/e-sentences.json; tr below).
  */
-import { createTranslator, formatDate, type Translator } from '../../lib/i18n-core';
+import { formatDate, type Translator } from '../../lib/i18n-core';
+import { translator } from '../../lib/server-i18n';
 import { formatDay } from '../../lib/export-format';
 import type { Lang } from './ai-projects-source';
-import { AI_PROJECTS_AR } from './locale-ar';
 
 export type { Lang };
 
 export const langOf = (locale: unknown): Lang => (locale === 'ar' ? 'ar' : 'en');
 
-const TRANSLATORS: Record<Lang, Translator> = { en: createTranslator('en'), ar: createTranslator('ar', AI_PROJECTS_AR) };
 /** The server-written words in a language (English is the code's own text). */
-export const tr = (lang: Lang): Translator => TRANSLATORS[lang];
+export const tr = (lang: Lang): Translator => translator(lang);
 
 /** A day ("11 Feb") in a language, Western digits; null for none. */
 export function dayIn(key: string | null, lang: Lang): string | null {

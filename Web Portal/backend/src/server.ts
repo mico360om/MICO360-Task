@@ -2434,6 +2434,7 @@ async function main(): Promise<void> {
   const smsPreferences = createPrismaPreferenceStore(prisma);
   // 12 Dec 2026: a Super Urgent SMS that wasn't delivered — the task's managers get a bell, the person an email.
   const smsNotDelivered = createSmsNotDeliveredAlerts({
+    langOf: userLang.byId,
     appUrl: env.APP_URL,
     task: async (taskId) => {
       const t = await prisma.task.findUnique({ where: { id: taskId }, select: { key: true, title: true, projectId: true, superUrgentById: true } });
@@ -2482,6 +2483,7 @@ async function main(): Promise<void> {
     },
   });
   const smsService = createSmsService({
+    langOf: userLang.byId,
     store: smsStore,
     alerts: smsNotDelivered,
     gateways: {
@@ -3054,6 +3056,7 @@ async function main(): Promise<void> {
   const signInCodeKey = Buffer.from(hkdfSync('sha256', env.SECRETS_ENCRYPTION_KEY || env.JWT_ACCESS_SECRET, 'mico360-sign-in-codes', 'sign-in-codes', 32)).toString('hex');
   // More SMS (owner, 12 Dec 2026): the two-step code by SMS for those who chose it, while SMS can take it (else email).
   const smsSignIn = createSmsSignIn({
+    langOf: userLang.byId,
     isOn: () => smsConfig.isOn(),
     kinds: () => smsConfig.kinds(),
     // Any switched-on gateway that may send is online (owner rule: otherwise the SMS choice is hidden).
@@ -3782,7 +3785,7 @@ async function main(): Promise<void> {
     devices: deviceService,
     webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
-    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL }) },
+    calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL, langOf: userLang.byId }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),

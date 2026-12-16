@@ -1028,6 +1028,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.projectService) {
         await registerProjectRoutes(api, {
+          langOf: deps.userLang,
           projectService: deps.projectService,
           guard,
           // Manager View: an administrator's "may change it" — the projects they run.
@@ -1055,6 +1056,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         // 1.23.5 Project overview & health: staff only (client sessions are refused by the guard's route table).
         const activity = deps.activityService;
         await registerHealthRoutes(api, {
+          langOf: deps.userLang,
           guard,
           health: deps.projectHealth,
           canViewProject,
@@ -1639,7 +1641,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerAiMeetingRoutes(api, { ...deps.aiMeetings, guard, viewOf });
       }
       if (deps.aiDailyService) {
-        await registerAiDailyRoutes(api, { service: deps.aiDailyService, guard, pickOf });
+        await registerAiDailyRoutes(api, { service: deps.aiDailyService, guard, pickOf, langOf: deps.userLang });
       }
       if (deps.micoAiService) {
         await registerMicoAiRoutes(api, { micoAiService: deps.micoAiService, guard, pickOf, pdfBrand: scopeBrand }); // companies: asking follows the pick; pdfBrand
@@ -1704,7 +1706,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
       }
       if (deps.automationRules) {
-        await registerRuleRoutes(api, { ...deps.automationRules, guard });
+        await registerRuleRoutes(api, { ...deps.automationRules, guard, langOf: deps.userLang });
       }
       if (deps.whatsapp) {
         await registerWhatsAppRoutes(api, { ...deps.whatsapp, guard, audit: deps.auditService });

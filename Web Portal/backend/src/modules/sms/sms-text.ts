@@ -3,7 +3,14 @@
  * characters such as [ ] € count two), or 134 when anything in it is not GSM (an Arabic title) and the whole message
  * goes as Unicode (UCS-2). The task's title is the part that is cut ("...") to fit. A plain hyphen, never a long dash,
  * so an English message stays GSM.
+ *
+ * Arabic version, stage E (Dec 2026): every text is in the RECIPIENT's language (`lang`, English when left out). An
+ * Arabic text is always Unicode (UCS-2: 70 characters per SMS, 134 for two), which smsLength already counts; only the
+ * person's content (a title, a room, a rule's message) is cut to fit, never the fixed words. Each Arabic text starts
+ * with "MICO360" so WhatsApp's alertParams still drops the brand from {{1}}.
  */
+import { formatDate, type Lang } from '../../lib/i18n-core';
+import { translateText, translator } from '../../lib/server-i18n';
 
 /** Super Urgent task alerts (11 Dec 2026). */
 export type TaskSmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE';
@@ -53,18 +60,27 @@ export function smsFits(text: string): boolean {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "12 Dec", with the year when it isn't this year (in the company time zone). */
-export function dueDayWords(dueDay: string, now: Date, timeZone: string): string {
+/** "12 Dec", with the year when it isn't this year (in the company time zone); Arabic: "12 ديسمبر". */
+export function dueDayWords(dueDay: string, now: Date, timeZone: string, lang: Lang = 'en'): string {
   const [y, m, d] = dueDay.split('-').map(Number) as [number, number, number];
   const thisYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric' }).format(now));
+  if (lang !== 'en') {
+    // The day itself (no time): read at noon UTC, shown in UTC so it can't slip a day.
+    const at = new Date(Date.UTC(y, m - 1, d, 12));
+    return formatDate(at, lang, { day: 'numeric', month: 'long', ...(y === thisYear ? {} : { year: 'numeric' }), timeZone: 'UTC' });
+  }
   return `${d} ${MONTHS[m - 1]}${y === thisYear ? '' : ` ${y}`}`;
 }
 
-const OPENING: Record<TaskSmsKind, string> = {
-  ASSIGNED: 'MICO360 SUPER URGENT:',
-  BECAME: 'MICO360 SUPER URGENT:',
-  BEFORE: 'MICO360 SUPER URGENT reminder:',
-  OVERDUE: 'MICO360 SUPER URGENT, OVERDUE:',
+/**
+ * The whole sentence of a task alert, per kind and whether it has a due day ({task}: "#PMP-482 Pump check"). One key
+ * per sentence, so Arabic never glues pieces; the English is exactly what it always was.
+ */
+const TASK_SENTENCES: Record<TaskSmsKind, { due: string; none: string }> = {
+  ASSIGNED: { due: 'MICO360 SUPER URGENT: {task} - due {day}. {link}', none: 'MICO360 SUPER URGENT: {task} - no due date. {link}' },
+  BECAME: { due: 'MICO360 SUPER URGENT: {task} - due {day}. {link}', none: 'MICO360 SUPER URGENT: {task} - no due date. {link}' },
+  BEFORE: { due: 'MICO360 SUPER URGENT reminder: {task} - due {day}. {link}', none: 'MICO360 SUPER URGENT reminder: {task} - no due date. {link}' },
+  OVERDUE: { due: 'MICO360 SUPER URGENT, OVERDUE: {task} - was due {day}. {link}', none: 'MICO360 SUPER URGENT, OVERDUE: {task} - no due date. {link}' },
 };
 
 export interface SmsTextInput {
@@ -78,7 +94,12 @@ export interface SmsTextInput {
   timeZone: string;
   /** The task's link. */
   link: string;
+  /** The recipient's language (English when left out). */
+  lang?: Lang;
 }
+
+/** "#PMP-482 Pump check", or "#PMP-482" when the title is cut away. */
+const taskWords = (key: string, t: string) => `#${key}${t ? ` ${t}` : ''}`;
 
 /** Cut `title` (by whole characters) so `make(title)` fits; "..." marks the cut. */
 function fitTitle(title: string, make: (t: string) => string): string {
@@ -94,14 +115,17 @@ function fitTitle(title: string, make: (t: string) => string): string {
 }
 
 export function buildSmsText(input: SmsTextInput): string {
+  const tr = translator(input.lang ?? 'en');
   const title = input.title.replace(/\s+/g, ' ').trim();
-  const when = input.dueDay ? `${input.kind === 'OVERDUE' ? 'was due' : 'due'} ${dueDayWords(input.dueDay, input.now, input.timeZone)}` : 'no due date';
-  const make = (t: string) => `${OPENING[input.kind]} #${input.key}${t ? ` ${t}` : ''} - ${when}. ${input.link}`;
+  const sentence = TASK_SENTENCES[input.kind];
+  const day = input.dueDay ? dueDayWords(input.dueDay, input.now, input.timeZone, tr.lang) : null;
+  const make = (t: string) => tr.t(day ? sentence.due : sentence.none, { task: taskWords(input.key, t), day, link: input.link });
   return fitTitle(title, make);
 }
 
-export function testSmsText(): string {
-  return 'MICO360 Tasks: test message. SMS alerts for Super Urgent tasks can reach this phone.';
+/** The test message (System Settings → Send test SMS), in the language of the administrator who sent it. */
+export function testSmsText(lang: Lang = 'en'): string {
+  return translator(lang).t('MICO360 Tasks: test message. SMS alerts for Super Urgent tasks can reach this phone.');
 }
 
 // ---- More SMS (owner, 12 Dec 2026) ----
@@ -117,9 +141,13 @@ export function fitsOne(text: string): boolean {
 /**
  * Cut `title` so `make(title)` fits ONE SMS where it can (owner: under 160 characters where possible); when even an
  * empty title can't (a long address), the two-SMS limit, as for task alerts.
+ * Arabic (my call, Dec 2026): one Unicode SMS holds only 70 characters and the link alone takes most of them, so aiming
+ * for one would cut every title (or a system alert's own words) to a stub — an Arabic text aims for two parts (134)
+ * instead, as task alerts do; only the person's words are cut, and only when even two parts can't hold them.
  */
-function fitOne(title: string, make: (t: string) => string): string {
+function fitOne(title: string, make: (t: string) => string, lang: Lang = 'en'): string {
   const clean = title.replace(/\s+/g, ' ').trim();
+  if (lang !== 'en') return fitTitle(clean, make);
   if (fitsOne(make(clean))) return make(clean);
   const chars = [...clean];
   for (let n = chars.length - 1; n >= 1; n--) {
@@ -137,49 +165,67 @@ export function clockWords(at: Date, timeZone: string): string {
 }
 
 /** Meeting starting soon: "MICO360: Site review starts at 10:30 (Room 2). https://…/meetings/…" */
-export function meetingSmsText(input: { title: string; startAt: Date; timeZone: string; where: string | null; link: string }): string {
-  const at = clockWords(input.startAt, input.timeZone);
+export function meetingSmsText(input: { title: string; startAt: Date; timeZone: string; where: string | null; link: string; lang?: Lang }): string {
+  const tr = translator(input.lang ?? 'en');
+  const time = clockWords(input.startAt, input.timeZone);
   const where = input.where?.replace(/\s+/g, ' ').trim();
-  return fitOne(input.title, (t) => `MICO360: ${t || 'Your meeting'} starts at ${at}${where ? ` (${where})` : ''}. ${input.link}`);
+  return fitOne(input.title, (t) =>
+    where
+      ? tr.t('MICO360: {title} starts at {time} ({where}). {link}', { title: t || tr.t('Your meeting'), time, where, link: input.link })
+      : tr.t('MICO360: {title} starts at {time}. {link}', { title: t || tr.t('Your meeting'), time, link: input.link }),
+    tr.lang,
+  );
 }
 
 /** The text kept in the SMS log for a sign-in code: the code itself is never stored (owner, 12 Dec 2026). */
 export const SIGNIN_HIDDEN_TEXT = 'Sign-in code (hidden)';
 
 /** The sign-in code SMS (sent to the gateway only; never stored). */
-export function signInSmsText(code: string, minutes: number): string {
-  return `MICO360 sign-in code: ${code}. It works for ${minutes} minutes. Never share it.`;
+export function signInSmsText(code: string, minutes: number, lang: Lang = 'en'): string {
+  const sentence = 'MICO360 sign-in code: {code}. It works for {count} minutes. Never share it.';
+  return translator(lang).plural(minutes, { one: sentence, other: sentence }, { code });
 }
 
 /** Approval waiting too long, for a task: "MICO360: waiting for your approval for 24 h: #PMP-482 Pump check. https://…" */
-export function taskApprovalSmsText(input: { key: string; title: string; hours: number; link: string }): string {
-  return fitOne(input.title, (t) => `MICO360: waiting for your approval for ${input.hours} h: #${input.key}${t ? ` ${t}` : ''}. ${input.link}`);
+export function taskApprovalSmsText(input: { key: string; title: string; hours: number; link: string; lang?: Lang }): string {
+  const tr = translator(input.lang ?? 'en');
+  const sentence = 'MICO360: waiting for your approval for {count} h: {task}. {link}';
+  return fitOne(input.title, (t) => tr.plural(input.hours, { one: sentence, other: sentence }, { task: taskWords(input.key, t), link: input.link }), tr.lang);
 }
 
 /** Approval waiting too long, for a room booking: "MICO360: room booking waiting for your approval for 24 h: Room 2, 14 Dec 10:30. https://…" */
-export function roomApprovalSmsText(input: { room: string; startAt: Date; timeZone: string; hours: number; link: string; now: Date }): string {
-  const day = dueDayWords(new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone }).format(input.startAt), input.now, input.timeZone);
+export function roomApprovalSmsText(input: { room: string; startAt: Date; timeZone: string; hours: number; link: string; now: Date; lang?: Lang }): string {
+  const tr = translator(input.lang ?? 'en');
+  const day = dueDayWords(new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone }).format(input.startAt), input.now, input.timeZone, tr.lang);
   const when = `${day} ${clockWords(input.startAt, input.timeZone)}`;
-  return fitOne(input.room, (t) => `MICO360: room booking waiting for your approval for ${input.hours} h: ${t || 'a room'}, ${when}. ${input.link}`);
+  const sentence = 'MICO360: room booking waiting for your approval for {count} h: {room}, {when}. {link}';
+  return fitOne(input.room, (t) => tr.plural(input.hours, { one: sentence, other: sentence }, { room: t || tr.t('a room'), when, link: input.link }), tr.lang);
 }
 
 /** Overdue Urgent task: "MICO360 URGENT, OVERDUE: #PMP-482 Pump check - was due 12 Dec. https://…" */
-export function urgentOverdueSmsText(input: { key: string; title: string; dueDay: string; now: Date; timeZone: string; link: string }): string {
-  const when = dueDayWords(input.dueDay, input.now, input.timeZone);
-  return fitOne(input.title, (t) => `MICO360 URGENT, OVERDUE: #${input.key}${t ? ` ${t}` : ''} - was due ${when}. ${input.link}`);
+export function urgentOverdueSmsText(input: { key: string; title: string; dueDay: string; now: Date; timeZone: string; link: string; lang?: Lang }): string {
+  const tr = translator(input.lang ?? 'en');
+  const day = dueDayWords(input.dueDay, input.now, input.timeZone, tr.lang);
+  return fitOne(input.title, (t) => tr.t('MICO360 URGENT, OVERDUE: {task} - was due {day}. {link}', { task: taskWords(input.key, t), day, link: input.link }), tr.lang);
 }
 
-/** A system alert to administrators: "MICO360 alert: Last night's backup failed. https://…/admin/settings" */
-export function systemSmsText(what: string, link: string): string {
-  return fitOne(what, (t) => `MICO360 alert: ${t} ${link}`);
+/**
+ * A system alert to administrators: "MICO360 alert: Last night's backup failed. https://…/admin/settings". `what` is a
+ * finished English sentence (sms-system SYSTEM_WORDS); an Arabic reader gets it through the catalog (unknown: English).
+ */
+export function systemSmsText(what: string, link: string, lang: Lang = 'en'): string {
+  const tr = translator(lang);
+  return fitOne(translateText(what, lang), (t) => tr.t('MICO360 alert: {what} {link}', { what: t, link }), lang);
 }
 
 /**
  * An automatic rule's text (16 Dec 2026): "MICO360: <the rule's message> https://…/tasks/…". The message (placeholders
  * already filled; at most RULE_TEXT_MAX characters as typed) is cut with "..." to fit two SMS at most, as task alerts.
+ * The message is the rule's own words (never translated); only the fallback is in the reader's language.
  */
-export function ruleSmsText(message: string, link: string): string {
-  return fitTitle(message.replace(/\s+/g, ' ').trim(), (t) => `MICO360: ${t || 'An automatic rule ran.'} ${link}`);
+export function ruleSmsText(message: string, link: string, lang: Lang = 'en'): string {
+  const tr = translator(lang);
+  return fitTitle(message.replace(/\s+/g, ' ').trim(), (t) => `MICO360: ${t || tr.t('An automatic rule ran.')} ${link}`);
 }
 
 /** The most characters a rule's text message may have as typed (placeholders not yet filled). */

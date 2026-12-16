@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Lang } from '../../lib/i18n-core';
 import type { DeliveryContext, PersonDeliveryPrefs } from '../notify-policy/delivery';
 import type { GatewayClient, GatewayConfig, SendResult } from './gateway-client';
 import { isValidE164, maskPhone, phoneAllowed, phoneCountry } from './phone';
@@ -172,6 +173,11 @@ export interface SmsServiceDeps {
    * back to SMS when they allow it. Left out: SMS only, as before.
    */
   whatsapp?: WhatsAppSender;
+  /**
+   * Arabic version (Dec 2026): a person's language (User.locale). A text is made in its RECIPIENT's language when the
+   * row is made (the row keeps the text sent). Left out: English, as before.
+   */
+  langOf?: (userId: string) => Promise<Lang>;
 }
 
 const FINAL: readonly SmsStatus[] = ['DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
@@ -194,8 +200,16 @@ export function createSmsService(deps: SmsServiceDeps) {
   // A source that checks tasks (overdue Urgent) uses the sweep's own task facts.
   for (const src of deps.extras ?? []) src.useFacts?.((ids) => facts.tasks(ids));
 
-  const textFor = (kind: TaskSmsKind, taskId: string, t: { key: string; title: string; dueDay: string | null }, at: Date) =>
-    buildSmsText({ kind, key: t.key, title: t.title, dueDay: t.dueDay, now: at, timeZone: deps.timeZone, link: taskLinkOf(deps.appUrl, taskId) });
+  const textFor = (kind: TaskSmsKind, taskId: string, t: { key: string; title: string; dueDay: string | null }, at: Date, lang: Lang = 'en') =>
+    buildSmsText({ kind, key: t.key, title: t.title, dueDay: t.dueDay, now: at, timeZone: deps.timeZone, link: taskLinkOf(deps.appUrl, taskId), lang });
+  /** The person's language (English without a lookup, or when it can't be read). */
+  const langFor = async (userId: string): Promise<Lang> => (deps.langOf ? deps.langOf(userId).catch((): Lang => 'en') : 'en');
+  /** A planned message's text in its recipient's language. */
+  const extraText = async (p: PlannedExtra): Promise<string> => {
+    if (!p.textIn) return p.text;
+    const lang = await langFor(p.userId);
+    return lang === 'en' ? p.text : p.textIn(lang);
+  };
 
   function factsOf(row: Pick<SmsRow, 'taskId' | 'userId'>, on: boolean, tasks: Map<string, SmsTaskFacts>, people: Map<string, SmsPersonFacts>): RowFacts {
     const u = row.userId ? people.get(row.userId) : undefined;
@@ -254,7 +268,7 @@ export function createSmsService(deps: SmsServiceDeps) {
         beforeMinutes: p.beforeMinutes,
         dueDay: p.dueDay,
         phone,
-        text: textFor(p.kind, p.taskId, t, at),
+        text: textFor(p.kind, p.taskId, t, at, await langFor(p.userId)),
         status: blocked ? 'BLOCKED' : 'WAITING',
         nextAttemptAt: at,
       });
@@ -335,7 +349,7 @@ export function createSmsService(deps: SmsServiceDeps) {
         refId: p.refId,
         refAt: p.refAt,
         phone: person.phone,
-        text: p.text,
+        text: await extraText(p),
         status: blocked ? 'BLOCKED' : 'WAITING',
         nextAttemptAt: at,
       });
@@ -507,7 +521,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     if (kind !== 'TEST' && kind !== 'SIGNIN' && row.channel !== 'SMS' && deps.whatsapp && person) {
       const choice = person.channel ?? 'SMS';
       if (choice === 'WHATSAPP' || choice === 'BOTH') {
-        const wa = await whatsAppFirst(row, at, phone, isTaskKind(kind) && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text, choice, person, task);
+        const wa = await whatsAppFirst(row, at, phone, isTaskKind(kind) && task && row.taskId ? textFor(kind, row.taskId, task, at, row.userId ? await langFor(row.userId) : 'en') : row.text, choice, person, task);
         if (wa) return wa;
       }
     }
@@ -519,7 +533,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     }
     const route = await routeFor(only ?? (kind === 'TEST' ? (await gateways.routing()).find((g) => g.isDefault)?.id ?? 'main' : undefined));
     // The text as it is now (a renamed task, a moved date).
-    const text = isTaskKind(kind) && task && row.taskId ? textFor(kind, row.taskId, task, at) : row.text;
+    const text = isTaskKind(kind) && task && row.taskId ? textFor(kind, row.taskId, task, at, row.userId ? await langFor(row.userId) : 'en') : row.text;
     const attempts = row.attempts + 1;
     // A sign-in code's text goes to the gateway only: the row keeps "Sign-in code (hidden)" (owner, 12 Dec 2026).
     const message = { id: row.id, phone, text: secretText ?? text, ttlSeconds: SMS_TTL_SECONDS };

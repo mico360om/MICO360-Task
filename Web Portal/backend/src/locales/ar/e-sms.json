@@ -1,1 +1,53 @@
-{}
+{
+  "MICO360 SUPER URGENT: {task} - due {day}. {link}": "MICO360 عاجل جدًا: {task} - تاريخ الاستحقاق {day}. {link}",
+  "MICO360 SUPER URGENT: {task} - no due date. {link}": "MICO360 عاجل جدًا: {task} - بدون تاريخ استحقاق. {link}",
+  "MICO360 SUPER URGENT reminder: {task} - due {day}. {link}": "MICO360 تذكير عاجل جدًا: {task} - تاريخ الاستحقاق {day}. {link}",
+  "MICO360 SUPER URGENT reminder: {task} - no due date. {link}": "MICO360 تذكير عاجل جدًا: {task} - بدون تاريخ استحقاق. {link}",
+  "MICO360 SUPER URGENT, OVERDUE: {task} - was due {day}. {link}": "MICO360 عاجل جدًا ومتأخرة: {task} - كان تاريخ استحقاقها {day}. {link}",
+  "MICO360 SUPER URGENT, OVERDUE: {task} - no due date. {link}": "MICO360 عاجل جدًا ومتأخرة: {task} - بدون تاريخ استحقاق. {link}",
+  "MICO360 Tasks: test message. SMS alerts for Super Urgent tasks can reach this phone.": "MICO360 Tasks: رسالة تجريبية. يمكن أن تصل تنبيهات SMS للمهام العاجلة جدًا إلى هذا الهاتف.",
+  "MICO360: {title} starts at {time} ({where}). {link}": "MICO360: يبدأ {title} الساعة {time} ({where}). {link}",
+  "MICO360: {title} starts at {time}. {link}": "MICO360: يبدأ {title} الساعة {time}. {link}",
+  "Your meeting": "اجتماعك",
+  "MICO360 sign-in code: {code}. It works for {count} minutes. Never share it.": {
+    "zero": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة {count} دقيقة. لا تشاركه مع أحد.",
+    "one": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة دقيقة واحدة. لا تشاركه مع أحد.",
+    "two": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة دقيقتين. لا تشاركه مع أحد.",
+    "few": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة {count} دقائق. لا تشاركه مع أحد.",
+    "many": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة {count} دقيقة. لا تشاركه مع أحد.",
+    "other": "MICO360: رمز تسجيل الدخول {code}. صالح لمدة {count} دقيقة. لا تشاركه مع أحد."
+  },
+  "MICO360: waiting for your approval for {count} h: {task}. {link}": {
+    "zero": "MICO360: بانتظار موافقتك منذ {count} ساعة: {task}. {link}",
+    "one": "MICO360: بانتظار موافقتك منذ ساعة: {task}. {link}",
+    "two": "MICO360: بانتظار موافقتك منذ ساعتين: {task}. {link}",
+    "few": "MICO360: بانتظار موافقتك منذ {count} ساعات: {task}. {link}",
+    "many": "MICO360: بانتظار موافقتك منذ {count} ساعة: {task}. {link}",
+    "other": "MICO360: بانتظار موافقتك منذ {count} ساعة: {task}. {link}"
+  },
+  "MICO360: room booking waiting for your approval for {count} h: {room}, {when}. {link}": {
+    "zero": "MICO360: حجز قاعة بانتظار موافقتك منذ {count} ساعة: {room}، {when}. {link}",
+    "one": "MICO360: حجز قاعة بانتظار موافقتك منذ ساعة: {room}، {when}. {link}",
+    "two": "MICO360: حجز قاعة بانتظار موافقتك منذ ساعتين: {room}، {when}. {link}",
+    "few": "MICO360: حجز قاعة بانتظار موافقتك منذ {count} ساعات: {room}، {when}. {link}",
+    "many": "MICO360: حجز قاعة بانتظار موافقتك منذ {count} ساعة: {room}، {when}. {link}",
+    "other": "MICO360: حجز قاعة بانتظار موافقتك منذ {count} ساعة: {room}، {when}. {link}"
+  },
+  "a room": "قاعة",
+  "MICO360 URGENT, OVERDUE: {task} - was due {day}. {link}": "MICO360 عاجلة ومتأخرة: {task} - كان تاريخ استحقاقها {day}. {link}",
+  "MICO360 alert: {what} {link}": "MICO360 تنبيه: {what} {link}",
+  "the nightly backup failed.": "فشل النسخ الاحتياطي الليلي.",
+  "no backup has worked in the last 26 hours.": "لم ينجح أي نسخ احتياطي خلال آخر 26 ساعة.",
+  "the {what} failed 3 times in a row.": "فشلت المهمة الخلفية ({what}) 3 مرات متتالية.",
+  "the server restarted after a crash.": "أُعيد تشغيل الخادم بعد توقف مفاجئ.",
+  "the SMS phone has been offline for over 30 minutes.": "هاتف SMS غير متصل منذ أكثر من 30 دقيقة.",
+  "the SMS phone '{name}' has been offline for over 30 minutes.": "هاتف SMS '{name}' غير متصل منذ أكثر من 30 دقيقة.",
+  "An automatic rule ran.": "تم تشغيل قاعدة تلقائية.",
+  "Join the Microsoft Teams meeting: {link}": "الانضمام إلى اجتماع Microsoft Teams: {link}",
+  "Join online: {link}": "الانضمام عبر الإنترنت: {link}",
+  "A Super Urgent SMS didn’t reach you": "لم تصلك رسالة SMS عاجلة جدًا",
+  "Open the task": "فتح المهمة",
+  "SMS to {name} about {key} wasn’t delivered ({reason}).": "لم تُسلَّم رسالة SMS إلى {name} بخصوص {key} ({reason}).",
+  "The meeting moved to another time.": "تم نقل الاجتماع إلى وقت آخر.",
+  "The task was merged into another.": "تم دمج المهمة في مهمة أخرى."
+}
