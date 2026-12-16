@@ -108,6 +108,7 @@ import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import { registerImportRoutes } from './modules/imports/import-routes';
 import { registerRoomRoutes } from './modules/rooms/room-routes';
 import { registerRoomAiRoutes } from './modules/rooms/room-ai-routes';
+import { registerWeatherRoutes } from './modules/weather/weather-routes';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingHistory } from './modules/meetings/meeting-history';
@@ -472,6 +473,8 @@ export interface AppDeps extends AuthRouteDeps {
   doorTemplates?: import('./modules/rooms/door-templates').DoorTemplates;
   /** Room AI (16 Dec 2026): find a room by typing, right-size hint, no-show warnings, insights. */
   roomAi?: import('./modules/rooms/room-ai').RoomAi;
+  /** Weather (16 Dec 2026): the top bar's and the door screens' weather, and System Settings → Weather. */
+  weather?: import('./modules/weather/weather-service').Weather;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1475,10 +1478,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           timeZone: deps.roomTimeZone,
           pictures: deps.roomPictures,
           doorTemplates: deps.doorTemplates,
+          weather: deps.weather,
           userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
           pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
         });
         if (deps.roomAi) await registerRoomAiRoutes(api, { roomAi: deps.roomAi, guard });
+      }
+      if (deps.weather) {
+        // Weather (16 Dec 2026): the top bar's (the picked company's city) and System Settings → Weather (administrators).
+        await registerWeatherRoutes(api, { weather: deps.weather, guard, pickOf });
       }
       if (deps.meetingService) {
         await registerMeetingRoutes(api, {

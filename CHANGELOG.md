@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Weather on the top bar and the meeting room door screens: an icon and the temperature (hover or tap for the city, the weather in words and today's high and low). An administrator sets each company's and building's city in System Settings → Weather, with a site switch there and one per door design on Door screens; each person may hide it or choose °F in Settings. Weather data from Open-Meteo, asked by the server only, with nothing but a city's coordinates.
+
 ## [1.42.0] - 2026-12-16
 
 ### New features

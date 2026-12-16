@@ -158,6 +158,8 @@ export interface DoorTemplateOverview {
   default: string;
   templates: string[];
   rooms: Array<{ id: string; name: string; buildingName: string; doorTemplate: string | null; effective: string }>;
+  /** Weather (16 Dec 2026): the designs that don't show the weather (absent: older server — all show it). */
+  weatherOff?: string[];
 }
 
 /** 1.28 stage 1b: a room's booking rules and door settings. */
@@ -477,6 +479,8 @@ export function roomsApi(client: ApiClient) {
       setDoorTemplateDefault: (template: string) => client.put<{ data: { default: string } }>('/admin/door-templates/default', { template }).then((r) => r.data),
       setRoomDoorTemplate: (roomId: string, template: string | null) =>
         client.put<{ data: { id: string; doorTemplate: string | null; effective: string } }>(`/admin/door-templates/rooms/${encodeURIComponent(roomId)}`, { template }).then((r) => r.data),
+      /** Weather (16 Dec 2026): show the weather on this design or not. */
+      setDoorTemplateWeather: (template: string, on: boolean) => client.put<{ data: { weatherOff: string[] } }>('/admin/door-templates/weather', { template, on }).then((r) => r.data),
       doorPreview: (roomId: string) => client.get<{ data: DoorStatus }>(`/admin/rooms/${roomId}/door`).then((r) => r.data),
       doorWeek: (roomId: string) => client.get<{ data: DoorWeek }>(`/admin/rooms/${roomId}/door-week`).then((r) => r.data),
       /** Owner, 5 Dec 2026: View tablet screen's buttons — done as the signed-in administrator (no name or PIN). */

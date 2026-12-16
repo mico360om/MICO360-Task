@@ -39,6 +39,12 @@ const EnvSchema = z.object({
   APP_URL: z.string().url().default('http://localhost:5173'),
   // WhatsApp (15 Dec 2026): Meta's Graph API (the WhatsApp Business Cloud API). Only tests change it (a fake Meta server).
   WHATSAPP_GRAPH_URL: z.string().url().default('https://graph.facebook.com/v21.0'),
+  // Weather (16 Dec 2026): Open-Meteo's forecast and city-search addresses (free, no key). Only tests change them (a
+  // local stub server): tests and e2e never call the real service.
+  WEATHER_FORECAST_URL: z.string().url().default('https://api.open-meteo.com'),
+  WEATHER_GEOCODING_URL: z.string().url().default('https://geocoding-api.open-meteo.com'),
+  // How long a reading is kept before Open-Meteo is asked again (seconds; the e2e test uses a few).
+  WEATHER_CACHE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(900),
   // Sign in as (12 Dec 2026): how long an administrator's session as someone lasts, in seconds (30 to 3600).
   // Default and most: one hour. Shorter only for tests.
   IMPERSONATION_SECONDS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.coerce.number().int().min(30).max(3600).default(3600)),

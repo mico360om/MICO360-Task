@@ -12,6 +12,7 @@ import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { HttpError } from '../../lib/http-errors';
 import { todayKey, shiftDayKey } from '../../lib/due-date';
 import type { PdfBrand } from '../companies/company-branding';
+import type { Weather } from '../weather/weather-service';
 
 /**
  * 1.28 Meeting rooms (stage 1a): rooms for staff (which they may book, free or busy, a day per room, their
@@ -33,6 +34,8 @@ export interface RoomRouteDeps {
   pictures?: RoomPictures;
   /** Door screen templates (Dec 2026): the site default and each room's own (administrators). */
   doorTemplates?: DoorTemplates;
+  /** Weather (16 Dec 2026): the door screen's weather (GET /door/weather, its device token). */
+  weather?: Weather;
 }
 
 /** The header a door screen sends its device token in (not a person's sign-in). */
@@ -235,6 +238,11 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       const { id: roomId } = idParam.parse(req.params);
       return { data: await doorTemplates.setRoom(viewerOf(req), roomId, roomTemplateBody.parse(req.body ?? {}).template) };
     });
+    // Weather (16 Dec 2026): show the weather on this design or not.
+    app.put('/admin/door-templates/weather', own, async (req) => {
+      const body = z.object({ template: z.enum(DOOR_TEMPLATES), on: z.boolean() }).strict().parse(req.body ?? {});
+      return { data: await doorTemplates.setWeather(viewerOf(req), body.template, body.on) };
+    });
   }
 
   // ── 1.28 stage 1b: approvals (administrators) ──────────────────────────────
@@ -320,6 +328,9 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
       return { data: { ok: true } };
     });
     app.get('/door/status', screen, async (req) => ({ data: await door.status(req.doorTablet!) }));
+    // Weather (16 Dec 2026): the room's building's (else its company's) weather, while its design shows it.
+    const { weather } = deps;
+    if (weather) app.get('/door/weather', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => ({ data: await weather.forDoor(req.doorTablet!) }));
     // Owner, 5 Dec 2026: the door's "Next 7 days" list (look only).
     app.get('/door/week', { ...screen, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => ({ data: await door.week(req.doorTablet!) }));
     // Owner 4 Dec: "Who are you?" for a booking made at the door — staff who may book the room (id, name, small photo).

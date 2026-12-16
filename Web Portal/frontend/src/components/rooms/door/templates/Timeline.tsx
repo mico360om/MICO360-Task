@@ -3,6 +3,7 @@ import { bookingsLeft, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, PRIVATE_BLOCK, DayBar, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 4 "Timeline" — a status strip on top; the day as one big timeline with every booking drawn as a labelled
@@ -93,6 +94,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
           <p className="opacity-90" style={fs(1.6)}>
             {ctl.date}
           </p>
+          <DoorWeather ctl={ctl} tone="colour" size={1.6} short={narrow} />
         </div>
         </div>
       </header>

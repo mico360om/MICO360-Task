@@ -32,7 +32,11 @@ export function useLiveConfig(): void {
   const signedIn = useAuthStore((s) => Boolean(s.accessToken));
   useEffect(() => {
     if (!signedIn) return;
-    const again = () => void qc.invalidateQueries({ queryKey: ['app-config'] });
+    // Weather (16 Dec 2026): the weather switch says config:changed too — the top bar's weather is read again.
+    const again = () => {
+      void qc.invalidateQueries({ queryKey: ['app-config'] });
+      void qc.invalidateQueries({ queryKey: ['weather'] });
+    };
     const { socket, close } = openAuthedSocket({
       onConnect: (_s, isReconnect) => {
         if (isReconnect) again();

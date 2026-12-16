@@ -27,19 +27,19 @@ describe('GET/PUT /users/me/preferences — personal date settings', () => {
     const { app, as } = await setup();
     const res = await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u1') });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(res.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
   });
 
   it('keeps each person’s own week start and time zone', async () => {
     const { app, as } = await setup();
     const put = await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: await as('u1'), payload: { weekStart: 1, timeZone: 'Europe/London' } });
     expect(put.statusCode).toBe(200);
-    expect(put.json().data).toEqual({ timeZone: 'Europe/London', weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u1') })).json().data).toEqual({ timeZone: 'Europe/London', weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u2') })).json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(put.json().data).toEqual({ timeZone: 'Europe/London', weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u1') })).json().data).toEqual({ timeZone: 'Europe/London', weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u2') })).json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     // Back to the defaults; a partial change leaves the rest.
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: await as('u1'), payload: { timeZone: null } });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u1') })).json().data).toEqual({ timeZone: null, weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers: await as('u1') })).json().data).toEqual({ timeZone: null, weekStart: 1, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
   });
 
   it('refuses an unknown time zone or week start', async () => {
@@ -65,12 +65,12 @@ describe('“Show my projects only” — an administrator’s own setting (1.22
     expect((await get(app, admin)).myProjectsOnly).toBe(false);
     const put = await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: admin, payload: { myProjectsOnly: true, density: 'comfortable' } });
     expect(put.statusCode).toBe(200);
-    expect(put.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
-    expect(await get(app, admin)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(put.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
+    expect(await get(app, admin)).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     expect((await get(app, await as('a2', ['ADMIN']))).myProjectsOnly).toBe(false);
     // Changing the week start keeps it; turning it off again works.
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: admin, payload: { weekStart: 6 } });
-    expect(await get(app, admin)).toEqual({ timeZone: null, weekStart: 6, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await get(app, admin)).toEqual({ timeZone: null, weekStart: 6, myProjectsOnly: true, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: admin, payload: { myProjectsOnly: false, density: 'comfortable' } });
     expect((await get(app, admin)).myProjectsOnly).toBe(false);
   });
@@ -98,12 +98,12 @@ describe('Compact / comfortable rows — each person’s own (1.23.0)', () => {
     expect((await get(app, emp)).density).toBe('comfortable');
     const put = await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: emp, payload: { density: 'compact' } });
     expect(put.statusCode).toBe(200);
-    expect(put.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'compact', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(put.json().data).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'compact', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     expect((await get(app, emp)).density).toBe('compact');
     expect((await get(app, await as('e2'))).density).toBe('comfortable');
     // Another setting saved later keeps it; back to comfortable works.
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: emp, payload: { weekStart: 1 } });
-    expect(await get(app, emp)).toEqual({ timeZone: null, weekStart: 1, myProjectsOnly: false, density: 'compact', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await get(app, emp)).toEqual({ timeZone: null, weekStart: 1, myProjectsOnly: false, density: 'compact', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
     await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: emp, payload: { density: 'comfortable' } });
     expect((await get(app, emp)).density).toBe('comfortable');
   });
@@ -130,7 +130,7 @@ describe('Detailed rows, the collapsed menu and board column width — each pers
 
   it('starts with the menu open and Normal columns; the answer adds the two (an older app reads what it knows)', async () => {
     const { app, as } = await setup();
-    expect(await get(app, await as('e1'))).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' });
+    expect(await get(app, await as('e1'))).toEqual({ timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' });
   });
 
   it('Detailed is the third row mode, anyone’s to pick', async () => {
@@ -217,5 +217,31 @@ describe('Light, dark or Auto — each person’s own look, saved on the account
     const emp = await as('e1');
     for (const theme of ['Dark', 'DARK', 'auto', '', null, 1, true]) expect((await put(app, emp, { theme })).statusCode).toBe(400);
     expect((await get(app, emp)).theme).toBe('system');
+  });
+});
+
+describe('Weather in the top bar — each person’s own (16 Dec 2026)', () => {
+  const get = async (app: Awaited<ReturnType<typeof setup>>['app'], headers: Record<string, string>) =>
+    (await app.inject({ method: 'GET', url: '/api/v1/users/me/preferences', headers })).json().data;
+  const put = async (app: Awaited<ReturnType<typeof setup>>['app'], headers: Record<string, string>, payload: unknown) =>
+    app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers, payload: payload as Record<string, unknown> });
+
+  it('shown in °C until the person hides it or picks °F; theirs alone; other settings stay', async () => {
+    const { app, as } = await setup();
+    const emp = await as('e1');
+    expect(await get(app, emp)).toMatchObject({ weatherShown: true, temperatureUnit: 'C' });
+    expect((await put(app, emp, { weatherShown: false })).json().data).toMatchObject({ weatherShown: false, temperatureUnit: 'C' });
+    expect((await put(app, emp, { temperatureUnit: 'F', density: 'compact' })).json().data).toMatchObject({ weatherShown: false, temperatureUnit: 'F', density: 'compact' });
+    expect(await get(app, await as('e2'))).toMatchObject({ weatherShown: true, temperatureUnit: 'C' });
+    await put(app, emp, { weatherShown: true });
+    expect(await get(app, emp)).toMatchObject({ weatherShown: true, temperatureUnit: 'F', density: 'compact' });
+  });
+
+  it('only true/false and C/F', async () => {
+    const { app, as } = await setup();
+    const emp = await as('e1');
+    for (const payload of [{ weatherShown: 'no' }, { weatherShown: null }, { temperatureUnit: 'K' }, { temperatureUnit: 'f' }, { temperatureUnit: null }]) {
+      expect((await put(app, emp, payload)).statusCode, JSON.stringify(payload)).toBe(400);
+    }
   });
 });

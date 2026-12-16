@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { DoorAction, DoorPerson, DoorStaff, DoorStatus, DoorWeek } from '../../../api/rooms';
+import type { WeatherNow } from '../../../api/weather';
 import { agendaOf, bookNowLabel, bookNowOffers, countdownOf, doorClock, doorDate, doorPlan, filterPeople, roomSubtitle, timelineOf, type AgendaRow } from '../door-layout';
 import { buildingOf, stateWord } from './door-kit';
 import { ageDoorStatus, offlineWords } from './door-saved';
@@ -44,6 +45,8 @@ export interface DoorScreenProps {
   onDone?(): void;
   /** For tests and previews: a fixed "now" (the clock doesn't move). */
   fixedNow?: Date;
+  /** Weather (owner, 16 Dec 2026): the reading for the room's building (else its company); null or absent: none shown. */
+  weather?: WeatherNow | null;
 }
 
 /**
@@ -54,7 +57,7 @@ export type Pending = { action: DoorAction; minutes: number | null; label: strin
 
 const errorText = (err: unknown) => (err instanceof Error && err.message ? doorMessage(err.message) : t('That didn’t work. Please try again.'));
 
-export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, changeLanguage, onDone, fixedNow }: DoorScreenProps) {
+export function useDoorController({ status: given, online, lastSynced = null, readOnly = false, desk, act, qr, qrState, staff, week, changeLanguage, onDone, fixedNow, weather = null }: DoorScreenProps) {
   const tz = given.room.timeZone;
   const [ticking, setNow] = useState(() => new Date());
   const now = fixedNow ?? ticking;
@@ -291,6 +294,8 @@ export function useDoorController({ status: given, online, lastSynced = null, re
     now,
     clock: doorClock(now, tz),
     date: doorDate(now, tz),
+    /** Weather (16 Dec 2026): the reading to show by the clock (null: none). */
+    weather,
     subtitle: roomSubtitle(status.room),
     building: buildingOf(status.room),
     word: stateWord(status.state),

@@ -37,6 +37,13 @@ beforeEach(() => {
         overview = { ...overview, default: body.template };
         return json({ data: { default: body.template } });
       }
+      if (route === '/admin/door-templates/weather') {
+        const off = new Set(overview.weatherOff ?? []);
+        if (body.on) off.delete(body.template);
+        else off.add(body.template);
+        overview = { ...overview, weatherOff: [...off] };
+        return json({ data: { weatherOff: overview.weatherOff } });
+      }
       if (route.startsWith('/admin/door-templates/rooms/')) return json({ data: { id: 'r1', doorTemplate: body.template, effective: body.template ?? 'classic' } });
       if (route === '/admin/rooms/r1/door') return json({ data: { ...sampleDoorStatus('FREE'), room: { ...sampleDoorStatus('FREE').room, id: 'r1', name: 'Room 1', label: 'Room 1 · HQ' } } });
       return json({ data: [] });
@@ -145,5 +152,20 @@ describe('System Settings → Door screens', () => {
     expect(row1.textContent).toContain('Classic (default)');
     const row2 = screen.getByRole('combobox', { name: 'Template for Boardroom' }).closest('tr')!;
     expect(within(row2).getByText('Split', { selector: '[data-room-shows]' })).toBeTruthy();
+  });
+});
+
+// Weather (owner, 16 Dec 2026): each design shows the weather or not — a switch on its card; the preview follows.
+describe('the weather on each design', () => {
+  it('is on for every design; turning it off for one is saved and its preview drops the weather', async () => {
+    renderPage();
+    const card = (await screen.findAllByRole('listitem')).find((li) => li.getAttribute('data-template-card') === 'split')!;
+    const toggle = within(card).getByRole('switch', { name: 'Show the weather on Split' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await waitFor(() => expect(card.querySelector('[data-door-weather]')).not.toBeNull());
+    await userEvent.click(toggle);
+    await waitFor(() => expect(sent).toContainEqual({ method: 'PUT', path: '/admin/door-templates/weather', body: { template: 'split', on: false } }));
+    await waitFor(() => expect(within(card).getByRole('switch', { name: 'Show the weather on Split' })).toHaveAttribute('aria-checked', 'false'));
+    await waitFor(() => expect(card.querySelector('[data-door-weather]')).toBeNull());
   });
 });

@@ -14,6 +14,17 @@ export type DoorTemplate = (typeof DOOR_TEMPLATES)[number];
 export const DEFAULT_DOOR_TEMPLATE: DoorTemplate = 'classic';
 /** The site default's key in system_settings (not in the generic settings API: it has its own routes). */
 export const DOOR_TEMPLATE_KEY = 'rooms.doorTemplateDefault';
+/**
+ * Weather (owner, 16 Dec 2026): each design shows the weather or not — the designs it is OFF for (absent: on for all),
+ * stored next to the default. The site's own Weather switch (weather.enabled) still turns it off everywhere.
+ */
+export const DOOR_WEATHER_OFF_KEY = 'rooms.doorWeatherOff';
+
+/** The stored list as known designs, each once (anything else: on everywhere). */
+export function weatherOffList(v: unknown): DoorTemplate[] {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter(isDoorTemplate))];
+}
 
 /** The names in words (the audit log). */
 export const DOOR_TEMPLATE_WORDS: Record<DoorTemplate, string> = {
@@ -45,6 +56,11 @@ type SettingsReader = Pick<PrismaClient, 'systemSetting'>;
 export async function readDefaultTemplate(prisma: SettingsReader): Promise<DoorTemplate> {
   const row = await prisma.systemSetting.findUnique({ where: { key: DOOR_TEMPLATE_KEY } });
   return normalizeTemplate(row?.value);
+}
+
+export async function readWeatherOff(prisma: SettingsReader): Promise<DoorTemplate[]> {
+  const row = await prisma.systemSetting.findUnique({ where: { key: DOOR_WEATHER_OFF_KEY } });
+  return weatherOffList(row?.value);
 }
 
 export interface DoorTemplateViewer {
@@ -80,7 +96,7 @@ export function createDoorTemplates(deps: DoorTemplateDeps) {
   const audit = (e: Parameters<NonNullable<DoorTemplateDeps['audit']>>[0]) => deps.audit?.(e).catch(() => undefined);
 
   /** Settings → Door screens: the default and every room (not archived), by building then name. */
-  async function overview(v: DoorTemplateViewer): Promise<{ default: DoorTemplate; templates: readonly DoorTemplate[]; rooms: DoorTemplateRoom[] }> {
+  async function overview(v: DoorTemplateViewer): Promise<{ default: DoorTemplate; templates: readonly DoorTemplate[]; rooms: DoorTemplateRoom[]; weatherOff: DoorTemplate[] }> {
     mustBeAdmin(v);
     const def = await readDefaultTemplate(prisma);
     const rows = await prisma.room.findMany({
@@ -91,7 +107,7 @@ export function createDoorTemplates(deps: DoorTemplateDeps) {
     const rooms = rows
       .map((r) => ({ id: r.id, name: r.name, buildingName: r.building.name, doorTemplate: isDoorTemplate(r.doorTemplate) ? r.doorTemplate : null, effective: effectiveTemplate(r.doorTemplate, def) }))
       .sort((a, b) => a.buildingName.localeCompare(b.buildingName, 'en') || a.name.localeCompare(b.name, 'en'));
-    return { default: def, templates: DOOR_TEMPLATES, rooms };
+    return { default: def, templates: DOOR_TEMPLATES, rooms, weatherOff: await readWeatherOff(prisma) };
   }
 
   /** "Use for all rooms": the site default (rooms with their own choice keep it). */
@@ -124,13 +140,29 @@ export function createDoorTemplates(deps: DoorTemplateDeps) {
     return { id: roomId, doorTemplate: name as DoorTemplate | null, effective: effectiveTemplate(name, await readDefaultTemplate(prisma)) };
   }
 
+  /** Weather (16 Dec 2026): show the weather on this design or not — every room's screens are told (they read it again). */
+  async function setWeather(v: DoorTemplateViewer, name: string, on: boolean): Promise<{ weatherOff: DoorTemplate[] }> {
+    mustBeAdmin(v);
+    mustBeTemplate(name);
+    const was = await readWeatherOff(prisma);
+    const next = on ? was.filter((t) => t !== name) : was.includes(name as DoorTemplate) ? was : [...was, name as DoorTemplate];
+    if (next.length !== was.length) {
+      const value = next as Prisma.InputJsonValue;
+      await prisma.systemSetting.upsert({ where: { key: DOOR_WEATHER_OFF_KEY }, update: { value }, create: { key: DOOR_WEATHER_OFF_KEY, value } });
+      await audit({ userId: v.id, action: 'door.template.weather', entityId: DOOR_WEATHER_OFF_KEY, oldValue: { template: DOOR_TEMPLATE_WORDS[name as DoorTemplate], weather: on ? 'Off' : 'On' }, newValue: { template: DOOR_TEMPLATE_WORDS[name as DoorTemplate], weather: on ? 'On' : 'Off' } });
+      const ids = (await prisma.room.findMany({ where: { archivedAt: null }, select: { id: true } })).map((r) => r.id);
+      if (ids.length) deps.onRoomChanged?.(ids);
+    }
+    return { weatherOff: next };
+  }
+
   /** The audit line for a room's template (also used by the room's Edit dialog save). */
   async function recordRoomChange(userId: string, room: { id: string; name: string }, was: DoorTemplate | null, now: DoorTemplate | null): Promise<void> {
     const words = (t: DoorTemplate | null) => (t ? DOOR_TEMPLATE_WORDS[t] : 'Default');
     await audit({ userId, action: 'door.template.room', entityId: room.id, oldValue: { room: room.name, template: words(was) }, newValue: { room: room.name, template: words(now) } });
   }
 
-  return { overview, setDefault, setRoom, recordRoomChange };
+  return { overview, setDefault, setRoom, setWeather, recordRoomChange };
 }
 
 export type DoorTemplates = ReturnType<typeof createDoorTemplates>;

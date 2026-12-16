@@ -1004,4 +1004,13 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /meetings/:id/prep-brief/ai': 'object',
   'GET /me/prep-briefs': 'own',
   'POST /meetings/schedule-suggest': 'people',
+  // Weather (owner, 16 Dec 2026): the top bar's weather (the picked company's city, checked like every pick), the door
+  // screen's (its device token: its room's building's city), System Settings → Weather and each door design's switch.
+  'GET /weather': 'own',
+  'GET /door/weather': 'device',
+  'GET /admin/weather': 'admin',
+  'GET /admin/weather/places': 'admin',
+  'PUT /admin/weather/companies/:id': 'admin',
+  'PUT /admin/weather/buildings/:id': 'admin',
+  'PUT /admin/door-templates/weather': 'admin',
 };

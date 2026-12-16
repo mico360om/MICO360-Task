@@ -4,6 +4,7 @@ import { buildingOf, seatsOf, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 10 "Info board" — for rooms people don't know: the state (word, meeting, time left, buttons) beside the
@@ -39,6 +40,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
             {ctl.clock}
           </p>
           <p style={{ ...fs(1.7), color: C.ink2 }}>{ctl.date}</p>
+          <DoorWeather ctl={ctl} size={1.7} />
         </div>
       </header>
 

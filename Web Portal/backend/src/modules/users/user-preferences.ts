@@ -40,7 +40,16 @@ export interface UserPreferences {
    * choose it (1.41: the "Arabic (preview)" site setting was retired); the website follows it on every device.
    */
   locale: Locale;
+  /**
+   * Weather (16 Dec 2026, anyone's own): the top bar's weather shown (true, the default) or hidden, and its unit —
+   * C (the default) or F. Door screens have no person: they stay in °C.
+   */
+  weatherShown: boolean;
+  temperatureUnit: TemperatureUnit;
 }
+
+export const TEMPERATURE_UNITS = ['C', 'F'] as const;
+export type TemperatureUnit = (typeof TEMPERATURE_UNITS)[number];
 
 /** The website's languages (lib/i18n-core.ts LANGS). */
 export const LOCALES = ['en', 'ar'] as const;
@@ -71,7 +80,7 @@ export interface PreferencesRepository {
   set(userId: string, patch: Partial<UserPreferences>): Promise<UserPreferences>;
 }
 
-const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en' };
+const NONE: UserPreferences = { timeZone: null, weekStart: null, myProjectsOnly: false, density: 'comfortable', sidebarCollapsed: false, boardColumnWidth: 'normal', theme: 'system', locale: 'en', weatherShown: true, temperatureUnit: 'C' };
 
 /** True when the runtime knows `tz` as an IANA time zone. */
 function isTimeZone(tz: string): boolean {
@@ -93,6 +102,8 @@ const patchSchema = z
     boardColumnWidth: z.enum(BOARD_COLUMN_WIDTHS).optional(),
     theme: z.enum(THEME_CHOICES).optional(),
     locale: z.enum(LOCALES).optional(),
+    weatherShown: z.boolean().optional(),
+    temperatureUnit: z.enum(TEMPERATURE_UNITS).optional(),
   })
   .strict();
 
@@ -111,7 +122,7 @@ export function createMemoryPreferences(): PreferencesRepository {
 }
 
 export function createPrismaPreferences(prisma: PrismaClient): PreferencesRepository {
-  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string; theme: string; locale: string };
+  type Row = { preferredTimeZone: string | null; weekStart: number | null; myProjectsOnly: boolean; density: string; sidebarCollapsed: boolean; boardColumnWidth: string; theme: string; locale: string; weatherShown: boolean; temperatureUnit: string };
   // An unexpected stored word reads as the default.
   const toPrefs = (u: Row | null): UserPreferences => ({
     timeZone: u?.preferredTimeZone ?? null,
@@ -122,14 +133,16 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
     boardColumnWidth: (BOARD_COLUMN_WIDTHS as readonly string[]).includes(u?.boardColumnWidth ?? '') ? (u!.boardColumnWidth as BoardColumnWidth) : 'normal',
     theme: themeFromColumn(u?.theme),
     locale: (LOCALES as readonly string[]).includes(u?.locale ?? '') ? (u!.locale as Locale) : 'en',
+    weatherShown: u?.weatherShown !== false,
+    temperatureUnit: u?.temperatureUnit === 'F' ? 'F' : 'C',
   });
-  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true, theme: true, locale: true } as const;
+  const select = { preferredTimeZone: true, weekStart: true, myProjectsOnly: true, density: true, sidebarCollapsed: true, boardColumnWidth: true, theme: true, locale: true, weatherShown: true, temperatureUnit: true } as const;
   return {
     async get(userId) {
       return toPrefs(await prisma.user.findUnique({ where: { id: userId }, select }));
     },
     async set(userId, patch) {
-      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth; theme?: (typeof THEME_TO_COLUMN)[ThemeChoice]; locale?: Locale } = {};
+      const data: { preferredTimeZone?: string | null; weekStart?: number | null; myProjectsOnly?: boolean; density?: Density; sidebarCollapsed?: boolean; boardColumnWidth?: BoardColumnWidth; theme?: (typeof THEME_TO_COLUMN)[ThemeChoice]; locale?: Locale; weatherShown?: boolean; temperatureUnit?: TemperatureUnit } = {};
       if (patch.timeZone !== undefined) data.preferredTimeZone = patch.timeZone;
       if (patch.weekStart !== undefined) data.weekStart = patch.weekStart;
       if (patch.myProjectsOnly !== undefined) data.myProjectsOnly = patch.myProjectsOnly;
@@ -138,6 +151,8 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
       if (patch.boardColumnWidth !== undefined) data.boardColumnWidth = patch.boardColumnWidth;
       if (patch.theme !== undefined) data.theme = THEME_TO_COLUMN[patch.theme];
       if (patch.locale !== undefined) data.locale = patch.locale;
+      if (patch.weatherShown !== undefined) data.weatherShown = patch.weatherShown;
+      if (patch.temperatureUnit !== undefined) data.temperatureUnit = patch.temperatureUnit;
       return toPrefs(await prisma.user.update({ where: { id: userId }, data, select }));
     },
   };

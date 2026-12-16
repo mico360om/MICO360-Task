@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { io } from 'socket.io-client';
 import { apiBaseUrl } from '../api/client';
 import type { DoorAction, DoorStaff, DoorStatus, DoorWeek } from '../api/rooms';
+import type { WeatherAnswer, WeatherNow } from '../api/weather';
 import { SOCKET_URL } from '../lib/authedSocket';
 import { DoorScreen } from '../components/rooms/DoorScreen';
 import { RoomsOffDoor } from '../components/rooms-switch/RoomsOffDoor';
@@ -388,12 +389,49 @@ export function DoorPage() {
   return <PairedDoor token={token} status={status} setStatus={setFresh} live={online && socketUp && netUp} syncedAt={syncedAt} load={load} changeLanguage={changeLanguage} />;
 }
 
+/**
+ * Weather (owner, 16 Dec 2026): the room's weather (its building's city, else its company's) from the server — never
+ * from Open-Meteo or the tablet's location. Read when the screen starts, every 10 minutes, and soon after the room's
+ * data changes (an administrator turned it off for this design, or chose a city): at most every 15 seconds. A failed
+ * read keeps what is shown; switched off or no reading: nothing.
+ */
+export const DOOR_WEATHER_EVERY_MS = 10 * 60_000;
+const DOOR_WEATHER_GAP_MS = 15_000;
+function useDoorWeather(token: string, changed: unknown): WeatherNow | null {
+  const [weather, setWeather] = useState<WeatherNow | null>(null);
+  const last = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const read = useCallback(async () => {
+    last.current = Date.now();
+    try {
+      const r = await doorFetch<WeatherAnswer>(token, 'GET', '/door/weather');
+      setWeather(r.enabled ? r.weather : null);
+    } catch {
+      /* keep what is shown */
+    }
+  }, [token]);
+  useEffect(() => {
+    const wait = Math.max(0, last.current + DOOR_WEATHER_GAP_MS - Date.now());
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void read(), wait);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [read, changed]);
+  useEffect(() => {
+    const every = setInterval(() => void read(), DOOR_WEATHER_EVERY_MS);
+    return () => clearInterval(every);
+  }, [read]);
+  return weather;
+}
+
 function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLanguage }: { token: string; status: DoorStatus; setStatus: (s: DoorStatus) => void; live: boolean; syncedAt: number | null; load: () => Promise<void>; changeLanguage: (lang: Lang) => Promise<'saved' | 'later' | 'refused'> }) {
   // Owner 4 Dec: "Who are you?" for a booking made at the door — the staff who may book the room.
   const staff = useCallback((q: string) => doorFetch<{ people: DoorStaff[]; more: boolean }>(token, 'GET', `/door/people${q ? `?q=${encodeURIComponent(q)}` : ''}`), [token]);
   const onDone = useCallback(() => void load(), [load]);
   // Owner, 5 Dec 2026: the Next 7 days list (look only).
   const week = useCallback(() => doorFetch<DoorWeek>(token, 'GET', '/door/week'), [token]);
+  const weather = useDoorWeather(token, status);
   return (
     <DoorRoot>
       <DoorScreen
@@ -410,6 +448,7 @@ function PairedDoor({ token, status, setStatus, live, syncedAt, load, changeLang
         week={week}
         changeLanguage={changeLanguage}
         onDone={onDone}
+        weather={weather}
       />
     </DoorRoot>
   );

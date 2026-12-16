@@ -33,6 +33,7 @@ import { MenuDrawer } from './MenuDrawer';
 import { ShortcutProvider } from './shortcuts/ShortcutProvider';
 import { LanguageShortcut } from './i18n/LanguageSwitch';
 import { SheetSwitches, TopBarSwitches } from './topbar/TopBarSwitches';
+import { LazyTopBarWeather } from './weather/LazyTopBarWeather';
 import { useLanguageSwitchShown } from '../lib/i18n/preview';
 import { AppFooter } from './AppFooter';
 import { useChatBadge } from '../lib/useChatBadge';
@@ -308,6 +309,10 @@ export function AppShell() {
                 <NewTaskButton size="sm" compact fab={isPhone} shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
               </span>
               <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
+              {/* Weather (owner, 16 Dec 2026): the company's city, beside Language and Look (hidden on the narrowest phones). */}
+              <span data-topbar-weather-slot className="inline-flex empty:hidden max-[22.49em]:hidden">
+                <LazyTopBarWeather />
+              </span>
               {/* Owner, Dec 2026: Language and Look, each person's own (a phone has them at the top of More). */}
               {isPhone ? null : <TopBarSwitches />}
               <span data-tour="notifications" className="inline-flex">

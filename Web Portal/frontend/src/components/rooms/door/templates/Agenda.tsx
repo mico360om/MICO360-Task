@@ -4,6 +4,7 @@ import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge
 import { EmptyDay, MoreLine, type TemplateProps } from './common';
 import { FitList } from '../fit';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 5 "Agenda" — a narrow status column (the state's colour: the word, the meeting now in short, the time left
@@ -77,6 +78,7 @@ export function AgendaTemplate({ ctl, orientation, size }: TemplateProps) {
             <h2 className="font-display font-bold leading-none" style={fs(4)}>
               {t('Today')}</h2>
             <p style={{ ...fs(1.9), color: C.ink2, marginTop: u(0.6) }}>{ctl.date}</p>
+            <DoorWeather ctl={ctl} size={1.9} align="start" />
           </div>
           {wide ? (
             <p className="font-display font-bold leading-none tabular-nums" style={fs(5.4)}>

@@ -96,6 +96,10 @@ const staff: DoorStaff[] = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, 
 
 const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString();
 
+// Weather (16 Dec 2026): shown by default (a long city and long words: the hardest fit); &weather=0 hides it,
+// &wcode=95 picks the weather code.
+const weather = p.get('weather') === '0' ? null : { place: 'Salalah, Dhofar Governorate, Oman', temperature: 31.4, code: Number(p.get('wcode') ?? 96), isDay: true, high: 33.2, low: 24.6, observedAt: NOW.toISOString(), stale: false };
+
 function App() {
   if (s === 'pair') return <PairForm onPaired={() => {}} />;
   if (s === 'loading') return <DoorLoading online={false} />;
@@ -105,6 +109,7 @@ function App() {
         status={status}
         online={s !== 'offline'}
         fixedNow={NOW}
+        weather={weather}
         act={() => new Promise(() => {})}
         qr={async () => ({ token: 'qr1', url: 'https://example.invalid/door/confirm/qr1', expiresAt: at('11:30') })}
         qrState={async () => ({ done: false, expired: false, result: null })}

@@ -2,6 +2,7 @@ import { u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 11 "Ribbon" — a tall ribbon in the state's colour down the left edge with the state written along it; the
@@ -47,6 +48,7 @@ export function RibbonTemplate({ ctl, orientation }: TemplateProps) {
                 {ctl.clock}
               </p>
               <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.date}</p>
+              <DoorWeather ctl={ctl} size={1.8} />
             </div>
           </header>
           <span className="h-1 w-full flex-none rounded-full" style={{ backgroundColor: look.soft }} aria-hidden="true">

@@ -6,6 +6,7 @@ import type { DoorController } from '../useDoorController';
 import { DoorFacilities } from '../DoorFacilities';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 2 "Split" — the owner's reference picture: a white page; the room and the clock on top; a light status
@@ -102,6 +103,7 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
             {ctl.clock}
           </p>
           <p style={{ ...fs(1.9), color: C.ink2 }}>{ctl.date}</p>
+          <DoorWeather ctl={ctl} size={1.9} />
         </div>
       </header>
 

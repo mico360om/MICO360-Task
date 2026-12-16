@@ -4,6 +4,7 @@ import { moreLaterToday, u } from '../door-kit';
 import { ActionButtons, BrandMark, OfflineBadge, RoomDrawing, fs, WeekButton } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
+import { DoorWeather } from '../DoorWeather';
 
 /**
  * Template 9 "Photo" — the room's cover photo fills the screen, darkened, with a frosted panel for the state, the
@@ -79,6 +80,7 @@ export function PhotoTemplate({ ctl, orientation }: TemplateProps) {
             <p className="opacity-90" style={fs(1.8)}>
               {ctl.date}
             </p>
+            <DoorWeather ctl={ctl} tone="dark" size={1.8} />
           </div>
           <section aria-label={t('Later today')} className={`flex min-h-0 flex-col overflow-hidden rounded-3xl ${wide ? 'mt-auto w-full max-w-[90%]' : 'mt-auto'}`} style={{ ...frost, padding: u(2.2), gap: u(1) }}>
             <h2 className="font-bold uppercase tracking-wider opacity-85" style={fs(1.6)}>
