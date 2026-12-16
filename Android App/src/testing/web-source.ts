@@ -83,10 +83,27 @@ export function interfaceFields(text: string, name: string): string[] {
  * import named in `imports` (specifier → website path) is loaded the same way; any other import
  * comes back as an empty object.
  */
+/**
+ * The website's translation calls (Arabic version, 1.42.0) as English: `t()`, `plural()` and `msg()` give the English text,
+ * so a website module that now words its texts through lib/i18n still runs here and reads as before.
+ */
+const fill = (text: string, vars?: Record<string, unknown>): string =>
+  vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (vars[k] === undefined ? m : String(vars[k]))) : text;
+const ENGLISH_I18N = {
+  t: (text: string, vars?: Record<string, unknown>) => fill(text, vars),
+  tx: (text: string, vars?: Record<string, unknown>) => fill(text, vars),
+  msg: (text: string) => text,
+  plural: (count: number, forms: Record<string, string>, vars?: Record<string, unknown>) =>
+    fill((count === 1 ? forms.one : undefined) ?? forms.other ?? '', { count, ...(vars ?? {}) }),
+  currentLang: () => 'en',
+  fmtDate: (at: Date | number | string, opts?: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', opts).format(new Date(at)),
+};
+const isI18n = (spec: string) => /(^|\/)i18n(\/index|\/format)?$/.test(spec);
+
 export function loadWebTs(rel: string, imports: Record<string, string> = {}): Record<string, unknown> {
   const { code } = transformSync(readWeb(rel), { loader: 'ts', format: 'cjs' });
   const mod = { exports: {} as Record<string, unknown> };
-  const load = (spec: string) => (imports[spec] ? loadWebTs(imports[spec]!, imports) : {});
+  const load = (spec: string) => (imports[spec] ? loadWebTs(imports[spec]!, imports) : isI18n(spec) ? ENGLISH_I18N : {});
   new Function('module', 'exports', 'require', code)(mod, mod.exports, load);
   return mod.exports;
 }
@@ -120,7 +137,7 @@ export function loadWebTsx(rel: string, opts: { expose?: string[]; imports?: Rec
   let { code } = transformSync(readWeb(rel), { loader: 'tsx', jsx: 'transform', jsxFactory: '__h', jsxFragment: '__f', format: 'cjs' });
   if (opts.expose?.length) code += `\nmodule.exports.__exposed = { ${opts.expose.join(', ')} };`;
   const mod = { exports: {} as Record<string, unknown> };
-  const load = (spec: string) => (opts.imports?.[spec] ? loadWebTs(opts.imports[spec]!) : stubModule());
+  const load = (spec: string) => (opts.imports?.[spec] ? loadWebTs(opts.imports[spec]!) : isI18n(spec) ? ENGLISH_I18N : stubModule());
   new Function('module', 'exports', 'require', '__h', '__f', code)(mod, mod.exports, load, jsx, FRAGMENT);
   return mod.exports;
 }
