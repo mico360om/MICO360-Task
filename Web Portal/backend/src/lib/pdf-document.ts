@@ -313,7 +313,12 @@ export interface PdfPainter {
   /** Diagonal hatching inside a box (a late part, a day off). */
   hatch(x: number, y: number, w: number, h: number, stroke: RGB | string, gap?: number): void;
   /** One line of text; with `maxWidth` it shrinks a little (to `minSize`), then ends with "…". Returns its width. */
-  text(x: number, y: number, text: string, options?: { size?: number; minSize?: number; bold?: boolean; color?: RGB | string; maxWidth?: number; align?: 'left' | 'center' | 'right' | 'start' }): number;
+  text(
+    x: number,
+    y: number,
+    text: string,
+    options?: { size?: number; minSize?: number; bold?: boolean; color?: RGB | string; maxWidth?: number; align?: 'left' | 'center' | 'right' | 'start'; direction?: TextDirection },
+  ): number;
   /** Text wrapped to `maxWidth`, at most `maxLines` lines (the last ends with "…" when cut). Returns the height used. */
   lines(x: number, y: number, text: string, options: { size?: number; bold?: boolean; color?: RGB | string; maxWidth: number; maxLines?: number; align?: 'left' | 'center' }): number;
   /** The height lines() would use. */
@@ -1538,9 +1543,10 @@ export class PdfDocument {
     const doc = this.ink;
     const ink = this.pal.ink;
     const color = (c: RGB | string) => toHex(typeof c === 'string' ? hexToRgb(c) : c);
-    const fitted = (text: string, size: number, bold: boolean, maxWidth: number | undefined, minSize: number) => {
+    const fitted = (text: string, size: number, bold: boolean, maxWidth: number | undefined, minSize: number, direction?: TextDirection) => {
       const chars = [...text]; // cut between characters, never inside one (an emoji)
-      const one = (t: string, sz: number) => layoutText(t, { size: sz, bold })[0] ?? null;
+      // Arabic version: a line of mixed pieces can be told its direction (else each line takes its own).
+      const one = (t: string, sz: number) => layoutText(t, direction ? { size: sz, bold, direction } : { size: sz, bold })[0] ?? null;
       let sz = size;
       let line = one(text, sz);
       if (maxWidth === undefined || !line) return { line, size: sz };
@@ -1625,7 +1631,7 @@ export class PdfDocument {
       },
       text: (x, y, text, o = {}) => {
         const size = o.size ?? TYPE.small;
-        const { line, size: sz } = fitted(text, size, o.bold === true, o.maxWidth, o.minSize ?? size);
+        const { line, size: sz } = fitted(text, size, o.bold === true, o.maxWidth, o.minSize ?? size, o.direction);
         if (!line) return 0;
         const box = lineBox(line, sz);
         const w = o.maxWidth ?? line.width;

@@ -268,3 +268,25 @@ export function buildManagementKpiXlsx(table: ManagementKpis, meta: { generatedB
 /** "1 Nov 2026" helper for callers. */
 export const dayWords = (d: string) => formatDay(d);
 export const metricLabel = (m: string) => METRIC[m as keyof typeof METRIC]?.label ?? m;
+
+/**
+ * Arabic version: the KPI words in Arabic for another Arabic PDF (the Workspace "My performance" PDF), said as this
+ * file says them. Each runs with this file's words set to Arabic for that one call.
+ */
+function inArabic<T>(fn: () => T): T {
+  const before = W;
+  W = words('ar');
+  try {
+    return fn();
+  } finally {
+    W = before;
+  }
+}
+export const arabicKpiWords = {
+  value: (metric: string, unit: Unit, value: number | null): string => inArabic(() => arValue(metric, unit, value)),
+  target: (metric: string, unit: Unit, direction: 'higher' | 'lower', target: number | null): string => inArabic(() => arTarget(metric, unit, direction, target)),
+  name: (label: string): string => inArabic(() => kpiName(label)),
+  light: (words: string): string => inArabic(() => lightText(words)),
+  period: (p: Period): string => inArabic(() => periodWords(p)),
+  point: (p: { key: string; label: string }, kind: 'month' | 'week', today: string): string => inArabic(() => pointWords(p, kind, today)),
+};

@@ -4,9 +4,8 @@
  * priority's colour — the page's day or month, its filters and search applied by the page, hidden columns
  * left out. A long column flows onto more pages one card row at a time, so no card is cut.
  */
-import { formatDay } from '../../lib/export-format';
 import { OVERDUE_TONES } from '../../lib/colour-scheme';
-import { BRAND, INK, LINE, MUTED, SOFT, STATUS_WORD, TYPE, colourOr, note, pagePdf, plural, priorityTone, shortDay, statusTone, type PdfMeta } from './page-pdf-kit';
+import { BRAND, INK, L, LINE, MUTED, SOFT, STATUS_WORD, TYPE, arabicMonth, colourOr, formatDay, note, pageLang, pagePdf, plural, priorityTone, shortDay, statusTone, usePageLang, type PdfMeta } from './page-pdf-kit';
 import { assigneeWords, checklistWords, dueKeyOf, isOverdue, type ProjectRef, type TaskWire } from './task-wire';
 
 export interface ColumnWire {
@@ -41,6 +40,7 @@ export function buildBoardPdf(
   meta: PdfMeta,
 ): Buffer {
   // The cards the board's own answer holds for this person, by their number.
+  usePageLang(meta);
   const byKey = new Map(tasks.map((t) => [t.key, t]));
   const used = new Set<string>();
   const shown: Column[] = [];
@@ -70,12 +70,12 @@ export function buildBoardPdf(
     shown.push({ name, colour, cards });
   }
 
-  const when = opts.month ? `${MONTHS[Number(opts.month.slice(5)) - 1]} ${opts.month.slice(0, 4)}` : opts.date ? formatDay(opts.date, { weekday: true }) : formatDay(opts.today, { weekday: true });
-  const where = opts.project ? `${opts.project.name} (${opts.project.code})` : 'All projects';
+  const when = opts.month ? (pageLang() === 'ar' ? arabicMonth(opts.month) : `${MONTHS[Number(opts.month.slice(5)) - 1]} ${opts.month.slice(0, 4)}`) : opts.date ? formatDay(opts.date, { weekday: true }) : formatDay(opts.today, { weekday: true });
+  const where = opts.project ? `${opts.project.name} (${opts.project.code})` : L('All projects');
   const cardsTotal = shown.reduce((n, c) => n + c.cards.length, 0);
-  const doc = pagePdf('Kanban Board', meta, { subtitle: `${where} · ${when}`, filters: [...opts.filters, `${plural(shown.length, 'column')} · ${plural(cardsTotal, 'card')}`] });
+  const doc = pagePdf(L('Kanban Board'), meta, { subtitle: `${where} · ${when}`, filters: [...opts.filters, `${plural(shown.length, 'column')} · ${plural(cardsTotal, 'card')}`] });
   if (shown.length === 0) {
-    note(doc, 'No columns to show.');
+    note(doc, L('No columns to show.'));
     return doc.build();
   }
 
@@ -108,7 +108,7 @@ export function buildBoardPdf(
             const x = i * (w + gap);
             const t = c.cards[r];
             if (!t) {
-              if (r === 0) p.text(x + 6, 8, 'No cards', { size: TYPE.label, color: MUTED, maxWidth: w - 12 });
+              if (r === 0) p.text(x + 6, 8, L('No cards'), { size: TYPE.label, color: MUTED, maxWidth: w - 12 });
               return;
             }
             const late = isOverdue(t, opts.today, opts.timeZone);
@@ -129,6 +129,6 @@ export function buildBoardPdf(
     }
   }
   doc.spacer(4);
-  note(doc, 'Each card’s left edge is its priority’s colour (red urgent, orange high, slate normal, grey low); “2/5” is its checklist; a red date is overdue.');
+  note(doc, L('Each card’s left edge is its priority’s colour (red urgent, orange high, slate normal, grey low); “2/5” is its checklist; a red date is overdue.'));
   return doc.build();
 }

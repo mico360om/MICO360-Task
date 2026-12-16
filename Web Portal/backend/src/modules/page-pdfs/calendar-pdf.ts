@@ -5,11 +5,11 @@
  * day shows (its filters and Show choices applied); only items the calendar's own answer holds for this
  * person are printed.
  */
-import { formatDay, wallClock } from '../../lib/export-format';
+import { wallClock } from '../../lib/export-format';
 import { dueDayKey } from '../../lib/due-date';
 import { HEALTH_TONES, OVERDUE_TONES, STATUS_TONES } from '../../lib/colour-scheme';
 import type { PdfDocument, PdfPainter } from '../../lib/pdf-document';
-import { BRAND, BRAND_SOFT, INK, LINE, MUTED, SOFT, TYPE, note, pagePdf, plural, type PdfMeta } from './page-pdf-kit';
+import { BRAND, BRAND_SOFT, INK, L, LINE, MUTED, SOFT, TYPE, arabicMonth, arabicWeekday, formatDay, note, pageLang, pagePdf, plural, usePageLang, type PdfMeta } from './page-pdf-kit';
 import { isDone, type ProjectRef, type TaskWire } from './task-wire';
 
 export interface CalendarRangeWire {
@@ -79,6 +79,7 @@ export function buildCalendarPdf(
   opts: { view: View; from: string; to: string; today: string; timeZone: string; filters: string[]; projects: Map<string, ProjectRef> },
   meta: PdfMeta,
 ): Buffer {
+  usePageLang(meta);
   // What this person's calendar holds: only these may be printed.
   const tasks = new Map<string, TaskWire>();
   for (const t of [...range.tasks, ...(range.spanning ?? []), ...(range.series ?? [])]) tasks.set(t.id, t);
@@ -99,13 +100,13 @@ export function buildCalendarPdf(
         const status = projected ? 'projected' : statusOf(t, dueDayKey(t.dueDate, opts.timeZone) ?? d.day, opts.today);
         const tone = TONES[status]!;
         const project = opts.projects.get(t.projectId);
-        chips.push({ kind: 'task', label: `${t.key} ${t.title}`, detail: [project ? project.name : '', STATUS_WORDS[status] ?? ''].filter(Boolean).join(' · '), ...tone, dashed: status === 'projected' });
+        chips.push({ kind: 'task', label: `${t.key} ${t.title}`, detail: [project ? project.name : '', STATUS_WORDS[status] ? L(STATUS_WORDS[status]!) : ''].filter(Boolean).join(' · '), ...tone, dashed: status === 'projected' });
       } else {
         const m = meetingById.get(it.id);
         if (!m) continue;
         const end = m.endAt ? `–${clock(m.endAt)}` : '';
         const cancelled = m.status === 'CANCELLED';
-        chips.push({ kind: 'meeting', label: `${clock(m.startAt)} ${m.title}`, detail: `Meeting ${clock(m.startAt)}${end}${cancelled ? ' · Cancelled' : ''}`, ...MEETING, dashed: cancelled });
+        chips.push({ kind: 'meeting', label: `${clock(m.startAt)} ${m.title}`, detail: cancelled ? L('Meeting {time} · Cancelled', { time: `${clock(m.startAt)}${end}` }) : L('Meeting {time}', { time: `${clock(m.startAt)}${end}` }), ...MEETING, dashed: cancelled });
       }
     }
     if (chips.length) byDay.set(d.day, [...(byDay.get(d.day) ?? []), ...chips]);
@@ -113,20 +114,20 @@ export function buildCalendarPdf(
 
   const total = [...byDay.values()].reduce((n, c) => n + c.length, 0);
   const middle = shift(opts.from, Math.floor((Date.parse(`${opts.to}T12:00:00Z`) - Date.parse(`${opts.from}T12:00:00Z`)) / 86_400_000 / 2));
-  const title = opts.view === 'month' ? `${MONTH_NAMES[Number(middle.slice(5, 7)) - 1]} ${middle.slice(0, 4)}` : opts.from === opts.to ? formatDay(opts.from, { weekday: true }) : `${formatDay(opts.from)} – ${formatDay(opts.to)}`;
-  const viewWord = { month: 'Month', week: 'Week', day: 'Day', agenda: 'Agenda' }[opts.view];
-  const doc = pagePdf('Calendar', meta, { subtitle: `${title} · ${viewWord} view`, filters: [...opts.filters, plural(total, 'item')] });
+  const title = opts.view === 'month' ? (pageLang() === 'ar' ? arabicMonth(middle) : `${MONTH_NAMES[Number(middle.slice(5, 7)) - 1]} ${middle.slice(0, 4)}`) : opts.from === opts.to ? formatDay(opts.from, { weekday: true }) : `${formatDay(opts.from)} – ${formatDay(opts.to)}`;
+  const viewWord = { month: 'Month view', week: 'Week view', day: 'Day view', agenda: 'Agenda view' }[opts.view];
+  const doc = pagePdf(L('Calendar'), meta, { subtitle: `${title} · ${L(viewWord)}`, filters: [...opts.filters, plural(total, 'item')] });
 
   const full: string[] = [];
   if (opts.view === 'month' || opts.view === 'week') {
     grid(doc, opts, byDay, middle, full);
     if (full.length) {
-      doc.heading('Days with more than their box shows', { topGap: 10, keepWith: 60 });
+      doc.heading(L('Days with more than their box shows'), { topGap: 10, keepWith: 60 });
       dayList(doc, full, byDay);
     }
   } else {
     const keys = [...byDay.keys()].sort();
-    if (keys.length === 0) note(doc, 'Nothing on these days.');
+    if (keys.length === 0) note(doc, L('Nothing on these days.'));
     dayList(doc, keys, byDay);
   }
   return doc.build();
@@ -146,7 +147,7 @@ function grid(doc: PdfDocument, opts: { view: View; from: string; to: string; to
     doc.canvas(headH, (p) => {
       const cw = p.width / 7;
       p.rect(0, 0, p.width, headH, SOFT);
-      (weeks[0] ?? []).forEach((d, i) => p.text(i * cw, 4, WEEKDAYS[weekday(d)]!.toUpperCase(), { size: TYPE.label, bold: true, color: MUTED, maxWidth: cw, align: 'center' }));
+      (weeks[0] ?? []).forEach((d, i) => p.text(i * cw, 4, pageLang() === 'ar' ? arabicWeekday(weekday(d)) : WEEKDAYS[weekday(d)]!.toUpperCase(), { size: TYPE.label, bold: true, color: MUTED, maxWidth: cw, align: 'center' }));
     });
   doc.keepTogether(headH + Math.min(rowH, doc.pageRoom - headH)); // the weekday heads with the first week
   head();
@@ -163,12 +164,12 @@ function grid(doc: PdfDocument, opts: { view: View; from: string; to: string; to
           p.rect(x, 0, cw, rowH, other ? '#FAF9F8' : '#FFFFFF', { stroke: LINE });
           if (d === opts.today) p.rect(x + 0.5, 0.5, cw - 1, 13, BRAND_SOFT);
           const label = opts.view === 'week' || Number(d.slice(8)) === 1 ? formatDay(d, { year: false, weekday: opts.view === 'week' }) : String(Number(d.slice(8)));
-          p.text(x + 4, 2, d === opts.today ? `${label} · Today` : label, { size: TYPE.label, bold: d === opts.today, color: d === opts.today ? BRAND : other ? '#A8A19B' : INK, maxWidth: cw - 8 });
+          p.text(x + 4, 2, d === opts.today ? L('{day} · Today', { day: label }) : label, { size: TYPE.label, bold: d === opts.today, color: d === opts.today ? BRAND : other ? '#A8A19B' : INK, maxWidth: cw - 8 });
           const chips = byDay.get(d) ?? [];
           const shown = chips.length > fits ? fits - 1 : chips.length;
           chips.slice(0, shown).forEach((c, k) => chip(p, x + 3, 15 + k * chipH, cw - 6, c));
           if (chips.length > shown) {
-            p.text(x + 5, 15 + shown * chipH + 1, `+${chips.length - shown} more`, { size: TYPE.label, bold: true, color: MUTED, maxWidth: cw - 10 });
+            p.text(x + 5, 15 + shown * chipH + 1, L('+{count} more', { count: chips.length - shown }), { size: TYPE.label, bold: true, color: MUTED, maxWidth: cw - 10 });
             full.push(d);
           }
         });

@@ -7,6 +7,7 @@ import { todayKey } from '../../lib/due-date';
 import { COMPANY_HEADER } from '../companies/company-pick';
 import type { PdfBrand } from '../companies/company-branding';
 import { cleanFilterWords, pagePdfFileName, type PdfMeta } from './page-pdf-kit';
+import { requestLang } from '../../lib/export-i18n';
 import { buildPerformancePdf, type PersonKpisWire } from './performance-pdf';
 import { buildWorkloadPdf, type WorkloadWire } from './workload-pdf';
 import { buildTimelinePdf, type TimelineTasksWire, type TimelineWire } from './timeline-pdf';
@@ -150,7 +151,9 @@ export async function registerPagePdfRoutes(app: FastifyInstance, deps: PagePdfR
   async function meta(req: FastifyRequest, projectId: string | null): Promise<PdfMeta> {
     const generatedBy = (await deps.userName?.(req.user!.id).catch(() => null)) ?? null;
     const company = deps.pdfBrand ? await deps.pdfBrand(req, projectId).catch(() => null) : null;
-    return { generatedAt: now(), timeZone: deps.timeZone, generatedBy, company };
+    // Arabic version: the PDF is in the language of the person downloading it.
+    const lang = await requestLang(req);
+    return { generatedAt: now(), timeZone: deps.timeZone, generatedBy, company, ...(lang === 'ar' ? { lang } : {}) };
   }
 
   const today = () => todayKey(deps.timeZone, now());

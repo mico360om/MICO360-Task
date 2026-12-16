@@ -5,7 +5,8 @@
  * it, "Printed … by …" and "Page N of M" in the footer — drawn "like the screen" (owner, 19 Nov).
  */
 import { PdfDocument, PDF_STANDARD, type RGB } from '../../lib/pdf-document';
-import { BRAND, formatDay, printedLine } from '../../lib/export-format';
+import { BRAND, MONTHS_AR, WEEKDAYS_AR, formatDay as formatDayIn, printedLine } from '../../lib/export-format';
+import { words, type Lang } from '../../lib/export-i18n';
 import { HEALTH_TONES, OVERDUE_TONES, PRIORITY_TONES, STATUS_TONES, type Tone } from '../../lib/colour-scheme';
 import { resolveBrand } from '../email/brand';
 import type { PdfBrand } from '../companies/company-branding';
@@ -25,17 +26,44 @@ export interface PdfMeta {
   timeZone: string;
   generatedBy: string | null;
   company?: PdfBrand | null;
+  /** Arabic version: the language of the person downloading it (default English). */
+  lang?: Lang;
 }
+
+/**
+ * Arabic version: the words of the page PDF being built. Each build* function starts with usePageLang(meta) and runs
+ * synchronously to the end, so one file's language can't leak into another's.
+ */
+let PW = words('en');
+export function usePageLang(meta: Pick<PdfMeta, 'lang'>): ReturnType<typeof words> {
+  PW = words(meta.lang ?? 'en');
+  return PW;
+}
+/** A fixed English text in the PDF's language. */
+export const L = (english: string, vars?: Record<string, string | number>): string => PW.t(english, vars);
+/** The PDF's language. */
+export const pageLang = (): Lang => PW.lang;
+/** A day in the PDF's language ("30 Sep 2026" / "30 سبتمبر 2026"). */
+export const formatDay = (key: string | null | undefined, opts: { weekday?: boolean; year?: boolean } = {}): string => formatDayIn(key, opts, PW.lang);
+/** Arabic version: a month's name ('2026-12' → "ديسمبر 2026"); English keeps the builder's own words. */
+export const arabicMonth = (ym: string): string => `${MONTHS_AR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+/** Arabic version: a weekday's name (0 = Sunday); English keeps the builder's own short names. */
+export const arabicWeekday = (n: number): string => WEEKDAYS_AR[n]!;
+/** A list joined as the PDF's language does (", " / "، "). */
+export const joinList = (list: string[]): string => list.join(PW.lang === 'ar' ? '، ' : ', ');
 
 /** A landscape document with the standard header: the page's title, a line under it, the filters in words. */
 export function pagePdf(title: string, meta: PdfMeta, header: { subtitle?: string; filters?: string[] }): PdfDocument {
+  usePageLang(meta);
+  const lang = meta.lang ?? 'en';
   const doc = new PdfDocument({
     orientation: 'landscape',
     title,
     runningTitle: title,
-    footer: { company: meta.company?.companyName ?? resolveBrand().companyName, printed: printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy) },
+    footer: { company: meta.company?.companyName ?? resolveBrand().companyName, printed: printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy, undefined, lang) },
     palette: { brand: BRAND },
     ...(meta.company?.logo ? { logo: meta.company.logo } : {}),
+    ...(lang === 'ar' ? { lang } : {}),
   });
   const details = (header.filters ?? []).map((f) => f.trim()).filter(Boolean);
   doc.reportHeader({ title, ...(header.subtitle ? { subtitle: header.subtitle } : {}), ...(details.length ? { details: [details.join(' · ')] } : {}) });
@@ -66,9 +94,12 @@ export const priorityTone = (p: string | null | undefined): Tone => (PRIORITY_TO
 export const OVERDUE = OVERDUE_TONES.light;
 export const HEALTH = { ON_TRACK: HEALTH_TONES.ON_TRACK.light, AT_RISK: HEALTH_TONES.AT_RISK.light, LATE: HEALTH_TONES.LATE.light };
 
-export const STATUS_WORD: Record<string, string> = { BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', REVIEW: 'Review', DONE: 'Done' };
-export const PRIORITY_WORD: Record<string, string> = { SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' };
-export const PROJECT_STATUS_WORD: Record<string, string> = { PLANNING: 'Planning', ACTIVE: 'Active', ON_HOLD: 'On hold', COMPLETED: 'Completed', ARCHIVED: 'Archived' };
+/** Arabic version: a fixed word table read in the PDF's language (English: the table's own words, as before). */
+const said = (table: Record<string, string>): Record<string, string> =>
+  new Proxy(table, { get: (o, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k) ? L(o[k]!) : undefined) });
+export const STATUS_WORD: Record<string, string> = said({ BACKLOG: 'Backlog', TODO: 'To do', IN_PROGRESS: 'In progress', BLOCKED: 'Blocked', REVIEW: 'Review', DONE: 'Done' });
+export const PRIORITY_WORD: Record<string, string> = said({ SUPER_URGENT: 'Super Urgent', URGENT: 'Urgent', HIGH: 'High', NORMAL: 'Normal', LOW: 'Low' });
+export const PROJECT_STATUS_WORD: Record<string, string> = said({ PLANNING: 'Planning', ACTIVE: 'Active', ON_HOLD: 'On hold', COMPLETED: 'Completed', ARCHIVED: 'Archived' });
 
 /** "30 Sep" in this year, "30 Sep 2027" in another. */
 export function shortDay(key: string | null | undefined, today: string): string {
@@ -76,7 +107,8 @@ export function shortDay(key: string | null | undefined, today: string): string 
   return formatDay(key, { year: key.slice(0, 4) !== today.slice(0, 4) });
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** "3 tasks" in the PDF's language (the catalog keeps "{count} tasks" with Arabic's six forms). */
+export const plural = (n: number, one: string, many = `${one}s`) => PW.plural(n, { one: `{count} ${one}`, other: `{count} ${many}` });
 
 /** The text's first letters for an avatar-less person or project ("Omar Said" → "OS"). */
 export function initials(name: string): string {

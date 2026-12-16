@@ -5,9 +5,8 @@
  * (filled once reached), meetings as small squares, and a today line. A project whose tasks are open
  * on the page has its task rows under it. The whole range is scaled to the page's width.
  */
-import { formatDay } from '../../lib/export-format';
 import { HEALTH_TONES, OVERDUE_TONES } from '../../lib/colour-scheme';
-import { BRAND, INK, LINE, MUTED, SOFT, TYPE, colourOr, note, pagePdf, plural, priorityTone, type PdfMeta } from './page-pdf-kit';
+import { BRAND, INK, L, LINE, MUTED, SOFT, TYPE, arabicMonth, colourOr, formatDay, note, pageLang, pagePdf, plural, priorityTone, usePageLang, type PdfMeta } from './page-pdf-kit';
 
 type Health = 'on-track' | 'at-risk' | 'late' | 'no-target';
 
@@ -72,21 +71,26 @@ export function buildTimelinePdf(
   opts: { owner: string; show: '' | 'late' | 'at-risk'; sort: keyof typeof SORTERS; tasks: Map<string, TimelineTasksWire> },
   meta: PdfMeta,
 ): Buffer {
+  usePageLang(meta);
   const { byOwner, shown } = timelineRows(data.projects, opts);
-  const ownerName = opts.owner ? (data.projects.find((p) => p.owner?.id === opts.owner)?.owner?.name ?? 'The chosen owner') : 'Anyone';
-  const doc = pagePdf('Timeline', meta, {
+  const ownerName = opts.owner ? (data.projects.find((p) => p.owner?.id === opts.owner)?.owner?.name ?? L('The chosen owner')) : L('Anyone');
+  const doc = pagePdf(L('Timeline'), meta, {
     subtitle: `${formatDay(data.from)} – ${formatDay(data.to)}`,
-    filters: [`Owner: ${ownerName}`, opts.show === 'late' ? 'Showing: late projects' : opts.show === 'at-risk' ? 'Showing: projects at risk' : '', `Sort: ${SORT_WORD[opts.sort]}`],
+    filters: [
+      L('Owner: {name}', { name: ownerName }),
+      opts.show === 'late' ? L('Showing: late projects') : opts.show === 'at-risk' ? L('Showing: projects at risk') : '',
+      L('Sort: {order}', { order: L(SORT_WORD[opts.sort]) }),
+    ],
   });
   doc.statTiles([
-    { label: 'Open projects', value: String(byOwner.length), tone: 'muted' },
-    { label: 'Late · target passed', value: String(byOwner.filter((p) => p.health === 'late').length), tone: 'danger' },
-    { label: 'At risk', value: String(byOwner.filter((p) => p.health === 'at-risk').length), tone: 'warning' },
-    { label: 'Milestones in 30 days', value: String(byOwner.reduce((n, p) => n + p.milestonesSoon, 0)), tone: 'muted' },
-    { label: 'Meetings this week', value: String(byOwner.reduce((n, p) => n + p.meetingsThisWeek, 0)), tone: 'brand' },
+    { label: L('Open projects'), value: String(byOwner.length), tone: 'muted' },
+    { label: L('Late · target passed'), value: String(byOwner.filter((p) => p.health === 'late').length), tone: 'danger' },
+    { label: L('At risk'), value: String(byOwner.filter((p) => p.health === 'at-risk').length), tone: 'warning' },
+    { label: L('Milestones in 30 days'), value: String(byOwner.reduce((n, p) => n + p.milestonesSoon, 0)), tone: 'muted' },
+    { label: L('Meetings this week'), value: String(byOwner.reduce((n, p) => n + p.meetingsThisWeek, 0)), tone: 'brand' },
   ]);
   if (shown.length === 0) {
-    note(doc, byOwner.length === 0 ? 'No open projects.' : 'No projects match these filters.');
+    note(doc, byOwner.length === 0 ? L('No open projects.') : L('No projects match these filters.'));
     return doc.build();
   }
 
@@ -107,7 +111,7 @@ export function buildTimelinePdf(
   const header = () =>
     doc.canvas(30, (p) => {
       p.rect(0, 0, p.width, 30, SOFT);
-      p.text(6, 4, 'PROJECT', { size: TYPE.label, bold: true, color: MUTED });
+      p.text(6, 4, L('PROJECT'), { size: TYPE.label, bold: true, color: MUTED });
       // The months on the first line, each week's first day under it.
       let month = '';
       for (let d = 0; d < total; d++) {
@@ -117,7 +121,7 @@ export function buildTimelinePdf(
           month = m;
           const x = xOf(p.width, key);
           p.line(x, 0, x, 30, LINE);
-          p.text(x + 3, 3, `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`, { size: TYPE.label, bold: true, color: INK, maxWidth: 70 });
+          p.text(x + 3, 3, pageLang() === 'ar' ? arabicMonth(m) : `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`, { size: TYPE.label, bold: true, color: INK, maxWidth: 70 });
         }
       }
       const step = data.weeks.length > 16 ? 2 : 1;
@@ -125,7 +129,7 @@ export function buildTimelinePdf(
         if (i % step) return;
         p.text(xOf(p.width, w) + 2, 17, String(Number(w.slice(8))), { size: TYPE.label, color: MUTED, maxWidth: 20 });
       });
-      if (todayIn) p.text(xOf(p.width, data.today, true) - 20, 17, 'Today', { size: TYPE.label, bold: true, color: BRAND, maxWidth: 40, align: 'center' });
+      if (todayIn) p.text(xOf(p.width, data.today, true) - 20, 17, L('Today'), { size: TYPE.label, bold: true, color: BRAND, maxWidth: 40, align: 'center' });
     });
   const rowH = 36;
   doc.keepTogether(30 + rowH); // the heads never alone at the foot of a page
@@ -139,9 +143,9 @@ export function buildTimelinePdf(
         for (const w of data.weeks) p.line(xOf(p.width, w), 0, xOf(p.width, w), rowH - 0.5, '#EEEBE8');
         p.rect(4, 5, 4, rowH - 10, colourOr(project.color, BRAND), { radius: 2 });
         p.text(13, 3, project.name, { size: TYPE.small, bold: true, maxWidth: labelW - 20 });
-        p.text(13, 14, `${project.code} · ${project.owner?.name ?? 'No owner'}`, { size: TYPE.label, color: MUTED, maxWidth: labelW - 20 });
-        const late = project.health === 'late' ? ` · ${plural(project.daysLate, 'day')} late` : '';
-        p.text(13, 24, `${project.progress}% done · ${HEALTH_WORD[project.health]}${late}`, { size: TYPE.label, color: project.health === 'late' ? OVERDUE_TONES.light.text : MUTED, maxWidth: labelW - 20 });
+        p.text(13, 14, `${project.code} · ${project.owner?.name ?? L('No owner')}`, { size: TYPE.label, color: MUTED, maxWidth: labelW - 20 });
+        const state = L('{pct}% done · {health}', { pct: project.progress, health: L(HEALTH_WORD[project.health]) });
+        p.text(13, 24, project.health === 'late' ? L('{state} · {days} late', { state, days: plural(project.daysLate, 'day') }) : state, { size: TYPE.label, color: project.health === 'late' ? OVERDUE_TONES.light.text : MUTED, maxWidth: labelW - 20 });
         // The bar: start → target (or to the end of the range without one), filled to the share done.
         const end = project.target ?? data.to;
         if (end >= data.from && project.start <= data.to) {
@@ -171,7 +175,7 @@ export function buildTimelinePdf(
     if (!lane) continue;
     const taskH = 16;
     if (lane.tasks.length === 0) {
-      doc.canvas(taskH, (p) => p.text(24, 3, 'No open tasks in these weeks.', { size: TYPE.label, color: MUTED }), { onNewPage: header });
+      doc.canvas(taskH, (p) => p.text(24, 3, L('No open tasks in these weeks.'), { size: TYPE.label, color: MUTED }), { onNewPage: header });
     }
     for (const t of lane.tasks) {
       doc.canvas(
@@ -194,9 +198,15 @@ export function buildTimelinePdf(
         { onNewPage: header },
       );
     }
-    if (lane.matched > lane.tasks.length) doc.canvas(taskH, (p) => p.text(24, 3, `${plural(lane.matched - lane.tasks.length, 'more task')} not shown (as on the page).`, { size: TYPE.label, color: MUTED }), { onNewPage: header });
+    if (lane.matched > lane.tasks.length) doc.canvas(taskH, (p) => p.text(24, 3, L('{tasks} not shown (as on the page).', { tasks: plural(lane.matched - lane.tasks.length, 'more task') }), { size: TYPE.label, color: MUTED }), { onNewPage: header });
   }
   doc.spacer(6);
-  note(doc, `Bars run from each project’s start to its target, filled to the share done: green on track, amber at risk, red late (hatched past the target). Diamonds are milestones (filled once reached), small blue squares meetings, and the red line is today (${formatDay(data.today)}).`);
+  note(
+    doc,
+    L(
+      'Bars run from each project’s start to its target, filled to the share done: green on track, amber at risk, red late (hatched past the target). Diamonds are milestones (filled once reached), small blue squares meetings, and the red line is today ({today}).',
+      { today: formatDay(data.today) },
+    ),
+  );
   return doc.build();
 }

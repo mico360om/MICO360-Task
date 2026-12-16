@@ -4,9 +4,8 @@
  * checklist progress, the status, priority and an overdue date in their colours.
  */
 import type { TableColumn } from '../../lib/pdf-document';
-import { formatDay } from '../../lib/export-format';
 import { HEALTH_TONES, OVERDUE_TONES } from '../../lib/colour-scheme';
-import { PRIORITY_WORD, STATUS_WORD, hexRgb, note, pagePdf, plainLine, plural, priorityTone, statusTone, type PdfMeta } from './page-pdf-kit';
+import { L, PRIORITY_WORD, STATUS_WORD, formatDay, hexRgb, note, pagePdf, plainLine, plural, priorityTone, statusTone, usePageLang, type PdfMeta } from './page-pdf-kit';
 import { checklistWords, dueKeyOf, isDone, isOverdue, type ProjectRef, type TaskWire } from './task-wire';
 
 export interface MyTasksGroupAsk {
@@ -14,30 +13,34 @@ export interface MyTasksGroupAsk {
   ids: string[];
 }
 
+/** "30 Sep · Overdue" / "30 Sep · Today" / "30 Sep". */
+const dueWords = (day: string, mark: 'late' | 'today' | null) => (mark === 'late' ? L('{day} · Overdue', { day }) : mark === 'today' ? L('{day} · Today', { day }) : day);
+
 export function buildMyTasksPdf(tasks: TaskWire[], groups: MyTasksGroupAsk[], opts: { projects: Map<string, ProjectRef>; filters: string[]; today: string; timeZone: string }, meta: PdfMeta): Buffer {
   // Only the tasks My Tasks holds for this person, each once, in the page's order.
+  usePageLang(meta);
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const used = new Set<string>();
   const shown = groups
     .map((g) => ({
-      label: plainLine(g.label, 80) || 'Tasks',
+      label: plainLine(g.label, 80) || L('Tasks'),
       rows: g.ids.filter((id) => !used.has(id) && byId.has(id) && used.add(id)).map((id) => byId.get(id)!),
     }))
     .filter((g) => g.rows.length > 0);
   const total = shown.reduce((n, g) => n + g.rows.length, 0);
-  const doc = pagePdf('My Tasks', meta, { subtitle: plural(total, 'task'), filters: opts.filters });
+  const doc = pagePdf(L('My Tasks'), meta, { subtitle: plural(total, 'task'), filters: opts.filters });
   if (total === 0) {
-    note(doc, 'No tasks match these filters.');
+    note(doc, L('No tasks match these filters.'));
     return doc.build();
   }
   const columns: TableColumn[] = [
-    { header: 'Number', nowrap: true },
-    { header: 'Title' },
-    { header: 'Project' },
-    { header: 'Status', nowrap: true },
-    { header: 'Priority', nowrap: true },
-    { header: 'Due', align: 'center', nowrap: true },
-    { header: 'Checklist', align: 'center', nowrap: true },
+    { header: L('Number'), nowrap: true },
+    { header: L('Title') },
+    { header: L('Project') },
+    { header: L('Status'), nowrap: true },
+    { header: L('Priority'), nowrap: true },
+    { header: L('Due'), align: 'center', nowrap: true },
+    { header: L('Checklist'), align: 'center', nowrap: true },
   ];
   for (const g of shown) {
     const rows = g.rows.map((t) => {
@@ -47,9 +50,9 @@ export function buildMyTasksPdf(tasks: TaskWire[], groups: MyTasksGroupAsk[], op
         t.key,
         t.title,
         opts.projects.get(t.projectId)?.name ?? '—',
-        `${STATUS_WORD[cat] ?? cat}${t.approvalRequestedAt && !isDone(t) ? ' · waiting for approval' : ''}`,
+        t.approvalRequestedAt && !isDone(t) ? L('{status} · waiting for approval', { status: STATUS_WORD[cat] ?? cat }) : (STATUS_WORD[cat] ?? cat),
         PRIORITY_WORD[t.priority] ?? t.priority,
-        due ? `${formatDay(due, { year: due.slice(0, 4) !== opts.today.slice(0, 4) })}${isOverdue(t, opts.today, opts.timeZone) ? ' · Overdue' : due === opts.today ? ' · Today' : ''}` : '—',
+        due ? dueWords(formatDay(due, { year: due.slice(0, 4) !== opts.today.slice(0, 4) }), isOverdue(t, opts.today, opts.timeZone) ? 'late' : due === opts.today ? 'today' : null) : '—',
         checklistWords(t) || '—',
       ];
     });
