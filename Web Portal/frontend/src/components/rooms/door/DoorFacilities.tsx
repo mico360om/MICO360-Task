@@ -156,7 +156,8 @@ export function DoorFacilities({
         backgroundColor: "rgba(255,255,255,0.08)",
         boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.14)",
       }
-    : { backgroundColor: "#FFFFFF", boxShadow: "0 0 0 1px #E6DFDC" };
+    : // Inset, like the dark tile: an outside ring was cut off where the list sits flush in a clipping box (Ribbon, 1.43.0).
+      { backgroundColor: "#FFFFFF", boxShadow: "inset 0 0 0 1px #E6DFDC" };
   const iconBox: CSSProperties = {
     width: u(4.6),
     height: u(4.6),
