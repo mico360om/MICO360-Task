@@ -67,12 +67,15 @@ describe('figures follow companies and the pick (companies)', () => {
     const projects = (data: unknown) => sorted((data as { projects: { id: string }[] }).projects.map((p) => p.id));
     expect(projects(await api.get(ben, '/management/overview'))).toEqual([w.projects.PB]);
     expect(projects(await api.get(admin, '/management/overview', { 'x-company-id': w.companies.A }))).toEqual(sorted([w.projects.PA, w.projects.PAB]));
-    // cat runs PA and PB: with pick Alpha only PA; a project outside the pick is "not found".
+    // cat runs PA and PB: with pick Alpha only PA; a project outside the pick is left out (a list for it is "not found").
     await prisma.projectMember.updateMany({ where: { userId: cat.id, projectId: { in: [w.projects.PA, w.projects.PB] } }, data: { role: 'MANAGER' } });
     try {
       expect(projects(await api.get(cat, '/management/overview'))).toEqual(sorted([w.projects.PA, w.projects.PB]));
       expect(projects(await api.get(cat, '/management/overview', { 'x-company-id': w.companies.A }))).toEqual([w.projects.PA]);
-      expect((await api.getRaw(cat, `/management/overview?projectIds=${w.projects.PB}`, { 'x-company-id': w.companies.A })).statusCode).toBe(404);
+      // 1.43.0 (Management filters): a chosen project outside the pick is left out of the filters, not a 404 for the page.
+      const outside = (await api.get(cat, `/management/overview?projectIds=${w.projects.PB}`, { 'x-company-id': w.companies.A })) as { filters: { projectIds: string[] } };
+      expect(outside.filters.projectIds).toEqual([]);
+      expect(projects(outside)).toEqual([w.projects.PA]);
       expect((await api.getRaw(cat, `/management/items?metric=late-tasks&projectId=${w.projects.PB}`, { 'x-company-id': w.companies.A })).statusCode).toBe(404);
       // Running projects only in Alpha, cat with pick Beta sees an empty page, not a refusal.
       await prisma.projectMember.updateMany({ where: { userId: cat.id, projectId: w.projects.PB }, data: { role: 'MEMBER' } });
