@@ -19,10 +19,11 @@ describe('the lesson page’s frame (sticky panel and bar)', () => {
     const rule = /@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-lesson-layout\]\) \{\s*overflow-x: clip;\s*\}\s*\}/;
     expect(css).toMatch(rule);
     // No other rule changes main's overflow — except 1.24.2's Appreciations Send page (its preview and action bar stick)
-    // and System Settings (12 Dec 2026: its category menu sticks).
+    // System Settings (12 Dec 2026: its category menu sticks) and Settings → Notifications (Dec 2026: its column names stay in view).
     expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-appreciation-send\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
     expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-settings-hub\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
-    expect(css.match(/main#main-content/g)).toHaveLength(3);
+    expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-notice-matrix\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
+    expect(css.match(/main#main-content/g)).toHaveLength(4);
     expect(player).toMatch(/data-lesson-layout/);
   });
 });
