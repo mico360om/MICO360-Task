@@ -7,6 +7,7 @@ import { timeRange } from '../../lib/room-day';
 import { lengthLabel } from '../../lib/room-booking';
 import { TOUCH_TALL } from '../../lib/touch';
 import { fieldClass } from '../ui/Field';
+import { FacilityIcon } from './room-facilities';
 
 /** Plain names for the equipment words the finder understands. */
 export const EQUIPMENT_LABEL: Record<RoomEquipmentKey, string> = {
@@ -177,7 +178,8 @@ export function RoomFinder({ onBook, compact = false }: { onBook: (match: FoundR
           </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="The room needs">
             {ROOM_EQUIPMENT.map((k) => (
-              <button key={k} type="button" aria-pressed={c.equipment.includes(k)} className={chip(c.equipment.includes(k))} onClick={() => toggle(k)}>
+              <button key={k} type="button" aria-pressed={c.equipment.includes(k)} className={`${chip(c.equipment.includes(k))} inline-flex items-center gap-1.5`} onClick={() => toggle(k)}>
+                <FacilityIcon item={EQUIPMENT_LABEL[k]} className="h-4 w-4" />
                 {EQUIPMENT_LABEL[k]}
               </button>
             ))}

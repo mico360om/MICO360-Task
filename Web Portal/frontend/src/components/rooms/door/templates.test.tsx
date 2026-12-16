@@ -206,8 +206,8 @@ describe('door templates: choosing and helpers', () => {
     expect(container.querySelector('[data-door-now]')?.textContent).toMatch(/Right now.*Free until/);
     expect(container.querySelector('[data-room-drawing]')).toBeNull(); // the ring takes the drawing's place
     expect(screen.getByRole('region', { name: 'Today’s schedule' })).toBeTruthy();
-    // Owner, 5 Dec 2026: facilities as small icons — each named (tooltip + screen reader), all shown.
-    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByRole('listitem', { name: 'Wi-Fi' })).toHaveAttribute('title', 'Wi-Fi');
+    // Owner, 16 Dec 2026: each facility's icon with its plain name (not round icons alone).
+    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByText('Wi-Fi')).toBeTruthy();
     // ... and the ring's clock shows seconds (a fixed preview time stands still).
     expect(ring.querySelector('[data-door-ring-seconds]')?.textContent).toMatch(/^:\d\d$/);
     unmount();
@@ -232,7 +232,7 @@ describe('door templates: choosing and helpers', () => {
     expect(within(block).getByRole('img', { name: 'Boardroom layout' })).toBeTruthy();
     expect(block.querySelector('[data-door-seating-name]')?.textContent).toBe('Boardroom');
     expect(block.textContent).toContain('12 seats');
-    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByRole('listitem', { name: 'Wi-Fi' })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Room facilities' })).getByText('Wi-Fi')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Today’s schedule' })).toBeTruthy();
   });
 
@@ -339,8 +339,10 @@ describe('door templates: choosing and helpers', () => {
       const { container, unmount } = render(<DoorScreen status={free()} online template={template} fixedNow={NOW} />);
       expect(container.querySelector('[data-room-drawing]'), template).toBeTruthy();
       const facilities = screen.getByRole('list', { name: 'Room facilities' });
-      if (template === 'split') expect(within(facilities).getByRole('listitem', { name: 'Wi-Fi' })).toBeTruthy();
-      else expect(within(facilities).getByText('Wi-Fi')).toBeTruthy();
+      expect(within(facilities).getByText('Wi-Fi')).toBeTruthy();
+      // The plain names: "Display" is the TV screen, "Video call" the video calls.
+      expect(within(facilities).getByText('TV screen')).toBeTruthy();
+      expect(within(facilities).getByText('Video calls')).toBeTruthy();
       // The shared facilities icons (Manage rooms' list): Wi-Fi's own, a plain tag for anything else.
       expect(facilities.querySelector('[data-facility-icon="Wi-Fi"]'), template).toBeTruthy();
       unmount();

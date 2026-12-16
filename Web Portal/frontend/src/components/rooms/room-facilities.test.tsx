@@ -73,7 +73,7 @@ describe('FacilitiesPicker', () => {
     render(<Harness start={['TV', 'Ping-pong table']} />);
     const group = screen.getByRole('group', { name: 'Facilities' });
     expect(within(group).getAllByRole('checkbox')).toHaveLength(16);
-    expect(within(group).getByRole('checkbox', { name: 'LCD / TV screen' })).toBeChecked();
+    expect(within(group).getByRole('checkbox', { name: 'TV screen' })).toBeChecked();
     expect(within(group).getByRole('checkbox', { name: 'Projector' })).not.toBeChecked();
     expect(within(screen.getByRole('list', { name: 'Other facilities' })).getByText('Ping-pong table')).toBeInTheDocument();
   });
@@ -95,7 +95,7 @@ describe('FacilitiesPicker', () => {
     const box = screen.getByLabelText('Add something else');
     await user.type(box, 'Plants{Enter}Video call{Enter}plants{Enter}');
     expect(value()).toEqual(['Video conference system', 'Plants']);
-    expect(screen.getByRole('checkbox', { name: 'Video conference system' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Video calls' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Remove Plants' }));
     expect(value()).toEqual(['Video conference system']);
   });
@@ -110,10 +110,10 @@ describe('FacilitiesPicker', () => {
 });
 
 describe('FacilityChips', () => {
-  it('lists the words as they are, each with an icon (a known one or a plain one)', () => {
+  it('lists each facility by its plain name (typed-in ones as typed), each with an icon (a known one or a plain one)', () => {
     const { container } = render(<FacilityChips items={['Screen', 'Plants']} label="Facilities" />);
     const list = screen.getByRole('list', { name: 'Facilities' });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Screen', 'Plants']);
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['TV screen', 'Plants']);
     expect(container.querySelectorAll('svg[data-facility-icon]')).toHaveLength(2);
     expect(container.querySelector('li svg')!.getAttribute('data-facility-icon')).toBe('LCD / TV screen');
   });

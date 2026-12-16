@@ -10,6 +10,8 @@ import { createRoot } from 'react-dom/client';
 import { DoorScreen } from '../../src/components/rooms/DoorScreen';
 import { DoorLoading, DoorRoot, PairForm } from '../../src/pages/DoorPage';
 import type { DoorBooking, DoorStaff, DoorStatus } from '../../src/api/rooms';
+import { FACILITIES } from '../../src/components/rooms/room-facilities';
+import { setLanguage } from '../../src/lib/i18n';
 
 const p = new URLSearchParams(location.search);
 const template = p.get('t') ?? 'classic';
@@ -19,6 +21,10 @@ const s = p.get('s') ?? 'busy';
 // titles), &cap=0 (no seats set), &week=1 (opens Next 7 days).
 const seat = p.get('seat') ?? 'BOARDROOM';
 const displayOnly = p.get('display') === '1';
+// Facilities pass (16 Dec 2026): &fac=none (no facilities), &fac=<n> (the first n of the common list, 16 at most;
+// &fac=7 is the owner's screenshot), &fac=all (all 16 + two typed-in extras). &lang=ar draws the door in Arabic.
+const fac = p.get('fac');
+const equipment = fac === 'none' ? [] : fac === 'all' ? [...FACILITIES.map((f) => f.name), 'Plant wall', 'Piano'] : fac ? FACILITIES.slice(0, Number(fac)).map((f) => f.name) : ['Display', 'Video call', 'Wi-Fi', 'Whiteboard', 'Speakerphone'];
 const NOW = new Date('2026-12-04T07:12:00.000Z'); // 11:12 AM in Muscat
 const at = (hhmm: string) => new Date(`2026-12-04T${hhmm}:00+04:00`).toISOString();
 const companies = [
@@ -67,7 +73,7 @@ const status: DoorStatus = {
   room: {
     id: 'r1', name: 'Executive Boardroom 01 — North Wing', label: 'Executive Boardroom 01 — North Wing · Muscat Headquarters Tower', colour: null,
     timeZone: 'Asia/Muscat', capacity: p.get('cap') === '0' ? null : 14, seatingStyle: seat === 'none' ? null : (seat as NonNullable<DoorStatus['room']['seatingStyle']>), floor: '12',
-    equipment: ['Display', 'Video call', 'Wi-Fi', 'Whiteboard', 'Speakerphone'], coverUrl: null, floorPlanUrl: p.get('plan') ? '/tools/door-fit/floor-plan.svg' : null,
+    equipment, coverUrl: null, floorPlanUrl: p.get('plan') ? '/tools/door-fit/floor-plan.svg' : null,
   },
   door: displayOnly
     ? { bookNow: false, checkIn: false, endEarly: false, extend: false, identify: 'ANYONE', checkInGrace: 10 }
@@ -114,4 +120,5 @@ function App() {
     </DoorRoot>
   );
 }
-createRoot(document.getElementById('root')!).render(<App />);
+const lang = p.get('lang') === 'ar' ? 'ar' : 'en';
+void setLanguage(lang).finally(() => createRoot(document.getElementById('root')!).render(<App />));

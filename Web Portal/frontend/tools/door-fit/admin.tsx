@@ -11,6 +11,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { DoorScreensSettingsPage } from '../../src/pages/DoorScreensSettingsPage';
 import { DoorTemplateField } from '../../src/components/rooms/door/DoorTemplateField';
 import { useAuthStore } from '../../src/stores/auth-store';
+import { FacilitiesPicker, FacilityChips } from '../../src/components/rooms/room-facilities';
+import { setLanguage } from '../../src/lib/i18n';
 
 const v = new URLSearchParams(location.search).get('v') ?? 'settings';
 const logoUrl = `${location.origin}/tools/door-fit/brand-logo.svg`;
@@ -33,6 +35,27 @@ window.fetch = (async (url: string) => {
 }) as typeof fetch;
 useAuthStore.getState().setSession({ user: { id: 'admin', email: 'admin@example.com', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
 
+/**
+ * Facilities pass (16 Dec 2026), ?v=facilities: the room form's Facilities picker and the booking pages' chips
+ * (Book a room, room details, Manage rooms, approvals). &lang=ar in Arabic, &theme=dark in the dark look.
+ */
+const OWNER_ROOM = ['LCD / TV screen', 'Projector', 'Conference phone', 'Whiteboard', 'Wi-Fi', 'Power sockets', 'Water'];
+function Facilities() {
+  const [value, setValue] = useState<string[]>([...OWNER_ROOM, 'Plant wall']);
+  const [draft, setDraft] = useState('');
+  return (
+    <div className="mx-auto my-6 max-w-4xl space-y-6 rounded-2xl bg-surface p-6 shadow-lift">
+      <FacilitiesPicker idBase="fac" value={value} onChange={setValue} draft={draft} onDraft={setDraft} />
+      <div className="space-y-2 border-t border-line pt-4">
+        <p className="text-sm font-semibold text-ink">Book a room / room details</p>
+        <FacilityChips items={value} />
+        <p className="text-sm font-semibold text-ink">Approvals card (four, then more)</p>
+        <FacilityChips items={value} max={4} />
+      </div>
+    </div>
+  );
+}
+
 function Picker() {
   const [value, setValue] = useState<string | null>('executive');
   return (
@@ -42,11 +65,14 @@ function Picker() {
   );
 }
 
+const q = new URLSearchParams(location.search);
+if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+else document.documentElement.dataset.theme = 'light';
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-createRoot(document.getElementById('root')!).render(
+void setLanguage(q.get('lang') === 'ar' ? 'ar' : 'en').finally(() => createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={qc}>
     <MemoryRouter>
-      <div className="min-h-screen bg-ground p-6">{v === 'picker' ? <Picker /> : <DoorScreensSettingsPage />}</div>
+      <div className="min-h-screen bg-ground p-6">{v === 'facilities' ? <Facilities /> : v === 'picker' ? <Picker /> : <DoorScreensSettingsPage />}</div>
     </MemoryRouter>
   </QueryClientProvider>,
-);
+));

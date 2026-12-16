@@ -175,9 +175,9 @@ describe('Add room / Edit room (1.29)', () => {
     const user = userEvent.setup();
     const { dialog, onSaved } = renderDialog({ ...existing, equipment: ['TV', 'Ping-pong table'] });
     const group = within(dialog).getByRole('group', { name: 'Facilities' });
-    expect(within(group).getByRole('checkbox', { name: 'LCD / TV screen' })).toBeChecked();
+    expect(within(group).getByRole('checkbox', { name: 'TV screen' })).toBeChecked();
     expect(within(dialog).getByRole('list', { name: 'Other facilities' })).toHaveTextContent('Ping-pong table');
-    await user.click(within(group).getByRole('checkbox', { name: 'Video conference system' }));
+    await user.click(within(group).getByRole('checkbox', { name: 'Video calls' }));
     await user.click(within(dialog).getByRole('tab', { name: 'Photos & layout' }));
     for (const name of ['L-shape, left', 'L-shape, right', 'Table and sofa']) expect(within(dialog).getByRole('radio', { name })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('radio', { name: 'Table and sofa' }));

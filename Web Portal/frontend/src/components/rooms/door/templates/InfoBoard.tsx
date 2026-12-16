@@ -1,6 +1,7 @@
+import { DoorFacilities } from '../DoorFacilities';
 import { SEATING_WORDS } from '../../door-layout';
 import { buildingOf, seatsOf, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, EquipmentList, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -85,7 +86,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
                 ))}
               </dl>
             </div>
-            <EquipmentList items={room.equipment ?? []} rows={wide ? 1 : 2} colour={C.brand} />
+            <DoorFacilities items={room.equipment ?? []} rows={wide ? 1 : 2} colour={C.brand} heading={false} />
           </section>
           <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.2) }}>
             <h2 className="flex-none font-display font-bold" style={fs(2.4)}>

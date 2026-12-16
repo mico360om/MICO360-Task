@@ -1,5 +1,6 @@
 import { roomFacts, u } from '../door-kit';
-import { DOOR_COLOURS as C, EquipmentList, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { DoorFacilities } from '../DoorFacilities';
 import { Featured, type TemplateProps } from './common';
 import { DoorRing } from './ring';
 import { BookBar, SplitFooter, SplitSchedule } from './Split';
@@ -32,6 +33,10 @@ function SplitClockScreen({ ctl, orientation, size, layout }: TemplateProps & { 
   const withLayout = layout && hasRoomLayout(status.room);
   // The layout takes the bottom of the card: on a small screen the facilities give way to it.
   const showFacilities = !!status.room.equipment?.length && (!featured || !small) && !(withLayout && small);
+  // 16 Dec 2026: lines of facility tiles under the ring — one on a small screen; under the layout two (one on a short
+  // screen or with a meeting to show); else three (two with a meeting or on a short screen). "+N more" past that.
+  const short = !!size && Math.min(size.w, size.h) < 700;
+  const facilityRows = small ? 1 : withLayout ? (short || featured ? 1 : 2) : featured || short ? 2 : 3;
   const now = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-center" style={{ gap: u(1.2) }} data-door-now>
       <p className="font-bold uppercase tracking-wider" style={{ ...fs(1.8), color: look.solid }}>
@@ -48,12 +53,7 @@ function SplitClockScreen({ ctl, orientation, size, layout }: TemplateProps & { 
     </div>
   );
   const facilities = showFacilities ? (
-    <div className="min-w-0" style={withLayout ? { flex: '1 1 0', minWidth: u(20) } : undefined}>
-      <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
-        Room facilities
-      </p>
-      <EquipmentList items={status.room.equipment!} colour={look.solid} iconsOnly />
-    </div>
+    <DoorFacilities items={status.room.equipment!} colour={look.solid} rows={facilityRows} style={withLayout ? { flex: '1 1 0', minWidth: u(44) } : { flex: '1 1 100%' }} />
   ) : null;
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink, padding: `${u(2.4)} ${u(3)}`, gap: u(2) }}>

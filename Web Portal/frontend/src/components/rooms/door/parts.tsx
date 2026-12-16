@@ -5,14 +5,12 @@ import logo from '../../../assets/logo.png';
 import { initialsColour, initialsOf, type Timeline } from '../door-layout';
 import { SeatingDrawing, seatingStyleLabel } from '../seating-styles';
 import { u } from './door-kit';
-import { FacilityIcon } from '../room-facilities';
-import { FitList } from './fit';
 import type { DoorController, Pending } from './useDoorController';
 
 /**
  * Door screen templates (Dec 2026): the pieces every template builds from — the door's fixed kiosk colours, the
  * MICO360 logo, a booker's company logo, the buttons (one look per background), the message, "Reconnecting…", the day
- * bar, the room's layout drawing and its equipment icons.
+ * bar, the room's layout drawing (the facilities are DoorFacilities).
  */
 /** Design pass (10 Dec 2026): a private booking's block — dark enough for its white words to read (4.5:1; the old #B9AEA9 was 2.2:1). */
 export const PRIVATE_BLOCK = '#6F6360';
@@ -263,73 +261,6 @@ export function RoomDrawing({ ctl, className = '', preferPlan = false, style }: 
     <span className={`block ${className}`} style={style} data-room-drawing="seating">
       <SeatingDrawing style={seating} title={`${seatingStyleLabel(seating) ?? 'Room'} layout`} className="h-full w-full" />
     </span>
-  );
-}
-
-/** A facility's icon (the shared Manage rooms list: 16 facilities, a plain tag for anything else). */
-export function EquipmentIcon({ name, size }: { name: string; size: string }) {
-  return (
-    <span className="grid flex-none place-items-center" style={{ width: size, height: size }}>
-      <FacilityIcon item={name} className="h-full w-full" />
-    </span>
-  );
-}
-
-/**
- * The room's facilities: an icon and its name each, as many as fit `rows` lines (owner rule 4 Dec: no scrolling,
- * no clipping) and "+N more" for the rest.
- */
-export function EquipmentList({ items, rows = 1, colour, dark = false, column = false, iconsOnly = false }: { items: string[]; rows?: number; colour?: string; dark?: boolean; column?: boolean; iconsOnly?: boolean }) {
-  if (!items.length) return null;
-  if (iconsOnly) return <EquipmentIcons items={items} colour={colour} dark={dark} />;
-  const chip = 5;
-  const gap = 1.4;
-  return (
-    <FitList
-      items={items}
-      keyOf={(e) => e}
-      inline={!column}
-      label="Room facilities"
-      className={`flex min-w-0 flex-none ${column ? 'flex-col' : 'flex-wrap'} items-start`}
-      style={{ gap: u(gap), height: `calc(var(--u, 8px) * ${chip * rows + gap * (rows - 1)})` }}
-      render={(e) => (
-        <span className="flex min-w-0 items-center gap-2 font-medium" style={{ ...fs(1.8), color: dark ? 'rgba(255,255,255,0.85)' : C.ink, height: u(chip) }}>
-          <span className="grid flex-none place-items-center rounded-xl" style={{ width: u(chip), height: u(chip), backgroundColor: dark ? 'rgba(255,255,255,0.08)' : C.track, color: colour ?? C.brand }}>
-            <EquipmentIcon name={e} size={u(3)} />
-          </span>
-          <span className="truncate">{e}</span>
-        </span>
-      )}
-      more={(n) => (
-        <span className="flex items-center font-semibold" style={{ ...fs(1.8), height: u(chip), color: dark ? 'rgba(255,255,255,0.75)' : C.ink2 }}>
-          +{n} more
-        </span>
-      )}
-    />
-  );
-}
-
-/**
- * Owner, 5 Dec 2026 ("show room facilities as small icons"): one small icon tile per facility, wrapping onto more
- * lines when needed (never "+N more" hiding all of them); each tile's name is its tooltip and what a screen reader
- * says.
- */
-function EquipmentIcons({ items, colour, dark }: { items: string[]; colour?: string; dark: boolean }) {
-  return (
-    <ul className="flex flex-wrap" style={{ gap: u(1) }} aria-label="Room facilities" data-door-facility-icons>
-      {items.map((e) => (
-        <li
-          key={e}
-          title={e}
-          aria-label={e}
-          className="grid flex-none place-items-center rounded-xl"
-          style={{ width: u(4.6), height: u(4.6), backgroundColor: dark ? 'rgba(255,255,255,0.1)' : '#FFFFFF', color: colour ?? C.brand, boxShadow: dark ? undefined : `0 0 0 1px ${C.line}` }}
-          data-door-facility={e}
-        >
-          <EquipmentIcon name={e} size={u(2.8)} />
-        </li>
-      ))}
-    </ul>
   );
 }
 

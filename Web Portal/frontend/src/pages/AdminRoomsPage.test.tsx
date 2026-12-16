@@ -141,7 +141,7 @@ describe('Admin › Rooms (1.28)', () => {
     expect(one).toHaveTextContent('Floor 2');
     expect(one).toHaveTextContent('8 seats');
     // Owner, 4 Dec 2026: the room's facilities as chips with icons (its words as they are).
-    expect(within(within(one).getByRole('list', { name: 'Facilities' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Screen', 'Whiteboard']);
+    expect(within(within(one).getByRole('list', { name: 'Facilities' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['TV screen', 'Whiteboard']);
     expect(one).toHaveTextContent('Only Contoso can book');
     expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).toHaveTextContent('Not bookable');
     expect(within(hqCard).getByRole('listitem', { name: 'Store room' })).not.toHaveTextContent('can book');

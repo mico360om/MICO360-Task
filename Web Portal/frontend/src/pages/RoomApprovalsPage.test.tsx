@@ -102,7 +102,8 @@ describe('Room approvals', () => {
     expect(text).toContain('Floor 3');
     expect(text).toContain('6 seats');
     expect(text).toContain('Boardroom seating');
-    for (const item of ['Screen', 'Video call', 'Whiteboard', 'Phone']) expect(text).toContain(item);
+    // 16 Dec 2026: the plain names (as on the door), the common ones first; four, then "+1 more".
+    for (const item of ['TV screen', 'Video calls', 'Speakers', 'Whiteboard']) expect(text).toContain(item);
     expect(text).toContain('+1 more');
     const facilities = within(card).getByRole('list', { name: 'Facilities' });
     expect(facilities.querySelectorAll('[data-facility-icon]').length).toBe(4);

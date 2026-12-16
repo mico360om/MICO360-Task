@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { bookNowLabel } from '../../door-layout';
 import { dayBadge, roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, EquipmentList, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, DayBar, DoorButton, BrandMark, OfflineBadge, PreviewNote, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
+import { DoorFacilities } from '../DoorFacilities';
 import { Featured, UpcomingList, type TemplateProps } from './common';
 
 /**
@@ -76,7 +77,7 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   );
 }
 
-export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
+export function SplitTemplate({ ctl, orientation }: TemplateProps) {
   const { status, look } = ctl;
   const wide = orientation === 'landscape';
   const featured = ctl.plan.featured;
@@ -130,14 +131,8 @@ export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
           </div>
           {featured ? <Featured ctl={ctl} booking={featured} tone="light" titleSize={3.4} /> : drawing}
           <OfflineBadge ctl={ctl} />
-          {status.room.equipment?.length && (!featured || !size || Math.min(size.w, size.h) >= 500) ? (
-            <div className="mt-auto flex-none border-t" style={{ borderColor: `${look.solid}26`, paddingTop: u(1.6) }}>
-              <p className="font-bold" style={{ ...fs(1.9), marginBottom: u(1) }}>
-                Room facilities
-              </p>
-              <EquipmentList items={status.room.equipment} colour={look.solid} iconsOnly />
-            </div>
-          ) : null}
+          {/* 16 Dec 2026: labelled tiles in the card's free height (as many lines as fit, then "+N more"). */}
+          <DoorFacilities items={status.room.equipment ?? []} colour={look.solid} rows={3} fill divider={`${look.solid}26`} />
         </section>
 
         <SplitSchedule ctl={ctl} />
