@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-16
+
 ### New features
 - The whole website in Arabic: choose العربية on the top bar, in Settings or on the sign-in page and every page reads right to left in Modern Standard Arabic, with Western digits — Dashboard, My Tasks, the task panel and form, boards, projects, calendar, timeline, workload, KPIs, meetings and minutes, chat, rooms, appreciations, MICO AI, inspections, templates, the admin and settings pages, the Learning Hub and its built-in course, and the client portal. Things people type (task titles, comments, names) are never translated.
 - Emails, bell notices, phone notices, SMS and WhatsApp texts and calendar invites go out in each person's own language (Arabic emails read right to left in Outlook and Gmail). Error messages follow the page's language.
