@@ -4,6 +4,7 @@ import { attachmentDisposition } from '../clients/portal-routes';
 import type { TrainingReports } from './training-report-service';
 import { trainingLang } from './training-routes';
 import { localizeTraining, type TrainingLang } from './starter/starter-locale';
+import { requestLang } from '../../lib/export-i18n';
 
 /**
  * Training reports over HTTP (owner request; R5): administrators (everyone), Training managers (their
@@ -28,7 +29,7 @@ export async function registerTrainingReportRoutes(app: FastifyInstance, deps: T
   const me = (req: FastifyRequest) => req.user!.id;
   const nameOf = async (req: FastifyRequest) => (await deps.userName?.(me(req)).catch(() => null)) ?? null;
   const send = async (req: FastifyRequest, reply: FastifyReply, format: 'xlsx' | 'pdf') => {
-    const out = await reports.exportFile(me(req), req.query, format, await nameOf(req));
+    const out = await reports.exportFile(me(req), req.query, format, await nameOf(req), await requestLang(req));
     return reply.header('Content-Type', out.contentType).header('Content-Disposition', attachmentDisposition(out.fileName)).header('Cache-Control', 'no-store').send(out.body);
   };
 

@@ -183,3 +183,32 @@ describe('door screen health', () => {
     ]);
   });
 });
+
+// Arabic version (Dec 2026): a downloaded rooms report in Arabic (the service's English report, translated by column).
+describe('rooms reports in Arabic', () => {
+  it('roomReportIn: title, columns, fixed words, dates and times; names and titles as written; English untouched', async () => {
+    const { roomReportIn, arabicDates } = await import('./room-reports');
+    const r: RoomReport = {
+      kind: 'bookings',
+      title: 'Room bookings',
+      from: '2027-01-12',
+      to: '2027-01-12',
+      columns: [{ key: 'day', header: 'Date' }, { key: 'start', header: 'Start' }, { key: 'title', header: 'Meeting or booking' }, { key: 'status', header: 'Status' }, { key: 'organizer', header: 'Organizer' }],
+      rows: [{ day: '12 Jan 2027', start: '9:00 AM', title: 'Fabrikam site visit (Private)', status: 'Declined', organizer: 'Omar Said' }],
+      filters: ['Building: HQ'],
+    };
+    expect(roomReportIn(r, 'en')).toBe(r);
+    const a = roomReportIn(r, 'ar');
+    expect(a.title).toBe('حجوزات القاعات');
+    expect(a.columns.map((c) => c.header)).toEqual(['التاريخ', 'البدء', 'الاجتماع أو الحجز', 'الحالة', 'المنظِّم']);
+    expect(a.rows[0]).toMatchObject({ day: '12 يناير 2027', start: '9:00 ص', status: 'مرفوضة', organizer: 'Omar Said' });
+    expect(String(a.rows[0]!.title)).toContain('Fabrikam site visit');
+    expect(String(a.rows[0]!.title)).toContain('(خاص)');
+    expect(arabicDates('Tue 12 Jan, 9:00\u202fAM–10:00 PM')).toBe('الثلاثاء 12 يناير، 9:00 ص–10:00 م');
+    const x = inspectXlsx(roomReportXlsx(a, now, 'ar'));
+    expect(x.sheets).toEqual(['حجوزات القاعات']);
+    expect(x.parts.get('xl/worksheets/sheet1.xml')!).toContain('rightToLeft="1"');
+    expect(x.text.flat().join(' ')).not.toMatch(/[\u2066-\u2069]/);
+    expect(roomReportPdf(a, { generatedAt: now, timeZone: 'Asia/Muscat', generatedBy: 'Acme Admin' }, 'ar').subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

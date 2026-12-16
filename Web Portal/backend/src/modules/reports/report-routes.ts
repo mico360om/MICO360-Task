@@ -6,6 +6,7 @@ import { toCsv } from '../../lib/csv';
 import { toSpreadsheetXml } from '../../lib/xlsx';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { BRAND } from '../../lib/export-format';
+import { requestLang, words, type Lang } from '../../lib/export-i18n';
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isCompanyManagerRoles } from '../auth/company-manager';
 import { ALL_SECTIONS, loadReportBundle, reportFileName, reportPdf, reportSheets, type ReportMeta, type ReportSection } from './report-export';
@@ -190,7 +191,8 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   const rangeOf = async (req: FastifyRequest) => ({ ...resolveRange(req.query, timeZone), ...(await pickScopeOf(req)) });
 
   /** What a branded export says about itself: the filters by name, the period, who and when. */
-  async function metaFor(req: FastifyRequest, title: string): Promise<{ meta: ReportMeta; range: ReturnType<typeof resolveRange> }> {
+  async function metaFor(req: FastifyRequest, title: string, lang: Lang = 'en'): Promise<{ meta: ReportMeta; range: ReturnType<typeof resolveRange> }> {
+    const { t } = words(lang);
     const range = resolveRange(req.query, timeZone);
     const [projectName, memberName, generatedBy] = await Promise.all([
       range.projectId ? (names?.project(range.projectId) ?? null) : null,
@@ -204,8 +206,8 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
         generatedAt: new Date(),
         timeZone,
         generatedBy,
-        projectName: range.projectId ? (projectName ?? 'Selected project') : null,
-        memberName: range.userId ? (memberName ?? 'Selected member') : null,
+        projectName: range.projectId ? (projectName ?? t('Selected project')) : null,
+        memberName: range.userId ? (memberName ?? t('Selected member')) : null,
         from: range.from,
         to: range.to,
         ...(range.includeArchived ? { includeArchived: true } : {}),
@@ -214,15 +216,17 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   }
 
   async function exportReport(req: FastifyRequest, reply: FastifyReply, opts: { title: string; file: string; sections: ReportSection[]; format: 'xlsx' | 'pdf' }) {
-    const { meta, range } = await metaFor(req, opts.title);
+    // Arabic version (Dec 2026): the file is in the language of the person who downloads it.
+    const lang = await requestLang(req);
+    const { meta, range } = await metaFor(req, words(lang).t(opts.title), lang);
     const filter = { ...(range.projectId ? { projectId: range.projectId } : {}), ...(range.userId ? { userId: range.userId } : {}), ...(range.includeArchived ? { includeArchived: true } : {}), ...(await pickScopeOf(req)) };
     const bundle = await loadReportBundle(reportService, { filter, from: range.from, to: range.to });
     if (opts.format === 'xlsx') {
-      const body = buildXlsx(reportSheets(bundle, meta, opts.sections), { title: opts.title, brand: BRAND }, meta.generatedAt);
+      const body = buildXlsx(reportSheets(bundle, meta, opts.sections, lang), { title: meta.title, brand: BRAND, ...(lang === 'ar' ? { lang } : {}) }, meta.generatedAt);
       return download(reply, XLSX_CONTENT_TYPE, reportFileName(opts.file, meta, 'xlsx'), body);
     }
     const company = deps.pdfBrand ? await deps.pdfBrand(req, range.projectId ?? null).catch(() => null) : null;
-    return download(reply, 'application/pdf', reportFileName(opts.file, meta, 'pdf'), reportPdf(bundle, meta, opts.sections, company));
+    return download(reply, 'application/pdf', reportFileName(opts.file, meta, 'pdf'), reportPdf(bundle, meta, opts.sections, company, lang));
   }
 
   /** A CSV / .xls download's name, like the other exports: report + filters + the company day. */
@@ -250,9 +254,10 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   app.get('/reports/timeseries.csv', adminOnly, async (req, reply) =>
     download(reply, 'text/csv; charset=utf-8', await fileName(req, 'completion-trend', 'csv'), toCsv(await timeSeriesRows(req), TIME_SERIES_COLUMNS)),
   );
-  app.get('/reports/timeseries.xls', adminOnly, async (req, reply) =>
-    download(reply, 'application/vnd.ms-excel; charset=utf-8', await fileName(req, 'completion-trend', 'xls'), toSpreadsheetXml('Completion Trend', TIME_SERIES_COLUMNS, await timeSeriesRows(req))),
-  );
+  app.get('/reports/timeseries.xls', adminOnly, async (req, reply) => {
+    const lang = await requestLang(req);
+    return download(reply, 'application/vnd.ms-excel; charset=utf-8', await fileName(req, 'completion-trend', 'xls'), toSpreadsheetXml(words(lang).t('Completion Trend'), TIME_SERIES_COLUMNS, await timeSeriesRows(req), { lang }));
+  });
   app.get('/reports/timeseries.pdf', adminOnly, async (req, reply) =>
     exportReport(req, reply, { title: 'Completion trend', file: 'completion-trend', sections: ['trend'], format: 'pdf' }),
   );
@@ -269,7 +274,8 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     });
     app.get(`/reports/${def.key}.xls`, adminOnly, async (req, reply) => {
       const rows = await def.load(reportService, await filterOf(req));
-      return download(reply, 'application/vnd.ms-excel; charset=utf-8', await fileName(req, def.file, 'xls'), toSpreadsheetXml(def.title, def.columns, rows));
+      const lang = await requestLang(req);
+      return download(reply, 'application/vnd.ms-excel; charset=utf-8', await fileName(req, def.file, 'xls'), toSpreadsheetXml(words(lang).t(def.title), def.columns, rows, { lang }));
     });
     app.get(`/reports/${def.key}.pdf`, adminOnly, async (req, reply) =>
       exportReport(req, reply, { title: titleCase(def.title), file: def.file, sections: [def.section], format: 'pdf' }),

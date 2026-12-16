@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { userExportLang, type Lang } from '../../lib/export-i18n';
 import { createCompletionCounts } from '../project-health/completion-counts';
 import { formatFieldValue } from '../tasks/task-fields';
 import { toFieldRecord } from '../task-fields/task-field-service';
@@ -116,9 +117,9 @@ export interface PortalDeps {
   /** "Mark done" through the action item service. */
   completeActionItem: (itemId: string) => Promise<unknown>;
   /** The client copy of shown approved minutes (null: not shown for this project). */
-  minutesPdf: (projectId: string, meetingId: string) => Promise<{ pdf: Buffer; fileName: string } | null>;
+  minutesPdf: (projectId: string, meetingId: string, lang?: Lang) => Promise<{ pdf: Buffer; fileName: string } | null>;
   /** The project's client task list as a PDF. */
-  taskListPdf: (input: { projectId: string; tasks: ReturnType<typeof portalTask>[]; milestones: ReturnType<typeof portalTask>[]; percentDone: number }) => Promise<{ pdf: Buffer; fileName: string }>;
+  taskListPdf: (input: { projectId: string; tasks: ReturnType<typeof portalTask>[]; milestones: ReturnType<typeof portalTask>[]; percentDone: number; lang?: Lang }) => Promise<{ pdf: Buffer; fileName: string }>;
   /** 1.23.7: a client's upload, through the staff uploads' own rules (size, type, contents, the task's quota). */
   uploadFile?: (taskId: string, clientId: string, file: { filename: string; mimeType: string; content: Buffer }) => Promise<{ id: string; filename: string }>;
   /** 1.23.7: a stored file's bytes (a download through the portal). */
@@ -746,7 +747,9 @@ export function createPortalService(deps: PortalDeps) {
         timeZone: deps.timeZone,
         now: now(),
       });
-      const out = await deps.taskListPdf({ projectId: project.id, tasks: view.progress!.tasks, milestones: view.progress!.milestones, percentDone: view.progress!.percentDone });
+      // Arabic version: in the client's own language.
+      const lang = await userExportLang(prisma, userId);
+      const out = await deps.taskListPdf({ projectId: project.id, tasks: view.progress!.tasks, milestones: view.progress!.milestones, percentDone: view.progress!.percentDone, ...(lang === 'ar' ? { lang } : {}) });
       await record({ userId: client.id, ip: meta.ip ?? null, action: 'portal.pdf.tasks', entityId: project.id });
       return out;
     },
@@ -817,7 +820,8 @@ export function createPortalService(deps: PortalDeps) {
       needAction(grant, 'download');
       const m = await meetingFor(client.id, project.id, meetingId);
       if (!m.minutes) throw notFound();
-      const out = await deps.minutesPdf(project.id, m.id);
+      const lang = await userExportLang(prisma, userId);
+      const out = lang === 'ar' ? await deps.minutesPdf(project.id, m.id, lang) : await deps.minutesPdf(project.id, m.id);
       if (!out) throw notFound();
       await readNoticesAbout(userId, client.id, { meetingId: m.id });
       await record({ userId: client.id, ip: meta.ip ?? null, action: 'portal.pdf.minutes', entityId: m.id, newValue: { projectId: project.id } });

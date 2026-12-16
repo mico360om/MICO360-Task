@@ -5,6 +5,7 @@ import { formatDateTime, formatDay, wallClock } from '../../lib/export-format';
 import { zonedStartOfDay } from '../../lib/due-date';
 import { shiftDay } from '../../lib/working-days';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
+import { requestLang, words } from '../../lib/export-i18n';
 import { RUNS_KEPT } from './rule-definition';
 import type { RunResult } from './rule-engine';
 import type { RuleService } from './rule-service';
@@ -112,23 +113,37 @@ export async function registerRuleRoutes(api: FastifyInstance, deps: RuleRouteDe
     const rule = await deps.rules.one(id, viewer(req));
     const rows = await deps.rules.runs(id, viewer(req), filterOf(q, deps.timeZone), RUNS_KEPT);
     const at = now();
-    const notes = [
-      ...(q.result ? [`Result: ${RUN_RESULT_WORDS[q.result]}`] : []),
-      ...(q.q ? [`Words: ${q.q}`] : []),
-      ...(q.from || q.to ? [`Dates: ${q.from ? formatDay(q.from) : 'the first'} to ${q.to ? formatDay(q.to) : 'today'}`] : []),
-      `Made ${formatDateTime(at, deps.timeZone)}`,
-    ];
+    // Arabic version (Dec 2026): in the language of the person who downloads it (what each run did is the rule's own
+    // record, kept as written).
+    const lang = await requestLang(req);
+    const ar = lang === 'ar';
+    const { t } = words(lang);
+    /** A run's result ("Done": the rule did its work), context 'rule-run' first. */
+    const result = (w: string) => (t(w, undefined, 'rule-run') !== w ? t(w, undefined, 'rule-run') : t(w));
+    const notes = ar
+      ? [
+          ...(q.result ? [t('Result: {result}', { result: result(RUN_RESULT_WORDS[q.result]) })] : []),
+          ...(q.q ? [t('Words: {words}', { words: q.q })] : []),
+          ...(q.from || q.to ? [t('Dates: {from} to {to}', { from: q.from ? formatDay(q.from, {}, lang) : t('the first'), to: q.to ? formatDay(q.to, {}, lang) : t('today') })] : []),
+          t('Made {when}', { when: formatDateTime(at, deps.timeZone, lang) }),
+        ]
+      : [
+          ...(q.result ? [`Result: ${RUN_RESULT_WORDS[q.result]}`] : []),
+          ...(q.q ? [`Words: ${q.q}`] : []),
+          ...(q.from || q.to ? [`Dates: ${q.from ? formatDay(q.from) : 'the first'} to ${q.to ? formatDay(q.to) : 'today'}`] : []),
+          `Made ${formatDateTime(at, deps.timeZone)}`,
+        ];
     const body = buildXlsx(
       [
         {
-          name: 'Runs',
-          title: `Automatic rule: ${rule.name}`,
+          name: t('Runs'),
+          title: ar ? t('Automatic rule: {name}', { name: rule.name }) : `Automatic rule: ${rule.name}`,
           notes,
-          columns: [{ header: 'When', kind: 'datetime' }, { header: 'Task' }, { header: 'Result' }, { header: 'What it did', wrap: true }],
-          rows: rows.map((r) => [{ date: wallClock(r.createdAt, deps.timeZone) }, r.taskKey ?? '', RUN_RESULT_WORDS[r.result], r.summary]),
+          columns: [{ header: t('When'), kind: 'datetime' }, { header: t('Task') }, { header: t('Result') }, { header: t('What it did'), wrap: true }],
+          rows: rows.map((r) => [{ date: wallClock(r.createdAt, deps.timeZone) }, r.taskKey ?? '', result(RUN_RESULT_WORDS[r.result]), r.summary]),
         },
       ],
-      { title: `Automatic rule runs — ${rule.name}` },
+      { title: ar ? t('Automatic rule runs — {name}', { name: rule.name }) : `Automatic rule runs — ${rule.name}`, ...(ar ? { lang } : {}) },
       at,
     );
     const safe = rule.name.replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'rule';

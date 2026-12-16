@@ -213,3 +213,13 @@ describe('the inspection report PDF: the project’s company (companies)', () =>
     expect(textOf(data({ brand: { ...brand, companyName: 'Alpha LLC' }, logo }))).toContain('Alpha LLC');
   });
 });
+
+describe('the inspection report PDF in Arabic', () => {
+  it('its own words in Arabic, the form’s words as written', () => {
+    const text = textOf(data({ staff, lang: 'ar' }));
+    expect(text).toContain('تقرير الفحص');
+    expect(text).toContain('التوقيعات');
+    expect(text).toContain('Rig 3 overhaul');
+    expect(text).not.toContain('Signatures');
+  });
+});

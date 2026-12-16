@@ -5,6 +5,7 @@ import { formatDateTime, formatDay, slugPart } from '../../lib/export-format';
 import { projectIconPaths, projectInitials } from '../projects/project-icons';
 import { minutesFooter, printedAt, type MinutesBrand } from '../meetings/minutes';
 import { resolveBrand } from '../email/brand';
+import { words, type Lang } from '../../lib/export-i18n';
 import type { ClientInspection, ClientInspectionItem } from './inspection-client-copy';
 
 /**
@@ -57,6 +58,32 @@ export interface InspectionReportData {
   generatedBy?: string | null;
   /** Companies: the project's company logo (printable), on the header and the running header; null = the built-in logo. */
   logo?: Buffer | null;
+  /** Arabic version (Dec 2026): the language of whoever downloads it (default English). */
+  lang?: Lang;
+}
+
+/** The words of the report being built (set at the start of buildInspectionPdf, which runs synchronously). */
+let W = words('en');
+const AR = () => W.lang === 'ar';
+const t = (text: string, vars?: Record<string, string | number>) => W.t(text, vars);
+/** The rules' limits words ("at least 5 psi", "0 to 10 bar") in the report's language. */
+function limitsWords(limits: string): string {
+  if (!AR()) return limits;
+  const least = /^at least (.+)$/.exec(limits);
+  if (least) return t('at least {value}', { value: isolate(least[1]!) });
+  const most = /^at most (.+)$/.exec(limits);
+  if (most) return t('at most {value}', { value: isolate(most[1]!) });
+  const range = /^(-?[\d.,]+) to (.+)$/.exec(limits);
+  if (range) return t('{from} to {to}', { from: isolate(range[1]!), to: isolate(range[2]!) });
+  return isolate(limits);
+}
+/** The report's result ("2 failed", "All N/A", "Passed"), as inspection-rules words it, in the report's language. */
+function resultWords(r: ClientInspection): string {
+  if (!AR()) return r.result;
+  const c = r.counts;
+  if (c.failed > 0) return W.plural(c.failed, { one: '{count} failed', other: '{count} failed' });
+  if (c.passed === 0 && c.na > 0) return t('All N/A');
+  return t('Passed');
 }
 
 const MUTED: RGB = [0.42, 0.4, 0.38];
@@ -78,7 +105,7 @@ function shortNote(note: string, max: number, rest: string): string {
   if (note.length <= max) return note;
   const cut = note.slice(0, max);
   const at = cut.lastIndexOf(' ');
-  return `${(at > max * 0.6 ? cut.slice(0, at) : cut).trimEnd()}… (${rest})`;
+  return `${(at > max * 0.6 ? cut.slice(0, at) : cut).trimEnd()}… (${t(rest)})`;
 }
 
 /** "inspection-rig-daily-check-2026-10-27.pdf" (a title with no Latin letters is left out). */
@@ -93,33 +120,39 @@ function decodeDataUrl(url: string | null): Buffer | null {
   return m ? Buffer.from(m[1]!, 'base64') : null;
 }
 
-const resultCell = (result: string | null) => (result === 'Fail' ? 'FAIL' : result ?? '—');
+const resultCell = (result: string | null) => (result === 'Fail' ? t('FAIL') : result ? (AR() ? t(result) : result) : '—');
 
 /** A reading with what is allowed under it ("162.5 psi" / "allowed 0–150 psi"). */
 function readingCell(item: ClientInspectionItem): string {
   if (item.kind !== 'READING') return '';
-  const value = item.reading ?? (item.result === 'N/A' ? 'Not taken' : '—');
+  const value = item.reading ?? (item.result === 'N/A' ? t('Not taken') : '—');
+  if (AR()) return item.limits ? `${item.reading ? isolate(value) : value}\n${t('allowed {limits}', { limits: limitsWords(item.limits) })}` : value;
   return item.limits ? `${value}\nallowed ${item.limits}` : value;
 }
 
 export function buildInspectionPdf(d: InspectionReportData): Buffer {
+  W = words(d.lang ?? 'en');
+  const lang = W.lang;
   const { brand, project, report: r, staff } = d;
   const tz = d.timeZone;
-  const when = (iso: string | null) => (iso ? formatDateTime(new Date(iso), tz) : '—');
+  const when = (iso: string | null) => (iso ? formatDateTime(new Date(iso), tz, lang) : '—');
+  const role = (word: string) => (AR() ? t(word) : word);
+  const line = AR() ? 'rtl' : 'ltr';
   // 1.23.11 footer: the company, "Printed … by …" (the staff copy; a client's copy names no one) and
   // the page; the website and support address under them (and, on a client's copy, the postal
   // address and "Shared with you through …").
   const reach = [brand.websiteUrl, brand.supportEmail].filter((b): b is string => Boolean(b)).map(isolate).join('  ·  ');
   const footer = staff
-    ? { company: brand.companyName, printed: printedAt(d.generatedAt, tz, d.generatedBy), extra: [reach].filter(Boolean) }
-    : minutesFooter({ ...brand, companyAddress: brand.companyAddress ?? '' }, printedAt(d.generatedAt, tz), true);
+    ? { company: brand.companyName, printed: printedAt(d.generatedAt, tz, d.generatedBy, lang), extra: [reach].filter(Boolean) }
+    : minutesFooter({ ...brand, companyAddress: brand.companyAddress ?? '' }, printedAt(d.generatedAt, tz, undefined, lang), true, lang);
 
   const doc = new PdfDocument({
-    title: `Inspection report: ${r.title}`,
+    title: t('Inspection report: {title}', { title: r.title }),
     runningTitle: `${r.title} · ${project.name}`,
     palette: { brand: brand.colors?.brand, ink: brand.colors?.ink, muted: brand.colors?.muted, line: brand.colors?.line },
     footer,
     ...(d.logo ? { logo: d.logo } : {}),
+    ...(AR() ? { lang } : {}),
   });
   const brandRgb = hexToRgb(brand.colors?.brand ?? '#8B1E1E');
 
@@ -131,40 +164,51 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
     icon: projectIconPaths(project.icon),
     initials: projectInitials(project.name),
     color: project.color ? hexToRgb(project.color, brandRgb) : undefined,
-    eyebrow: 'Inspection report',
+    eyebrow: t('Inspection report'),
     title: project.name,
-    subtitle: [project.code, project.number ? `Project no. ${project.number}` : null, project.clientName].filter((b): b is string => Boolean(b)).map(isolate).join('  ·  ') || undefined,
-    badge: { text: r.result, tone: failed > 0 ? 'warning' : allNa ? 'muted' : 'success' },
+    subtitle: [project.code, project.number ? (AR() ? t('Project no. {number}', { number: project.number }) : `Project no. ${project.number}`) : null, project.clientName].filter((b): b is string => Boolean(b)).map(isolate).join('  ·  ') || undefined,
+    badge: { text: resultWords(r), tone: failed > 0 ? 'warning' : allNa ? 'muted' : 'success' },
   });
   doc.documentTitle(r.title, { direction: textDirection(r.title) });
-  const left: Array<[string, string]> = [['Date', formatDay(r.date)]];
-  if (r.place) left.push(['Place', r.place]);
+  const left: Array<[string, string]> = [[t('Date'), formatDay(r.date, {}, lang)]];
+  if (r.place) left.push([t('Place'), r.place]);
   const right: Array<[string, string]> = staff
     ? [
-        ['Inspector', staff.inspector],
-        ['Started', when(staff.startedAt)],
-        ['Finished', when(staff.finishedAt)],
-        ...(staff.task ? ([['For task', staff.task]] as Array<[string, string]>) : []),
+        [t('Inspector'), staff.inspector],
+        [t('Started'), when(staff.startedAt)],
+        [t('Finished'), when(staff.finishedAt)],
+        ...(staff.task ? ([[t('For task'), staff.task]] as Array<[string, string]>) : []),
       ]
-    : [['Items checked', String(r.counts.total)]];
+    : [[t('Items checked'), String(r.counts.total)]];
   doc.keyValueColumns(left, right);
   // A reopened and signed-again report says which signing it is (the client's copy: no names).
   if (r.revisionNumber > 1 && r.reopenedOn) {
     doc.spacer(6);
-    doc.statusStrip(`Revision ${r.revisionNumber} · reopened on ${formatDay(r.reopenedOn)}${staff?.reopenedBy ? ` by ${isolate(staff.reopenedBy)}` : ''}`, 'muted');
+    doc.statusStrip(
+      AR()
+        ? staff?.reopenedBy
+          ? t('Revision {number} · reopened on {day} by {name}', { number: r.revisionNumber, day: formatDay(r.reopenedOn, {}, lang), name: isolate(staff.reopenedBy) })
+          : t('Revision {number} · reopened on {day}', { number: r.revisionNumber, day: formatDay(r.reopenedOn, {}, lang) })
+        : `Revision ${r.revisionNumber} · reopened on ${formatDay(r.reopenedOn)}${staff?.reopenedBy ? ` by ${isolate(staff.reopenedBy)}` : ''}`,
+      'muted',
+    );
   }
 
   // ── Summary ─────────────────────────────────────────────────────────────────────────────────
   doc.spacer(6);
   doc.statTiles([
-    { label: 'Passed', value: String(r.counts.passed), tone: 'success' },
-    { label: 'Failed', value: String(failed), tone: failed > 0 ? 'danger' : 'muted' },
-    { label: 'N/A', value: String(r.counts.na), tone: 'muted' },
-    { label: 'Items', value: String(r.counts.total), tone: 'brand' },
+    { label: t('Passed'), value: String(r.counts.passed), tone: 'success' },
+    { label: t('Failed'), value: String(failed), tone: failed > 0 ? 'danger' : 'muted' },
+    { label: t('N/A'), value: String(r.counts.na), tone: 'muted' },
+    { label: t('Items'), value: String(r.counts.total), tone: 'brand' },
   ]);
-  if (failed > 0) doc.statusStrip(`${failed} ${failed === 1 ? 'ITEM' : 'ITEMS'} FAILED · listed below, and marked FAIL in the checklist`, 'warning');
-  else if (allNa) doc.statusStrip('ALL ITEMS N/A · nothing was checked', 'muted');
-  else doc.statusStrip('PASSED · every item passed or was N/A', 'success');
+  if (failed > 0)
+    doc.statusStrip(
+      AR() ? W.plural(failed, { one: '{count} ITEM FAILED · listed below, and marked FAIL in the checklist', other: '{count} ITEMS FAILED · listed below, and marked FAIL in the checklist' }) : `${failed} ${failed === 1 ? 'ITEM' : 'ITEMS'} FAILED · listed below, and marked FAIL in the checklist`,
+      'warning',
+    );
+  else if (allNa) doc.statusStrip(t('ALL ITEMS N/A · nothing was checked'), 'muted');
+  else doc.statusStrip(t('PASSED · every item passed or was N/A'), 'success');
 
   // Items are numbered through the report, so the failed list points into the checklist.
   let n = 0;
@@ -181,12 +225,12 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
   // ── The failed items, on their own ──────────────────────────────────────────────────────────
   const fails = numbered.flatMap((s) => s.rows.filter((x) => x.item.result === 'Fail').map((x) => ({ ...x, section: s.title })));
   if (fails.length) {
-    const columns: TableColumn[] = [{ header: '#', align: 'right', nowrap: true }, { header: 'Item' }, { header: 'Section' }, { header: 'Reading' }, { header: 'Note' }, ...(staff ? [{ header: 'Follow-up', nowrap: true }] : [])];
+    const columns: TableColumn[] = [{ header: '#', align: 'right', nowrap: true }, { header: t('Item') }, { header: t('Section') }, { header: t('Reading') }, { header: t('Note') }, ...(staff ? [{ header: t('Follow-up'), nowrap: true }] : [])];
     const rows = fails.map((x) => [String(x.no), x.item.label, x.section, readingCell(x.item), shortNote(x.item.note ?? '', LIST_NOTE_MAX, 'in full in the checklist'), ...(staff ? [x.followUp ?? ''] : [])]);
     const opts = tableOpts(1);
     landscapeFor(columns, rows, () =>
       doc.section(() => {
-        doc.heading(`Failed items (${fails.length})`, { color: DANGER, keepWith: doc.tableHeight(columns, rows, { ...opts, firstRows: 2 }) });
+        doc.heading(t('Failed items ({count})', { count: fails.length }), { color: DANGER, keepWith: doc.tableHeight(columns, rows, { ...opts, firstRows: 2 }) });
         doc.table(columns, rows, opts);
       }),
     );
@@ -197,11 +241,11 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
     const hasReading = s.rows.some((x) => x.item.kind === 'READING');
     const columns: TableColumn[] = [
       { header: '#', align: 'right', nowrap: true },
-      { header: 'Item' },
-      { header: 'Result', nowrap: true },
-      ...(hasReading ? [{ header: 'Reading' }] : []),
-      { header: 'Note' },
-      ...(staff ? [{ header: 'Follow-up', nowrap: true }] : []),
+      { header: t('Item') },
+      { header: t('Result'), nowrap: true },
+      ...(hasReading ? [{ header: t('Reading') }] : []),
+      { header: t('Note') },
+      ...(staff ? [{ header: t('Follow-up'), nowrap: true }] : []),
     ];
     // A long note would make a row taller than a page: its cell has the start, and the whole note follows the table.
     const longNotes = s.rows.filter((x) => (x.item.note ?? '').length > CELL_NOTE_MAX);
@@ -227,9 +271,9 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
       doc.section(() => {
         doc.heading(s.title, { keepWith: doc.tableHeight(columns, rows, { ...opts, firstRows: 2 }) });
         if (rows.length) doc.table(columns, rows, opts);
-        else doc.text('No items.', { size: TYPE.note, color: MUTED });
+        else doc.text(t('No items.'), { size: TYPE.note, color: MUTED });
         if (longNotes.length) {
-          doc.subheading(`Notes in full · ${s.title}`, { topGap: 6, keepWith: 30 });
+          doc.subheading(t('Notes in full · {section}', { section: s.title }), { topGap: 6, keepWith: 30 });
           for (const x of longNotes) {
             doc.keepTogether(30);
             doc.text(`#${x.no} · ${isolate(x.item.label)}`, { size: TYPE.note, bold: true, color: MUTED, gap: 1, direction: textDirection(x.item.label) });
@@ -246,10 +290,10 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
   const drawn: GridPicture[] = [];
   const entries: Array<{ role: string; line: string }> = [];
   for (const sig of r.signatures) {
-    const who = `${sig.role}: ${isolate(sig.name)}`;
-    const signed = `${who} · signed ${when(sig.signedAt)}`;
+    const who = AR() ? t('{role}: {name}', { role: role(sig.role), name: isolate(sig.name) }) : `${sig.role}: ${isolate(sig.name)}`;
+    const signed = AR() ? t('{who} · signed {when}', { who, when: when(sig.signedAt) }) : `${who} · signed ${when(sig.signedAt)}`;
     if (sig.typed) {
-      entries.push({ role: sig.role, line: `${signed} · typed name, not drawn` });
+      entries.push({ role: sig.role, line: AR() ? t('{signed} · typed name, not drawn', { signed }) : `${signed} · typed name, not drawn` });
       continue;
     }
     const raw = decodeDataUrl(sig.image);
@@ -257,16 +301,16 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
     if (image) {
       drawn.push({ image, caption: who });
       entries.push({ role: sig.role, line: signed });
-    } else entries.push({ role: sig.role, line: `${signed} · (signature image could not be shown)` });
+    } else entries.push({ role: sig.role, line: AR() ? t('{signed} · (signature image could not be shown)', { signed }) : `${signed} · (signature image could not be shown)` });
   }
-  for (const role of d.unsigned ?? d.report.unsigned ?? []) entries.push({ role, line: `${role}: Not signed` });
-  const order = (role: string) => (ROLE_ORDER.indexOf(role) + 1 || ROLE_ORDER.length + 1);
+  for (const who of d.unsigned ?? d.report.unsigned ?? []) entries.push({ role: who, line: AR() ? t('{role}: Not signed', { role: role(who) }) : `${who}: Not signed` });
+  const order = (who: string) => (ROLE_ORDER.indexOf(who) + 1 || ROLE_ORDER.length + 1);
   entries.sort((a, b) => order(a.role) - order(b.role));
   const gridOpts = { columns: 3, height: 64 };
   doc.section(() => {
-    doc.heading('Signatures', { keepWith: entries.length * 14 + (drawn.length ? doc.imageGridFirstRowHeight(drawn, gridOpts) + 4 : 0) });
-    for (const e of entries) doc.text(e.line, { size: TYPE.body, gap: 2, direction: 'ltr' });
-    if (!entries.length) doc.text('No signatures.', { size: TYPE.note, color: MUTED });
+    doc.heading(t('Signatures'), { keepWith: entries.length * 14 + (drawn.length ? doc.imageGridFirstRowHeight(drawn, gridOpts) + 4 : 0) });
+    for (const e of entries) doc.text(e.line, { size: TYPE.body, gap: 2, direction: line });
+    if (!entries.length) doc.text(t('No signatures.'), { size: TYPE.note, color: MUTED });
     if (drawn.length) {
       doc.spacer(4);
       doc.imageGrid(drawn, gridOpts);
@@ -276,12 +320,13 @@ export function buildInspectionPdf(d: InspectionReportData): Buffer {
   // The staff copy keeps the signings a reopen took off (they no longer count).
   const earlier = staff?.earlierRevisions ?? [];
   if (earlier.length) {
-    doc.heading('Earlier signed revisions', { keepWith: 40 });
-    doc.text('These signatures were taken off when the inspection was reopened; they no longer count.', { size: TYPE.note, color: MUTED, gap: 4 });
+    doc.heading(t('Earlier signed revisions'), { keepWith: 40 });
+    doc.text(t('These signatures were taken off when the inspection was reopened; they no longer count.'), { size: TYPE.note, color: MUTED, gap: 4 });
     for (const e of earlier) {
       doc.keepTogether(16 + e.signatures.length * 14);
-      doc.text(`Revision ${e.number} · reopened ${when(e.reopenedAt)}`, { size: TYPE.body, bold: true, gap: 1, direction: 'ltr' });
-      for (const sig of e.signatures) doc.text(`${sig.role}: ${isolate(sig.name)} · signed ${when(sig.signedAt)}`, { size: TYPE.body, inset: 10, gap: 1, direction: 'ltr' });
+      doc.text(AR() ? t('Revision {number} · reopened {when}', { number: e.number, when: when(e.reopenedAt) }) : `Revision ${e.number} · reopened ${when(e.reopenedAt)}`, { size: TYPE.body, bold: true, gap: 1, direction: line });
+      for (const sig of e.signatures)
+        doc.text(AR() ? t('{who} · signed {when}', { who: t('{role}: {name}', { role: role(sig.role), name: isolate(sig.name) }), when: when(sig.signedAt) }) : `${sig.role}: ${isolate(sig.name)} · signed ${when(sig.signedAt)}`, { size: TYPE.body, inset: 10, gap: 1, direction: line });
       doc.spacer(4);
     }
   }

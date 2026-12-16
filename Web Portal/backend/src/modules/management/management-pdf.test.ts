@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { doneCell, milestoneCell } from './management-pdf';
+import { doneCell, milestoneCell, reasonWords } from './management-pdf';
 
 // 1.23.5: the Done column says when a project counts completion by weight.
 describe('Management PDF: the Done cell', () => {
@@ -25,5 +25,15 @@ describe('Management PDF: the next milestone cell', () => {
   });
   it('a project without one shows a dash', () => {
     expect(milestoneCell(null)).toBe('—');
+  });
+});
+
+describe('Management PDF in Arabic', () => {
+  it('cells and health reasons in Arabic; English unchanged', () => {
+    expect(doneCell({ completionPct: 62, completionBy: 'WEIGHT' }, 'ar')).toBe('62% حسب الوزن');
+    expect(reasonWords('3 late tasks', 'ar')).toBe('3 مهام متأخرة');
+    expect(reasonWords('No activity for 15 days', 'ar')).toBe('لا نشاط منذ 15 يومًا');
+    expect(reasonWords('On track', 'ar')).toBe('على المسار');
+    expect(reasonWords('3 late tasks')).toBe('3 late tasks');
   });
 });

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { BRAND, fileSlug } from '../../lib/export-format';
+import { requestLang } from '../../lib/export-i18n';
 import { readProjectPicture } from '../../lib/pdf-image';
 import { withoutHiddenBlockers } from '../activity/hidden-blockers';
 import { taskPdf, taskSheets, withPictures, type TaskExportData, type TaskExportLink, type TaskExportSource } from './task-export';
@@ -82,11 +83,12 @@ export async function registerTaskExportRoutes(app: FastifyInstance, deps: TaskE
       const loaded = await deps.source.load(id);
       if (!loaded) return notFound();
       const data = await asSeenBy(loaded, user, deps);
-      const ctx = { generatedAt: new Date(), timeZone: deps.timeZone, generatedBy: (await deps.userName?.(user.id)) ?? null };
+      const lang = await requestLang(req);
+      const ctx = { generatedAt: new Date(), timeZone: deps.timeZone, generatedBy: (await deps.userName?.(user.id)) ?? null, lang };
       const file = `${data.key}-${fileSlug(data.title)}.${format}`;
       const body =
         format === 'xlsx'
-          ? buildXlsx(taskSheets(data, ctx), { title: `${data.key} · ${data.title}`, brand: BRAND }, ctx.generatedAt)
+          ? buildXlsx(taskSheets(data, ctx), { title: `${data.key} · ${data.title}`, brand: BRAND, lang }, ctx.generatedAt)
           : taskPdf(await forPdf(data, deps), { ...ctx, ...(await companyOf(id)) });
       return reply
         .header('Content-Type', format === 'xlsx' ? XLSX_CONTENT_TYPE : 'application/pdf')

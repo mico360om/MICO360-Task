@@ -3,6 +3,8 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NotFoundError } from '../../lib/http-errors';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
+import { requestLang, words, type Lang } from '../../lib/export-i18n';
+import { localeTag } from '../../lib/i18n-core';
 import { APPRECIATION_ANIMATIONS, APPRECIATION_ICONS, APPRECIATION_STATUSES, APPRECIATION_THEMES, LIMITS, PEER_LIMITS, PEER_WORDS, dayWords, normaliseTheme } from './appreciation-rules';
 import type { AppreciationService, ListFilters, ManagedRow } from './appreciation-service';
 
@@ -88,32 +90,36 @@ const listQuery = z.object({
 
 const STATUS_WORDS: Record<string, string> = { SCHEDULED: 'Scheduled', ACTIVE: 'Active', ACCEPTED: 'Accepted', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 
-/** The history as a workbook: one row per person appreciated. */
-export function appreciationXlsx(rows: ManagedRow[], timeZone: string, now: Date = new Date()): Buffer {
-  const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+/**
+ * The history as a workbook: one row per person appreciated. Arabic version (Dec 2026): in the language of the person
+ * who downloads it (the titles and messages people wrote stay as written).
+ */
+export function appreciationXlsx(rows: ManagedRow[], timeZone: string, now: Date = new Date(), lang: Lang = 'en'): Buffer {
+  const { t } = words(lang);
+  const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString(lang === 'ar' ? localeTag(lang) : 'en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
   return buildXlsx(
     [
       {
-        name: 'Appreciations',
-        title: 'Employee appreciations',
-        notes: [`Generated ${at(now.toISOString())}`],
+        name: t('Appreciations'),
+        title: t('Employee appreciations'),
+        notes: [t('Generated {when}', { when: at(now.toISOString()) })],
         columns: [
-          { header: 'Day', kind: 'date' },
-          { header: 'Person' },
-          { header: 'Company' },
-          { header: 'Title' },
-          { header: 'Message', wrap: true },
-          { header: 'Template' },
-          { header: 'Status' },
-          { header: 'Accepted at' },
-          { header: 'Note', wrap: true },
-          { header: 'Sent by' },
-          { header: 'From a colleague' },
+          { header: t('Day'), kind: 'date' },
+          { header: t('Person') },
+          { header: t('Company') },
+          { header: t('Title') },
+          { header: t('Message'), wrap: true },
+          { header: t('Template') },
+          { header: t('Status') },
+          { header: t('Accepted at') },
+          { header: t('Note'), wrap: true },
+          { header: t('Sent by') },
+          { header: t('From a colleague') },
         ],
-        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ?? r.status, at(r.acceptedAt), r.acceptNote ?? '', r.sender.name, r.colleague ? 'Yes' : '']),
+        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ? t(STATUS_WORDS[r.status]!, undefined, 'appreciation') : r.status, at(r.acceptedAt), r.acceptNote ?? '', r.sender.name, r.colleague ? t('Yes') : '']),
       },
     ],
-    { title: 'Employee appreciations', brand: '#B91C1C' },
+    { title: t('Employee appreciations'), brand: '#B91C1C', ...(lang === 'ar' ? { lang } : {}) },
     now,
   );
 }
@@ -181,11 +187,12 @@ export async function registerAppreciationRoutes(app: FastifyInstance, deps: App
   app.get('/appreciations/manage/export.xlsx', auth, async (req, reply) => {
     const rows = await service.exportRows(me(req), filters(req));
     const day = service.today();
+    const lang = await requestLang(req);
     return reply
       .header('Content-Type', XLSX_CONTENT_TYPE)
       .header('Content-Disposition', `attachment; filename="Appreciations ${dayWords(day)}.xlsx"`)
       .header('Cache-Control', 'no-store')
-      .send(appreciationXlsx(rows, deps.timeZone));
+      .send(appreciationXlsx(rows, deps.timeZone, new Date(), lang));
   });
   app.patch('/appreciations/manage/:id', auth, async (req) => ({ data: await service.update(me(req), idOf(req), editBody.parse(req.body), req.ip) }));
   app.post('/appreciations/manage/:id/cancel', auth, async (req) => ({ data: await service.cancel(me(req), idOf(req), req.ip) }));

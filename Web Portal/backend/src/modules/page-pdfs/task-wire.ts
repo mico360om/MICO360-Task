@@ -1,4 +1,5 @@
 /** The task and project fields the page PDFs print, as the pages' own routes send them (JSON: dates as strings). */
+import { L, joinList } from './page-pdf-kit';
 import { dueDayKey } from '../../lib/due-date';
 
 export interface TaskWire {
@@ -43,8 +44,8 @@ export function isOverdue(t: TaskWire, today: string, timeZone: string): boolean
 /** "Omar Said, Mariam +2". */
 export function assigneeWords(t: Pick<TaskWire, 'assignees'>, max = 2): string {
   const names = (t.assignees ?? []).map((a) => a.name);
-  if (names.length === 0) return 'Unassigned';
-  return names.length > max ? `${names.slice(0, max).join(', ')} +${names.length - max}` : names.join(', ');
+  if (names.length === 0) return L('Unassigned');
+  return names.length > max ? `${joinList(names.slice(0, max))} +${names.length - max}` : joinList(names);
 }
 
 /** "3/5" checklist items done, or '' without a checklist. */

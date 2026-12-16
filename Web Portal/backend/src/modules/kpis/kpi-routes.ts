@@ -7,6 +7,7 @@ import { NO_PICK, type PickOf } from '../companies/company-pick';
 import type { PdfBrand } from '../companies/company-branding';
 import { PERIOD_KINDS, type PeriodAsk } from './kpi-defs';
 import type { KpiService, KpiViewer } from './kpi-service';
+import { requestLang } from '../../lib/export-i18n';
 import { buildManagementKpiPdf, buildManagementKpiXlsx, buildProjectKpiPdf, buildProjectKpiXlsx, managementKpiFileName, projectKpiFileName } from './kpi-export';
 
 export interface KpiRouteDeps {
@@ -127,7 +128,7 @@ export async function registerKpiRoutes(app: FastifyInstance, deps: KpiRouteDeps
     const id = await visibleProject(req);
     file(req);
     const k = await service.projectKpis(viewer(req), id, parsePeriod(req.query));
-    const pdf = buildProjectKpiPdf(k, { generatedBy: await nameOf(req), company: await brandOf(req, id) });
+    const pdf = buildProjectKpiPdf(k, { generatedBy: await nameOf(req), company: await brandOf(req, id), lang: await requestLang(req) });
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${projectKpiFileName(k, 'pdf')}"`).header('Cache-Control', 'no-store').send(pdf);
   });
 
@@ -135,7 +136,7 @@ export async function registerKpiRoutes(app: FastifyInstance, deps: KpiRouteDeps
     const id = await visibleProject(req);
     file(req);
     const k = await service.projectKpis(viewer(req), id, parsePeriod(req.query));
-    const body = buildProjectKpiXlsx(k, { generatedBy: await nameOf(req) });
+    const body = buildProjectKpiXlsx(k, { generatedBy: await nameOf(req), lang: await requestLang(req) });
     return reply.header('Content-Type', XLSX_CONTENT_TYPE).header('Content-Disposition', `attachment; filename="${projectKpiFileName(k, 'xlsx')}"`).header('Cache-Control', 'no-store').send(body);
   });
 
@@ -183,7 +184,7 @@ export async function registerKpiRoutes(app: FastifyInstance, deps: KpiRouteDeps
   app.get('/kpis/management.xlsx', auth, async (req, reply) => {
     file(req);
     const t = await service.managementKpis(viewer(req), parseManagementFilters(req.query), await pickOf(req), parsePeriod(req.query));
-    const body = buildManagementKpiXlsx(t, { generatedBy: await nameOf(req) });
+    const body = buildManagementKpiXlsx(t, { generatedBy: await nameOf(req), lang: await requestLang(req) });
     return reply.header('Content-Type', XLSX_CONTENT_TYPE).header('Content-Disposition', `attachment; filename="${managementKpiFileName(t, 'xlsx')}"`).header('Cache-Control', 'no-store').send(body);
   });
 
@@ -197,7 +198,7 @@ export async function registerKpiRoutes(app: FastifyInstance, deps: KpiRouteDeps
     // One read of every project's facts for all the pages (review I7), never one per project.
     const pages = await service.managementPages(v, filters, pick, period);
     const one = t.rows.length === 1 ? t.rows[0]!.project.id : null;
-    const pdf = buildManagementKpiPdf(t, pages, { generatedBy: await nameOf(req), company: await brandOf(req, one) });
+    const pdf = buildManagementKpiPdf(t, pages, { generatedBy: await nameOf(req), company: await brandOf(req, one), lang: await requestLang(req) });
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${managementKpiFileName(t, 'pdf')}"`).header('Cache-Control', 'no-store').send(pdf);
   });
 

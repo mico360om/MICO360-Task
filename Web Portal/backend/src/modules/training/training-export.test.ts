@@ -157,3 +157,14 @@ describe('file names', () => {
     expect(trainingReportFileName({ by: 'department' }, 'pdf', '2026-11-11')).toBe('Learning Hub report by department 2026-11-11.pdf');
   });
 });
+
+describe('training report in Arabic (the downloader’s language)', () => {
+  it('Arabic words, the people’s own text as typed, sheets right to left', () => {
+    const pdf = inspectPdf(buildTrainingReportPdf(report, { ...meta, lang: 'ar' })).pages.flat().join('\n');
+    expect(pdf).toContain('تقرير مركز التعلّم');
+    expect(pdf).toContain('Tasks basics');
+    const x = inspectXlsx(buildTrainingReportXlsx(report, { ...meta, lang: 'ar' }));
+    expect(x.sheets[0]).toBe('الملخص');
+    expect(x.parts.get('xl/worksheets/sheet1.xml')).toContain('rightToLeft="1"');
+  });
+});

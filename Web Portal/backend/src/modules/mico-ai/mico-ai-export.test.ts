@@ -350,3 +350,22 @@ describe('MICO AI answer report: the whole answer as one PDF', () => {
     expect(answerFileName({ ...asAnswer(doc, []), chatTitle: 'المهام المتأخرة', question: 'ما هي المهام المتأخرة؟' })).toBe('mico-ai-answer-2026-10-24.pdf');
   });
 });
+
+// Arabic version (Dec 2026): the downloader's language — the fixed words in Arabic, the chat's own words as written.
+describe('MICO AI downloads in Arabic', () => {
+  it('Excel: right to left, Arabic column names and notes; the rows as stored', () => {
+    const x = inspectXlsx(tableXlsx(doc, 'ar'));
+    expect(x.parts.get('xl/worksheets/sheet1.xml')!).toContain('rightToLeft="1"');
+    const text = x.text[0]!.join(' | ');
+    for (const s of ['المهمة', 'العنوان', 'مسندة إلى', 'السؤال: Which tasks are overdue in Rig Inspection, and who has them?', 'Pressure test report', 'تحديث مخزون الصمامات']) expect(text).toContain(s);
+    expect(text).not.toMatch(/[\u2066-\u2069]/);
+  });
+
+  it('PDF: builds in Arabic; English unchanged by the default', () => {
+    expect(tablePdf(doc, null, 'ar').subarray(0, 4).toString()).toBe('%PDF');
+    expect(answerPdf({ ...doc, tables: [doc.table], sources: [] }, null, 'ar').subarray(0, 4).toString()).toBe('%PDF');
+    expect(cellText('days', 5, 'ar')).toBe('5 أيام');
+    expect(cellText('date', '2026-10-19', 'ar')).toBe('19 أكتوبر 2026');
+    expect(cellText('days', 5)).toBe('5 days');
+  });
+});

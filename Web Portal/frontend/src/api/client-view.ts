@@ -1,5 +1,6 @@
 import { ApiError } from '../lib/api-client';
 import { fileNameFromDisposition } from '../lib/download';
+import { currentLang } from '../lib/i18n';
 import type { FinalMinutesContent } from './meetings';
 import type { ClientInspection, ClientInspectionSummary } from './inspections';
 
@@ -113,16 +114,19 @@ export function clientViewApi(link: string, opts: { baseUrl?: string; fetch?: ty
       await send('/sign-out', { method: 'POST' });
     },
     minutesPdf: async (meetingId: string): Promise<{ blob: Blob; fileName: string }> => {
-      const res = await send(`/minutes/${encodeURIComponent(meetingId)}/pdf`);
+      const res = await send(`/minutes/${encodeURIComponent(meetingId)}/pdf${pdfLang()}`);
       return { blob: await res.blob(), fileName: fileNameFromDisposition(res.headers.get('Content-Disposition')) ?? 'minutes.pdf' };
     },
     /** One shown report in full (its items and signatures), read when it is opened. */
     inspection: async (inspectionId: string): Promise<ClientInspection> => ((await (await send(`/inspections/${encodeURIComponent(inspectionId)}`)).json()) as { data: ClientInspection }).data,
     inspectionPdf: async (inspectionId: string): Promise<{ blob: Blob; fileName: string }> => {
-      const res = await send(`/inspections/${encodeURIComponent(inspectionId)}/pdf`);
+      const res = await send(`/inspections/${encodeURIComponent(inspectionId)}/pdf${pdfLang()}`);
       return { blob: await res.blob(), fileName: fileNameFromDisposition(res.headers.get('Content-Disposition')) ?? 'inspection-report.pdf' };
     },
   };
 }
+
+/** Arabic version: a shared-link client has no account, so its PDFs ask for the page's language. */
+const pdfLang = (): string => (currentLang() === 'ar' ? '?lang=ar' : '');
 
 export type ClientViewApi = ReturnType<typeof clientViewApi>;

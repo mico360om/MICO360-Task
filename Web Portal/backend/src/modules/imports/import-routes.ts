@@ -6,6 +6,7 @@ import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { IMPORT_FIELDS, IMPORT_KINDS, suggestMatches, type ImportKind } from './import-fields';
 import { ImportFileError, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, readImportFile } from './import-read';
 import { problemRowsFile, templateFile, type ImportDownload } from './import-files';
+import { requestLang } from '../../lib/export-i18n';
 import type { ImportActor, ImportInput, ImportService } from './import-service';
 
 /**
@@ -91,7 +92,8 @@ export async function registerImportRoutes(app: FastifyInstance, deps: ImportRou
   app.get('/imports/templates/:kind', signedIn, async (req, reply) => {
     const kind = kindOf((req.params as { kind: string }).kind);
     const { format } = z.object({ format: z.enum(['xlsx', 'csv']).optional() }).parse(req.query ?? {});
-    return sendFile(reply, templateFile(kind, format ?? 'xlsx'));
+    // Arabic version (Dec 2026): the .xlsx template's instructions in the downloader's language.
+    return sendFile(reply, templateFile(kind, format ?? 'xlsx', await requestLang(req)));
   });
 
   app.post('/imports/read', signedIn, async (req) => {

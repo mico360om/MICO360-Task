@@ -20,7 +20,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import PDFDocument from 'pdfkit';
-import { drawTextLine, layoutStyledText, layoutText, lineBox, measureText, registerPdfFonts, type StyledRun, type TextLine } from './pdf-text';
+import { drawTextLine, layoutStyledText, layoutText, lineBox, measureText, registerPdfFonts, withArabicFace, type StyledRun, type TextLine } from './pdf-text';
+import { exportT, type Lang } from './export-i18n';
 import { printableImage } from './pdf-image';
 import { fitColumns, measureColumns, paginateRows } from './pdf-table-layout';
 import { DUE_SOON_TONES, OVERDUE_TONES, STATUS_TONES, type Tone } from './colour-scheme';
@@ -212,6 +213,13 @@ export interface PdfDocumentOptions {
   logo?: Buffer | null;
   /** Accepted for older callers; since 1.23.11 every PDF is set on one standard. */
   density?: PdfDensity;
+  /**
+   * Arabic version (Dec 2026): the language the document is made in — the person who downloads it. 'ar' mirrors the
+   * layout (right to left: headers, tables, key/value rows, summary strips, charts, drawn blocks, running header and
+   * footer), sets Arabic in IBM Plex Sans Arabic and says the document's own words ("Page 1 of 2") in Arabic. Text
+   * people wrote keeps its own direction (an English title still reads left to right). Default English: as before.
+   */
+  lang?: Lang;
 }
 
 /** Accepted for older callers (see PdfDocumentOptions.density). */
@@ -305,7 +313,12 @@ export interface PdfPainter {
   /** Diagonal hatching inside a box (a late part, a day off). */
   hatch(x: number, y: number, w: number, h: number, stroke: RGB | string, gap?: number): void;
   /** One line of text; with `maxWidth` it shrinks a little (to `minSize`), then ends with "…". Returns its width. */
-  text(x: number, y: number, text: string, options?: { size?: number; minSize?: number; bold?: boolean; color?: RGB | string; maxWidth?: number; align?: 'left' | 'center' | 'right' | 'start' }): number;
+  text(
+    x: number,
+    y: number,
+    text: string,
+    options?: { size?: number; minSize?: number; bold?: boolean; color?: RGB | string; maxWidth?: number; align?: 'left' | 'center' | 'right' | 'start'; direction?: TextDirection },
+  ): number;
   /** Text wrapped to `maxWidth`, at most `maxLines` lines (the last ends with "…" when cut). Returns the height used. */
   lines(x: number, y: number, text: string, options: { size?: number; bold?: boolean; color?: RGB | string; maxWidth: number; maxLines?: number; align?: 'left' | 'center' }): number;
   /** The height lines() would use. */
@@ -325,9 +338,9 @@ export function contentWidthOf(orientation: PageOrientation = 'portrait'): numbe
 
 const NUMERIC = /^[-+]?[\d,]*\.?\d+%?$/;
 /** "12 Nov 2026", "3 Dec", "1 Oct 2026, 13:15", "12 Nov 2026 · Overdue". */
-const DATE = /^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?(?:, \d{1,2}:\d{2})?(?: · .+)?$/;
+const DATE = /^\d{1,2} (?:[A-Z][a-z]{2}|[\u0621-\u064A]+)(?: \d{4})?(?:[,،] \d{1,2}:\d{2})?(?: · .+)?$/;
 /** The date itself at the start of such a cell. */
-const DATE_PART = /^\d{1,2} [A-Z][a-z]{2}(?: \d{4})?(?:, \d{1,2}:\d{2})?/;
+const DATE_PART = /^\d{1,2} (?:[A-Z][a-z]{2}|[\u0621-\u064A]+)(?: \d{4})?(?:[,،] \d{1,2}:\d{2})?/;
 
 /** A block of formatted text for richBlocks: a paragraph, a heading or a list item. */
 export interface PdfRichBlock {
@@ -393,8 +406,11 @@ export class PdfDocument {
   private brandMark: { from?: RGB; to?: RGB } | null = null;
   private readonly footers = new Map<PageOrientation, FooterLayout>();
   private lastLine: LastLine | null = null;
+  /** Right to left (an Arabic document): the layout is mirrored. */
+  private readonly rtl: boolean;
 
   constructor(private readonly opts: PdfDocumentOptions = {}) {
+    this.rtl = opts.lang === 'ar';
     this.orientation = opts.orientation ?? 'portrait';
     const p = opts.palette ?? {};
     this.pal = {
@@ -414,6 +430,55 @@ export class PdfDocument {
     });
     registerPdfFonts(this.pdfkit);
     this.companyMark = opts.logo ? this.openImage(opts.logo) : null;
+    // An Arabic document sets Arabic in Plex: every method (and the drawing callbacks it runs) works with that face.
+    // A method that returns the document (to chain calls) returns this wrapper, so the chain keeps the face.
+    if (this.rtl) {
+      const proxy: PdfDocument = new Proxy(this, {
+        get(target, prop, receiver) {
+          return withArabicFace('plex', () => {
+            const value = Reflect.get(target, prop, receiver) as unknown;
+            if (typeof value !== 'function') return value;
+            return (...args: unknown[]) =>
+              withArabicFace('plex', () => {
+                const out = (value as (...a: unknown[]) => unknown).apply(target, args);
+                return out === target ? proxy : out;
+              });
+          });
+        },
+      });
+      return proxy;
+    }
+  }
+
+  /** The language the document is made in. */
+  get lang(): Lang {
+    return this.rtl ? 'ar' : 'en';
+  }
+
+  /** Whether the layout is mirrored (an Arabic document). */
+  get isRtl(): boolean {
+    return this.rtl;
+  }
+
+  /** The document's own words in its language. */
+  private word(text: string, vars?: Record<string, string | number>): string {
+    return exportT(this.lang).t(text, vars);
+  }
+
+  /** A box laid out left to right (its left edge `x`, `w` wide) where it is printed: mirrored in an Arabic document. */
+  private mirrorX(x: number, w: number): number {
+    return this.rtl ? this.pageWidth - x - w : x;
+  }
+
+  /** An alignment of a left-to-right layout where it is printed (left and right swap in an Arabic document). */
+  private mirrorAlign(align: TextAlign): TextAlign {
+    if (!this.rtl) return align;
+    return align === 'left' ? 'right' : align === 'right' ? 'left' : align;
+  }
+
+  /** The direction the document's own words (headings, labels) are set in: right to left in Arabic, else by their letters. */
+  private get chromeDir(): TextDirection | undefined {
+    return this.rtl ? 'rtl' : undefined;
   }
 
   // ── Pages ────────────────────────────────────────────────────────────────────────────────────
@@ -585,11 +650,11 @@ export class PdfDocument {
     const img = this.logo();
     const right = this.margin + this.contentWidth;
     if (!img) {
-      this.logoMark(right - h, this.pageHeight - top - h, h, undefined, undefined, doc);
+      this.logoMark(this.mirrorX(right - h, h), this.pageHeight - top - h, h, undefined, undefined, doc);
       return h;
     }
     const box = fitBox(img.width, img.height, maxW, h);
-    this.drawOpened(img, right - box.w, top + (h - box.h) / 2, box.w, box.h, doc);
+    this.drawOpened(img, this.mirrorX(right - box.w, box.w), top + (h - box.h) / 2, box.w, box.h, doc);
     return box.w;
   }
 
@@ -622,7 +687,7 @@ export class PdfDocument {
 
   /** A crisp 0.5 pt hairline across the content width, on a half-point position. */
   private hairline(top: number, color: RGB = this.pal.line, doc: PDFKit.PDFDocument = this.ink, width = this.contentWidth): void {
-    this.fillRect(this.margin, snap(top, this.pageHeight), width, 0.5, color, doc);
+    this.fillRect(this.mirrorX(this.margin, width), snap(top, this.pageHeight), width, 0.5, color, doc);
   }
 
   /** Draw a laid-out line on `baseline`, aligned inside [left, left + width]. Returns where its left end is. */
@@ -747,29 +812,30 @@ export class PdfDocument {
     let right = this.margin + this.contentWidth - logoW - 10;
     if (o.badge) {
       const size = TYPE.label;
-      const line = layoutText(o.badge.text.toUpperCase(), { size, bold: true })[0]!;
+      const line = layoutText(o.badge.text.toUpperCase(), { size, bold: true, direction: this.chromeDir })[0]!;
       const tone = o.badge.tone === 'success' ? SUCCESS : o.badge.tone === 'warning' ? WARNING : this.pal.muted;
       const w = line.width + 14;
       const h = 15;
       const bx = right - w;
       const by = top + (MARK - h) / 2;
-      this.ink.save().roundedRect(bx, by, w, h, h / 2).fill(toHex(mix(tone, WHITE, 0.86))).restore();
-      this.ink.save().lineWidth(0.5).roundedRect(bx, by, w, h, h / 2).stroke(toHex(tone)).restore();
-      drawTextLine(this.ink, line, bx + 7, by + h / 2 + size * 0.36, size, toHex(darken(tone, 0.2)));
+      const px = this.mirrorX(bx, w);
+      this.ink.save().roundedRect(px, by, w, h, h / 2).fill(toHex(mix(tone, WHITE, 0.86))).restore();
+      this.ink.save().lineWidth(0.5).roundedRect(px, by, w, h, h / 2).stroke(toHex(tone)).restore();
+      drawTextLine(this.ink, line, px + 7, by + h / 2 + size * 0.36, size, toHex(darken(tone, 0.2)));
       right = bx - 10;
     }
     // The mark on the left.
     let tx = this.margin;
     if (o.mark) {
-      if ('project' in o.mark) this.drawMark(o.mark.project, tx, top, MARK);
-      else this.logoMark(tx, this.pageHeight - top - MARK, MARK, o.mark.brand.from, o.mark.brand.to);
+      if ('project' in o.mark) this.drawMark(o.mark.project, this.mirrorX(tx, MARK), top, MARK);
+      else this.logoMark(this.mirrorX(tx, MARK), this.pageHeight - top - MARK, MARK, o.mark.brand.from, o.mark.brand.to);
       tx += MARK + 8;
     }
     const tw = Math.max(80, right - tx);
     const fit = (text: string, size: number, min: number, bold: boolean, color: RGB) => {
       let sz = size;
       while (sz > min && measureText(text, sz, bold) > tw) sz -= 0.5;
-      return { size: sz, color, bold, lines: layoutText(text, { size: sz, bold, maxWidth: tw }) };
+      return { size: sz, color, bold, lines: layoutText(text, { size: sz, bold, maxWidth: tw, direction: this.chromeDir }) };
     };
     type Block = ReturnType<typeof fit> & { beside?: ReturnType<typeof fit> };
     const blocks: Block[] = [];
@@ -794,11 +860,12 @@ export class PdfDocument {
     for (const b of blocks) {
       for (const ln of b.lines) {
         const box = boxOf(ln, b.size);
-        drawTextLine(this.ink, ln, tx, y + box.ascent, b.size, toHex(b.color));
+        drawTextLine(this.ink, ln, this.mirrorX(tx, ln.width), y + box.ascent, b.size, toHex(b.color));
         if (b.beside) {
           const dot = layoutText('·', { size: b.size })[0]!;
-          drawTextLine(this.ink, dot, tx + ln.width + 4, y + box.ascent, b.size, toHex(this.pal.muted));
-          drawTextLine(this.ink, b.beside.lines[0]!, tx + ln.width + 4 + dot.width + 4, y + box.ascent, b.beside.size, toHex(b.beside.color));
+          const beside = b.beside.lines[0]!;
+          drawTextLine(this.ink, dot, this.mirrorX(tx + ln.width + 4, dot.width), y + box.ascent, b.size, toHex(this.pal.muted));
+          drawTextLine(this.ink, beside, this.mirrorX(tx + ln.width + 4 + dot.width + 4, beside.width), y + box.ascent, b.beside.size, toHex(b.beside.color));
         }
         y += box.height;
       }
@@ -829,8 +896,8 @@ export class PdfDocument {
   partBand(title: string, options: { topGap?: number; keepWith?: number } = {}): this {
     const size = TYPE.part;
     this.spacer(options.topGap ?? 12);
-    this.ensure(this.textHeight(title, { bold: true, size }) + 9 + Math.max(40, options.keepWith ?? 0));
-    this.text(title, { bold: true, size, color: this.pal.brand });
+    this.ensure(this.textHeight(title, { bold: true, size, direction: this.chromeDir }) + 9 + Math.max(40, options.keepWith ?? 0));
+    this.text(title, { bold: true, size, color: this.pal.brand, direction: this.chromeDir });
     this.y += 2;
     this.fillRect(this.margin, Math.round(this.y), this.contentWidth, 1, this.pal.brand);
     this.y = Math.round(this.y) + 1 + 6;
@@ -845,13 +912,13 @@ export class PdfDocument {
     const color = tone === 'success' ? SUCCESS : tone === 'warning' ? WARNING : this.pal.muted;
     // One slim line: a faint tint with an edge in the tone, the words a shade darker for contrast.
     const size = TYPE.small;
-    const lines = layoutText(text, { size, bold: true, maxWidth: this.contentWidth - 18 });
+    const lines = layoutText(text, { size, bold: true, maxWidth: this.contentWidth - 18, direction: this.chromeDir });
     const padY = 3;
     const h = lines.reduce((t, ln) => t + lineBox(ln, size).height, 0) + padY * 2;
     this.ensure(h + 6);
     const top = this.y;
     this.fillRect(this.margin, top, this.contentWidth, h, mix(color, WHITE, 0.9));
-    this.fillRect(this.margin, top, 2, h, color);
+    this.fillRect(this.mirrorX(this.margin, 2), top, 2, h, color);
     let y = top + padY;
     for (const ln of lines) {
       const box = lineBox(ln, size);
@@ -867,7 +934,7 @@ export class PdfDocument {
     const size = TYPE.subheading;
     this.spacer(options.topGap ?? 6);
     this.ensure(size * 1.6 + Math.max(28, options.keepWith ?? 0));
-    this.text(text, { bold: true, size, color: this.pal.ink, gap: 2 });
+    this.text(text, { bold: true, size, color: this.pal.ink, gap: 2, direction: this.chromeDir });
     return this;
   }
 
@@ -895,7 +962,7 @@ export class PdfDocument {
     const colW = (this.contentWidth - gutter) / 2;
     const columns = [left, right];
     const laid = columns.map((col) => {
-      const labels = col.map(([label]) => layoutText(label, { size, bold: true })[0]!);
+      const labels = col.map(([label]) => layoutText(label, { size, bold: true, direction: this.chromeDir })[0]!);
       const labelW = Math.max(0, ...labels.map((l) => l.width)) + size * 0.9;
       const rows = col.map(([, value, href], i) => {
         const values = href ? layoutStyledText([{ text: value || '—', href }], { size, maxWidth: colW - labelW }) : layoutText(value || '—', { size, maxWidth: colW - labelW });
@@ -913,8 +980,8 @@ export class PdfDocument {
         row.values.forEach((ln, j) => {
           const box = row.boxes[j]!;
           const baseline = y + box.ascent;
-          if (j === 0) this.placeLine(row.label, left, col.labelW, baseline, size, this.pal.muted, 'left');
-          this.placeLine(ln, left + col.labelW, colW - col.labelW, baseline, size, this.pal.ink, row.values.length === 1 ? 'left' : 'start');
+          if (j === 0) this.placeLine(row.label, this.mirrorX(left, col.labelW), col.labelW, baseline, size, this.pal.muted, this.mirrorAlign('left'));
+          this.placeLine(ln, this.mirrorX(left + col.labelW, colW - col.labelW), colW - col.labelW, baseline, size, this.pal.ink, this.mirrorAlign(row.values.length === 1 ? 'left' : 'start'));
           y += box.height;
         });
       }
@@ -978,8 +1045,16 @@ export class PdfDocument {
     for (const line of lines) {
       const box = lineBox(line, size);
       this.ensure(box.height);
-      if (options.bar) this.fillRect(Math.max(this.margin, left - 10), this.y, 1.5, box.height, options.bar);
-      const x = this.placeLine(line, line.rtl ? left : left + indent, width, this.y + box.ascent, size, color, options.align ?? 'start');
+      let x: number;
+      if (this.rtl) {
+        // Mirrored: the inset (a nested block) from the right edge, the indent from the line's own starting edge.
+        const right = this.margin + this.contentWidth - (options.inset ?? 0);
+        if (options.bar) this.fillRect(Math.min(this.margin + this.contentWidth - 1.5, right + 8.5), this.y, 1.5, box.height, options.bar);
+        x = this.placeLine(line, line.rtl ? this.margin : this.margin + indent, width, this.y + box.ascent, size, color, this.mirrorAlign(options.align ?? 'start'));
+      } else {
+        if (options.bar) this.fillRect(Math.max(this.margin, left - 10), this.y, 1.5, box.height, options.bar);
+        x = this.placeLine(line, line.rtl ? left : left + indent, width, this.y + box.ascent, size, color, options.align ?? 'start');
+      }
       last = [line, x, this.y + box.ascent];
       this.y += box.height;
     }
@@ -1000,7 +1075,7 @@ export class PdfDocument {
     const color = options.color ?? this.pal.muted;
     const prev = this.lastLine;
     const last = prev && prev.after === this.y && prev.page === this.pageNo ? prev : null;
-    const rtl = options.direction ? options.direction === 'rtl' : (last?.rtl ?? false);
+    const rtl = options.direction ? options.direction === 'rtl' : (last?.rtl ?? this.rtl);
     const lines = layoutText(content, { size, maxWidth: this.contentWidth, direction: rtl ? 'rtl' : 'ltr' });
     const left = this.margin;
     const right = this.margin + this.contentWidth;
@@ -1079,7 +1154,7 @@ export class PdfDocument {
       this.ensure(rowH);
       const top = this.y;
       row.forEach((it, i) => {
-        const x = this.margin + i * (w + gap);
+        const x = this.mirrorX(this.margin + i * (w + gap), w);
         this.ink.save().roundedRect(x, top, w, h, 3).fill(toHex(mix(this.pal.line, WHITE, 0.7))).restore();
         this.ink.image(it.image, x + 2, top + 2, { fit: [w - 4, h - 4], align: 'center', valign: 'center' });
         this.ink.save().lineWidth(0.5).roundedRect(x, top, w, h, 3).stroke(toHex(this.pal.line)).restore();
@@ -1119,11 +1194,11 @@ export class PdfDocument {
     const after = 4;
     this.spacer(options.topGap ?? PDF_STANDARD.space.l);
     // Heading + rule + the start of what follows (at least two lines of text, or `keepWith` points).
-    const own = this.textHeight(text, { bold: true, size });
+    const own = this.textHeight(text, { bold: true, size, direction: this.chromeDir });
     const below = ruleGap + 0.5 + after;
     const twoLines = lineBox(null, TYPE.body).height * 2;
     this.ensure(own + below + Math.max(twoLines, Math.min(options.keepWith ?? 0, this.contentBottom - CONTINUATION_TOP - own - below)));
-    this.text(text, { bold: true, size, color: options.color ?? this.pal.brand });
+    this.text(text, { bold: true, size, color: options.color ?? this.pal.brand, direction: this.chromeDir });
     let aside = options.aside ?? null;
     const last = this.lastLine;
     if (aside && last) {
@@ -1139,7 +1214,7 @@ export class PdfDocument {
     this.y += ruleGap;
     this.hairline(this.y);
     this.y += 0.5 + after;
-    if (aside) this.text(aside, { size: TYPE.small, color: this.pal.muted, gap: 2 });
+    if (aside) this.text(aside, { size: TYPE.small, color: this.pal.muted, gap: 2, direction: this.chromeDir });
     this.lastLine = null;
     return this;
   }
@@ -1151,7 +1226,7 @@ export class PdfDocument {
    */
   keyValue(label: string, value: string, options: { size?: number } = {}): this {
     const size = options.size ?? TYPE.data;
-    const labelLine = layoutText(label, { size, bold: true })[0]!;
+    const labelLine = layoutText(label, { size, bold: true, direction: this.chromeDir })[0]!;
     const labelWidth = labelLine.width + size * 0.9;
     const valueWidth = this.contentWidth - labelWidth;
     const valueLines = layoutText(value || '—', { size, maxWidth: valueWidth });
@@ -1160,8 +1235,8 @@ export class PdfDocument {
       const box = lineBox(ln, size, ln.arabic || (i === 0 && labelLine.arabic));
       this.ensure(box.height);
       const baseline = this.y + box.ascent;
-      if (i === 0) this.placeLine(labelLine, this.margin, labelWidth, baseline, size, this.pal.muted, 'left');
-      this.placeLine(ln, this.margin + labelWidth, valueWidth, baseline, size, this.pal.ink, valueLines.length === 1 ? 'left' : 'start');
+      if (i === 0) this.placeLine(labelLine, this.mirrorX(this.margin, labelWidth), labelWidth, baseline, size, this.pal.muted, this.mirrorAlign('left'));
+      this.placeLine(ln, this.mirrorX(this.margin + labelWidth, valueWidth), valueWidth, baseline, size, this.pal.ink, this.mirrorAlign(valueLines.length === 1 ? 'left' : 'start'));
       this.y += box.height;
     });
     return this;
@@ -1307,7 +1382,7 @@ export class PdfDocument {
       let size: number = TYPE.value;
       while (size > TYPE.body && measureText(it.value, size, true) > inner) size -= 0.5;
       const values = layoutText(it.value, { size, bold: true, maxWidth: inner });
-      const labels = layoutText(it.label, { size: label, maxWidth: inner });
+      const labels = layoutText(it.label, { size: label, maxWidth: inner, direction: this.chromeDir });
       const noteW = it.note ? measureText(it.note, TYPE.small, true) : 0;
       const beside = !it.note || (values.length === 1 && values[0]!.width + 6 + noteW <= inner);
       const note = it.note && !beside ? layoutText(it.note, { size: TYPE.small, bold: true, maxWidth: inner }) : [];
@@ -1318,29 +1393,31 @@ export class PdfDocument {
     this.ensure(h + 6);
     const top = this.y;
     laid.forEach(({ it, size, values, labels, beside, note, colors }, i) => {
-      const x = this.margin + i * (w + gap);
+      const x = this.mirrorX(this.margin + i * (w + gap), w);
       this.ink.roundedRect(x, top, w, h, 3).fill(toHex(colors.soft));
       this.ink.save();
       this.ink.roundedRect(x, top, w, h, 3).clip();
-      this.fillRect(x, top, 2, h, colors.fill);
+      this.fillRect(this.rtl ? x + w - 2 : x, top, 2, h, colors.fill);
       this.ink.restore();
+      // Words start inside the coloured edge: from the left, or (an Arabic document) from the right.
       const tx = x + padX + 2;
+      const at = (width: number, offset = 0) => (this.rtl ? x + w - padX - 2 - offset - width : tx + offset);
       let y = top + padY;
       for (const ln of labels) {
-        drawTextLine(this.ink, ln, tx, y + box(label).ascent, label, toHex(this.pal.muted));
+        drawTextLine(this.ink, ln, at(ln.width), y + box(label).ascent, label, toHex(this.pal.muted));
         y += box(label).height;
       }
       y += 1;
       values.forEach((ln, li) => {
-        drawTextLine(this.ink, ln, tx, y + box(size).ascent, size, toHex(colors.text));
+        drawTextLine(this.ink, ln, at(ln.width), y + box(size).ascent, size, toHex(colors.text));
         if (li === 0 && it.note && beside) {
           const n = layoutText(it.note, { size: TYPE.small, bold: true })[0]!;
-          drawTextLine(this.ink, n, tx + ln.width + 6, y + box(size).ascent, TYPE.small, toHex(colors.text));
+          drawTextLine(this.ink, n, at(n.width, ln.width + 6), y + box(size).ascent, TYPE.small, toHex(colors.text));
         }
         y += box(size).height;
       });
       for (const ln of note) {
-        drawTextLine(this.ink, ln, tx, y + box(TYPE.small).ascent, TYPE.small, toHex(colors.text));
+        drawTextLine(this.ink, ln, at(ln.width), y + box(TYPE.small).ascent, TYPE.small, toHex(colors.text));
         y += box(TYPE.small).height;
       }
     });
@@ -1361,13 +1438,13 @@ export class PdfDocument {
       const box = lineBox(null, size, true);
       const baseline = this.y + (rowH - box.height) / 2 + box.ascent;
       const label = layoutText(it.label, { size, maxWidth: labelW - 10 })[0];
-      if (label) this.placeLine(label, this.margin, labelW - 10, baseline, size, this.pal.ink, 'left');
+      if (label) this.placeLine(label, this.mirrorX(this.margin, labelW - 10), labelW - 10, baseline, size, this.pal.ink, this.mirrorAlign('left'));
       const bx = this.margin + labelW;
-      this.fillRect(bx, this.y + 4, barMax, rowH - 8, mix(this.pal.line, WHITE, 0.6));
+      this.fillRect(this.mirrorX(bx, barMax), this.y + 4, barMax, rowH - 8, mix(this.pal.line, WHITE, 0.6));
       const bw = (barMax * Math.max(0, it.value)) / max;
-      if (bw > 0) this.fillRect(bx, this.y + 4, Math.max(bw, 1.5), rowH - 8, it.color ? hexToRgb(it.color, this.pal.brand) : this.pal.brand);
+      if (bw > 0) this.fillRect(this.mirrorX(bx, Math.max(bw, 1.5)), this.y + 4, Math.max(bw, 1.5), rowH - 8, it.color ? hexToRgb(it.color, this.pal.brand) : this.pal.brand);
       const v = layoutText(String(it.value), { size, bold: true })[0]!;
-      drawTextLine(this.ink, v, this.margin + this.contentWidth - v.width, baseline, size, toHex(this.pal.ink));
+      drawTextLine(this.ink, v, this.mirrorX(this.margin + this.contentWidth - v.width, v.width), baseline, size, toHex(this.pal.ink));
       this.y += rowH;
     }
     this.y += 4;
@@ -1385,9 +1462,9 @@ export class PdfDocument {
     // Legend.
     let lx = this.margin;
     opts.series.forEach((s, i) => {
-      this.fillRect(lx, this.y + 3, 8, 8, colors[i]!);
+      this.fillRect(this.mirrorX(lx, 8), this.y + 3, 8, 8, colors[i]!);
       const name = layoutText(s.name, { size: TYPE.small })[0]!;
-      drawTextLine(this.ink, name, lx + 12, this.y + 10, TYPE.small, toHex(this.pal.ink));
+      drawTextLine(this.ink, name, this.mirrorX(lx + 12, name.width), this.y + 10, TYPE.small, toHex(this.pal.ink));
       lx += 12 + name.width + 14;
     });
     this.y += legendH;
@@ -1402,12 +1479,13 @@ export class PdfDocument {
     const yOf = (v: number) => top + plotH - (plotH * v) / yMax;
     for (let g = 0; g <= 4; g++) {
       const gy = yOf(g * step);
-      this.fillRect(left, snap(gy, this.pageHeight), plotW, 0.5, g === 0 ? this.pal.muted : mix(this.pal.line, WHITE, 0.3));
+      this.fillRect(this.mirrorX(left, plotW), snap(gy, this.pageHeight), plotW, 0.5, g === 0 ? this.pal.muted : mix(this.pal.line, WHITE, 0.3));
       const t = layoutText(String(g * step), { size: small })[0]!;
-      drawTextLine(this.ink, t, left - 6 - t.width, gy + 3, small, toHex(this.pal.muted));
+      drawTextLine(this.ink, t, this.mirrorX(left - 6 - t.width, t.width), gy + 3, small, toHex(this.pal.muted));
     }
     const n = opts.labels.length;
-    const xOf = (i: number) => (n <= 1 ? left + plotW / 2 : left + (plotW * i) / (n - 1));
+    // An Arabic document's time runs right to left (as its calendar does).
+    const xOf = (i: number) => this.mirrorX(n <= 1 ? left + plotW / 2 : left + (plotW * i) / (n - 1), 0);
     opts.series.forEach((s, si) => {
       const pts = s.values.map((v, i) => [xOf(i), yOf(Math.max(0, v))] as const);
       if (pts.length === 0) return;
@@ -1422,8 +1500,9 @@ export class PdfDocument {
     for (const i of marks) {
       const t = layoutText(opts.labels[i] ?? '', { size: small })[0];
       if (!t) continue;
-      const x = Math.min(Math.max(xOf(i) - t.width / 2, left), this.margin + this.contentWidth - t.width);
-      drawTextLine(this.ink, t, x, top + plotH + 11, small, toHex(this.pal.muted));
+      const centre = this.mirrorX(xOf(i), 0); // the label's centre in the left-to-right layout
+      const x = Math.min(Math.max(centre - t.width / 2, left), this.margin + this.contentWidth - t.width);
+      drawTextLine(this.ink, t, this.mirrorX(x, t.width), top + plotH + 11, small, toHex(this.pal.muted));
     }
     this.y = top + height + 6;
     return this;
@@ -1464,9 +1543,10 @@ export class PdfDocument {
     const doc = this.ink;
     const ink = this.pal.ink;
     const color = (c: RGB | string) => toHex(typeof c === 'string' ? hexToRgb(c) : c);
-    const fitted = (text: string, size: number, bold: boolean, maxWidth: number | undefined, minSize: number) => {
+    const fitted = (text: string, size: number, bold: boolean, maxWidth: number | undefined, minSize: number, direction?: TextDirection) => {
       const chars = [...text]; // cut between characters, never inside one (an emoji)
-      const one = (t: string, sz: number) => layoutText(t, { size: sz, bold })[0] ?? null;
+      // Arabic version: a line of mixed pieces can be told its direction (else each line takes its own).
+      const one = (t: string, sz: number) => layoutText(t, direction ? { size: sz, bold, direction } : { size: sz, bold })[0] ?? null;
       let sz = size;
       let line = one(text, sz);
       if (maxWidth === undefined || !line) return { line, size: sz };
@@ -1498,11 +1578,16 @@ export class PdfDocument {
       }
       return layoutText(`${chars.slice(0, lo).join('').trimEnd()}…`, { size, bold, maxWidth }).slice(0, maxLines);
     };
+    // An Arabic document mirrors the block: a box drawn at x (w wide) lands at width − x − w, alignments swap.
+    const W = this.contentWidth;
+    const rtl = this.rtl;
+    const mx = (x: number, w = 0) => (rtl ? W - x - w : x);
     const painter: PdfPainter = {
       width: this.contentWidth,
       height,
-      rect: (x, y, w, h, fill, o = {}) => {
+      rect: (x0, y, w, h, fill, o = {}) => {
         if (w <= 0 || h <= 0) return;
+        const x = mx(x0, w);
         doc.save();
         // The line's width and dash first: no graphics-state change inside a path (the PDF rule).
         if (o.stroke) doc.lineWidth(o.lineWidth ?? 0.5);
@@ -1518,11 +1603,12 @@ export class PdfDocument {
       line: (x1, y1, x2, y2, stroke, o = {}) => {
         doc.save().lineWidth(o.width ?? 0.5);
         if (o.dash) doc.dash(o.dash, { space: o.dash });
-        doc.moveTo(left + x1, top + y1).lineTo(left + x2, top + y2).stroke(color(stroke));
+        doc.moveTo(left + mx(x1), top + y1).lineTo(left + mx(x2), top + y2).stroke(color(stroke));
         if (o.dash) doc.undash();
         doc.restore();
       },
-      diamond: (cx, cy, r, fill, stroke) => {
+      diamond: (cx0, cy, r, fill, stroke) => {
+        const cx = mx(cx0);
         doc.save().lineWidth(1);
         doc.polygon([left + cx, top + cy - r], [left + cx + r, top + cy], [left + cx, top + cy + r], [left + cx - r, top + cy]);
         if (fill !== null && stroke) doc.fillAndStroke(color(fill), color(stroke));
@@ -1531,10 +1617,11 @@ export class PdfDocument {
         doc.restore();
       },
       circle: (cx, cy, r, fill) => {
-        doc.save().circle(left + cx, top + cy, r).fill(color(fill)).restore();
+        doc.save().circle(left + mx(cx), top + cy, r).fill(color(fill)).restore();
       },
-      hatch: (x, y, w, h, stroke, gap = 3) => {
+      hatch: (x0, y, w, h, stroke, gap = 3) => {
         if (w <= 0 || h <= 0) return;
+        const x = mx(x0, w);
         doc.save();
         doc.rect(left + x, top + y, w, h).clip();
         doc.lineWidth(0.6);
@@ -1544,12 +1631,14 @@ export class PdfDocument {
       },
       text: (x, y, text, o = {}) => {
         const size = o.size ?? TYPE.small;
-        const { line, size: sz } = fitted(text, size, o.bold === true, o.maxWidth, o.minSize ?? size);
+        const { line, size: sz } = fitted(text, size, o.bold === true, o.maxWidth, o.minSize ?? size, o.direction);
         if (!line) return 0;
         const box = lineBox(line, sz);
         const w = o.maxWidth ?? line.width;
-        const align = o.align ?? 'left';
-        const lx = align === 'right' || (align === 'start' && line.rtl) ? x + w - line.width : align === 'center' ? x + (w - line.width) / 2 : x;
+        const asked = o.align ?? 'left';
+        const align = rtl ? (asked === 'left' ? 'right' : asked === 'right' ? 'left' : asked) : asked;
+        const bx = mx(x, w);
+        const lx = align === 'right' || (align === 'start' && line.rtl) ? bx + w - line.width : align === 'center' ? bx + (w - line.width) / 2 : bx;
         drawTextLine(doc, line, left + lx, top + y + box.ascent, sz, color(o.color ?? ink));
         return line.width;
       },
@@ -1558,7 +1647,10 @@ export class PdfDocument {
         let at = y;
         for (const ln of wrapped(text, size, o.bold === true, o.maxWidth, o.maxLines ?? 99)) {
           const box = lineBox(ln, size);
-          const lx = o.align === 'center' ? x + (o.maxWidth - ln.width) / 2 : ln.rtl && o.align !== 'left' ? x + o.maxWidth - ln.width : x;
+          const bx = mx(x, o.maxWidth);
+          // Left-aligned asks (and left-to-right lines) start at the box's starting edge: its right edge when mirrored.
+          const toRight = rtl ? o.align === 'left' || ln.rtl : ln.rtl && o.align !== 'left';
+          const lx = o.align === 'center' ? bx + (o.maxWidth - ln.width) / 2 : toRight ? bx + o.maxWidth - ln.width : bx;
           drawTextLine(doc, ln, left + lx, top + at + box.ascent, size, color(o.color ?? ink));
           at += box.height;
         }
@@ -1619,18 +1711,22 @@ export class PdfDocument {
       const box = row.box;
       const continued = from > 0;
       const height = (to - from + (continued ? 1 : 0)) * box.height + padY * 2;
-      if (fill) this.fillRect(this.margin, this.y, total, height, fill);
+      if (fill) this.fillRect(this.mirrorX(this.margin, total), this.y, total, height, fill);
       if (continued) {
-        const note = layoutText('(continued)', { size: continuedSize })[0]!;
-        drawTextLine(this.ink, note, this.margin + padX, this.y + padY + box.ascent, continuedSize, toHex(this.pal.muted));
+        const note = layoutText(this.word('(continued)'), { size: continuedSize, direction: this.chromeDir })[0]!;
+        drawTextLine(this.ink, note, this.mirrorX(this.margin + padX, note.width), this.y + padY + box.ascent, continuedSize, toHex(this.pal.muted));
       }
       const top = this.y + padY + (continued ? box.height : 0);
+      // Columns run from the left — from the right in an Arabic document (the first column on the right).
       let x = this.margin;
       row.laid.forEach((lines, ci) => {
         const color = (ri !== null && options.cellColor?.(ri, ci)) || this.pal.ink;
+        const cellW = widths[ci]! - padX * 2;
         for (let li = from; li < Math.min(to, lines.length); li++) {
           const baseline = top + (li - from) * box.height + box.ascent;
-          this.placeLine(lines[li]!, x + padX, widths[ci]! - padX * 2, baseline, size, color, align[ci]!);
+          // An Arabic document's table reads from the right: text cells sit at the right of their column, whatever their language.
+          const cellAlign = this.rtl && align[ci] === 'start' ? 'right' : this.mirrorAlign(align[ci]!);
+          this.placeLine(lines[li]!, this.mirrorX(x + padX, cellW), cellW, baseline, size, color, cellAlign);
         }
         x += widths[ci]!;
       });
@@ -1706,7 +1802,8 @@ export class PdfDocument {
     const layoutRow = (cells: ReadonlyArray<string>, bold: boolean, ri?: number): TableRowLayout => {
       const laid = columns.map((_, ci) => {
         const text = cells[ci] ?? '';
-        const opts = { size, bold: bold || (ri !== undefined && cellBold?.(ri, ci) === true), maxWidth: widths[ci]! - padX * 2 };
+        // The header row is the document's own words (right to left in an Arabic document); cells keep their own direction.
+        const opts = { size, bold: bold || (ri !== undefined && cellBold?.(ri, ci) === true), maxWidth: widths[ci]! - padX * 2, ...(ri === undefined && this.rtl ? { direction: 'rtl' as const } : {}) };
         const lines = layoutText(text, opts);
         // A date whose note doesn't fit beside it: the date on its line, the note (its dot too) under it.
         const date = ri !== undefined && kinds[ci] === 'date' && lines.length > 1 ? DATE_PART.exec(text.trim())?.[0] : undefined;
@@ -1734,9 +1831,10 @@ export class PdfDocument {
     const f = this.opts.footer ?? {};
     const size = TYPE.label;
     const width = contentWidthOf(orientation);
-    const pageW = measureText('Page 99 of 99', size);
-    const company = f.company?.trim() ? layoutText(f.company.trim(), { size, bold: true, direction: 'ltr' })[0] ?? null : null;
-    const printed = f.printed?.trim() ? layoutText(f.printed.trim(), { size, direction: 'ltr' })[0] ?? null : null;
+    const dir: TextDirection = this.rtl ? 'rtl' : 'ltr';
+    const pageW = measureText(this.word('Page {page} of {pages}', { page: 99, pages: 99 }), size);
+    const company = f.company?.trim() ? layoutText(f.company.trim(), { size, bold: true, direction: dir })[0] ?? null : null;
+    const printed = f.printed?.trim() ? layoutText(f.printed.trim(), { size, direction: dir })[0] ?? null : null;
     const cw = company?.width ?? 0;
     const pw = printed?.width ?? 0;
     let printedAt: FooterLayout['printedAt'] = 'centre';
@@ -1745,11 +1843,11 @@ export class PdfDocument {
       if (cw + 16 > centreX || centreX + pw + 16 > width - pageW) printedAt = cw + (cw ? 12 : 0) + pw + 16 + pageW <= width ? 'after' : 'own';
     }
     const rows: FooterLayout['rows'] = [];
-    if (printed && printedAt === 'own') for (const line of layoutText(f.printed!.trim(), { size, maxWidth: width, direction: 'ltr' })) rows.push({ line });
+    if (printed && printedAt === 'own') for (const line of layoutText(f.printed!.trim(), { size, maxWidth: width, direction: dir })) rows.push({ line });
     for (const extra of f.extra ?? []) {
       if (!extra.trim()) continue;
       // A left-aligned block: each line laid out left-to-right (Arabic runs still read right-to-left), wrapped, never cut.
-      for (const line of layoutText(extra.trim(), { size, maxWidth: width, direction: 'ltr' })) rows.push({ line });
+      for (const line of layoutText(extra.trim(), { size, maxWidth: width, direction: dir })) rows.push({ line });
     }
     const layout: FooterLayout = { company, printed, printedAt, rows, band: BOTTOM + (1 + rows.length) * FOOTER_ROW + 4.5 };
     this.footers.set(orientation, layout);
@@ -1761,10 +1859,10 @@ export class PdfDocument {
     const top = TOP;
     let x = this.margin;
     if (this.projectMark) {
-      this.drawMark(this.projectMark, x, top, RUN_MARK, doc);
+      this.drawMark(this.projectMark, this.mirrorX(x, RUN_MARK), top, RUN_MARK, doc);
       x += RUN_MARK + 6;
     } else if (this.brandMark) {
-      this.logoMark(x, this.pageHeight - top - RUN_MARK, RUN_MARK, this.brandMark.from, this.brandMark.to, doc);
+      this.logoMark(this.mirrorX(x, RUN_MARK), this.pageHeight - top - RUN_MARK, RUN_MARK, this.brandMark.from, this.brandMark.to, doc);
       x += RUN_MARK + 6;
     }
     const logoW = this.drawLogo(top, RUN_MARK, 70, doc);
@@ -1772,8 +1870,8 @@ export class PdfDocument {
     if (title) {
       // A title too long for the header ends with "…" (the first page's own header shows it in full).
       const size = TYPE.small;
-      const t = fitLine(title, { size, minSize: TYPE.min, maxWidth: this.margin + this.contentWidth - logoW - 12 - x });
-      drawTextLine(doc, t.line, x, top + RUN_MARK / 2 + t.size * 0.36, t.size, toHex(this.pal.muted));
+      const t = fitLine(title, { size, minSize: TYPE.min, maxWidth: this.margin + this.contentWidth - logoW - 12 - x, ...(this.rtl ? { direction: 'rtl' as const } : {}) });
+      drawTextLine(doc, t.line, this.mirrorX(x, t.line.width), top + RUN_MARK / 2 + t.size * 0.36, t.size, toHex(this.pal.muted));
     }
     this.hairline(RUN_RULE, this.pal.line, doc);
   }
@@ -1787,18 +1885,19 @@ export class PdfDocument {
     const ruleTop = this.pageHeight - f.band;
     this.hairline(ruleTop, this.pal.line, doc);
     const baseline = (row: number) => ruleTop + 0.5 + 4 + size * 0.96 + row * FOOTER_ROW;
-    const pageLine = layoutText(`Page ${page} of ${pages}`, { size, direction: 'ltr' })[0]!;
-    drawTextLine(doc, pageLine, this.margin + width - pageLine.width, baseline(0), size, muted);
+    // Mirrored in an Arabic document: the company on the right, the page number on the left.
+    const pageLine = layoutText(this.word('Page {page} of {pages}', { page, pages }), { size, direction: this.rtl ? 'rtl' : 'ltr' })[0]!;
+    drawTextLine(doc, pageLine, this.mirrorX(this.margin + width - pageLine.width, pageLine.width), baseline(0), size, muted);
     let x = this.margin;
     if (f.company) {
-      drawTextLine(doc, f.company, x, baseline(0), size, toHex(mix(this.pal.ink, this.pal.muted, 0.35)));
+      drawTextLine(doc, f.company, this.mirrorX(x, f.company.width), baseline(0), size, toHex(mix(this.pal.ink, this.pal.muted, 0.35)));
       x += f.company.width + 12;
     }
     if (f.printed && f.printedAt !== 'own') {
       const px = f.printedAt === 'centre' ? this.margin + (width - f.printed.width) / 2 : x;
-      drawTextLine(doc, f.printed, px, baseline(0), size, muted);
+      drawTextLine(doc, f.printed, this.mirrorX(px, f.printed.width), baseline(0), size, muted);
     }
-    f.rows.forEach((r, i) => drawTextLine(doc, r.line, this.margin, baseline(i + 1), size, muted));
+    f.rows.forEach((r, i) => drawTextLine(doc, r.line, this.mirrorX(this.margin, r.line.width), baseline(i + 1), size, muted));
   }
 
   /** Serialize to a PDF byte buffer (idempotent). */

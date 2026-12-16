@@ -3,9 +3,8 @@
  * with their week bar ("12 due · limit 25 · room for 13"), overdue tasks, and each day's number in the
  * page's tones (below, at or over the daily limit; a day off hatched). The week and filters in the header.
  */
-import { formatDay } from '../../lib/export-format';
 import { DUE_SOON_TONES, HEALTH_TONES, OVERDUE_TONES } from '../../lib/colour-scheme';
-import { BRAND, BRAND_SOFT, INK, LINE, MUTED, SOFT, TYPE, note, pagePdf, plural, type PdfMeta } from './page-pdf-kit';
+import { BRAND, BRAND_SOFT, INK, L, LINE, MUTED, SOFT, TYPE, arabicWeekday, formatDay, note, pageLang, pagePdf, plural, usePageLang, type PdfMeta } from './page-pdf-kit';
 
 export interface WorkloadCellWire {
   date: string;
@@ -47,8 +46,8 @@ export function cellTone(cell: Pick<WorkloadCellWire, 'count' | 'limit'>): CellT
 export function weekBar(p: Pick<WorkloadPersonWire, 'total' | 'weekLimit'>): { pct: number; tone: 'ok' | 'busy' | 'over'; text: string; note: string } {
   const pct = p.weekLimit > 0 ? Math.min(100, Math.round((p.total / p.weekLimit) * 100)) : p.total > 0 ? 100 : 0;
   const tone = p.total > p.weekLimit ? 'over' : pct >= 50 ? 'busy' : 'ok';
-  const words = p.total > p.weekLimit ? `over by ${p.total - p.weekLimit}` : p.total === p.weekLimit ? 'at the limit' : `room for ${p.weekLimit - p.total}`;
-  return { pct, tone, text: `${p.total} due · limit ${p.weekLimit}`, note: words };
+  const words = p.total > p.weekLimit ? L('over by {count}', { count: p.total - p.weekLimit }) : p.total === p.weekLimit ? L('at the limit') : L('room for {count}', { count: p.weekLimit - p.total });
+  return { pct, tone, text: L('{total} due · limit {limit}', { total: p.total, limit: p.weekLimit }), note: words };
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -70,11 +69,15 @@ function plannedWords(minutes: number | undefined): string {
   if (!minutes || minutes <= 0) return '';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return `${[h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ')} planned`;
+  return L('{time} planned', { time: [h ? L('{count} h', { count: h }) : '', m ? L('{count} min', { count: m }) : ''].filter(Boolean).join(' ') });
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const dayHeading = (key: string, today: string) => `${WEEKDAYS[new Date(`${key}T12:00:00Z`).getUTCDay()]} ${Number(key.slice(8))}${key === today ? ' · Today' : ''}`;
+const dayHeading = (key: string, today: string) => {
+  const n = new Date(`${key}T12:00:00Z`).getUTCDay();
+  const day = `${pageLang() === 'ar' ? arabicWeekday(n) : WEEKDAYS[n]} ${Number(key.slice(8))}`;
+  return key === today ? L('{day} · Today', { day }) : day;
+};
 
 const RED = OVERDUE_TONES.light;
 const AMBER = DUE_SOON_TONES.light;
@@ -82,16 +85,26 @@ const GREEN = HEALTH_TONES.ON_TRACK.light;
 const BAR = { ok: GREEN.fill, busy: AMBER.fill, over: RED.fill } as const;
 
 export function buildWorkloadPdf(data: WorkloadWire, opts: { q: string }, meta: PdfMeta): Buffer {
+  usePageLang(meta);
   const people = filterPeople(sortPeople(data.people), opts.q);
   const project = data.projectId ? data.projects.find((p) => p.id === data.projectId) : null;
   const last = data.days[data.days.length - 1]?.date ?? data.week;
   const over = people.filter((p) => p.days.some(isOver));
   const overDays = new Set(over.flatMap((p) => p.days.filter(isOver).map((c) => c.date)));
-  const summary = over.length === 0 ? 'Nobody is over the daily limit.' : `${plural(over.length, 'person', 'people')} over the daily limit on ${plural(overDays.size, 'day')}.`;
-  const scope = data.scope === 'teams' ? 'The people on the projects you manage' : data.scope === 'self' ? 'Your own tasks' : 'Everyone';
-  const doc = pagePdf('Workload', meta, {
+  const summary =
+    over.length === 0
+      ? L('Nobody is over the daily limit.')
+      : L('{people} over the daily limit on {days}.', { people: plural(over.length, 'person', 'people'), days: plural(overDays.size, 'day') });
+  const scope = L(data.scope === 'teams' ? 'The people on the projects you manage' : data.scope === 'self' ? 'Your own tasks' : 'Everyone');
+  const doc = pagePdf(L('Workload'), meta, {
     subtitle: `${formatDay(data.week)} – ${formatDay(last)}`,
-    filters: [`Project: ${project ? `${project.name} (${project.code})` : 'All'}`, opts.q.trim() ? `Find: “${opts.q.trim()}”` : '', `Daily limit: ${data.limit}`, scope, summary],
+    filters: [
+      L('Project: {name}', { name: project ? `${project.name} (${project.code})` : L('All') }),
+      opts.q.trim() ? L('Find: “{text}”', { text: opts.q.trim() }) : '',
+      L('Daily limit: {count}', { count: data.limit }),
+      scope,
+      summary,
+    ],
   });
 
   const nameW = 210;
@@ -102,8 +115,8 @@ export function buildWorkloadPdf(data: WorkloadWire, opts: { q: string }, meta: 
     doc.canvas(20, (p) => {
       const dayW = (p.width - nameW - overdueW) / Math.max(1, days.length);
       p.rect(0, 0, p.width, 20, SOFT);
-      p.text(6, 5, 'PERSON · THIS WEEK', { size: TYPE.label, bold: true, color: MUTED });
-      p.text(nameW, 5, 'OVERDUE', { size: TYPE.label, bold: true, color: MUTED, maxWidth: overdueW, align: 'center' });
+      p.text(6, 5, L('PERSON · THIS WEEK'), { size: TYPE.label, bold: true, color: MUTED });
+      p.text(nameW, 5, L('OVERDUE'), { size: TYPE.label, bold: true, color: MUTED, maxWidth: overdueW, align: 'center' });
       days.forEach((d, i) => {
         const x = nameW + overdueW + i * dayW;
         if (d.date === data.today) p.rect(x, 0, dayW, 20, BRAND_SOFT);
@@ -113,7 +126,7 @@ export function buildWorkloadPdf(data: WorkloadWire, opts: { q: string }, meta: 
   doc.keepTogether(20 + rowH);
   header();
   if (people.length === 0) {
-    note(doc, opts.q.trim() ? `Nobody matches “${opts.q.trim()}”.` : 'Nobody to show for this week.');
+    note(doc, opts.q.trim() ? L('Nobody matches “{text}”.', { text: opts.q.trim() }) : L('Nobody to show for this week.'));
     return doc.build();
   }
   for (const person of people) {
@@ -139,7 +152,7 @@ export function buildWorkloadPdf(data: WorkloadWire, opts: { q: string }, meta: 
           if (tone === 'off' || tone === 'offdue') {
             p.rect(cx, 6, cw, 22, null, { radius: 4, ...(tone === 'offdue' ? { stroke: AMBER.fill, lineWidth: 1 } : {}) });
             p.hatch(cx, 6, cw, 22, '#D9D4CF');
-            p.text(cx, 12, tone === 'off' ? 'Off' : String(c.count), { size: tone === 'off' ? TYPE.label : TYPE.body, bold: true, color: tone === 'off' ? MUTED : INK, maxWidth: cw, align: 'center' });
+            p.text(cx, 12, tone === 'off' ? L('Off') : String(c.count), { size: tone === 'off' ? TYPE.label : TYPE.body, bold: true, color: tone === 'off' ? MUTED : INK, maxWidth: cw, align: 'center' });
           } else if (tone === 'none') {
             p.text(cx, 11, '0', { size: TYPE.body, bold: true, color: '#A8A19B', maxWidth: cw, align: 'center' });
           } else {
@@ -155,6 +168,6 @@ export function buildWorkloadPdf(data: WorkloadWire, opts: { q: string }, meta: 
     );
   }
   doc.spacer(6);
-  note(doc, 'Numbers: open tasks due that day. Green below the daily limit, amber at it, red with “!” over it; hatched “Off” is not a working day, outlined amber is due on a day off.');
+  note(doc, L('Numbers: open tasks due that day. Green below the daily limit, amber at it, red with “!” over it; hatched “Off” is not a working day, outlined amber is due on a day off.'));
   return doc.build();
 }

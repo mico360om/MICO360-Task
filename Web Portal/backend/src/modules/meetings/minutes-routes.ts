@@ -1,4 +1,5 @@
 import type { MeetingHistory } from './meeting-history';
+import { requestLang, type Lang } from '../../lib/export-i18n';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { MeetingService } from './meeting-service';
@@ -386,7 +387,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
   async function buildPdf(
     req: FastifyRequest,
     id: string,
-    opts: { withDraft?: boolean; invitee?: boolean; inviteeId?: string; translation?: 'en' | 'ar' } = {},
+    opts: { withDraft?: boolean; invitee?: boolean; inviteeId?: string; translation?: 'en' | 'ar'; lang?: Lang } = {},
   ): Promise<{ pdf: Buffer; title: string; final: boolean }> {
     const { data, title, final } = await pdfData(req, id, opts);
     // AI lane D: the kept translation of these very minutes, as a last part (409 when it isn't ready).
@@ -396,7 +397,7 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
       if (!text) throw new HttpError('The translation isn’t ready yet. Ask for it again in a moment.', 'TRANSLATION_NOT_READY', 409);
       translation = { language: opts.translation, text };
     }
-    return { pdf: buildMinutesPdf({ ...data, translation }), title, final };
+    return { pdf: buildMinutesPdf({ ...data, translation, ...(opts.lang ? { lang: opts.lang } : {}) }), title, final };
   }
 
   /** The minutes PDF's data, as the person asking gets it. */
@@ -432,7 +433,9 @@ export async function registerMinutesRoutes(app: FastifyInstance, deps: MinutesR
     const editor = view === 'full' && (await meetingService.canEditMeeting(req.user!.id, req.user!.roles ?? [], id));
     const asked = (req.query as { translation?: unknown } | undefined)?.translation;
     const translation = asked === 'ar' || asked === 'en' ? asked : undefined;
-    const { pdf, title, final } = await buildPdf(req, id, { withDraft: editor, invitee: view === 'invitee', translation });
+    // Arabic version: the PDF is in the language of the person downloading it.
+    const lang = await requestLang(req);
+    const { pdf, title, final } = await buildPdf(req, id, { withDraft: editor, invitee: view === 'invitee', translation, lang });
     return reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="minutes-${final ? 'final-' : ''}${slugify(title)}.pdf"`)

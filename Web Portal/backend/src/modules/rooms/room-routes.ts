@@ -6,7 +6,8 @@ import { MAX_ROOM_PHOTOS, SEATING_STYLES, type RoomPictures } from './room-pictu
 import { ValidationError } from '../../lib/http-errors';
 import { DOOR_TEMPLATES, type DoorTemplates } from './door-templates';
 import { DOOR_ACTIONS, PIN_PATTERN, type Door, type DoorTablet } from './room-door';
-import { ROOM_BOOKING_STATUSES, ROOM_REPORTS, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
+import { ROOM_BOOKING_STATUSES, ROOM_REPORTS, roomReportIn, roomReportPdf, roomReportXlsx, type RoomReportKind, type RoomReports } from './room-reports';
+import { requestLang } from '../../lib/export-i18n';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { HttpError } from '../../lib/http-errors';
 import { todayKey, shiftDayKey } from '../../lib/due-date';
@@ -383,12 +384,14 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
         app.get(`/reports/rooms/${kind}.${format}`, adminOnly, async (req, reply) => {
           const f = filterOf(req);
           // 1.34.0: Excel's History sheet has every booking's steps (the PDF has none).
-          const r = format === 'xlsx' && kind === 'bookings' ? await reports.report(kind, f, { history: true }) : await reports.report(kind, f);
+          // Arabic version (Dec 2026): the file is in the language of the person who downloads it.
+          const lang = await requestLang(req);
+          const r = roomReportIn(format === 'xlsx' && kind === 'bookings' ? await reports.report(kind, f, { history: true }) : await reports.report(kind, f), lang);
           const at = new Date();
           const body =
             format === 'xlsx'
-              ? roomReportXlsx(r, at)
-              : roomReportPdf(r, { generatedAt: at, timeZone: tz, generatedBy: deps.userName ? await deps.userName(req.user!.id).catch(() => null) : null, company: deps.pdfBrand ? await deps.pdfBrand(req).catch(() => null) : null });
+              ? roomReportXlsx(r, at, lang)
+              : roomReportPdf(r, { generatedAt: at, timeZone: tz, generatedBy: deps.userName ? await deps.userName(req.user!.id).catch(() => null) : null, company: deps.pdfBrand ? await deps.pdfBrand(req).catch(() => null) : null }, lang);
           const name = `${ROOM_REPORTS[kind].file}-${kind === 'tablets' ? todayKey(tz) : `${f.from}-to-${f.to}`}.${format}`;
           return reply
             .header('Content-Type', format === 'xlsx' ? XLSX_CONTENT_TYPE : 'application/pdf')

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { aiJobRetryDelays, getEnv, parseTrustProxy, rulesSweepEvery } from './config/env';
 import { prisma } from './lib/prisma';
+import { setExportLangSource, userExportLang } from './lib/export-i18n';
 import { poolSizeOf, withPoolDefaults } from './lib/db-pool';
 import { buildApp } from './app';
 import { createPrismaIdempotencyStore } from './lib/idempotency';
@@ -3493,7 +3494,7 @@ async function main(): Promise<void> {
     audit: auditService,
     setResponse: (meetingId, attendeeId, response) => attendeeService.setResponse(meetingId, attendeeId, response),
     completeActionItem: (itemId) => actionItemService.setStatus(itemId, 'COMPLETED'),
-    minutesPdf: (projectId, meetingId) => clientAccessService.projectMinutesPdf(projectId, meetingId),
+    minutesPdf: (projectId, meetingId, lang) => clientAccessService.projectMinutesPdf(projectId, meetingId, lang),
     taskListPdf: (input) => clientAccessService.projectTaskListPdf(input.projectId, input),
     // 1.23.7: a client's upload (the staff uploads' rules), a file's bytes for a download, their switches.
     uploadFile: (taskId, clientId, file) => attachmentService.upload(taskId, clientId, file, { fromClient: true }),
@@ -3583,6 +3584,8 @@ async function main(): Promise<void> {
       await runPrepBriefMorning({ settings: meetingAiSettings, ai: aiFeatureService, prepBriefs, jobs: aiJobs, jobStore: aiJobStore });
     }).catch(sweepFailed('prep-brief-morning', 'prep brief morning sweep'));
   jobs.every(15 * 60 * 1000, runPrepBriefMorningSweep);
+  // Arabic version, stage F: PDFs and Excel files are made in the language of the person who downloads them.
+  setExportLangSource((userId) => userExportLang(prisma, userId));
   const app = await buildApp({
     about: { release },
     // Offline app: the secret that checks the sync token a phone sends with changes made offline.

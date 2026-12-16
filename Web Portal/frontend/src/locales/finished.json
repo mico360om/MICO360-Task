@@ -711,6 +711,8 @@
     "components/rooms/door/door-messages.ts",
     "components/rooms/door/useDoorController.ts",
     "components/rooms/door/door-templates.ts",
-    "pages/DoorScreensSettingsPage.tsx"
+    "pages/DoorScreensSettingsPage.tsx",
+    "lib/page-pdf-words.ts",
+    "api/client-view.ts"
   ]
 }

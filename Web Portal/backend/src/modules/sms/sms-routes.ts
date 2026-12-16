@@ -13,7 +13,8 @@ import type { SmsGateways } from './sms-gateways';
 import type { SmsHealth } from './sms-health';
 import type { SmsService } from './sms-service';
 import type { SmsLogFilter, SmsRow, SmsStatus, SmsStore } from './sms-store';
-import { SMS_STATUS_WORDS, smsKindWords, smsLogXlsx } from './sms-log-export';
+import { smsKindWords, smsLogXlsx, smsStatusWords } from './sms-log-export';
+import { requestLang, words, type Lang } from '../../lib/export-i18n';
 import { monthRange, summarizeUsage, usageCounts } from './sms-usage';
 import { shiftDay, zonedDay } from '../../lib/working-days';
 import type { SmsKind } from './sms-text';
@@ -432,9 +433,11 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const { names, tasks } = await namesOf(rows);
     const at = now();
     const person = q.userId ? (names.get(q.userId) ?? (await deps.lookup.userNames([q.userId])).get(q.userId)) : undefined;
-    const notes = [...exportFilterWords(q, person), `Made ${formatDateTime(at, deps.timeZone)}`];
-    if (total > rows.length) notes.push(`The newest ${rows.length.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')} messages. Choose dates to export the rest.`);
-    const body = smsLogXlsx({ rows, names, tasks, timeZone: deps.timeZone, notes, now: at });
+    const lang = await requestLang(req);
+    const { t } = words(lang);
+    const notes = [...exportFilterWords(q, person, lang), t('Made {when}', { when: formatDateTime(at, deps.timeZone, lang) })];
+    if (total > rows.length) notes.push(t('The newest {count} of {total} messages. Choose dates to export the rest.', { count: rows.length.toLocaleString('en-GB'), total: total.toLocaleString('en-GB') }));
+    const body = smsLogXlsx({ rows, names, tasks, timeZone: deps.timeZone, notes, now: at, lang });
     const filters = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
     await record(req, 'sms.log.export', { rows: rows.length, filters });
     return reply
@@ -563,17 +566,20 @@ function logRow(r: SmsRow, names: Map<string, string>, tasks: Map<string, { key:
 
 
 /** The export's filter lines, in the page's words ("Status: Delivered", "From 1 Dec 2026", "All messages"). */
-function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string; channel?: string }, person: string | undefined): string[] {
+function exportFilterWords(q: { status?: string; kind?: string; from?: string; to?: string; userId?: string; task?: string; channel?: string }, person: string | undefined, lang: Lang = 'en'): string[] {
   const out: string[] = [];
+  const { t } = words(lang);
+  const list = lang === 'ar' ? '، ' : ', ';
+  const day = (key: string) => formatDay(key, {}, lang);
   const statuses = q.status?.split(',').filter((s): s is SmsStatus => STATUSES.includes(s as SmsStatus)) ?? [];
-  if (statuses.length) out.push(`Status: ${statuses.map((s) => SMS_STATUS_WORDS[s]).join(', ')}`);
+  if (statuses.length) out.push(t('Status: {list}', { list: statuses.map((s) => smsStatusWords(s, lang)).join(list) }));
   const kinds = q.kind?.split(',').filter((k): k is SmsKind => KINDS.includes(k as SmsKind)) ?? [];
-  if (kinds.length) out.push(`What: ${kinds.map((kind) => smsKindWords({ kind, beforeMinutes: null })).join(', ')}`);
-  if (q.from && q.to) out.push(`From ${formatDay(q.from)} to ${formatDay(q.to)}`);
-  else if (q.from) out.push(`From ${formatDay(q.from)}`);
-  else if (q.to) out.push(`Up to ${formatDay(q.to)}`);
-  if (q.userId) out.push(`Person: ${person ?? 'Unknown person'}`);
-  if (q.task?.trim()) out.push(`Task: ${q.task.trim()}`);
-  if (q.channel) out.push(`Channel: ${q.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS'}`);
-  return out.length ? out : ['All messages'];
+  if (kinds.length) out.push(t('What: {list}', { list: kinds.map((kind) => smsKindWords({ kind, beforeMinutes: null }, lang)).join(list) }));
+  if (q.from && q.to) out.push(t('From {from} to {to}', { from: day(q.from), to: day(q.to) }));
+  else if (q.from) out.push(t('From {day}', { day: day(q.from) }));
+  else if (q.to) out.push(t('Up to {day}', { day: day(q.to) }));
+  if (q.userId) out.push(t('Person: {name}', { name: person ?? t('Unknown person') }));
+  if (q.task?.trim()) out.push(t('Task: {task}', { task: q.task.trim() }));
+  if (q.channel) out.push(t('Channel: {channel}', { channel: q.channel === 'WHATSAPP' ? 'WhatsApp' : 'SMS' }));
+  return out.length ? out : [t('All messages')];
 }

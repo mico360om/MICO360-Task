@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { HttpError } from '../../lib/http-errors';
 import type { AuthGuard } from '../auth/auth-guard';
 import { buildInspectionPdf, inspectionPdfFileName, reportBrand } from './inspection-report-pdf';
+import { requestLang } from '../../lib/export-i18n';
 import type { Actor, InspectionService } from './inspection-service';
 import type { InspectionScheduleService } from './inspection-schedules';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
@@ -169,6 +170,7 @@ export async function registerInspectionRoutes(app: FastifyInstance, deps: Inspe
       timeZone: deps.timeZone,
       generatedAt: new Date().toISOString(),
       generatedBy: (await deps.userName?.(who.id).catch(() => null)) ?? null,
+      lang: await requestLang(req),
     });
     return reply
       .header('Content-Type', 'application/pdf')

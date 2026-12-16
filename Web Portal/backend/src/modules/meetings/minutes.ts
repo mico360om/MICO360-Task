@@ -5,6 +5,8 @@ import { PROJECT_ICON_PATHS, projectInitials, type ProjectIcon } from '../projec
 import { isolate, textDirection } from '../../lib/pdf-text';
 import { zonedDayKey } from '../../lib/due-date';
 import { formatDateTime, formatDay, printedLine, wallClock } from '../../lib/export-format';
+import { words, type Lang } from '../../lib/export-i18n';
+import { formatDate } from '../../lib/i18n-core';
 import { isValidTimeZone } from './meeting-validation';
 import type { FinalMinutesContent } from './final-minutes';
 
@@ -168,6 +170,11 @@ export interface MinutesData {
   files?: MinutesFile[];
   /** AI lane D (16 Dec 2026): "Also include the translation" — the minutes' words in the other language, printed last. */
   translation?: { language: 'en' | 'ar'; text: string } | null;
+  /**
+   * Arabic version (Dec 2026): the language the PDF is made in — the person who downloads it. The labels above
+   * (statusLabel, roleLabel…) stay English in the data and are said in this language when printed. Default English.
+   */
+  lang?: Lang;
 }
 
 /**
@@ -226,7 +233,7 @@ const ONLINE_SERVICES: ReadonlyArray<readonly [RegExp, string]> = [
  * the host's name for another service) that is a link to the whole address, so a long Teams address
  * doesn't run over many lines. Text that isn't a web address is shown as written, not as a link.
  */
-export function onlineLinkLabel(link: string): { text: string; href: string | null } {
+export function onlineLinkLabel(link: string, lang: Lang = 'en'): { text: string; href: string | null } {
   const raw = link.trim();
   const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(raw);
   let url: URL | null = null;
@@ -238,7 +245,7 @@ export function onlineLinkLabel(link: string): { text: string; href: string | nu
   if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.includes('.')) return { text: raw, href: null };
   const host = url.hostname.replace(/^www\./i, '');
   const service = ONLINE_SERVICES.find(([re]) => re.test(host))?.[1];
-  return { text: `${service ?? host} — join link`, href: hasScheme ? raw : url.href };
+  return { text: words(lang).t('{service} — join link', { service: service ?? host }), href: hasScheme ? raw : url.href };
 }
 
 /**
@@ -246,13 +253,13 @@ export function onlineLinkLabel(link: string): { text: string; href: string | nu
  * (or its icon, or its initials, on its colour), the eyebrow and its name, and the badge. Its code,
  * number and client are among the facts under the title.
  */
-export function minutesProjectHeader(doc: PdfDocument, project: Pick<MinutesProject, 'name' | 'image' | 'icon' | 'color'>, brandHex: string | undefined, badge: HeaderBadge): void {
+export function minutesProjectHeader(doc: PdfDocument, project: Pick<MinutesProject, 'name' | 'image' | 'icon' | 'color'>, brandHex: string | undefined, badge: HeaderBadge, lang: Lang = 'en'): void {
   doc.identityHeader({
     image: project.image ?? null, // shown when the PDF can print it, else the icon or the initials
     icon: project.icon && project.icon in PROJECT_ICON_PATHS ? PROJECT_ICON_PATHS[project.icon as ProjectIcon] : null,
     initials: projectInitials(project.name),
     color: project.color ? hexToRgb(project.color, hexToRgb(brandHex ?? '#8B1E1E')) : undefined,
-    eyebrow: 'Minutes of Meeting',
+    eyebrow: words(lang).t('Minutes of Meeting'),
     title: project.name,
     badge,
   });
@@ -268,28 +275,31 @@ export function minutesTitle(doc: PdfDocument, title: string): void {
  * (and, on the staff copy, by whom) and the page number; the website and support address, and the
  * postal address, under them; a client's copy also says it was shared through the product.
  */
-export function minutesFooter(brand: Pick<MinutesBrand, 'companyName' | 'websiteUrl' | 'supportEmail' | 'companyAddress' | 'productName'>, printed: string, shared = false): PdfFooter {
+export function minutesFooter(brand: Pick<MinutesBrand, 'companyName' | 'websiteUrl' | 'supportEmail' | 'companyAddress' | 'productName'>, printed: string, shared = false, lang: Lang = 'en'): PdfFooter {
   const reach = [brand.websiteUrl, brand.supportEmail].filter((b): b is string => Boolean(b)).map(isolate).join('  ·  ');
   return {
     company: brand.companyName,
     printed,
-    extra: [reach, brand.companyAddress ?? '', shared ? `Shared with you through ${isolate(brand.productName)}` : ''].filter(Boolean),
+    extra: [reach, brand.companyAddress ?? '', shared ? words(lang).t('Shared with you through {product}', { product: isolate(brand.productName) }) : ''].filter(Boolean),
   };
 }
 
 /** "Printed 10 Nov 2026, 14:05 by Name" in the minutes' zone (an unreadable time: "Printed"). */
-export function printedAt(iso: string, tz: string, by?: string | null): string {
+export function printedAt(iso: string, tz: string, by?: string | null, lang: Lang = 'en'): string {
   const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? `Printed${by ? ` by ${isolate(by)}` : ''}` : printedLine(at, tz, by, isolate);
+  const { t } = words(lang);
+  if (Number.isNaN(at.getTime())) return by ? t('Printed by {name}', { name: isolate(by) }) : t('Printed');
+  return printedLine(at, tz, by, isolate, lang);
 }
 
 /** The project's details among the facts: its name, code, number and client (and, for staff, more). */
-export function projectFacts(project: Pick<MinutesProject, 'name' | 'code' | 'number' | 'clientName'>): KeyValueRow[] {
+export function projectFacts(project: Pick<MinutesProject, 'name' | 'code' | 'number' | 'clientName'>, lang: Lang = 'en'): KeyValueRow[] {
+  const { t } = words(lang);
   return [
-    ['Project', project.name],
-    ...(project.code ? [['Code', project.code] as const] : []),
-    ...(project.number ? [['Project no.', project.number] as const] : []),
-    ...(project.clientName ? [['Client', project.clientName] as const] : []),
+    [t('Project'), project.name],
+    ...(project.code ? [[t('Code'), project.code] as const] : []),
+    ...(project.number ? [[t('Project no.'), project.number] as const] : []),
+    ...(project.clientName ? [[t('Client'), project.clientName] as const] : []),
   ];
 }
 
@@ -297,13 +307,14 @@ export function projectFacts(project: Pick<MinutesProject, 'name' | 'code' | 'nu
  * The Final MOM's content, as approved (or, in the organizer's copy, as drafted): the summary, the
  * discussion by topic, the decisions, the risks and open issues, and the next steps.
  */
-export function printFinalMinutes(doc: PdfDocument, c: FinalMinutesContent): void {
+export function printFinalMinutes(doc: PdfDocument, c: FinalMinutesContent, lang: Lang = 'en'): void {
+  const { t } = words(lang);
   if (c.summary) {
-    doc.subheading('Summary');
+    doc.subheading(t('Summary'));
     doc.text(c.summary, { direction: textDirection(c.summary) });
   }
   if (c.discussion.length > 0) {
-    doc.subheading('Discussion', { keepWith: 30 });
+    doc.subheading(t('Discussion'), { keepWith: 30 });
     c.discussion.forEach((d, i) => {
       if (i > 0) doc.spacer(3);
       doc.text(d.topic, { bold: true, color: INK, gap: 0.5, direction: textDirection(d.topic) });
@@ -311,15 +322,15 @@ export function printFinalMinutes(doc: PdfDocument, c: FinalMinutesContent): voi
     });
   }
   if (c.decisions.length > 0) {
-    doc.subheading('Decisions', { keepWith: 30 });
+    doc.subheading(t('Decisions'), { keepWith: 30 });
     c.decisions.forEach((d, i) => doc.numbered(`${i + 1}.`, d, { direction: textDirection(d) }));
   }
   if (c.risks.length > 0) {
-    doc.subheading('Risks & Open Issues', { keepWith: 30 });
+    doc.subheading(t('Risks & Open Issues'), { keepWith: 30 });
     for (const r of c.risks) doc.bullet(r, { direction: textDirection(r) });
   }
   if (c.nextSteps.length > 0) {
-    doc.subheading('Next Steps', { keepWith: 30 });
+    doc.subheading(t('Next Steps'), { keepWith: 30 });
     for (const n of c.nextSteps) doc.bullet(n, { direction: textDirection(n) });
   }
 }
@@ -344,24 +355,31 @@ export function resolveMinutesTimeZone(meetingTimeZone?: string | null, companyT
 // emails write them (lib/export-format): "5 Oct 2026", "1 Oct 2026, 13:15".
 
 /** "5 Oct 2026": the day of an instant in the given zone (a calendar day is read in 'UTC'). */
-export function fmtDay(iso: string | null | undefined, timeZone: string): string {
+export function fmtDay(iso: string | null | undefined, timeZone: string, lang: Lang = 'en'): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return formatDay(zonedDayKey(d, timeZone));
+  return formatDay(zonedDayKey(d, timeZone), {}, lang);
 }
 
 /** "Thursday 1 October 2026" in the given zone. */
-export function fmtDate(iso: string, timeZone: string): string {
+export function fmtDate(iso: string, timeZone: string, lang: Lang = 'en'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
+  // Arabic: "الخميس، 1 أكتوبر 2026" (Oman's month names, Western digits).
+  if (lang === 'ar') return formatDate(d, 'ar', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone });
   return new Intl.DateTimeFormat('en-GB', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone,
   }).format(d).replace(',', '');
 }
 
-/** "10:00 – 11:30 (GMT+4)" in the given zone. */
-export function fmtTimeRange(startIso: string, endIso: string | null, tz: string): string {
+/** "10:00 – 11:30 (GMT+4)" in the given zone (kept left to right inside Arabic text, so the start stays first). */
+export function fmtTimeRange(startIso: string, endIso: string | null, tz: string, lang: Lang = 'en'): string {
+  const out = fmtTimeRangeEn(startIso, endIso, tz);
+  return lang === 'ar' && out !== '—' ? isolate(out) : out;
+}
+
+function fmtTimeRangeEn(startIso: string, endIso: string | null, tz: string): string {
   const start = new Date(startIso);
   if (Number.isNaN(start.getTime())) return '—';
   const time = (d: Date) => wallClock(d, tz).slice(11);
@@ -373,10 +391,10 @@ export function fmtTimeRange(startIso: string, endIso: string | null, tz: string
 }
 
 /** "1 Oct 2026, 13:15" in the given zone. */
-export function fmtTimestamp(iso: string, timeZone: string): string {
+export function fmtTimestamp(iso: string, timeZone: string, lang: Lang = 'en'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return formatDateTime(d, timeZone);
+  return formatDateTime(d, timeZone, lang);
 }
 
 /**
@@ -392,62 +410,67 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
   const tz = resolveMinutesTimeZone(meeting.timeZone, data.companyTimeZone);
   const final = data.final ?? null;
   const approved = final?.status === 'FINAL';
+  const lang = data.lang ?? 'en';
+  const { t, plural } = words(lang);
+  /** A label from the data (English) in the PDF's language. */
+  const label = (english: string) => t(english);
 
   // 1.23.11 footer (owner): the company, "Printed … by …" and the page number; the website, support
   // address and postal address under them. Each user-supplied fragment is bidi-isolated so an Arabic
   // name can't reorder its neighbours.
   const doc = new PdfDocument({
-    title: `Minutes of Meeting: ${meeting.title}`,
-    runningTitle: `Minutes of Meeting · ${meeting.title}${project ? ` · ${project.name}` : ''}`,
+    title: t('Minutes of Meeting: {title}', { title: meeting.title }),
+    runningTitle: project ? t('Minutes of Meeting · {title} · {project}', { title: meeting.title, project: project.name }) : t('Minutes of Meeting · {title}', { title: meeting.title }),
     palette: {
       brand: brand.colors?.brand,
       ink: brand.colors?.ink,
       muted: brand.colors?.muted,
       line: brand.colors?.line,
     },
-    footer: minutesFooter(brand, printedAt(data.generatedAt, tz, data.generatedByName)),
+    footer: minutesFooter(brand, printedAt(data.generatedAt, tz, data.generatedByName, lang), false, lang),
     ...(data.logo ? { logo: data.logo } : {}),
+    lang,
   });
 
   // Header, one row: the project's picture (or its icon, or its initials, on its colour) and name for
   // a project meeting; the product masthead for a standalone one. The badge says Final once the Final
   // MOM is approved, Draft until then.
-  const badge = approved ? { text: 'Final', tone: 'success' as const } : { text: 'Draft', tone: 'warning' as const };
-  if (project) minutesProjectHeader(doc, project, brand.colors?.brand, badge);
-  else doc.brandHeader({ eyebrow: 'Minutes of Meeting', title: brand.productName, subtitle: brand.tagline, badge });
+  const badge = approved ? { text: t('Final'), tone: 'success' as const } : { text: t('Draft'), tone: 'warning' as const };
+  if (project) minutesProjectHeader(doc, project, brand.colors?.brand, badge, lang);
+  else doc.brandHeader({ eyebrow: t('Minutes of Meeting'), title: brand.productName, subtitle: brand.tagline, badge });
 
   minutesTitle(doc, meeting.title);
 
   // The facts in two columns. A project meeting: the meeting on the left (when, who, where, how it
   // stands), the project on the right (its code, number, client, owner, status and timeline). A
   // standalone meeting: when on the left; who, where and how it stands on the right.
-  const online = meeting.onlineLink?.trim() ? onlineLinkLabel(meeting.onlineLink) : null;
+  const online = meeting.onlineLink?.trim() ? onlineLinkLabel(meeting.onlineLink, lang) : null;
   const when: KeyValueRow[] = [
-    ['Date', fmtDate(meeting.startAt, tz)],
-    ['Time', fmtTimeRange(meeting.startAt, meeting.endAt, tz)],
-    ['Time zone', tz],
+    [t('Date'), fmtDate(meeting.startAt, tz, lang)],
+    [t('Time'), fmtTimeRange(meeting.startAt, meeting.endAt, tz, lang)],
+    [t('Time zone'), tz],
   ];
   const how: KeyValueRow[] = [
     // 1.23: the series by name only — no meeting number (that would count earlier meetings).
-    ...(data.series ? [['Series', data.series.name] as const] : []),
-    ['Organizer', meeting.organizerName ?? '—'],
-    ...(meeting.location ? [['Location', meeting.location] as const] : []),
-    ...(online ? [online.href ? (['Online', online.text, online.href] as const) : (['Online', online.text] as const)] : []),
-    ['Status', meeting.statusLabel],
+    ...(data.series ? [[t('Series'), data.series.name] as const] : []),
+    [t('Organizer'), meeting.organizerName ?? '—'],
+    ...(meeting.location ? [[t('Location'), meeting.location] as const] : []),
+    ...(online ? [online.href ? ([t('Online'), online.text, online.href] as const) : ([t('Online'), online.text] as const)] : []),
+    [t('Status'), label(meeting.statusLabel)],
   ];
   if (project) {
     doc.keyValueColumns(
       [...when, ...how],
       [
-        ...projectFacts(project),
-        ...(project.ownerName ? [['Owner', project.ownerName] as const] : []),
-        ...(project.statusLabel ? [['Project status', project.statusLabel] as const] : []),
-        ...(project.startDate || project.targetDate ? [['Timeline', `${fmtDay(project.startDate, tz)}  –  ${fmtDay(project.targetDate, tz)}`] as const] : []),
+        ...projectFacts(project, lang),
+        ...(project.ownerName ? [[t('Owner'), project.ownerName] as const] : []),
+        ...(project.statusLabel ? [[t('Project status'), label(project.statusLabel)] as const] : []),
+        ...(project.startDate || project.targetDate ? [[t('Timeline'), `${fmtDay(project.startDate, tz, lang)}  –  ${fmtDay(project.targetDate, tz, lang)}`] as const] : []),
       ],
       { size: MINUTES_TYPE.facts },
     );
   } else {
-    doc.keyValueColumns([...when, ['Project', 'Standalone meeting']], how, { size: MINUTES_TYPE.facts });
+    doc.keyValueColumns([...when, [t('Project'), t('Standalone meeting')]], how, { size: MINUTES_TYPE.facts });
   }
 
   const decisions = data.notes.filter((n) => n.type === 'DECISION');
@@ -468,25 +491,25 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
   const today = Number.isNaN(madeOn.getTime()) ? null : zonedDayKey(madeOn, tz);
   const isLate = (i: MinutesActionItem) => isOpen(i) && !!i.dueDate && !!today && i.dueDate < today;
   const lateItems = items.filter(isLate).length;
-  const dueText = (i: MinutesActionItem) => `${fmtDay(i.dueDate, 'UTC')}${isLate(i) ? ' · Overdue' : ''}`;
+  const dueText = (i: MinutesActionItem) => `${fmtDay(i.dueDate, 'UTC', lang)}${isLate(i) ? ` · ${t('Overdue')}` : ''}`;
   // 1.23: still-open action items of the series' earlier meetings, as of when this PDF is made.
   const carried = data.series?.openFromEarlier ?? [];
   const carryOver = () => {
     if (carried.length === 0) return;
-    doc.heading('Open from earlier meetings', { keepWith: 40, aside: `${carried.length} open` });
-    carriedTable(doc, carried, dueText, tz);
+    doc.heading(t('Open from earlier meetings'), { keepWith: 40, aside: plural(carried.length, { one: '{count} open', other: '{count} open' }) });
+    carriedTable(doc, carried, dueText, tz, lang);
   };
 
   // At a glance: four slim tiles.
   doc.spacer(6);
   doc.statTiles([
-    { label: 'Attendees present', value: `${present}/${data.attendees.length}`, tone: 'brand' },
-    { label: 'Agenda items covered', value: `${covered}/${data.agenda.length}`, tone: 'success' },
-    { label: 'Decisions made', value: String(final ? final.content.decisions.length || decisions.length : decisions.length), tone: 'muted' },
+    { label: t('Attendees present'), value: `${present}/${data.attendees.length}`, tone: 'brand' },
+    { label: t('Agenda items covered'), value: `${covered}/${data.agenda.length}`, tone: 'success' },
+    { label: t('Decisions made'), value: String(final ? final.content.decisions.length || decisions.length : decisions.length), tone: 'muted' },
     {
-      label: 'Open action items',
+      label: t('Open action items'),
       value: String(openItems),
-      ...(lateItems ? { note: `${lateItems} overdue` } : {}),
+      ...(lateItems ? { note: plural(lateItems, { one: '{count} overdue', other: '{count} overdue' }) } : {}),
       tone: lateItems ? 'danger' : openItems > 0 ? 'warning' : 'success',
     },
   ]);
@@ -506,7 +529,7 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
       if (lead === BULLET) doc.bullet(n.body, { direction });
       else doc.numbered(lead, n.body, { direction });
     }
-    if (n.highlighted) doc.aside('Key point', { size: MINUTES_TYPE.byline, direction });
+    if (n.highlighted) doc.aside(t('Key point'), { size: MINUTES_TYPE.byline, direction });
     doc.spacer(2.5);
   };
 
@@ -516,7 +539,7 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
     shown.forEach(([label, notes], gi) => {
       if (shown.length > 1) {
         if (gi > 0) doc.spacer(2);
-        doc.text(label, { bold: true, color: INK, gap: 1.5 });
+        doc.text(label, { bold: true, color: INK, gap: 1.5, ...(lang === 'ar' ? { direction: 'rtl' as const } : {}) });
       }
       for (const n of notes) noteItem(n);
     });
@@ -526,55 +549,58 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
   // are three different things, so each has its own column. The count sits on the heading's line.
   const attendees = () => {
     if (data.attendees.length === 0) {
-      doc.heading('Attendees', { keepWith: 40 });
-      doc.text('No attendees recorded.', { color: MUTED });
+      doc.heading(t('Attendees'), { keepWith: 40 });
+      doc.text(t('No attendees recorded.'), { color: MUTED });
       return;
     }
-    doc.heading('Attendees', { keepWith: 40, aside: `${data.attendees.length} invited · ${present} present` });
+    doc.heading(t('Attendees'), {
+      keepWith: 40,
+      aside: `${plural(data.attendees.length, { one: '{count} invited', other: '{count} invited' })} · ${plural(present, { one: '{count} present', other: '{count} present' })}`,
+    });
     const withEmail = data.attendees.some((a) => a.email);
     doc.table(
-      [{ header: 'Name' }, ...(withEmail ? [{ header: 'Email' }] : []), { header: 'Role' }, { header: 'Response' }, { header: 'Attendance' }],
+      [{ header: t('Name') }, ...(withEmail ? [{ header: t('Email') }] : []), { header: t('Role') }, { header: t('Response') }, { header: t('Attendance') }],
       data.attendees.map((a) => [
         a.name,
         ...(withEmail ? [a.email ?? '—'] : []),
-        a.external ? `${a.roleLabel} · Guest` : a.roleLabel,
-        a.responseLabel,
-        a.attendanceLabel,
+        a.external ? `${label(a.roleLabel)} · ${t('Guest')}` : label(a.roleLabel),
+        label(a.responseLabel),
+        label(a.attendanceLabel),
       ]),
     );
   };
 
   const agenda = () => {
-    doc.heading('Agenda', { keepWith: 40 });
+    doc.heading(t('Agenda'), { keepWith: 40 });
     if (data.agenda.length === 0) {
-      doc.text('No agenda items were recorded.', { color: MUTED });
+      doc.text(t('No agenda items were recorded.'), { color: MUTED });
       return;
     }
     doc.table(
-      [{ header: '#' }, { header: 'Item' }, { header: 'Presenter' }, { header: 'Planned' }, { header: 'Covered' }],
+      [{ header: '#' }, { header: t('Item') }, { header: t('Presenter') }, { header: t('Planned') }, { header: t('Covered') }],
       data.agenda.map((item, i) => [
         String(i + 1),
         item.title,
         item.presenterName ?? '—',
-        item.expectedMinutes != null ? `${item.expectedMinutes} min` : '—',
-        item.completed ? 'Yes' : 'No',
+        item.expectedMinutes != null ? t('{count} min', { count: item.expectedMinutes }) : '—',
+        item.completed ? t('Yes') : t('No'),
       ]),
     );
     const planned = data.agenda.reduce((sum, a) => sum + (a.expectedMinutes ?? 0), 0);
     const length = meeting.endAt ? Math.round((new Date(meeting.endAt).getTime() - new Date(meeting.startAt).getTime()) / 60000) : 0;
     if (planned > 0) {
       doc.spacer(2);
-      doc.text(`Planned time: ${planned} min${length > 0 ? ` of a ${length} min meeting` : ''}`, { color: MUTED, size: MINUTES_TYPE.small, gap: 2 });
+      doc.text(length > 0 ? t('Planned time: {planned} min of a {length} min meeting', { planned, length }) : t('Planned time: {planned} min', { planned }), { color: MUTED, size: MINUTES_TYPE.small, gap: 2 });
     }
   };
 
   /** AI lane D: the translation asked for, last — each paragraph in its own direction (Arabic right to left). */
   const translationPart = () => {
-    const t = data.translation;
-    if (!t?.text.trim()) return;
-    doc.partBand(t.language === 'ar' ? 'Arabic translation' : 'English translation', { keepWith: 70 });
-    doc.statusStrip('Translated by AI · the minutes above are the original', 'muted');
-    for (const para of t.text.replace(/\r\n?/g, '\n').split('\n')) {
+    const tx = data.translation;
+    if (!tx?.text.trim()) return;
+    doc.partBand(tx.language === 'ar' ? t('Arabic translation') : t('English translation'), { keepWith: 70 });
+    doc.statusStrip(t('Translated by AI · the minutes above are the original'), 'muted');
+    for (const para of tx.text.replace(/\r\n?/g, '\n').split('\n')) {
       if (!para.trim()) doc.spacer(2);
       else doc.text(para.trim(), { gap: 1, direction: textDirection(para) });
     }
@@ -589,12 +615,15 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
     if (files.length === 0) return;
     const byNote = new Map<string, MinutesFile[]>();
     for (const f of files) byNote.set(f.noteId, [...(byNote.get(f.noteId) ?? []), f]);
-    doc.heading('Attachments', { keepWith: 40, aside: files.length === 1 ? '1 file' : `${files.length} files` });
+    doc.heading(t('Attachments'), { keepWith: 40, aside: plural(files.length, { one: '{count} file', other: '{count} files' }) });
     let first = true;
     for (const group of byNote.values()) {
       if (!first) doc.spacer(3);
       first = false;
-      doc.text(group[0]!.noteLabel, { bold: true, color: INK, size: MINUTES_TYPE.small, gap: 1.5, direction: textDirection(group[0]!.noteLabel) });
+      // The note's label starts with its kind in English ("Decision: …"): said in the PDF's language.
+      const kind = lang === 'ar' ? /^([A-Za-z ]+): /.exec(group[0]!.noteLabel) : null;
+      const noteLabel = kind && t(kind[1]!) !== kind[1] ? `${t(kind[1]!)}: ${isolate(group[0]!.noteLabel.slice(kind[0].length))}` : group[0]!.noteLabel;
+      doc.text(noteLabel, { bold: true, color: INK, size: MINUTES_TYPE.small, gap: 1.5, direction: kind ? 'rtl' : textDirection(group[0]!.noteLabel) });
       const shown: Array<{ f: MinutesFile; image: Buffer }> = [];
       const more: MinutesFile[] = [];
       const listed: MinutesFile[] = [];
@@ -605,51 +634,55 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
         else listed.push(f);
       }
       if (shown.length) doc.imageGrid(shown.map(({ f, image }) => ({ image, caption: shortName(f.filename) })), { columns: 6, height: 44 });
-      if (more.length) doc.text(`+${more.length} more: ${more.map((f) => f.filename).join(', ')}`, { color: MUTED, size: MINUTES_TYPE.small, gap: 1.5 });
+      if (more.length) doc.text(t('+{count} more: {names}', { count: more.length, names: lang === 'ar' ? more.map((f) => isolate(f.filename)).join('، ') : more.map((f) => f.filename).join(', ') }), { color: MUTED, size: MINUTES_TYPE.small, gap: 1.5 });
       for (const f of listed) doc.bullet(f.filename, { size: MINUTES_TYPE.small, direction: textDirection(f.filename) });
     }
   };
 
   if (final) {
     // ── The Final MOM first: what was agreed, as approved (or, in the organizer's copy, as drafted) ──
-    doc.partBand('Final Minutes of Meeting', { keepWith: 70 });
-    const when = final.approvedAt ? ` on ${isolate(fmtTimestamp(final.approvedAt, tz))}` : '';
-    doc.statusStrip(
-      approved ? `FINAL · Approved by ${isolate(final.approvedByName ?? '—')}${when}` : 'DRAFT · Not yet approved — these minutes may still change',
-      approved ? 'success' : 'warning',
-    );
-    printFinalMinutes(doc, final.content);
+    doc.partBand(t('Final Minutes of Meeting'), { keepWith: 70 });
+    const approver = isolate(final.approvedByName ?? '—');
+    const at = final.approvedAt ? isolate(fmtTimestamp(final.approvedAt, tz, lang)) : null;
+    const approvedBy = at ? t('Approved by {name} on {when}', { name: approver, when: at }) : t('Approved by {name}', { name: approver });
+    doc.statusStrip(approved ? t('FINAL · {approved}', { approved: approvedBy }) : t('DRAFT · Not yet approved — these minutes may still change'), approved ? 'success' : 'warning');
+    printFinalMinutes(doc, final.content, lang);
     if (approved) {
       // Who wrote and who approved these minutes closes them.
       doc.spacer(6);
-      doc.text(`Prepared by ${isolate(meeting.organizerName ?? '—')}  ·  Approved by ${isolate(final.approvedByName ?? '—')}${when}`, { color: MUTED, size: MINUTES_TYPE.small, gap: 2 });
+      doc.text(t('Prepared by {name}  ·  {approved}', { name: isolate(meeting.organizerName ?? '—'), approved: approvedBy }), {
+        color: MUTED,
+        size: MINUTES_TYPE.small,
+        gap: 2,
+        ...(lang === 'ar' ? { direction: 'rtl' as const } : {}),
+      });
     }
 
     // ── Then the record of the meeting: who came, the agenda, the action items and every note ──
     // The part's heading goes with the attendees (kept whole when they are a small section).
     doc.section(() => {
-      doc.partBand('Meeting record', { keepWith: 70 });
+      doc.partBand(t('Meeting record'), { keepWith: 70 });
       attendees();
     });
     doc.section(agenda);
     if (items.length > 0) {
       doc.section(() => {
-        doc.heading('Action Items', { keepWith: 40 });
-        actionItemsTable(doc, items, dueText);
+        doc.heading(t('Action Items'), { keepWith: 40 });
+        actionItemsTable(doc, items, dueText, lang);
       });
     }
     doc.section(carryOver);
-    doc.heading('Notes taken during the meeting', { keepWith: 30 });
+    doc.heading(t('Notes taken during the meeting'), { keepWith: 30 });
     if (data.notes.length === 0) {
-      doc.text('No notes were taken.', { color: MUTED });
+      doc.text(t('No notes were taken.'), { color: MUTED });
     } else {
       noteGroups([
-        ['Decisions', decisions],
-        ['Action items noted', actionNotes],
-        ['Issues', issues],
-        ['Questions', questions],
-        ['Discussion', talk.filter((n) => n.type !== 'INFORMATION')],
-        ['Information', talk.filter((n) => n.type === 'INFORMATION')],
+        [t('Decisions'), decisions],
+        [t('Action items noted'), actionNotes],
+        [t('Issues'), issues],
+        [t('Questions'), questions],
+        [t('Discussion'), talk.filter((n) => n.type !== 'INFORMATION')],
+        [t('Information'), talk.filter((n) => n.type === 'INFORMATION')],
       ]);
     }
     attachments();
@@ -660,24 +693,24 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
   // ── No Final MOM yet: the minutes from the notes, marked as a draft ──
   const summaryText = meeting.description?.trim() ?? '';
   if (summaryText) {
-    doc.heading('Summary');
+    doc.heading(t('Summary'));
     doc.text(summaryText);
   }
   doc.section(attendees);
   doc.section(agenda);
 
   if (decisions.length > 0) {
-    doc.heading('Decisions', { keepWith: 30 });
+    doc.heading(t('Decisions'), { keepWith: 30 });
     decisions.forEach((n, i) => noteItem(n, `${i + 1}.`));
   }
 
   if (items.length > 0 || actionNotes.length > 0) {
-    doc.heading('Action Items', { keepWith: 40 });
-    if (items.length > 0) actionItemsTable(doc, items, dueText);
+    doc.heading(t('Action Items'), { keepWith: 40 });
+    if (items.length > 0) actionItemsTable(doc, items, dueText, lang);
     if (actionNotes.length > 0) {
       if (items.length > 0) {
         doc.spacer(4);
-        doc.text('Also noted during the meeting', { bold: true, color: INK, gap: 1.5 });
+        doc.text(t('Also noted during the meeting'), { bold: true, color: INK, gap: 1.5 });
       }
       for (const n of actionNotes) noteItem(n);
     }
@@ -686,28 +719,32 @@ export function buildMinutesPdf(data: MinutesData): Buffer {
 
   // Risks & open issues: what could go wrong, and what is still unanswered.
   if (issues.length + questions.length > 0) {
-    doc.heading('Risks & Open Issues', { keepWith: 30 });
-    noteGroups([['Issues', issues], ['Questions', questions]]);
+    doc.heading(t('Risks & Open Issues'), { keepWith: 30 });
+    noteGroups([
+      [t('Issues'), issues],
+      [t('Questions'), questions],
+    ]);
   }
 
   // The rest of the discussion.
-  doc.heading('Discussion & Notes', { keepWith: 30 });
+  doc.heading(t('Discussion & Notes'), { keepWith: 30 });
   if (talk.length === 0) {
-    doc.text('No discussion notes were recorded.', { color: MUTED });
+    doc.text(t('No discussion notes were recorded.'), { color: MUTED });
   } else {
     noteGroups([
-      ['Discussion', talk.filter((n) => n.type !== 'INFORMATION')],
-      ['Information', talk.filter((n) => n.type === 'INFORMATION')],
+      [t('Discussion'), talk.filter((n) => n.type !== 'INFORMATION')],
+      [t('Information'), talk.filter((n) => n.type === 'INFORMATION')],
     ]);
   }
 
   // Next steps: the open action items, soonest first, each with its owner and due day.
   const next = items.filter(isOpen).sort((a, b) => (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31'));
   if (next.length > 0) {
-    doc.heading('Next Steps', { keepWith: 30 });
+    doc.heading(t('Next Steps'), { keepWith: 30 });
     for (const i of next) {
-      const who = i.ownerName ? isolate(i.ownerName) : 'unassigned';
-      doc.bullet(`${i.description} — ${who}${i.dueDate ? `, by ${dueText(i)}` : ''}`, { direction: textDirection(i.description) });
+      const who = i.ownerName ? isolate(i.ownerName) : t('unassigned');
+      const what = lang === 'ar' ? isolate(i.description) : i.description;
+      doc.bullet(i.dueDate ? t('{what} — {who}, by {due}', { what, who, due: dueText(i) }) : t('{what} — {who}', { what, who }), { direction: lang === 'ar' ? 'rtl' : textDirection(i.description) });
     }
   }
 
@@ -722,32 +759,34 @@ function shortName(name: string): string {
 }
 
 /** 1.23: the series' earlier open items — what, from which meeting, who, when it is due, where it stands, its task. */
-function carriedTable(doc: PdfDocument, items: MinutesCarriedItem[], dueText: (i: MinutesActionItem) => string, tz: string): void {
+function carriedTable(doc: PdfDocument, items: MinutesCarriedItem[], dueText: (i: MinutesActionItem) => string, tz: string, lang: Lang = 'en'): void {
+  const { t } = words(lang);
   const withTask = items.some((i) => i.taskKey);
   doc.table(
-    [{ header: 'Action' }, { header: 'From' }, { header: 'Owner' }, { header: 'Due' }, { header: 'Status' }, ...(withTask ? [{ header: 'Task' }] : [])],
+    [{ header: t('Action') }, { header: t('From') }, { header: t('Owner') }, { header: t('Due') }, { header: t('Status') }, ...(withTask ? [{ header: t('Task') }] : [])],
     items.map((i) => [
       i.description,
-      fmtDay(i.meetingStartAt, tz),
-      i.ownerName || 'Unassigned',
+      fmtDay(i.meetingStartAt, tz, lang),
+      i.ownerName || t('Unassigned'),
       i.dueDate ? dueText(i) : '—',
-      i.statusLabel,
+      t(i.statusLabel),
       ...(withTask ? [i.taskKey ?? '—'] : []),
     ]),
   );
 }
 
 /** The meeting's tracked action items: what, who, when it is due (and whether that has passed), how urgent, where it stands, its task. */
-function actionItemsTable(doc: PdfDocument, items: MinutesActionItem[], dueText: (i: MinutesActionItem) => string): void {
+function actionItemsTable(doc: PdfDocument, items: MinutesActionItem[], dueText: (i: MinutesActionItem) => string, lang: Lang = 'en'): void {
+  const { t } = words(lang);
   const withTask = items.some((i) => i.taskKey);
   doc.table(
-    [{ header: 'Action' }, { header: 'Owner' }, { header: 'Due' }, { header: 'Priority' }, { header: 'Status' }, ...(withTask ? [{ header: 'Task' }] : [])],
+    [{ header: t('Action') }, { header: t('Owner') }, { header: t('Due') }, { header: t('Priority') }, { header: t('Status') }, ...(withTask ? [{ header: t('Task') }] : [])],
     items.map((i) => [
       i.description,
-      i.ownerName || 'Unassigned',
+      i.ownerName || t('Unassigned'),
       i.dueDate ? dueText(i) : '—',
-      i.priorityLabel,
-      i.statusLabel,
+      t(i.priorityLabel),
+      t(i.statusLabel),
       ...(withTask ? [i.taskKey ?? '—'] : []),
     ]),
   );

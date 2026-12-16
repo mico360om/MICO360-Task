@@ -4,6 +4,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import { NotFoundError } from '../../lib/http-errors';
 import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { MicoAiService } from './mico-ai-service';
+import { requestLang } from '../../lib/export-i18n';
 import { answerFileName, answerPdf, tableFileName, tablePdf, tableXlsx } from './mico-ai-export';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
 import type { PdfBrand } from '../companies/company-branding';
@@ -130,21 +131,23 @@ export async function registerMicoAiRoutes(app: FastifyInstance, deps: MicoAiRou
     if (!m) throw new NotFoundError('That download doesn’t exist.');
     const doc = await svc.table(viewer(req), chatId, messageId, Number(m[1]));
     const format = m[2] as 'xlsx' | 'pdf';
+    const lang = await requestLang(req);
     return reply
       .header('Content-Type', format === 'xlsx' ? XLSX_CONTENT_TYPE : 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${tableFileName(doc, format)}"`)
       .header('Cache-Control', 'no-store')
-      .send(format === 'xlsx' ? tableXlsx(doc) : tablePdf(doc, await brandOf(req)));
+      .send(format === 'xlsx' ? tableXlsx(doc, lang) : tablePdf(doc, await brandOf(req), lang));
   });
 
   // The whole answer as one PDF report: the question, the words, every table and the sources.
   app.get('/mico-ai/chats/:chatId/messages/:messageId/report.pdf', auth, async (req, reply) => {
     const { chatId, messageId } = messageParams.parse(req.params);
     const doc = await svc.answer(viewer(req), chatId, messageId);
+    const lang = await requestLang(req);
     return reply
       .header('Content-Type', 'application/pdf')
       .header('Content-Disposition', `attachment; filename="${answerFileName(doc)}"`)
       .header('Cache-Control', 'no-store')
-      .send(answerPdf(doc, await brandOf(req)));
+      .send(answerPdf(doc, await brandOf(req), lang));
   });
 }

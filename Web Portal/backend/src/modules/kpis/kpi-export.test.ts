@@ -74,3 +74,17 @@ describe('Excel', () => {
     expect(flat).toContain('Project p2');
   });
 });
+
+describe('KPI files in Arabic (the downloader’s language)', () => {
+  it('the PDF mirrors with Arabic words; Excel sheets read right to left', async () => {
+    const { k } = await project();
+    const pdf = inspectPdf(buildProjectKpiPdf(k, { generatedBy: 'Omar Said', lang: 'ar' })).pages.flat().join('\n');
+    expect(pdf).toContain('مؤشرات أداء المشروع');
+    expect(pdf).toContain('الإنجاز في الموعد');
+    expect(pdf).not.toContain('On-time completion');
+    const x = inspectXlsx(buildProjectKpiXlsx(k, { generatedBy: 'Omar Said', lang: 'ar' }));
+    expect(x.sheets).toEqual(['المؤشرات', 'المؤشرات الخاصة']);
+    expect(x.parts.get('xl/worksheets/sheet1.xml')).toContain('rightToLeft="1"');
+    expect(x.text[1]!.join(' | ')).toContain('Safety incidents');
+  });
+});
