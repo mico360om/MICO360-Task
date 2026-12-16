@@ -183,7 +183,7 @@ export function ProjectStrip({ project, today, timeZone }: { project: ApiProject
               <span className="font-semibold tabular-nums text-ink">{n}</span>
               {b}
             </>
-          ))(aroundCount(t('{count} open', { count: counts.open }), counts.open))}
+          ))(aroundCount(t('{count} open', { count: counts.open }, 'tasks'), counts.open))}
           <span aria-hidden="true" className="text-ink-3"> · </span>
           <span className={counts.overdue > 0 ? `font-semibold ${OVERDUE_CLASS.text}` : ''}>
             {(([a, n, b]) => (

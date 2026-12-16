@@ -24,7 +24,7 @@ export function PeopleSection({ people, week, limit, onOpen }: { people: PersonR
     p.overdueActions ? (
       <NumberButton
         value={p.overdueActions}
-        display={t('{count} overdue', { count: p.overdueActions })}
+        display={plural(p.overdueActions, { other: '{count} overdue' })}
         label={plural(p.overdueActions, { one: '{name}: {count} overdue action item', other: '{name}: {count} overdue action items' }, { name: p.name })}
         query={{ metric: 'overdue-actions', personId: p.id }}
         onOpen={onOpen}

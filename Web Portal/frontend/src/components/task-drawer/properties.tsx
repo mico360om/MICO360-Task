@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ApiTask, Priority, RecurrenceRule } from '../../api/tasks';
 import { statusMeta } from '../../lib/taskStatus';
 import { dueInputValue, isTaskLate } from '../../lib/due-display';
-import { formatDueDay } from '../../lib/i18n/day-words-b1';
+import { formatDueDay } from '../../lib/i18n/day-words-l10n';
 import { RecurrenceEditor } from '../RecurrenceEditor';
 import { Avatar } from '../ui/Avatar';
 import { PriorityBadge } from '../ui/PriorityBadge';
@@ -470,10 +470,10 @@ function AssigneesField({
       </div>
     ) : null;
   return (
-    <Row label={t('Assigned')} below={pickingBox}>
+    <Row label={t('Assigned', undefined, 'people')} below={pickingBox}>
       {assignees.length === 0 ? <p className="pt-2 text-sm text-ink-3 sm:pt-1.5">{t('Unassigned')}</p> : null}
       {assignees.length > 0 || guests.length > 0 ? (
-        <ul ref={listRef} aria-label={t('Assigned')} className="flex flex-wrap items-center gap-1.5 pt-1">
+        <ul ref={listRef} aria-label={t('Assigned', undefined, 'people')} className="flex flex-wrap items-center gap-1.5 pt-1">
           {assignees.map((a) => (
             <li key={a.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface py-0.5 ps-0.5 pe-1 text-xs text-ink">
               <Avatar name={a.name} size="sm" src={a.avatarUrl} />

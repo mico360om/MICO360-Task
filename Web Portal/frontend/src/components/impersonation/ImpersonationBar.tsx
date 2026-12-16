@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../stores/auth-store';
 import { IMPERSONATION_NOTICE_KEY, timeLeftText, useImpersonation } from '../../lib/impersonation';
 import { t as tx } from '../../lib/i18n';
-import { richSentence } from '../onboarding/rich-sentence';
+import { fill as richSentence } from '../i18n/fill';
 
 const loadActions = () => import('../../lib/impersonation-actions');
 

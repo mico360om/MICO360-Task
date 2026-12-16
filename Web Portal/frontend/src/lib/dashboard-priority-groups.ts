@@ -1,5 +1,5 @@
 import type { PriorityRow } from '../api/dashboard';
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { shiftDayKey } from './due-date';
 import { msg, plural, t } from './i18n';
 

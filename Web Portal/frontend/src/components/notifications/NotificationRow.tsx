@@ -1,5 +1,5 @@
 import type { ApiNotification } from '../../api/notifications';
-import { clockText } from '../../lib/i18n/day-words-b1';
+import { clockText } from '../../lib/i18n/day-words-l10n';
 import { TOUCH_SQUARE } from '../../lib/touch';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { NotificationKindIcon, notificationKindLook } from './NotificationKindIcon';

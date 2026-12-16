@@ -272,7 +272,7 @@ export function MeetingTable({ meetingId, directory, canEdit, pollMs, timeZone, 
     },
     {
       id: 'owner',
-      label: tx('Owner'),
+      label: tx('Owner', undefined, 'action item'),
       sortable: true,
       className: 'max-w-[12rem]',
       cell: (i) => {

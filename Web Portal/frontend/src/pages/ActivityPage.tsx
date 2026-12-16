@@ -1,4 +1,4 @@
-import { clockText, dateTimeText } from '../lib/day-words-local';
+import { clockText, dateTimeText } from '../lib/i18n/day-words-l10n';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';

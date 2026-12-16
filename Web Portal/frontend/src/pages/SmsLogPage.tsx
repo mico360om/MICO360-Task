@@ -30,6 +30,8 @@ export const SMS_STATUS_WORDS: Record<SmsStatus, string> = {
   CANCELLED: msg('Cancelled'),
   BLOCKED: msg('Not sent'),
 };
+/** A status in the language in force ("Held" here: a message held back, not a meeting held). */
+const smsStatusWord = (s: SmsStatus): string => (s === 'HELD' ? t('Held', undefined, 'message') : t(SMS_STATUS_WORDS[s]));
 const STATUS_TONE: Record<SmsStatus, BadgeTone> = {
   WAITING: 'neutral',
   HELD: 'info',
@@ -151,7 +153,7 @@ export function SmsLogPage() {
           <select className={fieldClass()} value={status} onChange={(e) => (setStatus(e.target.value as SmsStatus | ''), reset())}>
             <option value="">{t('Any status')}</option>
             {(Object.keys(SMS_STATUS_WORDS) as SmsStatus[]).map((s) => (
-              <option key={s} value={s}>{t(SMS_STATUS_WORDS[s])}</option>
+              <option key={s} value={s}>{smsStatusWord(s)}</option>
             ))}
           </select>
         </label>
@@ -233,7 +235,7 @@ export function SmsLogPage() {
                     <p dir="auto" className="min-w-[14rem] max-w-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{r.text}</p>
                   </td>
                   <td className="p-3">
-                    <Badge tone={STATUS_TONE[r.status]} dot>{t(SMS_STATUS_WORDS[r.status])}</Badge>
+                    <Badge tone={STATUS_TONE[r.status]} dot>{smsStatusWord(r.status)}</Badge>
                     {r.reason ? <span dir="auto" className="mt-1 block max-w-xs text-xs text-ink-2">{r.reason}</span> : null}
                     {smsFollowUpWords(r) ? <span className="mt-1 block max-w-xs text-xs font-medium text-ink">{smsFollowUpWords(r)}</span> : null}
                   </td>

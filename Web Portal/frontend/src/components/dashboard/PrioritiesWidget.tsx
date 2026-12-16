@@ -24,7 +24,7 @@ import {
   SHOWN_FIRST,
 } from '../../lib/dashboard-priorities';
 import { bulkConfirmText, dueLabel, GROUP_EMPTY, GROUP_FIRST, groupOf, groupRows, movableOverdue, rowName, type PriorityGroupId } from '../../lib/dashboard-priority-groups';
-import { dayText } from '../../lib/i18n/day-words-b1';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useCompanyWeekStart } from '../../lib/useDatePrefs';

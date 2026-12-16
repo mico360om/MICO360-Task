@@ -17,7 +17,7 @@ export function RagMark({ rag, className = '' }: { rag: Rag; className?: string 
   return (
     <span data-rag={rag} className={`inline-flex flex-none items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold ${look.chip} ${className}`}>
       <span aria-hidden="true" className={`h-2 w-2 rounded-full ${look.dot}`} />
-      {t(RAG_WORD[rag])}
+      {rag === 'AMBER' ? t('Amber', undefined, 'kpi light') : t(RAG_WORD[rag])}
     </span>
   );
 }
@@ -108,9 +108,4 @@ export function Section({ id, title, action, children, note }: { id: string; tit
  * One translated sentence with pieces of page in it (a number button, a value): `fill(t('{done} of {due} done'), { done: <…/> })`.
  * The sentence stays one t() so its word order can change; each {name} is replaced by its piece.
  */
-export function fill(text: string, parts: Record<string, ReactNode>): ReactNode[] {
-  return text.split(/(\{\w+\})/).map((piece, i) => {
-    const m = /^\{(\w+)\}$/.exec(piece);
-    return <Fragment key={i}>{m && m[1]! in parts ? parts[m[1]!] : piece}</Fragment>;
-  });
-}
+export { fill } from '../i18n/fill';

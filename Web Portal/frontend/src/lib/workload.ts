@@ -40,7 +40,7 @@ export function plannedWords(minutes: number | undefined): string {
   if (!minutes || minutes <= 0) return '';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  const time = [h ? t('{count} h', { count: h }) : '', m ? t('{count} min', { count: m }) : ''].filter(Boolean).join(' ');
+  const time = [h ? t('{count} h', { count: h }, 'short') : '', m ? t('{count} min', { count: m }, 'short') : ''].filter(Boolean).join(' ');
   return t('{time} planned', { time });
 }
 

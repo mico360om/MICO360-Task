@@ -16,7 +16,7 @@ import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { PhoneInput } from './PhoneInput';
 import { currentLang, plural, t as tx } from '../../lib/i18n';
 import { intlLocale } from '../../lib/i18n/format';
-import { fillParts } from '../whatsapp/fill-parts';
+import { fill as fillParts } from '../i18n/fill';
 
 /** The browser's own locale in English (as before), the language's locale otherwise. */
 const localeArg = () => (currentLang() === 'en' ? [] : intlLocale());

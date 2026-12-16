@@ -4,7 +4,7 @@
  */
 import { monthOf, monthWeeks, shiftMonth, weekDays, type DayCell, type WeekStart } from './calendar';
 import { shiftDayKey } from './due-date';
-import { dayText } from './day-words-local';
+import { dayText } from './i18n/day-words-l10n';
 import { currentLang, plural, t } from './i18n';
 import { fmtDate } from './i18n/format';
 

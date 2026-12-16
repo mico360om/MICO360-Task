@@ -29,7 +29,7 @@ import { SelectAllBox, TaskSelectBox } from '../components/bulk/select-boxes';
 import { OPEN_STATUS, URGENT_AND_UP, type TaskFilters } from '../lib/savedViews';
 import { dueDayKey, shiftDayKey, todayKey as companyTodayKey } from '../lib/due-date';
 import { isTaskDone } from '../lib/due-display';
-import { formatDueDay } from '../lib/i18n/day-words-b1';
+import { formatDueDay } from '../lib/i18n/day-words-l10n';
 import { startsText, waitingDay } from '../lib/scheduled-start';
 import { useCompanyTimeZone } from '../lib/company-clock';
 import { readUserValue, writeUserValue } from '../lib/user-storage';

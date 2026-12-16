@@ -1,6 +1,6 @@
 import type { BulkAction, BulkActionType, BulkResult, BulkSkipped, BulkUndoResult } from '../api/bulk';
 import { statusMeta } from './taskStatus';
-import { dayText } from './day-words-local';
+import { dayText } from './i18n/day-words-l10n';
 import { limitReason } from './bulk-selection';
 import { msg, plural, t } from './i18n';
 import { fmtList } from './i18n/format';

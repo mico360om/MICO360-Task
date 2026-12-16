@@ -77,7 +77,7 @@ export function BookBar({ ctl }: { ctl: DoorController }) {
   );
 }
 
-export function SplitTemplate({ ctl, orientation }: TemplateProps) {
+export function SplitTemplate({ ctl, orientation, size }: TemplateProps) {
   const { status, look } = ctl;
   const wide = orientation === 'landscape';
   const featured = ctl.plan.featured;

@@ -7,7 +7,7 @@ import { TOUCH_TALL } from '../../lib/touch';
 import { Button } from '../ui/Button';
 import { aiProblem, untilDone } from './ai-job-poll';
 import { plural, t as tx } from '../../lib/i18n';
-import { dayText } from '../../lib/i18n/day-words-b1';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 
 interface FileFacts {
   amount: number | null;

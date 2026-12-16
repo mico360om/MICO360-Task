@@ -1,5 +1,5 @@
 import { PRIORITY_CHIPS, type PriorityChip, type PriorityReason, type PriorityRow, type PriorityTask, type ReschedulePatch } from '../api/dashboard';
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { msg, plural, t } from './i18n';
 import { shiftDayKey } from './due-date';
 import type { WeekStart } from './calendar';

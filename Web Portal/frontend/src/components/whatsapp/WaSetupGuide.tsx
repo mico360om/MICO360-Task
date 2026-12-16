@@ -16,7 +16,7 @@ import { SMS_ME_KEY } from '../settings/SmsSettings';
 import { CopyButton, CopyValue, FieldHelp, MetaLink, waWords } from './WaParts';
 import { WA_TEMPLATE_ROWS } from './wa-rows';
 import { plural, t as tx } from '../../lib/i18n';
-import { fillParts } from './fill-parts';
+import { fill as fillParts } from '../i18n/fill';
 import { dateTimeTextL } from '../../lib/i18n/day-words-l10n';
 
 /**

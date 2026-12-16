@@ -1,7 +1,7 @@
 import { useWorkingTime } from '../lib/useWorkingTime';
 import { workingDaysLate, type WorkCalendar } from '../lib/working-days';
 import { useEffectiveAdmin } from '../lib/manager-view';
-import { dayText, instantDayText } from '../lib/i18n/day-words-b1';
+import { dayText, instantDayText } from '../lib/i18n/day-words-l10n';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -120,7 +120,7 @@ function timeAgo(iso: string): string {
   if (m < 60) return tx('{count}m ago', { count: m });
   const h = Math.round(m / 60);
   if (h < 24) return tx('{count}h ago', { count: h });
-  return tx('{count}d ago', { count: Math.round(h / 24) });
+  return plural(Math.round(h / 24), { other: '{count}d ago' });
 }
 
 /**

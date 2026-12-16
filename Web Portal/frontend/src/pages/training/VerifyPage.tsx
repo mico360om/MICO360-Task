@@ -122,7 +122,7 @@ export function VerifyPage() {
                   <dt className="text-ink-2">{t('Issued')}</dt>
                   <dd className="text-ink">{instantDay(q.data.issuedAt, timeZone)}</dd>
                   <dt className="text-ink-2">{t('Expires')}</dt>
-                  <dd className="text-ink">{q.data.expiresAt ? instantDay(q.data.expiresAt, timeZone) : t('Never')}</dd>
+                  <dd className="text-ink">{q.data.expiresAt ? instantDay(q.data.expiresAt, timeZone) : t('Never', undefined, 'expiry')}</dd>
                 </dl>
                 {q.data.status === 'REVOKED' ? <p className="text-sm text-ink-2">{t('This certificate was withdrawn and no longer counts.')}</p> : null}
                 {q.data.status === 'EXPIRED' ? <p className="text-sm text-ink-2">{t('This certificate has passed its expiry date.')}</p> : null}

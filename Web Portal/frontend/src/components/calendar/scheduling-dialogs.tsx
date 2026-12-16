@@ -25,7 +25,7 @@ export function reasonOf(err: unknown): string {
 }
 
 /** "45 min", "1 h 30 min", "2 h". */
-const lengthWords = (m: number) => (m < 60 ? t('{count} min', { count: m }) : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} h', { h: m / 60 }));
+const lengthWords = (m: number) => (m < 60 ? t('{count} min', { count: m }, 'short') : m % 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{h} h', { h: m / 60 }));
 const LENGTH_MINUTES = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 const lengthOptions = () => LENGTH_MINUTES.map((m) => ({ value: String(m), label: lengthWords(m) }));
 const field = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:min-h-11';
@@ -148,7 +148,7 @@ export function BlockDialog({ block, timeZone, onClose, onMove, onRemove, onOpen
   const [date, setDate] = useState(at.day);
   const [start, setStart] = useState(timeLabel(at.minutes));
   const [length, setLength] = useState(String(Math.round((Date.parse(block.endAt) - Date.parse(block.startAt)) / 60_000)));
-  const lengths = LENGTH_MINUTES.includes(Number(length)) ? lengthOptions() : [...lengthOptions(), { value: length, label: t('{count} min', { count: Number(length) }) }];
+  const lengths = LENGTH_MINUTES.includes(Number(length)) ? lengthOptions() : [...lengthOptions(), { value: length, label: t('{count} min', { count: Number(length) }, 'short') }];
   const startMinutes = /^\d{2}:\d{2}$/.test(start) ? Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) : NaN;
   return (
     <Shell label={t('Planned: {key}', { key: block.taskKey })} onClose={onClose}>

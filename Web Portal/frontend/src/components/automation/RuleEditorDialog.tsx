@@ -186,7 +186,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
               </fieldset>
 
               <fieldset className={block} data-rule-when>
-                <legend className={`${blockTitle} px-1`}>{t('When')}</legend>
+                <legend className={`${blockTitle} px-1`}>{t('When', undefined, 'rule')}</legend>
                 <TriggerFields trigger={r.trigger} onChange={(trigger) => patch({ trigger, ...(isTimeTriggerType(trigger.type) ? { delayMinutes: null } : {}) })} fields={fields} fieldListId={listIds.field} />
               </fieldset>
 

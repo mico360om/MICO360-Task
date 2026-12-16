@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { workingTimeApi, type WorkingTime } from '../api/working-time';
 import { todayKey } from './due-date';
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { t } from './i18n';
 import { useCompanyTimeZone } from './useCompanyTimeZone';
 import { dayOffReason, workingDaysLate, type WorkCalendar } from './working-days';

@@ -1,4 +1,4 @@
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { t } from './i18n';
 import { todayKey } from './due-date';
 import { isTaskDone } from './due-display';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { taskMergeApi, type MergedFromPanel as Panel } from '../../api/task-merge';
-import { dayKeyIn, instantDayText } from '../../lib/i18n/day-words-b1';
+import { dayKeyIn, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { useDialog } from '../../hooks/useDialog';
 import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
@@ -85,7 +85,7 @@ function MergedRecordDialog({ mergeId, taskId, timeZone, today, onClose }: { mer
         [tx('Start'), day(r.startDate)],
         [tx('Due'), day(r.dueDate)],
         ...(r.isMilestone ? ([[tx('Milestone'), tx('Yes')]] as [string, string][]) : []),
-        [tx('Created'), tx('{day} by {name}', { day: day(r.createdAt), name: r.createdByName })],
+        [tx('Created', undefined, 'date'), tx('{day} by {name}', { day: day(r.createdAt), name: r.createdByName })],
         [
           tx('Merged'),
           r.mergedAt

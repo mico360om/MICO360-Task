@@ -1,4 +1,4 @@
-import { dayKeyIn, dayText } from './i18n/day-words-b1';
+import { dayKeyIn, dayText } from './i18n/day-words-l10n';
 import type { EraseResult, RestoreResult } from '../api/recycle-bin';
 import { plural, t } from './i18n';
 import { fmtList } from './i18n/format';

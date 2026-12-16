@@ -10,6 +10,7 @@ import {
   APPRECIATION_ICONS,
   APPRECIATION_THEMES,
   ICON_LABEL,
+  iconWord,
   THEME_LOOK,
   dayWords,
   fillPlaceholders,
@@ -85,8 +86,8 @@ export function ContentFields({
         <legend className="mb-1.5 text-sm font-medium text-ink">{t('Icon')}</legend>
         <div className="flex flex-wrap gap-2">
           {APPRECIATION_ICONS.map((i) => (
-            <label key={i} title={t(ICON_LABEL[i])} className={`grid h-11 w-11 cursor-pointer place-items-center rounded-xl border text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] ${value.icon === i ? 'border-brand bg-brand/10 ring-2 ring-brand/30' : 'border-line'}`}>
-              <input type="radio" name={`${id}-icon`} value={i} checked={value.icon === i} onChange={() => set('icon', i)} className="sr-only" aria-label={t(ICON_LABEL[i])} />
+            <label key={i} title={iconWord(i)} className={`grid h-11 w-11 cursor-pointer place-items-center rounded-xl border text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] ${value.icon === i ? 'border-brand bg-brand/10 ring-2 ring-brand/30' : 'border-line'}`}>
+              <input type="radio" name={`${id}-icon`} value={i} checked={value.icon === i} onChange={() => set('icon', i)} className="sr-only" aria-label={iconWord(i)} />
               <AppreciationIconSvg icon={i} size={20} />
             </label>
           ))}

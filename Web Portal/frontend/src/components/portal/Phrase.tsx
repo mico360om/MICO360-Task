@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { fill } from '../i18n/fill';
 
 /**
  * Arabic version, stage G (Dec 2026): a whole translated sentence with elements inside it (a name in <bdi>, a
@@ -7,12 +8,5 @@ import { Fragment, type ReactNode } from 'react';
  * Arabic word order differs, so a sentence is never glued from pieces.
  */
 export function Phrase({ text, parts }: { text: string; parts: Record<string, ReactNode> }) {
-  return (
-    <>
-      {text.split(/(\{\w+\})/).map((piece, i) => {
-        const name = /^\{(\w+)\}$/.exec(piece)?.[1];
-        return name && name in parts ? <Fragment key={i}>{parts[name]}</Fragment> : piece;
-      })}
-    </>
-  );
+  return <>{fill(text, parts)}</>;
 }

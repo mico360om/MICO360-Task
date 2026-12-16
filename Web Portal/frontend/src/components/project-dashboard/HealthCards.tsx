@@ -7,7 +7,7 @@ import type { ProjectCompletion } from '../../api/projects';
 import { completionText } from '../../lib/project-health';
 import { ACTION_TONE, ACTION_VERB, PROJECT_LINES, detailOf, titleOf } from '../../lib/activity-lines';
 import { relativeTime } from '../../lib/relative-time';
-import { dateTimeText } from '../../lib/day-words-local';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Avatar } from '../ui/Avatar';
 import { LoadError } from '../ui/LoadError';

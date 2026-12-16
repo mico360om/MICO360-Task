@@ -12,7 +12,7 @@ import { CLIENT_ROLE } from './client-kind';
 import { GRANT_COLUMNS, GRANT_WORDS, grantRows, type ClientGrant, type GrantRow } from './client-grants';
 import { canSignOff, currentAcceptance } from './sign-off';
 import type { NoticeSettings } from './client-notices';
-import { translateText, type Lang } from '../../lib/server-i18n';
+import { translateText } from '../../lib/server-i18n';
 import {
   actionsOf,
   clientMaySeeFile,

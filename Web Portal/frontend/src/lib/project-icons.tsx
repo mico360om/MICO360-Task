@@ -46,7 +46,7 @@ export const PROJECT_ICON_LABEL: Record<ProjectIconKey, string> = {
 };
 
 /** An icon's name in the language in force ("Code" the icon is not "Code" the project field). */
-export const projectIconLabel = (icon: ProjectIconKey): string => (icon === 'code' ? t('Code', undefined, 'icon') : t(PROJECT_ICON_LABEL[icon]));
+export const projectIconLabel = (icon: ProjectIconKey): string => (icon === 'code' ? t('Code', undefined, 'icon') : icon === 'book' ? t('Book', undefined, 'icon') : t(PROJECT_ICON_LABEL[icon]));
 
 export function ProjectIconGlyph({ icon, size = 18, strokeWidth = 1.9 }: { icon: ProjectIconKey; size?: number; strokeWidth?: number }) {
   return (

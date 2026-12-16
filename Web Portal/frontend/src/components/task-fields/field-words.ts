@@ -1,4 +1,4 @@
-import { dayText } from '../../lib/i18n/day-words-b1';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 import { msg, t } from '../../lib/i18n';
 import { FIELD_WORDS, MAX_PROJECT_FIELDS, formatFieldValue, type TaskFieldDef, type TaskFieldType } from '../../lib/task-fields';
 

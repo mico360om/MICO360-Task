@@ -36,7 +36,7 @@ export const INSPECTION_WORDS = [msg('Inspector'), msg('Client'), msg('Superviso
 
 /** The report's result in words, as the server writes it ("2 failed", "All N/A", "Passed") — in the reader's language. */
 export function inspectionResult(c: { failed: number; passed: number; na: number }): string {
-  if (c.failed > 0) return plural(c.failed, { one: '{count} failed', other: '{count} failed' });
+  if (c.failed > 0) return plural(c.failed, { one: '{count} failed', other: '{count} failed' }, undefined, 'inspection');
   if (c.passed === 0 && c.na > 0) return t('All N/A');
   return t('Passed');
 }

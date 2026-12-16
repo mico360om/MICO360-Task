@@ -19,7 +19,7 @@ import { filterTaskRows, taskRowEditable, taskSortValue, type TaskStatus, type T
 import { statusMeta, STATUS_ORDER } from '../../lib/taskStatus';
 import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
 import { isTaskDone, isTaskLate } from '../../lib/due-display';
-import { dueDayText } from '../../lib/day-words-local';
+import { dueDayText } from '../../lib/i18n/day-words-l10n';
 
 import { weekDays } from '../../lib/calendar';
 import { useCompanyTimeZone } from '../../lib/company-clock';

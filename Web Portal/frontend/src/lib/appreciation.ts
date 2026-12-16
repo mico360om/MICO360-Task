@@ -3,7 +3,7 @@
  * holds them together), each theme's colours, the icons, the statuses' words and the placeholder preview.
  */
 import type { CSSProperties } from 'react';
-import { currentLang, msg } from './i18n';
+import { currentLang, msg, t } from './i18n';
 import { fmtDate } from './i18n/format';
 
 // 1.24.4 (owner, 19 Nov): eight more themes and fourteen more icons, after the first ones.
@@ -197,6 +197,8 @@ export const ICON_LABEL: Record<AppreciationIcon, string> = {
   smile: msg('Smile'),
   sun: msg('Sun'),
 };
+/** An icon's name in the language in force ("Sun" and "Target" are the pictures, not Sunday or a KPI target). */
+export const iconWord = (i: AppreciationIcon): string => (i === 'sun' ? t('Sun', undefined, 'icon') : i === 'target' ? t('Target', undefined, 'icon') : t(ICON_LABEL[i]));
 export const ANIMATION_LABEL: Record<AppreciationAnimation, string> = { none: msg('None'), confetti: msg('Confetti burst'), shimmer: msg('Gentle shimmer') };
 
 export const STATUS_WORDS: Record<AppreciationStatus, string> = { SCHEDULED: msg('Scheduled'), ACTIVE: msg('Active'), ACCEPTED: msg('Accepted'), EXPIRED: msg('Expired'), CANCELLED: msg('Cancelled') };

@@ -1633,7 +1633,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
 function fileNames(files: { filename: string }[], shown = 3): string {
   const names = files.map((f) => f.filename);
   if (names.length <= shown + 1) return names.length < 2 ? names.join('') : fmtList(names);
-  return plural(names.length - shown, { one: '{names} and {count} more', other: '{names} and {count} more' }, { names: names.slice(0, shown).join(', ') });
+  return plural(names.length - shown, { one: '{names} and {count} more', other: '{names} and {count} more' }, { names: names.slice(0, shown).join(', ') }, 'files');
 }
 
 /** Where a new project is made: the Projects page, with its New project form open. */

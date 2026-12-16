@@ -143,7 +143,7 @@ export function AdminRoomsPage() {
           <Stat
             value={activeRooms.length}
             label={activeRooms.length === 1 ? tx('Room') : tx('Rooms')}
-            note={`${tx('{count} can be booked', { count: activeRooms.filter((r) => r.bookable).length })}${showArchived && archivedCount ? ` · ${tx('{count} archived', { count: archivedCount })}` : ''}`}
+            note={`${tx('{count} can be booked', { count: activeRooms.filter((r) => r.bookable).length })}${showArchived && archivedCount ? ` · ${tx('{count} archived', { count: archivedCount }, 'rooms')}` : ''}`}
           />
           <Stat
             value={screens.length}

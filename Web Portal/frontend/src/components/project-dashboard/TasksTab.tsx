@@ -5,7 +5,7 @@ import { Avatar } from '../ui/Avatar';
 import { taskPhase, upcomingDay, type TaskPhase } from '../../lib/project-dashboard';
 import { startsText } from '../../lib/scheduled-start';
 import { matchesTaskNumber } from '../../lib/task-number';
-import { dueDayText } from '../../lib/day-words-local';
+import { dueDayText } from '../../lib/i18n/day-words-l10n';
 import { EmptyNote, FlagIcon } from './parts';
 import { ClientEyeIcon } from '../TaskCard';
 import { TOUCH_TALL } from '../../lib/touch';

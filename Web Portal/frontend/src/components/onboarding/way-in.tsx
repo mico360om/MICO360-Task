@@ -8,7 +8,7 @@ import { fieldClass } from '../ui/Field';
 import { Button } from '../ui/Button';
 import { t as tx, msg, currentLang } from '../../lib/i18n';
 import { fmtDate } from '../../lib/i18n/format';
-import { richSentence } from './rich-sentence';
+import { fill as richSentence } from '../i18n/fill';
 
 /**
  * 1.23.6 Invitation & temporary password security, the website's pieces: how long an invitation (or

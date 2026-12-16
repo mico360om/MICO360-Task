@@ -142,7 +142,7 @@ function CreateSummary({ item, when }: { item: CreateTaskChange; when: When }) {
         </Detail>
       </p>
       <div className="flex flex-wrap items-center gap-1.5 text-sm text-ink-2">
-        <span className="text-xs font-semibold">{t('Assigned')}</span>
+        <span className="text-xs font-semibold">{t('Assigned', undefined, 'people')}</span>
         <Chips people={item.labels.assignees} label={t('Assigned people')} />
       </div>
       {item.ownerDefault ? <p className="text-xs text-ink-3">{t('No one was named, so it goes to the project’s owner, as any new task does.')}</p> : null}
@@ -168,7 +168,7 @@ function UpdateSummary({ item, when }: { item: UpdateTaskChange; when: When }) {
         {f.due !== undefined ? <Change label={t('Due')} from={day(item.before.due)} to={day(f.due)} /> : null}
         {f.columnId !== undefined ? <Change label={t('Status')} from={item.before.column} to={item.labels.column ?? '—'} /> : null}
         {f.priority !== undefined ? <Change label={t('Priority')} from={priorityLabel(item.before.priority)} to={priorityLabel(f.priority)} /> : null}
-        {f.assigneeIds !== undefined ? <Change label={t('Assigned')} from={names(item.before.assignees)} to={names(item.labels.assignees ?? [])} /> : null}
+        {f.assigneeIds !== undefined ? <Change label={t('Assigned', undefined, 'people')} from={names(item.before.assignees)} to={names(item.labels.assignees ?? [])} /> : null}
       </dl>
     </div>
   );

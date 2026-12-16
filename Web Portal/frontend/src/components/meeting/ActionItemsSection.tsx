@@ -224,7 +224,7 @@ export function ActionItemAddForm({ meetingId, directory, timeZone, autoFocus = 
       <input aria-label={tx('New action item')} autoFocus={autoFocus} dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tx('What needs to be done?')} className={fieldClass(!!addError)} />
       <div className={PAIRS}>
         <div className={PAIR_A}>
-          <SearchableSelect ariaLabel={tx('Owner of the new item')} className={OWNER} placeholder={tx('Owner')} options={peopleOptions(directory, tx('Unassigned'))} value={assigneeId} onChange={setAssigneeId} />
+          <SearchableSelect ariaLabel={tx('Owner of the new item')} className={OWNER} placeholder={tx('Owner', undefined, 'action item')} options={peopleOptions(directory, tx('Unassigned'))} value={assigneeId} onChange={setAssigneeId} />
           {/* The site's own day picker and pickers beside the owner's (1.22): not the browser's boxes. */}
           <DayPickerButton
             ariaLabel={tx('Due date of the new item: {day}', { day: dueDate ? dayText(dueDate) : tx('No due date') })}

@@ -4,7 +4,7 @@ import { usersApi, type IdentityAnswer, type IdentityMatch, type IdentityQuery }
 import { emailProblem, usernameProblem } from '../../lib/account-rules';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { t, plural } from '../../lib/i18n';
-import { richSentence } from './rich-sentence';
+import { fill as richSentence } from '../i18n/fill';
 
 /**
  * Onboarding: the New and Manage account forms ask, while the administrator types (after a pause),

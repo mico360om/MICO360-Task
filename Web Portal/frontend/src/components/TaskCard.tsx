@@ -3,7 +3,7 @@ import { Avatar } from './ui/Avatar';
 import { ProjectAvatar } from './ProjectAvatar';
 import { PriorityBadge, type Priority } from './ui/PriorityBadge';
 import { daysUntilDue, isOverdue } from '../lib/due-date';
-import { dueDayText, instantDayText } from '../lib/day-words-local';
+import { dueDayText, instantDayText } from '../lib/i18n/day-words-l10n';
 import { DEFAULT_TIME_ZONE } from '../lib/company-clock';
 import { InspectionChip } from './inspections/inspection-ui';
 import { ApprovalChip } from './approvals/ApprovalChip';

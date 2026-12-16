@@ -6,7 +6,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { readUserValue, writeUserValue } from '../../lib/user-storage';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { todayKey } from '../../lib/due-date';
-import { dayText } from '../../lib/day-words-local';
+import { dayText } from '../../lib/i18n/day-words-l10n';
 import { currentLang, msg, t } from '../../lib/i18n';
 import { fmtDate } from '../../lib/i18n/format';
 import { weekdayNames } from '../calendar/calendar-ui';

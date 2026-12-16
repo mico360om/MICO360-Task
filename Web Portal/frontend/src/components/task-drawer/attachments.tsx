@@ -10,7 +10,7 @@ import { pastedFiles } from '../../lib/clipboard-files';
 import { detectPlatform, isTypingTarget } from '../../lib/shortcuts';
 import { markFound } from '../../lib/useFoundAnchor';
 import type { OfficePreview } from '../../api/attachments';
-import { dateTimeText } from '../../lib/i18n/day-words-b1';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { reportFileLinkFailed } from '../../lib/file-link-refresh';
 import { useFilesNeedInternet, useLocalFileUrl } from '../../lib/offline/blobs';
 import { NeedsInternet, NeedsInternetArea } from '../offline/NeedsInternet';

@@ -184,7 +184,7 @@ export function ErrorLogPage() {
 
       {picked.length > 0 ? (
         <div role="status" aria-label={tx('Selected errors')} className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-2">
-          <span className="text-sm font-medium text-ink">{tx('{count} selected', { count: picked.length })}</span>
+          <span className="text-sm font-medium text-ink">{plural(picked.length, { other: '{count} selected' })}</span>
           <Button variant="danger" size="sm" className={TOUCH_TALL} onClick={() => { setDeleteProblem(null); setAsking({ rows: picked, bulk: true }); }}>
             {tx('Delete')}</Button>
           <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setTicked(new Set())}>

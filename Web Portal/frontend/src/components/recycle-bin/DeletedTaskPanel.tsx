@@ -9,7 +9,7 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { showTaskNotice } from '../../lib/task-notice';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
 import { dueDayKey, todayKey } from '../../lib/due-date';
-import { dayText, instantDayText } from '../../lib/i18n/day-words-b1';
+import { dayText, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { formatSize } from '../task-drawer/attachments';
 import { TaskKey } from '../TaskKey';
 import { CategoryChips } from '../CategoryChip';
@@ -181,7 +181,7 @@ export function DeletedTaskPanel({ taskId, onClose, closeButton }: { taskId: str
                 <dd>{tx('Part of a repeating series')}</dd>
               </>
             ) : null}
-            <dt className="text-ink-2">{tx('Created')}</dt>
+            <dt className="text-ink-2">{tx('Created', undefined, 'date')}</dt>
             <dd>
               {t.createdBy
                 ? fill(tx('{day} by {name}'), { day: instantDayText(t.createdAt, timeZone), name: <bdi>{t.createdBy.name}</bdi> })

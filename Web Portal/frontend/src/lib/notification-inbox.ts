@@ -4,7 +4,7 @@
  * on their own. The server owns which notification types each chip stands for
  * (backend notifications/notification-kinds.ts); a test checks the two name the same chips.
  */
-import { dayKeyIn, dayText } from './i18n/day-words-b1';
+import { dayKeyIn, dayText } from './i18n/day-words-l10n';
 import { shiftDayKey, todayKey } from './due-date';
 import { msg, t } from './i18n';
 

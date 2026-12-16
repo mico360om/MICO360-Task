@@ -1,6 +1,6 @@
 import type { RecurrenceRule } from '../api/tasks';
 import { upcomingDates, weekdayName, weekOfMonthLabel, WEEK_OF_MONTH, WEEKDAY_NAMES } from '../lib/recurrence-summary';
-import { formatDueDay } from '../lib/i18n/day-words-b1';
+import { formatDueDay } from '../lib/i18n/day-words-l10n';
 import { Icon } from './meeting/kit';
 import { currentLang, msg, t } from '../lib/i18n';
 
@@ -204,7 +204,7 @@ export function RecurrenceEditor({ value, onChange, dueDate, compact = false, hi
 
       {rule && monthBased && !endsOnly ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-2">{t('On')}</span>
+          <span className="text-ink-2">{t('On', undefined, 'repeat')}</span>
           <select
             aria-label={rule.freq === 'MONTHLY' ? t('Monthly on') : t('Quarterly on')}
             value={monthlyMode}

@@ -65,4 +65,12 @@ describe('the Arabic catalogs', () => {
     }
     expect(missing).toEqual([]);
   });
+  it.skipIf(!existsSync(tool))('a plural() key has plural forms and a t() key one string (else English shows)', async () => {
+    const mod = (await import(/* @vite-ignore */ pathToFileURL(tool).href)) as {
+      extract: () => { where: Record<string, string[]>; kinds: Record<string, Set<string>> };
+      shapeProblems: (found: { where: Record<string, string[]>; kinds: Record<string, Set<string>> }, ar: Record<string, Entry>) => string[];
+    };
+    const all = Object.assign({}, ...Object.values(catalogs)) as Record<string, Entry>;
+    expect(mod.shapeProblems(mod.extract(), all)).toEqual([]);
+  });
 });

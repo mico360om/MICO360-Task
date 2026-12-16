@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { MoveTargets } from '../api/tasks';
 import { invalidateTaskQueries } from './task-cache';
 import type { MergeCounts, UndoPreview } from '../api/task-merge';
-import { dayKeyIn, instantDayText } from './i18n/day-words-b1';
+import { dayKeyIn, instantDayText } from './i18n/day-words-l10n';
 import { plural, t } from './i18n';
 
 /**

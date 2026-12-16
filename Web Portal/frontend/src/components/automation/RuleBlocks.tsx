@@ -334,7 +334,7 @@ export function ConditionRow({
               <div key={i} className="flex flex-wrap items-end gap-3" data-rule-field-condition={i}>
                 <FieldNameInput text={t('Custom field')} value={f.field} onChange={(v) => set({ field: v })} fields={fields} listId={fieldListId} />
                 <label className={label}>
-                  <span className={caption}>{t('Check')}</span>
+                  <span className={caption}>{t('Check', undefined, 'rule')}</span>
                   <select className={fieldClass()} value={f.op} onChange={(e) => set({ op: e.target.value as FieldOp })}>
                     {FIELD_OP_CHOICES.map((x) => (
                       <option key={x.value} value={x.value}>{t(x.label)}</option>

@@ -4,7 +4,7 @@
  */
 import type { ApiActivity } from '../api/activity';
 import { dayKeyIn } from './day-words';
-import { instantDayText } from './day-words-local';
+import { instantDayText } from './i18n/day-words-l10n';
 import { shiftDayKey, todayKey } from './due-date';
 import { currentLang, msg, t } from './i18n';
 import { fmtDate, fmtList } from './i18n/format';

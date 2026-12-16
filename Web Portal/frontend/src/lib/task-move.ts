@@ -1,5 +1,5 @@
 import type { BulkMoveResult, MovePerson, MovePreview, MoveResult, MoveTargets, TaskMovePreview } from '../api/tasks';
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { plural, t } from './i18n';
 
 /** t(), for where `t` names a task. */

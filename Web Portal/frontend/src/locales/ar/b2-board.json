@@ -1,10 +1,8 @@
 {
-  "(default)": "(افتراضي)",
   "(here now)": "(هنا الآن)",
   "; ": "؛ ",
   "A task gets a guest only when it has someone from the team on it too; the others are skipped.": "لا يُضاف الضيف إلى المهمة إلا إذا كان عليها أحد من الفريق أيضًا؛ وتُتخطّى المهام الأخرى.",
   "A task needs a title.": "المهمة تحتاج إلى عنوان.",
-  "A task you can’t open": "مهمة لا يمكنك فتحها",
   "Actions for {count} tasks": {
     "zero": "إجراءات لا مهام",
     "one": "إجراءات مهمة واحدة",
@@ -13,8 +11,6 @@
     "many": "إجراءات {count} مهمة",
     "other": "إجراءات {count} مهمة"
   },
-  "Add a column": "إضافة عمود",
-  "Add a task": "أضف مهمة",
   "Add a task to {name}": "إضافة مهمة إلى {name}",
   "Add column": "إضافة العمود",
   "Add guests to {count} tasks": {
@@ -25,7 +21,6 @@
     "many": "إضافة ضيوف إلى {count} مهمة",
     "other": "إضافة ضيوف إلى {count} مهمة"
   },
-  "Add people": "إضافة أشخاص",
   "Add {add} and take {remove} off {count} tasks?": {
     "zero": "إضافة {add} وإزالة {remove} من لا مهام؟",
     "one": "إضافة {add} وإزالة {remove} من مهمة واحدة؟",
@@ -60,10 +55,6 @@
   },
   "Administrators can open every board.": "يمكن لمسؤولي النظام فتح كل اللوحات.",
   "All projects — drag a card to change its status in its own project.": "كل المشاريع — اسحب بطاقة لتغيير حالتها في مشروعها.",
-  "Any due date": "أي تاريخ استحقاق",
-  "Any priority": "أي أولوية",
-  "Any status": "أي حالة",
-  "Apply": "تطبيق",
   "Archive {count} tasks?": {
     "zero": "أرشفة لا مهام؟",
     "one": "أرشفة مهمة واحدة؟",
@@ -72,7 +63,6 @@
     "many": "أرشفة {count} مهمة؟",
     "other": "أرشفة {count} مهمة؟"
   },
-  "Assign": "إسناد",
   "Assign people to {count} tasks": {
     "zero": "إسناد أشخاص إلى لا مهام",
     "one": "إسناد أشخاص إلى مهمة واحدة",
@@ -89,11 +79,8 @@
     "many": "إسناد {people} إلى {count} مهمة؟",
     "other": "إسناد {people} إلى {count} مهمة؟"
   },
-  "Attachments": "المرفقات",
-  "Back": "رجوع",
   "Back in {column}. Cards keep their own order here.": "عادت إلى {column}. تحتفظ البطاقات بترتيبها الخاص هنا.",
   "Between 1 and 365 days.": "بين 1 و365 يومًا.",
-  "Board columns": "أعمدة اللوحة",
   "Board date": "تاريخ اللوحة",
   "Bulk actions": "الإجراءات الجماعية",
   "Bulk changes take up to 500 tasks at a time": "التغييرات الجماعية تشمل حتى 500 مهمة في المرة الواحدة",
@@ -101,7 +88,6 @@
   "Cancelled. Back in {column}.": "أُلغي. عادت إلى {column}.",
   "Can’t be moved. {reason}": "لا يمكن نقلها. {reason}",
   "Cards on this board can’t be moved.": "لا يمكن نقل البطاقات في هذه اللوحة.",
-  "Category": "الفئة",
   "Change the categories of {count} tasks": {
     "zero": "تغيير فئات لا مهام",
     "one": "تغيير فئات مهمة واحدة",
@@ -143,9 +129,7 @@
     "other": "تغيير {count} مهمة"
   },
   "Change {what}: {value}": "تغيير {what}: {value}",
-  "Checking what will change…": "جارٍ التحقق مما سيتغيّر…",
   "Clear search (Esc)": "مسح البحث (Esc)",
-  "Clear selection": "مسح التحديد",
   "Clear the due date": "مسح تاريخ الاستحقاق",
   "Clear the due date of {count} tasks?": {
     "zero": "مسح تاريخ استحقاق لا مهام؟",
@@ -156,17 +140,12 @@
     "other": "مسح تاريخ استحقاق {count} مهمة؟"
   },
   "Click to change": "انقر للتغيير",
-  "Client accepted": "قبِلها العميل",
   "Client accepted · {date}": "قبِلها العميل · {date}",
   "Collapse {name}": "طي {name}",
   "Colours follow the status": "الألوان تتبع الحالة",
   "Column name is required.": "اسم العمود مطلوب.",
   "Columns": "الأعمدة",
-  "Comments": "التعليقات",
-  "Continue": "متابعة",
-  "Copies": "النسخ",
   "Couldn’t apply the change.": "تعذّر تطبيق التغيير.",
-  "Couldn’t check what would change.": "تعذّر التحقق مما سيتغيّر.",
   "Couldn’t move that task — it was put back. Please try again.": "تعذّر نقل هذه المهمة — أُعيدت إلى مكانها. حاول مرة أخرى.",
   "Couldn’t save that column change. Check your connection and try again.": "تعذّر حفظ تغيير العمود. تحقّق من الاتصال وحاول مرة أخرى.",
   "Couldn’t save — check your connection and try again.": "تعذّر الحفظ — تحقّق من الاتصال وحاول مرة أخرى.",
@@ -176,20 +155,14 @@
   "Couldn’t save — {reason}": "تعذّر الحفظ — {reason}",
   "Couldn’t undo it. Check your connection and try again.": "تعذّر التراجع. تحقّق من الاتصال وحاول مرة أخرى.",
   "Create a project to get started: its board shows here.": "أنشئ مشروعًا للبدء: تظهر لوحته هنا.",
-  "Days": "الأيام",
   "Delete the “{name}” column?": "حذف عمود «{name}»؟",
-  "Details": "التفاصيل",
   "Done {date}": "اكتملت {date}",
   "Drag tasks across columns to update their status.": "اسحب المهام بين الأعمدة لتحديث حالتها.",
-  "Drag {name}": "سحب {name}",
   "Drop a card here": "أفلت بطاقة هنا",
   "Dropped in {column}.": "أُفلتت في {column}.",
-  "Due date": "تاريخ الاستحقاق",
   "Due date change": "تغيير تاريخ الاستحقاق",
   "Due date of {key}: {date}": "تاريخ استحقاق {key}: {date}",
   "Due date of {key}: {date}, overdue": "تاريخ استحقاق {key}: {date}، متأخرة",
-  "Due this week": "تستحق هذا الأسبوع",
-  "Due tomorrow": "تستحق غدًا",
   "Duplicate up to 20 tasks at a time": "انسخ حتى 20 مهمة في المرة الواحدة",
   "Duplicate {count} tasks?": {
     "zero": "نسخ لا مهام؟",
@@ -200,23 +173,16 @@
     "other": "نسخ {count} مهمة؟"
   },
   "Duplicate {key}: {title}": "نسخ {key}: {title}",
-  "Duplicate…": "نسخ…",
   "Enable {name}": "تفعيل {name}",
   "Ends today": "ينتهي اليوم",
   "Every task in this project needs a category: a task left with none is skipped.": "كل مهمة في هذا المشروع تحتاج إلى فئة: تُتخطّى المهمة التي تبقى بلا فئة.",
   "Everyone assigned now is replaced by the people picked here.": "يُستبدل كل المكلَّفين الحاليين بالأشخاص المختارين هنا.",
   "Everyone is picked.": "تم اختيار الجميع.",
   "Expand {name}": "توسيع {name}",
-  "Filter by due date": "التصفية حسب تاريخ الاستحقاق",
-  "Filter by priority": "التصفية حسب الأولوية",
-  "Filter by status": "التصفية حسب الحالة",
   "Filter by {what}": "التصفية حسب {what}",
   "Filter rows": "تصفية الصفوف",
   "Filter rows…": "تصفية الصفوف…",
-  "Find a project": "ابحث عن مشروع",
   "From {date}": "من {date}",
-  "Guest": "ضيف",
-  "Guests": "الضيوف",
   "Guests to add": "الضيوف المراد إضافتهم",
   "Hidden columns keep their tasks": "الأعمدة المخفية تحتفظ بمهامها",
   "Hidden from the board": "مخفي من اللوحة",
@@ -232,9 +198,7 @@
   "Loading the categories…": "جارٍ تحميل الفئات…",
   "Manage columns": "إدارة الأعمدة",
   "Member": "عضو",
-  "Merge": "دمج",
   "Month: {month}": "الشهر: {month}",
-  "More actions": "إجراءات أخرى",
   "More actions for {key}": "إجراءات أخرى لـ {key}",
   "Move by days": "التحريك بعدد من الأيام",
   "Move its {count} tasks first": {
@@ -253,7 +217,6 @@
     "many": "تحريك تواريخ استحقاق {count} مهمة {days}؟",
     "other": "تحريك تواريخ استحقاق {count} مهمة {days}؟"
   },
-  "Move to another project…": "نقل إلى مشروع آخر…",
   "Move to column…": "نقل إلى عمود…",
   "Move {count} tasks to another project?": {
     "zero": "نقل لا مهام إلى مشروع آخر؟",
@@ -288,8 +251,6 @@
     "other": "نقل {count} مهمة إلى {status}؟"
   },
   "Move {key} to…": "نقل {key} إلى…",
-  "Move {name} down": "نقل {name} للأسفل",
-  "Move {name} up": "نقل {name} للأعلى",
   "Moved to {column}, position {position} of {total}.": "نُقلت إلى {column}، الموضع {position} من {total}.",
   "Moved {key} to {column}.": "نُقلت {key} إلى {column}.",
   "Moved — it’s in {month} now.": "نُقلت — أصبحت الآن في {month}.",
@@ -297,14 +258,11 @@
   "Name of {name}": "اسم {name}",
   "No cards on this board match these filters.": "لا توجد بطاقات في هذه اللوحة تطابق عوامل التصفية هذه.",
   "No cards on this board match “{words}”.": "لا توجد بطاقات في هذه اللوحة تطابق «{words}».",
-  "No date": "بلا تاريخ",
   "No date ({count})": "بلا تاريخ ({count})",
   "No matching cards": "لا توجد بطاقات مطابقة",
   "No one can be assigned here": "لا يمكن إسناد أحد هنا",
   "No one is on this project’s team.": "لا أحد في فريق هذا المشروع.",
   "No one yet": "لا أحد بعد",
-  "No project matches.": "لا يوجد مشروع مطابق.",
-  "No tasks match these filters": "لا توجد مهام تطابق عوامل التصفية هذه",
   "No tasks selected": "لا مهام محددة",
   "No tasks.": "لا توجد مهام.",
   "No. {number}": "رقم {number}",
@@ -316,10 +274,7 @@
   "Nothing was on the board in {month}.": "لم يكن في اللوحة شيء في {month}.",
   "Nothing was on the board this day. Tasks still open move on to the next day by themselves.": "لم يكن في اللوحة شيء في هذا اليوم. المهام التي ما زالت مفتوحة تنتقل إلى اليوم التالي تلقائيًا.",
   "Nothing would change.": "لن يتغيّر شيء.",
-  "Number": "الرقم",
   "Offline — showing every synced task": "دون اتصال — تُعرض كل المهام المتزامنة",
-  "Only managers can set Super Urgent": "المديرون فقط يمكنهم تعيين «عاجل جدًا»",
-  "Open {key}: {title}": "فتح {key}: {title}",
   "Order": "الترتيب",
   "Order changes need internet.": "تغيير الترتيب يتطلب الإنترنت.",
   "Overdue · from {month}": "متأخرة · منذ {month}",
@@ -330,13 +285,11 @@
   "People on {what}": "الأشخاص في {what}",
   "People on {what}: {names}": "الأشخاص في {what}: {names}",
   "Pick people": "اختيار أشخاص",
-  "Picked people": "الأشخاص المختارون",
   "Picked up task {key} {title}. Column {column}, position {position} of {total}.": "التُقطت المهمة {key} {title}. العمود {column}، الموضع {position} من {total}.",
   "Press Space to pick up. Use arrow keys to move. Space to drop, Escape to cancel.": "اضغط مسافة لالتقاط البطاقة. استخدم الأسهم للتحريك. مسافة للإفلات، وEscape للإلغاء.",
   "Priority of {key}: {priority}": "أولوية {key}: {priority}",
   "Progress {percent}%": "التقدم {percent}%",
   "Progress, by weight": "التقدم، حسب الوزن",
-  "Project managers": "مديرو المشروع",
   "Projects on the board": "المشاريع في اللوحة",
   "Projects: all": "المشاريع: الكل",
   "Projects: {shown} of {total}": "المشاريع: {shown} من {total}",
@@ -362,7 +315,6 @@
   "Search by number, title, description, person, project, tag, guest or category": "ابحث بالرقم أو العنوان أو الوصف أو الشخص أو المشروع أو الوسم أو الضيف أو الفئة",
   "Search this board": "البحث في هذه اللوحة",
   "Search this board…": "ابحث في هذه اللوحة…",
-  "Select": "تحديد",
   "Select every task in {name}": "تحديد كل المهام في {name}",
   "Select project": "اختيار المشروع",
   "Select tasks of one project to add guests.": "حدّد مهام مشروع واحد لإضافة ضيوف.",
@@ -394,7 +346,6 @@
     "many": "تعيين أولوية {count} مهمة إلى {priority}؟",
     "other": "تعيين أولوية {count} مهمة إلى {priority}؟"
   },
-  "Show all": "عرض الكل",
   "Show columns": "إظهار الأعمدة",
   "Show every card": "عرض كل البطاقات",
   "Show none": "إخفاء الكل",
@@ -418,15 +369,12 @@
     "many": "عرض المتخطّاة ({count})",
     "other": "عرض المتخطّاة ({count})"
   },
-  "Show {count} more": "عرض {count} أخرى",
   "Show {count} more ({left} left)": "عرض {count} أخرى (المتبقي {left})",
   "Show {month}": "عرض {month}",
   "Sort by {column}": "الترتيب حسب {column}",
   "Status of the new column": "حالة العمود الجديد",
   "Status of {key}: {status}": "حالة {key}: {status}",
   "Subtasks done": "المهام الفرعية المكتملة",
-  "Tags": "الوسوم",
-  "Take off": "إزالة",
   "Take {remove} off {count} tasks?": {
     "zero": "إزالة {remove} من لا مهام؟",
     "one": "إزالة {remove} من مهمة واحدة؟",
@@ -437,10 +385,8 @@
   },
   "Task count not known": "عدد المهام غير معروف",
   "The default for its priority ({weight})": "الافتراضي لأولويتها ({weight})",
-  "This month": "هذا الشهر",
   "This project has no categories yet.": "لا توجد فئات لهذا المشروع بعد.",
   "Turn off Select to move cards.": "أوقف وضع التحديد لنقل البطاقات.",
-  "Unarchive": "إلغاء الأرشفة",
   "Unarchive {count} tasks?": {
     "zero": "إلغاء أرشفة لا مهام؟",
     "one": "إلغاء أرشفة مهمة واحدة؟",
@@ -475,7 +421,6 @@
     "other": "إلغاء إسناد {people} من {count} مهمة؟"
   },
   "Undo ({seconds} s)": "تراجع ({seconds} ث)",
-  "Undoing…": "جارٍ التراجع…",
   "Until {date}": "حتى {date}",
   "Up to {count} people at a time.": "حتى {count} شخصًا في المرة الواحدة.",
   "Visible": "ظاهر",
@@ -492,25 +437,15 @@
   "You’re offline — the move was saved and will sync when you reconnect.": "أنت غير متصل — حُفظ النقل وستتم مزامنته عند عودة الاتصال.",
   "You’re offline — the task was saved and will sync when you reconnect.": "أنت غير متصل — حُفظت المهمة وستتم مزامنتها عند عودة الاتصال.",
   "a category": "فئة",
-  "a guest": "ضيف",
   "assignee": "المكلَّف",
   "changed since": "تغيّرت منذ ذلك الحين",
   "e.g. In Review": "مثلًا: قيد المراجعة",
   "finish|Done": "تم",
-  "someone": "شخص ما",
   "the board": "اللوحة",
   "the title of {key}": "عنوان {key}",
   "{add} or drop a card here": "{add} أو أفلت بطاقة هنا",
   "{board} in {month}": "{board} في {month}",
   "{board} on {date}": "{board} في {date}",
-  "{count} archived": {
-    "zero": "أُرشفت {count}",
-    "one": "أُرشفت {count}",
-    "two": "أُرشفت {count}",
-    "few": "أُرشفت {count}",
-    "many": "أُرشفت {count}",
-    "other": "أُرشفت {count}"
-  },
   "{count} copied": {
     "zero": "نُسخت {count}",
     "one": "نُسخت {count}",
@@ -534,14 +469,6 @@
     "few": "{count} أيام لاحقًا",
     "many": "{count} يومًا لاحقًا",
     "other": "{count} يوم لاحقًا"
-  },
-  "{count} days left": {
-    "zero": "لم يبقَ أي يوم",
-    "one": "بقي يوم واحد",
-    "two": "بقي يومان",
-    "few": "بقيت {count} أيام",
-    "many": "بقي {count} يومًا",
-    "other": "بقي {count} يوم"
   },
   "{count} left as they were: {reasons}": {
     "zero": "لم تبقَ أي مهمة كما كانت: {reasons}",
@@ -591,14 +518,6 @@
     "many": "لم تُنقل {count}",
     "other": "لم تُنقل {count}"
   },
-  "{count} overdue": {
-    "zero": "{count} متأخرة",
-    "one": "{count} متأخرة",
-    "two": "{count} متأخرة",
-    "few": "{count} متأخرة",
-    "many": "{count} متأخرة",
-    "other": "{count} متأخرة"
-  },
   "{count} people can open this board.": {
     "zero": "لا أحد يمكنه فتح هذه اللوحة.",
     "one": "يمكن لشخص واحد فتح هذه اللوحة.",
@@ -606,14 +525,6 @@
     "few": "يمكن لـ {count} أشخاص فتح هذه اللوحة.",
     "many": "يمكن لـ {count} شخصًا فتح هذه اللوحة.",
     "other": "يمكن لـ {count} شخص فتح هذه اللوحة."
-  },
-  "{count} put back": {
-    "zero": "أُعيدت {count}",
-    "one": "أُعيدت {count}",
-    "two": "أُعيدت {count}",
-    "few": "أُعيدت {count}",
-    "many": "أُعيدت {count}",
-    "other": "أُعيدت {count}"
   },
   "{count} repeat: their repeats stop while they’re archived. Unarchive them to start again.": {
     "zero": "لا مهام متكررة.",
@@ -623,14 +534,6 @@
     "many": "{count} مهمة متكررة: يتوقف تكرارها ما دامت مؤرشفة. ألغِ أرشفتها ليبدأ من جديد.",
     "other": "{count} مهمة متكررة: يتوقف تكرارها ما دامت مؤرشفة. ألغِ أرشفتها ليبدأ من جديد."
   },
-  "{count} selected": {
-    "zero": "{count} محددة",
-    "one": "{count} محددة",
-    "two": "{count} محددة",
-    "few": "{count} محددة",
-    "many": "{count} محددة",
-    "other": "{count} محددة"
-  },
   "{count} selected ({hidden} hidden by filters)": {
     "zero": "{count} محددة ({hidden} مخفية بعوامل التصفية)",
     "one": "{count} محددة ({hidden} مخفية بعوامل التصفية)",
@@ -638,14 +541,6 @@
     "few": "{count} محددة ({hidden} مخفية بعوامل التصفية)",
     "many": "{count} محددة ({hidden} مخفية بعوامل التصفية)",
     "other": "{count} محددة ({hidden} مخفية بعوامل التصفية)"
-  },
-  "{count} tasks selected": {
-    "zero": "لا مهام محددة",
-    "one": "مهمة واحدة محددة",
-    "two": "مهمتان محددة",
-    "few": "{count} مهام محددة",
-    "many": "{count} مهمة محددة",
-    "other": "{count} مهمة محددة"
   },
   "{count} tasks selected, {hidden} hidden by filters": {
     "zero": "لا مهام محددة، {hidden} مخفية بعوامل التصفية",
@@ -700,10 +595,8 @@
   "{done} · {left}": "{done} · {left}",
   "{key} can’t be moved. {reason}": "لا يمكن نقل {key}. {reason}",
   "{key} was saved, but your search “{words}” hides it. Clear the search to see it.": "حُفظت {key}، لكن بحثك «{words}» يخفيها. امسح البحث لرؤيتها.",
-  "{label}:": "{label}:",
   "{label}: {name} (comfortable on this screen)": "{label}: {name} (مريح على هذه الشاشة)",
   "{label}: {percent}%": "{label}: {percent}%",
-  "{label}: {value}": "{label}: {value}",
   "{name}": "{name}",
   "{name} (A–Z)": "{name} (أ–ي)",
   "{name} (Z–A)": "{name} (ي–أ)",
@@ -714,8 +607,6 @@
   "{name} (reversed)": "{name} (معكوس)",
   "{name} view": "عرض {name}",
   "{name}: {status} colour": "{name}: لون {status}",
-  "{percent}% done": "أُنجز {percent}%",
-  "{problem} Check your connection and try again.": "{problem} تحقّق من الاتصال وحاول مرة أخرى.",
   "{project} has no “{status}” column, so {key} stayed where it was.": "لا يوجد في {project} عمود «{status}»، لذا بقيت {key} في مكانها.",
   "{shown} of {count} cards": {
     "zero": "{shown} من 0 بطاقات",

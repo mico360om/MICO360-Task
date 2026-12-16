@@ -83,19 +83,41 @@ export function finishedFiles() {
 export function extract() {
   const source = {};
   const where = {};
+  /** key → the call kinds that use it ('plural' / 'text'): a key is one or the other, never both. */
+  const kinds = {};
   for (const file of walk(SRC)) {
     const rel = path.relative(SRC, file).replace(/\\/g, '/');
     for (const m of messagesIn(file, fs.readFileSync(file, 'utf8'))) {
       source[m.key] = m.forms ?? m.text;
       (where[m.key] ??= []).push(`${rel}:${m.line}`);
+      (kinds[m.key] ??= new Set()).add(m.forms ? 'plural' : 'text');
     }
   }
-  return { source, where };
+  return { source, where, kinds };
+}
+
+/**
+ * Keys whose Arabic entry is the wrong shape for the call (1.42.0): a plural() key needs a plural entry (six forms) and a
+ * t()/msg() key a plain string — otherwise the website quietly falls back to English. Also a key used both ways.
+ */
+export function shapeProblems({ where, kinds }, ar) {
+  const out = [];
+  for (const [key, set] of Object.entries(kinds)) {
+    const at = where[key].join(', ');
+    if (set.size > 1) out.push(`${JSON.stringify(key)} is used by both t() and plural() (${at})`);
+    else if (key in ar) {
+      const isPlural = typeof ar[key] === 'object';
+      if (set.has('plural') && !isPlural) out.push(`${JSON.stringify(key)} is a plural() but its Arabic is one string (${at})`);
+      if (set.has('text') && isPlural) out.push(`${JSON.stringify(key)} is a t() but its Arabic is plural forms (${at})`);
+    }
+  }
+  return out;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const check = process.argv.includes('--check');
-  const { source, where } = extract();
+  const found = extract();
+  const { source, where } = found;
   const sorted = Object.fromEntries(Object.keys(source).sort().map((k) => [k, source[k]]));
   if (!check) fs.writeFileSync(path.join(LOCALES, 'en.json'), `${JSON.stringify(sorted, null, 2)}\n`);
   const ar = arabicCatalog();
@@ -104,5 +126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const missingFinished = missing.filter((k) => where[k].some((w) => finished.has(w.split(':')[0])));
   console.log(`${Object.keys(sorted).length} strings in the website's t()/plural()/msg() calls; ${missing.length} without Arabic (${missingFinished.length} in finished files).`);
   for (const k of missingFinished) console.log(`  missing: ${JSON.stringify(k)}  (${where[k].join(', ')})`);
-  process.exit(check && missingFinished.length ? 1 : 0);
+  const shapes = shapeProblems(found, ar);
+  for (const problem of shapes) console.log(`  shape: ${problem}`);
+  process.exit(check && (missingFinished.length || shapes.length) ? 1 : 0);
 }

@@ -1,4 +1,4 @@
-import { dayText } from './i18n/day-words-b1';
+import { dayText } from './i18n/day-words-l10n';
 import { plural, t } from './i18n';
 import { fmtList } from './i18n/format';
 import type { TaskNotice } from './task-notice';

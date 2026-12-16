@@ -1,4 +1,4 @@
-import { dateTimeText } from '../../lib/i18n/day-words-b1';
+import { dateTimeText } from '../../lib/i18n/day-words-l10n';
 import { useMemo, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { activityActorName, activityApi, TASK_ACTIVITY_PAGE, type ApiActivity } from '../../api/activity';

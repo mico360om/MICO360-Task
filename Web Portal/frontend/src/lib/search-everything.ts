@@ -3,7 +3,7 @@
  * top bar's `more`), each kind's name, the filters as the Search results address keeps them, and
  * where each result opens. Pure functions, tested on their own.
  */
-import { formatDueDay } from './i18n/day-words-b1';
+import { formatDueDay } from './i18n/day-words-l10n';
 import type { HighlightRange, TaskSearchMatch } from './search-highlight';
 import { MAX_QUERY_LETTERS } from './search-highlight';
 import { msg, t } from './i18n';

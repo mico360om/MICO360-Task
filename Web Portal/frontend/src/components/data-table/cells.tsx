@@ -184,7 +184,7 @@ export function MinutesCell({ value, what, editable, onSave }: { value: number |
       button.current?.focus();
     }
   }, [editing]);
-  const text = value != null ? t('{count} min', { count: value }) : '—';
+  const text = value != null ? t('{count} min', { count: value }, 'short') : '—';
   if (!editable) return <span className="whitespace-nowrap text-ink-2">{text}</span>;
 
   const finish = (save: boolean, viaKey: boolean) => {
@@ -224,7 +224,7 @@ export function MinutesCell({ value, what, editable, onSave }: { value: number |
       ref={button}
       type="button"
       title={t('Click to change')}
-      aria-label={t('Change {what}: {value}', { what, value: value != null ? t('{count} min', { count: value }) : t('none') })}
+      aria-label={t('Change {what}: {value}', { what, value: value != null ? t('{count} min', { count: value }, 'short') : t('none') })}
       onClick={() => {
         setDraft(value != null ? String(value) : '');
         setEditing(true);

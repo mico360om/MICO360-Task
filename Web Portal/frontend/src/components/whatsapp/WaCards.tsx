@@ -194,7 +194,7 @@ export function WaRecentCard({ recent, isError, onRetry }: { recent: WhatsAppRec
               <li key={m.id} className="grid gap-0.5 py-2 first:pt-0 last:pb-0 text-sm" data-wa-recent-row={m.status}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium text-ink">{templateRowName(m.template)}</span>
-                  <Badge tone={s.tone} dot>{tx(s.text)}</Badge>
+                  <Badge tone={s.tone} dot>{s.text === 'Held' ? tx('Held', undefined, 'message') : tx(s.text)}</Badge>
                   <span className="ms-auto text-xs text-ink-2">{dateTimeTextL(m.at, zone)}</span>
                 </div>
                 <p className="text-xs text-ink-2">

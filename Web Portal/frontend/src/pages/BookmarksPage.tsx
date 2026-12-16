@@ -11,7 +11,7 @@ import { StatusPill } from '../components/ui/StatusPill';
 import { BookmarkIcon } from '../components/bookmarks/TaskBookmarks';
 import { failureMessage } from '../components/task-drawer/save-state';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
-import { instantDayText } from '../lib/i18n/day-words-b1';
+import { instantDayText } from '../lib/i18n/day-words-l10n';
 import { msg, plural, t as tx } from '../lib/i18n';
 import { fmtDate } from '../lib/i18n/format';
 import { fill } from '../components/i18n/fill';

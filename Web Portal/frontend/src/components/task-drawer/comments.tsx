@@ -1,4 +1,4 @@
-import { dateTimeText, instantDayText } from '../../lib/i18n/day-words-b1';
+import { dateTimeText, instantDayText } from '../../lib/i18n/day-words-l10n';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -16,7 +16,7 @@ import { usePendingComments } from '../../hooks/usePendingComments';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 import { AiTranslate } from '../ai-files/ai-files';
-import { t as tx } from '../../lib/i18n';
+import { plural, t as tx } from '../../lib/i18n';
 
 /** 1.25.0 Bookmarks: which of these comments the person has bookmarked, and how to change that. */
 export interface CommentBookmarks {
@@ -69,7 +69,7 @@ export function relativeTime(iso: string): string {
   const h = Math.round(m / 60);
   if (h < 24) return tx('{count}h ago', { count: h });
   const d = Math.round(h / 24);
-  if (d < 7) return tx('{count}d ago', { count: d });
+  if (d < 7) return plural(d, { other: '{count}d ago' });
   return instantDayText(iso);
 }
 

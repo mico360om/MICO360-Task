@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { msg, t } from './i18n';
-import { dayKeyIn, instantDayText } from './i18n/day-words-b1';
+import { dayKeyIn, instantDayText } from './i18n/day-words-l10n';
 import { isProjectArchived } from './project-archive';
 import type { RecurrenceRule } from './recurrence';
 

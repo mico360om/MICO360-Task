@@ -276,7 +276,7 @@ export function OverviewTab(p: OverviewProps) {
                 {people.slice(0, 5).map((w) => (
                   <li key={w.id} className="flex items-center gap-2 text-sm">
                     <span className="min-w-0 flex-1 truncate text-ink"><bdi>{w.name}</bdi></span>
-                    <span className="tabular-nums text-ink-2">{t('{count} open', { count: w.open })}</span>
+                    <span className="tabular-nums text-ink-2">{t('{count} open', { count: w.open }, 'tasks')}</span>
                     {w.overdue ? <span className={`tabular-nums font-semibold ${OVERDUE_CLASS.text}`}>{t('{count} late', { count: w.overdue })}</span> : null}
                   </li>
                 ))}

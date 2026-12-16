@@ -17,7 +17,7 @@ import { clientMinutesContent } from './client-minutes-content';
 import { hashToken, isWellFormedToken, newToken, normalizeEmail, sameText } from './client-tokens';
 import { ClientCodeInvalidError, ClientEmailUnavailableError, ClientLinkEndedError, ClientSignInRequiredError } from './client-view-errors';
 import { projectArchived } from '../companies/project-archive';
-import { translator, type Lang } from '../../lib/server-i18n';
+import { translator } from '../../lib/server-i18n';
 
 /**
  * Client view: a project's owner, managers and admins share it with a client by name and email.

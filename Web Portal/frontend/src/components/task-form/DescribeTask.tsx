@@ -3,7 +3,7 @@ import type { Priority } from '../../api/tasks';
 import type { AiTaskDraft, DescribeDetail } from '../../api/ai';
 import type { RecurrenceRule } from '../../lib/recurrence';
 import { ApiError } from '../../lib/api-client';
-import { formatDueDay } from '../../lib/i18n/day-words-b1';
+import { formatDueDay } from '../../lib/i18n/day-words-l10n';
 import { priorityLabel } from '../priority-option';
 import { Button } from '../ui/Button';
 import { msg, t as tx } from '../../lib/i18n';

@@ -621,7 +621,7 @@ export function UsersPage() {
           </select>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
-          {chosen.length > 0 ? <span className="text-sm font-medium text-ink">{t('{count} selected', { count: chosen.length })}</span> : null}
+          {chosen.length > 0 ? <span className="text-sm font-medium text-ink">{plural(chosen.length, { other: '{count} selected' })}</span> : null}
           <Button
             variant="secondary"
             onClick={pickNeverSignedIn}

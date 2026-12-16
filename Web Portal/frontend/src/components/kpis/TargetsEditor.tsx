@@ -74,7 +74,7 @@ export function TargetsEditor({ metrics, level, busy, error, onSave, onCancel }:
               <th scope="col" className="py-2 pe-3">{t('KPI')}</th>
               <th scope="col" className="py-2 pe-3">{t('Target')}</th>
               <th scope="col" className="py-2 pe-3">{t('Amber band')}</th>
-              <th scope="col" className="py-2">{t('Now')}</th>
+              <th scope="col" className="py-2">{t('Now', undefined, 'kpi')}</th>
             </tr>
           </thead>
           <tbody>

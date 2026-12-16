@@ -52,7 +52,7 @@ export function ragWord(rag: Rag): string {
   if (rag === 'RED') return t('Red', undefined, 'health');
   if (rag === 'AMBER') return t('Amber', undefined, 'health');
   if (rag === 'GREEN') return t('Green', undefined, 'health');
-  return t(RAG_WORD[rag]);
+  return rag === 'AMBER' ? t('Amber', undefined, 'kpi light') : t(RAG_WORD[rag]);
 }
 
 /** The badge in words for screen readers and its hover: "Health: Amber — 1 task blocked for over 7 days; 2 late tasks". */
