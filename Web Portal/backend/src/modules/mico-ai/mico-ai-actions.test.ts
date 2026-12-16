@@ -614,6 +614,15 @@ describe('MICO AI actions: review fixes', () => {
     expect(out.results.c3!.message).toBe('RIG-21 changed after MICO AI suggested this (Khurram Shahzad and Omar Said changed it), so it was left as it is. Ask again to see it as it is now.');
   });
 
+  // 16 Dec 2026 (owner): finishing a repeating task says its next one was made.
+  it('"done" on a repeating task says its next one was created', async () => {
+    const { actions, world } = setup();
+    world.repeating('t9');
+    const c = await card(actions, SARA, [{ type: 'update_task', task: 'RIG-9', status: 'done' }]);
+    const out = await confirmAll(actions, SARA, c.items);
+    expect(out.results.c1).toMatchObject({ status: 'done', message: 'RIG-9 repeats, so its next one was created: RIG-35.' });
+  });
+
   it('undoing "done" on a repeating task says the next copy made when it was completed stays', async () => {
     const { actions, world } = setup();
     world.repeating('t9');

@@ -26,11 +26,14 @@ export const ACTION_VERB: Record<string, string> = {
   RESTORED: 'restored',
   // Automatic rules (15 Dec 2026): "Automatic rule: Late work ran on <task>".
   RULE_RAN: 'ran on',
+  // 16 Dec 2026: a repeating task finished made its next one ("made the next repeat of <task> → OPS-18").
+  NEXT_REPEAT_CREATED: 'made the next repeat of',
 };
 /** Lines about a project itself: they name the project, not "a task". */
 export const PROJECT_LINES = new Set(['PROJECT_COMPANIES_CHANGED']);
 export const ACTION_TONE: Record<string, string> = {
   CREATED: 'text-info',
+  NEXT_REPEAT_CREATED: 'text-info',
   MOVED: 'text-ink-2',
   COMPLETED: 'text-success',
   REOPENED: 'text-warning',
@@ -46,6 +49,7 @@ export const ACTION_TONE: Record<string, string> = {
 };
 export const ACTION_DOT: Record<string, string> = {
   CREATED: 'bg-info',
+  NEXT_REPEAT_CREATED: 'bg-info',
   MOVED: 'bg-ink-3',
   COMPLETED: 'bg-success',
   REOPENED: 'bg-warning',
@@ -67,6 +71,11 @@ export function detailOf(a: ApiActivity): string {
   const from = str(m.from);
   const to = str(m.to);
   switch (a.action) {
+    case 'CREATED':
+      // The next copy of a repeating task names the task it repeats.
+      return str(m.sourceKey) ? `because ${str(m.sourceKey)} repeats` : '';
+    case 'NEXT_REPEAT_CREATED':
+      return str(m.key) ? `→ ${str(m.key)}` : '';
     case 'MOVED':
       return to ? `${from ?? '—'} → ${to}` : '';
     case 'COMPLETED':

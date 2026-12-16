@@ -39,6 +39,13 @@ describe('buildTimeline: one readable line per event', () => {
     expect(one({ field: 'repeat', from: 'Repeats every week', to: null })).toBe('stopped the repeat');
     expect(one({ field: 'repeat', from: 'Repeats every week', to: 'Repeats every day' })).toBe('changed the repeat to every day');
   });
+  // 16 Dec 2026 (owner): a repeating task finished makes its next one — both timelines say so.
+  it('a repeating task’s next copy: "created the next repeat OPS-18" on the finished one, "because OPS-17 repeats" on the new one', () => {
+    expect(buildTimeline([e('a1', 'NEXT_REPEAT_CREATED', 'Aisha', 1, { key: 'OPS-18', copyId: 'c1' })])[0]).toMatchObject({ kind: 'other', text: 'created the next repeat OPS-18' });
+    expect(buildTimeline([e('a1', 'CREATED', 'A', 1, { title: 'X', recurring: true, sourceKey: 'OPS-17' })])[0]).toMatchObject({ kind: 'created', text: 'created this task because OPS-17 repeats' });
+    // Older copies (no sourceKey) read as before.
+    expect(buildTimeline([e('a1', 'CREATED', 'A', 1, { title: 'X', recurring: true })])[0]!.text).toBe('created this task');
+  });
   it('covers creation, completion and reopening, and older entries without details', () => {
     expect(buildTimeline([e('a1', 'CREATED', 'A', 1, { title: 'X' })])[0]).toMatchObject({ kind: 'created', text: 'created this task' });
     expect(buildTimeline([e('a1', 'COMPLETED', 'A', 1, { from: 'Review', to: 'Done' })])[0]).toMatchObject({

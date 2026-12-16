@@ -73,6 +73,7 @@
     "components/my-settings/SaveStatus.tsx",
     "components/my-settings/ProfileHeader.tsx",
     "components/my-settings/EditProfileDialog.tsx",
-    "components/settings/my-settings-catalog.ts"
+    "components/settings/my-settings-catalog.ts",
+    "lib/recur-notice.ts"
   ]
 }

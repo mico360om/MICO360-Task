@@ -1,0 +1,12 @@
+{
+  "This task repeats, so the next one was created: {key} · {title}, due {date}.": "هذه المهمة متكررة، لذا أُنشئت المهمة التالية: {key} · {title}، تاريخ الاستحقاق {date}.",
+  "This task repeats, so the next one was created: {key} · {title}.": "هذه المهمة متكررة، لذا أُنشئت المهمة التالية: {key} · {title}.",
+  "{count} repeating tasks finished — their next ones were created.": {
+    "zero": "لم تكتمل أي مهمة متكررة.",
+    "one": "اكتملت مهمة متكررة واحدة — وأُنشئت المهمة التالية لها.",
+    "two": "اكتملت مهمتان متكررتان — وأُنشئت المهمتان التاليتان لهما.",
+    "few": "اكتملت {count} مهام متكررة — وأُنشئت المهام التالية لها.",
+    "many": "اكتملت {count} مهمة متكررة — وأُنشئت المهام التالية لها.",
+    "other": "اكتملت {count} مهمة متكررة — وأُنشئت المهام التالية لها."
+  }
+}

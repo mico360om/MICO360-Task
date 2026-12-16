@@ -35,6 +35,29 @@ years and returns to 29 February in leap years.
   previous one is finished. It checks every hour, so a copy appears soon after midnight in the
   company time zone (`COMPANY_TIMEZONE`). If the server was off for a few days, the missed days
   become one copy, not a backlog. The people on the task are notified that it is ready.
+  Finishing a task of such a series early (moving it to Done) makes its next copy at once too, dated
+  by the schedule; the hourly check then finds it already made. Scheduled inspection checks are the
+  exception: a check always comes on its date, so finishing one early makes no early copy.
+
+### Moving a repeating task to Done (16 Dec 2026)
+
+Whichever way a repeating task reaches Done (the board, the task panel, My Tasks, the dashboard, the
+table view, a bulk change, MICO AI, an automatic rule, an approval, an offline change that syncs, the
+phone or the extension), its next copy is made at once if it doesn't exist yet:
+- The answer of the move, the edit, the approval (`nextOccurrence`) and the bulk change
+  (`nextOccurrences` in its result) names the copy: `{ id, key, title, dueDate, startDate, projectId }`,
+  null when none was made. It is a new field; older apps ignore it.
+- The website says so at the foot of the window for about 8 seconds: "This task repeats, so the next
+  one was created: OPS-18 · Weekly rig check, due 23 Dec 2026." with **Open**, which shows the new task
+  in the task panel. A bulk change says how many were made, and Open opens the first.
+- The bell (and the phone, where push is on): the new task's people hear "A recurring task is ready";
+  whoever finished it, unless they are one of them, "Next repeat created: OPS-18 · Weekly rig check
+  (due 23 Dec 2026)". A copy made by an automatic rule tells only the new task's people.
+- The timelines: the finished task "created the next repeat OPS-18", the new one "created this task
+  because OPS-17 repeats".
+- A task that needs approval makes its copy when it is approved, not when it is sent for approval.
+- Moving a finished task to another Done column, or reopening it and finishing it again, makes no
+  second copy.
 
 ## When every app is closed
 
@@ -94,5 +117,8 @@ The hourly job is equally safe to run more than once, or on several servers.
   exact copies of this file to preview the next dates, and `recurrence-copies.test.ts` fails if a
   copy drifts.
 - `recurrence-service.ts`: when copies are made (completion, skip, the hourly sweep).
+- `task-status-effects.ts`: a status change that finishes a repeating task asks for its copy;
+  `next-occurrence.ts` hands it to the request's answer and writes its notices and timeline line.
+- Website: `frontend/src/lib/recur-notice.ts` (the notice; the tasks and bulk API calls announce it).
 - `prisma-recurrence-port.ts`: making a copy in one transaction.
 - Release check: `tools/release/verify-server.mjs`, section "Recurring tasks".

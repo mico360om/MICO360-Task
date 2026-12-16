@@ -123,6 +123,63 @@ describe('What a status change does', () => {
   });
 });
 
+// 16 Dec 2026 (owner): a repeating task moved to Done makes its next occurrence at once, and the person who
+// finished it is told — copyMade writes the timeline lines, sends the notices and hands the copy to the answer.
+describe('The next occurrence of a repeating task', () => {
+  const weekly = { recurrenceRule: { freq: 'WEEKLY' as const, interval: 1 } };
+  const twoDone = { ...COLUMNS, archive: { name: 'Archive', category: 'DONE' } };
+
+  it('completing it: the copy is made, shown, and copyMade hears the copy, the finished task and who finished it', async () => {
+    const copyMade = vi.fn(async () => undefined);
+    const w = world({ copyMade });
+    const t = task(weekly);
+    await w.statusChanged(t, 'doing', 'aisha');
+    expect(w.deps.announceCopy).toHaveBeenCalledWith('copy1', 'ops');
+    expect(copyMade).toHaveBeenCalledWith('copy1', t, 'aisha');
+  });
+
+  it('quietly too (a move to another project, a merge): the copy is a new task, its people are still told', async () => {
+    const copyMade = vi.fn(async () => undefined);
+    const w = world({ copyMade });
+    await w.statusChanged(task(weekly), 'doing', 'aisha', { notify: false });
+    expect(copyMade).toHaveBeenCalledTimes(1);
+  });
+
+  it('merely moved between Done columns: no copy (it was finished already)', async () => {
+    const copyMade = vi.fn(async () => undefined);
+    const w = world({ copyMade, column: vi.fn(async (id: string) => twoDone[id as keyof typeof twoDone] ?? null) });
+    await w.statusChanged(task({ ...weekly, columnId: 'archive' }), 'done', 'aisha');
+    expect(w.deps.nextCopy).not.toHaveBeenCalled();
+    expect(copyMade).not.toHaveBeenCalled();
+  });
+
+  it('none made (its copy already exists, or the series ended): nothing to tell', async () => {
+    const copyMade = vi.fn(async () => undefined);
+    const w = world({ copyMade, nextCopy: vi.fn(async () => null) });
+    await w.statusChanged(task(weekly), 'doing', 'aisha');
+    expect(w.deps.announceCopy).not.toHaveBeenCalled();
+    expect(copyMade).not.toHaveBeenCalled();
+  });
+
+  it('sent for approval (waits in Review): no copy yet; approved into Done: the copy', async () => {
+    const copyMade = vi.fn(async () => undefined);
+    const cols = { ...COLUMNS, review: { name: 'Review', category: 'REVIEW' } };
+    const w = world({ copyMade, column: vi.fn(async (id: string) => cols[id as keyof typeof cols] ?? null) });
+    await w.statusChanged(task({ ...weekly, columnId: 'review', completedAt: null }), 'doing', 'sara', { approval: 'REQUESTED' });
+    expect(w.deps.nextCopy).not.toHaveBeenCalled();
+    const approved = task(weekly);
+    await w.statusChanged(approved, 'review', 'omar', { approval: 'APPROVED', requestedById: 'sara' });
+    expect(copyMade).toHaveBeenCalledWith('copy1', approved, 'omar');
+  });
+
+  it('a failure telling about the copy is only reported: the completion and its copy stand', async () => {
+    const w = world({ copyMade: vi.fn(async () => Promise.reject(new Error('bell down'))) });
+    await expect(w.statusChanged(task(weekly), 'doing', 'aisha')).resolves.toBeUndefined();
+    expect(w.deps.onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'bell down' }), 't1');
+    expect(w.deps.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Task moved to Finished' }));
+  });
+});
+
 describe('A change made offline', () => {
   it('writes its timeline line at the time it was made, with when it was sent', async () => {
     const w = world();

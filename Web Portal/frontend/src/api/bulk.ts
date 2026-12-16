@@ -1,5 +1,6 @@
 import type { ApiClient } from '../lib/api-client';
 import type { AssigneeChoice, Priority } from './tasks';
+import { announceNextOccurrences, type NextOccurrence } from '../lib/recur-notice';
 
 /**
  * Bulk task changes (owner, 10 Nov 2026): one request applies one change to up to 500 tasks, each task
@@ -69,6 +70,8 @@ export interface BulkResult {
   skipped: BulkSkipped[];
   /** Null for a dry run, when nothing changed, and for an action without Undo. */
   undo: { id: string; until: string } | null;
+  /** 16 Dec 2026: the next copies of the repeating tasks this change finished (absent from an older server). */
+  nextOccurrences?: NextOccurrence[];
 }
 
 export interface BulkUndoResult {
@@ -83,7 +86,11 @@ export function bulkApi(client: ApiClient) {
     run: (taskIds: string[], action: BulkAction, opts: { dryRun?: boolean } = {}) =>
       client
         .post<{ data: BulkResult }>('/tasks/bulk', { taskIds, action, ...(opts.dryRun ? { dryRun: true } : {}) })
-        .then((r) => r.data),
+        .then((r) => {
+          // A bulk Done that finished repeating tasks: one notice with the count (lib/recur-notice).
+          if (!r.data.dryRun) announceNextOccurrences(r.data.nextOccurrences);
+          return r.data;
+        }),
     /** Put back what a bulk change did (the person who made it, within its window, once). */
     undo: (bulkId: string) => client.post<{ data: BulkUndoResult }>(`/tasks/bulk/${encodeURIComponent(bulkId)}/undo`, {}).then((r) => r.data),
   };

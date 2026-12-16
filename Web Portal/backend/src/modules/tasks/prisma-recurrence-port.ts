@@ -204,7 +204,7 @@ export function createPrismaRecurrencePort(prisma: PrismaClient, opts: PrismaRec
             // schedule's Stop and Edit ask for the newest copy instead: requireNewest).
             await tx.task.update({ where: { id: sourceTaskId }, data: { recurrenceRule: Prisma.DbNull, recurrenceParentId: parentId } });
             await tx.activity.create({
-              data: { taskId: task.id, projectId: task.projectId, userId: source.createdById, action: 'CREATED', meta: { title: task.title, recurring: true } },
+              data: { taskId: task.id, projectId: task.projectId, userId: source.createdById, action: 'CREATED', meta: { title: task.title, recurring: true, sourceKey: source.key } },
             });
             return task;
           });

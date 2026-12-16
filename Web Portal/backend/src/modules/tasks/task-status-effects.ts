@@ -10,6 +10,12 @@ export interface StatusEffectsDeps {
   /** Show a new copy on open boards. */
   announceCopy: (copyId: string, projectId: string) => Promise<void>;
   /**
+   * 16 Dec 2026 (owner): a repeating task finished by this change got its next copy — the timeline lines on both,
+   * the notices (its people, and whoever finished it) and the copy handed to the answer of the request that did it
+   * (next-occurrence). Best effort: a failure is reported (onError); the completion and its copy stand.
+   */
+  copyMade?: (copyId: string, task: TaskRecord, actorId?: string) => Promise<unknown>;
+  /**
    * Meeting action items tracked as the task follow it into (and out of) Done. `actorId`: who moved it —
    * the items those action items were copied from close only where that person may change them (none
    * when no one is named).
@@ -99,7 +105,10 @@ export function createStatusChangeEffects(deps: StatusEffectsDeps) {
       await deps.record({ taskId: task.id, projectId: task.projectId, userId: actorId, action: line.action, meta: { from: fromCol?.name ?? null, to: toCol?.name ?? null, ...line.meta }, ...(opts.madeAt ? { createdAt: opts.madeAt } : {}), ...(opts.sentAt ? { sentAt: opts.sentAt } : {}) });
     }
 
-    if (task.recurrenceRule && done) {
+    // Finished by this change: into Done from an open column, or approved there (approval turned off on a waiting
+    // task finishes it too). Moved between Done columns, it was finished already — no second copy is asked for.
+    const finished = done && approval !== 'REQUESTED' && approval !== 'SENT_BACK' && (!wasDone || approval === 'APPROVED' || approval === 'SWITCHED_OFF');
+    if (task.recurrenceRule && finished) {
       // Review fix #14: best effort — the completion is saved; a copy that fails now is made by the hourly
       // sweep (recurrence-service repairMissedCopies), so the move answers as saved instead of an error.
       const next = await deps.nextCopy(task).catch((err: unknown) => {
@@ -108,7 +117,10 @@ export function createStatusChangeEffects(deps: StatusEffectsDeps) {
       });
       // Approval turned off on this waiting task only: the series' next copy still needs it.
       if (next && approval === 'SWITCHED_OFF') await deps.keepApprovalOnCopy?.(next.id);
-      if (next) await deps.announceCopy(next.id, task.projectId);
+      if (next) {
+        await deps.announceCopy(next.id, task.projectId);
+        if (deps.copyMade) await Promise.resolve(deps.copyMade(next.id, task, actorId)).catch((err) => deps.onError?.(err, task.id));
+      }
     }
     // Best effort: the change has happened, so a failure here is reported rather than undoing it.
     if (done !== wasDone) await deps.followActionItems(task.id, done, actorId).catch((err) => deps.onError?.(err, task.id));
@@ -116,7 +128,6 @@ export function createStatusChangeEffects(deps: StatusEffectsDeps) {
       await Promise.resolve(deps.sentBackComment?.(task, actorId, opts.reason)).catch((err) => deps.onError?.(err, task.id));
     }
     // 1.23.7: finished (into Done without waiting for approval, or approved there): maybe ready for a client's sign-off.
-    const finished = done && approval !== 'REQUESTED' && approval !== 'SENT_BACK' && (!wasDone || approval === 'APPROVED' || approval === 'SWITCHED_OFF');
     if (finished && deps.clientReady) await Promise.resolve(deps.clientReady(task.id)).catch((err) => deps.onError?.(err, task.id));
 
     if (opts.notify === false) return;

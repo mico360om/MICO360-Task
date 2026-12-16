@@ -20,6 +20,7 @@ import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
 import type { TaskListFilter, TaskListPage, TaskRecord } from './task-repository';
 import type { ApprovalViewer, TaskApprovalDetails } from './task-approval-routes';
 import { createNewTask, type NewTaskPipeline } from './task-create';
+import { withNextOccurrences, type NextOccurrenceLoader } from './next-occurrence';
 import { externalContactSchema } from './external-contact-routes';
 import { DELETE_NOT_ALLOWED, DELETE_NOT_ALLOWED_CODE, DELETE_SERIES_NOT_ALLOWED, mayDeleteSeries, mayDeleteTask } from './task-delete-rule';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
@@ -240,6 +241,8 @@ export interface TaskRouteDeps {
   taskInspectionForm?: (formId: string) => Promise<{ id: string; title: string; deleted: boolean } | null>;
   /** When provided, a task’s details say who may approve it, who finished it and who approved it. */
   taskApproval?: (viewer: ApprovalViewer, task: TaskRecord) => Promise<TaskApprovalDetails>;
+  /** 16 Dec 2026: the next copies a move or edit made, for its answer's `nextOccurrence` (absent: null). */
+  nextOccurrences?: NextOccurrenceLoader;
   /** 1.23.1: the tasks merged into this one (additive `mergedFrom`; its "Merged from" panel opens from them). */
   mergedFrom?: (taskId: string) => Promise<{ id: string; key: string; mergeId: string }[]>;
   /** Duplicate Task: the task this one was copied from, and its own copies (live tasks; additive `duplicatedFrom`, `copies`). */
@@ -562,15 +565,16 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const opts = { requireNewest, offline: offlineStampOf(req, deps.offlineSecret) };
     if (base) {
       // Offline app: field by field — a field someone else changed meanwhile clashes, the rest is saved.
-      const checked = await taskService.updateTaskWithBase(id, patch, base, expectedVersion, scope, req.user!.id, opts);
+      const { result: checked, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => taskService.updateTaskWithBase(id, patch, base, expectedVersion, scope, req.user!.id, opts));
       if (checked.applied.length) deps.broadcast?.(checked.task.projectId, 'task:updated', checked.task);
       if (checked.clashes.length) throw new EditConflictError(await whoChanged(checked.task, checked.clashes), checked.applied);
-      return { data: checked.task };
+      return { data: checked.task, nextOccurrence };
     }
-    // A `columnId` here is handled as a move (same project only, completion status follows).
-    const task = await taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, opts);
+    // A `columnId` here is handled as a move (same project only, completion status follows). 16 Dec 2026: a
+    // repeating task finished by it answers its next copy too (nextOccurrence; null when none was made).
+    const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, opts));
     deps.broadcast?.(task.projectId, 'task:updated', task);
-    return { data: task };
+    return { data: task, nextOccurrence };
   });
 
   // Kanban drag-and-drop persistence (T7.3) — broadcasts to everyone on the board (M4).
@@ -580,9 +584,11 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
     const { columnId, position } = moveSchema.parse(req.body);
-    const task = await taskService.moveTask(id, columnId, position, req.user!.id, { offline: offlineStampOf(req, deps.offlineSecret) });
+    const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () =>
+      taskService.moveTask(id, columnId, position, req.user!.id, { offline: offlineStampOf(req, deps.offlineSecret) }),
+    );
     deps.broadcast?.(task.projectId, 'task:moved', task);
-    return { data: task };
+    return { data: task, nextOccurrence };
   });
 
   // Intra-column drag reordering: re-sequence a column's live tasks to `orderedIds`.

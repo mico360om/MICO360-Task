@@ -5,6 +5,17 @@ import type { ExternalContactDraft, ExternalContactSummary } from '../lib/extern
 import type { ApiExternalContact } from './external-contacts';
 import type { ApiTaskGuest } from './guests';
 import type { TaskCategoryChip } from './categories';
+import { announceNextOccurrence, type NextOccurrence } from '../lib/recur-notice';
+
+/**
+ * 16 Dec 2026: a move, an edit or an approval that finished a repeating task answers its next copy too — the task
+ * notice says so (lib/recur-notice), wherever the change was made; callers still get the task.
+ */
+type WithNext = { data: ApiTask; nextOccurrence?: NextOccurrence | null };
+const taskWithNotice = (r: WithNext): ApiTask => {
+  announceNextOccurrence(r.nextOccurrence);
+  return r.data;
+};
 
 /** SUPER_URGENT (SMS alerts, 11 Dec 2026): tasks only — projects, templates and action items keep the four. */
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
@@ -403,11 +414,11 @@ export function tasksApi(client: ApiClient) {
         /** Meant for its repeating series' newest copy (a schedule): 409 RECURRENCE_NOT_NEWEST otherwise. */
         requireNewest?: boolean;
       },
-    ) => client.put<{ data: ApiTask }>(`/tasks/${id}`, patch).then((r) => r.data),
+    ) => client.put<WithNext>(`/tasks/${id}`, patch).then(taskWithNotice),
     move: (id: string, columnId: string, position?: number) =>
       client
-        .patch<{ data: ApiTask }>(`/tasks/${id}/move`, { columnId, ...(position !== undefined ? { position } : {}) })
-        .then((r) => r.data),
+        .patch<WithNext>(`/tasks/${id}/move`, { columnId, ...(position !== undefined ? { position } : {}) })
+        .then(taskWithNotice),
     remove: (id: string, scope?: 'series') =>
       client.del<void>(scope ? `/tasks/${id}?scope=${scope}` : `/tasks/${id}`),
     /** Duplicate Task: the review form's pre-fill (only what the person may see). */
@@ -433,7 +444,7 @@ export function tasksApi(client: ApiClient) {
     approvals: () => client.get<{ data: { canApprove: boolean; tasks: ApprovalTask[] } }>('/tasks/approvals').then((r) => r.data),
     /** Approve a waiting task: it is done now. */
     approve: (id: string, expectedVersion?: number) =>
-      client.post<{ data: ApiTask }>(`/tasks/${id}/approve`, expectedVersion !== undefined ? { expectedVersion } : {}).then((r) => r.data),
+      client.post<WithNext>(`/tasks/${id}/approve`, expectedVersion !== undefined ? { expectedVersion } : {}).then(taskWithNotice),
     /** Send a waiting task back with a reason: it is in progress again. */
     sendBack: (id: string, reason: string, expectedVersion?: number) =>
       client.post<{ data: ApiTask }>(`/tasks/${id}/send-back`, { reason, ...(expectedVersion !== undefined ? { expectedVersion } : {}) }).then((r) => r.data),

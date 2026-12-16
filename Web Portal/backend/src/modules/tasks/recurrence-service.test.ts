@@ -130,12 +130,47 @@ describe('RecurrenceService.onTaskCompleted', () => {
     expect(spawned[0]!.nextDueDate.toISOString()).toBe('2026-10-01T00:00:00.000Z');
   });
 
-  it('leaves an on-schedule series to the schedule (no copy on completion)', async () => {
+  // 16 Dec 2026 (owner: "when a recurring task is moved to Done, create the next occurrence"): an on-schedule
+  // series makes its next copy at once too, dated by the schedule — the sweep then finds it already made.
+  it('an on-schedule series makes its next copy on completion too, on the schedule’s next date that isn’t past', async () => {
     const { p, spawned } = port();
-    const svc = make(p);
-    const rule: RecurrenceRule = { freq: 'DAILY', interval: 1, createNext: 'ON_SCHEDULE' };
-    expect(await svc.onTaskCompleted({ id: 't1', dueDate: utc('2026-01-01'), recurrenceRule: rule, recurrenceParentId: null })).toBeNull();
+    const svc = make(p, utc('2026-01-01'));
+    const rule: RecurrenceRule = { freq: 'WEEKLY', interval: 1, createNext: 'ON_SCHEDULE' };
+    expect(await svc.onTaskCompleted({ id: 't1', dueDate: midnight('2026-01-01'), recurrenceRule: rule, recurrenceParentId: null })).toEqual({ id: 'new-1', projectId: 'p1' });
+    expect(spawned[0]!.nextDueDate.toISOString()).toBe(midnight('2026-01-08').toISOString());
+    // Overdue by weeks: the missed dates are skipped (never a copy dated in the past).
+    await svc.onTaskCompleted({ id: 't2', dueDate: midnight('2025-12-04'), recurrenceRule: rule, recurrenceParentId: null });
+    expect(spawned[1]!.nextDueDate.toISOString()).toBe(midnight('2026-01-01').toISOString());
+  });
+
+  it('an on-schedule series with no due date goes on from its start day (as the schedule does)', async () => {
+    const { p, spawned } = port();
+    const svc = make(p, utc('2026-01-01'));
+    const rule: RecurrenceRule = { freq: 'WEEKLY', interval: 1, createNext: 'ON_SCHEDULE' };
+    await svc.onTaskCompleted({ id: 't1', dueDate: null, startDate: utc('2025-12-30'), recurrenceRule: rule, recurrenceParentId: null });
+    expect(spawned[0]!.nextDueDate.toISOString()).toBe(midnight('2026-01-06').toISOString());
+  });
+
+  // The owner's earlier ruling for scheduled inspections stands: a check is always on schedule — finishing it early
+  // makes no early copy; the next check comes on its date.
+  it('a scheduled inspection check (a task with a form) still makes no early copy', async () => {
+    const { p, spawned } = port();
+    const svc = make(p, utc('2026-01-01'));
+    const rule: RecurrenceRule = { freq: 'WEEKLY', interval: 1, createNext: 'ON_SCHEDULE' };
+    expect(await svc.onTaskCompleted({ id: 't1', dueDate: midnight('2026-01-01'), recurrenceRule: rule, recurrenceParentId: null, inspectionFormId: 'form1' })).toBeNull();
     expect(spawned).toHaveLength(0);
+  });
+
+  it('…and the schedule sweep run right after makes no second one (one copy per task)', async () => {
+    const { p, spawned } = port();
+    const svc = make(p, utc('2026-01-01'));
+    const rule: RecurrenceRule = { freq: 'DAILY', interval: 1, createNext: 'ON_SCHEDULE' };
+    const head: RecurringTask = { id: 't1', dueDate: midnight('2025-12-31'), recurrenceRule: rule, recurrenceParentId: null };
+    await svc.onTaskCompleted(head);
+    // The sweep still sees the old head (read before the copy) — the port's one-copy-per-task guard refuses it.
+    p.listSeriesHeads = async () => [head];
+    expect(await svc.runSchedule()).toEqual([]);
+    expect(spawned).toHaveLength(1);
   });
 
   it('never makes a second copy of the same task (completed twice, or from two apps at once)', async () => {

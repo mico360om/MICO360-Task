@@ -349,8 +349,11 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
   const chronological = [...entries].reverse();
   const base = { id: newest.id, kind, actorName: newest.actorName, createdAt: newest.createdAt, count: entries.length };
   switch (kind) {
-    case 'created':
-      return { ...base, text: 'created this task' };
+    case 'created': {
+      // 16 Dec 2026: the next copy of a repeating task names the task it repeats.
+      const source = newest.action === 'CREATED' ? str(newest.meta?.sourceKey) : null;
+      return { ...base, text: source ? `created this task because ${source} repeats` : 'created this task' };
+    }
     case 'moved':
     case 'completed':
     case 'reopened':
@@ -426,6 +429,8 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       if (newest.action === 'CLIENT_ACCEPTED') return { ...base, text: 'accepted this task (client sign-off)' };
       // Automatic rules (15 Dec 2026): what a rule did that has no line of its own (notices, tags, watchers).
       if (newest.action === 'RULE_RAN') return { ...base, text: ruleRanText(newest) };
+      // 16 Dec 2026 (owner): a repeating task finished made its next one.
+      if (newest.action === 'NEXT_REPEAT_CREATED') return { ...base, text: str(newest.meta?.key) ? `created the next repeat ${str(newest.meta?.key)}` : 'created the next repeat' };
       if (newest.action === 'CLIENT_SENT_BACK') {
         const reason = str(newest.meta?.reason);
         return { ...base, text: reason ? `sent this task back: ${quote(reason)}` : 'sent this task back' };
