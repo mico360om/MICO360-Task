@@ -14,6 +14,24 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- The whole website in Arabic: choose العربية on the top bar, in Settings or on the sign-in page and every page reads right to left in Modern Standard Arabic, with Western digits — Dashboard, My Tasks, the task panel and form, boards, projects, calendar, timeline, workload, KPIs, meetings and minutes, chat, rooms, appreciations, MICO AI, inspections, templates, the admin and settings pages, the Learning Hub and its built-in course, and the client portal. Things people type (task titles, comments, names) are never translated.
+- Emails, bell notices, phone notices, SMS and WhatsApp texts and calendar invites go out in each person's own language (Arabic emails read right to left in Outlook and Gmail). Error messages follow the page's language.
+- PDFs and Excel files are made in the language of the person who downloads them: Arabic PDFs right to left with an Arabic font, Arabic Excel sheets right to left — minutes, task lists, reports, KPIs, management, inspections, rooms, training and the other exports.
+- Door screens: each room has a Screen language (English or Arabic) in Manage rooms → Door screens; all 13 door designs work in Arabic.
+- Door screens: room facilities are now even tiles with an icon and a plain name (TV screen, Video calls, Coffee and tea…), with "+N more" when they don't all fit; the same names and icons show when booking a room, on room details, in Manage rooms and in approvals.
+- MICO AI answers in Arabic for people who chose Arabic (unless they write in another language).
+
+### Improvements
+- Board columns keep the names people gave them; the site's own starting names (To Do, In Progress, Review, Done…) show in Arabic for Arabic readers as long as nobody renamed them.
+- Project health reasons on the Management page, project pages and Projects cards are in the reader's language.
+- Dates in the task activity timeline, the date picker's weekday row and the "Last updated" lines follow the reader's language.
+- One Arabic glossary (docs/arabic/glossary.md) for every screen, email and export, so the same thing has the same word everywhere.
+- The privacy notice and terms of use pages show their frame in Arabic; the policy text itself stays English for now, and the page says so.
+
+### Bug fixes
+- A word with two meanings (for example "Held" for a meeting and for a delayed text, "Owner" of a project and of an action item) now has the right Arabic word in each place.
+
 ## [1.41.0] - 2026-12-16
 
 ### New features
