@@ -15,6 +15,7 @@ import {
   type MinutesBrand,
 } from '../meetings/minutes';
 import type { FinalMinutesContent } from '../meetings/final-minutes';
+import { words, type Lang } from '../../lib/export-i18n';
 
 /**
  * The minutes PDF a shared client downloads. The staff PDF (meetings/minutes.ts) is the whole meeting
@@ -43,36 +44,41 @@ export interface ClientMinutesPdfData {
   generatedAt: string;
   /** Companies: the project's company logo (printable), on the right of the header; null = none, as before. */
   logo?: Buffer | null;
+  /** Arabic version: the language of the client downloading it (default English). */
+  lang?: Lang;
 }
 
 export function buildClientMinutesPdf(data: ClientMinutesPdfData): Buffer {
   const { brand, project, meeting, content: c } = data;
   const tz = resolveMinutesTimeZone(meeting.timeZone, data.companyTimeZone);
+  const lang = data.lang ?? 'en';
+  const { t } = words(lang);
   // The staff minutes' look (see meetings/minutes.ts). 1.23.11 footer: the company, when it was
   // printed — no one's name, a client's copy — and the page; the website, address and "Shared with you through …".
   const doc = new PdfDocument({
-    title: `Minutes of Meeting: ${meeting.title}`,
-    runningTitle: `Minutes of Meeting · ${meeting.title} · ${project.name}`,
+    title: t('Minutes of Meeting: {title}', { title: meeting.title }),
+    runningTitle: t('Minutes of Meeting · {title} · {project}', { title: meeting.title, project: project.name }),
     palette: { brand: brand.colors?.brand, ink: brand.colors?.ink, muted: brand.colors?.muted, line: brand.colors?.line },
-    footer: minutesFooter(brand, printedAt(data.generatedAt, tz), true),
+    footer: minutesFooter(brand, printedAt(data.generatedAt, tz, null, lang), true, lang),
     ...(data.logo ? { logo: data.logo } : {}),
+    lang,
   });
 
-  minutesProjectHeader(doc, project, brand.colors?.brand, { text: 'Final', tone: 'success' });
+  minutesProjectHeader(doc, project, brand.colors?.brand, { text: t('Final'), tone: 'success' }, lang);
   minutesTitle(doc, meeting.title);
   // When on the left; the project (its name, code, number and client) on the right.
   doc.keyValueColumns(
     [
-      ['Date', fmtDate(meeting.startAt, tz)],
-      ['Time', fmtTimeRange(meeting.startAt, meeting.endAt, tz)],
-      ['Time zone', tz],
+      [t('Date'), fmtDate(meeting.startAt, tz, lang)],
+      [t('Time'), fmtTimeRange(meeting.startAt, meeting.endAt, tz, lang)],
+      [t('Time zone'), tz],
     ],
-    projectFacts(project),
+    projectFacts(project, lang),
     { size: MINUTES_TYPE.facts },
   );
 
   doc.spacer(6);
-  doc.statusStrip(data.approvedAt ? `FINAL · Approved on ${isolate(fmtDay(data.approvedAt, tz))}` : 'FINAL', 'success');
-  printFinalMinutes(doc, c);
+  doc.statusStrip(data.approvedAt ? t('FINAL · Approved on {day}', { day: isolate(fmtDay(data.approvedAt, tz, lang)) }) : t('FINAL'), 'success');
+  printFinalMinutes(doc, c, lang);
   return doc.build();
 }

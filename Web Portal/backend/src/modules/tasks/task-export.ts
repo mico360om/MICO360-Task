@@ -23,6 +23,14 @@ import { recurrenceSummary } from './recurrence-summary';
 import type { RecurrenceRule } from './recurrence';
 import { isTaskDone } from './task-status';
 import type { ExternalContactFields } from './external-contacts';
+import { words, type Lang } from '../../lib/export-i18n';
+
+/**
+ * Arabic version: the words of the file being built (set at the start of taskPdf / taskSheets, which run
+ * synchronously from start to end, so one file's language can't leak into another's).
+ */
+let W = words('en');
+const L = (english: string, vars?: Record<string, string | number>) => W.t(english, vars);
 
 export interface TaskExportAttachment {
   filename: string;
@@ -134,6 +142,8 @@ export interface TaskExportContext {
   companyName?: string | null;
   /** Companies: the project's company logo (printable) for the PDF's headers; null = the built-in logo. */
   logo?: Buffer | null;
+  /** Arabic version: the language of the person downloading it (default English). */
+  lang?: Lang;
 }
 
 export interface TaskExportSource {
@@ -161,39 +171,40 @@ export function formatSize(bytes: number): string {
   return `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 }
 
-const day = (d: Date | null, tz: string) => (d ? formatDay(dueDayKey(d, tz)) : '');
-const hours = (h: number | null) => (h === null || h === undefined ? '' : `${h} h`);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const day = (d: Date | null, tz: string) => (d ? formatDay(dueDayKey(d, tz), {}, W.lang) : '');
+const hours = (h: number | null) => (h === null || h === undefined ? '' : L('{count} h', { count: h }));
+const dt = (d: Date, tz: string) => formatDateTime(d, tz, W.lang);
 
 /** "Generated 1 Oct 2026, 10:00 (Asia/Muscat) by Aisha Khan"; `name` wraps the name (the PDF isolates it, so an Arabic name keeps its place). */
 function generatedLine(ctx: TaskExportContext, name: (s: string) => string = (s) => s): string {
-  return `Generated ${formatDateTime(ctx.generatedAt, ctx.timeZone)} (${ctx.timeZone})${ctx.generatedBy ? ` by ${name(ctx.generatedBy)}` : ''}`;
+  const when = `${dt(ctx.generatedAt, ctx.timeZone)} (${ctx.timeZone})`;
+  return ctx.generatedBy ? L('Generated {when} by {name}', { when, name: name(ctx.generatedBy) }) : L('Generated {when}', { when });
 }
 
 function detailRows(t: TaskExportData, tz: string): [string, string][] {
   const due = day(t.dueDate, tz);
   return [
-    ['Task', t.key],
-    ['Title', t.title],
-    ['Project', t.projectName],
-    ['Status', t.status],
-    ['Priority', priorityLabel(t.priority)],
-    ['Assignees', t.assignees.join(', ') || 'Unassigned'],
-    ['Watchers', t.watchers.join(', ')],
-    ['Tags', t.tags.join(', ')],
-    ['Categories', (t.categories ?? []).join(', ')],
-    ['Guests', t.externalContacts.map(guestLabel).join(', ')],
+    [L('Task'), t.key],
+    [L('Title'), t.title],
+    [L('Project'), t.projectName],
+    [L('Status'), t.status],
+    [L('Priority'), priorityLabel(t.priority, W.lang)],
+    [L('Assignees'), t.assignees.join(', ') || L('Unassigned')],
+    [L('Watchers'), t.watchers.join(', ')],
+    [L('Tags'), t.tags.join(', ')],
+    [L('Categories'), (t.categories ?? []).join(', ')],
+    [L('Guests'), t.externalContacts.map(guestLabel).join(', ')],
     ...(t.fields ?? []),
-    ['Start', day(t.startDate, tz)],
-    ['Due', due && t.overdue ? `${due} · Overdue` : due],
-    ['Completed', t.completedAt ? formatDateTime(t.completedAt, tz) : ''],
-    ['Progress', `${t.progress}%`],
-    ['Estimated time', hours(t.estimatedHours)],
-    ['Time spent', hours(t.actualHours)],
-    ['Repeat', t.repeat ?? ''],
-    ['Created', `${formatDateTime(t.createdAt, tz)} by ${t.createdBy}`],
-    ['Last updated', formatDateTime(t.updatedAt, tz)],
-    ...(t.mergedFrom?.length ? [['Merged from', t.mergedFrom.join(', ')] as [string, string]] : []),
+    [L('Start'), day(t.startDate, tz)],
+    [L('Due'), due && t.overdue ? L('{due} · Overdue', { due }) : due],
+    [L('Completed'), t.completedAt ? dt(t.completedAt, tz) : ''],
+    [L('Progress'), `${t.progress}%`],
+    [L('Estimated time'), hours(t.estimatedHours)],
+    [L('Time spent'), hours(t.actualHours)],
+    [L('Repeat'), t.repeat ?? ''],
+    [L('Created'), L('{when} by {name}', { when: dt(t.createdAt, tz), name: t.createdBy })],
+    [L('Last updated'), dt(t.updatedAt, tz)],
+    ...(t.mergedFrom?.length ? [[L('Merged from'), t.mergedFrom.join(', ')] as [string, string]] : []),
   ];
 }
 
@@ -202,42 +213,62 @@ function detailRows(t: TaskExportData, tz: string): [string, string][] {
 // ---------------------------------------------------------------------------
 
 export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet[] {
+  W = words(ctx.lang ?? 'en');
   const tz = ctx.timeZone;
   const title = `${t.key} · ${t.title}`;
   const notes = [`${t.projectName} · ${generatedLine(ctx)}`];
   const at = (d: Date) => ({ date: wallClock(d, tz) });
   return [
     {
-      name: 'Task',
+      name: L('Task'),
       title,
       notes,
-      columns: [{ header: 'Field' }, { header: 'Value', wrap: true }],
-      rows: [...detailRows(t, tz).filter(([, v]) => v !== ''), ['Description', t.description ?? '']],
+      columns: [{ header: L('Field') }, { header: L('Value'), wrap: true }],
+      rows: [...detailRows(t, tz).filter(([, v]) => v !== ''), [L('Description'), t.description ?? '']],
     },
     {
-      name: 'Guests',
+      name: L('Guests'),
       title,
       notes,
-      columns: [{ header: 'Name' }, { header: 'Company' }, { header: 'Designation' }, { header: 'Email' }, { header: 'Phone' }, { header: 'Note for this task', wrap: true }],
+      columns: [
+        { header: L('Name') },
+        { header: L('Company') },
+        { header: L('Designation') },
+        { header: L('Email') },
+        { header: L('Phone') },
+        { header: L('Note for this task'), wrap: true },
+      ],
       rows: t.externalContacts.map((c) => [c.name, c.company ?? '', c.designation ?? '', c.email ?? '', c.phone ?? '', c.remarks ?? '']),
     },
     checklistSheet(t.checklist, title, notes),
-    { name: 'Comments', title, notes, columns: [{ header: 'When', kind: 'datetime' }, { header: 'Author' }, { header: 'Comment', wrap: true }], rows: t.comments.map((c) => [at(c.at), c.author, c.body]) },
     {
-      name: 'Attachments',
+      name: L('Comments'),
       title,
       notes,
-      columns: [{ header: 'File' }, { header: 'Size' }, { header: 'Uploaded by' }, { header: 'Uploaded', kind: 'datetime' }],
+      columns: [{ header: L('When'), kind: 'datetime' }, { header: L('Author') }, { header: L('Comment'), wrap: true }],
+      rows: t.comments.map((c) => [at(c.at), c.author, c.body]),
+    },
+    {
+      name: L('Attachments'),
+      title,
+      notes,
+      columns: [{ header: L('File') }, { header: L('Size') }, { header: L('Uploaded by') }, { header: L('Uploaded'), kind: 'datetime' }],
       rows: t.attachments.map((a) => [a.filename, formatSize(a.sizeBytes), a.uploadedBy, at(a.uploadedAt)]),
     },
     {
-      name: 'Dependencies',
+      name: L('Dependencies'),
       title,
       notes,
-      columns: [{ header: 'Relation' }, { header: 'Task' }, { header: 'Title', wrap: true }, { header: 'Status' }],
-      rows: [...t.blockedBy.map((d) => ['Blocked by', d.key, d.title, d.status]), ...t.blocks.map((d) => ['Blocks', d.key, d.title, d.status])],
+      columns: [{ header: L('Relation') }, { header: L('Task') }, { header: L('Title'), wrap: true }, { header: L('Status') }],
+      rows: [...t.blockedBy.map((d) => [L('Blocked by'), d.key, d.title, d.status]), ...t.blocks.map((d) => [L('Blocks'), d.key, d.title, d.status])],
     },
-    { name: 'Activity', title, notes, columns: [{ header: 'When', kind: 'datetime' }, { header: 'Who' }, { header: 'What', wrap: true }], rows: t.activity.map((a) => [at(a.at), a.who, describeActivity(a.action, a.meta)]) },
+    {
+      name: L('Activity'),
+      title,
+      notes,
+      columns: [{ header: L('When'), kind: 'datetime' }, { header: L('Who') }, { header: L('What'), wrap: true }],
+      rows: t.activity.map((a) => [at(a.at), a.who, describeActivity(a.action, a.meta)]),
+    },
   ];
 }
 
@@ -337,13 +368,16 @@ export function commentRuns(body: string, mentionable: string[]): StyledRun[] {
   return mentionTokens(body, mentionable).map((t) => (t.mention ? { text: isolate(t.text), bold: true } : { text: t.text }));
 }
 
+/** Arabic version: a file name, email or phone kept whole inside an Arabic line (English: as before). */
+const isolateAr = (s: string) => (W.lang === 'ar' ? isolate(s) : s);
+
 /** Names in a list, each isolated so an Arabic name can't pull its neighbours (or the commas) out of order. */
-const names = (list: string[]) => list.map(isolate).join(', ');
+const names = (list: string[]) => list.map(isolate).join(W.lang === 'ar' ? '، ' : ', ');
 
 /** "Weekly review · 27 Sep 2026"; for a reader not part of that meeting, only that there is one (the website's words). */
 function meetingText(meeting: TaskExportData['meeting'], tz: string): string {
   if (!meeting) return '';
-  if (!meeting.title) return 'A meeting you’re not part of';
+  if (!meeting.title) return L('A meeting you’re not part of');
   return meeting.startAt ? `${isolate(meeting.title)} · ${day(meeting.startAt, tz)}` : isolate(meeting.title);
 }
 
@@ -356,6 +390,8 @@ function priorityColors(priority: string) {
 }
 
 export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
+  W = words(ctx.lang ?? 'en');
+  const { plural } = W;
   const tz = ctx.timeZone;
   const brand = hexToRgb(BRAND);
   // 1.23.11 footer (owner): the company — the project's on a site with 2+ companies, else the site's —
@@ -363,9 +399,10 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const doc = new PdfDocument({
     title: `${t.key} · ${t.title}`,
     runningTitle: `${t.key} · ${t.projectName}`,
-    footer: { company: ctx.companyName ?? resolveBrand().companyName, printed: printedLine(ctx.generatedAt, tz, ctx.generatedBy, isolate) },
+    footer: { company: ctx.companyName ?? resolveBrand().companyName, printed: printedLine(ctx.generatedAt, tz, ctx.generatedBy, isolate, W.lang) },
     palette: { brand: BRAND },
     ...(ctx.logo ? { logo: ctx.logo } : {}),
+    ...(W.lang === 'ar' ? { lang: W.lang } : {}),
   });
   const S = PDF_STANDARD.type;
 
@@ -376,19 +413,19 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     icon: projectIconPaths(t.projectIcon),
     initials: projectInitials(t.projectName),
     color: t.projectColor ? hexToRgb(t.projectColor, brand) : undefined,
-    eyebrow: 'Task',
+    eyebrow: L('Task'),
     title: t.projectName,
-    subtitle: [t.projectCode, t.projectNumber ? `Project no. ${t.projectNumber}` : null].filter((s): s is string => Boolean(s)).map(isolate).join('  ·  '),
+    subtitle: [t.projectCode, t.projectNumber ? L('Project no. {number}', { number: t.projectNumber }) : null].filter((s): s is string => Boolean(s)).map(isolate).join('  ·  '),
   });
   doc.documentTitle(t.title, { key: t.key, size: titleSize(t.title, doc.pageWidth - doc.margin * 2) });
 
   // One slim strip: status, priority, due and progress, each in the colour scheme's tones.
   const due = day(t.dueDate, tz);
   doc.statTiles([
-    { label: 'Status', value: t.status, colors: statusColors(t.category) },
-    { label: 'Priority', value: priorityLabel(t.priority), colors: priorityColors(t.priority) },
-    { label: 'Due', value: due || '—', note: t.overdue ? 'Overdue' : undefined, ...(t.overdue ? { colors: OVERDUE_TONES.light } : { tone: 'muted' as const }) },
-    { label: 'Progress', value: `${t.progress}%`, ...(t.progress >= 100 ? { colors: statusColors('DONE') } : { tone: 'brand' as const }) },
+    { label: L('Status'), value: t.status, colors: statusColors(t.category) },
+    { label: L('Priority'), value: priorityLabel(t.priority, W.lang), colors: priorityColors(t.priority) },
+    { label: L('Due'), value: due || '—', note: t.overdue ? L('Overdue') : undefined, ...(t.overdue ? { colors: OVERDUE_TONES.light } : { tone: 'muted' as const }) },
+    { label: L('Progress'), value: `${t.progress}%`, ...(t.progress >= 100 ? { colors: statusColors('DONE') } : { tone: 'brand' as const }) },
   ]);
 
   const none = (text: string) => doc.text(text, { size: S.small, color: MUTED, gap: 2 });
@@ -399,28 +436,33 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const opening = (text: string, size: number) => Math.min(doc.textHeight(text, { size }), lineBox(null, size).height * 2);
 
   // Details: everything the strip above doesn't show.
-  const time = [t.estimatedHours != null ? `${hours(t.estimatedHours)} estimated` : '', t.actualHours != null ? `${hours(t.actualHours)} spent` : ''].filter(Boolean).join(' · ');
+  const time = [
+    t.estimatedHours != null ? L('{hours} estimated', { hours: hours(t.estimatedHours) }) : '',
+    t.actualHours != null ? L('{hours} spent', { hours: hours(t.actualHours) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const rows = (pairs: Array<[string, string]>) => pairs.filter(([, v]) => v !== '');
   doc.section(() => {
-    doc.heading('Details', { topGap: 6, keepWith: 60 });
+    doc.heading(L('Details'), { topGap: 6, keepWith: 60 });
     doc.keyValueColumns(
       rows([
-        ['Project', t.projectName],
-        ['Assignees', names(t.assignees) || 'Unassigned'],
-        ['Watchers', names(t.watchers)],
-        ['Tags', names(t.tags)],
-        ['Categories', names(t.categories ?? [])],
-        ['Milestone', t.isMilestone ? 'Yes, a key date of this project' : ''],
-        ['From meeting', meetingText(t.meeting, tz)],
+        [L('Project'), t.projectName],
+        [L('Assignees'), names(t.assignees) || L('Unassigned')],
+        [L('Watchers'), names(t.watchers)],
+        [L('Tags'), names(t.tags)],
+        [L('Categories'), names(t.categories ?? [])],
+        [L('Milestone'), t.isMilestone ? L('Yes, a key date of this project') : ''],
+        [L('From meeting'), meetingText(t.meeting, tz)],
       ]),
       rows([
-        ['Start', day(t.startDate, tz)],
-        ['Completed', t.completedAt ? formatDateTime(t.completedAt, tz) : ''],
-        ['Time', time],
-        ['Repeat', t.repeat ?? ''],
-        ['Created', `${formatDateTime(t.createdAt, tz)} by ${isolate(t.createdBy)}`],
-        ['Last updated', formatDateTime(t.updatedAt, tz)],
-        ['Merged from', t.mergedFrom?.length ? t.mergedFrom.join(', ') : ''],
+        [L('Start'), day(t.startDate, tz)],
+        [L('Completed'), t.completedAt ? dt(t.completedAt, tz) : ''],
+        [L('Time'), time],
+        [L('Repeat'), t.repeat ?? ''],
+        [L('Created'), L('{when} by {name}', { when: dt(t.createdAt, tz), name: isolate(t.createdBy) })],
+        [L('Last updated'), dt(t.updatedAt, tz)],
+        [L('Merged from'), t.mergedFrom?.length ? t.mergedFrom.join(', ') : ''],
       ]),
     );
   });
@@ -429,7 +471,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   if (t.fields?.length) {
     const half = Math.ceil(t.fields.length / 2);
     doc.section(() => {
-      doc.heading('Task fields', { keepWith: 40 });
+      doc.heading(L('Task fields'), { keepWith: 40 });
       doc.keyValueColumns(t.fields!.slice(0, half), t.fields!.slice(half));
     });
   }
@@ -440,18 +482,18 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   // detail given — name; company and designation; email and phone; this task's note — kept on one page.
   const contactLines = (c: ExternalContactFields): Array<TextOptions & { text: string }> => {
     const role = [c.company, c.designation].filter((v): v is string => Boolean(v)).map(isolate).join(' · ');
-    const reach = [c.email ? `Email ${c.email}` : null, c.phone ? `Phone ${c.phone}` : null].filter(Boolean).join(' · ');
+    const reach = [c.email ? L('Email {email}', { email: isolateAr(c.email) }) : null, c.phone ? L('Phone {phone}', { phone: isolateAr(c.phone) }) : null].filter(Boolean).join(' · ');
     return [
       { text: c.name, bold: true, size: S.body },
       ...(role ? [{ text: role, size: S.data }] : []),
-      ...(reach ? [{ text: reach, size: S.data, direction: 'ltr' as const }] : []),
+      ...(reach ? [{ text: reach, size: S.data, direction: W.lang === 'ar' ? ('rtl' as const) : ('ltr' as const) }] : []),
       ...(c.remarks ? [{ text: c.remarks, size: S.small, color: MUTED }] : []),
     ];
   };
   const contactHeight = (c: ExternalContactFields) => contactLines(c).reduce((h, { text, ...l }) => h + doc.textHeight(text, l), 0) + 4;
   if (t.externalContacts.length) {
     doc.section(() => {
-      doc.heading('Guests', { keepWith: contactHeight(t.externalContacts[0]!) });
+      doc.heading(L('Guests'), { keepWith: contactHeight(t.externalContacts[0]!) });
       for (const c of t.externalContacts) {
         doc.keepTogether(contactHeight(c));
         const lines = contactLines(c);
@@ -465,7 +507,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const paragraphs = description ? description.split('\n') : [];
   if (paragraphs.length) {
     doc.section(() => {
-      doc.heading('Description', { keepWith: opening(paragraphs[0]!, S.body) });
+      doc.heading(L('Description'), { keepWith: opening(paragraphs[0]!, S.body) });
       for (const para of paragraphs) doc.text(para);
     });
   }
@@ -474,9 +516,9 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   // counted (no parents), each checklist named with its own count, sub-items a step further in.
   if (t.checklist.length) {
     const leaves = t.checklist.filter(isLeaf);
-    const checked = `${leaves.filter((c) => c.done).length} of ${leaves.length} done`;
+    const checked = L('{done} of {total} done', { done: leaves.filter((c) => c.done).length, total: leaves.length });
     doc.section(() => {
-      doc.heading('Checklist', { keepWith: noteHeight(checked) + opening(t.checklist[0]!.text, S.body), aside: checked });
+      doc.heading(L('Checklist'), { keepWith: noteHeight(checked) + opening(t.checklist[0]!.text, S.body), aside: checked });
       for (const group of checklistGroups(t.checklist)) {
         if (group.title !== null) doc.keepTogether(noteHeight(group.label) + opening(group.items[0]?.text ?? '', S.body)).text(group.label, { size: S.data, bold: true, gap: 1 });
         for (const c of group.items) doc.checkItem(c.text, c.done, { indent: Math.min(c.depth ?? 0, CHECKLIST_PDF_LEVELS) * 14 });
@@ -489,12 +531,13 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const commentStart = 28;
   if (t.comments.length) {
     doc.section(() => {
-      doc.heading('Comments', { keepWith: commentStart });
+      doc.heading(L('Comments'), { keepWith: commentStart });
       for (const { comment: c, depth } of commentThreads(t.comments)) {
         const inset = Math.min(depth, 3) * 16;
         const bar = depth > 0 ? THREAD : undefined;
         doc.keepTogether(commentStart);
-        doc.text(`${isolate(c.author)} · ${formatDateTime(c.at, tz)}${c.edited ? ' · edited' : ''}`, { size: S.small, bold: true, color: MUTED, inset, bar, direction: 'ltr' });
+        const head = `${isolate(c.author)} · ${dt(c.at, tz)}`;
+        doc.text(c.edited ? L('{head} · edited', { head }) : head, { size: S.small, bold: true, color: MUTED, inset, bar, direction: W.lang === 'ar' ? 'rtl' : 'ltr' });
         doc.styledText(commentRuns(c.body, t.mentionable), { inset, bar, gap: 4 });
       }
     });
@@ -510,17 +553,18 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
       continue;
     }
     const failed = a.picture === null || (a.picture !== undefined && shown.length < MAX_PICTURES);
-    listed.push([failed ? `${a.filename} (picture could not be shown)` : a.filename, formatSize(a.sizeBytes), a.uploadedBy, formatDateTime(a.uploadedAt, tz)]);
+    listed.push([failed ? L('{file} (picture could not be shown)', { file: isolateAr(a.filename) }) : a.filename, formatSize(a.sizeBytes), a.uploadedBy, dt(a.uploadedAt, tz)]);
   }
-  const fileCols: TableColumn[] = [{ header: 'File' }, { header: 'Size', align: 'right' }, { header: 'Added by' }, { header: 'Added' }];
+  const fileCols: TableColumn[] = [{ header: L('File') }, { header: L('Size'), align: 'right' }, { header: L('Added by') }, { header: L('Added') }];
   if (t.attachments.length) {
-    const files = `${plural(t.attachments.length, 'file')}${shown.length ? ` · ${plural(shown.length, 'picture')} shown` : ''}`;
+    const fileCount = plural(t.attachments.length, { one: '{count} file', other: '{count} files' });
+    const files = shown.length ? L('{files} · {pictures} shown', { files: fileCount, pictures: plural(shown.length, { one: '{count} picture', other: '{count} pictures' }) }) : fileCount;
     const firstFiles = shown.length ? doc.imageGridFirstRowHeight(shown) : doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 });
     doc.section(() => {
-      doc.heading('Attachments', { keepWith: firstFiles, aside: files });
+      doc.heading(L('Attachments'), { keepWith: firstFiles, aside: files });
       doc.imageGrid(shown);
       if (listed.length) {
-        if (shown.length) doc.subheading('Other files', { topGap: 2, keepWith: doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 }) });
+        if (shown.length) doc.subheading(L('Other files'), { topGap: 2, keepWith: doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 }) });
         doc.table(fileCols, listed, { wide: 0 });
       }
     });
@@ -528,14 +572,14 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
 
   // Dependencies: what this task waits for, and what waits for it. The title comes last and takes
   // the spare width, so an Arabic title ends at the page's edge.
-  const linkCols: TableColumn[] = [{ header: 'Task' }, { header: 'Status' }, { header: 'Title' }];
+  const linkCols: TableColumn[] = [{ header: L('Task') }, { header: L('Status') }, { header: L('Title') }];
   const sides = [
-    { label: 'Blocked by', rows: t.blockedBy.map((d) => [d.key, d.status, d.title]), empty: 'Nothing blocks this task.' },
-    { label: 'Blocks', rows: t.blocks.map((d) => [d.key, d.status, d.title]), empty: 'No other task waits for this one.' },
+    { label: L('Blocked by'), rows: t.blockedBy.map((d) => [d.key, d.status, d.title]), empty: L('Nothing blocks this task.') },
+    { label: L('Blocks'), rows: t.blocks.map((d) => [d.key, d.status, d.title]), empty: L('No other task waits for this one.') },
   ].map((s) => ({ ...s, keep: { topGap: 2, keepWith: s.rows.length ? doc.tableHeight(linkCols, s.rows, { wide: 2, firstRows: 2 }) : 16 } }));
   if (sides.some((s) => s.rows.length > 0)) {
     doc.section(() => {
-      doc.heading('Dependencies', { keepWith: doc.subheadingRoom(sides[0]!.keep) });
+      doc.heading(L('Dependencies'), { keepWith: doc.subheadingRoom(sides[0]!.keep) });
       for (const side of sides) {
         doc.subheading(side.label, side.keep);
         if (side.rows.length) doc.table(linkCols, side.rows, { wide: 2 });
@@ -546,14 +590,14 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
 
   // Activity: the latest changes, newest first.
   const latest = [...t.activity].reverse().sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MAX_ACTIVITY);
-  const changeCols: TableColumn[] = [{ header: 'When' }, { header: 'Who' }, { header: 'What' }];
-  const changes = latest.map((a) => [formatDateTime(a.at, tz), a.who, describeActivity(a.action, a.meta)]);
+  const changeCols: TableColumn[] = [{ header: L('When') }, { header: L('Who') }, { header: L('What') }];
+  const changes = latest.map((a) => [dt(a.at, tz), a.who, describeActivity(a.action, a.meta)]);
   if (changes.length) {
     const earlier = Math.max(t.activityTotal ?? 0, t.activity.length) - latest.length;
     doc.section(() => {
-      doc.heading('Activity', { keepWith: doc.tableHeight(changeCols, changes, { wide: 2, firstRows: 2 }), aside: 'Newest first' });
+      doc.heading(L('Activity'), { keepWith: doc.tableHeight(changeCols, changes, { wide: 2, firstRows: 2 }), aside: L('Newest first') });
       doc.table(changeCols, changes, { wide: 2 });
-      if (earlier > 0) doc.spacer(3).text(`${plural(earlier, 'earlier change')} not shown`, { size: S.small, color: MUTED });
+      if (earlier > 0) doc.spacer(3).text(plural(earlier, { one: '{count} earlier change not shown', other: '{count} earlier changes not shown' }), { size: S.small, color: MUTED });
     });
   }
   return doc.build();
@@ -698,7 +742,7 @@ function checklistGroups(items: TaskExportChecklistItem[]): { title: string | nu
   }
   for (const g of groups) {
     const leaves = g.items.filter(isLeaf);
-    g.label = `${g.title ?? 'Checklist'} · ${leaves.filter((c) => c.done).length}/${leaves.length}`;
+    g.label = `${g.title ?? L('Checklist')} · ${leaves.filter((c) => c.done).length}/${leaves.length}`;
   }
   return groups;
 }
@@ -706,9 +750,9 @@ function checklistGroups(items: TaskExportChecklistItem[]): { title: string | nu
 /** The workbook's Checklist sheet: each item with its checklist (and its count), sub-items indented. */
 function checklistSheet(items: TaskExportChecklistItem[], title: string, notes: string[]) {
   const nested = items.some((c) => c.list !== undefined);
-  if (!nested) return { name: 'Checklist', title, notes, columns: [{ header: 'Done' }, { header: 'Item', wrap: true }], rows: items.map((c) => [c.done ? 'Done' : '', c.text]) };
-  const rows = checklistGroups(items).flatMap((g) => g.items.map((c) => [g.label, c.done ? 'Done' : '', `${'\u00a0'.repeat(4 * Math.min(c.depth ?? 0, CHECKLIST_PDF_LEVELS))}${c.text}`]));
-  return { name: 'Checklist', title, notes, columns: [{ header: 'Checklist' }, { header: 'Done' }, { header: 'Item', wrap: true }], rows };
+  if (!nested) return { name: L('Checklist'), title, notes, columns: [{ header: L('Done') }, { header: L('Item'), wrap: true }], rows: items.map((c) => [c.done ? L('Done') : '', c.text]) };
+  const rows = checklistGroups(items).flatMap((g) => g.items.map((c) => [g.label, c.done ? L('Done') : '', `${'\u00a0'.repeat(4 * Math.min(c.depth ?? 0, CHECKLIST_PDF_LEVELS))}${c.text}`]));
+  return { name: L('Checklist'), title, notes, columns: [{ header: L('Checklist') }, { header: L('Done') }, { header: L('Item'), wrap: true }], rows };
 }
 
 /** A task's live checklists as the export lists them (in order, with titles, levels and leaves). */

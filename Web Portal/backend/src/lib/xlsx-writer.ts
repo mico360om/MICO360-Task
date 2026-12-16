@@ -8,6 +8,7 @@
  * work. Sheets print landscape, fitted to the page width, with the header row repeated.
  */
 import { deflateRawSync } from 'node:zlib';
+import { exportT, type Lang } from './export-i18n';
 
 /** A cell value. `{ date }` is a calendar day 'YYYY-MM-DD' or a wall-clock time 'YYYY-MM-DD HH:mm'. */
 export type XlsxValue = string | number | null | undefined | { date: string };
@@ -37,6 +38,11 @@ export interface XlsxOptions {
   title?: string;
   /** Header fill and title colour, '#RRGGBB'. */
   brand?: string;
+  /**
+   * Arabic version (Dec 2026): the language of the person downloading. 'ar' sets every sheet right to left (column A
+   * on the right, as Excel shows an Arabic sheet) and says the workbook's own words in Arabic. Default English.
+   */
+  lang?: Lang;
 }
 
 const MIN_WIDTH = 8;
@@ -132,7 +138,7 @@ interface SheetLayout {
   lastCol: string;
 }
 
-function sheetXml(sheet: XlsxSheet, first: boolean): SheetLayout {
+function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLayout {
   const cols = sheet.columns.length ? sheet.columns : [{ header: '' }];
   const n = cols.length;
   const lastCol = colName(n - 1);
@@ -200,7 +206,7 @@ function sheetXml(sheet: XlsxSheet, first: boolean): SheetLayout {
   }
   if (body.length === 0) {
     r += 1;
-    rowsXml.push(`<row r="${r}">${textCell(`A${r}`, S.note, EMPTY_TEXT)}</row>`);
+    rowsXml.push(`<row r="${r}">${textCell(`A${r}`, S.note, exportT(lang).t(EMPTY_TEXT))}</row>`);
   }
   const lastRow = r;
 
@@ -217,7 +223,7 @@ function sheetXml(sheet: XlsxSheet, first: boolean): SheetLayout {
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
     `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` +
     `<dimension ref="A1:${lastCol}${lastRow}"/>` +
-    `<sheetViews><sheetView workbookViewId="0"${first ? ' tabSelected="1"' : ''}>` +
+    `<sheetViews><sheetView${lang === 'ar' ? ' rightToLeft="1"' : ''} workbookViewId="0"${first ? ' tabSelected="1"' : ''}>` +
     `<pane ySplit="${headerRow}" topLeftCell="${topLeft}" activePane="bottomLeft" state="frozen"/>` +
     `<selection pane="bottomLeft" activeCell="${topLeft}" sqref="${topLeft}"/>` +
     `</sheetView></sheetViews>` +
@@ -232,7 +238,9 @@ function sheetXml(sheet: XlsxSheet, first: boolean): SheetLayout {
   return { xml, headerRow, lastRow, lastCol };
 }
 
-function stylesXml(brand: string): string {
+function stylesXml(brand: string, rtl = false): string {
+  // Dates sit at the cell's starting edge: the left, or the right in a right-to-left sheet.
+  const start = rtl ? 'right' : 'left';
   const fill = `FF${brand}`;
   const border = '<border><left style="thin"><color rgb="FFD9D9D9"/></left><right style="thin"><color rgb="FFD9D9D9"/></right><top style="thin"><color rgb="FFD9D9D9"/></top><bottom style="thin"><color rgb="FFD9D9D9"/></bottom><diagonal/></border>';
   const xf = (numFmt: number, font: number, fillId: number, borderId: number, align: string) =>
@@ -259,8 +267,8 @@ function stylesXml(brand: string): string {
     xf(1, 0, 0, 1, 'vertical="top"') + // integer
     xf(0, 0, 0, 1, 'vertical="top"') + // number
     xf(9, 0, 0, 1, 'vertical="top"') + // percent
-    xf(164, 0, 0, 1, 'vertical="top" horizontal="left"') + // date
-    xf(165, 0, 0, 1, 'vertical="top" horizontal="left"') + // date + time
+    xf(164, 0, 0, 1, `vertical="top" horizontal="${start}"`) + // date
+    xf(165, 0, 0, 1, `vertical="top" horizontal="${start}"`) + // date + time
     xf(0, 2, 0, 0, 'vertical="center"') + // title
     xf(0, 3, 0, 0, 'vertical="top"') + // note
     `</cellXfs>` +
@@ -341,10 +349,11 @@ export function zip(entries: { name: string; data: Buffer }[], when: Date): Buff
 
 /** Build an .xlsx workbook with one sheet per table. */
 export function buildXlsx(sheets: XlsxSheet[], opts: XlsxOptions = {}, now: Date = new Date()): Buffer {
-  const list = sheets.length ? sheets : [{ name: 'Sheet1', columns: [], rows: [] }];
+  const lang = opts.lang ?? 'en';
+  const list = sheets.length ? sheets : [{ name: exportT(lang).t('Sheet1'), columns: [], rows: [] }];
   const names = sheetNames(list.map((s) => s.name));
   const brand = /^#?([0-9a-f]{6})$/i.exec(opts.brand ?? '#8B1E1E')?.[1]?.toUpperCase() ?? '8B1E1E';
-  const layouts = list.map((s, i) => sheetXml(s, i === 0));
+  const layouts = list.map((s, i) => sheetXml(s, i === 0, lang));
 
   const definedNames = layouts
     .flatMap((l, i) => [
@@ -399,7 +408,7 @@ export function buildXlsx(sheets: XlsxSheet[], opts: XlsxOptions = {}, now: Date
         layouts.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
         `<Relationship Id="rId${layouts.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     },
-    { name: 'xl/styles.xml', data: stylesXml(brand) },
+    { name: 'xl/styles.xml', data: stylesXml(brand, lang === 'ar') },
     ...layouts.map((l, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: l.xml })),
   ];
   return zip(files.map((f) => ({ name: f.name, data: Buffer.from(f.data, 'utf8') })), now);

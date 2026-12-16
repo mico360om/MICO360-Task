@@ -1,4 +1,5 @@
 import { generateOtpCode, hashOtp, verifyOtp } from '../../lib/otp';
+import type { Lang } from '../../lib/export-i18n';
 import { ConflictError, HttpError, NotFoundError } from '../../lib/http-errors';
 import { resolveBrand } from '../email/brand';
 import type { CreateAuditData } from '../audit/audit-repository';
@@ -260,7 +261,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
   }
 
   /** The client copy of a meeting's shown approved minutes for this project (null: not shown). */
-  async function clientMinutesPdfOf(projectId: string, project: ClientProjectSource, meetingId: string): Promise<{ pdf: Buffer; fileName: string } | null> {
+  async function clientMinutesPdfOf(projectId: string, project: ClientProjectSource, meetingId: string, lang: Lang = 'en'): Promise<{ pdf: Buffer; fileName: string } | null> {
     const m = await source.minutesOf(projectId, meetingId);
     if (!m || m.status !== 'APPROVED' || !m.clientVisible) return null;
     const brand = resolveBrand();
@@ -285,6 +286,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
       content: clientMinutesContent(m.content, { names: m.people ?? [], includeRisks: m.showRisks === true }),
       companyTimeZone: deps.timeZone,
       generatedAt: now().toISOString(),
+      lang,
     });
     return { pdf, fileName: `minutes-${slugify(m.title)}.pdf` };
   }
@@ -438,14 +440,14 @@ export function createClientAccessService(deps: ClientAccessDeps) {
      * 1.23 The Client portal's copy of the same PDF: a project's shown approved minutes, for a client
      * account the portal already let through. Null when they aren't shown for this project.
      */
-    async projectMinutesPdf(projectId: string, meetingId: string): Promise<{ pdf: Buffer; fileName: string } | null> {
+    async projectMinutesPdf(projectId: string, meetingId: string, lang: Lang = 'en'): Promise<{ pdf: Buffer; fileName: string } | null> {
       const project = await source.project(projectId);
       if (!project || project.gone) return null;
-      return clientMinutesPdfOf(projectId, project, meetingId);
+      return clientMinutesPdfOf(projectId, project, meetingId, lang);
     },
 
     /** 1.23 The Client portal's task list PDF of a project (rows already chosen by the portal: shared tasks only). */
-    async projectTaskListPdf(projectId: string, list: { percentDone: number; milestones: ClientTaskRow[]; tasks: ClientTaskRow[] }): Promise<{ pdf: Buffer; fileName: string }> {
+    async projectTaskListPdf(projectId: string, list: { percentDone: number; milestones: ClientTaskRow[]; tasks: ClientTaskRow[]; lang?: Lang }): Promise<{ pdf: Buffer; fileName: string }> {
       const project = await source.project(projectId);
       if (!project || project.gone) throw new NotFoundError('This project isn’t shared with you.');
       const brand = resolveBrand();
@@ -471,6 +473,7 @@ export function createClientAccessService(deps: ClientAccessDeps) {
         tasks: list.tasks.map(row),
         timeZone: deps.timeZone,
         generatedAt: now().toISOString(),
+        lang: list.lang ?? 'en',
       });
       return { pdf, fileName: `tasks-${slugify(project.code || project.name)}.pdf` };
     },

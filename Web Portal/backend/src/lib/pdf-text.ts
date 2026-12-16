@@ -15,7 +15,8 @@
  * Arabic/English lines are scrambled. Here pdfkit only ever receives one homogeneous
  * run at a time (one font, one direction) at an explicit x position, in visual order.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as fontkit from 'fontkit';
 import type { FontkitFont } from 'fontkit';
 import bidiFactory from 'bidi-js';
@@ -23,7 +24,20 @@ import type { EmbeddingLevels } from 'bidi-js';
 
 const bidi = bidiFactory();
 
-export type FontKey = 'latin' | 'latin-bold' | 'latin-italic' | 'latin-bold-italic' | 'display' | 'display-black' | 'script' | 'arabic' | 'arabic-bold' | 'fallback' | 'fallback-bold';
+export type FontKey =
+  | 'latin'
+  | 'latin-bold'
+  | 'latin-italic'
+  | 'latin-bold-italic'
+  | 'display'
+  | 'display-black'
+  | 'script'
+  | 'arabic'
+  | 'arabic-bold'
+  | 'arabic-ui'
+  | 'arabic-ui-bold'
+  | 'fallback'
+  | 'fallback-bold';
 
 /**
  * Font files, resolved from the installed npm packages (see package.json). The brand type of the
@@ -42,6 +56,11 @@ const FONT_FILES: Record<FontKey, string> = {
   script: '@expo-google-fonts/great-vibes/400Regular/GreatVibes_400Regular.ttf',
   arabic: '@expo-google-fonts/noto-naskh-arabic/400Regular/NotoNaskhArabic_400Regular.ttf',
   'arabic-bold': '@expo-google-fonts/noto-naskh-arabic/700Bold/NotoNaskhArabic_700Bold.ttf',
+  // Arabic version (Dec 2026): a PDF made in Arabic sets its Arabic in IBM Plex Sans Arabic, the website's Arabic face
+  // (SIL OFL; TrueType copies of the website's files in backend/assets/fonts, made by tools/fonts/woff2-to-ttf.cjs).
+  // English PDFs keep Naskh for any Arabic in them, exactly as before.
+  'arabic-ui': 'assets/fonts/IBMPlexSansArabic-Regular.ttf',
+  'arabic-ui-bold': 'assets/fonts/IBMPlexSansArabic-SemiBold.ttf',
   fallback: '@expo-google-fonts/noto-sans/400Regular/NotoSans_400Regular.ttf',
   'fallback-bold': '@expo-google-fonts/noto-sans/700Bold/NotoSans_700Bold.ttf',
 };
@@ -57,11 +76,41 @@ const loadedFonts = new Map<FontKey, LoadedFont>();
 function loadFont(key: FontKey): LoadedFont {
   let f = loadedFonts.get(key);
   if (!f) {
-    const data = readFileSync(require.resolve(FONT_FILES[key]));
+    const data = readFileSync(fontPath(FONT_FILES[key]));
     f = { data, font: fontkit.create(data) };
     loadedFonts.set(key, f);
   }
   return f;
+}
+
+/** An npm package's font, or one of the server's own (assets/…), found next to the server or the source. */
+function fontPath(file: string): string {
+  if (!file.startsWith('assets/')) return require.resolve(file);
+  const candidates = [resolve(process.cwd(), file), resolve(__dirname, '../..', file), resolve(__dirname, '../../..', file)];
+  return candidates.find((c) => existsSync(c)) ?? candidates[1]!;
+}
+
+/**
+ * Which face Arabic letters are set in: 'naskh' (Noto Naskh Arabic, every English PDF) or 'plex' (IBM Plex Sans
+ * Arabic, a PDF made in Arabic). Set only around a document's own work (withArabicFace), never left changed.
+ */
+export type ArabicFace = 'naskh' | 'plex';
+let arabicFace: ArabicFace = 'naskh';
+
+/** Run `fn` with Arabic set in `face` (layout, measuring and line heights), then put the face back. */
+export function withArabicFace<T>(face: ArabicFace, fn: () => T): T {
+  const before = arabicFace;
+  arabicFace = face;
+  try {
+    return fn();
+  } finally {
+    arabicFace = before;
+  }
+}
+
+/** The face Arabic is set in right now. */
+export function currentArabicFace(): ArabicFace {
+  return arabicFace;
 }
 
 /** Raw TTF bytes for a font key (for registering with a pdfkit document). */
@@ -273,9 +322,9 @@ function assignFonts(text: string, levels: Uint8Array, faceAt: FaceAt, family: T
     const { bold, italic } = faceAt(i);
     const body: FontKey = bold ? (italic ? 'latin-bold-italic' : 'latin-bold') : italic ? 'latin-italic' : 'latin';
     const latin: FontKey = family === 'text' ? body : family;
-    const arabic: FontKey = bold ? 'arabic-bold' : 'arabic';
-    // Who draws a character the chosen face lacks: the text face, Naskh, then Noto Sans.
-    const fallbacks: FontKey[] = [body, arabic, bold ? 'fallback-bold' : 'fallback'];
+    const arabic: FontKey = arabicFace === 'plex' ? (bold ? 'arabic-ui-bold' : 'arabic-ui') : bold ? 'arabic-bold' : 'arabic';
+    // Who draws a character the chosen face lacks: the text face, the Arabic face (Naskh behind Plex), then Noto Sans.
+    const fallbacks: FontKey[] = arabicFace === 'plex' ? [body, arabic, bold ? 'arabic-bold' : 'arabic', bold ? 'fallback-bold' : 'fallback'] : [body, arabic, bold ? 'fallback-bold' : 'fallback'];
     const cp = text.charCodeAt(i);
     let key: FontKey;
     if (isArabicScript(cp)) key = arabic;
@@ -529,7 +578,9 @@ export function measureText(text: string, size: number, bold = false, family: Te
  * baselines level) get more room for Naskh's tall ascenders and deep descenders.
  */
 export function lineBox(line: TextLine | null, size: number, arabic = line?.arabic ?? false): { height: number; ascent: number } {
-  return arabic ? { height: size * 1.72, ascent: size * 1.14 } : { height: size * 1.4, ascent: size * 1.02 };
+  if (!arabic) return { height: size * 1.4, ascent: size * 1.02 };
+  // IBM Plex Sans Arabic is shorter than Naskh (ascent 1.085 em, descent 0.415 em).
+  return arabicFace === 'plex' ? { height: size * 1.58, ascent: size * 1.1 } : { height: size * 1.72, ascent: size * 1.14 };
 }
 
 /**
