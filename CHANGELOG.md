@@ -17,6 +17,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Bug fixes
 - Management page filters: a project chosen in the filters that is no longer yours to see (another company picked on the top bar, a deleted project, "Only my projects" turned on, an old link) is now dropped from the filters instead of the whole page saying "Couldn’t load the management overview"; when the chosen projects belong to another owner the page says so (it used to blame their status); and changing 4 / 12 / 26 weeks no longer reloads the KPI table, which has its own Week / Month / Quarter.
 - Management page: the line under the title says what is shown ("3 of 12 projects · Owner: Sara · Planning, Active", or "Only my projects · 5 projects") instead of always "All projects"; figures that are as they are now (projects, in red, late tasks, missing checks, follow-ups, Project health, People) are marked "Now", and the KPI table says it uses its own period, not the 4 / 12 / 26 weeks.
+### Improvements
+- Reports: one date range at the top of the page drives every tile, table, chart and export (Excel, PDF, CSV), and the files name it. It opens on This month; quick choices This month, Last month, This quarter, This year, Last 30 days, or Custom dates. A period counts the work in it: tasks open at any time in it (carried-over ones too), completed only when finished inside it, overdue when still open and late at its end (today for the current period).
 
 ## [1.42.0] - 2026-12-16
 

@@ -216,3 +216,28 @@ describe('Reports › Meeting rooms — the bookings record', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
+
+describe('Reports date range (16 Dec 2026): the page’s period drives the room reports', () => {
+  it('given the page’s range, it reports and exports that period and shows no date boxes of its own', async () => {
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RoomReportsSection range={{ from: '2027-01-01', to: '2027-01-31' }} />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Show room reports' }));
+    await waitFor(() => {
+      const last = asked.filter((u) => u.pathname.endsWith('/reports/rooms/usage')).at(-1)!;
+      expect(Object.fromEntries(last.searchParams)).toMatchObject({ from: '2027-01-01', to: '2027-01-31' });
+    });
+    expect(screen.queryByLabelText('From')).toBeNull();
+    expect(screen.queryByLabelText('To')).toBeNull();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await user.click(screen.getByRole('button', { name: 'Excel' }));
+    await waitFor(() => {
+      const file = asked.find((u) => u.pathname.endsWith('/reports/rooms/usage.xlsx'))!;
+      expect(Object.fromEntries(file.searchParams)).toMatchObject({ from: '2027-01-01', to: '2027-01-31' });
+    });
+  });
+});

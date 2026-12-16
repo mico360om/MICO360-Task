@@ -2,6 +2,7 @@ import type { ReportTask } from './report-service';
 import { dueDayKey, shiftDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { weekOf, type WeekStart } from '../planning/timeline';
 import { defaultCompanyTimeZone } from '../tasks/task-status';
+import { doneAtMs } from './report-period';
 
 /** A single day's snapshot in a report time series. */
 export interface TimeSeriesPoint {
@@ -42,14 +43,6 @@ export function enumerateDays(from: string, to: string): string[] {
   for (let day = from; day <= to && out.length < 3660; day = shiftDayKey(day, 1)) out.push(day);
   return out;
 }
-
-/**
- * When a task counts as done for the trend: its completion time, or — for a task that sits in a
- * DONE column without one (created straight into Done by older versions) — its creation time,
- * so the trend and the snapshot reports agree on what is done.
- */
-const doneAtMs = (t: ReportTask): number | null =>
-  t.completedAt ? t.completedAt.getTime() : t.columnCategory === 'DONE' ? t.createdAt.getTime() : null;
 
 /**
  * Turn a flat task list into a daily time series over [from, to]: per-day created/completed

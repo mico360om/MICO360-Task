@@ -57,17 +57,20 @@ export interface ReportFilters {
   userId?: string;
   /** Task archive: "Include archived" (off by default: archived tasks are left out of every report). */
   includeArchived?: boolean;
+  /**
+   * Reports date range (owner, 16 Dec 2026): the period, company days 'YYYY-MM-DD'. Every report and export counts the
+   * work in it (a server without it, or no period: all time).
+   */
+  from?: string;
+  to?: string;
 }
 
 /** The filters as query args (every report, chart and export takes the same). */
 export function filterParams(f: ReportFilters = {}): Record<string, string | undefined> {
-  return { projectId: f.projectId, userId: f.userId, includeArchived: f.includeArchived ? 'true' : undefined };
+  return { projectId: f.projectId, userId: f.userId, includeArchived: f.includeArchived ? 'true' : undefined, from: f.from, to: f.to };
 }
 
-export interface TimeSeriesParams extends ReportFilters {
-  from?: string;
-  to?: string;
-}
+export type TimeSeriesParams = ReportFilters;
 
 /** 'export' is the full report: every section in one workbook / PDF. */
 export type ReportKind = 'export' | 'status' | 'projects' | 'workload' | 'timeseries';
@@ -94,10 +97,10 @@ export function reportsApi(client: ApiClient) {
     timeSeries: (params: TimeSeriesParams = {}) =>
       client
         .get<{ data: TimeSeriesResult }>(
-          `/reports/timeseries${queryString({ from: params.from, to: params.to, ...filterParams(params) })}`,
+          `/reports/timeseries${queryString(filterParams(params))}`,
         )
         .then((r) => r.data),
-    /** Download a report in the given format; `params` (filters, and the time series' range) become query args. */
+    /** Download a report in the given format; `params` (the filters and the period) become query args. */
     exportFile: (kind: ReportKind, format: ReportFormat, params: Record<string, string | undefined> = {}) =>
       client.getBlob(`/reports/${kind}.${format}${queryString(params)}`),
   };

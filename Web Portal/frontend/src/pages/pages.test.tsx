@@ -80,9 +80,9 @@ describe('ReportsPage', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = String(url);
-      if (u.endsWith('/reports/status')) return json({ data: { TODO: 4, DONE: 6 } });
-      if (u.endsWith('/reports/workload')) return json({ data: [{ userId: 'u1', username: 'ada', assigned: 5, completed: 3, overdue: 1 }] });
-      if (u.endsWith('/reports/completion')) return json({ data: { total: 10, completed: 6, onTime: 4, late: 2, unclassified: 0, onTimeRate: 67 } });
+      if (/\/reports\/status(\?|$)/.test(u)) return json({ data: { TODO: 4, DONE: 6 } });
+      if (/\/reports\/workload(\?|$)/.test(u)) return json({ data: [{ userId: 'u1', username: 'ada', assigned: 5, completed: 3, overdue: 1 }] });
+      if (/\/reports\/completion(\?|$)/.test(u)) return json({ data: { total: 10, completed: 6, onTime: 4, late: 2, unclassified: 0, onTimeRate: 67 } });
       return json({ data: [{ projectId: 'p1', projectName: 'MICO360', total: 5, completed: 2, overdue: 1, completionPct: 40 }] });
     }));
   });
@@ -102,7 +102,7 @@ describe('DashboardPage (admin)', () => {
     useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = String(url);
-      if (u.endsWith('/reports/status')) return json({ data: { TODO: 4, DONE: 6 } });
+      if (/\/reports\/status(\?|$)/.test(u)) return json({ data: { TODO: 4, DONE: 6 } });
       if (u.endsWith('/reports/projects')) return json({ data: [{ projectId: 'p1', projectName: 'MICO360', total: 10, completed: 6, overdue: 1, completionPct: 60 }] });
       if (u.endsWith('/tasks/mine')) return json({ data: [{ id: 't1', key: 'MICO-1', title: 'Mine', description: '', projectId: 'p1', columnId: 'c1', position: 0, priority: 'NORMAL', startDate: null, dueDate: null, progress: 0, completedAt: null, createdAt: '', updatedAt: '' }] });
       return json({ data: [{ id: 'p1', name: 'MICO360' }] }); // projects
@@ -160,29 +160,29 @@ describe('ReportsPage exports', () => {
   it('fetches the right export endpoint for each format button', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       const u = String(url);
-      if (/\.(csv|xlsx|pdf)$/.test(u)) return new Response('export-bytes', { status: 200, headers: { 'content-type': 'application/octet-stream' } });
-      if (u.endsWith('/reports/status')) return json({ data: { DONE: 6 } });
-      if (u.endsWith('/reports/workload')) return json({ data: [] });
-      if (u.endsWith('/reports/completion')) return json({ data: { total: 0, completed: 0, onTime: 0, late: 0, unclassified: 0, onTimeRate: 0 } });
+      if (/\.(csv|xlsx|pdf)(\?|$)/.test(u)) return new Response('export-bytes', { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+      if (/\/reports\/status(\?|$)/.test(u)) return json({ data: { DONE: 6 } });
+      if (/\/reports\/workload(\?|$)/.test(u)) return json({ data: [] });
+      if (/\/reports\/completion(\?|$)/.test(u)) return json({ data: { total: 0, completed: 0, onTime: 0, late: 0, unclassified: 0, onTimeRate: 0 } });
       return json({ data: [{ projectId: 'p1', projectName: 'MICO360', total: 5, completed: 2, overdue: 1, completionPct: 40 }] });
     });
     vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} });
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = () => 'blob:mock'; static revokeObjectURL = () => {}; });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-    renderWithQuery(<ReportsPage />);
+    renderWithQuery(<MemoryRouter><ReportsPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText('MICO360')).toBeInTheDocument());
 
     // A single report (CSV isn't offered for the full report).
     await userEvent.click(screen.getByRole('button', { name: /report to export/i }));
     await userEvent.click(await screen.findByRole('option', { name: /project performance/i }));
     await userEvent.click(screen.getByRole('button', { name: /^CSV$/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/reports/projects.csv'))).toBe(true));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => /\/reports\/projects\.csv(\?|$)/.test(String(c[0])))).toBe(true));
 
     await userEvent.click(screen.getByRole('button', { name: /^Excel$/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/reports/projects.xlsx'))).toBe(true));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => /\/reports\/projects\.xlsx(\?|$)/.test(String(c[0])))).toBe(true));
 
     await userEvent.click(screen.getByRole('button', { name: /^PDF$/ }));
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/reports/projects.pdf'))).toBe(true));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => /\/reports\/projects\.pdf(\?|$)/.test(String(c[0])))).toBe(true));
   });
 });

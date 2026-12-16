@@ -66,7 +66,8 @@ describe('Report routes (admin only)', () => {
     const xls = await app.inject({ method: 'GET', url: '/api/v1/reports/status.xls?projectId=p1', headers: admin });
     expect(xls.headers['content-disposition']).toMatch(/filename="status-breakdown-mico360-platform-\d{4}-\d{2}-\d{2}\.xls"/);
     const trend = await app.inject({ method: 'GET', url: '/api/v1/reports/timeseries.csv?from=2000-01-01&to=2000-01-02', headers: admin });
-    expect(trend.headers['content-disposition']).toMatch(/filename="completion-trend-\d{4}-\d{2}-\d{2}\.csv"/);
+    // Reports date range (16 Dec 2026): a report of a period is named after it.
+    expect(trend.headers['content-disposition']).toMatch(/filename="completion-trend-2000-01-01-to-2000-01-02\.csv"/);
   });
 
   it('rejects unauthenticated access (401)', async () => {
@@ -225,7 +226,7 @@ describe('Report routes (admin only)', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/reports/timeseries.csv?from=2000-01-01&to=2000-01-02', headers: { authorization: `Bearer ${await token(['ADMIN'])}` } });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
-    expect(res.headers['content-disposition']).toMatch(/completion-trend-\d{4}-\d{2}-\d{2}\.csv"/);
+    expect(res.headers['content-disposition']).toMatch(/completion-trend-2000-01-01-to-2000-01-02\.csv"/);
     const lines = csvLines(res.body);
     expect(lines[0]).toBe('date,created,completed,overdue,remaining,ideal');
     expect(lines[1]).toBe('2000-01-01,2,0,0,2,2');
@@ -250,5 +251,51 @@ describe('Report PDFs: the company (companies)', () => {
     expect([...inspectPdf(one.rawPayload).objects.values()].some((d) => /\/Subtype \/Image/.test(d) && /\/Width 205\b/.test(d))).toBe(true);
     expect((await branded.inject({ method: 'GET', url: '/api/v1/reports/export.xlsx', headers: auth })).statusCode).toBe(200);
     expect(asked).toEqual([['scope', 'admin', null], ['project', 'p1']]);
+  });
+});
+
+describe('Reports date range: one period drives every report and export (owner, 16 Dec 2026)', () => {
+  const auth = async () => ({ authorization: `Bearer ${await token(['ADMIN'])}` });
+  // The fixture: tasks 1 and 2 made 1 Jan 2000 (1 finished just now), task 3 made 1 Jan 2001.
+
+  it('every figure counts the work in the period; without one, all time as before', async () => {
+    const h = await auth();
+    const get = async (url: string) => (await app.inject({ method: 'GET', url: `/api/v1/reports/${url}`, headers: h })).json().data;
+    // 2000: tasks 1 and 2 were open (task 1 finished long after); nothing finished in it.
+    expect(await get('projects?from=2000-01-01&to=2000-12-31')).toEqual([expect.objectContaining({ projectId: 'p1', total: 2, completed: 0 })]);
+    expect(await get('status?from=2000-01-01&to=2000-12-31')).toEqual({ DONE: 1, TODO: 1 });
+    expect((await get('workload?from=2000-01-01&to=2000-12-31')).find((w: { userId: string }) => w.userId === 'u2')).toMatchObject({ assigned: 0 });
+    expect(await get('completion?from=2000-01-01&to=2000-12-31')).toMatchObject({ total: 2, completed: 0 });
+    // Before anything was made: nothing.
+    expect(await get('projects?from=1999-01-01&to=1999-12-31')).toEqual([]);
+    // No period: all time.
+    expect((await get('completion')).total).toBe(3);
+  });
+
+  it('refuses a backwards period on every report (400)', async () => {
+    const h = await auth();
+    for (const url of ['projects', 'status', 'workload', 'completion', 'projects.csv', 'export.xlsx']) {
+      expect((await app.inject({ method: 'GET', url: `/api/v1/reports/${url}?from=2000-02-01&to=2000-01-01`, headers: h })).statusCode).toBe(400);
+    }
+  });
+
+  it('the exports carry the period: in the file name, the Excel notes and the PDF header', async () => {
+    const h = await auth();
+    const q = 'from=2000-01-01&to=2000-12-31';
+    const xlsx = await app.inject({ method: 'GET', url: `/api/v1/reports/export.xlsx?${q}`, headers: h });
+    expect(xlsx.headers['content-disposition']).toMatch(/filename="tasks-report-2000-01-01-to-2000-12-31\.xlsx"/);
+    const { text } = inspectXlsx(xlsx.rawPayload);
+    expect(text[0]!.join(' ')).toContain('Period: 1 Jan 2000 – 31 Dec 2000');
+    expect(text[0]!.join(' ')).not.toContain('Trend period');
+    // The summary counts the period: 2 tasks, none completed.
+    expect(/Total tasks<\/t>.*?<v>(\d+)<\/v>/s.exec(inspectXlsx(xlsx.rawPayload).parts.get('xl/worksheets/sheet1.xml') ?? '')?.[1]).toBe('2');
+    const pdf = await app.inject({ method: 'GET', url: `/api/v1/reports/projects.pdf?${q}`, headers: h });
+    expect(pdf.headers['content-disposition']).toMatch(/filename="project-performance-2000-01-01-to-2000-12-31\.pdf"/);
+    expect(inspectPdf(pdf.rawPayload).pages.flat().join(' ')).toContain('Period: 1 Jan 2000 – 31 Dec 2000');
+    const csv = await app.inject({ method: 'GET', url: `/api/v1/reports/projects.csv?${q}`, headers: h });
+    expect(csv.headers['content-disposition']).toMatch(/filename="project-performance-2000-01-01-to-2000-12-31\.csv"/);
+    expect(csvLines(csv.body).filter(Boolean)).toHaveLength(2); // header + MICO only
+    const trend = await app.inject({ method: 'GET', url: `/api/v1/reports/timeseries.csv?${q}`, headers: h });
+    expect(trend.headers['content-disposition']).toMatch(/filename="completion-trend-2000-01-01-to-2000-12-31\.csv"/);
   });
 });

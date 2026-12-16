@@ -92,26 +92,39 @@ const MAX_WINDOW_DAYS = 366;
 
 /**
  * The on-screen filters, accepted by every report endpoint and export: ?projectId & ?userId (team member),
- * and ?includeArchived (task archive: archived tasks are left out unless it is true).
+ * ?includeArchived (task archive: archived tasks are left out unless it is true), and the period ?from & ?to.
  */
-const filterQuery = z.object({ projectId: idString.optional(), userId: idString.optional(), includeArchived: queryBoolean.optional() });
-const rangeQuery = filterQuery.extend({ from: calendarDay.optional(), to: calendarDay.optional() });
+const filterQuery = z.object({ projectId: idString.optional(), userId: idString.optional(), includeArchived: queryBoolean.optional(), from: calendarDay.optional(), to: calendarDay.optional() });
 
-function resolveFilter(query: unknown): ReportFilter {
-  const { projectId, userId, includeArchived } = filterQuery.parse(query ?? {});
-  return { ...(projectId ? { projectId } : {}), ...(userId ? { userId } : {}), ...(includeArchived ? { includeArchived: true } : {}) };
-}
-
-/** Parse ?from/?to plus the filters, defaulting to the last 30 company-time days and clamping the span. */
-function resolveRange(query: unknown, timeZone: string): { from: string; to: string } & ReportFilter {
-  const { from, to } = rangeQuery.parse(query ?? {});
+/**
+ * Reports date range (owner, 16 Dec 2026): the period asked for, if any — ?from and/or ?to (a missing end: today; a
+ * missing start: 30 days before the end). Without either: null (all time, for older callers).
+ */
+function askedPeriod(query: unknown, timeZone: string): { from: string; to: string } | null {
+  const { from, to } = filterQuery.parse(query ?? {});
+  if (!from && !to) return null;
   const toKey = to ?? todayKey(timeZone);
   const fromKey = from ?? shiftDayKey(toKey, -(DEFAULT_WINDOW_DAYS - 1));
   if (fromKey > toKey) throw new ValidationError('`from` must be on or before `to`.');
+  return { from: fromKey, to: toKey };
+}
+
+/** The filters, with the period when one is asked for: every report counts the work in it. */
+function resolveFilter(query: unknown, timeZone: string): ReportFilter {
+  const { projectId, userId, includeArchived } = filterQuery.parse(query ?? {});
+  const period = askedPeriod(query, timeZone);
+  return { ...(projectId ? { projectId } : {}), ...(userId ? { userId } : {}), ...(includeArchived ? { includeArchived: true } : {}), ...(period ?? {}) };
+}
+
+/** Parse ?from/?to plus the filters for the time series, defaulting to the last 30 company-time days and clamping the span. */
+function resolveRange(query: unknown, timeZone: string): { from: string; to: string; asked: boolean } & ReportFilter {
+  const asked = askedPeriod(query, timeZone);
+  const toKey = asked?.to ?? todayKey(timeZone);
+  const fromKey = asked?.from ?? shiftDayKey(toKey, -(DEFAULT_WINDOW_DAYS - 1));
   // Clamp overly wide windows so a series never grows unbounded.
   const span = Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / DAY_MS);
   const clampedFrom = span > MAX_WINDOW_DAYS - 1 ? shiftDayKey(toKey, -(MAX_WINDOW_DAYS - 1)) : fromKey;
-  return { from: clampedFrom, to: toKey, ...resolveFilter(query) };
+  return { ...resolveFilter(query, timeZone), from: clampedFrom, to: toKey, asked: asked !== null };
 }
 
 const TIME_SERIES_COLUMNS = ['date', 'created', 'completed', 'overdue', 'remaining', 'ideal'];
@@ -187,7 +200,7 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     ]);
     return { projectIds: projectIds ?? [], peopleIds };
   }
-  const filterOf = async (req: FastifyRequest): Promise<ReportFilter> => ({ ...resolveFilter(req.query), ...(await pickScopeOf(req)) });
+  const filterOf = async (req: FastifyRequest): Promise<ReportFilter> => ({ ...resolveFilter(req.query, timeZone), ...(await pickScopeOf(req)) });
   const rangeOf = async (req: FastifyRequest) => ({ ...resolveRange(req.query, timeZone), ...(await pickScopeOf(req)) });
 
   /** What a branded export says about itself: the filters by name, the period, who and when. */
@@ -210,6 +223,8 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
         memberName: range.userId ? (memberName ?? t('Selected member')) : null,
         from: range.from,
         to: range.to,
+        // Reports date range: a period asked for is the whole report's (named in its header and file name).
+        ...(range.asked ? { period: true } : {}),
         ...(range.includeArchived ? { includeArchived: true } : {}),
       },
     };
@@ -219,7 +234,14 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     // Arabic version (Dec 2026): the file is in the language of the person who downloads it.
     const lang = await requestLang(req);
     const { meta, range } = await metaFor(req, words(lang).t(opts.title), lang);
-    const filter = { ...(range.projectId ? { projectId: range.projectId } : {}), ...(range.userId ? { userId: range.userId } : {}), ...(range.includeArchived ? { includeArchived: true } : {}), ...(await pickScopeOf(req)) };
+    const filter = {
+      ...(range.projectId ? { projectId: range.projectId } : {}),
+      ...(range.userId ? { userId: range.userId } : {}),
+      ...(range.includeArchived ? { includeArchived: true } : {}),
+      // Reports date range: every section counts the period asked for (none asked: all time, the trend its 30 days).
+      ...(range.asked ? { from: range.from, to: range.to } : {}),
+      ...(await pickScopeOf(req)),
+    };
     const bundle = await loadReportBundle(reportService, { filter, from: range.from, to: range.to });
     if (opts.format === 'xlsx') {
       const body = buildXlsx(reportSheets(bundle, meta, opts.sections, lang), { title: meta.title, brand: BRAND, ...(lang === 'ar' ? { lang } : {}) }, meta.generatedAt);
