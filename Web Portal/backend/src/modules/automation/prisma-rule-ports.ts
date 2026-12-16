@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { managerCompanyIds } from '../auth/company-manager';
 import { PRIORITY_LABEL } from '../../lib/export-format';
-import { dueDayKey, zonedStartOfDay } from '../../lib/due-date';
+import { dueDayKey, todayKey, zonedStartOfDay } from '../../lib/due-date';
 import { addWorkingDays, shiftDay, zonedInstant } from '../../lib/working-days';
 import { taskNoticeBody } from '../notifications/task-notice';
 import { archivedOf, ARCHIVE_SELECT, liveProjectWhere } from '../companies/project-archive';
@@ -10,11 +10,12 @@ import { categoryNameKey } from '../tasks/task-categories';
 import { fieldNameKey, formatFieldValue, parseFieldValue, TASK_FIELD_TYPES, type TaskFieldDef, type TaskFieldOption, type TaskFieldType } from '../tasks/task-fields';
 import { fieldsOfProject, toFieldRecord } from '../task-fields/task-field-service';
 import { fillPlaceholders, STATUS_LABEL, type RuleAction } from './rule-definition';
-import type { ActionContext, CandidateNeed, EngineFacts, RuleActions, Step } from './rule-engine';
+import { placeholderDays, type ActionContext, type CandidateNeed, type EngineFacts, type RuleActions, type Step } from './rule-engine';
 import type { TaskFacts } from './rule-match';
 import type { RuleLookups } from './rule-service';
 import type { RuleOptions } from './rule-routes';
 import { runSendText, type RuleTextsPort } from './rule-texts';
+import type { ReachFacts } from './rule-reach';
 
 /**
  * Automatic rules on the database: the facts a rule reads about a task, the lookups the rule form needs, and the
@@ -377,7 +378,7 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
 
   async function run(action: RuleAction, ctx: ActionContext): Promise<Step> {
     const t = ctx.task;
-    const values = { task: `${t.key} · ${t.title}`, project: t.projectName, days: ctx.days, rule: ctx.rule.name };
+    const values = { task: `${t.key} · ${t.title}`, project: t.projectName, days: placeholderDays(ctx), rule: ctx.rule.name };
     switch (action.type) {
       case 'NOTIFY': {
         const to = await recipients(action, ctx);
@@ -579,6 +580,77 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
     },
     async historyLine(ctx, words) {
       await ports.history({ taskId: ctx.task.id, projectId: ctx.task.projectId, userId: await actorOf(ctx), action: 'RULE_RAN', meta: { did: words } });
+    },
+  };
+}
+
+/** An open task: not deleted, archived, finished or in a Done column (the tasks a time rule looks at). */
+const openTaskWhere = (projectIds: string[]): Prisma.TaskWhereInput => ({ deletedAt: null, archivedAt: null, completedAt: null, column: { category: { not: 'DONE' } }, projectId: { in: projectIds } });
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_WHERE: Prisma.UserWhereInput = { deletedAt: null, status: 'ACTIVE', roles: { some: { role: { name: 'ADMIN' } } } };
+
+/**
+ * A rule's reach (17 Dec 2026, rule-reach.ts) on the database. "Project managers" are found as a notice finds them
+ * (approvers: the active owner, named manager and MANAGER members who share one of the project's active companies —
+ * else the active administrators), for many projects in two reads.
+ */
+export function createPrismaRuleReachFacts(prisma: PrismaClient, opts: { timeZone: string; now?: () => Date }): ReachFacts {
+  const admins = async () => (await prisma.user.findMany({ where: ADMIN_WHERE, select: { id: true } })).map((u) => u.id);
+  return {
+    today: () => todayKey(opts.timeZone, opts.now?.() ?? new Date()),
+    async projects(companyId, projectIds) {
+      const rows = await prisma.project.findMany({
+        where: liveProjectWhere({ deletedAt: null, companies: { some: { companyId } }, ...(projectIds ? { id: { in: projectIds } } : {}) }),
+        select: { id: true },
+        orderBy: { name: 'asc' },
+      });
+      return rows.map((p) => p.id);
+    },
+    async runners(projectIds) {
+      const rows = await prisma.project.findMany({
+        where: { id: { in: projectIds }, deletedAt: null },
+        select: { id: true, ownerId: true, managerId: true, members: { where: { role: 'MANAGER' }, select: { userId: true } }, companies: { select: { companyId: true } } },
+      });
+      const wanted = [...new Set(rows.flatMap((p) => [p.ownerId, p.managerId, ...p.members.map((m) => m.userId)]).filter((x): x is string => !!x))];
+      const users = wanted.length
+        ? await prisma.user.findMany({ where: { id: { in: wanted }, deletedAt: null, status: 'ACTIVE' }, select: { id: true, companies: { where: { company: { status: 'ACTIVE' } }, select: { companyId: true } } } })
+        : [];
+      const companiesOf = new Map(users.map((u) => [u.id, u.companies.map((c) => c.companyId)]));
+      const out = new Set<string>();
+      let noOne = false;
+      for (const p of rows) {
+        const theirs = new Set(p.companies.map((c) => c.companyId));
+        const run = [p.ownerId, p.managerId, ...p.members.map((m) => m.userId)].filter((u): u is string => !!u && (companiesOf.get(u) ?? []).some((c) => theirs.has(c)));
+        if (run.length) run.forEach((u) => out.add(u));
+        else noOne = true;
+      }
+      if (noOne) (await admins()).forEach((u) => out.add(u));
+      return [...out];
+    },
+    admins,
+    async openTaskPeople(projectIds, want) {
+      const where = openTaskWhere(projectIds);
+      const [assignees, creators, watchers] = await Promise.all([
+        want.assignees ? prisma.taskAssignee.findMany({ where: { task: where }, select: { userId: true }, distinct: ['userId'] }) : [],
+        want.creators ? prisma.task.findMany({ where, select: { createdById: true }, distinct: ['createdById'] }) : [],
+        want.watchers ? prisma.taskWatcher.findMany({ where: { task: where }, select: { userId: true }, distinct: ['userId'] }) : [],
+      ]);
+      return { assignees: assignees.map((a) => a.userId), creators: creators.map((c) => c.createdById), watchers: watchers.map((w) => w.userId) };
+    },
+    async activeStaff(userIds) {
+      const rows = await prisma.user.findMany({ where: { id: { in: userIds }, deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE }, select: { id: true } });
+      return rows.map((r) => r.id);
+    },
+    async contactEmails(projectIds) {
+      const rows = await prisma.taskExternalContact.findMany({ where: { task: openTaskWhere(projectIds), email: { not: null } }, select: { email: true } });
+      return new Set(rows.map((r) => (r.email ?? '').trim().toLowerCase()).filter((e) => EMAIL.test(e))).size;
+    },
+    async sample(projectIds) {
+      const select = { key: true, title: true, dueDate: true, project: { select: { name: true } } } as const;
+      const t =
+        (await prisma.task.findFirst({ where: { ...openTaskWhere(projectIds), dueDate: { not: null } }, select, orderBy: [{ updatedAt: 'desc' }] })) ??
+        (await prisma.task.findFirst({ where: openTaskWhere(projectIds), select, orderBy: [{ updatedAt: 'desc' }] }));
+      return t ? { key: t.key, title: t.title, project: t.project.name, dueDay: t.dueDate ? dueDayKey(t.dueDate, opts.timeZone) : null } : null;
     },
   };
 }

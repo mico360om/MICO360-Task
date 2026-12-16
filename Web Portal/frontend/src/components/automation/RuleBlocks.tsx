@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import type {
   ActionType,
   DateFrom,
@@ -37,6 +37,7 @@ import {
 import { actionText } from '../../lib/automation-rule-text';
 import { t } from '../../lib/i18n';
 import { fieldClass } from '../ui/Field';
+import { HowSent, MessageField, RuleMessageContext } from './RuleMessageField';
 
 /**
  * Automatic rules (16 Dec 2026): the rule form's blocks — the "When" fields, the "Only if" rows and the "Do" fields.
@@ -480,6 +481,7 @@ export function ActionFields({
   /** Texts go out on this site (Send SMS / WhatsApp). */
   textsOn?: boolean;
 }) {
+  const { ruleName } = useContext(RuleMessageContext);
   switch (action.type) {
     case 'NOTIFY':
       return (
@@ -487,11 +489,18 @@ export function ActionFields({
           <Checks legend={t('Who to notify')} choices={GROUP_CHOICES} value={action.groups} onChange={(v) => onChange({ ...action, groups: v as NotifyGroup[] })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <PeoplePicker label={t('Also these people')} people={people} value={action.userIds} onChange={(ids) => onChange({ ...action, userIds: ids })} />
-            <label className={label}>
-              <span className={caption}>{t('Message (optional)')}</span>
-              <input className={fieldClass()} maxLength={200} value={action.message ?? ''} onChange={(e) => onChange({ ...action, message: e.target.value || null })} placeholder={t('{task} is done')} />
-            </label>
           </div>
+          <MessageField
+            name="notice"
+            label={t('Message (optional)')}
+            max={200}
+            sliced
+            value={action.message ?? ''}
+            onChange={(v) => onChange({ ...action, message: v || null })}
+            placeholder={t('{task} is done')}
+            whenEmpty={t('Empty: the notice says “Automatic rule: {name}”.', { name: ruleName || t('This rule') })}
+          />
+          <HowSent>{t('a notice in each person’s bell, plus a phone or website push and an email if their own notification settings say so (quiet hours and Pause apply). The message is the notice’s title. The person who made the change isn’t told, and only people who can open the task get it.')}</HowSent>
         </div>
       );
     case 'SET_PRIORITY':
@@ -581,18 +590,17 @@ export function ActionFields({
       );
     case 'ADD_COMMENT':
       return (
-        <label className={label}>
-          <span className={caption}>{t('Comment')}</span>
-          <textarea className={fieldClass(false, 'min-h-20')} maxLength={1000} value={action.text} onChange={(e) => onChange({ ...action, text: e.target.value })} placeholder={t('This task is {days} days overdue.')} />
-        </label>
+        <div className="grid gap-3">
+          <MessageField name="comment" label={t('Comment')} multiline max={1000} value={action.text} onChange={(v) => onChange({ ...action, text: v })} placeholder={t('This task is {days} days overdue.')} />
+          <HowSent>{t('a comment on the task, marked as written by this automatic rule. The task’s assignees and watchers get the usual new-comment notice.')}</HowSent>
+        </div>
       );
     case 'CREATE_TASK':
       return (
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className={`${label} sm:col-span-2`}>
-            <span className={caption}>{t('Follow-up task’s title')}</span>
-            <input className={fieldClass()} maxLength={200} value={action.title} onChange={(e) => onChange({ ...action, title: e.target.value })} data-rule-followup-title />
-          </label>
+          <div className="sm:col-span-2" data-rule-followup-title>
+            <MessageField name="followup" label={t('Follow-up task’s title')} max={200} sliced value={action.title} onChange={(v) => onChange({ ...action, title: v })} />
+          </div>
           <label className={label}>
             <span className={caption}>{t('In project')}</span>
             <select className={fieldClass()} value={action.projectId ?? ''} onChange={(e) => onChange({ ...action, projectId: e.target.value || null })}>
@@ -622,6 +630,9 @@ export function ActionFields({
               onChange={(e) => onChange({ ...action, dueDays: e.target.value === '' ? null : e.target.valueAsNumber })}
             />
           </label>
+          <div className="sm:col-span-2">
+            <HowSent>{t('this becomes the new task’s title. Its description says it is a follow-up of this task.')}</HowSent>
+          </div>
         </div>
       );
     case 'REQUIRE_APPROVAL':
@@ -629,15 +640,18 @@ export function ActionFields({
     case 'EMAIL_CONTACTS':
       return (
         <div className="grid gap-3">
-          <label className={`${label} max-w-lg`}>
-            <span className={caption}>{t('Subject (optional)')}</span>
-            <input className={fieldClass()} maxLength={150} value={action.subject ?? ''} onChange={(e) => onChange({ ...action, subject: e.target.value || null })} placeholder={t('{task}')} />
-          </label>
-          <label className={label}>
-            <span className={caption}>{t('Message')}</span>
-            <textarea className={fieldClass(false, 'min-h-20')} maxLength={1000} value={action.message} onChange={(e) => onChange({ ...action, message: e.target.value })} />
-          </label>
-          <p className="text-xs text-ink-2">{t('Sent to the task’s external contacts that have an email address, only when email is set up. They don’t get a link (they don’t sign in).')}</p>
+          <MessageField
+            name="email-subject"
+            label={t('Subject (optional)')}
+            max={150}
+            sliced
+            value={action.subject ?? ''}
+            onChange={(v) => onChange({ ...action, subject: v || null })}
+            placeholder={t('{task}')}
+            whenEmpty={t('Empty: the task’s number and title.')}
+          />
+          <MessageField name="email-message" label={t('Message')} multiline max={1000} value={action.message} onChange={(v) => onChange({ ...action, message: v })} />
+          <HowSent>{t('an email to each of the task’s outside contacts that has an email address, only when email is set up on this site. They don’t get a link (they don’t sign in).')}</HowSent>
         </div>
       );
     case 'SEND_TEXT':
@@ -649,7 +663,6 @@ export function ActionFields({
 
 /** Send SMS / WhatsApp: who (the assignees and/or people picked), the message with a live count, and the action in words. */
 function TextFields({ action, people, textsOn, onChange }: { action: Extract<RuleAction, { type: 'SEND_TEXT' }>; people: Person[]; textsOn: boolean; onChange: (a: RuleAction) => void }) {
-  const countId = useId();
   const length = action.message.length;
   const nameOf = (u: string) => people.find((p) => p.id === u)?.name ?? t('someone');
   const nobody = !action.assignees && action.userIds.length === 0;
@@ -671,29 +684,26 @@ function TextFields({ action, people, textsOn, onChange }: { action: Extract<Rul
         </fieldset>
         <PeoplePicker label={t('Also these people')} people={people} value={action.userIds} onChange={(ids) => onChange({ ...action, userIds: ids })} />
       </div>
-      <label className={label}>
-        <span className={caption}>{t('Text message')}</span>
-        <textarea
-          className={fieldClass(length > TEXT_MESSAGE_MAX, 'min-h-16')}
-          maxLength={TEXT_MESSAGE_MAX}
-          value={action.message}
-          onChange={(e) => onChange({ ...action, message: e.target.value })}
-          aria-describedby={countId}
-          placeholder={t('{task} needs your attention.')}
-          data-rule-text-message
-        />
-      </label>
-      <p id={countId} className="text-xs text-ink-2" aria-live="polite" data-rule-text-count>
-        {t('{n} of {max} characters. A link to the task is added. Keep it short: a long text may go as two SMS.', { n: length, max: TEXT_MESSAGE_MAX })}
-      </p>
+      <MessageField
+        name="text"
+        label={t('Text message')}
+        multiline
+        kind="text"
+        max={TEXT_MESSAGE_MAX}
+        value={action.message}
+        onChange={(v) => onChange({ ...action, message: v })}
+        placeholder={t('{task} needs your attention.')}
+        countText={t('{n} of {max} characters. A link to the task is added. Keep it short: a long text may go as two SMS.', { n: length, max: TEXT_MESSAGE_MAX })}
+        countProps={{ 'data-rule-text-count': '' }}
+      />
       {!nobody ? (
         <p className="text-sm text-ink" data-rule-text-preview>
           {t('This will {words}.', { words: actionText(action, nameOf) })}
         </p>
       ) : null}
-      <p className="text-xs text-ink-2">
-        {t('Each person gets it their own way (SMS or WhatsApp) only if their texts are on and they have a mobile number. Quiet hours and Pause apply; the person who made the change isn’t texted. At most 10 a day per person.')}
-      </p>
+      <HowSent>
+        {t('SMS or WhatsApp, as this site’s settings and each person’s own choice say, to their mobile number — only if their texts are on. “MICO360:” comes first and a link to the task is added. Quiet hours and Pause apply; the person who made the change isn’t texted. At most 10 a day per person.')}
+      </HowSent>
     </div>
   );
 }

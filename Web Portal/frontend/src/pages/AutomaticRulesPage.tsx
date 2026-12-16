@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
-import { automationRulesApi, type AutomationRule, type RuleInput } from '../api/automation-rules';
+import { automationRulesApi, type AutomationRule, type RuleInput, type RuleReach } from '../api/automation-rules';
 import { blankRule, copyOf, fromTemplate, MAX_RULES, toInput } from '../lib/automation-rule-words';
 import { t, plural, currentLang } from '../lib/i18n';
 import { ruleText } from '../lib/automation-rule-text';
@@ -19,6 +19,8 @@ import { useAuthStore } from '../stores/auth-store';
 import { RuleEditorDialog, RULES_KEY } from '../components/automation/RuleEditorDialog';
 import { RuleRunHistory } from '../components/automation/RuleRunHistory';
 import { RuleTemplatesDialog, TemplateCards } from '../components/automation/RuleTemplates';
+import { ConfirmWholeCompany, REACH_KEY, WholeCompanyNote } from '../components/automation/RuleReach';
+import { reachSentence } from '../lib/automation-rule-message';
 import { dateTimeTextL } from '../lib/i18n/day-words-l10n';
 
 export { RULES_KEY };
@@ -31,6 +33,8 @@ const words = (e: unknown, fallback: string) => (e instanceof ApiError && e.mess
  * "when this happens, do that" rules for each company. 16 Dec 2026: more options, ready-made rules, Duplicate, the
  * rules' order (they run in it), runs in the last 7 and 30 days, and a filtered run history with an Excel export.
  * The rule form is a window (a bottom sheet on a phone) that reads like a sentence.
+ * 17 Dec 2026 (owner): each card says the rule's reach ("Applies to 18 projects and may notify 42 people"; one cheap
+ * request for the whole list), marks a company-wide rule, and switching one on asks first.
  */
 export function AutomaticRulesPage() {
   usePageName(t('Automatic rules'));
@@ -48,6 +52,9 @@ export function AutomaticRulesPage() {
   }, [companyId, companies]);
   const rules = useQuery({ queryKey: [...RULES_KEY, companyId], queryFn: () => api.list(companyId), enabled: !!companyId });
   const list = rules.data ?? [];
+  // Each rule's reach (one request for the list; refreshed with the rules).
+  const reach = useQuery({ queryKey: [...REACH_KEY, 'list', companyId, rules.dataUpdatedAt], queryFn: () => api.reachAll(companyId), enabled: !!companyId && !!rules.data, staleTime: 30_000 });
+  const companyName = companies.find((c) => c.id === companyId)?.name ?? null;
   const full = list.length >= MAX_RULES;
   const reorder = useMutation({
     mutationFn: (ids: string[]) => api.reorder(companyId, ids),
@@ -121,6 +128,8 @@ export function AutomaticRulesPage() {
                     key={r.id}
                     rule={r}
                     summary={summaryOf(r)}
+                    reach={reach.data?.[r.id]}
+                    company={companyName}
                     first={i === 0}
                     last={i === list.length - 1}
                     moving={reorder.isPending}
@@ -165,6 +174,8 @@ export function AutomaticRulesPage() {
 function RuleCard({
   rule,
   summary,
+  reach,
+  company,
   first,
   last,
   moving,
@@ -174,6 +185,9 @@ function RuleCard({
 }: {
   rule: AutomationRule;
   summary: string;
+  /** Its reach (undefined while it is worked out). */
+  reach: RuleReach | undefined;
+  company: string | null;
   first: boolean;
   last: boolean;
   moving: boolean;
@@ -186,16 +200,23 @@ function RuleCard({
   const zone = useCompanyTimeZone();
   const [showRuns, setShowRuns] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmOn, setConfirmOn] = useState(false);
+  const wholeCompany = rule.projectIds === null;
   const hint = useId();
   const refresh = () => void qc.invalidateQueries({ queryKey: RULES_KEY });
-  const toggle = useMutation({ mutationFn: (on: boolean) => api.update(rule.id, { enabled: on }), onSuccess: refresh });
+  const toggle = useMutation({ mutationFn: (on: boolean) => api.update(rule.id, { enabled: on }), onSuccess: () => (setConfirmOn(false), refresh()) });
+  // Switching a company-wide rule on asks first, with its reach.
+  const flip = () => (!rule.enabled && wholeCompany ? setConfirmOn(true) : toggle.mutate(!rule.enabled));
   const remove = useMutation({ mutationFn: () => api.remove(rule.id), onSuccess: () => (setDeleting(false), refresh()) });
   const counts = rule.counts ?? { week: 0, month: 0 };
   return (
     <li className="card card-pad" data-rule={rule.id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-ink" dir="auto">{rule.name}</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold text-ink" dir="auto">{rule.name}</h2>
+            {wholeCompany ? <WholeCompanyNote projects={null} company={null} compact /> : null}
+          </div>
           <p id={hint} className="mt-0.5 text-sm text-ink-2" data-rule-summary>{summary}</p>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
             <span data-rule-counts>
@@ -203,10 +224,15 @@ function RuleCard({
             </span>
             <span>{rule.lastRunAt ? t('Last ran {when}', { when: dateTimeTextL(rule.lastRunAt, zone) }) : t('Hasn’t run yet')}</span>
           </p>
+          {reach ? (
+            <p className="mt-1 text-xs text-ink" data-rule-card-reach>
+              {reachSentence(reach)}
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-sm text-ink-2" aria-hidden="true">{rule.enabled ? t('On') : t('Off')}</span>
-          <Toggle on={rule.enabled} onChange={() => toggle.mutate(!rule.enabled)} label={t('{name}: on', { name: rule.name })} disabled={toggle.isPending} describedBy={hint} />
+          <Toggle on={rule.enabled} onChange={flip} label={t('{name}: on', { name: rule.name })} disabled={toggle.isPending} describedBy={hint} />
         </div>
       </div>
       {toggle.isError ? <p role="alert" className="mt-2 text-sm text-danger">{words(toggle.error, t('Couldn’t change it. Please try again.'))}</p> : null}
@@ -233,6 +259,18 @@ function RuleCard({
         </span>
       </div>
       {showRuns ? <RuleRunHistory ruleId={rule.id} ruleName={rule.name} /> : null}
+      {confirmOn ? (
+        <ConfirmWholeCompany
+          name={rule.name}
+          company={company}
+          reach={reach}
+          busy={toggle.isPending}
+          error={toggle.isError ? words(toggle.error, t('Couldn’t change it. Please try again.')) : null}
+          confirmLabel={t('Turn it on')}
+          onConfirm={() => toggle.mutate(true)}
+          onClose={() => setConfirmOn(false)}
+        />
+      ) : null}
       {deleting ? (
         <ConfirmDialog
           title={t('Delete “{name}”?', { name: rule.name })}

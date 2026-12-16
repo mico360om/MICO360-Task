@@ -63,6 +63,17 @@ async function makeApp() {
       scopeNames: async (cs, ps) => ({ companies: new Map(cs.map((c) => [c, c === 'c1' ? 'Contoso' : 'Fabrikam'])), projects: new Map(ps.map((x) => [x, x === 'p1' ? 'Rig 3' : x])) }),
     },
     audit: async (e) => void audited.push(e.action),
+    // A rule's reach (17 Dec 2026): c1 has p1 and p2 (Hana runs both, Omar is assigned in p1); c2 has p9.
+    reach: {
+      today: () => '2026-12-16',
+      projects: async (c, ids) => (c === 'c1' ? ['p1', 'p2'] : ['p9']).filter((p) => !ids || ids.includes(p)),
+      runners: async (ps) => (ps.length ? ['hana'] : []),
+      admins: async () => ['admin1'],
+      openTaskPeople: async (ps, want) => ({ assignees: want.assignees && ps.includes('p1') ? ['omar'] : [], creators: [], watchers: [] }),
+      activeStaff: async (ids) => ids,
+      contactEmails: async (ps) => ps.length,
+      sample: async () => null,
+    },
   });
   await app.register(async (api) => registerRuleRoutes(api, {
     guard: createAuthGuard(tokenService),
@@ -286,5 +297,37 @@ describe('Automatic rules routes', () => {
     expect(outsider.statusCode).toBe(400);
     expect(outsider.json().error.message).toBe(RULE_WORDS.personNotInCompany);
     textsOn = false;
+  });
+
+  it('a rule’s reach (17 Dec 2026): the draft as the form has it, and every rule of a company — same checks as the rules', async () => {
+    const draft = { companyId: 'c1', projectIds: null, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS', 'ASSIGNEES'], userIds: ['u1'] }, { type: 'EMAIL_CONTACTS', message: 'Hi' }] };
+    const r = await app.inject({ method: 'POST', url: '/automation-rules/reach', headers: admin, payload: draft });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().data).toEqual({ projects: 2, companyWide: true, people: 3, contacts: 2, tells: true, emails: true, sample: null });
+    const chosen = await app.inject({ method: 'POST', url: '/automation-rules/reach', headers: admin, payload: { ...draft, projectIds: ['p2'], actions: [{ type: 'NOTIFY', groups: ['ASSIGNEES'] }] } });
+    expect(chosen.json().data).toMatchObject({ projects: 1, companyWide: false, people: 0 });
+
+    // Employees and client accounts are refused; a company Manager only for their own companies.
+    for (const roles of [['EMPLOYEE'], ['CLIENT']]) {
+      const headers = await bearer('x', roles);
+      expect((await app.inject({ method: 'POST', url: '/automation-rules/reach', headers, payload: draft })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'GET', url: '/automation-rules/reach?companyId=c1', headers })).statusCode).toBe(403);
+    }
+    expect((await app.inject({ method: 'POST', url: '/automation-rules/reach', payload: draft })).statusCode).toBe(401);
+    const hana = await bearer('hana', ['MANAGER']);
+    expect((await app.inject({ method: 'POST', url: '/automation-rules/reach', headers: hana, payload: draft })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/automation-rules/reach', headers: hana, payload: { ...draft, companyId: 'c2' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/automation-rules/reach?companyId=c2', headers: hana })).statusCode).toBe(403);
+
+    // The rules list's reach: one entry per rule of the company.
+    const made = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: body })).json().data;
+    const scoped = (await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, name: 'Rig only', projectIds: ['p1'], actions: [{ type: 'SET_PRIORITY', priority: 'HIGH' }] } })).json().data;
+    const all = await app.inject({ method: 'GET', url: '/automation-rules/reach?companyId=c1', headers: admin });
+    expect(all.statusCode).toBe(200);
+    expect(all.json().data).toEqual({
+      [made.id]: { projects: 2, companyWide: true, people: 2, contacts: 0, tells: true, emails: false },
+      [scoped.id]: { projects: 1, companyWide: false, people: 0, contacts: 0, tells: false, emails: false },
+    });
+    expect((await app.inject({ method: 'GET', url: '/automation-rules/reach', headers: admin })).statusCode).toBe(400);
   });
 });

@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Automatic rules: the rule form now says who a rule reaches before you save it (for example "Applies to 18 projects and may notify 42 people"), each rule card shows the same, a rule for the whole company is marked plainly and asks "Turn on for the whole company?" before it is switched on, and messages get an "Insert field" menu for {task}, {project}, {days} and {rule}, a preview with a real task (with or without a due date), character counts as sent, and a line on how each message is sent. A missing {days} now reads "no due date" (in Arabic when the message is in Arabic), and "1 days" reads "1 day".
+
 ## [1.42.0] - 2026-12-16
 
 ### New features

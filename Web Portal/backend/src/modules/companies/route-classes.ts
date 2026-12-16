@@ -954,6 +954,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /automation-rules/:id/runs/export.xlsx': 'admin',
   'POST /automation-rules/order': 'admin',
   'POST /automation-rules/test': 'admin',
+  'POST /automation-rules/reach': 'admin',
+  'GET /automation-rules/reach': 'admin',
   // Site-down alert (Dec 2026): System Settings → Site alerts.
   'GET /admin/site-alerts': 'admin',
   'PUT /admin/site-alerts': 'admin',

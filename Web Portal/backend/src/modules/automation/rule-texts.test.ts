@@ -112,6 +112,15 @@ describe('Send SMS / WhatsApp: the action', () => {
     expect(none.words).toMatch(/^No text queued\. Not queued for Sara/);
   });
 
+  it('{days} on a rule that follows a change: the days to the due date; no due date says so', async () => {
+    const f = fakeTexts();
+    await runSendText(text({ message: 'Due in {days} days' }), ctx({ task: { ...task, dueDate: new Date('2026-12-14T08:00:00Z') } }), { texts: f.port, canOpen, names });
+    expect(f.queued[0]!.text).toMatch(/^MICO360: Due in 1 day https:/);
+    const g = fakeTexts();
+    await runSendText(text({ message: 'Due in {days} days' }), ctx(), { texts: g.port, canOpen, names });
+    expect(g.queued[0]!.text).toMatch(/^MICO360: Due in no due date https:/);
+  });
+
   it('texts off on the site: skipped (said so), nothing queued, not a failure', async () => {
     const f = fakeTexts({ on: false });
     expect(await runSendText(text(), ctx(), { texts: f.port, canOpen, names })).toEqual({ status: 'nothing', words: RULE_TEXT_WORDS.textsOff });

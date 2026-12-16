@@ -117,6 +117,8 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'GET /automation-rules/:id/runs/export.xlsx': 'Automatic rules (16 Dec 2026): their companies’ rules only',
   'POST /automation-rules/order': 'Automatic rules (16 Dec 2026): one of their companies’ rules only',
   'POST /automation-rules/test': 'Automatic rules: a rule for one of their companies only',
+  'POST /automation-rules/reach': 'Automatic rules (17 Dec 2026): a rule for one of their companies only',
+  'GET /automation-rules/reach': 'Automatic rules (17 Dec 2026): their companies’ rules only',
   // Room AI (16 Dec 2026): Rooms › Insights — room-ai.ts scopeOf keeps a Manager to their companies' buildings.
   'GET /admin/room-insights': 'Room insights: rooms in their companies’ buildings only',
   'POST /admin/room-insights/write': 'Room insights: rooms in their companies’ buildings only',

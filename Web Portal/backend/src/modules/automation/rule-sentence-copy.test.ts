@@ -16,4 +16,11 @@ describe('shared automatic-rule sentence', () => {
     expect(existsSync(web), 'the web app keeps a copy of the rule sentence').toBe(true);
     expect(read(web)).toBe(read(mine));
   });
+  // A message's fields ({task}, {project}, {days}, {rule}) are filled the same way when a rule runs and in the form's
+  // live preview (17 Dec 2026).
+  it.skipIf(!existsSync(resolve(repo, 'Web Portal/frontend/src')))('Web Portal/frontend/src/lib/automation-rule-placeholders.ts matches src/modules/automation/rule-placeholders.ts', () => {
+    const webFill = resolve(repo, 'Web Portal/frontend/src/lib/automation-rule-placeholders.ts');
+    expect(existsSync(webFill), 'the web app keeps a copy of the message fields').toBe(true);
+    expect(read(webFill)).toBe(read(resolve(here, 'rule-placeholders.ts')));
+  });
 });

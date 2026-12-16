@@ -3,7 +3,7 @@ import type { PlannedExtra } from '../sms/sms-kinds';
 import type { QueueResult } from '../sms/sms-service';
 import { ruleSmsText } from '../sms/sms-text';
 import { fillPlaceholders, type RuleAction } from './rule-definition';
-import type { ActionContext, Step } from './rule-engine';
+import { placeholderDays, type ActionContext, type Step } from './rule-engine';
 
 /**
  * Automatic rules → "Send SMS / WhatsApp" (16 Dec 2026). The action makes one waiting message per person in the SMS
@@ -74,7 +74,7 @@ export async function runSendText(
   const to = wanted.size ? await deps.canOpen(t.id, [...wanted]) : [];
   if (to.length === 0) return { status: 'nothing', words: RULE_TEXT_WORDS.nobody };
   if (ctx.dry) return { status: 'done', words: `Would send a text to ${people(await deps.names(to))} (each by their own choice of SMS or WhatsApp, if their texts are on).` };
-  const planned = planRuleTexts({ ruleId: ctx.rule.id, ruleName: ctx.rule.name, runId: ctx.runId ?? randomUUID(), task: t, days: ctx.days, message: a.message, userIds: to, appUrl: deps.texts.appUrl });
+  const planned = planRuleTexts({ ruleId: ctx.rule.id, ruleName: ctx.rule.name, runId: ctx.runId ?? randomUUID(), task: t, days: placeholderDays(ctx), message: a.message, userIds: to, appUrl: deps.texts.appUrl });
   const r = await deps.texts.queue(planned);
   const skipped = r.notQueued.length ? await deps.names(r.notQueued.map((n) => n.userId)) : [];
   const why = r.notQueued.length ? `Not queued for ${r.notQueued.map((n, i) => `${skipped[i]} (${n.reason.replace(/\.$/, '')})`).join(', ')}.` : '';
