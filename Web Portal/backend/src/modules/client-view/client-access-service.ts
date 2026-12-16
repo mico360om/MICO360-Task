@@ -429,9 +429,9 @@ export function createClientAccessService(deps: ClientAccessDeps) {
     },
 
     /** The client copy of a shown meeting's approved minutes (never the staff PDF). */
-    async minutesPdf(link: unknown, readSession: SessionReader, meetingId: unknown): Promise<{ pdf: Buffer; fileName: string }> {
+    async minutesPdf(link: unknown, readSession: SessionReader, meetingId: unknown, lang: Lang = 'en'): Promise<{ pdf: Buffer; fileName: string }> {
       const { share, project } = await openSession(link, readSession);
-      const out = typeof meetingId === 'string' && meetingId ? await clientMinutesPdfOf(share.projectId, project, meetingId) : null;
+      const out = typeof meetingId === 'string' && meetingId ? await clientMinutesPdfOf(share.projectId, project, meetingId, lang) : null;
       if (!out) throw new NotFoundError('These minutes aren’t shared with you.');
       return out;
     },

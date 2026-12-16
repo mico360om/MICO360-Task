@@ -140,7 +140,9 @@ export async function registerClientViewRoutes(app: FastifyInstance, deps: Clien
   app.get('/client/minutes/:meetingId/pdf', async (req: FastifyRequest, reply: FastifyReply) => {
     await countPdf(req);
     const { meetingId } = req.params as { meetingId: string };
-    const { pdf, fileName } = await service.minutesPdf(linkOf(req), sessionFrom(req), meetingId);
+    // Arabic version: a client has no account, so the page says its language (?lang=ar); English otherwise.
+    const lang = exportLangOf((req.query as { lang?: unknown } | undefined)?.lang);
+    const { pdf, fileName } = await service.minutesPdf(linkOf(req), sessionFrom(req), meetingId, lang);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${fileName}"`).send(pdf);
   });
 
