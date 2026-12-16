@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { DIFFICULTIES, MODULE_LABELS, type CatalogueFilters, type CertificateRef, type CourseCard, type CourseDetail, type Difficulty, type MyTraining, type TrainingModule } from '../../api/training';
+import { DIFFICULTIES, type CatalogueFilters, type CertificateRef, type CourseCard, type CourseDetail, type Difficulty, type MyTraining, type TrainingModule } from '../../api/training';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -13,9 +13,10 @@ import { ProgressRing } from './ProgressRing';
 import { courseIconKey, dashboardFocus, lessonsLeft, mainAction, MAIN_ACTION_WORDS, minutesLeftText, moduleKeyOf, upNextModule } from './dashboard-rules';
 import { coursePath, lessonPath, useLearner } from './learner';
 import { useCourse } from './training-queries';
-import { AwardIcon, BookIcon, CardChipView, CourseCardView, DownloadIcon, MandatoryChip, NewForRoleChip, TOUCH_MIN, trainingProblem, useCourseGo } from './training-ui';
+import { AwardIcon, BookIcon, CardChipView, CourseCardView, DownloadIcon, MandatoryChip, NewForRoleChip, TOUCH_MIN, TrainingPhrase, trainingProblem, useCourseGo } from './training-ui';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
-import { CERTIFICATE_WORDS, DIFFICULTY_WORDS, LESSON_KIND_WORDS, cardChip, dueText, instantDay, learningGroups, lessonsText, minutesText, modulesText, progressWords } from './training-words';
+import { moduleLabel, CERTIFICATE_WORDS, DIFFICULTY_WORDS, LESSON_KIND_WORDS, cardChip, dueText, instantDay, learningGroups, minutesText, progressWords } from './training-words';
+import { plural, t } from '../../lib/i18n';
 
 /**
  * My learning's pieces and All courses' cards and filters, shared by the staff page and the Client portal's Learning
@@ -67,7 +68,7 @@ function useCertificateDownload() {
       const blob = await api.certificatePdf(cert.id);
       downloadBlob(fileNameOf(blob) ?? `certificate-${cert.code}.pdf`, blob);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t download the certificate.'));
+      setError(trainingProblem(err, t('Couldn’t download the certificate.')));
     } finally {
       setBusy(null);
     }
@@ -100,12 +101,11 @@ export function MyLearningSections({ data, onBrowse }: { data: Pick<MyTraining, 
         type="button"
         onClick={() => void cert.download(c.mine.certificate!)}
         disabled={cert.busy === c.mine.certificate.id}
-        aria-label={`Certificate (PDF): ${c.title}`}
+        aria-label={t('Certificate (PDF): {course}', { course: c.title })}
         className={`inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_MIN}`}
       >
         <DownloadIcon />
-        Certificate (PDF)
-      </button>
+        {t('Certificate (PDF)')}</button>
     ) : null;
   return (
     <div className="flex flex-col gap-6">
@@ -117,17 +117,16 @@ export function MyLearningSections({ data, onBrowse }: { data: Pick<MyTraining, 
             <span className="text-brand">
               <BookIcon size={20} />
             </span>
-            Nothing to do right now
+            {t('Nothing to do right now')}
           </p>
           {onBrowse ? (
             <Button variant="secondary" className={TOUCH_MIN} onClick={onBrowse}>
-              Browse all courses
-            </Button>
+              {t('Browse all courses')}</Button>
           ) : null}
         </div>
       )}
       {done.length ? (
-        <Group title="Done" count={done.length}>
+        <Group title={t('Done')} count={done.length}>
           <CourseGrid id={doneId} courses={allDone ? done : done.slice(0, DONE_FOLD)} extra={certificateButton} />
           {done.length > DONE_FOLD ? (
             <button
@@ -137,7 +136,7 @@ export function MyLearningSections({ data, onBrowse }: { data: Pick<MyTraining, 
               onClick={() => setAllDone((v) => !v)}
               className={`self-start text-sm font-semibold text-brand underline-offset-2 hover:underline ${TOUCH_MIN}`}
             >
-              {allDone ? 'Show fewer' : `Show all ${done.length}`}
+              {allDone ? t('Show fewer') : t('Show all {count}', { count: done.length })}
             </button>
           ) : null}
         </Group>
@@ -173,7 +172,7 @@ function LearningDashboard({ course: c, allDone, others }: { course: CourseCard;
     </div>
   ) : q.isPending ? (
     <p role="status" className="text-sm text-ink-2">
-      <span className="animate-pulse motion-reduce:animate-none">Loading the course…</span>
+      <span className="animate-pulse motion-reduce:animate-none">{t('Loading the course…')}</span>
     </p>
   ) : null;
   const progress = (
@@ -233,10 +232,10 @@ function NextLine({ course: c, detail: d }: { course: CourseCard; detail: Course
   const lesson = d && lessonId ? (d.lessons.find((l) => l.id === lessonId) ?? null) : null;
   const title = m.next?.lessonTitle ?? lesson?.title;
   if (!title) return null;
-  const more = lesson ? [LESSON_KIND_WORDS[lesson.kind], minutesText(lesson.minutes)].filter(Boolean) : [];
+  const more = lesson ? [t(LESSON_KIND_WORDS[lesson.kind]), minutesText(lesson.minutes)].filter(Boolean) : [];
   return (
     <p className="break-words text-sm text-ink-2">
-      Next: <bdi className="font-semibold text-ink">{title}</bdi>
+      <TrainingPhrase text={t('Next: {lesson}')} parts={{ lesson: <bdi className="font-semibold text-ink">{title}</bdi> }} />
       {more.length ? ` · ${more.join(' · ')}` : null}
     </p>
   );
@@ -259,14 +258,14 @@ function UpNextCard({ course: c, detail: d, next }: { course: CourseCard; detail
   const m = c.mine;
   const moduleTitle = next?.module.title ?? m.next?.moduleTitle ?? null;
   const iconKey = next ? moduleKeyOf(next.module) : moduleTitle ? moduleKeyOf({ id: '', title: moduleTitle }) : courseIconKey(c);
-  const words = MAIN_ACTION_WORDS[mainAction(m)];
+  const words = t(MAIN_ACTION_WORDS[mainAction(m)]);
   const open = m.status !== 'COMPLETED';
   const chips = (open && (m.mandatory || !!cardChip(m))) || m.newForRole > 0;
   return (
     <section aria-labelledby={id} data-up-next={c.id} className="card card-pad flex flex-col gap-3 border-s-4 border-brand">
       <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs font-semibold uppercase tracking-wide text-brand">
-        <h2 id={id}>Up next</h2>
-        {next ? <span>{`· Module ${next.index + 1} of ${next.total}`}</span> : null}
+        <h2 id={id}>{t('Up next')}</h2>
+        {next ? <span>{t('· Module {n} of {total}', { n: next.index + 1, total: next.total })}</span> : null}
       </div>
       <div className="flex min-w-0 items-start gap-3">
         <span data-up-next-icon aria-hidden="true" className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-brand/10 text-brand">
@@ -336,8 +335,10 @@ function ProgressCard({ course: c, detail: d, finished }: { course: CourseCard; 
   const byModule = !!m.modules;
   const done = m.modules ? m.modules.done : m.lessonsDone;
   const total = m.modules ? m.modules.total : c.lessonCount;
-  const label = `${done} of ${byModule ? modulesText(total) : lessonsText(total)} done`;
-  const under = `${byModule ? (total === 1 ? 'module' : 'modules') : total === 1 ? 'lesson' : 'lessons'} done`;
+  const label = byModule
+    ? plural(total, { one: '{done} of {count} module done', other: '{done} of {count} modules done' }, { done })
+    : plural(total, { one: '{done} of {count} lesson done', other: '{done} of {count} lessons done' }, { done });
+  const under = byModule ? (total === 1 ? t('module done') : t('modules done')) : total === 1 ? t('lesson done') : t('lessons done');
   const allFinished = finished || (m.status === 'COMPLETED' && m.newForRole === 0);
   const left = d && !allFinished ? minutesLeftText(lessonsLeft(d)) : null;
   const late = m.status !== 'COMPLETED' && m.overdue && !!m.dueDay;
@@ -345,8 +346,7 @@ function ProgressCard({ course: c, detail: d, finished }: { course: CourseCard; 
   return (
     <section aria-labelledby={id} data-progress={c.id} className="card card-pad flex items-center gap-4 lg:flex-col lg:text-center">
       <h2 id={id} className="sr-only">
-        Your progress
-      </h2>
+        {t('Your progress')}</h2>
       <ProgressRing done={done} total={total} label={label} size={88} />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="font-semibold text-ink">{under}</p>
@@ -370,7 +370,7 @@ function UnitGrid({ course: d, next, resumeLessonId }: { course: CourseDetail; n
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="font-display text-base font-bold text-ink">
-        {byModule ? 'Your modules' : 'Your lessons'}
+        {byModule ? t('Your modules') : t('Your lessons')}
       </h2>
       <ol data-unit-grid className={`grid gap-2 md:grid-cols-2 md:gap-3 lg:grid-cols-3 ${side.portal ? '' : 'xl:grid-cols-4'}`}>
         {byModule
@@ -395,7 +395,7 @@ function OtherCourses({ courses }: { courses: CourseCard[] }) {
   return (
     <section aria-labelledby={id} className="card card-pad flex flex-col gap-1">
       <h2 id={id} className="eyebrow">
-        Other courses <span className="font-normal">({courses.length})</span>
+        {t('Other courses')} <span className="font-normal">({courses.length})</span>
       </h2>
       <ul className="flex flex-col divide-y divide-line">
         {courses.map((c) => (
@@ -409,8 +409,8 @@ function OtherCourses({ courses }: { courses: CourseCard[] }) {
 function OtherCourseRow({ course: c }: { course: CourseCard }) {
   const side = useLearner();
   const go = useCourseGo(c);
-  const words = MAIN_ACTION_WORDS[mainAction(c.mine)];
-  const name = `${words}: ${c.title}`;
+  const words = t(MAIN_ACTION_WORDS[mainAction(c.mine)]);
+  const name = t('{action}: {course}', { action: words, course: c.title });
   return (
     <li data-other-course={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
       <div className="min-w-0 flex-1 basis-40">
@@ -456,8 +456,7 @@ function OlderCertificates({ certificates }: { certificates: CertificateRef[] })
         onClick={() => setOpen((v) => !v)}
         className={`self-start text-sm font-semibold text-brand underline-offset-2 hover:underline ${TOUCH_MIN}`}
       >
-        Older certificates
-      </button>
+        {t('Older certificates')}</button>
       {open ? (
         <div id={id}>
           <CertificateList certificates={certificates} />
@@ -481,23 +480,22 @@ function CertificateList({ certificates }: { certificates: CertificateRef[] }) {
                 <AwardIcon />
               </span>
               <div className="min-w-0 flex-[1_1_10rem]">
-                <p className="break-words font-semibold text-ink">{c.courseTitle}</p>
+                <p dir="auto" className="break-words font-semibold text-ink">{c.courseTitle}</p>
                 <p className="text-xs text-ink-2">
-                  <span className="font-mono">{c.code}</span> · Issued {instantDay(c.issuedAt, timeZone)}
-                  {c.expiresAt ? ` · Expires ${instantDay(c.expiresAt, timeZone)}` : ''}
+                  <span dir="ltr" className="font-mono">{c.code}</span> · {t('Issued {day}', { day: instantDay(c.issuedAt, timeZone) })}
+                  {c.expiresAt ? ` · ${t('Expires {day}', { day: instantDay(c.expiresAt, timeZone) })}` : ''}
                 </p>
               </div>
-              <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${tone}`}>{CERTIFICATE_WORDS[c.status]}</span>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${tone}`}>{t(CERTIFICATE_WORDS[c.status])}</span>
               <button
                 type="button"
                 onClick={() => void cert.download(c)}
                 disabled={cert.busy === c.id}
-                aria-label={`Download the certificate for ${c.courseTitle} (PDF)`}
+                aria-label={t('Download the certificate for {course} (PDF)', { course: c.courseTitle })}
                 className={`inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-60 ${TOUCH_MIN}`}
               >
                 <DownloadIcon />
-                PDF
-              </button>
+                {t('PDF')}</button>
             </li>
           );
         })}
@@ -533,21 +531,19 @@ export function CatalogueFilterBar({
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
-      <div role="search" aria-label="Find a course" className={`grid gap-2 ${FILTER_COLUMNS[Number(showModule) + Number(showDifficulty)]}`}>
+      <div role="search" aria-label={t('Find a course')} className={`grid gap-2 ${FILTER_COLUMNS[Number(showModule) + Number(showDifficulty)]}`}>
         <label htmlFor={`${id}-q`} className="sr-only">
-          Search courses
-        </label>
-        <input id={`${id}-q`} type="search" value={value.q} onChange={(e) => onChange({ ...value, q: e.target.value })} placeholder="Search courses" maxLength={100} className={fieldClass} />
+          {t('Search courses')}</label>
+        <input id={`${id}-q`} type="search" value={value.q} onChange={(e) => onChange({ ...value, q: e.target.value })} placeholder={t('Search courses')} maxLength={100} className={fieldClass} />
         {showModule ? (
           <>
             <label htmlFor={`${id}-module`} className="sr-only">
-              Module
-            </label>
+              {t('Module')}</label>
             <select id={`${id}-module`} value={value.module} onChange={(e) => onChange({ ...value, module: e.target.value as TrainingModule | '' })} className={fieldClass}>
-              <option value="">All modules</option>
+              <option value="">{t('All modules')}</option>
               {modules.map((m) => (
                 <option key={m} value={m}>
-                  {MODULE_LABELS[m]}
+                  {moduleLabel(m)}
                 </option>
               ))}
             </select>
@@ -556,13 +552,12 @@ export function CatalogueFilterBar({
         {showDifficulty ? (
           <>
             <label htmlFor={`${id}-difficulty`} className="sr-only">
-              Difficulty
-            </label>
+              {t('Difficulty')}</label>
             <select id={`${id}-difficulty`} value={value.difficulty} onChange={(e) => onChange({ ...value, difficulty: e.target.value as Difficulty | '' })} className={fieldClass}>
-              <option value="">Any difficulty</option>
+              <option value="">{t('Any difficulty')}</option>
               {DIFFICULTIES.map((d) => (
                 <option key={d} value={d}>
-                  {DIFFICULTY_WORDS[d]}
+                  {t(DIFFICULTY_WORDS[d])}
                 </option>
               ))}
             </select>
@@ -574,10 +569,10 @@ export function CatalogueFilterBar({
           <button
             type="button"
             onClick={() => onChange({ ...value, module: '' })}
-            aria-label={`Show every module (now: ${MODULE_LABELS[value.module]})`}
+            aria-label={t('Show every module (now: {module})', { module: moduleLabel(value.module) })}
             className={`inline-flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand/5 px-3 py-1 text-sm font-semibold text-brand transition-colors hover:bg-brand/10 ${TOUCH_MIN}`}
           >
-            {MODULE_LABELS[value.module]}
+            {moduleLabel(value.module)}
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>

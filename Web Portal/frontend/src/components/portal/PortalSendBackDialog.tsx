@@ -4,6 +4,8 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { Button } from '../ui/Button';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { TOUCH } from './portal-ui';
+import { t } from '../../lib/i18n';
+import { Phrase } from './Phrase';
 
 /** The longest reason the server keeps (it becomes the client's comment). */
 export const SEND_BACK_MAX = 2000;
@@ -45,13 +47,16 @@ export function PortalSendBackDialog({ taskKey, taskTitle, busy = false, error, 
               send();
             }}
           >
-            <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">Send {taskKey} back?</h2>
+            <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">{t('Send {key} back?', { key: taskKey })}</h2>
             <p id={`${id}-note`} className="mt-1 text-sm text-ink-2">
-              <bdi className="font-medium text-ink">{taskTitle}</bdi> goes back to In progress. Your reason is added as your comment, and the project team is told.
+              <Phrase
+                text={t('{title} goes back to In progress. Your reason is added as your comment, and the project team is told.')}
+                parts={{ title: <bdi className="font-medium text-ink">{taskTitle}</bdi> }}
+              />
             </p>
             <label htmlFor={`${id}-reason`} className="mt-4 block text-sm font-semibold text-ink">
-              Why are you sending it back?
-              <span aria-hidden="true" className="ml-0.5 text-danger">*</span>
+              {t('Why are you sending it back?')}
+              <span aria-hidden="true" className="ms-0.5 text-danger">*</span>
             </label>
             <textarea
               ref={box}
@@ -64,12 +69,12 @@ export function PortalSendBackDialog({ taskKey, taskTitle, busy = false, error, 
               onChange={(e) => setReason(e.target.value)}
               aria-invalid={tried && blank ? true : undefined}
               aria-describedby={tried && blank ? `${id}-need` : undefined}
-              placeholder="What still needs doing?"
+              placeholder={t('What still needs doing?')}
               className="mt-1.5 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             />
             {tried && blank ? (
               <p id={`${id}-need`} className="mt-1 text-xs font-medium text-danger">
-                Say why you are sending it back.
+                {t('Say why you are sending it back.')}
               </p>
             ) : null}
             {error ? (
@@ -79,10 +84,10 @@ export function PortalSendBackDialog({ taskKey, taskTitle, busy = false, error, 
             ) : null}
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="secondary" onClick={onClose} disabled={busy} className={TOUCH}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button type="submit" variant="danger" loading={busy} className={TOUCH}>
-                Send back
+                {t('Send back')}
               </Button>
             </div>
           </form>

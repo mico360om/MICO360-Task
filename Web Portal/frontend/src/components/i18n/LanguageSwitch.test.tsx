@@ -33,11 +33,10 @@ describe('the language switch (Arabic version)', () => {
     expect(document.documentElement.dir).toBe('rtl');
   });
 
-  it('nothing for a client account (the client portal is a later stage)', async () => {
+  it('a client account has the switch too (Arabic stage G: clients pick their language with the same button)', async () => {
     signIn(['CLIENT']);
     mount(<LanguageSetting />);
-    await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'العربية' })).toBeInTheDocument();
   });
 
   it('the sign-in page: English · العربية, always; the pick is kept on this device (the account wins after signing in)', async () => {

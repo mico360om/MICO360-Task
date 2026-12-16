@@ -1,8 +1,9 @@
 import { DoorFacilities } from '../DoorFacilities';
-import { SEATING_WORDS } from '../../door-layout';
+import { seatingWord } from '../../door-layout';
 import { buildingOf, seatsOf, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, RoomDrawing, SOFT_CARD, fs, WeekButton } from '../parts';
 import { Featured, UpcomingList, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 10 "Info board" — for rooms people don't know: the state (word, meeting, time left, buttons) beside the
@@ -14,10 +15,10 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
   const wide = orientation === 'landscape';
   const room = status.room;
   const facts: Array<[string, string]> = [
-    ['Seats', seatsOf(room.capacity) ?? '—'],
-    ['Layout', room.seatingStyle ? (SEATING_WORDS[room.seatingStyle] ?? '—') : '—'],
-    ['Floor', room.floor || '—'],
-    ['Building', buildingOf(room) || '—'],
+    [t('Seats'), seatsOf(room.capacity) ?? '—'],
+    [t('Layout'), seatingWord(room.seatingStyle) || '—'],
+    [t('Floor'), room.floor || '—'],
+    [t('Building'), buildingOf(room) || '—'],
   ];
   const featured = plan.featured;
   return (
@@ -25,7 +26,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
       <header className="flex flex-none items-center" style={{ gap: u(2) }}>
         <BrandMark ctl={ctl} height={u(5)} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4)}>
+          <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(4)}>
             {room.name}
           </h1>
           <p className="truncate" style={{ ...fs(1.9), color: C.ink2 }} data-door-subtitle>
@@ -33,7 +34,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
           </p>
         </div>
         <WeekButton ctl={ctl} />
-        <div className="flex-none text-right">
+        <div className="flex-none text-end">
           <p className="font-display font-bold leading-none tabular-nums" style={fs(4.6)}>
             {ctl.clock}
           </p>
@@ -42,7 +43,7 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
       </header>
 
       <div className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] grid-rows-[minmax(0,1fr)]' : 'grid-cols-1 grid-rows-[auto_minmax(0,1fr)]'}`} style={{ gap: u(2) }}>
-        <section aria-label="Room status" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl text-white" style={{ backgroundImage: `linear-gradient(150deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: u(2.6), gap: u(1.6) }}>
+        <section aria-label={t('Room status')} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl text-white" style={{ backgroundImage: `linear-gradient(150deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: u(2.6), gap: u(1.6) }}>
           <p className="font-display font-black leading-none tracking-tight" style={fs(status.state === 'SOON' ? 6 : 7.6)} role="status" aria-live="polite">
             {ctl.word}
           </p>
@@ -69,10 +70,9 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
         </section>
 
         <div className={`flex min-h-0 min-w-0 ${wide ? 'flex-col' : 'flex-row'}`} style={{ gap: u(2) }}>
-          <section aria-label="About this room" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.4) }}>
+          <section aria-label={t('About this room')} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.4) }}>
             <h2 className="font-display font-bold" style={fs(2.4)}>
-              About this room
-            </h2>
+              {t('About this room')}</h2>
             <div className="flex min-h-0 flex-1" style={{ gap: u(2) }}>
               <RoomDrawing ctl={ctl} preferPlan className="min-h-0 min-w-0 flex-1" style={{ color: C.ink2 }} />
               <dl className="grid flex-none content-start" style={{ gap: u(1), ...fs(1.8) }}>
@@ -88,11 +88,10 @@ export function InfoBoardTemplate({ ctl, orientation }: TemplateProps) {
             </div>
             <DoorFacilities items={room.equipment ?? []} rows={wide ? 1 : 2} colour={C.brand} heading={false} />
           </section>
-          <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.2) }}>
+          <section aria-label={t('Today')} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl" style={{ ...SOFT_CARD, padding: u(2.4), gap: u(1.2) }}>
             <h2 className="flex-none font-display font-bold" style={fs(2.4)}>
-              Today
-            </h2>
-            <UpcomingList ctl={ctl} includeNow max={wide ? 3 : 4} label="Bookings today" />
+              {t('Today')}</h2>
+            <UpcomingList ctl={ctl} includeNow max={wide ? 3 : 4} label={t('Bookings today')} />
           </section>
         </div>
       </div>

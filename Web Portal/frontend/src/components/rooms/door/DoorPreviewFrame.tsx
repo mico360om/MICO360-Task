@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DoorOrientation } from './door-kit';
 import type { DoorScreenProps } from '../DoorScreen';
+import { t } from '../../../lib/i18n';
 
 /**
  * Door screen templates (Dec 2026): the door screen loads on its own (the templates are a separate download, fetched
@@ -9,7 +10,7 @@ import type { DoorScreenProps } from '../DoorScreen';
 const DoorScreenChunk = lazy(() => import('../DoorScreen'));
 export function LazyDoorScreen(props: DoorScreenProps) {
   return (
-    <Suspense fallback={<div className="grid h-full w-full place-items-center bg-ground text-sm text-ink-2">Loading the door screen…</div>}>
+    <Suspense fallback={<div className="grid h-full w-full place-items-center bg-ground text-sm text-ink-2">{t('Loading the door screen…')}</div>}>
       <DoorScreenChunk {...props} />
     </Suspense>
   );

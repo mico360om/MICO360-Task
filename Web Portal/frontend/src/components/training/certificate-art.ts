@@ -198,15 +198,76 @@ export const CERT_TEXT = {
   bottom: 566,
 } as const;
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/**
+ * Arabic version (Dec 2026): the certificate in the learner's language. English or Arabic (Modern Standard Arabic,
+ * Western digits, the months as written in Oman). The words live here — not in the website's catalogs — because this
+ * file is the PDF's and the screen's one shared copy (no imports).
+ */
+export type CertLang = 'en' | 'ar';
+
+const MONTH_NAMES: Record<CertLang, string[]> = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+};
+
+/** The certificate's fixed words in each language. */
+export const CERT_WORDS: Record<CertLang, Record<'heading' | 'subheading' | 'certifies' | 'completed' | 'through' | 'completedAndIssued' | 'completedOn' | 'issued' | 'score' | 'expiredOn' | 'expires' | 'never' | 'revokedOn' | 'reason' | 'code' | 'issuer' | 'stampRevoked' | 'stampExpired' | 'scan' | 'title', string>> = {
+  en: {
+    heading: 'CERTIFICATE',
+    subheading: 'OF COMPLETION',
+    certifies: 'THIS CERTIFIES THAT',
+    completed: 'has successfully completed',
+    through: 'Issued through {product} · Learning Hub',
+    completedAndIssued: 'Completed and issued',
+    completedOn: 'Completed',
+    issued: 'Issued',
+    score: 'Quiz score',
+    expiredOn: 'Expired on',
+    expires: 'Expires',
+    never: 'Never',
+    revokedOn: 'Revoked on',
+    reason: 'Reason',
+    code: 'Certificate ID',
+    issuer: 'Issued by',
+    stampRevoked: 'REVOKED',
+    stampExpired: 'EXPIRED',
+    scan: 'Scan to verify',
+    title: 'Certificate',
+  },
+  ar: {
+    heading: 'شهادة',
+    subheading: 'إتمام',
+    certifies: 'تُمنح هذه الشهادة إلى',
+    completed: 'لإتمام الدورة التالية بنجاح',
+    through: 'صادرة عبر {product} · مركز التعلّم',
+    completedAndIssued: 'تاريخ الإتمام والإصدار',
+    completedOn: 'تاريخ الإتمام',
+    issued: 'تاريخ الإصدار',
+    score: 'نتيجة الاختبار',
+    expiredOn: 'انتهت صلاحيتها في',
+    expires: 'تنتهي صلاحيتها في',
+    never: 'لا تنتهي',
+    revokedOn: 'أُلغيت في',
+    reason: 'السبب',
+    code: 'رقم الشهادة',
+    issuer: 'أصدرها',
+    stampRevoked: 'ملغاة',
+    stampExpired: 'منتهية',
+    scan: 'امسح للتحقق',
+    title: 'شهادة',
+  },
+};
+
+const langOf = (lang: CertLang | undefined): CertLang => (lang === 'ar' ? 'ar' : 'en');
 
 /**
  * A day on the certificate, in full as on the owner's picture (14 Nov: "14 November 2026"); the rest of the site keeps
  * its short "14 Nov 2026". `key` is the day as 'YYYY-MM-DD' (in the site's zone on the PDF, the device's on screen).
+ * Arabic: "14 نوفمبر 2026".
  */
-export function certificateDay(key: string): string {
+export function certificateDay(key: string, lang?: CertLang): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(key);
-  const month = m ? MONTH_NAMES[Number(m[2]) - 1] : undefined;
+  const month = m ? MONTH_NAMES[langOf(lang)][Number(m[2]) - 1] : undefined;
   return m && month ? `${Number(m[3])} ${month} ${m[1]}` : '';
 }
 
@@ -238,30 +299,32 @@ export interface CertFacts<D> {
  * the course has quizzes; Expires (a day, or Never; Expired on once it has); Revoked on and Reason when revoked; the
  * Certificate ID; Issued by (name, title) when a course has an issuer.
  */
-export function certificateRows<D>(c: CertFacts<D>, day: (at: D) => string): CertRow[] {
+export function certificateRows<D>(c: CertFacts<D>, day: (at: D) => string, lang?: CertLang): CertRow[] {
+  const w = CERT_WORDS[langOf(lang)];
   const rows: CertRow[] = [];
   const completed = day(c.completedAt);
   const issued = day(c.issuedAt);
-  if (completed === issued) rows.push({ key: 'completed', label: 'Completed and issued', value: completed });
-  else rows.push({ key: 'completed', label: 'Completed', value: completed }, { key: 'issued', label: 'Issued', value: issued });
-  if (c.scorePct !== null && c.scorePct !== undefined) rows.push({ key: 'score', label: 'Quiz score', value: `${c.scorePct}%` });
-  if (c.status === 'EXPIRED' && c.expiresAt) rows.push({ key: 'expires', label: 'Expired on', value: day(c.expiresAt) });
-  else rows.push({ key: 'expires', label: 'Expires', value: c.expiresAt ? day(c.expiresAt) : 'Never' });
+  if (completed === issued) rows.push({ key: 'completed', label: w.completedAndIssued, value: completed });
+  else rows.push({ key: 'completed', label: w.completedOn, value: completed }, { key: 'issued', label: w.issued, value: issued });
+  if (c.scorePct !== null && c.scorePct !== undefined) rows.push({ key: 'score', label: w.score, value: `${c.scorePct}%` });
+  if (c.status === 'EXPIRED' && c.expiresAt) rows.push({ key: 'expires', label: w.expiredOn, value: day(c.expiresAt) });
+  else rows.push({ key: 'expires', label: w.expires, value: c.expiresAt ? day(c.expiresAt) : w.never });
   if (c.status === 'REVOKED') {
-    if (c.revokedAt) rows.push({ key: 'revoked', label: 'Revoked on', value: day(c.revokedAt) });
+    if (c.revokedAt) rows.push({ key: 'revoked', label: w.revokedOn, value: day(c.revokedAt) });
     const reason = c.revokedReason?.trim();
-    if (reason) rows.push({ key: 'reason', label: 'Reason', value: reason });
+    if (reason) rows.push({ key: 'reason', label: w.reason, value: reason });
   }
-  rows.push({ key: 'code', label: 'Certificate ID', value: c.code });
+  rows.push({ key: 'code', label: w.code, value: c.code });
   const issuer = c.issuerName?.trim();
-  if (issuer) rows.push({ key: 'issuer', label: 'Issued by', value: c.issuerTitle?.trim() ? `${issuer}, ${c.issuerTitle.trim()}` : issuer });
+  if (issuer) rows.push({ key: 'issuer', label: w.issuer, value: c.issuerTitle?.trim() ? `${issuer}${langOf(lang) === 'ar' ? '، ' : ', '}${c.issuerTitle.trim()}` : issuer });
   return rows;
 }
 
 /** The large faint stamp across an expired or revoked certificate (null while it is valid). */
-export function certificateStamp(status: CertStatus): { text: string; color: string } | null {
-  if (status === 'REVOKED') return { text: 'REVOKED', color: CERT_COLORS.red };
-  if (status === 'EXPIRED') return { text: 'EXPIRED', color: '#57534E' };
+export function certificateStamp(status: CertStatus, lang?: CertLang): { text: string; color: string } | null {
+  const w = CERT_WORDS[langOf(lang)];
+  if (status === 'REVOKED') return { text: w.stampRevoked, color: CERT_COLORS.red };
+  if (status === 'EXPIRED') return { text: w.stampExpired, color: '#57534E' };
   return null;
 }
 
@@ -293,6 +356,8 @@ export interface CertWord {
   x: number;
   baseline: number;
   color: string;
+  /** Arabic certificate: the line's right end (it is set right to left, ending here; `x` is its left end). */
+  end?: number;
 }
 
 export interface CertPlan {
@@ -317,6 +382,8 @@ export interface CertWordsInput {
   rows: CertRow[];
   /** The signature picture's size in pixels (its shape), or null. */
   signature: { width: number; height: number } | null;
+  /** The certificate's language (English when left out): Arabic sets the words right to left (see certificateWords). */
+  lang?: CertLang;
 }
 
 /** Words wrapped to `width` on spaces; a word wider than the line is broken where it must be. */
@@ -385,14 +452,18 @@ function planAt(c: CertWordsInput, measure: CertMeasure, s: number): CertPlan {
   const y = (base: number) => top + (base - top) * s;
   const words: CertWord[] = [];
   const put = (w: Omit<CertWord, 'x' | 'spacing'> & { x?: number; spacing?: number }) => words.push({ x: t.x, spacing: 0, ...w });
+  const ar = c.lang === 'ar';
+  const said = CERT_WORDS[ar ? 'ar' : 'en'];
+  // Arabic: no letter spacing (it would break the joined letters), the heading in the text face (Archivo has no Arabic).
+  const sp = (v: number) => (ar ? 0 : v);
 
-  put({ role: 'heading', text: 'CERTIFICATE', face: 'heading', size: t.heading.size * s, baseline: y(t.heading.baseline), color: CERT_COLORS.ink });
-  put({ role: 'subheading', text: 'OF COMPLETION', face: 'heading', size: t.subheading.size * s, spacing: t.subheading.spacing * s, baseline: y(t.subheading.baseline), color: CERT_COLORS.red });
-  put({ role: 'certifies', text: 'THIS CERTIFIES THAT', face: 'text-bold', size: t.certifies.size * s, spacing: t.certifies.spacing * s, baseline: y(t.certifies.baseline), color: CERT_COLORS.ink });
+  put({ role: 'heading', text: said.heading, face: ar ? 'text-bold' : 'heading', size: t.heading.size * s, baseline: y(t.heading.baseline), color: CERT_COLORS.ink });
+  put({ role: 'subheading', text: said.subheading, face: ar ? 'text-bold' : 'heading', size: t.subheading.size * s, spacing: sp(t.subheading.spacing * s), baseline: y(t.subheading.baseline), color: CERT_COLORS.red });
+  put({ role: 'certifies', text: said.certifies, face: 'text-bold', size: (ar ? 15 : t.certifies.size) * s, spacing: sp(t.certifies.spacing * s), baseline: y(t.certifies.baseline), color: CERT_COLORS.ink });
   const name = c.learnerName.trim();
   const arabic = hasArabicLetters(name);
   put({ role: 'name', text: name, face: arabic ? 'arabic' : 'script', size: certNameSize(name, measure, s), x: arabic ? t.x : t.name.x, baseline: y(t.name.baseline), color: CERT_COLORS.red });
-  put({ role: 'completed', text: 'has successfully completed', face: 'text', size: t.completed.size * s, spacing: t.completed.spacing * s, baseline: y(t.completed.baseline), color: CERT_COLORS.muted });
+  put({ role: 'completed', text: said.completed, face: 'text', size: t.completed.size * s, spacing: sp(t.completed.spacing * s), baseline: y(t.completed.baseline), color: CERT_COLORS.muted });
 
   // The course: one line at 31 pt, shrinking to 20; else two lines (20 → 16); else three (16 → 13), the last cut if it must be.
   const title = c.courseTitle.trim();
@@ -410,7 +481,7 @@ function planAt(c: CertWordsInput, measure: CertMeasure, s: number): CertPlan {
   const company = fitWords(c.companyName.trim(), 'text-bold', { size: t.company.size * s, min: 11 * s, width: column, maxLines: 1 }, measure);
   put({ role: 'company', text: company.lines[0] ?? '', face: 'text-bold', size: company.size, baseline: at, color: CERT_COLORS.ink });
   at += t.through.gap * s;
-  put({ role: 'through', text: `Issued through ${c.productName} · Learning Hub`, face: 'text', size: t.through.size * s, baseline: at, color: CERT_COLORS.muted });
+  put({ role: 'through', text: said.through.replace('{product}', c.productName), face: 'text', size: t.through.size * s, baseline: at, color: CERT_COLORS.muted });
   at += t.rule.gap * s;
   const rule = { x: t.x, y: at, width: t.rule.width, height: 0.8 };
 
@@ -432,7 +503,22 @@ function planAt(c: CertWordsInput, measure: CertMeasure, s: number): CertPlan {
       put({ role: 'value', row: row.key, text, face: 'text-bold', size: value.size, x: t.rows.valueX, baseline: at, color: CERT_COLORS.ink });
     });
   }
-  return { words, rule, signature, bottom: at, scale: s };
+  if (!ar) return { words, rule, signature, bottom: at, scale: s };
+  // Arabic: the column mirrored — every line ends where the English one starts (labels on the right, their values to
+  // their left), the red line and the signature with them. The logo, the shapes and the wreath stay where they are.
+  const mirror = (x: number, width: number) => t.x + t.right - x - width;
+  for (const w of words) {
+    const width = measure(w.text, w.face, w.size, w.spacing);
+    w.x = mirror(w.x, width);
+    w.end = w.x + width;
+  }
+  return {
+    words,
+    rule: { ...rule, x: mirror(rule.x, rule.width) },
+    signature: signature ? { ...signature, x: mirror(signature.x, signature.width) } : null,
+    bottom: at,
+    scale: s,
+  };
 }
 
 /**

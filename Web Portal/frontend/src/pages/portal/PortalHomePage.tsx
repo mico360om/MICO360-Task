@@ -7,6 +7,7 @@ import { CompanyMark, LoadFailed, Loading, ProgressBar, StatusBadge, TOUCH } fro
 import { LearnLinkView } from '../../components/training/LearnLink';
 import { BookIcon } from '../../components/training/training-ui';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { msg, plural, t } from '../../lib/i18n';
 
 /** 1.23 The Client portal's home: the projects shared with this client, as cards. */
 export function PortalHomePage() {
@@ -15,10 +16,10 @@ export function PortalHomePage() {
     <div className="flex flex-col gap-5">
       <div data-tour="portal-projects">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">Your projects</h1>
+          <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">{t('Your projects')}</h1>
           <PortalLearnLink />
         </div>
-        <p className="mt-1 text-sm text-ink-2">The projects the team has shared with you. Open one to follow its progress.</p>
+        <p className="mt-1 text-sm text-ink-2">{t('The projects the team has shared with you. Open one to follow its progress.')}</p>
       </div>
       {q.isPending ? (
         <Loading what="your projects" />
@@ -27,8 +28,8 @@ export function PortalHomePage() {
       ) : q.data.projects.length === 0 ? (
         <EmptyState
           titleAs="h2"
-          title="No projects are shared with you yet."
-          description="When the project team shares a project with you, it appears here."
+          title={t('No projects are shared with you yet.')}
+          description={t('When the project team shares a project with you, it appears here.')}
         />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -66,10 +67,10 @@ function TrainingCard() {
         <BookIcon size={20} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-base font-bold text-ink">Learning Hub</span>
+        <span className="block font-display text-base font-bold text-ink">{t('Learning Hub')}</span>
         <span className="block text-sm text-ink-2">
-          {waiting ? `${waiting} ${waiting === 1 ? 'course' : 'courses'} for you to do` : 'Short courses on using the portal.'}
-          {overdue ? <span className={`ms-2 inline-flex rounded-md px-2 py-0.5 text-xs font-semibold ${OVERDUE_CLASS.chip}`}>{overdue} overdue</span> : null}
+          {waiting ? plural(waiting, { one: '{count} course for you to do', other: '{count} courses for you to do' }) : t('Short courses on using the portal.')}
+          {overdue ? <span className={`ms-2 inline-flex rounded-md px-2 py-0.5 text-xs font-semibold ${OVERDUE_CLASS.chip}`}>{plural(overdue, { one: '{count} overdue', other: '{count} overdue' })}</span> : null}
         </span>
       </span>
     </Link>
@@ -77,13 +78,13 @@ function TrainingCard() {
 }
 
 const MODULE_WORDS: [keyof PortalProjectCard['modules'], string][] = [
-  ['progress', 'Progress & tasks'],
-  ['meetings', 'Meetings & minutes'],
+  ['progress', msg('Progress & tasks')],
+  ['meetings', msg('Meetings & minutes')],
 ];
 
 function ProjectCard({ project: p }: { project: PortalProjectCard }) {
-  const details = [p.code, p.number ? `Project no. ${p.number}` : null].filter(Boolean).join(' · ');
-  const shared = MODULE_WORDS.filter(([m]) => p.modules[m]).map(([, w]) => w);
+  const details = [p.code, p.number ? t('Project no. {number}', { number: p.number }) : null].filter(Boolean).join(' · ');
+  const shared = MODULE_WORDS.filter(([m]) => p.modules[m]).map(([, w]) => t(w));
   return (
     <Link
       to={`/portal/projects/${encodeURIComponent(p.id)}`}
@@ -107,10 +108,10 @@ function ProjectCard({ project: p }: { project: PortalProjectCard }) {
       {p.percentDone !== null ? (
         <div className="mt-auto">
           <div className="mb-1.5 flex items-baseline justify-between text-sm">
-            <span className="text-ink-2">Progress</span>
-            <span className="font-semibold text-ink">{p.percentDone}% done</span>
+            <span className="text-ink-2">{t('Progress')}</span>
+            <span className="font-semibold text-ink">{t('{percent}% done', { percent: p.percentDone })}</span>
           </div>
-          <ProgressBar percent={p.percentDone} label={`${p.name} progress`} />
+          <ProgressBar percent={p.percentDone} label={t('{name} progress', { name: p.name })} />
         </div>
       ) : null}
       {shared.length ? <p className={`text-xs text-ink-2 ${p.percentDone === null ? 'mt-auto' : ''}`}>{shared.join(' · ')}</p> : null}

@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AUDIENCES, COURSE_STATUSES, MODULE_LABELS, TRAINING_MODULES, type Audience, type CourseStatus, type ManageCourseRow, type TrainingModule } from '../../../api/training';
+import { AUDIENCES, COURSE_STATUSES, TRAINING_MODULES, type Audience, type CourseStatus, type ManageCourseRow, type TrainingModule } from '../../../api/training';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -9,10 +9,12 @@ import { LoadError } from '../../ui/LoadError';
 import { fieldClass } from '../../ui/Field';
 import { ModuleIcon } from '../ModuleIcon';
 import { courseIconKey } from '../dashboard-rules';
-import { AUDIENCE_LABELS, COURSE_STATUS_LABELS, CourseStatusChip, DIFFICULTY_LABELS, FilterField, Glyph, Notice, count, minutesText } from './manage-ui';
+import { AUDIENCE_LABELS, COURSE_STATUS_LABELS, CourseStatusChip, DIFFICULTY_LABELS, FilterField, Glyph, Notice, lessonsCount, minutesText, modulesCount } from './manage-ui';
 import { useManageCourses } from './manage-queries';
 import { NewCourseDialog } from './NewCourseDialog';
 import { CourseRowMenu, type RowNotice } from './CourseRowMenu';
+import { plural, t } from '../../../lib/i18n';
+import { moduleLabel } from '../training-words';
 
 type FactsOf = Pick<ManageCourseRow, 'moduleKey' | 'audience' | 'difficulty' | 'lessonCount' | 'minutes'> & Partial<Pick<ManageCourseRow, 'limitedTo' | 'moduleCount'>>;
 
@@ -22,12 +24,12 @@ type FactsOf = Pick<ManageCourseRow, 'moduleKey' | 'audience' | 'difficulty' | '
  */
 export function courseFacts(c: FactsOf): string {
   return [
-    MODULE_LABELS[c.moduleKey],
+    moduleLabel(c.moduleKey),
     AUDIENCE_LABELS[c.audience],
     c.limitedTo || null,
     DIFFICULTY_LABELS[c.difficulty],
-    c.moduleCount ? count(c.moduleCount, 'module') : null,
-    count(c.lessonCount, 'lesson'),
+    c.moduleCount ? modulesCount(c.moduleCount) : null,
+    lessonsCount(c.lessonCount),
     minutesText(c.minutes),
   ]
     .filter((x): x is string => !!x)
@@ -73,42 +75,42 @@ export function CoursesTab() {
       }}
       className="!min-h-[44px] self-start"
     >
-      {archived === 1 ? 'Show the 1 archived course' : `Show the ${archived.toLocaleString('en-US')} archived courses`}
+      {plural(archived, { one: 'Show the {count} archived course', other: 'Show the {count} archived courses' })}
     </Button>
   ) : null;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <FilterField label="Search courses" htmlFor={ids.search} className="min-w-[12rem] flex-[2_1_14rem]">
-          <input id={ids.search} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Course title" className={fieldClass(false, 'w-full')} />
+        <FilterField label={t('Search courses')} htmlFor={ids.search} className="min-w-[12rem] flex-[2_1_14rem]">
+          <input id={ids.search} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder={t('Course title')} className={fieldClass(false, 'w-full')} />
         </FilterField>
-        <FilterField label="Status" htmlFor={ids.status} className="min-w-[9rem] flex-1">
+        <FilterField label={t('Status')} htmlFor={ids.status} className="min-w-[9rem] flex-1">
           <select ref={statusRef} id={ids.status} value={status} onChange={(e) => setStatus(e.target.value as CourseStatus | '')} className={fieldClass(false, 'w-full')}>
-            <option value="">All</option>
+            <option value="">{t('All')}</option>
             {COURSE_STATUSES.map((s) => <option key={s} value={s}>{COURSE_STATUS_LABELS[s]}</option>)}
           </select>
         </FilterField>
-        <FilterField label="Audience" htmlFor={ids.audience} className="min-w-[8rem] flex-1">
+        <FilterField label={t('Audience')} htmlFor={ids.audience} className="min-w-[8rem] flex-1">
           <select id={ids.audience} value={audience} onChange={(e) => setAudience(e.target.value as Audience | '')} className={fieldClass(false, 'w-full')}>
-            <option value="">All</option>
+            <option value="">{t('All')}</option>
             {AUDIENCES.map((a) => <option key={a} value={a}>{AUDIENCE_LABELS[a]}</option>)}
           </select>
         </FilterField>
-        <FilterField label="Module" htmlFor={ids.module} className="min-w-[12rem] flex-1">
+        <FilterField label={t('Module')} htmlFor={ids.module} className="min-w-[12rem] flex-1">
           {/* The chosen module's icon at the start of the field (13 Nov new look; General is no feature's: the book). */}
           <div className="relative">
             {moduleKey ? <ModuleIcon moduleKey={moduleKey === 'general' ? null : moduleKey} size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-2" /> : null}
             <select id={ids.module} value={moduleKey} onChange={(e) => setModule(e.target.value as TrainingModule | '')} className={fieldClass(false, `w-full ${moduleKey ? 'ps-9' : ''}`)}>
-              <option value="">All modules</option>
-              {TRAINING_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABELS[m]}</option>)}
+              <option value="">{t('All modules')}</option>
+              {TRAINING_MODULES.map((m) => <option key={m} value={m}>{moduleLabel(m)}</option>)}
             </select>
           </div>
         </FilterField>
         {!(coursesQ.isSuccess && fetched.length === 0 && !filtered) ? (
           <Button onClick={() => setCreating(true)} className="!min-h-[44px]">
             {Glyph.plus}
-            New course
+            {t('New course')}
           </Button>
         ) : null}
       </div>
@@ -120,32 +122,31 @@ export function CoursesTab() {
             <>
               {' '}
               <Link to={`/training/manage/courses/${encodeURIComponent(notice.editId)}`} className="font-semibold underline">
-                Edit the course
-              </Link>
+                {t('Edit the course')}</Link>
             </>
           ) : null}
         </Notice>
       ) : null}
 
       {coursesQ.isError ? (
-        <LoadError what="the courses" onRetry={() => void coursesQ.refetch()} />
+        <LoadError what={t('the courses')} onRetry={() => void coursesQ.refetch()} />
       ) : coursesQ.isLoading ? (
-        <div className="skeleton h-48 rounded-2xl" role="status" aria-label="Loading courses" />
+        <div className="skeleton h-48 rounded-2xl" role="status" aria-label={t('Loading courses')} />
       ) : courses.length === 0 ? (
         archived && !filtered ? (
-          <EmptyState title="Every course is archived" description="Archived courses aren’t listed here. Show them, or make a new course." action={showArchived} />
+          <EmptyState title={t('Every course is archived')} description={t('Archived courses aren’t listed here. Show them, or make a new course.')} action={showArchived} />
         ) : filtered ? (
-          <EmptyState title="No courses match" description="Try another status, audience, module or search." action={showArchived ?? undefined} />
+          <EmptyState title={t('No courses match')} description={t('Try another status, audience, module or search.')} action={showArchived ?? undefined} />
         ) : (
           <EmptyState
-            title="No courses yet"
-            description="Make the first one: give it a title, add lessons, then publish it."
-            action={<Button onClick={() => setCreating(true)} className="!min-h-[44px]">New course</Button>}
+            title={t('No courses yet')}
+            description={t('Make the first one: give it a title, add lessons, then publish it.')}
+            action={<Button onClick={() => setCreating(true)} className="!min-h-[44px]">{t('New course')}</Button>}
           />
         )
       ) : (
         // No overflow-hidden: a row's ⋯ menu opens below its button and must not be cut off by the list.
-        <ul aria-label="Courses" className="card divide-y divide-line">
+        <ul aria-label={t('Courses')} className="card divide-y divide-line">
           {courses.map((c) => (
             <li key={c.id} className="flex items-start gap-2 py-2.5 pe-2 ps-4">
               <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -155,7 +156,7 @@ export function CoursesTab() {
                       {c.title}
                     </Link>
                     <CourseStatusChip status={c.status} />
-                    {c.unpublishedChanges ? <Badge tone="info">Changes not published</Badge> : null}
+                    {c.unpublishedChanges ? <Badge tone="info">{t('Changes not published')}</Badge> : null}
                   </div>
                   <p data-course-facts className="mt-0.5 flex items-start gap-1.5 text-xs text-ink-2">
                     <ModuleIcon moduleKey={courseIconKey(c)} size={14} className="mt-px" />
@@ -163,7 +164,7 @@ export function CoursesTab() {
                   </p>
                   {c.notice ? <CourseNoticeLine text={c.notice} className="mt-1.5 !py-1.5 !text-xs" /> : null}
                 </div>
-                <p className="flex-none text-sm text-ink-2">{`${c.enrolled.toLocaleString('en-US')} taking it · ${c.completed.toLocaleString('en-US')} finished`}</p>
+                <p className="flex-none text-sm text-ink-2">{t('{enrolled} taking it · {completed} finished', { enrolled: c.enrolled.toLocaleString('en-US'), completed: c.completed.toLocaleString('en-US') })}</p>
               </div>
               <CourseRowMenu course={c} onNotice={setNotice} />
             </li>

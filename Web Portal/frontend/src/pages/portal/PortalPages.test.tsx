@@ -14,6 +14,8 @@ import { useTourStore } from '../../components/training/tour-store';
 import { card as courseCard, detail as courseDetail, lesson as courseLesson, mine as courseMine, myTraining } from '../../components/training/training-fixtures';
 import { PortalApiProvider } from '../../components/portal/portal-context';
 import { PortalPreviewRoutes } from './PortalPreviewRoutes';
+import { act } from '@testing-library/react';
+import { currentLang, setLanguage } from '../../lib/i18n';
 
 /** The portal's API, replaced: each test says what the server answers. */
 const api = vi.hoisted(() => ({
@@ -69,6 +71,7 @@ vi.mock('socket.io-client', () => ({ io, default: io }));
 const notShared = () => new ApiError(404, 'NOT_FOUND', 'This isn’t shared with you.');
 
 let calls: string[] = [];
+let prefCalls: string[] = [];
 function Where() {
   const l = useLocation();
   return <div data-testid="where">{l.pathname}</div>;
@@ -103,9 +106,15 @@ beforeEach(() => {
   api.training.mockResolvedValue(EMPTY_PORTAL_TRAINING);
   api.trainingSummary.mockResolvedValue({ assigned: 0, overdue: 0, inProgress: 0, tour: { show: false } });
   useTourStore.setState({ open: false, autoShown: false });
-  // Anything else the page asks the server (it must ask nothing else) is recorded.
+  // Anything else the page asks the server (it must ask nothing else) is recorded. Stage G (Arabic): a client reads
+  // its own language from /users/me/preferences (a reviewed `both` route) — that one is answered, not recorded.
   calls = [];
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  prefCalls = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith('/users/me/preferences')) {
+      prefCalls.push(init?.method ?? 'GET');
+      return new Response(JSON.stringify({ data: { timeZone: null, weekStart: null, locale: 'en' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     calls.push(String(url));
     return new Response(JSON.stringify({ error: { code: 'CLIENT_NOT_ALLOWED', message: 'no' } }), { status: 403 });
   }));
@@ -117,6 +126,22 @@ afterEach(() => {
 });
 
 describe('Client portal: the shell and home', () => {
+  // Arabic version, stage G: the client chooses its language with the same ع button, saved on its own account.
+  it('the header has the language button: Arabic turns the portal right to left and is saved on the client’s account', async () => {
+    api.me.mockResolvedValue(home([card()]));
+    renderAt('/portal');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your projects' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Language: English' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'العربية' }));
+    await waitFor(() => expect(currentLang()).toBe('ar'));
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(await screen.findByRole('heading', { level: 1, name: 'مشاريعك' })).toBeInTheDocument();
+    await waitFor(() => expect(prefCalls).toContain('PUT'));
+    expect(calls).toEqual([]);
+    await act(() => setLanguage('en'));
+    localStorage.clear();
+  });
+
   it('shows the client’s projects as cards — company, project, status, progress — in the portal’s own shell', async () => {
     api.me.mockResolvedValue(home([card(), card({ id: 'p2', code: 'RIG', name: 'Rig survey', company: null, percentDone: null, modules: { progress: false, meetings: true } })]));
     renderAt('/portal');
@@ -1066,6 +1091,7 @@ describe('Client portal: signing in', () => {
     api.whereIs.mockResolvedValue({ projectId: 'p1', meetingId: 'm1' });
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const u = String(url);
+      if (u.endsWith('/users/me/preferences')) return json({ data: { timeZone: null, weekStart: null, locale: 'en' } });
       calls.push(u);
       if (init?.method === 'HEAD') return new Response(null, { status: 404 });
       if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: '', emailEnabled: true, androidAppUrl: null } });

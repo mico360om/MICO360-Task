@@ -80,6 +80,8 @@ const roomBody = z
     doorIdentify: z.enum(['PIN', 'ANYONE', 'QR']).optional(),
     checkInGrace: z.number().int().min(0).max(60).optional(),
     privateAllowed: z.boolean().optional(),
+    // Arabic version (Dec 2026): the language the room's door screens show.
+    doorLanguage: z.enum(['en', 'ar']).optional(),
     // 1.29 room details: how the seats are set out (null: not set).
     seatingStyle: z.enum(SEATING_STYLES).nullable().optional(),
     // Door screen templates (Dec 2026): the room's own template (null: the site default).

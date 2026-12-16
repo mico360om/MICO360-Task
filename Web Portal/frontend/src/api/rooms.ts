@@ -181,6 +181,8 @@ export interface RoomSettings {
   doorIdentify: 'PIN' | 'ANYONE' | 'QR';
   checkInGrace: number;
   privateAllowed: boolean;
+  /** Arabic version (Dec 2026): the language its door screens show (absent from an older server: English). */
+  doorLanguage?: 'en' | 'ar';
 }
 export type AdminRoomFull = AdminRoom & Partial<RoomSettings>;
 
@@ -287,6 +289,8 @@ export interface DoorStatus {
   };
   /** Door screen templates (Dec 2026): the layout to draw (the room's own, else the site default; absent: Classic). */
   template?: string;
+  /** Arabic version (Dec 2026): the room's Screen language (absent: an older server — English). */
+  language?: 'en' | 'ar';
   /** 1.34.0: the building's home company — the door's brand (its logo; none: the MICO360 logo). Absent: older server. */
   homeCompany?: DoorCompany | null;
   door: { bookNow: boolean; checkIn: boolean; endEarly: boolean; extend: boolean; identify: 'PIN' | 'ANYONE' | 'QR'; checkInGrace: number };

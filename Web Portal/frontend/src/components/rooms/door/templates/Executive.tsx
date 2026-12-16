@@ -1,9 +1,10 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { timeRange } from '../../door-layout';
-import { u } from '../door-kit';
+import { moreLaterToday, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 6 "Executive" — dark charcoal with MICO360 red accents and large light type: the room, the clock and the
@@ -22,7 +23,7 @@ function Panel({ ctl, label, booking, empty, accent }: { ctl: DoorController; la
       {booking ? (
         <>
           <p className="line-clamp-2 font-display font-bold leading-tight [overflow-wrap:anywhere]" style={fs(4.2)} data-door-title>
-            {booking.private ? 'Booked' : booking.title}
+            {booking.private ? t('Booked') : booking.title}
           </p>
           <div className="flex min-w-0 flex-wrap items-center justify-between" style={{ gap: u(2) }}>
             <Booker booking={booking} tone="dark" size={5} />
@@ -50,14 +51,14 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
   const later = rest.slice(0, 3);
   return (
     <div className={`flex h-full w-full overflow-hidden ${wide ? 'flex-row' : 'flex-col'}`} style={{ backgroundColor: C.charcoal, color: '#FFFFFF', padding: u(3.4), gap: u(3) }}>
-      <section aria-label="Room status" className="flex min-h-0 flex-none flex-col" style={{ width: wide ? '38%' : undefined, gap: u(wide ? 2.4 : 1.6) }}>
+      <section aria-label={t('Room status')} className="flex min-h-0 flex-none flex-col" style={{ width: wide ? '38%' : undefined, gap: u(wide ? 2.4 : 1.6) }}>
         <div className="flex items-center justify-between" style={{ gap: u(2) }}>
           <BrandMark ctl={ctl} height={u(4.6)} chip />
           <span className="h-1 flex-1 rounded-full" style={{ backgroundColor: C.brand }} aria-hidden="true" />
           <WeekButton ctl={ctl} tone="dark" />
         </div>
         <div className="min-w-0">
-          <h1 className="truncate font-display font-semibold leading-tight tracking-tight" style={fs(wide ? 5 : 4.6)}>
+          <h1 dir="auto" className="rtl:text-right truncate font-display font-semibold leading-tight tracking-tight" style={fs(wide ? 5 : 4.6)}>
             {status.room.name}
           </h1>
           <p className="truncate font-light" style={{ ...fs(2), color: 'rgba(255,255,255,0.7)' }} data-door-subtitle>
@@ -88,11 +89,11 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
         <OfflineBadge ctl={ctl} dark />
       </section>
 
-      <section aria-label="Today" className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: u(2) }}>
-        <Panel ctl={ctl} label={status.current ? 'Now' : status.state === 'SOON' ? 'Starting soon' : 'Now'} booking={nowBooking} empty="Available — no meeting now" accent={accent} />
-        <Panel ctl={ctl} label="Next" booking={nextBooking} empty="Nothing else today" accent="rgba(255,255,255,0.6)" />
+      <section aria-label={t('Today')} className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: u(2) }}>
+        <Panel ctl={ctl} label={status.current ? t('Now') : status.state === 'SOON' ? t('Starting soon') : t('Now')} booking={nowBooking} empty={t('Available — no meeting now')} accent={accent} />
+        <Panel ctl={ctl} label={t('Next')} booking={nextBooking} empty={t('Nothing else today')} accent="rgba(255,255,255,0.6)" />
         {later.length ? (
-          <ul aria-label="Later today" className="flex min-w-0 flex-none flex-wrap" style={{ gap: `${u(0.6)} ${u(2.4)}`, ...fs(1.8), color: 'rgba(255,255,255,0.75)' }}>
+          <ul aria-label={t('Later today')} className="flex min-w-0 flex-none flex-wrap" style={{ gap: `${u(0.6)} ${u(2.4)}`, ...fs(1.8), color: 'rgba(255,255,255,0.75)' }}>
             {later.map((r) => (
               <li key={r.id} className="min-w-0 truncate">
                 <span className="tabular-nums" style={{ color: '#FFFFFF' }}>
@@ -103,7 +104,7 @@ export function ExecutiveTemplate({ ctl, orientation }: TemplateProps) {
             ))}
             {rest.length > later.length ? (
               <li className="min-w-0 truncate font-semibold" data-door-more>
-                +{rest.length - later.length} more later today
+                {moreLaterToday(rest.length - later.length)}
               </li>
             ) : null}
           </ul>

@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { portal, type PortalApi } from '../../api/portal';
+import { msg, t } from '../../lib/i18n';
 
 /**
  * 1.23.7 Which API the Client portal's pages read through: the signed-in client's own (the default), or an
@@ -24,7 +25,7 @@ export const usePortalApi = (): PortalApi => useContext(PortalContext).api;
 export const usePortalPreview = (): boolean => useContext(PortalContext).preview;
 
 /** What a switched-off action says when pointed at, in a preview. */
-export const PREVIEW_HINT = 'Preview — the client can use this; it’s switched off here.';
+export const PREVIEW_HINT = msg('Preview — the client can use this; it’s switched off here.');
 
 export interface PreviewOff {
   /** Switched off (a preview). */
@@ -39,4 +40,4 @@ const ON: PreviewOff = { disabled: false, title: undefined, className: '' };
 const OFF: PreviewOff = { disabled: true, title: PREVIEW_HINT, className: 'disabled:!pointer-events-auto disabled:cursor-not-allowed disabled:!translate-y-0' };
 
 /** In a preview every action is shown but switched off, with a hint saying why; for the client it is untouched. */
-export const usePreviewOff = (): PreviewOff => (usePortalPreview() ? OFF : ON);
+export const usePreviewOff = (): PreviewOff => (usePortalPreview() ? { ...OFF, title: t(PREVIEW_HINT) } : ON);

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTrainingAccess } from './training-queries';
+import { msg, t as tx } from '../../lib/i18n';
 
 /**
  * The Learning Hub's tabs (owner, 11 Nov night: one page look): My learning and All courses for everyone; Manage (the
@@ -16,10 +17,10 @@ interface HubLink {
   to: string;
 }
 
-const MINE: HubLink = { key: 'mine', label: 'My learning', to: '/training' };
-const CATALOGUE: HubLink = { key: 'catalogue', label: 'All courses', to: '/training?tab=catalogue' };
-const MANAGE: HubLink = { key: 'manage', label: 'Manage', to: '/training/manage' };
-const REPORTS: HubLink = { key: 'reports', label: 'Reports', to: '/training/manage?tab=reports' };
+const MINE: HubLink = { key: 'mine', label: msg('My learning'), to: '/training' };
+const CATALOGUE: HubLink = { key: 'catalogue', label: msg('All courses'), to: '/training?tab=catalogue' };
+const MANAGE: HubLink = { key: 'manage', label: msg('Manage'), to: '/training/manage' };
+const REPORTS: HubLink = { key: 'reports', label: msg('Reports'), to: '/training/manage?tab=reports' };
 
 /** The tabs this person has (before the server answers: the two everyone has). */
 export function hubTabs(access: { manager?: boolean; teamReports?: boolean } | undefined): HubLink[] {
@@ -59,7 +60,7 @@ export function LearningHubTabs({ current }: { current: HubTab | null }) {
   };
 
   return (
-    <nav ref={strip} aria-label="Learning Hub" onKeyDown={onKeyDown} className="-mb-px flex min-w-0 gap-1 overflow-x-auto border-b border-line">
+    <nav ref={strip} aria-label={tx('Learning Hub')} onKeyDown={onKeyDown} className="-mb-px flex min-w-0 gap-1 overflow-x-auto border-b border-line">
       {tabs.map((t) => {
         const here = t.key === current;
         return (
@@ -76,7 +77,7 @@ export function LearningHubTabs({ current }: { current: HubTab | null }) {
               here ? 'border-brand text-brand' : 'border-transparent text-ink-2 hover:text-ink'
             }`}
           >
-            {t.label}
+            {tx(t.label)}
           </Link>
         );
       })}

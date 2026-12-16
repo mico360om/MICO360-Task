@@ -134,7 +134,7 @@ describe('Manage rooms → View tablet screen', () => {
     const user = userEvent.setup();
     wrap(<RoomScreenDialog roomId="r1" roomName="Room 1" onClose={() => {}} />);
     await waitFor(() => expect(screenEl()?.dataset.doorOrientation).toBe('landscape'));
-    await user.click(screen.getByRole('button', { name: 'portrait' }));
+    await user.click(screen.getByRole('button', { name: 'Portrait' }));
     await waitFor(() => expect(screenEl()?.dataset.doorOrientation).toBe('portrait'));
     await user.click(screen.getByRole('button', { name: 'Full screen' }));
     expect(document.querySelector('[data-room-screen-stage][data-full-screen="true"] [data-door-template]')).toBeTruthy();

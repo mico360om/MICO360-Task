@@ -10,6 +10,7 @@ import { lessonPath, useLearner } from './learner';
 import { outlineButtonText, outlineHeading, type LessonOutlineModel } from './lesson-nav';
 import { LessonKindIcon, LockIcon, TOUCH_MIN, TickIcon } from './training-ui';
 import { LESSON_KIND_WORDS, minutesText } from './training-words';
+import { t } from '../../lib/i18n';
 
 /**
  * The lesson page's way around (1.23.36, "Lesson + module outline"): with room for two columns (twoColumnQuery: 1280 px
@@ -96,7 +97,7 @@ function OutlineHead({ outline, headingId }: { outline: LessonOutlineModel; head
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex-none text-xs font-semibold text-ink-2">{`${outline.done} of ${outline.total} done`}</span>
+        <span className="flex-none text-xs font-semibold text-ink-2">{t('{done} of {total} done', { done: outline.done, total: outline.total })}</span>
         <span aria-hidden="true" className="block h-1.5 min-w-[3rem] flex-1 overflow-hidden rounded-full bg-line">
           <span className={`block h-full rounded-full ${pct >= 100 ? STATUS_CLASS.DONE.dot : 'bg-brand'}`} style={{ width: `${pct}%` }} />
         </span>
@@ -112,7 +113,7 @@ function OutlineHead({ outline, headingId }: { outline: LessonOutlineModel; head
 export function OutlineList({ outline, courseId, onPick }: { outline: LessonOutlineModel; courseId: string; onPick?: () => void }) {
   const side = useLearner();
   return (
-    <ol aria-label="Lessons" className="flex flex-col gap-0.5">
+    <ol aria-label={t('Lessons')} className="flex flex-col gap-0.5">
       {outline.items.map((l, i) => {
         const minutes = minutesText(l.minutes);
         const inner = (
@@ -129,27 +130,26 @@ export function OutlineList({ outline, courseId, onPick }: { outline: LessonOutl
               </span>
               <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-2">
                 <LessonKindIcon kind={l.kind} size={12} />
-                <span className="sr-only">{LESSON_KIND_WORDS[l.kind]}</span>
+                <span className="sr-only">{t(LESSON_KIND_WORDS[l.kind])}</span>
                 {minutes ? <span>{minutes}</span> : null}
-                {l.review ? <span className="rounded-md bg-warning-soft px-1.5 py-px text-[11px] font-semibold text-warning">Review</span> : null}
+                {l.review ? <span className="rounded-md bg-warning-soft px-1.5 py-px text-[11px] font-semibold text-warning">{t('Review')}</span> : null}
                 {l.locked ? (
                   <span className="inline-flex items-center gap-1 font-semibold">
                     <LockIcon size={11} />
-                    Locked
-                  </span>
+                    {t('Locked')}</span>
                 ) : null}
               </span>
             </span>
-            {l.done ? <span className="sr-only">, done</span> : null}
+            {l.done ? <span className="sr-only">{t(', done')}</span> : null}
           </>
         );
         const row = 'flex min-h-11 items-start gap-2.5 rounded-lg border-s-[3px] px-2 py-2';
         return (
           <li key={l.id}>
             {l.locked ? (
-              <div className={`${row} border-transparent`} title="Finish the lessons before it first">
+              <div className={`${row} border-transparent`} title={t('Finish the lessons before it first')}>
                 {inner}
-                <span className="sr-only">: finish the lessons before it first.</span>
+                <span className="sr-only">{t(': finish the lessons before it first.')}</span>
               </div>
             ) : (
               <Link
@@ -205,13 +205,12 @@ export function OutlinePanel({
   );
   if (!outline) {
     return (
-      <aside aria-label="Where next" data-lesson-panel className={`card flex min-w-0 flex-col gap-3 p-4 lg:sticky lg:overflow-y-auto ${stick}`}>
+      <aside aria-label={t('Where next')} data-lesson-panel className={`card flex min-w-0 flex-col gap-3 p-4 lg:sticky lg:overflow-y-auto ${stick}`}>
         {problem ? (
           <div className="flex flex-col items-start gap-2">
             <p className="text-sm text-ink-2">{problem.text}</p>
             <Button variant="secondary" size="sm" className={TOUCH_MIN} onClick={problem.retry}>
-              Try again
-            </Button>
+              {t('Try again')}</Button>
           </div>
         ) : null}
         {foot}
@@ -273,8 +272,7 @@ export function OutlineSheet({ outline, courseId, allTo, allLabel, onClose }: { 
               <OutlineHead outline={outline} headingId={id} />
             </div>
             <Button variant="secondary" size="sm" className={`flex-none ${TOUCH_MIN}`} onClick={onClose}>
-              Close
-            </Button>
+              {t('Close')}</Button>
           </div>
           <OutlineList outline={outline} courseId={courseId} onPick={onClose} />
           <Link to={allTo} onClick={onClose} className={`${linkClass} self-center`}>
@@ -324,10 +322,9 @@ export function BackToLesson({ courseId, lessonId, title }: { courseId: string; 
   const side = useLearner();
   if (!lessonId) return null;
   return (
-    <Link to={lessonPath(side.base, courseId, lessonId)} aria-label={title ? `Back: ${title}` : 'Back'} className={buttonClass('secondary', 'md', `flex-none gap-1.5 !px-3 ${TOUCH_MIN}`)}>
+    <Link to={lessonPath(side.base, courseId, lessonId)} aria-label={title ? t('Back: {title}', { title }) : t('Back')} className={buttonClass('secondary', 'md', `flex-none gap-1.5 !px-3 ${TOUCH_MIN}`)}>
       <BackChevron />
-      Back
-    </Link>
+      {t('Back')}</Link>
   );
 }
 

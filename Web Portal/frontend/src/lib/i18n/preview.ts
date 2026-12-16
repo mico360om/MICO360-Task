@@ -1,27 +1,27 @@
 import { useLocation } from 'react-router-dom';
-import { useAuthStore } from '../../stores/auth-store';
 import { useLanguage } from './index';
 
 /**
  * Where the language switch and the account's language apply (Arabic version, Dec 2026). Owner, 1.41: every staff
  * member may always choose English or Arabic — the "Arabic (preview)" site setting that decided it was retired.
- * The client portal, shared client links, door screens and certificate checks are a later stage (and must make no
- * staff request): there nothing is shown, read or changed.
+ * Stage G (Dec 2026): client accounts choose too — the same ع button in the Client portal, saved on their own
+ * account (the server lets a client read and save its own preferences). Pages with no account of their own keep
+ * the device's language: shared client links, door screens (the room's "Screen language" decides) and
+ * certificate checks never follow an account.
  */
-const OUTSIDE = /^\/(portal|client|door|verify)(\/|$)/;
+const OUTSIDE = /^\/(client|door|verify)(\/|$)/;
 
-/** May the language switch show here? Everyone but a signed-in client account (the sign-in pages: always). */
+/** May the language switch show here? Everyone — staff, client accounts and the sign-in pages. */
 export function useLanguageSwitchShown(): boolean {
-  return !useAuthStore((s) => s.isAuthenticated && s.isClient());
+  return true;
 }
 
 /**
  * Once, at the app's root: draws the page again when the language changes. True when the account's language should
- * be followed (language-sync.ts) — anywhere but the client portal and the other pages outside the staff site.
+ * be followed (language-sync.ts) — the staff site and the Client portal, never the pages outside any account.
  */
 export function useLanguageGate(): boolean {
   useLanguage();
   const { pathname } = useLocation();
-  const client = useAuthStore((s) => s.isClient());
-  return !client && !OUTSIDE.test(pathname);
+  return !OUTSIDE.test(pathname);
 }

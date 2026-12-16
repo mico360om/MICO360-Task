@@ -50,6 +50,7 @@ import {
 } from './training-types';
 import { videoInfo } from './training-video';
 import { CLIENT_GUIDE_KEY, USER_TRAINING_KEY } from './starter/starter-courses';
+import { starterText, trainingLangOf, type TrainingLang } from './starter/starter-locale';
 
 /**
  * Taking training (owner request; rulings R1–R3, R6, R9–R12, R15): My training, the catalogue, a course, its
@@ -1168,7 +1169,18 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
       return { name: f.name, mimeType: f.mimeType, content };
     },
 
-    async certificatePdf(userId: string, mode: LearnerMode, certificateId: unknown): Promise<{ pdf: Buffer; fileName: string }> {
+    /** Arabic version (Dec 2026): the person's own language (User.locale) — training answers fall back to it. */
+    async localeOf(userId: string): Promise<TrainingLang> {
+      try {
+        const u = await prisma.user.findUnique({ where: { id: userId }, select: { locale: true } });
+        return trainingLangOf(u?.locale);
+      } catch {
+        return 'en';
+      }
+    },
+
+    /** `lang` (Arabic version, Dec 2026): the certificate's language — a built-in course's title in it; the file name stays as before. */
+    async certificatePdf(userId: string, mode: LearnerMode, certificateId: unknown, lang: TrainingLang = 'en'): Promise<{ pdf: Buffer; fileName: string }> {
       const p = await who(userId, mode);
       const c = await prisma.trainingCertificate.findUnique({ where: { id: idOf(certificateId, 'Certificate') } });
       if (!c) throw notFound('Certificate');
@@ -1200,7 +1212,7 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
         {
           code: c.code,
           learnerName: c.learnerName,
-          courseTitle: c.courseTitle,
+          courseTitle: starterText(c.courseTitle, lang),
           issuedAt: c.issuedAt,
           completedAt: c.completedAt ?? c.issuedAt,
           expiresAt: c.expiresAt,
@@ -1214,6 +1226,7 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
           revokedReason: c.revokedReason,
           company: brand,
           timeZone: ctx.timeZone,
+          lang,
         },
         { printedBy: p.name, now },
       );

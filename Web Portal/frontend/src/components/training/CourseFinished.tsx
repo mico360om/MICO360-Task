@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { Button } from '../ui/Button';
 import { useLearner } from './learner';
-import { AwardIcon, TOUCH_MIN, trainingProblem } from './training-ui';
+import { AwardIcon, TOUCH_MIN, TrainingPhrase, trainingProblem } from './training-ui';
+import { t } from '../../lib/i18n';
 
 /**
  * The course is finished (12 Nov §4, §5): said once, plainly, with the certificate to download when there is one.
@@ -24,7 +25,7 @@ export function CourseFinished({ title, certificateId, focus = true }: { title: 
       const blob = await side.api.certificatePdf(certificateId);
       downloadBlob(fileNameOf(blob) ?? 'certificate.pdf', blob);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t download the certificate.'));
+      setError(trainingProblem(err, t('Couldn’t download the certificate.')));
     } finally {
       setBusy(false);
     }
@@ -35,15 +36,16 @@ export function CourseFinished({ title, certificateId, focus = true }: { title: 
         <AwardIcon size={24} />
       </span>
       <h2 id="course-finished" ref={heading} tabIndex={-1} className="font-display text-xl font-bold text-ink outline-none">
-        Course completed
-      </h2>
+        {t('Course completed')}</h2>
       <p className="max-w-md text-sm text-ink-2">
-        Well done — you finished <span className="font-semibold text-ink">{title}</span>.{certificateId ? ' Your certificate is ready.' : ''}
+        <TrainingPhrase
+          text={certificateId ? t('Well done — you finished {course}. Your certificate is ready.') : t('Well done — you finished {course}.')}
+          parts={{ course: <bdi className="font-semibold text-ink">{title}</bdi> }}
+        />
       </p>
       {certificateId ? (
         <Button className={TOUCH_MIN} loading={busy} onClick={() => void download()}>
-          Download certificate (PDF)
-        </Button>
+          {t('Download certificate (PDF)')}</Button>
       ) : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">

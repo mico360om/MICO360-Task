@@ -1,37 +1,43 @@
-import type { CertificateRef, CertificateStatus, CourseCard, Difficulty, EnrolmentStatus, LessonKind, ModuleOutline, MyCourseState, MyTraining } from '../../api/training';
-import { dayText, instantDayText } from '../../lib/day-words';
+import type { CertificateRef, CertificateStatus, CourseCard, Difficulty, EnrolmentStatus, GroupKey, LessonKind, ModuleOutline, MyCourseState, MyTraining, TrainingModule } from '../../api/training';
+import { dayKeyIn, dayText, instantDayText } from '../../lib/day-words';
+import { currentLang, msg, plural, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
-/** Training's words, in one place (pure, tested). Dates the site's way: "14 Nov", "14 Nov 2027" (another year). */
+/**
+ * Training's words, in one place (pure, tested). Dates the site's way: "14 Nov", "14 Nov 2027" (another year).
+ * Arabic version (Dec 2026): the maps hold English marked with msg() — the place that shows one calls t(); the
+ * sentences are t()/plural(), and days in Arabic come from lib/i18n/format.
+ */
 
-export const DIFFICULTY_WORDS: Record<Difficulty, string> = { BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' };
+export const DIFFICULTY_WORDS: Record<Difficulty, string> = { BEGINNER: msg('Beginner'), INTERMEDIATE: msg('Intermediate'), ADVANCED: msg('Advanced') };
 
-export const LESSON_KIND_WORDS: Record<LessonKind, string> = { VIDEO: 'Video', GUIDE: 'Step-by-step guide', DOCUMENT: 'Document', QUIZ: 'Quiz' };
+export const LESSON_KIND_WORDS: Record<LessonKind, string> = { VIDEO: msg('Video'), GUIDE: msg('Step-by-step guide'), DOCUMENT: msg('Document'), QUIZ: msg('Quiz') };
 
 export const STATUS_WORDS: Record<EnrolmentStatus, string> = {
-  NOT_STARTED: 'Not started',
-  IN_PROGRESS: 'In progress',
-  COMPLETED: 'Completed',
-  REVIEW: 'Review the changes',
-  RETAKE: 'Retake due',
+  NOT_STARTED: msg('Not started'),
+  IN_PROGRESS: msg('In progress'),
+  COMPLETED: msg('Completed'),
+  REVIEW: msg('Review the changes'),
+  RETAKE: msg('Retake due'),
 };
 
-export const CERTIFICATE_WORDS: Record<CertificateStatus, string> = { VALID: 'Valid', EXPIRED: 'Expired', REVOKED: 'Revoked' };
+export const CERTIFICATE_WORDS: Record<CertificateStatus, string> = { VALID: msg('Valid'), EXPIRED: msg('Expired'), REVOKED: msg('Revoked') };
 
 /** "5 min", "1 h", "1 h 25 min"; '' for none. */
 export function minutesText(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m === 0) return '';
-  if (m < 60) return `${m} min`;
+  if (m < 60) return t('{m} min', { m });
   const h = Math.floor(m / 60);
   const rest = m % 60;
-  return rest ? `${h} h ${rest} min` : `${h} h`;
+  return rest ? t('{h} h {rest} min', { h, rest }) : t('{h} h', { h });
 }
 
 /** "1 lesson", "6 lessons". */
-export const lessonsText = (n: number) => `${n} ${n === 1 ? 'lesson' : 'lessons'}`;
+export const lessonsText = (n: number) => plural(n, { one: '{count} lesson', other: '{count} lessons' });
 
 /** "1 module", "8 modules". */
-export const modulesText = (n: number) => `${n} ${n === 1 ? 'module' : 'modules'}`;
+export const modulesText = (n: number) => plural(n, { one: '{count} module', other: '{count} modules' });
 
 /**
  * How far along (1.23.30 review: in lessons, not a percentage): "0 of 3 lessons"; the one course with modules:
@@ -39,38 +45,49 @@ export const modulesText = (n: number) => `${n} ${n === 1 ? 'module' : 'modules'
  */
 export function progressWords(c: Pick<CourseCard, 'lessonCount'> & { mine: Pick<MyCourseState, 'lessonsDone' | 'modules'> }): string {
   const m = c.mine.modules;
-  if (m) return `${m.done} of ${modulesText(m.total)}`;
-  return `${c.mine.lessonsDone} of ${lessonsText(c.lessonCount)}`;
+  if (m) return plural(m.total, { one: '{done} of {count} module', other: '{done} of {count} modules' }, { done: m.done });
+  return plural(c.lessonCount, { one: '{done} of {count} lesson', other: '{done} of {count} lessons' }, { done: c.mine.lessonsDone });
 }
 
 /** D3: "New for your role: 2" (modules added for a grown role after the course was finished). */
-export const newForRoleText = (n: number) => `New for your role: ${n}`;
+export const newForRoleText = (n: number) => t('New for your role: {n}', { n });
 
 /** A module's state for the person: "Not started", "In progress · 2 of 5 lessons", "Done · 3 Nov 2026". */
 export function moduleStatusWords(m: Pick<ModuleOutline, 'status' | 'lessonsDone' | 'lessonCount' | 'doneAt'>): string {
-  if (m.status === 'DONE') return m.doneAt ? `Done · ${instantDayText(m.doneAt)}` : 'Done';
-  if (m.status === 'IN_PROGRESS') return `In progress · ${m.lessonsDone} of ${lessonsText(m.lessonCount)}`;
-  return 'Not started';
+  if (m.status === 'DONE') return m.doneAt ? t('Done · {day}', { day: instantDay(m.doneAt) }) : t('Done');
+  if (m.status === 'IN_PROGRESS') return plural(m.lessonCount, { one: 'In progress · {done} of {count} lesson', other: 'In progress · {done} of {count} lessons' }, { done: m.lessonsDone });
+  return t('Not started');
+}
+
+/** A day key in the page's language when it isn't English ("14 نوفمبر 2026"), never moved by a time zone. */
+function localDay(key: string, year: boolean): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(key ?? '')) return '';
+  return fmtDate(`${key.slice(0, 10)}T12:00:00Z`, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 }
 
 /** A day ('YYYY-MM-DD') without the year when it is this year's: "14 Nov"; "14 Nov 2027". */
 export function shortDay(key: string, now: Date = new Date()): string {
-  return dayText(key, { year: key.slice(0, 4) !== String(now.getFullYear()) });
+  const year = key.slice(0, 4) !== String(now.getFullYear());
+  return currentLang() === 'en' ? dayText(key, { year }) : localDay(key, year);
 }
 
 /** An instant's day in the device's zone: "3 Nov 2026". */
 /** qa124: a certificate's days are given in the company's time zone (as its PDF), when one is passed. */
-export const instantDay = (iso: string, timeZone?: string) => instantDayText(iso, timeZone);
+export const instantDay = (iso: string, timeZone?: string) => {
+  if (currentLang() === 'en') return instantDayText(iso, timeZone);
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : localDay(dayKeyIn(d, timeZone), true);
+};
 
 /** "Due 14 Nov" (null without a due day). */
 export function dueText(mine: Pick<MyCourseState, 'dueDay'>, now: Date = new Date()): string | null {
-  return mine.dueDay ? `Due ${shortDay(mine.dueDay, now)}` : null;
+  return mine.dueDay ? t('Due {day}', { day: shortDay(mine.dueDay, now) }) : null;
 }
 
 /** "4.5 · 12 ratings", "No ratings yet". */
 export function ratingText(rating: { average: number | null; count: number }): string {
-  if (!rating.count || rating.average === null) return 'No ratings yet';
-  return `${rating.average.toFixed(1).replace(/\.0$/, '')} · ${rating.count} ${rating.count === 1 ? 'rating' : 'ratings'}`;
+  if (!rating.count || rating.average === null) return t('No ratings yet');
+  return plural(rating.count, { one: '{average} · {count} rating', other: '{average} · {count} ratings' }, { average: rating.average.toFixed(1).replace(/\.0$/, '') });
 }
 
 export type CourseAction = 'start' | 'resume' | 'review' | 'changes' | 'retake';
@@ -94,11 +111,11 @@ export type ChipTone = 'overdue' | 'due' | 'done';
  * "Retake due"; none otherwise — how far along is said in lessons beside it (progressWords, 1.23.30 review).
  */
 export function cardChip(m: Pick<MyCourseState, 'status' | 'overdue' | 'dueDay'>, now: Date = new Date()): { text: string; tone: ChipTone } | null {
-  if (m.status !== 'COMPLETED' && m.overdue && m.dueDay) return { text: `Overdue · was due ${shortDay(m.dueDay, now)}`, tone: 'overdue' };
-  if (m.status === 'COMPLETED') return { text: 'Done', tone: 'done' };
-  if (m.dueDay) return { text: `Due ${shortDay(m.dueDay, now)}`, tone: 'due' };
-  if (m.status === 'REVIEW') return { text: 'Review the changes', tone: 'due' };
-  if (m.status === 'RETAKE') return { text: 'Retake due', tone: 'due' };
+  if (m.status !== 'COMPLETED' && m.overdue && m.dueDay) return { text: t('Overdue · was due {day}', { day: shortDay(m.dueDay, now) }), tone: 'overdue' };
+  if (m.status === 'COMPLETED') return { text: t('Done'), tone: 'done' };
+  if (m.dueDay) return { text: t('Due {day}', { day: shortDay(m.dueDay, now) }), tone: 'due' };
+  if (m.status === 'REVIEW') return { text: t('Review the changes'), tone: 'due' };
+  if (m.status === 'RETAKE') return { text: t('Retake due'), tone: 'due' };
   return null;
 }
 
@@ -143,12 +160,12 @@ export function learningGroups(d: Pick<MyTraining, 'assigned' | 'inProgress' | '
  */
 export function quizFacts(q: { questionCount: number; passMark: number; maxAttempts: number | null; attemptsUsed: number; timeLimitMinutes: number | null }, minutes: number): string[] {
   const left = q.maxAttempts === null ? null : Math.max(0, q.maxAttempts - q.attemptsUsed);
-  const tries = left === null ? 'Try as often as you like' : left === 0 ? 'No tries left' : `${left} ${left === 1 ? 'try' : 'tries'} left`;
+  const tries = left === null ? t('Try as often as you like') : left === 0 ? t('No tries left') : plural(left, { one: '{count} try left', other: '{count} tries left' });
   return [
     questionsText(q.questionCount),
-    `Pass mark ${q.passMark}%`,
+    t('Pass mark {mark}%', { mark: q.passMark }),
     tries,
-    ...(q.timeLimitMinutes ? [`${minutesText(q.timeLimitMinutes)} to answer`] : minutesText(minutes) ? [`About ${minutesText(minutes)}`] : []),
+    ...(q.timeLimitMinutes ? [t('{time} to answer', { time: minutesText(q.timeLimitMinutes) })] : minutesText(minutes) ? [t('About {time}', { time: minutesText(minutes) })] : []),
   ];
 }
 
@@ -164,10 +181,45 @@ export function clockLeft(ms: number): string {
 
 /** "1 attempt left", "Unlimited attempts" (null = unlimited). */
 export function attemptsLeftText(max: number | null, used: number): string {
-  if (max === null) return 'Unlimited attempts';
+  if (max === null) return t('Unlimited attempts');
   const left = Math.max(0, max - used);
-  return left === 0 ? 'No attempts left' : `${left} ${left === 1 ? 'attempt' : 'attempts'} left`;
+  return left === 0 ? t('No attempts left') : plural(left, { one: '{count} attempt left', other: '{count} attempts left' });
 }
 
 /** "1 question", "8 questions". */
-export const questionsText = (n: number) => `${n} ${n === 1 ? 'question' : 'questions'}`;
+export const questionsText = (n: number) => plural(n, { one: '{count} question', other: '{count} questions' });
+
+/** "14 November 2026": an instant's day with the month in full (in a time zone when given). */
+export const longInstantDay = (iso: string, timeZone?: string) => (currentLang() === 'en' ? instantDayText(iso, timeZone, { month: 'long' }) : instantDay(iso, timeZone));
+
+/**
+ * The features' and groups' names in the page's language. api/training.ts keeps the server's English (an exact copy of
+ * its types), so the words are marked here for translation and every training screen shows them through these.
+ */
+const MODULE_WORDS: Record<TrainingModule, string> = {
+  tasks: msg('Tasks'),
+  board: msg('Kanban board'),
+  meetings: msg('Meetings & minutes'),
+  calendar: msg('Calendar'),
+  projects: msg('Projects'),
+  rooms: msg('Meeting rooms'),
+  reports: msg('Reports'),
+  management: msg('Management'),
+  chat: msg('Chat'),
+  'mico-ai': 'MICO AI',
+  admin: msg('Admin settings'),
+  portal: msg('Client portal'),
+  training: msg('Learning Hub'),
+  general: msg('General'),
+};
+export const moduleLabel = (m: TrainingModule): string => t(MODULE_WORDS[m] ?? m);
+
+const GROUP_WORDS: Record<GroupKey, string> = {
+  everyone: msg('Everyone (all staff)'),
+  admins: msg('Administrators'),
+  employees: msg('Employees'),
+  clients: msg('Clients'),
+  'project-runners': msg('People who run a project'),
+  'training-managers': msg('Training managers'),
+};
+export const groupLabel = (g: GroupKey): string => t(GROUP_WORDS[g] ?? g);

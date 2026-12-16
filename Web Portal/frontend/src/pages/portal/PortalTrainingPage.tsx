@@ -34,6 +34,7 @@ import { learningGroups } from "../../components/training/training-words";
 import { BookIcon } from "../../components/training/training-ui";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { t } from '../../lib/i18n';
 
 /** The portal's pages read and write training through the portal's API (the client's own, or a preview's). */
 function PortalTrainingSide({ children }: { children: ReactNode }) {
@@ -99,10 +100,9 @@ function PortalTrainingHome() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <PortalH1>Learning Hub</PortalH1>
+          <PortalH1>{t('Learning Hub')}</PortalH1>
           <p className="mt-1 text-sm text-ink-2">
-            Short courses on using the Client portal.
-          </p>
+            {t('Short courses on using the Client portal.')}</p>
         </div>
         <Button
           variant="ghost"
@@ -112,8 +112,7 @@ function PortalTrainingHome() {
           title={off.title}
           onClick={startTour}
         >
-          Tour of the site
-        </Button>
+          {t('Tour of the site')}</Button>
       </div>
       {q.isPending ? (
         <Loading what="your courses" />
@@ -131,7 +130,7 @@ function PortalTrainingHome() {
                 id={coursesId}
                 className="font-display text-base font-bold text-ink"
               >
-                {anyListed ? "More courses" : "Courses"}{" "}
+                {anyListed ? t('More courses') : t('Courses')}{" "}
                 <span className="font-normal text-ink-2">
                   ({others.length})
                 </span>
@@ -153,8 +152,7 @@ function PortalTrainingHome() {
                     <CourseGrid courses={shown} />
                   ) : (
                     <p className="text-sm text-ink-2" role="status">
-                      No courses match.
-                    </p>
+                      {t('No courses match.')}</p>
                   )}
                 </>
               ) : (
@@ -163,13 +161,13 @@ function PortalTrainingHome() {
                   icon={<BookIcon size={24} />}
                   title={
                     preview
-                      ? "Preview — the client’s courses aren’t shown here."
-                      : "No courses yet."
+                      ? t('Preview — the client’s courses aren’t shown here.')
+                      : t('No courses yet.')
                   }
                   description={
                     preview
-                      ? "The client sees the courses meant for clients and what is assigned to them."
-                      : "When the team publishes a course for clients, it appears here."
+                      ? t('The client sees the courses meant for clients and what is assigned to them.')
+                      : t('When the team publishes a course for clients, it appears here.')
                   }
                 />
               )}

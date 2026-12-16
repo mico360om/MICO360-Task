@@ -1,4 +1,5 @@
 import { createElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { t } from '../../../lib/i18n';
 
 /**
  * Owner rule (4 Dec 2026): a door screen never scrolls. A list (today's bookings, later today, the people at the
@@ -39,8 +40,14 @@ export function useFitCount(total: number, signature: string, inline = false, ex
       if (inline) {
         // A wrapping row (chips): "+N more" goes after the last chip that fits, on its line.
         const gap = parseFloat(cs.columnGap) || 0;
-        const right = box.left + (parseFloat(cs.borderLeftWidth) || 0) + el.clientWidth - (parseFloat(cs.paddingRight) || 0) + 0.5;
-        while (n > 0 && rows[n - 1]!.getBoundingClientRect().right + gap + (pr?.width ?? 0) > right) n--;
+        if (cs.direction === 'rtl') {
+          // Arabic: the line runs right to left, so the room for it is on the left of the last chip.
+          const left = box.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0) - 0.5;
+          while (n > 0 && rows[n - 1]!.getBoundingClientRect().left - gap - (pr?.width ?? 0) < left) n--;
+        } else {
+          const right = box.left + (parseFloat(cs.borderLeftWidth) || 0) + el.clientWidth - (parseFloat(cs.paddingRight) || 0) + 0.5;
+          while (n > 0 && rows[n - 1]!.getBoundingClientRect().right + gap + (pr?.width ?? 0) > right) n--;
+        }
       } else {
         const gap = parseFloat(cs.rowGap) || 0;
         const room = limit - (pr?.height ?? 0) - gap;
@@ -165,14 +172,12 @@ export function FitPager<T>({ items, keyOf, render, label, className = '', butto
       </div>
       <div className={`flex flex-none items-center justify-between gap-2 ${many ? '' : 'invisible'}`} aria-hidden={many ? undefined : true} data-fit-pages>
         <button type="button" className={nav} style={buttonStyle} disabled={!many || at === 0} onClick={() => setPage(at - 1)}>
-          Previous
-        </button>
+          {t('Previous')}</button>
         <span className="text-sm tabular-nums">
-          Page {at + 1} of {pages}
+          {t('Page {page} of {pages}', { page: at + 1, pages })}
         </span>
         <button type="button" className={nav} style={buttonStyle} disabled={!many || at >= pages - 1} onClick={() => setPage(at + 1)}>
-          Next
-        </button>
+          {t('Next')}</button>
       </div>
     </div>
   );

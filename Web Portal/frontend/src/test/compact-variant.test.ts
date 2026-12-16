@@ -117,8 +117,8 @@ describe('where compact is used', () => {
   });
 });
 
-// The Client portal (1.23.0 client accounts): a client's session can't save /users/me/preferences (it is a
-// staff route for client accounts), so nothing of the portal offers the choice or reads the account's.
+// The Client portal (1.23.0 client accounts): rows are a staff choice — nothing of the portal offers it or reads
+// the account's (since stage G a client may save its own preferences, but only its language is offered).
 describe('1.23 integration: the Client portal never offers compact rows', () => {
   const portal = [...files(join(src, 'pages/portal')), ...files(join(src, 'components/portal'))];
   it('no quick button, no Settings switch, no account sync in the portal', () => {

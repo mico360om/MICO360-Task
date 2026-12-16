@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { LIMITS, MODULE_LABELS, ROLE_KEYS, TRAINING_MODULES, type ManageCourse, type ManageModule, type ModuleInput, type RoleKey, type TrainingModule } from '../../../api/training';
+import { LIMITS, ROLE_KEYS, TRAINING_MODULES, type ManageCourse, type ManageModule, type ModuleInput, type RoleKey, type TrainingModule } from '../../../api/training';
 import { TOUCH_SQUARE } from '../../../lib/touch';
 import { stayOnEnter } from '../../../lib/enter-key';
 import { ActionMenu } from '../../meeting/ActionMenu';
@@ -9,11 +9,16 @@ import { fieldClass } from '../../ui/Field';
 import { ModuleIcon } from '../ModuleIcon';
 import { moduleKeyOf } from '../dashboard-rules';
 import { FormRow, ManageDialog } from './ManageDialog';
-import { Glyph, IconButton, Notice, ROLE_LABELS, SectionCard, count, problemText } from './manage-ui';
+import { Glyph, IconButton, Notice, ROLE_LABELS, SectionCard, lessonsCount, problemText } from './manage-ui';
 import { tc, useCourseCache, useManageOptions } from './manage-queries';
+import { plural, t as tx } from '../../../lib/i18n';
+import { moduleLabel } from '../training-words';
 
 /** "Off — the old course was removed" (the built-in short course was removed before the change), else "Off". */
-export const offWords = (m: Pick<ManageModule, 'offReason'>): string => (m.offReason === 'REMOVED' ? 'Off — the old course was removed' : 'Off');
+export const offWords = (m: Pick<ManageModule, 'offReason'>): string => (m.offReason === 'REMOVED' ? tx('Off — the old course was removed') : tx('Off'));
+
+/** Who sees a module, as the server says it: "All staff" and "Clients" in the language in force; group names as typed. */
+const visibilityText = (v: string): string => (v === 'All staff' ? tx('All staff') : v === 'Clients' ? tx('Clients') : v);
 
 /** A module as a choice in a list ("Reports (off)" when switched off). */
 export const moduleChoice = (m: Pick<ManageModule, 'title' | 'enabled'>): string => (m.enabled ? m.title : `${m.title} (off)`);
@@ -38,7 +43,9 @@ const forEveryone = (m: Pick<ManageModule, 'enabled' | 'visibility'>): boolean =
 
 /** Words for switching a published course's module off: people who have done everything else finish now. */
 export const switchOffWords = (certificate: boolean): string =>
-  `Learners won’t see it or need it. Anyone who has done everything else finishes the course now${certificate ? ' and gets the certificate' : ''}.`;
+  certificate
+    ? tx('Learners won’t see it or need it. Anyone who has done everything else finishes the course now and gets the certificate.')
+    : tx('Learners won’t see it or need it. Anyone who has done everything else finishes the course now.');
 
 /**
  * The course's modules (any course: D6, 13 Nov): add, rename, move up or down, choose who sees each one (the same
@@ -88,7 +95,7 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
       cache.setCourse(await tc().reorderModules(course.id, order));
     } catch (err) {
       focusNext.current = null;
-      say(null, `Couldn’t move the module. ${problemText(err)}`);
+      say(null, tx('Couldn’t move the module. {problem}', { problem: problemText(err) }));
     } finally {
       setMoving(false);
     }
@@ -107,9 +114,9 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
     say(null);
     try {
       cache.setCourse(await tc().updateModule(m.id, { enabled: !m.enabled }));
-      say(m.enabled ? `Switched “${m.title}” off: learners don’t see it and don’t need it.` : `Switched “${m.title}” on: the people it is for see it.`);
+      say(m.enabled ? tx('Switched “{module}” off: learners don’t see it and don’t need it.', { module: m.title }) : tx('Switched “{module}” on: the people it is for see it.', { module: m.title }));
     } catch (err) {
-      say(null, `Couldn’t switch the module ${m.enabled ? 'off' : 'on'}. ${problemText(err)}`);
+      say(null, m.enabled ? tx('Couldn’t switch the module off. {problem}', { problem: problemText(err) }) : tx('Couldn’t switch the module on. {problem}', { problem: problemText(err) }));
     } finally {
       switching.current.delete(m.id);
     }
@@ -123,16 +130,16 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
   return (
     <SectionCard
       id="tc-ed-modules"
-      title="Modules"
+      title={tx('Modules')}
       description={
         modules.length
-          ? `${count(modules.length, 'module')}, in the order learners see them. Each is shown only to the people it is for.${modules.length >= LIMITS.modulesPerCourse ? ` A course has at most ${LIMITS.modulesPerCourse} modules.` : ''}`
+          ? `${plural(modules.length, { one: '{count} module, in the order learners see them. Each is shown only to the people it is for.', other: '{count} modules, in the order learners see them. Each is shown only to the people it is for.' })}${modules.length >= LIMITS.modulesPerCourse ? ` ${tx('A course has at most {most} modules.', { most: LIMITS.modulesPerCourse })}` : ''}`
           : undefined
       }
       actions={
         <Button data-add-module onClick={() => setDialog({ kind: 'add' })} disabled={modules.length >= LIMITS.modulesPerCourse} className="!min-h-[44px]">
           {Glyph.plus}
-          Add module
+          {tx('Add module')}
         </Button>
       }
     >
@@ -141,13 +148,12 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
         {done ? <Notice tone="ok">{done}</Notice> : null}
         {modules.length === 0 ? (
           <p className="rounded-lg bg-ground px-3 py-3 text-sm text-ink-2">
-            No modules. Without modules the course is one list of lessons. Add modules to split it into parts, each shown only to the people who can use that part of MICO360.
-          </p>
+            {tx('No modules. Without modules the course is one list of lessons. Add modules to split it into parts, each shown only to the people who can use that part of MICO360.')}</p>
         ) : (
-          <ol aria-label="Modules" className="flex flex-col gap-2">
+          <ol aria-label={tx('Modules')} className="flex flex-col gap-2">
             {modules.map((m, i) => {
               const n = lessonsIn(m.id);
-              const lessonWords = n ? count(n, 'lesson') : 'No lessons';
+              const lessonWords = n ? lessonsCount(n) : tx('No lessons');
               return (
                 <li key={m.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2">
                   <span className="w-6 flex-none text-sm font-semibold text-ink-2" aria-hidden="true">{`${i + 1}.`}</span>
@@ -159,24 +165,24 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
                       {!m.enabled ? <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{offWords(m)}</span> : null}
                     </div>
                     {/* Switched off, the server's words are the Off words already (shown above). */}
-                    <p className="text-xs text-ink-2">{m.enabled ? `${m.visibility} · ${lessonWords}` : lessonWords}</p>
+                    <p className="text-xs text-ink-2">{m.enabled ? `${visibilityText(m.visibility)} · ${lessonWords}` : lessonWords}</p>
                   </div>
                   <div className="flex flex-none items-center">
-                    <IconButton label={`Move the module “${m.title}” up`} disabled={i === 0 || moving} onClick={() => void move(i, -1)} buttonRef={keep(`${m.id}:up`)}>
+                    <IconButton label={tx('Move the module “{module}” up', { module: m.title })} disabled={i === 0 || moving} onClick={() => void move(i, -1)} buttonRef={keep(`${m.id}:up`)}>
                       {Glyph.up}
                     </IconButton>
-                    <IconButton label={`Move the module “${m.title}” down`} disabled={i === modules.length - 1 || moving} onClick={() => void move(i, 1)} buttonRef={keep(`${m.id}:down`)}>
+                    <IconButton label={tx('Move the module “{module}” down', { module: m.title })} disabled={i === modules.length - 1 || moving} onClick={() => void move(i, 1)} buttonRef={keep(`${m.id}:down`)}>
                       {Glyph.down}
                     </IconButton>
                     <ActionMenu
-                      label={`More for the module “${m.title}”`}
+                      label={tx('More for the module “{module}”', { module: m.title })}
                       className="flex-none"
                       buttonClassName={`grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${TOUCH_SQUARE}`}
                       items={[
-                        { label: 'Rename', onSelect: () => setDialog({ kind: 'rename', module: m }) },
-                        { label: 'Who sees it', onSelect: () => setDialog({ kind: 'audience', module: m }) },
-                        { label: m.enabled ? 'Switch off' : 'Switch on', onSelect: () => void switchModule(m) },
-                        { label: 'Remove', danger: true, onSelect: () => setDialog({ kind: 'remove', module: m }) },
+                        { label: tx('Rename'), onSelect: () => setDialog({ kind: 'rename', module: m }) },
+                        { label: tx('Who sees it'), onSelect: () => setDialog({ kind: 'audience', module: m }) },
+                        { label: m.enabled ? tx('Switch off') : tx('Switch on'), onSelect: () => void switchModule(m) },
+                        { label: tx('Remove'), danger: true, onSelect: () => setDialog({ kind: 'remove', module: m }) },
                       ]}
                     />
                   </div>
@@ -204,7 +210,7 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
           onClose={() => setDialog(null)}
           onSaved={(next) => {
             cache.setCourse(next);
-            say(`Saved who sees “${dialog.module.title}”.`);
+            say(tx('Saved who sees “{module}”.', { module: dialog.module.title }));
           }}
         />
       ) : null}
@@ -215,7 +221,7 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
           onClose={() => setDialog(null)}
           onSwitched={(next) => {
             cache.setCourse(next);
-            say(`Switched “${dialog.module.title}” off: learners don’t see it and don’t need it.`);
+            say(tx('Switched “{module}” off: learners don’t see it and don’t need it.', { module: dialog.module.title }));
           }}
         />
       ) : null}
@@ -228,7 +234,7 @@ export function ModulesEditor({ course }: { course: ManageCourse }) {
           onRemoved={(next) => {
             focusNext.current = 'add';
             cache.setCourse(next);
-            say(`Removed the module “${dialog.module.title}”.`);
+            say(tx('Removed the module “{module}”.', { module: dialog.module.title }));
           }}
         />
       ) : null}
@@ -246,24 +252,24 @@ function ModuleTitleDialog({ courseId, module, onClose, onSaved }: { courseId: s
 
   async function save() {
     const t = title.trim();
-    if (!t) return setTitleError('Give the module a title.');
+    if (!t) return setTitleError(tx('Give the module a title.'));
     if (module && t === module.title) return onClose();
     setBusy(true);
     setError(null);
     try {
       const next = module ? await tc().updateModule(module.id, { title: t }) : await tc().addModule(courseId, { title: t });
-      onSaved(next, module ? `Renamed the module “${t}”.` : `Added the module “${t}”. Choose who sees it and move lessons into it.`);
+      onSaved(next, module ? tx('Renamed the module “{module}”.', { module: t }) : tx('Added the module “{module}”. Choose who sees it and move lessons into it.', { module: t }));
       onClose();
     } catch (err) {
-      setError(`${module ? 'Couldn’t rename the module.' : 'Couldn’t add the module.'} ${problemText(err)}`);
+      setError(module ? tx('Couldn’t rename the module. {problem}', { problem: problemText(err) }) : tx('Couldn’t add the module. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ManageDialog title={module ? 'Rename module' : 'Add module'} eyebrow={module?.title} onClose={onClose} onSubmit={() => void save()} submitLabel={module ? 'Save' : 'Add module'} busy={busy}>
+    <ManageDialog title={module ? tx('Rename module') : tx('Add module')} eyebrow={module?.title} onClose={onClose} onSubmit={() => void save()} submitLabel={module ? tx('Save') : tx('Add module')} busy={busy}>
       {error ? <Notice>{error}</Notice> : null}
-      <FormRow label="Title" htmlFor={ids.title} error={titleError} errorId={ids.err} hint={module ? undefined : 'It is added at the end; move it up or down after.'}>
+      <FormRow label={tx('Title')} htmlFor={ids.title} error={titleError} errorId={ids.err} hint={module ? undefined : tx('It is added at the end; move it up or down after.')}>
         <input
           id={ids.title}
           value={title}
@@ -323,34 +329,33 @@ function ModuleAudienceDialog({ course, module, onClose, onSaved }: { course: Ma
       onSaved(await tc().updateModule(module.id, patch));
       onClose();
     } catch (err) {
-      setError(`Couldn’t save who sees it. ${problemText(err)}`);
+      setError(tx('Couldn’t save who sees it. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ManageDialog title="Who sees it" eyebrow={module.title} onClose={onClose} onSubmit={() => void save()} submitLabel="Save" busy={busy}>
+    <ManageDialog title={tx('Who sees it')} eyebrow={module.title} onClose={onClose} onSubmit={() => void save()} submitLabel={tx('Save')} busy={busy}>
       {error ? <Notice>{error}</Notice> : null}
-      <p className="text-sm text-ink-2">Training never gives anyone access: a module is shown only to people who can already use what it teaches.</p>
+      <p className="text-sm text-ink-2">{tx('Training never gives anyone access: a module is shown only to people who can already use what it teaches.')}</p>
       {staff ? (
         <>
-          <FormRow label="Feature" htmlFor={ids.feature} hint="People see the module only if they can use this part of MICO360." hintId={ids.featureHint}>
+          <FormRow label={tx('Feature')} htmlFor={ids.feature} hint={tx('People see the module only if they can use this part of MICO360.')} hintId={ids.featureHint}>
             <select id={ids.feature} value={moduleKey} onChange={(e) => setModuleKey(e.target.value as TrainingModule)} aria-describedby={ids.featureHint} className={fieldClass(false, 'w-full')}>
-              {features.map((k) => <option key={k} value={k}>{MODULE_LABELS[k]}</option>)}
+              {features.map((k) => <option key={k} value={k}>{moduleLabel(k)}</option>)}
             </select>
           </FormRow>
           <fieldset className="min-w-0">
-            <legend className="mb-1.5 text-sm font-semibold text-ink">Groups</legend>
+            <legend className="mb-1.5 text-sm font-semibold text-ink">{tx('Groups')}</legend>
             <p className="mb-2 text-xs text-ink-2">
               {ADMIN_FEATURES.includes(moduleKey)
-                ? `${MODULE_LABELS[moduleKey]} is for administrators only, whatever is ticked here.`
-                : 'All staff: everyone who can use the feature. Tick groups to show it to them only.'}
+                ? tx('{module} is for administrators only, whatever is ticked here.', { module: moduleLabel(moduleKey) })
+                : tx('All staff: everyone who can use the feature. Tick groups to show it to them only.')}
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className={checkRow}>
                 <input type="checkbox" checked={roleKeys.length === 0} onChange={() => setRoleKeys([])} className="h-4 w-4 flex-none accent-brand" />
-                All staff
-              </label>
+                {tx('All staff')}</label>
               {ROLE_KEYS.map((r) => (
                 <label key={r} className={checkRow}>
                   <input type="checkbox" checked={roleKeys.includes(r)} onChange={() => toggleRole(r)} className="h-4 w-4 flex-none accent-brand" />
@@ -361,13 +366,13 @@ function ModuleAudienceDialog({ course, module, onClose, onSaved }: { course: Ma
           </fieldset>
         </>
       ) : (
-        <p className="text-sm text-ink-2">A clients’ course: the feature and staff groups don’t apply, only the companies.</p>
+        <p className="text-sm text-ink-2">{tx('A clients’ course: the feature and staff groups don’t apply, only the companies.')}</p>
       )}
       <fieldset className="min-w-0">
-        <legend className="mb-1.5 text-sm font-semibold text-ink">Companies</legend>
-        <p className="mb-2 text-xs text-ink-2">{staff ? 'None ticked: every company. Ticked: only their people.' : 'None ticked: every client of the course. Ticked: only clients of their projects.'}</p>
+        <legend className="mb-1.5 text-sm font-semibold text-ink">{tx('Companies')}</legend>
+        <p className="mb-2 text-xs text-ink-2">{staff ? tx('None ticked: every company. Ticked: only their people.') : tx('None ticked: every client of the course. Ticked: only clients of their projects.')}</p>
         {optionsQ.isError ? (
-          <Notice>{`Couldn’t load the companies. ${problemText(optionsQ.error)}`}</Notice>
+          <Notice>{tx('Couldn’t load the companies. {problem}', { problem: problemText(optionsQ.error) })}</Notice>
         ) : optionsQ.data ? (
           companies.length ? (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -379,7 +384,7 @@ function ModuleAudienceDialog({ course, module, onClose, onSaved }: { course: Ma
               ))}
             </div>
           ) : (
-            <p className="text-sm text-ink-2">No companies.</p>
+            <p className="text-sm text-ink-2">{tx('No companies.')}</p>
           )
         ) : (
           <div className="skeleton h-10 rounded-lg" aria-hidden="true" />
@@ -405,13 +410,13 @@ function SwitchOffDialog({ module, certificate, onClose, onSwitched }: { module:
       onClose();
       onSwitched(next);
     } catch (err) {
-      setError(`Couldn’t switch the module off. ${problemText(err)}`);
+      setError(tx('Couldn’t switch the module off. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ConfirmDialog title={`Switch off “${module.title}”?`} confirmLabel="Switch off" keepLabel="Keep it on" busy={busy} error={error} onConfirm={() => void switchOff()} onClose={onClose}>
+    <ConfirmDialog title={tx('Switch off “{module}”?', { module: module.title })} confirmLabel={tx('Switch off')} keepLabel={tx('Keep it on')} busy={busy} error={error} onConfirm={() => void switchOff()} onClose={onClose}>
       <p>{switchOffWords(certificate)}</p>
     </ConfirmDialog>
   );
@@ -438,29 +443,28 @@ function RemoveModuleDialog({ module, others, lessonCount, onClose, onRemoved }:
       onClose();
       onRemoved(next);
     } catch (err) {
-      setError(`Couldn’t remove it. ${problemText(err)}`);
+      setError(tx('Couldn’t remove it. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ConfirmDialog title={`Remove the module “${module.title}”?`} confirmLabel="Remove module" busy={busy} error={error} onConfirm={() => void remove()} onClose={onClose}>
+    <ConfirmDialog title={tx('Remove the module “{module}”?', { module: module.title })} confirmLabel={tx('Remove module')} busy={busy} error={error} onConfirm={() => void remove()} onClose={onClose}>
       {lessonCount > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={moveId} className="font-semibold text-ink">{`Move its ${count(lessonCount, 'lesson')} to`}</label>
+          <label htmlFor={moveId} className="font-semibold text-ink">{plural(lessonCount, { one: 'Move its {count} lesson to', other: 'Move its {count} lessons to' })}</label>
           <select id={moveId} value={moveTo} onChange={(e) => setMoveTo(e.target.value)} disabled={busy} aria-describedby={widens ? warnId : undefined} className={fieldClass(false, 'w-full')}>
-            <option value="">No module</option>
+            <option value="">{tx('No module')}</option>
             {others.map((m) => <option key={m.id} value={m.id}>{moduleChoice(m)}</option>)}
           </select>
           {widens ? (
             <p id={warnId} className="font-semibold text-warning">
-              Lessons with no module are shown to everyone who can see the course.
-            </p>
+              {tx('Lessons with no module are shown to everyone who can see the course.')}</p>
           ) : null}
-          <p className="mt-1">Lessons are never deleted. People keep their progress on them.</p>
+          <p className="mt-1">{tx('Lessons are never deleted. People keep their progress on them.')}</p>
         </div>
       ) : (
-        <p>It has no lessons.</p>
+        <p>{tx('It has no lessons.')}</p>
       )}
     </ConfirmDialog>
   );

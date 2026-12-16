@@ -6,6 +6,7 @@ import { Toggle } from '../../ui/Toggle';
 import { Notice, problemText } from './manage-ui';
 import { manageKeys, tc } from './manage-queries';
 import { SettingCardTitle } from '../../settings-hub/SettingCardTitle';
+import { t } from '../../../lib/i18n';
 
 /**
  * System Settings → Learning Hub (administrators; owner 17, moved here from Manage on 12 Nov — R8): the first-time
@@ -28,22 +29,20 @@ export function TourSettingsCard() {
   return (
     <section aria-labelledby={headingId} className="card card-pad h-full min-w-0">
       <SettingCardTitle id={headingId} icon="learn">
-        Learning Hub
-      </SettingCardTitle>
+        {t('Learning Hub')}</SettingCardTitle>
       <p className="mb-3 text-sm text-ink-2">
-        New accounts see a short tour of the site the first time they sign in (staff: six steps; clients: three). They can skip it and see it again from “Tour of the site” (staff: in the account menu). Switch it off for a company whose people don’t need it.
-      </p>
+        {t('New accounts see a short tour of the site the first time they sign in (staff: six steps; clients: three). They can skip it and see it again from “Tour of the site” (staff: in the account menu). Switch it off for a company whose people don’t need it.')}</p>
       {save.isError ? (
         <div className="mb-3">
-          <Notice>{`Couldn’t save that change. ${problemText(save.error)}`}</Notice>
+          <Notice>{t('Couldn’t save that change. {problem}', { problem: problemText(save.error) })}</Notice>
         </div>
       ) : null}
       {q.isError ? (
-        <LoadError what="the tour setting" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the tour setting')} onRetry={() => void q.refetch()} />
       ) : !s ? (
-        <div className="skeleton h-24 rounded-xl" role="status" aria-label="Loading the tour setting" />
+        <div className="skeleton h-24 rounded-xl" role="status" aria-label={t('Loading the tour setting')} />
       ) : companies.length === 0 ? (
-        <p className="text-sm text-ink-2">No companies yet.</p>
+        <p className="text-sm text-ink-2">{t('No companies yet.')}</p>
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
           {companies.map((c) => {
@@ -54,11 +53,11 @@ export function TourSettingsCard() {
                   <span dir="auto" className="block text-sm font-medium text-ink [overflow-wrap:anywhere]">
                     {c.name}
                   </span>
-                  <span className="block text-xs text-ink-2">{on ? 'Tour shown to new accounts' : 'Tour off'}</span>
+                  <span className="block text-xs text-ink-2">{on ? t('Tour shown to new accounts') : t('Tour off')}</span>
                 </div>
                 <Toggle
                   on={on}
-                  label={`First-time tour: ${c.name}`}
+                  label={t('First-time tour: {company}', { company: c.name })}
                   disabled={save.isPending}
                   onChange={() => {
                     save.reset();

@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { assetUrl } from '../../../../api/client';
 import type { DoorStatus, SeatingStyle } from '../../../../api/rooms';
-import { SeatingDrawing, seatingStyleLabel } from '../../seating-styles';
+import { SeatingDrawing } from '../../seating-styles';
 import { seatsOf, u } from '../door-kit';
+import { seatingWord } from '../../door-layout';
 import { DOOR_COLOURS as C, fs } from '../parts';
 import type { DoorController } from '../useDoorController';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 13 "Split + Clock + Layout" (owner, 16 Dec 2026): the room's layout on the door — the seating style's
@@ -27,7 +29,7 @@ function ExpandIcon() {
 export function RoomLayoutBlock({ ctl, compact = false }: { ctl: DoorController; compact?: boolean }) {
   const room = ctl.status.room;
   const seating = (room.seatingStyle ?? null) as SeatingStyle | null;
-  const style = seatingStyleLabel(seating);
+  const style = seatingWord(seating) || null;
   const seats = seatsOf(room.capacity);
   const planSrc = room.floorPlanUrl ? assetUrl(room.floorPlanUrl) : undefined;
   const [planFailed, setPlanFailed] = useState<string | null>(null);
@@ -41,13 +43,12 @@ export function RoomLayoutBlock({ ctl, compact = false }: { ctl: DoorController;
     <div className="flex min-w-0 flex-col" style={{ gap: u(1), flex: '1 1 auto' }} data-door-layout>
       {compact ? null : (
         <p className="font-bold" style={fs(1.9)}>
-          Room layout
-        </p>
+          {t('Room layout')}</p>
       )}
       <div className="flex min-w-0 items-center" style={{ gap: u(1.6) }}>
         {seating ? (
           <span className="grid flex-none place-items-center rounded-xl" style={{ ...tile, aspectRatio: '3 / 2', color: C.ink, padding: u(0.6) }} data-door-seating={seating}>
-            <SeatingDrawing style={seating} title={`${style ?? 'Room'} layout`} className="h-full w-full" />
+            <SeatingDrawing style={seating} title={style ? t('{style} layout', { style }) : t('Room layout')} className="h-full w-full" />
           </span>
         ) : null}
         {seating || seats ? (
@@ -68,7 +69,7 @@ export function RoomLayoutBlock({ ctl, compact = false }: { ctl: DoorController;
           ctl.readOnly ? (
             <span className="relative flex flex-none items-center overflow-hidden rounded-xl" style={{ ...tile, padding: u(0.5) }} data-door-plan="thumb">
               {planImg}
-              <span className="sr-only">Floor plan of {room.name}</span>
+              <span className="sr-only">{t('Floor plan of {name}', { name: room.name })}</span>
             </span>
           ) : (
             <button
@@ -135,8 +136,7 @@ function PlanViewer({ src, roomName, onClose }: { src: string; roomName: string;
       <div className="flex flex-none items-center" style={{ gap: u(2), paddingLeft: `max(0px, calc(88px - ${u(3)}))` }}>
         <div className="min-w-0 flex-1 text-white">
           <h2 id={`${id}-t`} className="truncate font-display font-extrabold leading-tight" style={fs(3.4)}>
-            Floor plan
-          </h2>
+            {t('Floor plan')}</h2>
           <p className="truncate" style={{ ...fs(1.9), color: 'rgba(255,255,255,0.85)' }}>
             {roomName}
           </p>
@@ -148,8 +148,7 @@ function PlanViewer({ src, roomName, onClose }: { src: string; roomName: string;
           className="flex-none rounded-2xl bg-white px-6 font-bold transition-[filter] hover:brightness-95 active:brightness-90"
           style={{ color: C.ink, minHeight: `max(56px, ${u(7)})`, fontSize: `max(18px, ${u(2.4)})`, touchAction: 'manipulation' }}
         >
-          Close
-        </button>
+          {t('Close')}</button>
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl bg-white">
         <img src={src} alt={`Floor plan of ${roomName}`} className="absolute h-full w-full object-contain" style={{ inset: 0, padding: u(2), boxSizing: 'border-box' }} />

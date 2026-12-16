@@ -4,6 +4,7 @@ import { usePortalMeetings } from '../../components/portal/portal-queries';
 import { Chip, LoadFailed, Loading, RESPONSE_TONE, RESPONSE_WORDS, Section, StatusBadge } from '../../components/portal/portal-ui';
 import { clockText, dayText } from '../../lib/day-words';
 import { NeedsModule, usePortalProjectContext } from './PortalProjectLayout';
+import { t } from '../../lib/i18n';
 
 /** 1.23 The "Meetings & minutes" tab: meetings the client was invited to, and meetings whose approved minutes are shared. */
 export function PortalMeetingsTab() {
@@ -25,13 +26,13 @@ function Meetings() {
   const { projectId } = usePortalProjectContext();
   const q = usePortalMeetings(projectId);
   return (
-    <Section title="Meetings">
+    <Section title={t('Meetings')}>
       {q.isPending ? (
         <Loading what="the meetings" />
       ) : q.isError ? (
         <LoadFailed what="the meetings" onRetry={() => void q.refetch()} />
       ) : q.data.length === 0 ? (
-        <p className="text-sm text-ink-2">No meetings are shared with you yet. When you are invited to one, or its minutes are shared, it appears here.</p>
+        <p className="text-sm text-ink-2">{t('No meetings are shared with you yet. When you are invited to one, or its minutes are shared, it appears here.')}</p>
       ) : (
         <ul className="-mx-2 divide-y divide-line">
           {q.data.map((m) => (
@@ -44,8 +45,8 @@ function Meetings() {
                   <span className="block break-words text-sm font-semibold text-ink"><bdi>{m.title}</bdi></span>
                   <span className="mt-0.5 block text-xs text-ink-2">{meetingWhen(m)}</span>
                   <span className="mt-1.5 flex flex-wrap gap-1.5">
-                    {m.invited && m.response ? <Chip tone={RESPONSE_TONE[m.response]}>{RESPONSE_WORDS[m.response]}</Chip> : null}
-                    {m.hasMinutes ? <Chip tone="info">Minutes</Chip> : null}
+                    {m.invited && m.response ? <Chip tone={RESPONSE_TONE[m.response]}>{t(RESPONSE_WORDS[m.response])}</Chip> : null}
+                    {m.hasMinutes ? <Chip tone="info">{t('Minutes')}</Chip> : null}
                   </span>
                 </span>
                 <StatusBadge label={m.status} />

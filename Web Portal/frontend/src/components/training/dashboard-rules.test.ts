@@ -170,6 +170,12 @@ describe('dashboardFocus: which course fills the dashboard', () => {
 });
 
 describe('moduleKeyOf: a module’s feature — the server’s key, else its name', () => {
+  it('knows the built-in course’s Arabic module names (stage G)', () => {
+    expect(moduleKeyOf({ id: 'm', title: 'المهام' })).toBe('tasks');
+    expect(moduleKeyOf({ id: 'm', title: 'قاعات الاجتماعات' })).toBe('rooms');
+    expect(moduleKeyOf({ id: 'm', title: 'البداية' })).toBe('general');
+  });
+
   it('the server’s key wins: a renamed module keeps its feature’s icon, an administrator’s own module its feature', () => {
     expect(moduleKeyOf({ id: 'm', title: 'Task basics', moduleKey: 'tasks' })).toBe('tasks');
     expect(moduleKeyOf({ id: 'm', title: 'Kanban board', moduleKey: 'calendar' })).toBe('calendar');

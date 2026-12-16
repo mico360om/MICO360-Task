@@ -6,6 +6,8 @@ import { ProjectAvatar } from '../../components/ProjectAvatar';
 import { usePortalProject } from '../../components/portal/portal-queries';
 import { BackLink, CompanyMark, LoadFailed, Loading, NotShared, StatusBadge, TOUCH, usePortalPageName } from '../../components/portal/portal-ui';
 import { dateTimeText } from '../../lib/day-words';
+import { msg, t as tx } from '../../lib/i18n';
+import { Phrase } from '../../components/portal/Phrase';
 
 /** What a project page hands its tabs and pages. */
 export interface PortalProjectContext {
@@ -17,8 +19,8 @@ export const usePortalProjectContext = () => useOutletContext<PortalProjectConte
 
 type Tab = keyof PortalModules;
 const TABS: { module: Tab; path: string; label: string; also: string }[] = [
-  { module: 'progress', path: 'progress', label: 'Progress & tasks', also: 'tasks' },
-  { module: 'meetings', path: 'meetings', label: 'Meetings & minutes', also: 'meetings' },
+  { module: 'progress', path: 'progress', label: msg('Progress & tasks'), also: 'tasks' },
+  { module: 'meetings', path: 'meetings', label: msg('Meetings & minutes'), also: 'meetings' },
 ];
 
 /** The tab a module that isn't granted falls back to (the first granted one), or null when none is. */
@@ -43,7 +45,7 @@ export function PortalProjectLayout() {
   const view = q.data;
   const { project } = view;
   const base = `/portal/projects/${encodeURIComponent(projectId)}`;
-  const details = [project.code, project.number ? `Project no. ${project.number}` : null, project.clientName].filter(Boolean) as string[];
+  const details = [project.code, project.number ? tx('Project no. {number}', { number: project.number }) : null, project.clientName].filter(Boolean) as string[];
   const tabs = TABS.filter((t) => view.modules[t.module]);
   const [, section = '', item = ''] = pathname.slice(base.length).split('/');
   // On a task or meeting page the header is one compact line, so the item itself is on a phone's first screen.
@@ -51,7 +53,7 @@ export function PortalProjectLayout() {
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink to="/portal">Your projects</BackLink>
+      <BackLink to="/portal">{tx('Your projects')}</BackLink>
       <header className="card card-pad">
         {compact ? (
           <div className="flex min-w-0 items-center gap-3">
@@ -96,14 +98,14 @@ export function PortalProjectLayout() {
               <StatusBadge label={project.statusLabel} />
             </div>
             <p className="mt-2 text-xs text-ink-2">
-              Updated <time dateTime={view.generatedAt}>{dateTimeText(view.generatedAt, view.timeZone)}</time>
+              <Phrase text={tx('Updated {when}')} parts={{ when: <time dateTime={view.generatedAt}>{dateTimeText(view.generatedAt, view.timeZone)}</time> }} />
             </p>
           </div>
         </div>
           </>
         )}
         {tabs.length ? (
-          <nav aria-label="Project sections" className={`flex gap-1 overflow-x-auto border-t border-line ${compact ? 'mt-3 pt-2' : 'mt-4 pt-3'}`}>
+          <nav aria-label={tx('Project sections')} className={`flex gap-1 overflow-x-auto border-t border-line ${compact ? 'mt-3 pt-2' : 'mt-4 pt-3'}`}>
             {tabs.map((t) => {
               const active = section === t.path || section === t.also;
               return (
@@ -115,7 +117,7 @@ export function PortalProjectLayout() {
                     active ? 'bg-brand/10 text-brand' : 'text-ink-2 hover:bg-ground hover:text-ink'
                   }`}
                 >
-                  {t.label}
+                  {tx(t.label)}
                 </Link>
               );
             })}

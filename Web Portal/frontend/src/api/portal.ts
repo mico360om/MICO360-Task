@@ -1,8 +1,9 @@
 import { ApiError, type ApiClient } from '../lib/api-client';
+import { msg, t } from '../lib/i18n';
 import { apiClient } from './client';
 import type { FinalMinutesContent } from './meetings';
 import type { ClientGrant } from './clients';
-import type { AttemptPaper, AttemptResult, CourseDetail, FeedbackItem, FeedbackKind, LessonDone, LessonView, PortalTraining } from './training';
+import { withLang, type AttemptPaper, type AttemptResult, type CourseDetail, type FeedbackItem, type FeedbackKind, type LessonDone, type LessonView, type PortalTraining } from './training';
 
 /**
  * 1.23 The Client portal's API (server: backend/src/modules/clients/portal-routes.ts and
@@ -258,24 +259,24 @@ export function portalApi(client: ApiClient) {
         .then((r) => r?.data ?? null),
     // ── Help & training (Training Center; owner answer 1): courses marked for clients only ──
     /** Their training (assigned, in progress, completed, certificates), the catalogue and the tour. */
-    training: () => client.get<Data<PortalTraining>>('/portal/training').then((r) => r.data),
+    training: () => client.get<Data<PortalTraining>>(withLang('/portal/training')).then((r) => r.data),
     /** The counts for the badges (no sync: light). */
     trainingSummary: () => client.get<Data<PortalTrainingSummary>>('/portal/training/summary').then((r) => r.data),
-    trainingCourse: (id: string) => client.get<Data<CourseDetail>>(`/portal/training/courses/${seg(id)}`).then((r) => r.data),
-    trainingStart: (id: string) => client.post<Data<CourseDetail>>(`/portal/training/courses/${seg(id)}/start`).then((r) => r.data),
-    trainingLesson: (id: string) => client.get<Data<LessonView>>(`/portal/training/lessons/${seg(id)}`).then((r) => r.data),
+    trainingCourse: (id: string) => client.get<Data<CourseDetail>>(withLang(`/portal/training/courses/${seg(id)}`)).then((r) => r.data),
+    trainingStart: (id: string) => client.post<Data<CourseDetail>>(withLang(`/portal/training/courses/${seg(id)}/start`)).then((r) => r.data),
+    trainingLesson: (id: string) => client.get<Data<LessonView>>(withLang(`/portal/training/lessons/${seg(id)}`)).then((r) => r.data),
     trainingProgress: (id: string, p: TrainingProgressInput) =>
       client.put<Data<{ ok: true; progressPct: number }>>(`/portal/training/lessons/${seg(id)}/progress`, p).then((r) => r.data),
-    trainingComplete: (id: string) => client.post<Data<LessonDone>>(`/portal/training/lessons/${seg(id)}/complete`).then((r) => r.data),
-    trainingStartAttempt: (lessonId: string) => client.post<Data<AttemptPaper>>(`/portal/training/lessons/${seg(lessonId)}/attempts`).then((r) => r.data),
+    trainingComplete: (id: string) => client.post<Data<LessonDone>>(withLang(`/portal/training/lessons/${seg(id)}/complete`)).then((r) => r.data),
+    trainingStartAttempt: (lessonId: string) => client.post<Data<AttemptPaper>>(withLang(`/portal/training/lessons/${seg(lessonId)}/attempts`)).then((r) => r.data),
     trainingSaveAnswers: (attemptId: string, answers: Record<string, string[]>) =>
       client.put<Data<{ savedAt: string }>>(`/portal/training/attempts/${seg(attemptId)}`, { answers }).then((r) => r.data),
     trainingSubmit: (attemptId: string, answers?: Record<string, string[]>, timeUp?: boolean) =>
-      client.post<Data<AttemptResult>>(`/portal/training/attempts/${seg(attemptId)}/submit`, { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) }).then((r) => r.data),
-    trainingResult: (attemptId: string) => client.get<Data<AttemptResult>>(`/portal/training/attempts/${seg(attemptId)}`).then((r) => r.data),
+      client.post<Data<AttemptResult>>(withLang(`/portal/training/attempts/${seg(attemptId)}/submit`), { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) }).then((r) => r.data),
+    trainingResult: (attemptId: string) => client.get<Data<AttemptResult>>(withLang(`/portal/training/attempts/${seg(attemptId)}`)).then((r) => r.data),
     /** A course's picture, document or download (the server checks it is a client course). */
     trainingFile: (fileId: string) => client.getBlob(`/portal/training/files/${seg(fileId)}`),
-    trainingCertificatePdf: (id: string) => client.getBlob(`/portal/training/certificates/${seg(id)}/pdf`),
+    trainingCertificatePdf: (id: string) => client.getBlob(withLang(`/portal/training/certificates/${seg(id)}/pdf`)),
     trainingFeedback: (courseId: string, f: { kind: FeedbackKind; rating?: number; body?: string; lessonId?: string | null }) =>
       client.post<Data<FeedbackItem>>(`/portal/training/courses/${seg(courseId)}/feedback`, f).then((r) => r.data),
     trainingTourDone: () => client.put<Data<{ ok: true }>>('/portal/training/tour', { done: true }).then((r) => r.data),
@@ -313,7 +314,7 @@ export interface ClientPreviewSpec {
 }
 
 /** The words a preview answers any action with (nothing is saved or sent). */
-export const PREVIEW_ONLY = 'Preview — nothing you do here is saved or sent.';
+export const PREVIEW_ONLY = msg('Preview — nothing you do here is saved or sent.');
 
 /**
  * The portal's API for a preview: the same reads, through the administrators' preview routes with the spec;
@@ -365,20 +366,20 @@ export function previewPortalApi(client: ApiClient, spec: ClientPreviewSpec): Po
 }
 
 /** The server's word for anything a client may not see (404). */
-export const NOT_SHARED = 'This isn’t shared with you.';
-const NOT_ALLOWED = 'You can’t do that on this project. Ask the project team if you need to.';
+export const NOT_SHARED = msg('This isn’t shared with you.');
+const NOT_ALLOWED = msg('You can’t do that on this project. Ask the project team if you need to.');
 
-const ownWords = (e: ApiError) => (e.message && !/^Request failed/.test(e.message) ? e.message : null);
+const ownWords = (e: ApiError) => (e.message && !/^Request failed/.test(e.message) ? t(e.message) : null); // t(): the preview's own refusal (PREVIEW_ONLY) has Arabic; the server's words are lane E's.
 
 /** What to tell a client when a request failed: in plain words, never a code. */
 export function portalProblem(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
-    if (err.status === 404) return NOT_SHARED;
-    if (err.status === 403) return ownWords(err) ?? NOT_ALLOWED;
-    if (err.status === 429) return 'Too many downloads at once. Wait a minute and try again.';
+    if (err.status === 404) return t(NOT_SHARED);
+    if (err.status === 403) return ownWords(err) ?? t(NOT_ALLOWED);
+    if (err.status === 429) return t('Too many downloads at once. Wait a minute and try again.');
     if (err.status === 400 || err.status === 409) return ownWords(err) ?? fallback;
   }
-  return `${fallback} Check your connection and try again.`;
+  return t('{problem} Check your connection and try again.', { problem: fallback });
 }
 
 /** Is this the server saying "not shared with you" (gone, never shared, or the access was taken away)? */

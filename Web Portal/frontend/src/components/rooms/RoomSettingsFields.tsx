@@ -6,6 +6,7 @@ import type { RoomSettings } from '../../api/rooms';
 import { fieldClass } from '../ui/Field';
 import { Toggle } from '../ui/Toggle';
 import { msg, plural, t } from '../../lib/i18n';
+import { LANG_NAMES, LANGS } from '../../lib/i18n/core';
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   openFrom: null,
@@ -25,6 +26,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   doorIdentify: 'PIN',
   checkInGrace: 10,
   privateAllowed: true,
+  doorLanguage: 'en',
 };
 
 const DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
@@ -267,6 +269,23 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
             );
           })}
         </div>
+      </fieldset>
+      <fieldset data-door-language>
+        <legend className={`${SECTION_TITLE} mb-1.5`}>{t('Screen language')}</legend>
+        <div role="radiogroup" aria-describedby={`${id}-lang-hint`} className="flex flex-wrap gap-2">
+          {LANGS.map((l) => {
+            const on = (value.doorLanguage ?? 'en') === l;
+            return (
+              <label key={l} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold text-ink transition-colors focus-within:ring-2 focus-within:ring-brand/30 ${on ? 'border-brand bg-brand/5' : 'border-line hover:border-brand/40'}`}>
+                <input type="radio" name={`${id}-lang`} className={CHECK} checked={on} onChange={() => set({ doorLanguage: l })} />
+                <span lang={l}>{LANG_NAMES[l]}</span>
+              </label>
+            );
+          })}
+        </div>
+        <p id={`${id}-lang-hint`} className="mt-1 text-xs text-ink-2">
+          {t('A door screen has no signed-in person, so the room decides the language its screens show.')}
+        </p>
       </fieldset>
       <div className="border-t border-line pt-1">
         <SwitchRow id={`${id}-priv`} on={value.privateAllowed} onChange={() => set({ privateAllowed: !value.privateAllowed })} label={t('Allow Private bookings')} hint={t('A private booking shows only “Booked” on the screen.')} />

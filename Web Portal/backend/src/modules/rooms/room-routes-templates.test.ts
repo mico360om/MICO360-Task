@@ -80,4 +80,14 @@ describe('door screen templates — the routes', () => {
     expect(calls).toContainEqual(['saveRoom', { buildingId: 'b1', name: 'Room 1', doorTemplate: 'ribbon', id: 'r1' }]);
     expect((await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorTemplate: 'fancy' } })).statusCode).toBe(400);
   });
+
+  // Arabic stage G (Dec 2026): a door screen has no signed-in person, so the room sets its screens' language.
+  it('the room’s Edit dialog may set its door screens’ language (English or Arabic only)', async () => {
+    const { app, calls } = await makeApp();
+    const h = await auth('a1', ['ADMIN']);
+    const ok = await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorLanguage: 'ar' } });
+    expect(ok.statusCode).toBe(200);
+    expect(calls).toContainEqual(['saveRoom', { buildingId: 'b1', name: 'Room 1', doorLanguage: 'ar', id: 'r1' }]);
+    expect((await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorLanguage: 'fr' } })).statusCode).toBe(400);
+  });
 });

@@ -14,6 +14,8 @@ import { useMyCompanies } from '../hooks/useMyCompanies';
 import { sampleDoorStatus } from '../components/rooms/door/sample-status';
 import type { DoorOrientation } from '../components/rooms/door/door-kit';
 import { usePageName } from '../lib/page-meta';
+import { t as tx } from '../lib/i18n';
+import { Phrase } from '../components/portal/Phrase';
 
 /**
  * System Settings → Door screens (administrators; door screen templates, design 4 Dec 2026): a gallery of the 12
@@ -28,7 +30,7 @@ import { usePageName } from '../lib/page-meta';
 export const DOOR_TEMPLATES_KEY = [...ROOMS_KEY, 'door-templates'] as const;
 
 export function DoorScreensSettingsPage() {
-  usePageName('Door screens');
+  usePageName(tx('Door screens'));
   const qc = useQueryClient();
   const api = roomsApi(apiClient).admin;
   const q = useQuery({ queryKey: DOOR_TEMPLATES_KEY, queryFn: () => api.doorTemplates() });
@@ -50,7 +52,7 @@ export function DoorScreensSettingsPage() {
     // The overview, the previews and Manage rooms' list (each room's own template).
     void qc.invalidateQueries({ queryKey: ROOMS_KEY });
   };
-  const failed = () => setProblem('Couldn’t save the template. Please try again.');
+  const failed = () => setProblem(tx('Couldn’t save the template. Please try again.'));
   const setDefault = useMutation({ mutationFn: (t: DoorTemplate) => api.setDoorTemplateDefault(t), onSuccess: done, onError: failed });
   const setRoom = useMutation({ mutationFn: (v: { roomId: string; template: string | null }) => api.setRoomDoorTemplate(v.roomId, v.template), onSuccess: done, onError: failed });
   const data = q.data;
@@ -61,11 +63,11 @@ export function DoorScreensSettingsPage() {
   return (
     <div data-page="door-screens">
       {/* Design pass (10 Dec 2026): the way back is the "System Settings /" link before the title, as on every System Settings page. */}
-      <PageHeader eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">System Settings</Link>} title="Door screens" subtitle="Choose how the meeting room door screens look — for every room, or room by room." />
+      <PageHeader eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">{tx('System Settings')}</Link>} title={tx('Door screens')} subtitle={tx('Choose how the meeting room door screens look — for every room, or room by room.')} />
       {q.isError ? (
         <LoadError what="the door screen templates" onRetry={() => void q.refetch()} />
       ) : !data ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{tx('Loading…')}</p>
       ) : (
         <div className="space-y-6">
           {problem ? (
@@ -77,20 +79,18 @@ export function DoorScreensSettingsPage() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0">
                 <h2 id="door-gallery-heading" className="eyebrow mb-1">
-                  Templates
-                </h2>
+                  {tx('Templates')}</h2>
                 <p className="text-sm text-ink-2">
-                  Every room uses <span className="font-semibold text-ink">{DOOR_TEMPLATE_INFO[def].label}</span> unless it has its own below.
+                  <Phrase text={tx('Every room uses {template} unless it has its own below.')} parts={{ template: <span className="font-semibold text-ink">{tx(DOOR_TEMPLATE_INFO[def].label)}</span> }} />
                 </p>
               </div>
               <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                 <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-ink">
-                  Preview with
-                  {/* Design pass (10 Dec 2026): a long room name no longer pushes the box past a phone's edge. */}
-                  <select value={source} onChange={(e) => setSource(e.target.value)} className={fieldClass(false, 'min-h-9 min-w-0 max-w-full flex-1 py-1')} aria-label="Preview with">
-                    <option value="sample">Sample room</option>
+                  {tx('Preview with')}{/* Design pass (10 Dec 2026): a long room name no longer pushes the box past a phone's edge. */}
+                  <select value={source} onChange={(e) => setSource(e.target.value)} className={fieldClass(false, 'min-h-9 min-w-0 max-w-full flex-1 py-1')} aria-label={tx('Preview with')}>
+                    <option value="sample">{tx('Sample room')}</option>
                     {data.rooms.length ? (
-                      <optgroup label="A room’s real day">
+                      <optgroup label={tx('A room’s real day')}>
                         {data.rooms.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.name} · {r.buildingName}
@@ -104,8 +104,8 @@ export function DoorScreensSettingsPage() {
                 <OrientationToggle value={orientation} onChange={setOrientation} />
               </div>
             </div>
-            <div role="group" aria-label="Best for" className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-ink-2">Best for</span>
+            <div role="group" aria-label={tx('Best for')} className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-ink-2">{tx('Best for')}</span>
               {([null, ...DOOR_USES] as const).map((k) => (
                 <button
                   key={k ?? 'all'}
@@ -114,12 +114,12 @@ export function DoorScreensSettingsPage() {
                   onClick={() => setUse(k)}
                   className={`min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors touch-wide:min-h-11 ${use === k ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:bg-ground'}`}
                 >
-                  {k ? DOOR_USE_LABEL[k] : 'All'}
+                  {k ? tx(DOOR_USE_LABEL[k]) : tx('All')}
                 </button>
               ))}
             </div>
             {roomId && real.isError ? <LoadError what="the room’s day" onRetry={() => void real.refetch()} /> : null}
-            <ul className={`grid gap-5 ${portrait ? 'grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`} aria-label="Door screen templates">
+            <ul className={`grid gap-5 ${portrait ? 'grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-2'}`} aria-label={tx('Door screen templates')}>
               {shownTemplates.map((t, i) => {
                 const isDefault = t === def;
                 // The default leads, twice the size (landscape, when it is first).
@@ -127,24 +127,24 @@ export function DoorScreensSettingsPage() {
                 return (
                   <li key={t} className={`flex flex-col gap-2.5 rounded-2xl p-3 ${hero ? 'sm:col-span-2' : ''} ${isDefault ? 'bg-brand/5 ring-[3px] ring-brand' : 'bg-surface ring-1 ring-line'}`} data-template-card={t}>
                     {shown ? (
-                      <TabletFrame orientation={orientation} label={`${DOOR_TEMPLATE_INFO[t].label} preview`} className={hero ? 'mx-auto max-w-4xl' : ''}>
+                      <TabletFrame orientation={orientation} label={tx('{name} preview', { name: tx(DOOR_TEMPLATE_INFO[t].label) })} className={hero ? 'mx-auto max-w-4xl' : ''}>
                         <LazyDoorScreen status={shown} online readOnly template={t} orientation={orientation} />
                       </TabletFrame>
                     ) : (
-                      <div className="grid aspect-[16/10] place-items-center rounded-xl border border-line text-sm text-ink-2">Loading…</div>
+                      <div className="grid aspect-[16/10] place-items-center rounded-xl border border-line text-sm text-ink-2">{tx('Loading…')}</div>
                     )}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-ink">
-                          {DOOR_TEMPLATE_INFO[t].label}
-                          {isDefault ? <span className="ms-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">Default</span> : null}
+                          {tx(DOOR_TEMPLATE_INFO[t].label)}
+                          {isDefault ? <span className="ms-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-bold text-brand">{tx('Default')}</span> : null}
                         </p>
-                        <p className="text-xs text-ink-2">{DOOR_TEMPLATE_INFO[t].hint}</p>
+                        <p className="text-xs text-ink-2">{tx(DOOR_TEMPLATE_INFO[t].hint)}</p>
                         <p className="mt-1.5 flex flex-wrap gap-1.5">
-                          <span className="sr-only">Best for: </span>
+                          <span className="sr-only">{tx('Best for:')}{' '}</span>
                           {DOOR_TEMPLATE_INFO[t].bestFor.map((k) => (
                             <span key={k} className="rounded-full bg-ground px-2 py-0.5 text-xs font-medium text-ink">
-                              {DOOR_USE_LABEL[k]}
+                              {tx(DOOR_USE_LABEL[k])}
                             </span>
                           ))}
                         </p>
@@ -154,10 +154,10 @@ export function DoorScreensSettingsPage() {
                       type="button"
                       disabled={isDefault || setDefault.isPending}
                       onClick={() => setDefault.mutate(t)}
-                      aria-label={isDefault ? `${DOOR_TEMPLATE_INFO[t].label} is used for all rooms` : `Use ${DOOR_TEMPLATE_INFO[t].label} for all rooms`}
+                      aria-label={isDefault ? tx('{name} is used for all rooms', { name: tx(DOOR_TEMPLATE_INFO[t].label) }) : tx('Use {name} for all rooms', { name: tx(DOOR_TEMPLATE_INFO[t].label) })}
                       className="mt-auto min-h-10 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:cursor-default disabled:border-brand/30 disabled:bg-brand/5 disabled:text-brand touch-wide:min-h-11"
                     >
-                      {isDefault ? 'Used for all rooms' : 'Use for all rooms'}
+                      {isDefault ? tx('Used for all rooms') : tx('Use for all rooms')}
                     </button>
                   </li>
                 );
@@ -168,42 +168,41 @@ export function DoorScreensSettingsPage() {
           <section className="card card-pad space-y-3" aria-labelledby="door-rooms-heading">
             <div>
               <h2 id="door-rooms-heading" className="eyebrow mb-1">
-                Rooms
-              </h2>
-              <p className="text-sm text-ink-2">A room follows the default, or has its own template. Its door screens change within seconds.</p>
+                {tx('Rooms')}</h2>
+              <p className="text-sm text-ink-2">{tx('A room follows the default, or has its own template. Its door screens change within seconds.')}</p>
             </div>
             {data.rooms.length ? (
               <div className="table-scroll overflow-x-auto">
                 <table className="w-full min-w-[40rem] text-sm">
                   <thead>
-                    <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
-                      <th scope="col" className="py-2 pr-3 font-semibold">Building</th>
-                      <th scope="col" className="py-2 pr-3 font-semibold">Room</th>
-                      <th scope="col" className="py-2 pr-3 font-semibold">Shows now</th>
-                      <th scope="col" className="py-2 font-semibold">Change</th>
+                    <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
+                      <th scope="col" className="py-2 pe-3 font-semibold">{tx('Building')}</th>
+                      <th scope="col" className="py-2 pe-3 font-semibold">{tx('Room')}</th>
+                      <th scope="col" className="py-2 pe-3 font-semibold">{tx('Shows now')}</th>
+                      <th scope="col" className="py-2 font-semibold">{tx('Change')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.rooms.map((r) => (
                       <tr key={r.id} className="border-b border-line last:border-0" data-room-row={r.id}>
-                        <td className="py-2 pr-3 text-ink-2">{r.buildingName}</td>
-                        <td className="py-2 pr-3 font-medium text-ink">{r.name}</td>
-                        <td className="py-2 pr-3 text-ink">
-                          <span data-room-shows>{DOOR_TEMPLATE_INFO[normalizeTemplate(r.doorTemplate ?? def)].label}</span>
-                          {r.doorTemplate ? null : <span className="text-ink-2"> (default)</span>}
+                        <td className="py-2 pe-3 text-ink-2" dir="auto">{r.buildingName}</td>
+                        <td className="py-2 pe-3 font-medium text-ink" dir="auto">{r.name}</td>
+                        <td className="py-2 pe-3 text-ink">
+                          <span data-room-shows>{tx(DOOR_TEMPLATE_INFO[normalizeTemplate(r.doorTemplate ?? def)].label)}</span>
+                          {r.doorTemplate ? null : <span className="text-ink-2">{' '}{tx('(default)')}</span>}
                         </td>
                         <td className="py-2">
                           <select
-                            aria-label={`Template for ${r.name}`}
+                            aria-label={tx('Template for {name}', { name: r.name })}
                             value={r.doorTemplate ?? ''}
                             disabled={setRoom.isPending}
                             onChange={(e) => setRoom.mutate({ roomId: r.id, template: e.target.value || null })}
                             className={fieldClass(false, 'min-h-9 w-full max-w-xs py-1')}
                           >
-                            <option value="">Default ({DOOR_TEMPLATE_INFO[def].label})</option>
+                            <option value="">{tx('Default ({name})', { name: tx(DOOR_TEMPLATE_INFO[def].label) })}</option>
                             {DOOR_TEMPLATES.map((t) => (
                               <option key={t} value={t}>
-                                {DOOR_TEMPLATE_INFO[t].label}
+                                {tx(DOOR_TEMPLATE_INFO[t].label)}
                               </option>
                             ))}
                           </select>
@@ -215,11 +214,16 @@ export function DoorScreensSettingsPage() {
               </div>
             ) : (
               <p className="text-sm text-ink-2">
-                No rooms yet. Add them in{' '}
-                <Link to="/admin/rooms" className="font-semibold text-brand hover:underline">
-                  Manage rooms
-                </Link>
-                .
+                <Phrase
+                  text={tx('No rooms yet. Add them in {link}.')}
+                  parts={{
+                    link: (
+                      <Link to="/admin/rooms" className="font-semibold text-brand hover:underline">
+                        {tx('Manage rooms')}
+                      </Link>
+                    ),
+                  }}
+                />
               </p>
             )}
           </section>

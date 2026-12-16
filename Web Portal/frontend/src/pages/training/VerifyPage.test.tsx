@@ -62,7 +62,7 @@ describe('Check a certificate (/verify, public)', () => {
     expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(screen.getByText('Issued through MICO360 Tasks · Learning Hub')).toBeInTheDocument();
-    expect(calls.filter((u) => u.includes('/training/verify/'))).toEqual([expect.stringMatching(/\/training\/verify\/TC-ABCD-EFGH-JKLM$/)]);
+    expect(calls.filter((u) => u.includes('/training/verify/'))).toEqual([expect.stringMatching(/\/training\/verify\/TC-ABCD-EFGH-JKLM\?lang=en$/)]);
   });
 
   it('expired and revoked say so', async () => {
@@ -87,7 +87,7 @@ describe('Check a certificate (/verify, public)', () => {
     answer = () => json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, 404);
     renderAt('/verify/%25');
     expect(await screen.findByText('No certificate has this code.')).toBeInTheDocument();
-    expect(calls.filter((u) => u.includes('/training/verify/'))).toEqual([expect.stringMatching(/\/training\/verify\/%25$/)]);
+    expect(calls.filter((u) => u.includes('/training/verify/'))).toEqual([expect.stringMatching(/\/training\/verify\/%25\?lang=en$/)]);
     expect(screen.getByLabelText('Certificate code')).toHaveValue('%');
   });
 

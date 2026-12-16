@@ -67,11 +67,21 @@ describe('the page follows the account’s language', () => {
     expect(puts).toEqual([]);
   });
 
-  it('the client portal and door screens are left alone (a later stage)', async () => {
+  it('a client account in the portal follows its own account’s language (stage G)', async () => {
     signIn(['CLIENT']);
-    await act(() => setLanguage('ar'));
-    mount(undefined, '/portal');
-    await new Promise((r) => setTimeout(r, 30));
-    expect(currentLang()).toBe('ar');
+    mount('ar', '/portal');
+    await waitFor(() => expect(currentLang()).toBe('ar'));
+    expect(document.documentElement.dir).toBe('rtl');
+  });
+
+  it('shared client links, door screens and certificate checks keep the device’s language', async () => {
+    signIn(['CLIENT']);
+    for (const path of ['/client/abc', '/door', '/verify/X1']) {
+      await act(() => setLanguage('ar'));
+      const view = mount('en', path);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(currentLang(), path).toBe('ar');
+      view.unmount();
+    }
   });
 });

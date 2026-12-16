@@ -1,6 +1,7 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { trainingApi, type CatalogueFilters, type CourseDetail, type RoleKey, type TrainingModule } from '../../api/training';
+import { currentLang } from '../../lib/i18n';
 import { useLearner, type LearnerSide } from './learner';
 
 /** The staff side's reads (My training, the catalogue, the badge, Learn this feature). */
@@ -14,11 +15,14 @@ export const trainingKeys = {
   learn: (module: TrainingModule, forGroup?: RoleKey) => (forGroup ? (['training', 'learn', module, forGroup] as const) : (['training', 'learn', module] as const)),
 };
 
-/** A course and a lesson on either side (staff or the portal). */
+/**
+ * A course and a lesson on either side (staff or the portal). Arabic version (Dec 2026): the reads that carry the
+ * built-in course's words are kept per language (the page's), so a switch reads them again in the new one.
+ */
 export const sideKeys = {
-  course: (side: LearnerSide, id: string) => [...side.keyRoot, 'course', id] as const,
-  lesson: (side: LearnerSide, id: string) => [...side.keyRoot, 'lesson', id] as const,
-  result: (side: LearnerSide, id: string) => [...side.keyRoot, 'result', id] as const,
+  course: (side: LearnerSide, id: string) => [...side.keyRoot, 'course', id, currentLang()] as const,
+  lesson: (side: LearnerSide, id: string) => [...side.keyRoot, 'lesson', id, currentLang()] as const,
+  result: (side: LearnerSide, id: string) => [...side.keyRoot, 'result', id, currentLang()] as const,
 };
 
 /**
@@ -31,11 +35,11 @@ export function useTrainingAccess(enabled = true) {
 
 /** My training (runs the person's sync on the server first). */
 export function useMyTraining() {
-  return useQuery({ queryKey: trainingKeys.me, queryFn: () => staff.me() });
+  return useQuery({ queryKey: [...trainingKeys.me, currentLang()], queryFn: () => staff.me() });
 }
 
 export function useCatalogue(f: CatalogueFilters, enabled = true) {
-  return useQuery({ queryKey: trainingKeys.catalogue(f), queryFn: () => staff.catalogue(f), enabled, placeholderData: (prev) => prev });
+  return useQuery({ queryKey: [...trainingKeys.catalogue(f), currentLang()], queryFn: () => staff.catalogue(f), enabled, placeholderData: (prev) => prev });
 }
 
 /** Learn this feature: is there a course for this module (one cached read per module, 5 minutes). */

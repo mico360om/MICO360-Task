@@ -10,7 +10,9 @@ import { LoadError } from '../../ui/LoadError';
 import { fieldClass } from '../../ui/Field';
 import { FormRow, ManageDialog } from './ManageDialog';
 import { CertificateStatusChip, FilterField, Notice, instantWords, problemText } from './manage-ui';
+import { TrainingPhrase } from '../training-ui';
 import { MANAGE_KEY, manageKeys, tc, useManageCourses } from './manage-queries';
+import { t } from '../../../lib/i18n';
 
 /**
  * Certificates: every certificate issued (a Training manager's: her companies' people), searched by learner,
@@ -37,7 +39,7 @@ export function CertificatesTab() {
       const blob = await tc().certificatePdf(c.id);
       downloadBlob(fileNameOf(blob) ?? `certificate-${c.code}.pdf`, blob);
     } catch (err) {
-      setProblem(`Couldn’t download the certificate. ${problemText(err)}`);
+      setProblem(t('Couldn’t download the certificate. {problem}', { problem: problemText(err) }));
     } finally {
       setDownloading(null);
     }
@@ -46,25 +48,25 @@ export function CertificatesTab() {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <FilterField label="Search certificates" htmlFor={ids.search} className="min-w-[12rem] flex-[2_1_14rem]">
-          <input id={ids.search} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={LIMITS.search} placeholder="Name, code or course" className={fieldClass(false, 'w-full')} />
+        <FilterField label={t('Search certificates')} htmlFor={ids.search} className="min-w-[12rem] flex-[2_1_14rem]">
+          <input id={ids.search} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={LIMITS.search} placeholder={t('Name, code or course')} className={fieldClass(false, 'w-full')} />
         </FilterField>
-        <FilterField label="Course" htmlFor={ids.course} className="min-w-[12rem] flex-1">
+        <FilterField label={t('Course')} htmlFor={ids.course} className="min-w-[12rem] flex-1">
           <select id={ids.course} value={courseId} onChange={(e) => setCourseId(e.target.value)} className={fieldClass(false, 'w-full')}>
-            <option value="">All courses</option>
+            <option value="">{t('All courses')}</option>
             {(coursesQ.data?.courses ?? []).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
           </select>
         </FilterField>
       </div>
       {problem ? <Notice>{problem}</Notice> : null}
       {listQ.isError ? (
-        <LoadError what="the certificates" onRetry={() => void listQ.refetch()} />
+        <LoadError what={t('the certificates')} onRetry={() => void listQ.refetch()} />
       ) : listQ.isLoading ? (
-        <div className="skeleton h-48 rounded-2xl" role="status" aria-label="Loading certificates" />
+        <div className="skeleton h-48 rounded-2xl" role="status" aria-label={t('Loading certificates')} />
       ) : rows.length === 0 ? (
-        <EmptyState title={courseId || q ? 'No certificates match' : 'No certificates yet'} description="A certificate is issued when someone completes a course that gives one." />
+        <EmptyState title={courseId || q ? t('No certificates match') : t('No certificates yet')} description={t('A certificate is issued when someone completes a course that gives one.')} />
       ) : (
-        <ul aria-label="Certificates" className="card divide-y divide-line overflow-hidden">
+        <ul aria-label={t('Certificates')} className="card divide-y divide-line overflow-hidden">
           {rows.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
               <div className="min-w-0 flex-[1_1_18rem]">
@@ -75,15 +77,15 @@ export function CertificatesTab() {
                 <p dir="auto" className="mt-0.5 text-sm text-ink [overflow-wrap:anywhere]">{c.courseTitle}</p>
                 <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-2">
                   <span className="font-mono">{c.code}</span>
-                  <span>{`Completed ${instantWords(c.completedAt, timeZone)}`}</span>
-                  <span>{`Issued ${instantWords(c.issuedAt, timeZone)}`}</span>
-                  <span>{c.expiresAt ? `Expires ${instantWords(c.expiresAt, timeZone)}` : 'Never expires'}</span>
+                  <span>{t('Completed {day}', { day: instantWords(c.completedAt, timeZone) })}</span>
+                  <span>{t('Issued {day}', { day: instantWords(c.issuedAt, timeZone) })}</span>
+                  <span>{c.expiresAt ? t('Expires {day}', { day: instantWords(c.expiresAt, timeZone) }) : t('Never expires')}</span>
                 </p>
               </div>
               <div className="flex flex-none items-center gap-2">
-                <Button variant="secondary" size="sm" loading={downloading === c.id} onClick={() => void pdf(c)} className="touch-wide:!min-h-11">PDF</Button>
+                <Button variant="secondary" size="sm" loading={downloading === c.id} onClick={() => void pdf(c)} className="touch-wide:!min-h-11">{t('PDF')}</Button>
                 {c.status !== 'REVOKED' ? (
-                  <Button variant="ghost" size="sm" onClick={() => setRevoking(c)} className="touch-wide:!min-h-11">Revoke</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setRevoking(c)} className="touch-wide:!min-h-11">{t('Revoke')}</Button>
                 ) : null}
               </div>
             </li>
@@ -105,7 +107,7 @@ function RevokeDialog({ certificate, onClose }: { certificate: ManageCertificate
 
   async function revoke() {
     const r = reason.trim();
-    if (!r) return setFieldError('Say why it is revoked.');
+    if (!r) return setFieldError(t('Say why it is revoked.'));
     setBusy(true);
     setError(null);
     try {
@@ -113,19 +115,25 @@ function RevokeDialog({ certificate, onClose }: { certificate: ManageCertificate
       void qc.invalidateQueries({ queryKey: MANAGE_KEY });
       onClose();
     } catch (err) {
-      setError(`Couldn’t revoke it. ${problemText(err)}`);
+      setError(t('Couldn’t revoke it. {problem}', { problem: problemText(err) }));
       setBusy(false);
     }
   }
 
   return (
-    <ManageDialog title="Revoke the certificate?" size="small" tone="danger" onClose={onClose} onSubmit={() => void revoke()} submitLabel="Revoke certificate" busy={busy}>
+    <ManageDialog title={t('Revoke the certificate?')} size="small" tone="danger" onClose={onClose} onSubmit={() => void revoke()} submitLabel={t('Revoke certificate')} busy={busy}>
       {error ? <Notice>{error}</Notice> : null}
       <p className="text-sm text-ink-2">
-        <bdi className="font-semibold text-ink">{certificate.learnerName}</bdi>’s certificate for <bdi className="font-semibold text-ink">{certificate.courseTitle}</bdi> (
-        <span className="font-mono">{certificate.code}</span>) stops being valid: the public check says “Revoked”. This can’t be undone.
+        <TrainingPhrase
+          text={t('{name}’s certificate for {course} ({code}) stops being valid: the public check says “Revoked”. This can’t be undone.')}
+          parts={{
+            name: <bdi className="font-semibold text-ink">{certificate.learnerName}</bdi>,
+            course: <bdi className="font-semibold text-ink">{certificate.courseTitle}</bdi>,
+            code: <span dir="ltr" className="font-mono">{certificate.code}</span>,
+          }}
+        />
       </p>
-      <FormRow label="Reason" htmlFor={ids.reason} error={fieldError} errorId={ids.err} hint={`${reason.length}/${LIMITS.revokeReason} — kept with the certificate.`} hintId={ids.hint}>
+      <FormRow label={t('Reason')} htmlFor={ids.reason} error={fieldError} errorId={ids.err} hint={t('{used}/{most} — kept with the certificate.', { used: reason.length, most: LIMITS.revokeReason })} hintId={ids.hint}>
         <textarea
           id={ids.reason}
           rows={3}

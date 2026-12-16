@@ -12,6 +12,7 @@ import { FeedbackTab } from '../../components/training/manage/FeedbackTab';
 import { CertificatesTab } from '../../components/training/manage/CertificatesTab';
 import { ReportsTab } from '../../components/training/manage/ReportsTab';
 import { usePageName } from '../../lib/page-meta';
+import { msg, t as tx } from '../../lib/i18n';
 
 type TabKey = 'courses' | 'assignments' | 'certificates' | 'feedback';
 
@@ -27,10 +28,10 @@ interface Tab {
  * first-time tour switch is in System Settings.
  */
 const TABS: readonly Tab[] = [
-  { key: 'courses', label: 'Courses', element: () => <CoursesTab /> },
-  { key: 'assignments', label: 'Assigned', element: () => <AssignmentsTab /> },
-  { key: 'certificates', label: 'Certificates', element: () => <CertificatesTab /> },
-  { key: 'feedback', label: 'Feedback', element: () => <FeedbackTab /> },
+  { key: 'courses', label: msg('Courses'), element: () => <CoursesTab /> },
+  { key: 'assignments', label: msg('Assigned'), element: () => <AssignmentsTab /> },
+  { key: 'certificates', label: msg('Certificates'), element: () => <CertificatesTab /> },
+  { key: 'feedback', label: msg('Feedback'), element: () => <FeedbackTab /> },
 ];
 
 /** Addresses from before (bookmarks, the old Rules tab's links) and the section they open now. */
@@ -48,11 +49,11 @@ export function TrainingCenterPage() {
   const a = accessQ.data;
   const teamOnly = !!a && !a.manager && a.teamReports;
   const reports = params.get('tab') === 'reports' || teamOnly;
-  usePageName(reports ? 'Reports' : 'Manage');
+  usePageName(reports ? tx('Reports') : tx('Manage'));
 
   const header = (
     <>
-      <PageHeader eyebrow="Workspace" title="Learning Hub" subtitle={reports ? 'Who has done what, quiz results, and what is overdue' : 'Courses, who has them, certificates and feedback'} />
+      <PageHeader eyebrow={tx('Workspace')} title={tx('Learning Hub')} subtitle={reports ? tx('Who has done what, quiz results, and what is overdue') : tx('Courses, who has them, certificates and feedback')} />
       <LearningHubTabs current={a && !a.manager && !a.teamReports ? null : reports ? 'reports' : 'manage'} />
     </>
   );
@@ -62,7 +63,7 @@ export function TrainingCenterPage() {
       <div data-page="learning-hub-manage">
         {header}
         <div className="mt-4">
-          <LoadError what="the Learning Hub" onRetry={() => void accessQ.refetch()} />
+          <LoadError what={tx('the Learning Hub')} onRetry={() => void accessQ.refetch()} />
         </div>
       </div>
     );
@@ -71,7 +72,7 @@ export function TrainingCenterPage() {
     return (
       <div data-page="learning-hub-manage">
         {header}
-        <div className="skeleton mt-4 h-64 rounded-2xl" role="status" aria-label="Loading the Learning Hub" />
+        <div className="skeleton mt-4 h-64 rounded-2xl" role="status" aria-label={tx('Loading the Learning Hub')} />
       </div>
     );
   }
@@ -81,9 +82,9 @@ export function TrainingCenterPage() {
         {header}
         <div className="mt-4">
           <EmptyState
-            title="Only Training managers and administrators can manage the Learning Hub"
-            description="Your own courses, progress and certificates are in My learning."
-            action={<Link to="/training" className={buttonClass('primary', 'md', '!min-h-[44px]')}>Go to My learning</Link>}
+            title={tx('Only Training managers and administrators can manage the Learning Hub')}
+            description={tx('Your own courses, progress and certificates are in My learning.')}
+            action={<Link to="/training" className={buttonClass('primary', 'md', '!min-h-[44px]')}>{tx('Go to My learning')}</Link>}
           />
         </div>
       </div>
@@ -127,7 +128,7 @@ function ManageSections() {
   return (
     <div className="min-w-0">
       {/* On a phone the sections scroll sideways inside their own row; the page itself never does. */}
-      <div role="tablist" aria-label="Manage" onKeyDown={onKeyDown} className="-mb-px flex min-w-0 gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label={tx('Manage')} onKeyDown={onKeyDown} className="-mb-px flex min-w-0 gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
           const selected = t.key === current.key;
           return (
@@ -146,7 +147,7 @@ function ManageSections() {
               onClick={() => show(t.key)}
               className={`!min-h-[44px] flex-none whitespace-nowrap rounded-t-lg border-b-2 px-2.5 py-2 text-sm font-medium transition-colors sm:px-3 ${selected ? 'border-brand bg-brand/5 text-brand' : 'border-transparent text-ink-2 hover:text-ink'}`}
             >
-              {t.label}
+              {tx(t.label)}
             </button>
           );
         })}

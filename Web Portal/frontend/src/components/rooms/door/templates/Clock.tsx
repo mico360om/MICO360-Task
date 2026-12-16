@@ -1,11 +1,13 @@
 import type { DoorBooking } from '../../../../api/rooms';
-import { SEATING_WORDS, progressOf, timeRange } from '../../door-layout';
+import { doorClock, seatingWord, progressOf, timeRange } from '../../door-layout';
 import { roomFacts, u } from '../door-kit';
 import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, BrandMark, OfflineBadge, SOFT_CARD, fs, WeekButton } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, UpcomingList, type TemplateProps } from './common';
 import { DoorRing } from './ring';
 import { BookBar } from './Split';
+import { t } from '../../../../lib/i18n';
+import { Phrase } from '../../../portal/Phrase';
 
 /**
  * Template 7 "Clock" (redesigned 4 Dec 2026 at the owner's request) — the whole screen softly tinted in the state's
@@ -50,7 +52,7 @@ function MeetingNow({ ctl, booking, compact = false }: { ctl: DoorController; bo
         ) : null}
       </div>
       {used !== null ? (
-        <div className="w-full overflow-hidden rounded-full" style={{ height: u(0.9), backgroundColor: C.track }} role="progressbar" aria-label="Meeting time used" aria-valuenow={Math.round(used * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="w-full overflow-hidden rounded-full" style={{ height: u(0.9), backgroundColor: C.track }} role="progressbar" aria-label={t('Meeting time used')} aria-valuenow={Math.round(used * 100)} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full rounded-full" style={{ width: `${used * 100}%`, backgroundColor: look.solid }} />
         </div>
       ) : null}
@@ -64,22 +66,22 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
   // A short portrait screen (a phone-sized tablet): a smaller ring and one-line titles, so Up next keeps its rows.
   const compact = !wide && !!size && size.h < 760;
   const featured = plan.featured;
-  const seating = status.room.seatingStyle ? SEATING_WORDS[status.room.seatingStyle] : null;
+  const seating = seatingWord(status.room.seatingStyle) || null;
   const facts = [roomFacts(status.room), seating].filter(Boolean).join(' • ');
-  const freeUntil = plan.freeLine && plan.freeLine !== 'For the rest of today' ? plan.freeLine.replace(/^Until /, '') : null;
+  const freeUntil = !plan.featured && status.next ? doorClock(status.next.startAt, ctl.tz) : null;
   const next = !featured ? plan.nextUp : null;
   const card = { ...SOFT_CARD, padding: u(2.6), gap: u(1.6) };
 
   const rightNow = (
     <section
-      aria-label="Right now"
+      aria-label={t('Right now')}
       className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl ${wide ? 'justify-center' : 'flex-none'}`}
       style={{ ...card, ...(wide ? { contain: 'size' } : null) }}
       data-door-now
     >
       {wide ? <Pill ctl={ctl} /> : null}
       {/* Starting soon: the pill (and the ring) say it already — the card says what is coming. */}
-      <Eyebrow colour={look.solid}>{status.current ? 'In this room now' : featured ? 'Next meeting' : 'Right now'}</Eyebrow>
+      <Eyebrow colour={look.solid}>{status.current ? t('In this room now') : featured ? t('Next meeting') : t('Right now')}</Eyebrow>
       {featured ? (
         <>
           <MeetingNow ctl={ctl} booking={featured} compact={compact} />
@@ -91,19 +93,18 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
           <p className="font-display font-extrabold leading-tight" style={fs(4.6)}>
             {freeUntil ? (
               <>
-                Free until <span className="whitespace-nowrap">{freeUntil}</span>
+                <Phrase text={t('Free until {time}')} parts={{ time: <span className="whitespace-nowrap">{freeUntil}</span> }} />
               </>
             ) : (
-              'Free for the rest of the day'
+              t('Free for the rest of the day')
             )}
           </p>
           {next ? (
             <p className="min-w-0 truncate" style={{ ...fs(2.3), color: C.ink2 }} data-door-next>
               <span className="font-bold" style={{ color: C.ink }}>
-                Next:
-              </span>{' '}
+                {t('Next:')}</span>{' '}
               <span className="font-semibold" style={{ color: C.ink }}>
-                {next.private ? 'Booked' : next.title}
+                {next.private ? t('Booked') : next.title}
               </span>{' '}
               · <span className="tabular-nums">{timeRange(next, ctl.tz)}</span>
             </p>
@@ -115,9 +116,9 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
   );
 
   const upNext = (
-    <section aria-label="Up next" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl" style={{ ...card, ...(wide ? { contain: 'size' } : { flex: '1 1 0', minHeight: u(16) }) }}>
-      <Eyebrow colour={C.ink2}>Up next</Eyebrow>
-      <UpcomingList ctl={ctl} label="Bookings later today" big skip={featured?.id} />
+    <section aria-label={t('Up next')} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-3xl" style={{ ...card, ...(wide ? { contain: 'size' } : { flex: '1 1 0', minHeight: u(16) }) }}>
+      <Eyebrow colour={C.ink2}>{t('Up next')}</Eyebrow>
+      <UpcomingList ctl={ctl} label={t('Bookings later today')} big skip={featured?.id} />
     </section>
   );
 
@@ -127,7 +128,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
         <BrandMark ctl={ctl} height={u(6)} />
         <span aria-hidden="true" className="w-px self-stretch" style={{ backgroundColor: `${look.solid}33` }} />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
+          <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(4.2)}>
             {status.room.name}
           </h1>
           <p className="truncate font-medium" style={{ ...fs(2.1), color: C.ink2 }} data-door-subtitle>
@@ -147,7 +148,7 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ gap: u(2), containerType: 'size' }}>
           <div className="flex flex-none flex-col items-center" style={{ gap: u(1.6) }}>
             <Pill ctl={ctl} />
-            <DoorRing ctl={ctl} style={{ width: compact ? 'min(52cqw, 25cqh)' : 'min(72cqw, 38cqh)' }} />
+            <DoorRing ctl={ctl} style={{ width: compact ? (ctl.online ? 'min(52cqw, 25cqh)' : 'min(52cqw, 14cqh)') : 'min(72cqw, 38cqh)' }} />
           </div>
           {rightNow}
           {upNext}

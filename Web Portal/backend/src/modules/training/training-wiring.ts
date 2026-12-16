@@ -78,5 +78,5 @@ export async function registerTraining(api: FastifyInstance, b: TrainingRoutesBu
   // The Training Center (Training managers and administrators; settings: administrators).
   await registerTrainingManageRoutes(api, { manage, guard });
   // Reports (administrators all, Training managers their companies, project managers their team; read-only).
-  await registerTrainingReportRoutes(api, { reports, guard, ...(userName ? { userName } : {}) });
+  await registerTrainingReportRoutes(api, { reports, guard, localeOf: (id) => learner.localeOf(id), ...(userName ? { userName } : {}) });
 }

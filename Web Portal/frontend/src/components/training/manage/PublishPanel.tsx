@@ -10,36 +10,49 @@ import { stayOnEnter } from '../../../lib/enter-key';
 import { ChoiceGroup, FormRow, ManageDialog } from './ManageDialog';
 import { CourseStatusChip, Notice, SectionCard, errorCode, problemText } from './manage-ui';
 import { MANAGE_KEY, tc, useCourseCache } from './manage-queries';
+import { t as tx } from '../../../lib/i18n';
 
 export type CourseAsk = 'unpublish' | 'archive' | 'delete';
 
 /** The question before Unpublish, Archive or Delete (here and in the Manage list's ⋯ menu: the same words). */
 export const ASK_WORDS: Readonly<Record<CourseAsk, { title: (courseTitle: string) => string; confirm: string; tone: 'danger' | 'primary'; body: string }>> = {
   unpublish: {
-    title: (t) => `Unpublish “${t}”?`,
-    confirm: 'Unpublish',
+    title: (t) => tx('Unpublish “{course}”?', { course: t }),
+    get confirm() {
+      return tx('Unpublish');
+    },
     tone: 'primary',
-    body: 'It becomes a draft: learners can’t open it until you publish it again. Completions and certificates stay.',
+    get body() {
+      return tx('It becomes a draft: learners can’t open it until you publish it again. Completions and certificates stay.');
+    },
   },
   archive: {
-    title: (t) => `Archive “${t}”?`,
-    confirm: 'Archive',
+    title: (t) => tx('Archive “{course}”?', { course: t }),
+    get confirm() {
+      return tx('Archive');
+    },
     tone: 'primary',
-    body: 'It leaves All courses and can’t be assigned. Completions and certificates stay. Publish it again to bring it back.',
+    get body() {
+      return tx('It leaves All courses and can’t be assigned. Completions and certificates stay. Publish it again to bring it back.');
+    },
   },
   delete: {
-    title: (t) => `Delete “${t}”?`,
-    confirm: 'Delete course',
+    title: (t) => tx('Delete “{course}”?', { course: t }),
+    get confirm() {
+      return tx('Delete course');
+    },
     tone: 'danger',
-    body: 'The draft, its lessons and its files are deleted. This can’t be undone.',
+    get body() {
+      return tx('The draft, its lessons and its files are deleted. This can’t be undone.');
+    },
   },
 };
 
 /** What Publish says for the course's state (null: nothing to publish). */
 function publishLabel(c: ManageCourse): string | null {
-  if (c.status === 'DRAFT') return c.publishedAt ? 'Publish again' : 'Publish';
-  if (c.status === 'ARCHIVED') return 'Publish again';
-  return c.unpublishedChanges ? 'Publish changes' : null;
+  if (c.status === 'DRAFT') return c.publishedAt ? tx('Publish again') : tx('Publish');
+  if (c.status === 'ARCHIVED') return tx('Publish again');
+  return c.unpublishedChanges ? tx('Publish changes') : null;
 }
 
 /**
@@ -77,11 +90,11 @@ export function PublishPanel({ course, startPublishing = false }: { course: Mana
     try {
       const next = change ? await tc().publish(course.id, change) : await tc().publish(course.id);
       setChoosing(false);
-      setDone(change ? `Published as version ${next.version}.` : 'Published. People can now find it, and you can assign it.');
+      setDone(change ? tx('Published as version {version}.', { version: next.version }) : tx('Published. People can now find it, and you can assign it.'));
       cache.setCourse(next);
     } catch (err) {
       if (errorCode(err) === 'CHANGE_KIND_NEEDED') setChoosing(true);
-      else setProblem(`Couldn’t publish it. ${problemText(err)}`);
+      else setProblem(tx('Couldn’t publish it. {problem}', { problem: problemText(err) }));
     } finally {
       setBusy(false);
     }
@@ -99,11 +112,17 @@ export function PublishPanel({ course, startPublishing = false }: { course: Mana
         return;
       }
       const next = what === 'unpublish' ? await tc().unpublish(course.id) : await tc().archive(course.id);
-      setDone(what === 'unpublish' ? 'Unpublished: it is a draft again.' : 'Archived.');
+      setDone(what === 'unpublish' ? tx('Unpublished: it is a draft again.') : tx('Archived.'));
       setAsking(null);
       cache.setCourse(next);
     } catch (err) {
-      setProblem(`${what === 'delete' ? 'Couldn’t delete it.' : what === 'archive' ? 'Couldn’t archive it.' : 'Couldn’t unpublish it.'} ${problemText(err)}`);
+      setProblem(
+        what === 'delete'
+          ? tx('Couldn’t delete it. {problem}', { problem: problemText(err) })
+          : what === 'archive'
+            ? tx('Couldn’t archive it. {problem}', { problem: problemText(err) })
+            : tx('Couldn’t unpublish it. {problem}', { problem: problemText(err) }),
+      );
       setAsking(null);
     } finally {
       setBusy(false);
@@ -111,25 +130,25 @@ export function PublishPanel({ course, startPublishing = false }: { course: Mana
   }
 
   return (
-    <SectionCard id="tc-ed-publish" title="Publish">
+    <SectionCard id="tc-ed-publish" title={tx('Publish')}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <CourseStatusChip status={course.status} />
-          {course.unpublishedChanges ? <Badge tone="info">Changes not published</Badge> : null}
-          <span className="text-xs text-ink-2">{`Version ${course.version}`}</span>
+          {course.unpublishedChanges ? <Badge tone="info">{tx('Changes not published')}</Badge> : null}
+          <span className="text-xs text-ink-2">{tx('Version {version}', { version: course.version })}</span>
         </div>
-        <p className="text-sm text-ink-2">{`${course.enrolled.toLocaleString('en-US')} taking it · ${course.completed.toLocaleString('en-US')} finished`}</p>
+        <p className="text-sm text-ink-2">{tx('{enrolled} taking it · {completed} finished', { enrolled: course.enrolled.toLocaleString('en-US'), completed: course.completed.toLocaleString('en-US') })}</p>
         {done ? <Notice tone="ok">{done}</Notice> : null}
         {problem ? <Notice>{problem}</Notice> : null}
         {refused ? (
           <div id={problemsId} className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-            <p className="font-semibold">It can’t be published yet:</p>
+            <p className="font-semibold">{tx('It can’t be published yet:')}</p>
             <ul className="mt-1 list-disc ps-5">
               {course.publishProblems.map((p) => <li key={p}>{p}</li>)}
             </ul>
           </div>
         ) : null}
-        {course.status === 'PUBLISHED' && !course.unpublishedChanges && !done ? <p className="text-sm text-ink-2">Published. Lesson changes reach learners at once; publish them to say whether they were a minor fix or a major change.</p> : null}
+        {course.status === 'PUBLISHED' && !course.unpublishedChanges && !done ? <p className="text-sm text-ink-2">{tx('Published. Lesson changes reach learners at once; publish them to say whether they were a minor fix or a major change.')}</p> : null}
         <div className="flex flex-wrap gap-2">
           {label ? (
             <Button
@@ -143,13 +162,13 @@ export function PublishPanel({ course, startPublishing = false }: { course: Mana
             </Button>
           ) : null}
           {course.status === 'PUBLISHED' ? (
-            <Button variant="secondary" onClick={() => setAsking('unpublish')} className="!min-h-[44px]">Unpublish</Button>
+            <Button variant="secondary" onClick={() => setAsking('unpublish')} className="!min-h-[44px]">{tx('Unpublish')}</Button>
           ) : null}
           {course.status !== 'ARCHIVED' ? (
-            <Button variant="secondary" onClick={() => setAsking('archive')} className="!min-h-[44px]">Archive</Button>
+            <Button variant="secondary" onClick={() => setAsking('archive')} className="!min-h-[44px]">{tx('Archive')}</Button>
           ) : null}
           {course.status === 'DRAFT' && neverPublished ? (
-            <Button variant="secondary" onClick={() => setAsking('delete')} className="!min-h-[44px]">Delete</Button>
+            <Button variant="secondary" onClick={() => setAsking('delete')} className="!min-h-[44px]">{tx('Delete')}</Button>
           ) : null}
         </div>
       </div>
@@ -179,15 +198,15 @@ function ChangeKindDialog({ course, busy, problem, onPublish, onClose }: { cours
   const submit = () => {
     if (kind === 'MINOR') return onPublish({ change: 'MINOR' });
     const n = Number(days);
-    if (!Number.isInteger(n) || n < 1 || n > LIMITS.reviewDaysMax) return setDaysProblem(`Give 1 to ${LIMITS.reviewDaysMax} days.`);
+    if (!Number.isInteger(n) || n < 1 || n > LIMITS.reviewDaysMax) return setDaysProblem(tx('Give 1 to {most} days.', { most: LIMITS.reviewDaysMax }));
     onPublish({ change: 'MAJOR', reviewDays: n });
   };
   return (
-    <ManageDialog title="What kind of change is this?" eyebrow={course.title} onClose={onClose} onSubmit={submit} submitLabel="Publish" busy={busy}>
+    <ManageDialog title={tx('What kind of change is this?')} eyebrow={course.title} onClose={onClose} onSubmit={submit} submitLabel={tx('Publish')} busy={busy}>
       {problem ? <Notice>{problem}</Notice> : null}
-      <p className="text-sm text-ink-2">{`Learners already see your edits. Publishing makes this version ${course.version + 1} and says what it means for the ${course.completed.toLocaleString('en-US')} people who completed it.`}</p>
+      <p className="text-sm text-ink-2">{tx('Learners already see your edits. Publishing makes this version {version} and says what it means for the {completed} people who completed it.', { version: course.version + 1, completed: course.completed.toLocaleString('en-US') })}</p>
       <ChoiceGroup<'MINOR' | 'MAJOR'>
-        legend="Change"
+        legend={tx('Change')}
         name={`${course.id}-change`}
         value={kind}
         onChange={(k) => {
@@ -195,12 +214,12 @@ function ChangeKindDialog({ course, busy, problem, onPublish, onClose }: { cours
           setDaysProblem(null);
         }}
         options={[
-          { value: 'MINOR', label: 'Small fix — people keep their progress', hint: 'A typo or a clearer picture: completions and certificates stay as they are.' },
-          { value: 'MAJOR', label: 'Big change — people take it again', hint: 'People who finished it go through the changed lessons again. Their certificates stay valid meanwhile.' },
+          { value: 'MINOR', label: tx('Small fix — people keep their progress'), hint: tx('A typo or a clearer picture: completions and certificates stay as they are.') },
+          { value: 'MAJOR', label: tx('Big change — people take it again'), hint: tx('People who finished it go through the changed lessons again. Their certificates stay valid meanwhile.') },
         ]}
       />
       {kind === 'MAJOR' ? (
-        <FormRow label="Review within (days)" htmlFor={ids.days} error={daysProblem} errorId={ids.err} hint="Each person’s review is due this many days from today.">
+        <FormRow label={tx('Review within (days)')} htmlFor={ids.days} error={daysProblem} errorId={ids.err} hint={tx('Each person’s review is due this many days from today.')}>
           <input id={ids.days} type="number" inputMode="numeric" min={1} max={LIMITS.reviewDaysMax} value={days} onChange={(e) => setDays(e.target.value)} onKeyDown={stayOnEnter} aria-invalid={daysProblem ? true : undefined} aria-describedby={daysProblem ? ids.err : undefined} className={fieldClass(!!daysProblem, 'w-full sm:w-40')} />
         </FormRow>
       ) : null}

@@ -20,10 +20,11 @@ import { QuizLesson } from './QuizLesson';
 import { VideoLesson } from './VideoLesson';
 import { coursePath, lessonPath, useLearner } from './learner';
 import { lessonOutline, nextWay, quizCovers, twoColumnQuery, type LessonOutlineModel } from './lesson-nav';
-import { courseChanged, useCourse, useLessonView } from './training-queries';
-import { LessonKindIcon, TOUCH_MIN, TickIcon, courseMoved, trainingProblem } from './training-ui';
-import { LESSON_KIND_WORDS, lessonsText, minutesText } from './training-words';
+import { courseChanged, sideKeys, useCourse, useLessonView } from './training-queries';
+import { LessonKindIcon, TOUCH_MIN, TickIcon, TrainingPhrase, courseMoved, trainingProblem } from './training-ui';
+import { LESSON_KIND_WORDS, minutesText } from './training-words';
 import { LIMITS } from '../../api/training';
+import { plural, t } from '../../lib/i18n';
 
 /** The note the lesson before leaves on arriving here ("“…” done.", "Module done: Tasks"), from the address's state. */
 type ArrivalNote = { lessonDone: string | null; moduleDone: string | null } | null;
@@ -118,7 +119,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
   if (q.isPending || redirect || (!q.isFetchedAfterMount && !q.isError)) {
     return (
       <p role="status" className="py-12 text-center text-sm text-ink-2">
-        <span className="animate-pulse motion-reduce:animate-none">Loading the lesson…</span>
+        <span className="animate-pulse motion-reduce:animate-none">{t('Loading the lesson…')}</span>
       </p>
     );
   }
@@ -126,16 +127,14 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
     const locked = q.error instanceof ApiError && q.error.code === 'LESSON_LOCKED';
     return (
       <div role="alert" className="card card-pad mx-auto flex max-w-md flex-col items-center gap-3 text-center">
-        <p className="font-semibold text-ink">{locked ? 'Finish the lessons before this one first.' : trainingProblem(q.error, 'Couldn’t load this lesson.')}</p>
+        <p className="font-semibold text-ink">{locked ? t('Finish the lessons before this one first.') : trainingProblem(q.error, t('Couldn’t load this lesson.'))}</p>
         <div className="flex flex-wrap justify-center gap-2">
           {!locked && !(q.error instanceof ApiError && q.error.status === 404) ? (
             <Button variant="secondary" className={TOUCH_MIN} onClick={() => void q.refetch()}>
-              Try again
-            </Button>
+              {t('Try again')}</Button>
           ) : null}
           <Link to={courseTo} className={buttonClass('secondary', 'md', TOUCH_MIN)}>
-            Back to the course
-          </Link>
+            {t('Back to the course')}</Link>
         </div>
       </div>
     );
@@ -160,7 +159,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
     setDone(d);
     if (d.courseCompleted && !wasFinished) setFinishedHere(true);
     courseChanged(qc, side, courseId);
-    void qc.invalidateQueries({ queryKey: [...side.keyRoot, 'lesson', lesson.id], exact: true });
+    void qc.invalidateQueries({ queryKey: sideKeys.lesson(side, lesson.id), exact: true });
   };
 
   // The one way on (12 Nov §4, said where it goes since 1.23.36).
@@ -181,7 +180,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
       if (lesson.nextLessonId) navigate(lessonPath(side.base, courseId, lesson.nextLessonId), { state: moduleDone ? { lessonDone: lesson.title, moduleDone } : { lessonDone: lesson.title } });
       else navigate(courseTo);
     } catch (err) {
-      setWayError(trainingProblem(err, lesson.kind === 'GUIDE' ? 'Couldn’t finish this guide.' : 'Couldn’t finish this lesson.'));
+      setWayError(trainingProblem(err, lesson.kind === 'GUIDE' ? t('Couldn’t finish this guide.') : t('Couldn’t finish this lesson.')));
     } finally {
       setBusy(false);
     }
@@ -205,7 +204,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
   // The course at this lesson's module (the outline's, else the lesson's own while the course is away).
   const moduleId = outline ? outline.moduleId : (lessonModule?.id ?? null);
   const allTo = moduleId ? coursePath(side.base, courseId, null, moduleId) : courseTo;
-  const allLabel = moduleId ? 'All modules' : 'Course page';
+  const allLabel = moduleId ? t('All modules') : t('Course page');
   const showBar = !wide && (claims > 0 || !!lesson.prevLessonId || !way.hidden || !!wayError);
 
   const body = (
@@ -215,13 +214,13 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
           items={
             lessonModule
               ? [
-                  { label: 'Learning Hub', to: side.base },
+                  { label: t('Learning Hub'), to: side.base },
                   // Back to the course with this lesson's module open.
                   { label: <bdi>{lesson.courseTitle}</bdi>, to: coursePath(side.base, courseId, null, lessonModule.id) },
                   { label: <bdi>{lessonModule.title}</bdi> },
                 ]
               : [
-                  { label: 'Learning Hub', to: side.base },
+                  { label: t('Learning Hub'), to: side.base },
                   { label: <bdi>{lesson.courseTitle}</bdi>, to: courseTo },
                   { label: <bdi>{lesson.title}</bdi> },
                 ]
@@ -236,14 +235,13 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
         <p role="status" className="inline-flex items-center gap-2 self-start rounded-lg bg-success-soft px-3 py-1.5 text-sm font-semibold text-success">
           <TickIcon size={14} />
           <span>
-            {'Module done: '}
-            <bdi>{moduleFinished ?? note?.moduleDone}</bdi>
+            <TrainingPhrase text={t('Module done: {module}')} parts={{ module: <bdi>{moduleFinished ?? note?.moduleDone}</bdi> }} />
           </span>
         </p>
       ) : note?.lessonDone && !done ? (
         <p role="status" className="inline-flex items-center gap-2 self-start rounded-lg bg-success-soft px-3 py-1.5 text-sm font-semibold text-success">
           <TickIcon size={14} />
-          {`“${note.lessonDone}” done.`}
+          {t('“{lesson}” done.', { lesson: note.lessonDone })}
         </p>
       ) : null}
 
@@ -252,8 +250,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
           <CourseFinished title={lesson.courseTitle} certificateId={done!.certificateId} />
           <div>
             <Link to={side.base} className={buttonClass('primary', 'lg', '!min-h-[44px]')}>
-              Next
-            </Link>
+              {t('Next')}</Link>
           </div>
         </>
       ) : null}
@@ -268,8 +265,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
 
       <div className="border-t border-line pt-3">
         <button type="button" onClick={() => setReporting(true)} className={`text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline ${TOUCH_MIN}`}>
-          Report a problem
-        </button>
+          {t('Report a problem')}</button>
       </div>
 
       {showBar ? (
@@ -297,7 +293,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
               allTo={allTo}
               allLabel={allLabel}
               way={way}
-              problem={course.isError ? { text: 'Couldn’t load this course’s lessons.', retry: () => void course.refetch() } : null}
+              problem={course.isError ? { text: t('Couldn’t load this course’s lessons.'), retry: () => void course.refetch() } : null}
             />
           </div>
         ) : null}
@@ -326,20 +322,19 @@ function LessonLine({ lesson, outline, done }: { lesson: LessonView; outline: Le
   const minutes = minutesText(lesson.minutes);
   const pct = outline && outline.total > 0 ? Math.min(100, Math.round((outline.done / outline.total) * 100)) : 0;
   const place = !outline ? null : outline.scope === 'module' ? (
-    <>
-      {`Module ${outline.number} · `}
-      <bdi>{outline.title}</bdi>
-      {` — Lesson ${outline.at + 1} of ${outline.total}`}
-    </>
+    <TrainingPhrase
+      text={t('Module {number} · {module} — Lesson {at} of {total}', { number: outline.number, at: outline.at + 1, total: outline.total })}
+      parts={{ module: <bdi>{outline.title}</bdi> }}
+    />
   ) : (
-    `Lesson ${outline.at + 1} of ${outline.total}`
+    t('Lesson {at} of {total}', { at: outline.at + 1, total: outline.total })
   );
   return (
     <div data-lesson-header className="flex flex-col gap-1.5">
       <p data-lesson-line className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
         <span className="inline-flex items-center text-ink-2">
           <LessonKindIcon kind={lesson.kind} size={15} />
-          <span className="sr-only">{`${LESSON_KIND_WORDS[lesson.kind]}:`}</span>
+          <span className="sr-only">{t("{kind}:", { kind: t(LESSON_KIND_WORDS[lesson.kind]) })}</span>
         </span>
         {place ? (
           <span data-lesson-place className="min-w-0 break-words font-semibold text-ink">
@@ -351,12 +346,11 @@ function LessonLine({ lesson, outline, done }: { lesson: LessonView; outline: Le
         {done ? (
           <span className="inline-flex items-center gap-1 font-semibold text-success">
             <TickIcon size={14} />
-            Done
-          </span>
+            {t('Done')}</span>
         ) : null}
       </p>
       {outline ? (
-        <div role="progressbar" aria-label={`${outline.title}: ${outline.done} of ${lessonsText(outline.total)} done`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 overflow-hidden rounded-full bg-line">
+        <div role="progressbar" aria-label={plural(outline.total, { one: '{title}: {done} of {count} lesson done', other: '{title}: {done} of {count} lessons done' }, { title: outline.title, done: outline.done })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 overflow-hidden rounded-full bg-line">
           <div className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${pct >= 100 ? STATUS_CLASS.DONE.dot : 'bg-brand'}`} style={{ width: `${pct}%` }} />
         </div>
       ) : null}
@@ -413,7 +407,7 @@ function ReportProblemDialog({ lesson, onClose }: { lesson: LessonView; onClose:
       await side.api.feedback(lesson.courseId, { kind: 'OUTDATED', lessonId: lesson.id, body: note.trim() || undefined });
       setSent(true);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t send your report.'));
+      setError(trainingProblem(err, t('Couldn’t send your report.')));
     } finally {
       setBusy(false);
     }
@@ -424,24 +418,24 @@ function ReportProblemDialog({ lesson, onClose }: { lesson: LessonView; onClose:
         <div className="absolute inset-0 bg-scrim animate-fade-in" onClick={busy ? undefined : onClose} aria-hidden="true" />
         <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className={`card relative ${dialogPanel('small')} flex animate-scale-in flex-col gap-3 overflow-y-auto p-5`}>
           <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">
-            Report a problem
-          </h2>
+            {t('Report a problem')}</h2>
           {sent ? (
             <>
               <p role="status" className="text-sm text-ink">
-                Thanks — the training team will look at “{lesson.title}”.
+                <TrainingPhrase text={t('Thanks — the training team will look at “{lesson}”.')} parts={{ lesson: <bdi>{lesson.title}</bdi> }} />
               </p>
               <div className="flex justify-end">
                 <Button className={TOUCH_MIN} onClick={onClose}>
-                  Close
-                </Button>
+                  {t('Close')}</Button>
               </div>
             </>
           ) : (
             <>
-              <p className="text-sm text-ink-2">Something in “{lesson.title}” is wrong, or no longer matches the site? Tell the training team.</p>
+              <p className="text-sm text-ink-2">
+                <TrainingPhrase text={t('Something in “{lesson}” is wrong, or no longer matches the site? Tell the training team.')} parts={{ lesson: <bdi>{lesson.title}</bdi> }} />
+              </p>
               <label htmlFor={`${id}-note`} className="text-sm font-semibold text-ink">
-                What’s wrong <span className="font-normal text-ink-2">(optional)</span>
+                {t('What’s wrong')} <span className="font-normal text-ink-2">{t('(optional)')}</span>
               </label>
               <textarea
                 id={`${id}-note`}
@@ -449,7 +443,7 @@ function ReportProblemDialog({ lesson, onClose }: { lesson: LessonView; onClose:
                 maxLength={LIMITS.feedbackBody}
                 onChange={(e) => setNote(e.target.value)}
                 rows={4}
-                placeholder="For example: the New task button is now at the top of the page."
+                placeholder={t('For example: the New task button is now at the top of the page.')}
                 className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30"
               />
               {error ? (
@@ -459,11 +453,9 @@ function ReportProblemDialog({ lesson, onClose }: { lesson: LessonView; onClose:
               ) : null}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button variant="secondary" className={TOUCH_MIN} onClick={onClose} disabled={busy}>
-                  Cancel
-                </Button>
+                  {t('Cancel')}</Button>
                 <Button className={TOUCH_MIN} loading={busy} onClick={() => void send()}>
-                  Send report
-                </Button>
+                  {t('Send report')}</Button>
               </div>
             </>
           )}

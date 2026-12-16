@@ -1,6 +1,7 @@
-import { u } from '../door-kit';
+import { andMoreLaterToday, u } from '../door-kit';
 import { ActionButtons, CompanyBadge, DOOR_COLOURS as C, BrandMark, OfflineBadge, ProjectTag, SOFT_CARD, fs, WeekButton } from '../parts';
 import { EmptyDay, type TemplateProps } from './common';
+import { t } from '../../../../lib/i18n';
 
 /**
  * Template 8 "Cards" — a status band in the state's colour (the room, the word, the time left, the clock); today's
@@ -12,11 +13,11 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
   const cards = ctl.agenda.slice(0, 3);
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink }}>
-      <section aria-label="Room status" className="flex flex-none flex-col text-white" style={{ backgroundImage: `linear-gradient(120deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
+      <section aria-label={t('Room status')} className="flex flex-none flex-col text-white" style={{ backgroundImage: `linear-gradient(120deg, ${look.from}, ${look.to})`, backgroundColor: look.solid, padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
         <div className="flex items-center" style={{ gap: u(2) }}>
           <BrandMark ctl={ctl} height={u(4.6)} chip />
           <div className="min-w-0 flex-1">
-            <h1 className="truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
+            <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
               {status.room.name}
             </h1>
             <p className="truncate opacity-90" style={fs(1.8)} data-door-subtitle>
@@ -24,7 +25,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
             </p>
           </div>
           <WeekButton ctl={ctl} tone="colour" />
-          <div className="flex-none text-right">
+          <div className="flex-none text-end">
             <p className="font-display font-bold leading-none tabular-nums" style={fs(4.6)}>
               {ctl.clock}
             </p>
@@ -46,12 +47,12 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
         </div>
       </section>
 
-      <section aria-label="Today" className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
+      <section aria-label={t('Today')} className="flex min-h-0 flex-1 flex-col" style={{ padding: `${u(2.4)} ${u(3.4)}`, gap: u(1.6) }}>
         <h2 className="flex-none font-display font-extrabold" style={fs(2.8)}>
-          {cards.length ? 'Coming up today' : 'Today'}
+          {cards.length ? t('Coming up today') : t('Today')}
         </h2>
         {cards.length ? (
-          <ol aria-label="Bookings today" className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-3' : 'grid-rows-3'}`} style={{ gap: u(2) }}>
+          <ol aria-label={t('Bookings today')} className={`grid min-h-0 flex-1 ${wide ? 'grid-cols-3' : 'grid-rows-3'}`} style={{ gap: u(2) }}>
             {cards.map((r) => {
               const [from] = r.when.split(' – ');
               return (
@@ -68,7 +69,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
                     </p>
                     {r.isNow || r.isNext ? (
                       <span className="rounded-full px-3 py-1 font-bold uppercase" style={{ ...fs(1.5), ...(r.isNow ? { backgroundColor: look.solid, color: '#FFFFFF' } : { backgroundColor: C.track }) }}>
-                        {r.isNow ? 'Now' : 'Next'}
+                        {r.isNow ? t('Now') : t('Next')}
                       </span>
                     ) : null}
                   </div>
@@ -83,7 +84,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
                     {r.company ? <CompanyBadge company={r.company} size={u(5)} ring /> : null}
                     <div className="min-w-0">
                       <p className="truncate font-semibold" style={fs(2)}>
-                        {r.organizerName ?? (r.private ? 'Private booking' : '')}
+                        {r.organizerName ?? (r.private ? t('Private booking') : '')}
                       </p>
                       {r.company ? (
                         <p className="truncate" style={{ ...fs(1.6), color: C.ink2 }}>
@@ -101,7 +102,7 @@ export function CardsTemplate({ ctl, orientation }: TemplateProps) {
             <EmptyDay size={3} walkIn={ctl.booking} />
           </div>
         )}
-        {ctl.agenda.length > 3 ? <p style={{ ...fs(1.7), color: C.ink2 }}>And {ctl.agenda.length - 3} more later today</p> : null}
+        {ctl.agenda.length > 3 ? <p style={{ ...fs(1.7), color: C.ink2 }}>{andMoreLaterToday(ctl.agenda.length - 3)}</p> : null}
       </section>
 
       <div className="flex-none" style={{ padding: `0 ${u(3.4)} ${u(2.6)}` }}>

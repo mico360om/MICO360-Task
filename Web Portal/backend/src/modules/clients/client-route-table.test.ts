@@ -25,6 +25,9 @@ const scanned = found.map((r) => r.key);
 /** Every route a client account may call besides the portal itself, reviewed one by one. */
 const REVIEWED_BOTH = [
   'POST /users/me/password',
+  // Arabic version, stage G: the portal's language (the ع button) is saved on the client's own account.
+  'GET /users/me/preferences',
+  'PUT /users/me/preferences',
   // 1.23 integration: the Error log's reports come from every page's browser — a client's portal pages too.
   'POST /client-errors',
   'POST /client-errors/csp',
@@ -82,6 +85,10 @@ describe('Client route table (deny by default)', () => {
     expect(clientMayCall('POST /auth/login')).toBe(false); // public routes don't ask who is signed in
     expect(clientMayCall('GET /portal/me')).toBe(true);
     expect(clientMayCall('POST /users/me/password')).toBe(true);
+    // Stage G: a client reads and saves its own language.
+    expect(clientMayCall('GET /users/me/preferences')).toBe(true);
+    expect(clientMayCall('PUT /users/me/preferences')).toBe(true);
+    expect(staffMayCall('PUT /users/me/preferences')).toBe(true);
   });
 
   it('staff may call everything but the portal', () => {
@@ -114,10 +121,9 @@ describe('1.23 integration: the other lanes’ routes and client accounts', () =
     const staffOnly = scanned.filter((k) => /^\w+ \/(search|meeting-series|integrations\/microsoft)/.test(k) || /\/meetings\/:id\/(series|series-options|teams-link)$/.test(k) || k === 'PATCH /action-items/:id');
     expect(staffOnly.length).toBeGreaterThan(14);
     for (const k of staffOnly) expect(clientMayCall(k), k).toBe(false);
-    // Compact rows (1.23.0): a person's row spacing is saved on /users/me/preferences — staff only; the
-    // Client portal never offers it (website test: compact-variant.test.ts).
-    expect(clientMayCall('GET /users/me/preferences')).toBe(false);
-    expect(clientMayCall('PUT /users/me/preferences')).toBe(false);
+    // Compact rows (1.23.0) are saved on /users/me/preferences too, but the Client portal never offers them
+    // (website test: compact-variant.test.ts); since stage G (Arabic) a client may read and save its own
+    // preferences for the language only it is offered — see the reviewed `both` rows above.
     // Microsoft's way back carries no session (the signed state and the browser's flow cookie decide).
     expect(clientRouteClass('GET /integrations/microsoft/callback')).toBe('public');
   });

@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/api-client';
+import { currentLang } from '../lib/i18n';
 
 /**
  * Training Center (GET/PUT/POST /training/...): My training, the catalogue, courses, lessons, quizzes,
@@ -850,6 +851,12 @@ const qs = (params: Record<string, string | undefined | null>): string => {
   return s ? `?${s}` : '';
 };
 
+/**
+ * Arabic version (Dec 2026): a learner's read in the page's language — the server gives the built-in course's words in
+ * it (`lang`; without it, the account's language). The page's language, not the account's, so a switch shows at once.
+ */
+export const withLang = (path: string): string => `${path}${path.includes('?') ? '&' : '?'}lang=${currentLang()}`;
+
 /** The same file path for every training file kind (the server checks the course's audience). */
 export const trainingFilePath = (fileId: string): string => `/training/files/${enc(fileId)}`;
 
@@ -858,31 +865,31 @@ export function trainingApi(client: ApiClient) {
   return {
     // ── learner ──
     access: () => data(client.get<{ data: TrainingAccess }>('/training/access')),
-    me: () => data(client.get<{ data: MyTraining }>('/training/me')),
+    me: () => data(client.get<{ data: MyTraining }>(withLang('/training/me'))),
     catalogue: (f: CatalogueFilters = {}) =>
-      data(client.get<{ data: { courses: CourseCard[] } }>(`/training/catalogue${qs({ module: f.module, difficulty: f.difficulty, q: f.q })}`)),
+      data(client.get<{ data: { courses: CourseCard[] } }>(withLang(`/training/catalogue${qs({ module: f.module, difficulty: f.difficulty, q: f.q })}`))),
     /** `forGroup` (owner, Dec 2026): an administrators' page asks for the feature's module made for that group. */
     learn: (module: TrainingModule, forGroup?: RoleKey) =>
       data(client.get<{ data: { courseId: string | null; moduleId: string | null; module: TrainingModule; count: number } }>(`/training/learn${qs({ module, for: forGroup })}`)),
-    course: (id: string) => data(client.get<{ data: CourseDetail }>(`/training/courses/${enc(id)}`)),
-    start: (id: string) => data(client.post<{ data: CourseDetail }>(`/training/courses/${enc(id)}/start`)),
-    lesson: (id: string) => data(client.get<{ data: LessonView }>(`/training/lessons/${enc(id)}`)),
+    course: (id: string) => data(client.get<{ data: CourseDetail }>(withLang(`/training/courses/${enc(id)}`))),
+    start: (id: string) => data(client.post<{ data: CourseDetail }>(withLang(`/training/courses/${enc(id)}/start`))),
+    lesson: (id: string) => data(client.get<{ data: LessonView }>(withLang(`/training/lessons/${enc(id)}`))),
     saveProgress: (id: string, p: { videoSeconds?: number; videoDuration?: number; watchedPct?: number; stepIndex?: number }) =>
       data(client.put<{ data: { ok: true; progressPct: number } }>(`/training/lessons/${enc(id)}/progress`, p)),
-    complete: (id: string) => data(client.post<{ data: LessonDone }>(`/training/lessons/${enc(id)}/complete`)),
-    startAttempt: (lessonId: string) => data(client.post<{ data: AttemptPaper }>(`/training/lessons/${enc(lessonId)}/attempts`)),
+    complete: (id: string) => data(client.post<{ data: LessonDone }>(withLang(`/training/lessons/${enc(id)}/complete`))),
+    startAttempt: (lessonId: string) => data(client.post<{ data: AttemptPaper }>(withLang(`/training/lessons/${enc(lessonId)}/attempts`))),
     saveAnswers: (attemptId: string, answers: Record<string, string[]>) =>
       data(client.put<{ data: { savedAt: string } }>(`/training/attempts/${enc(attemptId)}`, { answers })),
     /** `timeUp`: handed in by the quiz's countdown (1.34.1, row 13: refused while time is left — 409 TIME_NOT_UP). */
     submit: (attemptId: string, answers?: Record<string, string[]>, timeUp?: boolean) =>
-      data(client.post<{ data: AttemptResult }>(`/training/attempts/${enc(attemptId)}/submit`, { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) })),
-    result: (attemptId: string) => data(client.get<{ data: AttemptResult }>(`/training/attempts/${enc(attemptId)}`)),
+      data(client.post<{ data: AttemptResult }>(withLang(`/training/attempts/${enc(attemptId)}/submit`), { ...(answers ? { answers } : {}), ...(timeUp ? { timeUp: true } : {}) })),
+    result: (attemptId: string) => data(client.get<{ data: AttemptResult }>(withLang(`/training/attempts/${enc(attemptId)}`))),
     file: (fileId: string) => client.getBlob(trainingFilePath(fileId)),
-    certificatePdf: (certificateId: string) => client.getBlob(`/training/certificates/${enc(certificateId)}/pdf`),
+    certificatePdf: (certificateId: string) => client.getBlob(withLang(`/training/certificates/${enc(certificateId)}/pdf`)),
     feedback: (courseId: string, f: { kind: FeedbackKind; rating?: number; body?: string; lessonId?: string | null }) =>
       data(client.post<{ data: FeedbackItem }>(`/training/courses/${enc(courseId)}/feedback`, f)),
     tourDone: () => data(client.put<{ data: { ok: true } }>('/training/tour', { done: true })),
-    verify: (code: string) => data(client.get<{ data: VerifyResult }>(`/training/verify/${enc(code)}`)),
+    verify: (code: string) => data(client.get<{ data: VerifyResult }>(withLang(`/training/verify/${enc(code)}`))),
 
     // ── Training Center ──
     courses: (f: ManageCourseFilters = {}) =>

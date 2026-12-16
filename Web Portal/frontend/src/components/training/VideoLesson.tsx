@@ -5,6 +5,7 @@ import { Button } from '../ui/Button';
 import { useLearner } from './learner';
 import { TOUCH_MIN, TickIcon, trainingProblem } from './training-ui';
 import { WatchTracker, YOUTUBE_ORIGIN, YT_ENDED, readYouTubeMessage, vimeoSrc, youtubeListening, youtubeSubscribe, youtubeSrc } from './video-watch';
+import { t as tx } from '../../lib/i18n';
 
 /** How often the position is saved while the video plays. */
 export const SAVE_EVERY_MS = 5_000;
@@ -49,7 +50,7 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
       setDone(true);
       onDone(out);
     } catch (err) {
-      setError(trainingProblem(err, 'Couldn’t mark this lesson as watched.'));
+      setError(trainingProblem(err, tx('Couldn’t mark this lesson as watched.')));
     } finally {
       completing.current = false;
       setBusy(false);
@@ -170,8 +171,8 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
   if (!video) {
     return (
       <div className="card card-pad flex flex-col items-center gap-2 py-10 text-center">
-        <p className="font-semibold text-ink">Video coming soon</p>
-        <p className="max-w-md text-sm text-ink-2">The training team is adding this video. You can go on to the next lesson meanwhile.</p>
+        <p className="font-semibold text-ink">{tx('Video coming soon')}</p>
+        <p className="max-w-md text-sm text-ink-2">{tx('The training team is adding this video. You can go on to the next lesson meanwhile.')}</p>
       </div>
     );
   }
@@ -185,7 +186,7 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
           ref={frame}
           data-video-frame={video.provider}
           src={src}
-          title={`Video: ${lesson.title}`}
+          title={tx('Video: {title}', { title: lesson.title })}
           className="absolute inset-0 h-full w-full"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
           allowFullScreen
@@ -198,12 +199,11 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
           {done ? (
             <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-success">
               <TickIcon />
-              Done
-            </p>
+              {tx('Done')}</p>
           ) : (
             <div className="flex max-w-xs flex-col gap-1.5">
-              <p className="text-sm text-ink-2">Watch to the end to finish this lesson</p>
-              <div role="progressbar" aria-label="Watched" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 w-full overflow-hidden rounded-full bg-line">
+              <p className="text-sm text-ink-2">{tx('Watch to the end to finish this lesson')}</p>
+              <div role="progressbar" aria-label={tx('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 w-full overflow-hidden rounded-full bg-line">
                 <div className="h-full rounded-full bg-brand transition-[width] motion-reduce:transition-none" style={{ width: `${pct}%` }} />
               </div>
             </div>
@@ -212,12 +212,11 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
         <div className="flex flex-wrap items-center gap-2">
           {!done && fallback && !heard ? (
             <Button variant="secondary" size="sm" className={TOUCH_MIN} loading={busy} onClick={() => void complete()}>
-              Mark as watched
-            </Button>
+              {tx('Mark as watched')}</Button>
           ) : null}
           <a href={video.watchUrl} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center text-sm font-semibold text-brand underline-offset-2 hover:underline ${TOUCH_MIN}`}>
-            Open the video on {site}
-            <span className="sr-only"> (opens in a new tab)</span>
+            {tx('Open the video on {site}', { site })}
+            <span className="sr-only"> {tx('(opens in a new tab)')}</span>
           </a>
         </div>
       </div>
