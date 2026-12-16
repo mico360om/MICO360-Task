@@ -177,6 +177,9 @@ model User {
   smsApproval                Boolean    @default(true)
   smsUrgentOverdue           Boolean    @default(true)
   smsSystem                  Boolean    @default(true)
+  /// Automatic rules "Send SMS / WhatsApp" (16 Dec 2026): the person's own switch for texts that automatic rules send
+  /// (on unless they turn it off; their SMS switch and number above still apply).
+  smsRule                    Boolean    @default(true)
   /// More SMS (12 Dec 2026): how two-step sign-in sends this person's code — EMAIL or SMS (Settings → Security; SMS only
   /// while SMS alerts are on and a phone is online, else the code goes by email).
   signInCodeBy               String     @default("EMAIL") @db.VarChar(8)

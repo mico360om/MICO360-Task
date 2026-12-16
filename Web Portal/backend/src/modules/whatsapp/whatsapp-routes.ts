@@ -221,7 +221,7 @@ export async function registerWhatsAppRoutes(api: FastifyInstance, deps: WhatsAp
 /** The outbox kinds a template is used for (the test template: test messages). */
 function kindsOf(key: WaTemplateKey): SmsKind[] {
   if (key === 'test') return ['TEST'];
-  const all: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'MEETING', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'SIGNIN'];
+  const all: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'MEETING', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'SIGNIN', 'RULE'];
   return all.filter((k) => waKindOf(k) === key);
 }
 

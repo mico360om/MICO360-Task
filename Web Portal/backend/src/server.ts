@@ -1521,7 +1521,8 @@ async function main(): Promise<void> {
   // task change below starts them once it is saved and its own steps are done — never waited for, so a save is never
   // slowed or broken; a rule's own changes start no rule (lib/rule-marks). The time rules run in the hourly sweep.
   const ruleStore = createPrismaRuleStore(prisma);
-  const ruleLookups = createPrismaRuleLookups(prisma);
+  // Send SMS / WhatsApp (16 Dec 2026): texts from rules can go (the SMS service is made further down; used only later).
+  const ruleLookups = { ...createPrismaRuleLookups(prisma), textsOn: () => smsService.textsOn('RULE') };
   const ruleEngine = createRuleEngine({
     store: ruleStore,
     facts: createPrismaRuleFacts(prisma),
@@ -1563,6 +1564,16 @@ async function main(): Promise<void> {
         await recordTaskActivity({ taskId, userId: actorId, action: 'COMMENTED', meta: { commentId: c.id } });
         broadcast((await taskService.getTask(taskId)).projectId, 'comment:created', { taskId, comment: c });
         return c;
+      },
+      // Send SMS / WhatsApp (16 Dec 2026): through the SMS outbox; the sweep is woken to send them soon.
+      texts: {
+        on: () => smsService.textsOn('RULE'),
+        queue: async (planned) => {
+          const r = await smsService.queueExtras(planned);
+          if (r.queued.length) smsKick();
+          return r;
+        },
+        appUrl: env.APP_URL,
       },
       history: (entry) => activityService.record(entry),
       changed: async (taskId) => {
@@ -2631,11 +2642,11 @@ async function main(): Promise<void> {
       get: async (id) => {
         const u = await prisma.user.findFirst({
           where: { id, deletedAt: null },
-          select: { smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, urgentChannel: true, whatsappFallback: true },
+          select: { smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true, urgentChannel: true, whatsappFallback: true },
         });
         if (!u) return null;
         const urgentChannel = u.urgentChannel === 'WHATSAPP' || u.urgentChannel === 'BOTH' ? u.urgentChannel : 'SMS';
-        return { smsPhone: u.smsPhone, smsUrgent: u.smsUrgent, kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem }, urgentChannel, whatsappFallback: u.whatsappFallback };
+        return { smsPhone: u.smsPhone, smsUrgent: u.smsUrgent, kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem, smsRule: u.smsRule }, urgentChannel, whatsappFallback: u.whatsappFallback };
       },
       set: async (id, v) =>
         void (await prisma.user.update({
@@ -4026,7 +4037,7 @@ async function main(): Promise<void> {
     backups: backups.routes,
     sms: smsRoutes,
     // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
-    automationRules: { rules: ruleService, options: (companyIds) => ruleLookups.options(companyIds), timeZone: companyTz },
+    automationRules: { rules: ruleService, options: async (companyIds) => ({ ...(await ruleLookups.options(companyIds)), textsOn: await smsService.textsOn('RULE') }), timeZone: companyTz },
     whatsapp: {
       config: whatsappConfig,
       service: smsService,

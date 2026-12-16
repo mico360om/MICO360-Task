@@ -6,7 +6,7 @@ import type { SmsConfig } from './sms-config';
 import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
 import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
 import type { RouteGateway } from './sms-gateways';
-import { buildSmsText, isExtraKind, isTaskKind, SIGNIN_HIDDEN_TEXT, testSmsText, type SmsKind, type TaskSmsKind } from './sms-text';
+import { buildSmsText, isExtraKind, isTaskKind, SIGNIN_HIDDEN_TEXT, testSmsText, type ExtraSmsKind, type SmsKind, type TaskSmsKind } from './sms-text';
 import { DEFAULT_SMS_KIND_SETTINGS, EXTRA_STOP_WORDS, kindOn, personKindOn, type PersonKindSwitches, type PlannedExtra, type SmsExtraSource, type SmsKindSettings } from './sms-kinds';
 import { zonedDay, zonedInstant } from '../../lib/working-days';
 import type { WaAttempt, WhatsAppSender } from '../whatsapp/whatsapp-sender';
@@ -81,6 +81,21 @@ export const followUpKey = (rowId: string) => `${FOLLOW_UP_PREFIX}${rowId}`;
 
 /** More SMS (owner): at most 5 system alerts per administrator per day. */
 export const SYSTEM_PER_DAY = 5;
+/** Automatic rules (16 Dec 2026, my call): at most 10 texts from automatic rules per person per (company) day. */
+export const RULE_PER_DAY = 10;
+
+/** Why a text made now (an automatic rule's) wasn't queued for a person. */
+export const QUEUE_WORDS = {
+  textsOff: 'Texts are off (SMS and WhatsApp are switched off, or this kind is).',
+  duplicate: 'Already queued for this run.',
+  overLimit: (n: number) => `${n} texts from automatic rules today already.`,
+} as const;
+
+/** What queueing texts now did: who got a waiting message, and why the others didn't. */
+export interface QueueResult {
+  queued: string[];
+  notQueued: { userId: string; reason: string }[];
+}
 
 export interface SmsTaskFacts {
   key: string;
@@ -271,19 +286,20 @@ export function createSmsService(deps: SmsServiceDeps) {
     return null;
   }
 
-  /** More SMS: system alerts an administrator got today (company day), at most SYSTEM_PER_DAY. */
-  async function overSystemLimit(userId: string, at: Date): Promise<boolean> {
+  /** More SMS: system alerts an administrator got today (company day), at most SYSTEM_PER_DAY; rule texts RULE_PER_DAY. */
+  async function overDayLimit(kind: 'SYSTEM' | 'RULE', userId: string, at: Date): Promise<boolean> {
     const since = zonedInstant(zonedDay(at, deps.timeZone), '00:00', deps.timeZone);
-    return (await store.kindCountSince('SYSTEM', userId, since)) >= SYSTEM_PER_DAY;
+    return (await store.kindCountSince(kind, userId, since)) >= (kind === 'SYSTEM' ? SYSTEM_PER_DAY : RULE_PER_DAY);
   }
 
   /**
    * More SMS: make the rows for these planned messages, like the task alerts — the unique dedupe key makes a duplicate
    * impossible; a number whose country isn't allowed is logged Not sent once per person per subject per day.
    */
-  async function makeExtras(planned: PlannedExtra[], at: Date): Promise<number> {
+  async function makeExtras(planned: PlannedExtra[], at: Date, report?: (p: PlannedExtra, why: string | null) => void): Promise<number> {
     if (planned.length === 0) return 0;
     const have = await store.existingKeys(planned.map((p) => p.dedupeKey));
+    for (const p of planned) if (have.has(p.dedupeKey)) report?.(p, QUEUE_WORDS.duplicate);
     const fresh = planned.filter((p) => !have.has(p.dedupeKey));
     if (fresh.length === 0) return 0;
     const people = await facts.people([...new Set(fresh.map((p) => p.userId))]);
@@ -294,13 +310,21 @@ export function createSmsService(deps: SmsServiceDeps) {
     let made = 0;
     for (const p of fresh) {
       const person = people.get(p.userId);
-      if (personStop(p.kind, person) || !person?.phone) continue;
-      if (p.kind === 'SYSTEM' && (await overSystemLimit(p.userId, at))) {
-        deps.logger?.info?.('sms: system alert not sent, 5 today already', { userId: p.userId, key: p.dedupeKey });
+      const stop = personStop(p.kind, person);
+      if (stop || !person?.phone) {
+        report?.(p, stop ?? STOP_WORDS.number);
+        continue;
+      }
+      if ((p.kind === 'SYSTEM' || p.kind === 'RULE') && (await overDayLimit(p.kind, p.userId, at))) {
+        deps.logger?.info?.(`sms: ${p.kind === 'SYSTEM' ? 'system alert' : 'rule text'} not sent, daily limit reached`, { userId: p.userId, key: p.dedupeKey });
+        report?.(p, p.kind === 'SYSTEM' ? QUEUE_WORDS.overLimit(SYSTEM_PER_DAY) : QUEUE_WORDS.overLimit(RULE_PER_DAY));
         continue;
       }
       const blocked = countryBlock(person.phone, allowed);
-      if (blocked && blockedToday.has(blockedKey(p))) continue;
+      if (blocked && blockedToday.has(blockedKey(p))) {
+        report?.(p, blocked);
+        continue;
+      }
       const row = await store.insert({
         dedupeKey: blocked ? blockedKey(p) : p.dedupeKey,
         taskId: p.taskId,
@@ -315,15 +339,45 @@ export function createSmsService(deps: SmsServiceDeps) {
         status: blocked ? 'BLOCKED' : 'WAITING',
         nextAttemptAt: at,
       });
-      if (!row) continue;
+      if (!row) {
+        report?.(p, QUEUE_WORDS.duplicate);
+        continue;
+      }
       if (blocked) {
         blockedToday.add(blockedKey(p));
         await store.update(row.id, { reason: blocked });
+        report?.(p, blocked);
         continue;
       }
+      report?.(p, null);
       made++;
     }
     return made;
+  }
+
+  /** A kind of text can go now: SMS takes it (SMS on, its switch on) or WhatsApp does (on, its kind on). */
+  async function textsOn(kind: ExtraSmsKind): Promise<boolean> {
+    return (await smsTakes(kind)) || (await waKindOn(kind));
+  }
+
+  /**
+   * Automatic rules (16 Dec 2026): texts made now by the code that decides them (not by a sweep source) — the same
+   * rows, person checks, daily limit and dedupe keys as the sweep's own; the sweep then sends them (quiet hours, Pause,
+   * the person's channel, retries). Nothing is queued while texts of this kind are off.
+   */
+  async function queueExtras(planned: PlannedExtra[]): Promise<QueueResult> {
+    const out: QueueResult = { queued: [], notQueued: [] };
+    if (planned.length === 0) return out;
+    const kinds = [...new Set(planned.map((p) => p.kind))];
+    const off = new Set<ExtraSmsKind>();
+    for (const k of kinds) if (!(await textsOn(k))) off.add(k);
+    for (const p of planned) if (off.has(p.kind)) out.notQueued.push({ userId: p.userId, reason: QUEUE_WORDS.textsOff });
+    await makeExtras(
+      planned.filter((p) => !off.has(p.kind)),
+      now(),
+      (p, why) => (why === null ? out.queued.push(p.userId) : out.notQueued.push({ userId: p.userId, reason: why })),
+    );
+    return out;
   }
 
   /** More SMS: what the new kinds' sources say is due now (each kind only while its switch is on). */
@@ -790,7 +844,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     return 'applied';
   }
 
-  return { run, sendTest, sendSignInCode, applyWebhook, sendWhatsAppTest, sendSignInCodeWhatsApp, applyWhatsAppStatus };
+  return { run, sendTest, sendSignInCode, applyWebhook, sendWhatsAppTest, sendSignInCodeWhatsApp, applyWhatsAppStatus, textsOn, queueExtras };
 }
 
 export type SmsService = ReturnType<typeof createSmsService>;

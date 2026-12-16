@@ -96,7 +96,7 @@ export const SMS_LOG_PAGE = 50;
 export const SMS_EXPORT_MAX = 50_000;
 const EXPORT_CHUNK = 1000;
 const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
-const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST', 'MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM'];
+const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST', 'MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const detailsBody = z
@@ -109,7 +109,7 @@ const detailsBody = z
   .strict();
 const personBody = z.object({ smsPhone: z.string().max(40).nullable(), smsUrgent: z.boolean(), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict();
 /** The person's own page also saves their switch per new kind (system alerts: administrators only). */
-const kindsBody = z.object({ smsMeeting: z.boolean(), smsApproval: z.boolean(), smsUrgentOverdue: z.boolean(), smsSystem: z.boolean().optional() }).strict();
+const kindsBody = z.object({ smsMeeting: z.boolean(), smsApproval: z.boolean(), smsUrgentOverdue: z.boolean(), smsSystem: z.boolean().optional(), smsRule: z.boolean().optional() }).strict();
 const meBody = personBody.extend({ kinds: kindsBody.optional(), urgentChannel: z.enum(['SMS', 'WHATSAPP', 'BOTH']).optional(), whatsappFallback: z.boolean().optional() }).strict();
 
 function nextDay(day: string): string {
@@ -447,7 +447,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
   // My settings v2 (Dec 2026): a person's own page shows SMS only when it goes out, and only the kinds turned on.
   const siteFacts = async () => {
     const k = await deps.config.kinds();
-    return { smsAvailable: await deps.config.isOn(), kindsOn: { meeting: k.meeting, approval: k.approval, urgentOverdue: k.urgentOverdue } };
+    return { smsAvailable: await deps.config.isOn(), kindsOn: { meeting: k.meeting, approval: k.approval, urgentOverdue: k.urgentOverdue, rule: k.rule } };
   };
   api.get('/sms/me', own, async (req) => ({ data: { ...personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } }));
   api.put('/sms/me', own, async (req) => {
@@ -457,7 +457,7 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     const isAdmin = req.user?.roles?.includes('ADMIN') ?? false;
     // System alerts are for administrators: anyone else's switch stays as it was.
     // WhatsApp (15 Dec 2026): the channel is kept as it was unless sent (the form shows it only while WhatsApp is on).
-    const value: SmsPersonSettings = { ...cleanPerson(rest), ...(urgentChannel ? { urgentChannel } : {}), ...(whatsappFallback !== undefined ? { whatsappFallback } : {}), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true) } } : {}) };
+    const value: SmsPersonSettings = { ...cleanPerson(rest), ...(urgentChannel ? { urgentChannel } : {}), ...(whatsappFallback !== undefined ? { whatsappFallback } : {}), ...(kinds ? { kinds: { ...kinds, smsSystem: isAdmin ? (kinds.smsSystem ?? before?.kinds?.smsSystem ?? true) : (before?.kinds?.smsSystem ?? true), smsRule: kinds.smsRule ?? before?.kinds?.smsRule ?? true } } : {}) };
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
     return { data: { ...personView({ ...value, kinds: value.kinds ?? before?.kinds, urgentChannel: value.urgentChannel ?? before?.urgentChannel, whatsappFallback: value.whatsappFallback ?? before?.whatsappFallback }, await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } };

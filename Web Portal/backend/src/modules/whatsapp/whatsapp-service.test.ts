@@ -155,6 +155,18 @@ describe('WhatsApp alerts through the outbox', () => {
     expect(s.store.rows[0]).toMatchObject({ status: 'CANCELLED', reason: SMS_WORDS.waSmsOff });
   });
 
+  it('automatic rules’ texts (16 Dec 2026): by WhatsApp when the person chose it and WhatsApp takes the kind, even with SMS off', async () => {
+    const w = world({ smsOn: false, waKinds: ['RULE'] });
+    expect(await w.service.textsOn('RULE')).toBe(true);
+    const r = await w.service.queueExtras([{ dedupeKey: 'rt:r1:run-1:u1', kind: 'RULE', userId: 'u1', taskId: 't1', refId: 'rule:r1', refAt: null, dueDay: null, text: 'MICO360: #PMP-482 Pump check needs you https://task.example.com/tasks/t1' }]);
+    expect(r.queued).toEqual(['u1']);
+    await w.service.run();
+    expect(w.wa.filter((m) => m.kind === 'RULE')).toEqual([{ kind: 'RULE', phone: '+96891234567', text: 'MICO360: #PMP-482 Pump check needs you https://task.example.com/tasks/t1' }]);
+    expect(w.sms).toHaveLength(0);
+    // Neither SMS (off) nor WhatsApp (kind off) takes it: texts are off.
+    expect(await world({ smsOn: false, waKinds: [] }).service.textsOn('RULE')).toBe(false);
+  });
+
   it('quiet hours and Pause hold WhatsApp exactly like SMS', async () => {
     const w = world({ prefs: { muted: [], pauseUntil: '2026-12-13T08:00:00.000Z' } });
     await w.service.run();
@@ -203,7 +215,7 @@ describe('Sign-in code by WhatsApp', () => {
     let choice = o.codeBy ?? 'WHATSAPP';
     const s = createSmsSignIn({
       isOn: async () => o.sms ?? true,
-      kinds: async () => ({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 }),
+      kinds: async () => ({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, rule: false, approvalHours: 24 }),
       anyPhoneOnline: async () => true,
       person: async () => ({ phone: '+96891234567', codeBy: choice }),
       saveChoice: async (_u, by) => void (choice = by),

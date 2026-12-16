@@ -14,6 +14,7 @@ import type { ActionContext, CandidateNeed, EngineFacts, RuleActions, Step } fro
 import type { TaskFacts } from './rule-match';
 import type { RuleLookups } from './rule-service';
 import type { RuleOptions } from './rule-routes';
+import { runSendText, type RuleTextsPort } from './rule-texts';
 
 /**
  * Automatic rules on the database: the facts a rule reads about a task, the lookups the rule form needs, and the
@@ -263,6 +264,8 @@ export interface RuleActionPorts {
   /** An email to one external contact (no app link: they don't sign in). */
   email(to: string, content: { heading: string; message: string }, taskId: string): Promise<unknown>;
   archive(taskId: string, actorId: string): Promise<boolean>;
+  /** Send SMS / WhatsApp (16 Dec 2026): the SMS outbox (left out: texts are off on this server). */
+  texts?: RuleTextsPort;
   history(entry: { taskId: string; projectId: string; userId: string; action: string; meta: Record<string, unknown> }): Promise<unknown>;
   /** Open boards show the change. */
   changed(taskId: string): Promise<void>;
@@ -554,6 +557,12 @@ export function createPrismaRuleActions(ports: RuleActionPorts): RuleActions {
         }
         return step(ctx, `Emailed ${people(names)}.`, `Would email ${people(names)}.`);
       }
+      case 'SEND_TEXT':
+        return runSendText(action, ctx, {
+          texts: ports.texts ?? { on: async () => false, queue: async () => ({ queued: [], notQueued: [] }), appUrl: '' },
+          canOpen: (taskId, ids) => ports.canOpen(taskId, ids),
+          names: namesOf,
+        });
       case 'ARCHIVE': {
         if (!t.done) return nothing('It isn’t done, so it was left where it is.');
         if (!ctx.dry && !(await ports.archive(t.id, await actorOf(ctx)))) return nothing('It was already archived.');

@@ -7,9 +7,12 @@ import type { SmsKind } from '../sms/sms-text';
  * and its leading "MICO360"), {{2}} the link. The sign-in code uses Meta's Authentication template (fixed text).
  */
 
-export type WaKind = 'superUrgent' | 'meeting' | 'approval' | 'urgentOverdue' | 'system' | 'signIn';
+/** rule (16 Dec 2026): texts sent by an automatic rule's "Send SMS / WhatsApp" action. */
+export type WaKind = 'superUrgent' | 'meeting' | 'approval' | 'urgentOverdue' | 'system' | 'signIn' | 'rule';
 export type WaTemplateKey = WaKind | 'test';
-export const WA_KINDS: readonly WaKind[] = ['superUrgent', 'meeting', 'approval', 'urgentOverdue', 'system', 'signIn'];
+export const WA_KINDS: readonly WaKind[] = ['superUrgent', 'meeting', 'approval', 'urgentOverdue', 'system', 'signIn', 'rule'];
+/** Kinds added after WhatsApp first shipped: a page or a saved setting without them keeps their saved (else default) value. */
+export const LATER_WA_KINDS: readonly WaKind[] = ['rule'];
 export const WA_TEMPLATE_KEYS: readonly WaTemplateKey[] = [...WA_KINDS, 'test'];
 
 export interface WaTemplate {
@@ -27,12 +30,13 @@ export const DEFAULT_WA_TEMPLATES: WaTemplates = {
   urgentOverdue: { name: 'mico360_urgent_overdue', language: 'en' },
   system: { name: 'mico360_system_alert', language: 'en' },
   signIn: { name: '', language: 'en' },
+  rule: { name: 'mico360_rule_message', language: 'en' },
   // Meta makes "hello_world" for every new WhatsApp Business account.
   test: { name: 'hello_world', language: 'en_US' },
 };
 
 /** Like SMS: Super Urgent on, the others off until an administrator turns them on; sign-in on (needs its template). */
-export const DEFAULT_WA_KINDS: WaKindSwitches = { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true };
+export const DEFAULT_WA_KINDS: WaKindSwitches = { superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true, rule: false };
 
 /** What the settings page suggests the owner creates at Meta (shown there; the server keeps no copy elsewhere). */
 export const SUGGESTED_TEMPLATES: Record<WaKind, { category: 'Utility' | 'Authentication'; text: string }> = {
@@ -41,6 +45,7 @@ export const SUGGESTED_TEMPLATES: Record<WaKind, { category: 'Utility' | 'Authen
   approval: { category: 'Utility', text: 'MICO360 Tasks - waiting for your approval\n\n{{1}}\n\nOpen it: {{2}}' },
   urgentOverdue: { category: 'Utility', text: 'MICO360 Tasks - Urgent task overdue\n\n{{1}}\n\nOpen the task: {{2}}' },
   system: { category: 'Utility', text: 'MICO360 Tasks - system alert for administrators\n\n{{1}}\n\nOpen: {{2}}' },
+  rule: { category: 'Utility', text: 'MICO360 Tasks - message from an automatic rule\n\n{{1}}\n\nOpen the task: {{2}}' },
   signIn: { category: 'Authentication', text: '{{1}} is your verification code. (Meta’s fixed text, with a “Copy code” button.)' },
 };
 
@@ -62,6 +67,8 @@ export function waKindOf(kind: SmsKind): WaKind | null {
       return 'system';
     case 'SIGNIN':
       return 'signIn';
+    case 'RULE':
+      return 'rule';
     default:
       return null;
   }

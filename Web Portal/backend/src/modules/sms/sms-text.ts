@@ -8,10 +8,11 @@
 /** Super Urgent task alerts (11 Dec 2026). */
 export type TaskSmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE';
 /** More SMS (owner, 12 Dec 2026): meeting starting soon, sign-in code, approval waiting, overdue Urgent task, system alert. */
-export type ExtraSmsKind = 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM';
+/** Automatic rules (16 Dec 2026): RULE, a text an automatic rule's "Send SMS / WhatsApp" action sends. */
+export type ExtraSmsKind = 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM' | 'RULE';
 export type SmsKind = TaskSmsKind | ExtraSmsKind | 'TEST';
 export const TASK_SMS_KINDS: readonly TaskSmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE'];
-export const EXTRA_SMS_KINDS: readonly ExtraSmsKind[] = ['MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM'];
+export const EXTRA_SMS_KINDS: readonly ExtraSmsKind[] = ['MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE'];
 /** Sent once, straight away, by the code that makes them (never by the sweep, never retried): tests and sign-in codes. */
 export const ONE_SHOT_KINDS: readonly SmsKind[] = ['TEST', 'SIGNIN'];
 export const isExtraKind = (k: SmsKind): k is ExtraSmsKind => (EXTRA_SMS_KINDS as readonly string[]).includes(k);
@@ -172,3 +173,14 @@ export function urgentOverdueSmsText(input: { key: string; title: string; dueDay
 export function systemSmsText(what: string, link: string): string {
   return fitOne(what, (t) => `MICO360 alert: ${t} ${link}`);
 }
+
+/**
+ * An automatic rule's text (16 Dec 2026): "MICO360: <the rule's message> https://…/tasks/…". The message (placeholders
+ * already filled; at most RULE_TEXT_MAX characters as typed) is cut with "..." to fit two SMS at most, as task alerts.
+ */
+export function ruleSmsText(message: string, link: string): string {
+  return fitTitle(message.replace(/\s+/g, ' ').trim(), (t) => `MICO360: ${t || 'An automatic rule ran.'} ${link}`);
+}
+
+/** The most characters a rule's text message may have as typed (placeholders not yet filled). */
+export const RULE_TEXT_MAX = 300;

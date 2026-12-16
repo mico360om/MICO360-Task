@@ -21,6 +21,8 @@ export interface RuleOptions {
   tags: string[];
   fields: { name: string; type: string; options: string[]; projectIds: string[] }[];
   categories: { name: string; projectIds: string[] }[];
+  /** Send SMS / WhatsApp (16 Dec 2026): texts from rules can go (SMS or WhatsApp on, and the kind on); the form offers the action only then. */
+  textsOn?: boolean;
 }
 
 export interface RuleRouteDeps {

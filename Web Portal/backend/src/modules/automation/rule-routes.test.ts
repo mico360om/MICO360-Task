@@ -9,7 +9,7 @@ import { createRuleService } from './rule-service';
 import { createMemoryRuleStore } from './rule-store';
 import { createRuleEngine } from './rule-engine';
 import type { TaskFacts } from './rule-match';
-import { NO_CONDITIONS } from './rule-definition';
+import { NO_CONDITIONS, RULE_WORDS } from './rule-definition';
 
 const tokenService = createTokenService({
   accessSecret: 'rules-access',
@@ -27,6 +27,8 @@ const facts: TaskFacts = {
 
 let store: ReturnType<typeof createMemoryRuleStore>;
 let audited: string[];
+/** Send SMS / WhatsApp: texts from rules can go (SMS or WhatsApp on, and the kind on). */
+let textsOn = false;
 
 async function makeApp() {
   const app = Fastify();
@@ -57,6 +59,7 @@ async function makeApp() {
       // Company Manager 'hana' leads c1 only; u1 belongs to c1, u9 to c2.
       companiesLedBy: async (v) => (v.roles.includes('ADMIN') ? null : v.id === 'hana' ? ['c1'] : []),
       peopleInCompany: async (c, ids) => ids.filter((i) => (c === 'c1' ? ['u1'] : ['u9']).includes(i)),
+      textsOn: async () => textsOn,
       scopeNames: async (cs, ps) => ({ companies: new Map(cs.map((c) => [c, c === 'c1' ? 'Contoso' : 'Fabrikam'])), projects: new Map(ps.map((x) => [x, x === 'p1' ? 'Rig 3' : x])) }),
     },
     audit: async (e) => void audited.push(e.action),
@@ -64,7 +67,7 @@ async function makeApp() {
   await app.register(async (api) => registerRuleRoutes(api, {
     guard: createAuthGuard(tokenService),
     rules,
-    options: async (companyIds) => ({ companies: [{ id: 'c1', name: 'Contoso' }, { id: 'c2', name: 'Fabrikam' }].filter((c) => !companyIds || companyIds.includes(c.id)), projects: [], people: [], tags: [], fields: [], categories: [] }),
+    options: async (companyIds) => ({ companies: [{ id: 'c1', name: 'Contoso' }, { id: 'c2', name: 'Fabrikam' }].filter((c) => !companyIds || companyIds.includes(c.id)), projects: [], people: [], tags: [], fields: [], categories: [], textsOn }),
     timeZone: 'Asia/Muscat',
   }));
   return app;
@@ -257,5 +260,31 @@ describe('Automatic rules routes', () => {
     expect(ok.json().data.summary).toMatch(/wait 2 hours, then create the follow-up task “Check \{task\}” in Rig 3/);
     const timed = await app.inject({ method: 'PATCH', url: `/automation-rules/${ok.json().data.id}`, headers: admin, payload: { trigger: { type: 'OVERDUE', days: 1 } } });
     expect(timed.statusCode).toBe(400);
+  });
+
+  it('Send SMS / WhatsApp: saved only while texts are on; switching such a rule off still works when they are off', async () => {
+    const text = { type: 'SEND_TEXT', assignees: true, userIds: ['u1'], message: '{task} is done' };
+    textsOn = false;
+    expect((await app.inject({ method: 'GET', url: '/automation-rules/options', headers: admin })).json().data.textsOn).toBe(false);
+    const refused = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, actions: [text] } });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().error.message).toBe(RULE_WORDS.textsOff);
+    textsOn = true;
+    expect((await app.inject({ method: 'GET', url: '/automation-rules/options', headers: admin })).json().data.textsOn).toBe(true);
+    const made = await app.inject({ method: 'POST', url: '/automation-rules', headers: admin, payload: { ...body, actions: [text] } });
+    expect(made.statusCode).toBe(201);
+    expect(made.json().data.summary).toBe('When a task is marked Done in any Contoso project, send a text (SMS or WhatsApp) to the assignees and Sara Ali.');
+    textsOn = false;
+    const id = made.json().data.id;
+    expect((await app.inject({ method: 'PATCH', url: `/automation-rules/${id}`, headers: admin, payload: { enabled: false } })).statusCode).toBe(200);
+    const changed = await app.inject({ method: 'PATCH', url: `/automation-rules/${id}`, headers: admin, payload: { actions: [{ ...text, message: 'Changed' }] } });
+    expect(changed.statusCode).toBe(400);
+    // A company Manager's text names only people of the rule's company.
+    textsOn = true;
+    const hana = await bearer('hana', ['MANAGER']);
+    const outsider = await app.inject({ method: 'POST', url: '/automation-rules', headers: hana, payload: { ...body, actions: [{ ...text, userIds: ['u9'] }] } });
+    expect(outsider.statusCode).toBe(400);
+    expect(outsider.json().error.message).toBe(RULE_WORDS.personNotInCompany);
+    textsOn = false;
   });
 });

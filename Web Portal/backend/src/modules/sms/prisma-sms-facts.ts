@@ -136,7 +136,7 @@ export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
       if (ids.length === 0) return out;
       const rows = await prisma.user.findMany({
         where: { id: { in: ids } },
-        select: { id: true, status: true, deletedAt: true, smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, urgentChannel: true, whatsappFallback: true },
+        select: { id: true, status: true, deletedAt: true, smsPhone: true, smsUrgent: true, smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true, urgentChannel: true, whatsappFallback: true },
       });
       const staff = new Set((await prisma.user.findMany({ where: { id: { in: ids }, ...STAFF_ONLY_WHERE }, select: { id: true } })).map((u) => u.id));
       // More SMS: system alerts go to administrators only.
@@ -146,7 +146,7 @@ export function createPrismaSmsFacts(deps: PrismaSmsFactsDeps): SmsFacts {
           active: !u.deletedAt && u.status === 'ACTIVE' && staff.has(u.id),
           smsUrgent: u.smsUrgent,
           phone: u.smsPhone,
-          kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem },
+          kinds: { smsMeeting: u.smsMeeting, smsApproval: u.smsApproval, smsUrgentOverdue: u.smsUrgentOverdue, smsSystem: u.smsSystem, smsRule: u.smsRule },
           admin: admins.has(u.id),
           channel: u.urgentChannel === 'WHATSAPP' || u.urgentChannel === 'BOTH' ? u.urgentChannel : 'SMS',
           waFallback: u.whatsappFallback,

@@ -19,6 +19,7 @@ describe('WhatsApp text', () => {
     expect(['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE'].map((k) => waKindOf(k as never))).toEqual(['superUrgent', 'superUrgent', 'superUrgent', 'superUrgent']);
     expect(waKindOf('MEETING')).toBe('meeting');
     expect(waKindOf('SIGNIN')).toBe('signIn');
+    expect(waKindOf('RULE')).toBe('rule');
     expect(waKindOf('TEST')).toBeNull();
   });
 
@@ -162,6 +163,14 @@ describe('WhatsApp settings', () => {
     expect(await cfg.templateFor('signIn')).toBeNull(); // no sign-in template
     await cfg.saveKinds({ superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true });
     expect(await cfg.kindOn('meeting')).toBe(true);
+    // Automatic rules' texts (16 Dec 2026): off by default; a page from before them leaves the switch as it was.
+    expect(await cfg.kindOn('rule')).toBe(false);
+    await cfg.saveKinds({ superUrgent: true, meeting: true, approval: false, urgentOverdue: false, system: false, signIn: true, rule: true });
+    expect(await cfg.templateFor('rule')).toEqual(DEFAULT_WA_TEMPLATES.rule);
+    await cfg.saveKinds({ superUrgent: true, meeting: false, approval: false, urgentOverdue: false, system: false, signIn: true });
+    expect(await cfg.kindOn('rule')).toBe(true);
+    await cfg.saveTemplates({ ...DEFAULT_WA_TEMPLATES, rule: undefined });
+    expect(await cfg.templateFor('rule')).toEqual(DEFAULT_WA_TEMPLATES.rule);
   });
 
   it('the chip shows Last error after a system error, Working again after a success', async () => {

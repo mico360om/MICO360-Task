@@ -4,7 +4,7 @@ import { ConflictError, ValidationError } from '../../lib/http-errors';
 import type { KeyValue } from '../backups/drive-connection';
 import type { SecretBox } from '../settings/secret-box';
 import type { WaCheckResult, WaCredentials, WaMetaTemplate } from './whatsapp-client';
-import { DEFAULT_WA_KINDS, DEFAULT_WA_TEMPLATES, WA_KINDS, WA_TEMPLATE_KEYS, type WaKind, type WaKindSwitches, type WaTemplate, type WaTemplates } from './whatsapp-text';
+import { DEFAULT_WA_KINDS, DEFAULT_WA_TEMPLATES, LATER_WA_KINDS, WA_KINDS, WA_TEMPLATE_KEYS, type WaKind, type WaKindSwitches, type WaTemplate, type WaTemplates } from './whatsapp-text';
 
 /**
  * WhatsApp notifications (owner, 15 Dec 2026): System Settings → WhatsApp. The phone number ID, business account ID,
@@ -345,8 +345,16 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
     return view();
   }
 
+  /** A page from before a later kind existed leaves it out: it keeps its saved value. */
+  function withLater<T>(value: unknown, saved: Partial<Record<string, T>> | undefined, defaults: Record<string, T>): unknown {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const o = { ...(value as Record<string, unknown>) };
+    for (const k of LATER_WA_KINDS) if (o[k] === undefined) o[k] = saved?.[k] ?? defaults[k];
+    return o;
+  }
+
   async function saveTemplates(value: unknown): Promise<WhatsAppView> {
-    const p = templatesSchema.safeParse(value);
+    const p = templatesSchema.safeParse(withLater(value, (await stored())?.templates, DEFAULT_WA_TEMPLATES));
     if (!p.success) throw new ValidationError(WA_CONFIG_WORDS.templates);
     const t = p.data as WaTemplates;
     // Only the sign-in code may have no template (then codes never go by WhatsApp).
@@ -358,7 +366,7 @@ export function createWhatsAppConfig(deps: WhatsAppConfigDeps) {
   }
 
   async function saveKinds(value: unknown): Promise<WhatsAppView> {
-    const p = kindsSchema.safeParse(value);
+    const p = kindsSchema.safeParse(withLater(value, (await stored())?.kinds, DEFAULT_WA_KINDS));
     if (!p.success) throw new ValidationError(WA_CONFIG_WORDS.kinds);
     const s = await stored();
     if (!s) throw new ConflictError(WA_CONFIG_WORDS.notConfigured, 'WHATSAPP_NOT_CONFIGURED');

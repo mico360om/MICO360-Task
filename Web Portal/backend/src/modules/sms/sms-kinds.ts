@@ -29,11 +29,13 @@ export interface SmsKindSettings {
   approval: boolean;
   urgentOverdue: boolean;
   system: boolean;
+  /** Automatic rules (16 Dec 2026): texts sent by a rule's "Send SMS / WhatsApp" action (off until turned on). */
+  rule: boolean;
   /** "Remind the approver by SMS after 4 / 8 / 24 / 48 hours" (working hours: see planApprovalSms). */
   approvalHours: ApprovalHours;
 }
 
-export const DEFAULT_SMS_KIND_SETTINGS: SmsKindSettings = { meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 };
+export const DEFAULT_SMS_KIND_SETTINGS: SmsKindSettings = { meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, rule: false, approvalHours: 24 };
 
 export const smsKindSettingsSchema = z
   .object({
@@ -42,6 +44,8 @@ export const smsKindSettingsSchema = z
     approval: z.boolean(),
     urgentOverdue: z.boolean(),
     system: z.boolean(),
+    /** Optional so a page saved before rule texts existed still saves (left out: as it was). */
+    rule: z.boolean().optional(),
     approvalHours: z.union(APPROVAL_HOURS.map((h) => z.literal(h)) as unknown as [z.ZodLiteral<4>, z.ZodLiteral<8>, z.ZodLiteral<24>, z.ZodLiteral<48>]),
   })
   .strict();
@@ -60,12 +64,12 @@ export function readKindSettings(raw: unknown): SmsKindSettings {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   const bool = (k: keyof SmsKindSettings) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (DEFAULT_SMS_KIND_SETTINGS[k] as boolean));
   const hours = (APPROVAL_HOURS as readonly number[]).includes(o.approvalHours as number) ? (o.approvalHours as ApprovalHours) : DEFAULT_SMS_KIND_SETTINGS.approvalHours;
-  return { meeting: bool('meeting'), signIn: bool('signIn'), approval: bool('approval'), urgentOverdue: bool('urgentOverdue'), system: bool('system'), approvalHours: hours };
+  return { meeting: bool('meeting'), signIn: bool('signIn'), approval: bool('approval'), urgentOverdue: bool('urgentOverdue'), system: bool('system'), rule: bool('rule'), approvalHours: hours };
 }
 
 /** The administrator's switch for a kind. */
 export function kindOn(kind: ExtraSmsKind, s: SmsKindSettings): boolean {
-  return { MEETING: s.meeting, SIGNIN: s.signIn, APPROVAL: s.approval, URGENT_OVERDUE: s.urgentOverdue, SYSTEM: s.system }[kind];
+  return { MEETING: s.meeting, SIGNIN: s.signIn, APPROVAL: s.approval, URGENT_OVERDUE: s.urgentOverdue, SYSTEM: s.system, RULE: s.rule }[kind];
 }
 
 /** A person's own switches (on by default). */
@@ -74,13 +78,15 @@ export interface PersonKindSwitches {
   smsApproval: boolean;
   smsUrgentOverdue: boolean;
   smsSystem: boolean;
+  /** Texts from automatic rules (16 Dec 2026). */
+  smsRule: boolean;
 }
-export const DEFAULT_PERSON_KINDS: PersonKindSwitches = { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true };
+export const DEFAULT_PERSON_KINDS: PersonKindSwitches = { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true };
 
 /** The person's own switch for a kind (the sign-in code has none: choosing "SMS" for it is the switch). */
 export function personKindOn(kind: ExtraSmsKind, p: Partial<PersonKindSwitches> | undefined): boolean {
   const k = { ...DEFAULT_PERSON_KINDS, ...(p ?? {}) };
-  return { MEETING: k.smsMeeting, SIGNIN: true, APPROVAL: k.smsApproval, URGENT_OVERDUE: k.smsUrgentOverdue, SYSTEM: k.smsSystem }[kind];
+  return { MEETING: k.smsMeeting, SIGNIN: true, APPROVAL: k.smsApproval, URGENT_OVERDUE: k.smsUrgentOverdue, SYSTEM: k.smsSystem, RULE: k.smsRule }[kind];
 }
 
 /** One message to make (the sweep checks the person, the number's country and the limits). */

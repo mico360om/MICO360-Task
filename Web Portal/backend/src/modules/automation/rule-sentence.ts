@@ -79,6 +79,7 @@ export type RuleAction =
   | { type: 'CREATE_TASK'; title: string; projectId: string | null; assign: 'SAME' | 'NONE' | 'PERSON'; userId: string | null; dueDays: number | null }
   | { type: 'REQUIRE_APPROVAL' }
   | { type: 'EMAIL_CONTACTS'; subject: string | null; message: string }
+  | { type: 'SEND_TEXT'; assignees: boolean; userIds: string[]; message: string }
   | { type: 'ARCHIVE' };
 export type ActionType = RuleAction['type'];
 
@@ -216,6 +217,10 @@ export function actionWords(a: RuleAction, names: (id: string) => string = (x) =
       return 'make it need approval';
     case 'EMAIL_CONTACTS':
       return 'email its external contacts';
+    case 'SEND_TEXT': {
+      const who = [...(a.assignees ? ['the assignees'] : []), ...a.userIds.map(names)];
+      return `send a text (SMS or WhatsApp) to ${andList(who)}`;
+    }
     case 'ARCHIVE':
       return 'archive it';
   }

@@ -366,8 +366,10 @@ export function createSmsConfig(deps: SmsConfigDeps) {
     const parsed = smsKindSettingsSchema.safeParse(value);
     if (!parsed.success) throw new ValidationError('Check the SMS kinds.');
     if (!deps.kinds) throw new ValidationError('Check the SMS kinds.');
-    await deps.kinds.write(parsed.data);
-    return parsed.data;
+    // A page from before rule texts (16 Dec 2026) leaves "rule" out: it stays as it was.
+    const saved: SmsKindSettings = { ...parsed.data, rule: parsed.data.rule ?? (await kinds()).rule };
+    await deps.kinds.write(saved);
+    return saved;
   }
 
   return { view, save, detailsId, recordTest, setEnabled, setWebhooks, gatewayConfig, signingKey, usable, clear, isOn, reminders, saveReminders, allowedCountries, saveAllowedCountries, kinds, saveKinds };

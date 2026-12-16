@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { asRule, currentRule } from '../../lib/rule-marks';
 import { NotFoundError } from '../../lib/http-errors';
 import { actingAs } from '../../lib/acted-by';
@@ -36,6 +37,8 @@ export interface ActionContext {
   timeZone: string;
   /** The company's working days and holidays (date actions that skip days off). */
   calendar: () => Promise<WorkCalendar | null>;
+  /** This run's own id (16 Dec 2026): a text an action queues is keyed by it, so one run never texts a person twice. */
+  runId?: string;
 }
 
 export interface RuleActions {
@@ -134,7 +137,7 @@ export function createRuleEngine(deps: RuleEngineDeps) {
 
   function context(rule: Rule, task: TaskFacts, eventActorId: string | null, days: number | null, dry: boolean): ActionContext {
     let cal: Promise<WorkCalendar | null> | null = null;
-    return { rule, task, eventActorId, days, dry, today: clock().today, timeZone: deps.timeZone, calendar: () => (cal ??= deps.calendarOf(rule.companyId).catch(() => null)) };
+    return { rule, task, eventActorId, days, dry, today: clock().today, timeZone: deps.timeZone, calendar: () => (cal ??= deps.calendarOf(rule.companyId).catch(() => null)), runId: randomUUID() };
   }
 
   async function runActions(ctx: ActionContext): Promise<Step[]> {

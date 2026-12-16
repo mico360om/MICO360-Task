@@ -72,7 +72,7 @@ describe('meeting starting soon: the plan', () => {
 
 describe('what sends an SMS: the switches', () => {
   it('new kinds start off, except the sign-in code; approvals after 24 h', () => {
-    expect(DEFAULT_SMS_KIND_SETTINGS).toEqual({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 });
+    expect(DEFAULT_SMS_KIND_SETTINGS).toEqual({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, rule: false, approvalHours: 24 });
     expect(readKindSettings(null)).toEqual(DEFAULT_SMS_KIND_SETTINGS);
     expect(readKindSettings('{"meeting":true,"approvalHours":8}')).toMatchObject({ meeting: true, approvalHours: 8, signIn: true });
     expect(readKindSettings({ approvalHours: 5 }).approvalHours).toBe(24);

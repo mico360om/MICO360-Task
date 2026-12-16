@@ -473,8 +473,8 @@ describe('More SMS (12 Dec 2026): what sends an SMS, and the person’s own swit
     const emp = await bearer('ada', ['EMPLOYEE']);
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/kinds', headers: emp })).statusCode).toBe(403);
     const read = await app.inject({ method: 'GET', url: '/api/v1/sms/kinds', headers: admin });
-    expect(read.json().data).toEqual({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, approvalHours: 24 });
-    const body = { meeting: true, signIn: true, approval: true, urgentOverdue: false, system: true, approvalHours: 8 };
+    expect(read.json().data).toEqual({ meeting: false, signIn: true, approval: false, urgentOverdue: false, system: false, rule: false, approvalHours: 24 });
+    const body = { meeting: true, signIn: true, approval: true, urgentOverdue: false, system: true, rule: true, approvalHours: 8 };
     const saved = await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: admin, payload: body });
     expect(saved.statusCode).toBe(200);
     expect(saved.json().data).toEqual(body);
@@ -482,17 +482,25 @@ describe('More SMS (12 Dec 2026): what sends an SMS, and the person’s own swit
     expect(kicks).toBe(1);
     const bad = await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: admin, payload: { ...body, approvalHours: 5 } });
     expect(bad.statusCode).toBe(400);
+    // Automatic rules (16 Dec 2026): a page from before rule texts leaves "rule" out — it keeps its saved value.
+    const { rule: _rule, ...older } = body;
+    void _rule;
+    const kept = await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: admin, payload: { ...older, meeting: false } });
+    expect(kept.json().data).toEqual({ ...body, meeting: false, rule: true });
   });
 
   it('a person turns their own kinds off and on (default on); only administrators change system alerts', async () => {
     const { app } = await makeApp();
     const emp = await bearer('ada', ['EMPLOYEE']);
     const me = await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: emp });
-    expect(me.json().data.kinds).toEqual({ smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true });
-    const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: emp, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: false } } });
+    expect(me.json().data.kinds).toEqual({ smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: true, smsRule: true });
+    const r = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: emp, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: false, smsRule: false } } });
     expect(r.statusCode).toBe(200);
-    expect(r.json().data.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true });
-    expect(people.get('ada')!.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true });
+    expect(r.json().data.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true, smsRule: false });
+    expect(people.get('ada')!.kinds).toEqual({ smsMeeting: false, smsApproval: true, smsUrgentOverdue: false, smsSystem: true, smsRule: false });
+    // A page from before rule texts leaves smsRule out: it stays as it was.
+    const older = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: emp, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: false, smsApproval: true, smsUrgentOverdue: false } } });
+    expect(older.json().data.kinds.smsRule).toBe(false);
     const admin = await bearer('boss', ['ADMIN']);
     people.set('boss', { smsPhone: null, smsUrgent: false });
     const a = await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: admin, payload: { smsPhone: null, smsUrgent: false, kinds: { smsMeeting: true, smsApproval: true, smsUrgentOverdue: true, smsSystem: false } } });
@@ -514,10 +522,10 @@ describe('GET /sms/me: what applies to this site (My settings v2, Dec 2026)', ()
     await app.inject({ method: 'PUT', url: '/api/v1/sms/config', headers: adm, payload: DETAILS });
     await app.inject({ method: 'POST', url: '/api/v1/sms/config/test', headers: adm, payload: { phone: '9123 4567' } });
     await app.inject({ method: 'PUT', url: '/api/v1/sms/config/enabled', headers: adm, payload: { enabled: true } });
-    await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: adm, payload: { meeting: true, signIn: false, approval: false, urgentOverdue: true, system: false, approvalHours: 8 } });
+    await app.inject({ method: 'PUT', url: '/api/v1/sms/kinds', headers: adm, payload: { meeting: true, signIn: false, approval: false, urgentOverdue: true, system: false, rule: true, approvalHours: 8 } });
     const on = (await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data;
     expect(on.smsAvailable).toBe(true);
-    expect(on.kindsOn).toEqual({ meeting: true, approval: false, urgentOverdue: true });
+    expect(on.kindsOn).toEqual({ meeting: true, approval: false, urgentOverdue: true, rule: true });
     // The admin's view of someone else's settings doesn't carry them.
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/users/ada', headers: adm })).json().data).not.toHaveProperty('smsAvailable');
   });

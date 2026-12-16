@@ -34,6 +34,7 @@ export function smsKindWords(r: Pick<SmsRow, 'kind' | 'beforeMinutes'>): string 
     APPROVAL: 'Approval waiting',
     URGENT_OVERDUE: 'Urgent task overdue',
     SYSTEM: 'System alert',
+    RULE: 'Automatic rule',
   };
   if (r.kind === 'BEFORE' && r.beforeMinutes) {
     const m = r.beforeMinutes;

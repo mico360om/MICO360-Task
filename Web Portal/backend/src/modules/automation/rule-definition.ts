@@ -57,7 +57,11 @@ export const RULE_WORDS = {
   taskNotCovered: 'That task isn’t in a project this rule covers.',
   orderMismatch: 'The rules changed while you were moving them. Please try again.',
   delayOnTime: 'A delay can be used only with a “When” that follows a change (not with times or schedules).',
+  textsOff: 'Texts are off on this site, so a rule can’t send an SMS or WhatsApp message. Turn SMS or WhatsApp on, and “Automatic rules” under “What sends an SMS”, first.',
 } as const;
+
+/** The most characters a rule's text message may have as typed (SMS-sized; a link to the task is added). */
+export const TEXT_MESSAGE_MAX = 300;
 
 const id = z.string().min(1).max(191);
 const ids = (max: number) => z.array(id).max(max);
@@ -208,6 +212,19 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('REQUIRE_APPROVAL') }).strict(),
   /** Email the task's external contacts that have an email address. */
   z.object({ type: z.literal('EMAIL_CONTACTS'), subject: z.string().trim().max(150).nullable().default(null), message: text() }).strict(),
+  /**
+   * Send SMS / WhatsApp (16 Dec 2026): a short text to the assignees and/or these people, through the SMS outbox (each
+   * person's own number, switches and channel; quiet hours; the site's switches). Placeholders allowed; a link is added.
+   */
+  z
+    .object({
+      type: z.literal('SEND_TEXT'),
+      assignees: z.boolean().default(true),
+      userIds: ids(50).default([]),
+      message: z.string().trim().min(1, 'Type the text message.').max(TEXT_MESSAGE_MAX, `A text message is at most ${TEXT_MESSAGE_MAX} characters.`),
+    })
+    .strict()
+    .refine((a) => a.assignees || a.userIds.length > 0, { message: 'Choose who gets the text.' }),
   /** Archive it (Done tasks only; it can be unarchived). Rules never delete. */
   z.object({ type: z.literal('ARCHIVE') }).strict(),
 ]);
@@ -272,7 +289,7 @@ export interface Rule {
 export function peopleOf(r: Pick<RuleInput, 'conditions' | 'actions'>): string[] {
   const out = new Set<string>([...r.conditions.assigneeIds, ...r.conditions.createdByIds]);
   for (const a of r.actions) {
-    if (a.type === 'NOTIFY' || a.type === 'ROUND_ROBIN') a.userIds.forEach((u) => out.add(u));
+    if (a.type === 'NOTIFY' || a.type === 'ROUND_ROBIN' || a.type === 'SEND_TEXT') a.userIds.forEach((u) => out.add(u));
     if (a.type === 'ADD_ASSIGNEE' || a.type === 'ADD_WATCHER' || a.type === 'REPLACE_ASSIGNEES') out.add(a.userId);
     if (a.type === 'UNASSIGN' && a.userId) out.add(a.userId);
     if (a.type === 'CREATE_TASK' && a.assign === 'PERSON' && a.userId) out.add(a.userId);

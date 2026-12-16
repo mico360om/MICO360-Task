@@ -44,6 +44,8 @@ export interface RuleLookups {
   companiesLedBy(viewer: RuleViewer): Promise<string[] | null>;
   /** Of these people, those who belong to the company. */
   peopleInCompany(companyId: string, userIds: string[]): Promise<string[]>;
+  /** Send SMS / WhatsApp (16 Dec 2026): texts from rules can go now (left out: they can't). */
+  textsOn?(): Promise<boolean>;
 }
 
 export interface RuleView extends Rule {
@@ -115,6 +117,12 @@ export function createRuleService({ store, lookups, engine, audit, now = () => n
     }
   }
 
+  /** A rule with "Send SMS / WhatsApp" is saved only while texts can go (a plain refusal otherwise). */
+  async function textsAllowed(actions: RuleInput['actions'] | undefined): Promise<void> {
+    if (!actions?.some((a) => a.type === 'SEND_TEXT')) return;
+    if (!(lookups.textsOn && (await lookups.textsOn()))) throw new ValidationError(RULE_WORDS.textsOff);
+  }
+
   async function mustGet(id: string): Promise<Rule> {
     const r = await store.get(id);
     if (!r) throw new NotFoundError(RULE_WORDS.notFound);
@@ -134,6 +142,7 @@ export function createRuleService({ store, lookups, engine, audit, now = () => n
     if (!(await lookups.companyActive(input.companyId))) throw new ValidationError(RULE_WORDS.noCompany);
     if ((await store.count(input.companyId)) >= MAX_RULES_PER_COMPANY) throw new ConflictError(RULE_WORDS.tooMany, 'TOO_MANY_RULES');
     await check(input.companyId, input, led);
+    await textsAllowed(input.actions);
     const { companyId, ...data } = input;
     const made = await store.create(companyId, { ...data, projectIds: data.projectIds?.length ? data.projectIds : null }, actorId);
     await audit?.({ actorId, action: 'automation.rule.create', ruleId: made.id, newValue: auditShape(made) });
@@ -149,6 +158,8 @@ export function createRuleService({ store, lookups, engine, audit, now = () => n
     // The whole rule as it will be passes the same checks as a new one (a delay with a time "When", for one).
     ruleInputSchema.parse({ companyId: next.companyId, name: next.name, enabled: next.enabled, projectIds: next.projectIds, trigger: next.trigger, conditions: next.conditions, actions: next.actions, delayMinutes: next.delayMinutes });
     await check(before.companyId, next, led);
+    // Only when the actions are saved: switching a rule on or off, or renaming it, still works while texts are off.
+    await textsAllowed(patch.actions);
     const saved = await store.update(id, { ...patch, ...(patch.projectIds !== undefined ? { projectIds: patch.projectIds?.length ? patch.projectIds : null } : {}) }, actorId);
     const action = Object.keys(patch).length === 1 && patch.enabled !== undefined ? (patch.enabled ? 'automation.rule.on' : 'automation.rule.off') : 'automation.rule.update';
     await audit?.({ actorId, action, ruleId: id, oldValue: auditShape(before), newValue: auditShape(saved) });
