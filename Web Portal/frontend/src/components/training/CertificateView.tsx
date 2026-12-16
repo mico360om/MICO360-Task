@@ -30,9 +30,19 @@ export function CertificateView({ certificate: cert }: { certificate: Certificat
   // Tap to enlarge (owner, 14 Nov): the certificate full size; focus comes back to it on close.
   const [full, setFull] = useState(false);
   const enlarge = useRef<HTMLButtonElement>(null);
+  // 1.41.0: the next frame's focus only lands while the full size is still closed — opened again within that frame,
+  // it took focus out of the new full size (Esc then did nothing; seen under load in the tests).
+  const fullOpen = useRef(false);
+  const openFull = () => {
+    fullOpen.current = true;
+    setFull(true);
+  };
   const closeFull = () => {
+    fullOpen.current = false;
     setFull(false);
-    requestAnimationFrame(() => enlarge.current?.focus());
+    requestAnimationFrame(() => {
+      if (!fullOpen.current) enlarge.current?.focus();
+    });
   };
   const download = async () => {
     setBusy(true);
@@ -64,7 +74,7 @@ export function CertificateView({ certificate: cert }: { certificate: Certificat
             type="button"
             aria-label="View the certificate full size"
             aria-haspopup="dialog"
-            onClick={() => setFull(true)}
+            onClick={openFull}
             className="absolute inset-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
           />
         </div>

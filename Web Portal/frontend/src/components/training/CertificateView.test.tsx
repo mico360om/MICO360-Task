@@ -230,6 +230,27 @@ describe('the certificate on the course page (1.23.35: the PDF’s new design, o
     await waitFor(() => expect(open).toHaveFocus());
   });
 
+  it('full size opened again before the next frame: the late focus-back doesn’t pull focus out, so Esc still closes it', async () => {
+    // Hold every animation frame until we say so (a busy browser — or the full test run — is that slow).
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => (frames.push(cb), frames.length));
+    try {
+      show(fakeLearner());
+      const open = within(region()).getByRole('button', { name: 'View the certificate full size' });
+      fireEvent.click(open);
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Certificate, full size' })).getByRole('button', { name: 'Close' }));
+      fireEvent.click(open);
+      const close = within(screen.getByRole('dialog', { name: 'Certificate, full size' })).getByRole('button', { name: 'Close' });
+      expect(close).toHaveFocus();
+      frames.splice(0).forEach((cb) => cb(0)); // the first close's frame arrives now
+      expect(close).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
   it('full size: focus comes back to the certificate even when the click didn’t focus it (Safari)', async () => {
     show(fakeLearner());
     const open = within(region()).getByRole('button', { name: 'View the certificate full size' });
