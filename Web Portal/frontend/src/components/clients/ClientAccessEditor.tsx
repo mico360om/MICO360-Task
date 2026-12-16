@@ -32,6 +32,7 @@ import {
   type AccessRow,
   type Permission,
 } from './client-access';
+import { t, msg } from '../../lib/i18n';
 
 /** Whose portal "Preview as client" shows: a saved client's id and/or the details typed so far (the projects are the matrix on screen). */
 export type ClientPreviewWho = Omit<ClientPreviewSpec, 'projects'>;
@@ -61,7 +62,7 @@ const SELECT = `rounded-lg border border-line bg-surface px-2 py-1.5 text-sm tex
 const SMALL_BUTTON = `inline-flex items-center rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-brand/30 hover:bg-ground hover:text-ink ${TOUCH}`;
 const REMOVE = `flex-none rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-danger/40 hover:bg-danger-soft hover:text-danger ${TOUCH}`;
 const SUBHEAD = 'text-xs font-semibold text-ink-2';
-const EMPTY = 'Add a project to give access';
+const EMPTY = msg('Add a project to give access');
 
 /**
  * The table's top header row: which role first brings each permission (PERMISSIONS is in ladder order —
@@ -69,7 +70,7 @@ const EMPTY = 'Add a project to give access';
  */
 const LADDER_GROUPS = LADDER.map((role, i) => {
   const below = LADDER[i - 1];
-  return { role, label: below ? `${ROLE_WORDS[role]} adds` : ROLE_WORDS[role], span: ROLE_SETS[role].length - (below ? ROLE_SETS[below].length : 0) };
+  return { role, below, span: ROLE_SETS[role].length - (below ? ROLE_SETS[below].length : 0) };
 });
 const GROUP_STARTS = new Set(LADDER.slice(0, -1).map((r) => ROLE_SETS[r].length));
 
@@ -128,19 +129,19 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
         onChange={(e) => replace(withTick(row, p.key, e.target.checked))}
         aria-invalid={missing && showErrors ? true : undefined}
         aria-describedby={!open ? `${id}-hint` : missing ? missingId(row) : undefined}
-        {...(look === 'cell' ? { 'aria-label': `${p.label} — ${row.name}` } : {})}
+        {...(look === 'cell' ? { 'aria-label': t('{permission} — {project}', { permission: t(p.label), project: row.name }) } : {})}
         className={look === 'row' ? `${BOX} mt-0.5 touch-wide:mt-0` : BOX}
       />
     );
     if (look === 'cell') {
       return (
         <td key={p.key} className={`p-0 text-center align-middle ${divided ? 'border-s border-line' : ''}`}>
-          <label title={open ? undefined : (p.hint ?? undefined)} className={`flex min-h-10 w-full items-center justify-center ${open ? 'cursor-pointer hover:bg-ground' : 'cursor-not-allowed'} ${TOUCH}`}>
+          <label title={open || !p.hint ? undefined : t(p.hint)} className={`flex min-h-10 w-full items-center justify-center ${open ? 'cursor-pointer hover:bg-ground' : 'cursor-not-allowed'} ${TOUCH}`}>
             {input}
           </label>
           {open ? null : (
             <span id={`${id}-hint`} className="sr-only">
-              {p.hint}
+              {p.hint ? t(p.hint) : null}
             </span>
           )}
         </td>
@@ -151,13 +152,13 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
         <label className={`${TICK_ROW} ${open ? 'cursor-pointer text-ink hover:bg-ground' : 'cursor-not-allowed text-ink-3'}`}>
           {input}
           <span className="min-w-0">
-            {p.label}
-            <span className="sr-only"> — {row.name}</span>
+            {t(p.label)}
+            <span className="sr-only"> — <bdi>{row.name}</bdi></span>
           </span>
         </label>
         {open ? null : (
           <span id={`${id}-hint`} className="-mt-1 ps-[2.125rem] text-[11px] text-ink-3">
-            {p.hint}
+            {p.hint ? t(p.hint) : null}
           </span>
         )}
       </div>
@@ -170,13 +171,13 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-1.5">
           <bdi id={`${rowId(row)}-name`} className="font-semibold text-ink [overflow-wrap:anywhere]">{row.name}</bdi>
-          {row.archived ? <Badge>Archived</Badge> : null}
+          {row.archived ? <Badge>{t('Archived')}</Badge> : null}
         </p>
         <p className="text-xs text-ink-2 [overflow-wrap:anywhere]">
           <span className="font-mono">{row.code}</span>
           {row.company ? <> · <bdi>{row.company}</bdi></> : null}
         </p>
-        {row.archived ? <p className="mt-0.5 text-xs text-ink-2">Archived: hidden in the Client portal until it’s unarchived.</p> : null}
+        {row.archived ? <p className="mt-0.5 text-xs text-ink-2">{t('Archived: hidden in the Client portal until it’s unarchived.')}</p> : null}
       </div>
     </div>
   );
@@ -185,7 +186,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
   const missingNote = (row: AccessRow) =>
     hasModule(row) ? null : (
       <p id={missingId(row)} className={`mt-1.5 rounded-lg px-2 py-1 text-xs ${showErrors ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
-        {NO_MODULE_ROW}
+        {t(NO_MODULE_ROW)}
       </p>
     );
 
@@ -194,29 +195,28 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
       id={`${rowId(row)}-role`}
       value={row.role}
       onChange={(e) => replace(withRole(row, e.target.value as ClientRole))}
-      {...(labelled ? {} : { 'aria-label': `Role — ${row.name}` })}
+      {...(labelled ? {} : { 'aria-label': t('Role — {project}', { project: row.name }) })}
       className={`${SELECT} w-full`}
     >
       {ROLES.map((r) => (
         <option key={r.value} value={r.value}>
-          {r.label}
+          {t(r.label)}
         </option>
       ))}
     </select>
   );
 
   const removeButton = (row: AccessRow) => (
-    <button type="button" onClick={() => remove(row.projectId)} aria-label={`Remove ${row.name}`} title="Take this project off their access" className={REMOVE}>
-      Remove
-    </button>
+    <button type="button" onClick={() => remove(row.projectId)} aria-label={t('Remove {name}', { name: row.name })} title={t('Take this project off their access')} className={REMOVE}>
+      {t('Remove')}</button>
   );
 
   // What each role includes: always on screen, so the roles mean something before the first project.
   const legend = (
-    <ul aria-label="What each role includes" className="grid gap-x-4 gap-y-1 rounded-lg bg-ground px-3 py-2 text-xs text-ink-2 sm:grid-cols-2">
+    <ul aria-label={t('What each role includes')} className="grid gap-x-4 gap-y-1 rounded-lg bg-ground px-3 py-2 text-xs text-ink-2 sm:grid-cols-2">
       {ROLES.map((r) => (
         <li key={r.value} className="min-w-0">
-          <span className="font-semibold text-ink">{r.label}</span> — {roleAbout(r.value)}
+          <span className="font-semibold text-ink">{t(r.label)}</span> — {roleAbout(r.value)}
         </li>
       ))}
     </ul>
@@ -226,11 +226,10 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
     value.length >= 2 ? (
       <div role="group" aria-labelledby={`${idPrefix}-all`} className="flex flex-wrap items-center gap-1.5">
         <span id={`${idPrefix}-all`} className="me-1 text-xs font-semibold text-ink-2">
-          Same for all projects
-        </span>
+          {t('Same for all projects')}</span>
         {LADDER.map((r) => (
-          <button key={r} type="button" onClick={() => onChange(withRoleForAll(value, r))} aria-label={`${ROLE_WORDS[r]} for every project`} title={`Make every project ${ROLE_WORDS[r]}`} className={SMALL_BUTTON}>
-            {ROLE_WORDS[r]}
+          <button key={r} type="button" onClick={() => onChange(withRoleForAll(value, r))} aria-label={t('{role} for every project', { role: t(ROLE_WORDS[r]) })} title={t('Make every project {role}', { role: t(ROLE_WORDS[r]) })} className={SMALL_BUTTON}>
+            {t(ROLE_WORDS[r])}
           </button>
         ))}
       </div>
@@ -251,8 +250,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
           <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
           <circle cx="12" cy="12" r="2.8" />
         </svg>
-        Preview as client
-      </Button>
+        {t('Preview as client')}</Button>
       {blocked ? (
         <p id={`${idPrefix}-preview-why`} className="text-[11px] text-ink-3">
           {blocked}
@@ -264,28 +262,26 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
   const matrixTable = (
     <div className="min-w-0 table-scroll overflow-x-auto rounded-xl border border-line bg-surface">
       <table className="w-full min-w-[46rem] border-collapse text-sm">
-        <caption className="sr-only">Permissions for each project</caption>
+        <caption className="sr-only">{t('Permissions for each project')}</caption>
         <thead className="bg-ground/60 text-ink-2">
           <tr>
-            <th scope="col" rowSpan={2} className="w-[13rem] px-3 py-2 text-left align-bottom text-xs font-semibold">
-              Project
-            </th>
-            <th scope="col" rowSpan={2} className="w-[8.5rem] px-2 py-2 text-left align-bottom text-xs font-semibold">
-              Role
-            </th>
+            <th scope="col" rowSpan={2} className="w-[13rem] px-3 py-2 text-start align-bottom text-xs font-semibold">
+              {t('Project')}</th>
+            <th scope="col" rowSpan={2} className="w-[8.5rem] px-2 py-2 text-start align-bottom text-xs font-semibold">
+              {t('Role')}</th>
             {LADDER_GROUPS.map((g, i) => (
               <th key={g.role} scope="colgroup" colSpan={g.span} className={`px-2 pt-2 text-center text-[10px] font-bold uppercase tracking-wider text-ink-3 ${i > 0 ? 'border-s border-line' : ''}`}>
-                {g.label}
+                {g.below ? t('{role} adds', { role: t(ROLE_WORDS[g.role]) }) : t(ROLE_WORDS[g.role])}
               </th>
             ))}
             <th scope="col" rowSpan={2} className="px-2 py-2">
-              <span className="sr-only">Remove</span>
+              <span className="sr-only">{t('Remove')}</span>
             </th>
           </tr>
           <tr>
             {PERMISSIONS.map((p, i) => (
               <th key={p.key} scope="col" className={`px-1.5 pb-2 pt-1 text-center align-bottom text-[11px] font-semibold leading-tight ${GROUP_STARTS.has(i) ? 'border-s border-line' : ''}`}>
-                {p.label}
+                {t(p.label)}
               </th>
             ))}
           </tr>
@@ -294,7 +290,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
           {value.length === 0 ? (
             <tr className="border-t border-line">
               <td colSpan={PERMISSIONS.length + 3} className="px-3 py-6 text-center text-sm text-ink-2">
-                {EMPTY}
+                {t(EMPTY)}
               </td>
             </tr>
           ) : (
@@ -306,7 +302,7 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
                 </td>
                 <td className="px-2 py-2">{roleSelect(row, false)}</td>
                 {PERMISSIONS.map((p, i) => tick(row, p, 'cell', GROUP_STARTS.has(i)))}
-                <td className="px-2 py-2 text-right">{removeButton(row)}</td>
+                <td className="px-2 py-2 text-end">{removeButton(row)}</td>
               </tr>
             ))
           )}
@@ -317,9 +313,9 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
 
   const cards =
     value.length === 0 ? (
-      <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm text-ink-2">{EMPTY}</p>
+      <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm text-ink-2">{t(EMPTY)}</p>
     ) : (
-      <ul aria-label="Their projects" className="flex flex-col gap-3">
+      <ul aria-label={t('Their projects')} className="flex flex-col gap-3">
         {value.map((row) => (
           <li key={row.projectId}>
             <fieldset aria-labelledby={`${rowId(row)}-name`} className={`min-w-0 rounded-xl border p-3 ${!hasModule(row) && showErrors ? 'border-danger/60' : 'border-line'} bg-surface`}>
@@ -329,15 +325,14 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
               </div>
               <div className="mt-3 flex flex-col gap-1 sm:max-w-[16rem]">
                 <label htmlFor={`${rowId(row)}-role`} className={SUBHEAD}>
-                  Role<span className="sr-only"> — {row.name}</span>
+                  {t('Role')}<span className="sr-only"> — <bdi>{row.name}</bdi></span>
                 </label>
                 {roleSelect(row, true)}
               </div>
               {missingNote(row)}
               <div role="group" aria-labelledby={`${rowId(row)}-ticks`} className="mt-3">
                 <p id={`${rowId(row)}-ticks`} className={SUBHEAD}>
-                  What they may see and do
-                </p>
+                  {t('What they may see and do')}</p>
                 <div className="mt-1 grid grid-cols-2 gap-x-3 sm:grid-cols-4">{PERMISSIONS.map((p) => tick(row, p, 'row'))}</div>
               </div>
             </fieldset>
@@ -349,11 +344,10 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
   const titleClass = variant === 'section' ? 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2' : 'text-sm font-medium text-ink';
   return (
     <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${idPrefix}-about`}>
-      <legend className={titleClass}>Project access</legend>
+      <legend className={titleClass}>{t('Project access')}</legend>
       <div className="-mt-1 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <p id={`${idPrefix}-about`} className="min-w-0 flex-1 basis-64 text-xs text-ink-2">
-          The projects they may open in the Client portal, and what they may see and do in each: pick a role, or tick the boxes yourself.
-        </p>
+          {t('The projects they may open in the Client portal, and what they may see and do in each: pick a role, or tick the boxes yourself.')}</p>
         {previewControl}
       </div>
       {legend}
@@ -361,19 +355,19 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="w-full min-w-0 sm:max-w-sm">
           {optionsQ.isError ? (
-            <LoadError what="the projects" onRetry={() => void optionsQ.refetch()} />
+            <LoadError what={t('the projects')} onRetry={() => void optionsQ.refetch()} />
           ) : optionsQ.isSuccess && options.length === 0 && value.length === 0 ? (
-            <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">There are no projects to give yet.</p>
+            <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('There are no projects to give yet.')}</p>
           ) : (
             <SearchableSelect
               id={`${idPrefix}-add`}
-              ariaLabel="Add a project"
-              placeholder={optionsQ.isLoading ? 'Loading projects…' : 'Add a project…'}
+              ariaLabel={t('Add a project')}
+              placeholder={optionsQ.isLoading ? t('Loading projects…') : t('Add a project…')}
               disabled={optionsQ.isLoading}
               options={offered}
               value=""
               onChange={add}
-              emptyText={options.length > 0 && offered.length === 0 ? 'Every project is on the list' : 'No matches'}
+              emptyText={options.length > 0 && offered.length === 0 ? t('Every project is on the list') : t('No matches')}
               size="lg"
             />
           )}

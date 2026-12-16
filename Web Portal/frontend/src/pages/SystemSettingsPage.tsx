@@ -26,19 +26,23 @@ import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/adm
 import { SettingCardTitle, type SettingChip } from '../components/settings-hub/SettingCardTitle';
 import { SettingLinkCard } from '../components/admin/settings-hub/SettingLinkCard';
 import { SettingsHub } from '../components/settings-hub/SettingsHub';
+import { msg, plural, t } from '../lib/i18n';
 
 const CARRY_STATUSES: { value: string; label: string }[] = [
-  { value: 'BACKLOG', label: 'Backlog' },
-  { value: 'TODO', label: 'To do' },
-  { value: 'IN_PROGRESS', label: 'In progress' },
-  { value: 'BLOCKED', label: 'Blocked' },
-  { value: 'REVIEW', label: 'Review' },
+  { value: 'BACKLOG', label: msg('Backlog') },
+  { value: 'TODO', label: msg('To do') },
+  { value: 'IN_PROGRESS', label: msg('In progress') },
+  { value: 'BLOCKED', label: msg('Blocked') },
+  { value: 'REVIEW', label: msg('Review') },
 ];
 const DEFAULT_STATUSES = CARRY_STATUSES.map((s) => s.value);
 const STATUS_LABEL = new Map(CARRY_STATUSES.map((s) => [s.value, s.label] as const));
 /** Sorts statuses the way the chips are laid out (unknown ones last). */
 const byChipOrder = (a: string, b: string) => chipIndex(a) - chipIndex(b);
 const chipIndex = (value: string) => { const i = DEFAULT_STATUSES.indexOf(value); return i < 0 ? DEFAULT_STATUSES.length : i; };
+
+const onOff = (v: unknown): string | null => (typeof v === 'boolean' ? (v ? t('On') : t('Off')) : null);
+const daysText = (n: number) => plural(n, { one: '{count} day', other: '{count} days' });
 
 /**
  * The settings this page knows how to show, each with a formatter that returns plain text (or null
@@ -47,21 +51,21 @@ const chipIndex = (value: string) => { const i = DEFAULT_STATUSES.indexOf(value)
  * secrets, and they belong on their own admin pages.
  */
 const KNOWN_SETTINGS: { key: string; label: string; format: (v: unknown) => string | null }[] = [
-  { key: 'companyName', label: 'Company name', format: (v) => (typeof v === 'string' && v.length <= 200 ? v : null) },
-  { key: 'carryForward.enabled', label: 'Automatic carry-forward', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'companyName', label: msg('Company name'), format: (v) => (typeof v === 'string' && v.length <= 200 ? v : null) },
+  { key: 'carryForward.enabled', label: msg('Automatic carry-forward'), format: onOff },
   {
     key: 'carryForward.statuses',
-    label: 'Statuses that carry forward',
+    label: msg('Statuses that carry forward'),
     format: (v) =>
       Array.isArray(v) && v.every((x) => typeof x === 'string')
-        ? [...(v as string[])].sort(byChipOrder).map((x) => STATUS_LABEL.get(x) ?? x).join(', ') || 'None'
+        ? [...(v as string[])].sort(byChipOrder).map((x) => { const l = STATUS_LABEL.get(x); return l ? t(l) : x; }).join(t(', ')) || t('None')
         : null,
   },
-  { key: 'weeklySummary.enabled', label: 'Weekly management summary', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
-  { key: 'company.weekStart', label: 'Company week starts on', format: (v) => WEEK_START_LABEL[v as number] ?? null },
+  { key: 'weeklySummary.enabled', label: msg('Weekly management summary'), format: onOff },
+  { key: 'company.weekStart', label: msg('Company week starts on'), format: (v) => { const l = WEEK_START_LABEL[v as number]; return l ? t(l) : null; } },
   {
     key: 'meetings.workingHours',
-    label: 'Meeting hours',
+    label: msg('Meeting hours'),
     format: (v) => {
       const h = v as { days?: unknown; start?: unknown; end?: unknown } | null;
       return h && Array.isArray(h.days) && h.days.length && typeof h.start === 'string' && typeof h.end === 'string'
@@ -69,22 +73,22 @@ const KNOWN_SETTINGS: { key: string; label: string; format: (v: unknown) => stri
         : null;
     },
   },
-  { key: 'meetings.reminders', label: 'Meeting reminders', format: (v) => (isMeetingReminders(v) ? reminderSummary(v) : null) },
-  { key: 'accounts.invitationDays', label: 'Invitation links last', format: (v) => (typeof v === 'number' && [1, 3, 7, 14].includes(v) ? (v === 1 ? '1 day' : `${v} days`) : null) },
-  { key: 'errorLog.collectBrowserErrors', label: 'Collect browser errors', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
-  { key: 'rooms.enabled', label: 'Meeting rooms', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
+  { key: 'meetings.reminders', label: msg('Meeting reminders'), format: (v) => (isMeetingReminders(v) ? reminderSummary(v) : null) },
+  { key: 'accounts.invitationDays', label: msg('Invitation links last'), format: (v) => (typeof v === 'number' && [1, 3, 7, 14].includes(v) ? daysText(v) : null) },
+  { key: 'errorLog.collectBrowserErrors', label: msg('Collect browser errors'), format: onOff },
+  { key: 'rooms.enabled', label: msg('Meeting rooms'), format: onOff },
   // Retired in 1.41 (everyone may choose Arabic): kept so its old changes still read right in the history.
-  { key: 'language.arabicPreview', label: 'Arabic (preview)', format: (v) => (v === 'off' ? 'Nobody' : v === 'admins' ? 'Administrators' : v === 'everyone' ? 'Everyone' : null) },
-  { key: 'offline.enabled', label: 'Allow offline use in the installed app', format: (v) => (typeof v === 'boolean' ? (v ? 'On' : 'Off') : null) },
-  { key: 'offline.maxDays', label: 'Offline copy may be used for', format: (v) => (v === 0 ? 'No limit' : v === 1 ? '1 day' : typeof v === 'number' && [7, 14, 30].includes(v) ? `${v} days` : null) },
+  { key: 'language.arabicPreview', label: msg('Arabic (preview)'), format: (v) => (v === 'off' ? t('Nobody') : v === 'admins' ? t('Administrators') : v === 'everyone' ? t('Everyone') : null) },
+  { key: 'offline.enabled', label: msg('Allow offline use in the installed app'), format: onOff },
+  { key: 'offline.maxDays', label: msg('Offline copy may be used for'), format: (v) => (v === 0 ? t('No limit') : v === 1 ? daysText(1) : typeof v === 'number' && [7, 14, 30].includes(v) ? daysText(v) : null) },
 ];
 /** The company week (the Management page's weeks and the weekly summary's day). */
 const WEEK_STARTS: { value: 0 | 1 | 6; label: string }[] = [
-  { value: 6, label: 'Saturday' },
-  { value: 0, label: 'Sunday' },
-  { value: 1, label: 'Monday' },
+  { value: 6, label: msg('Saturday') },
+  { value: 0, label: msg('Sunday') },
+  { value: 1, label: msg('Monday') },
 ];
-const WEEK_START_LABEL: Record<number, string> = { 0: 'Sunday', 1: 'Monday', 6: 'Saturday' };
+const WEEK_START_LABEL: Record<number, string> = { 0: msg('Sunday'), 1: msg('Monday'), 6: msg('Saturday') };
 
 /** Belt and braces: never show a key that looks secret, even if it were ever added above. */
 const SECRET_KEY = /(^ai\.)|secret|token|password|api[-_.]?key|credential|private/i;
@@ -96,7 +100,7 @@ export function displayableSettings(settings: { key: string; value: unknown }[])
   for (const def of KNOWN_SETTINGS) {
     if (!byKey.has(def.key) || SECRET_KEY.test(def.key)) continue;
     const value = def.format(byKey.get(def.key));
-    if (value !== null) rows.push({ key: def.key, label: def.label, value });
+    if (value !== null) rows.push({ key: def.key, label: t(def.label), value });
   }
   return { rows, hidden: settings.length - rows.length };
 }
@@ -108,8 +112,8 @@ const SMS_CONFIG_KEY = ['sms', 'config'] as const;
 function smsChip(v: unknown): SettingChip | null {
   const c = v as { configured?: unknown; enabled?: unknown } | null | undefined;
   if (!c || typeof c !== 'object') return null;
-  if (c.configured !== true) return { text: 'Not set up', tone: 'warning' };
-  return c.enabled === true ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'neutral' };
+  if (c.configured !== true) return { text: t('Not set up'), tone: 'warning' };
+  return c.enabled === true ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' };
 }
 
 /** The AI card's chip: Automatic picks the chat model, one was chosen by hand, or no model is switched on. */
@@ -118,15 +122,15 @@ function aiChip(v: unknown): SettingChip | null {
   if (!c || typeof c !== 'object' || !Array.isArray(c.providers)) return null;
   const chosen = c.defaults?.chat ?? null;
   const automatic = c.automatic?.chat ?? null;
-  if (!chosen && !automatic) return { text: 'No model on', tone: 'warning' };
-  return chosen ? { text: 'Chosen model', tone: 'info' } : { text: 'Automatic', tone: 'success' };
+  if (!chosen && !automatic) return { text: t('No model on'), tone: 'warning' };
+  return chosen ? { text: t('Chosen model'), tone: 'info' } : { text: t('Automatic'), tone: 'success' };
 }
 
 /** The two-step card's chip. */
 function twoStepChip(v: unknown): SettingChip | null {
   const s = v as Partial<TwoStepStatus> | null | undefined;
   if (!s || typeof s !== 'object' || typeof s.on !== 'boolean') return null;
-  return s.on ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'danger' };
+  return s.on ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'danger' };
 }
 
 /**
@@ -171,15 +175,15 @@ export function SystemSettingsPage() {
       void qc.invalidateQueries({ queryKey: ['management'] });
       void qc.invalidateQueries({ queryKey: ['app-config'] });
     },
-    onError: () => setSaveError('Couldn’t save the setting. Please try again.'),
+    onError: () => setSaveError(t('Couldn’t save the setting. Please try again.')),
   });
   const runMut = useMutation({
     mutationFn: () => tasksApi(apiClient).runCarryForward(),
     onSuccess: (res) => {
-      setRanMsg(`Carried ${res.carried} task${res.carried === 1 ? '' : 's'} forward.`);
+      setRanMsg(plural(res.carried, { one: 'Carried {count} task forward.', other: 'Carried {count} tasks forward.' }));
       qc.invalidateQueries({ queryKey: ['board'] });
     },
-    onError: () => setRanMsg('Couldn’t run carry-forward.'),
+    onError: () => setRanMsg(t('Couldn’t run carry-forward.')),
   });
 
   // 1.34.1 (review 7 Dec 2026, row 27): the carry-forward controls wait for the stored settings. A change is worked
@@ -206,23 +210,21 @@ export function SystemSettingsPage() {
     'carry-forward': (
       <section className="card card-pad h-full" aria-labelledby="carry-forward-heading">
         <SettingCardTitle id="carry-forward-heading" icon="carry">
-          Task carry-forward
-        </SettingCardTitle>
+          {t('Task carry-forward')}</SettingCardTitle>
         <p className="mb-4 text-sm text-ink-2">
-          At the start of each day, still-open tasks left on past days move onto today’s board. Completed tasks stay on their day.
-        </p>
+          {t('At the start of each day, still-open tasks left on past days move onto today’s board. Completed tasks stay on their day.')}</p>
         {saveError ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{saveError}</p> : null}
 
         <div className="flex items-center justify-between gap-3 border-t border-line py-3">
           <div>
-            <div className="text-sm font-medium text-ink">Automatic carry-forward</div>
-            <div className="text-xs text-ink-2">Runs nightly in the company time zone.</div>
+            <div className="text-sm font-medium text-ink">{t('Automatic carry-forward')}</div>
+            <div className="text-xs text-ink-2">{t('Runs nightly in the company time zone.')}</div>
           </div>
-          <Toggle on={enabled} onChange={() => setMut.mutate({ key: 'carryForward.enabled', value: !enabled })} label="Automatic carry-forward" disabled={carryLocked} />
+          <Toggle on={enabled} onChange={() => setMut.mutate({ key: 'carryForward.enabled', value: !enabled })} label={t('Automatic carry-forward')} disabled={carryLocked} />
         </div>
 
         <div className="border-t border-line py-3">
-          <div className="mb-2 text-sm font-medium text-ink">Statuses that carry forward</div>
+          <div className="mb-2 text-sm font-medium text-ink">{t('Statuses that carry forward')}</div>
           <div className="flex flex-wrap gap-2">
             {CARRY_STATUSES.map((s) => {
               const on = statuses.includes(s.value);
@@ -234,7 +236,7 @@ export function SystemSettingsPage() {
                   } ${enabled && !carryLocked ? '' : 'pointer-events-none opacity-50'}`}
                 >
                   <input type="checkbox" className="sr-only" checked={on} onChange={() => toggleStatus(s.value)} disabled={!enabled || carryLocked} />
-                  {s.label}
+                  {t(s.label)}
                 </label>
               );
             })}
@@ -243,10 +245,9 @@ export function SystemSettingsPage() {
 
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
           <Button size="sm" variant="secondary" className={TOUCH_TALL} loading={runMut.isPending} disabled={!enabled} onClick={() => runMut.mutate()}>
-            Run carry-forward now
-          </Button>
+            {t('Run carry-forward now')}</Button>
           {!enabled ? (
-            <span className="text-sm text-ink-2">Switch carry-forward on to run it.</span>
+            <span className="text-sm text-ink-2">{t('Switch carry-forward on to run it.')}</span>
           ) : ranMsg ? (
             <span role="status" className="text-sm text-ink-2">{ranMsg}</span>
           ) : null}
@@ -256,21 +257,18 @@ export function SystemSettingsPage() {
     'weekly-summary': (
       <section className="card card-pad h-full" aria-labelledby="weekly-summary-admin-heading">
         <SettingCardTitle id="weekly-summary-admin-heading" icon="week">
-          Weekly management summary
-        </SettingCardTitle>
+          {t('Weekly management summary')}</SettingCardTitle>
         <p className="mb-4 text-sm text-ink-2">
-          On the first working morning of each week, everyone who can see the Management page gets a short summary of their projects. Each
-          person can also turn theirs off in Settings.
-        </p>
+          {t('On the first working morning of each week, everyone who can see the Management page gets a short summary of their projects. Each person can also turn theirs off in Settings.')}</p>
         <div className="flex items-center justify-between gap-3 border-t border-line py-3">
           <div>
-            <div className="text-sm font-medium text-ink">Send the weekly summary</div>
-            <div className="text-xs text-ink-2">For everyone, at each person’s daily email time.</div>
+            <div className="text-sm font-medium text-ink">{t('Send the weekly summary')}</div>
+            <div className="text-xs text-ink-2">{t('For everyone, at each person’s daily email time.')}</div>
           </div>
-          <Toggle on={weeklyOn} onChange={() => setMut.mutate({ key: 'weeklySummary.enabled', value: !weeklyOn })} label="Weekly management summary" />
+          <Toggle on={weeklyOn} onChange={() => setMut.mutate({ key: 'weeklySummary.enabled', value: !weeklyOn })} label={t('Weekly management summary')} />
         </div>
         <fieldset className="border-t border-line pt-3">
-          <legend className="mb-2 text-sm font-medium text-ink">The company week starts on</legend>
+          <legend className="mb-2 text-sm font-medium text-ink">{t('The company week starts on')}</legend>
           <div className="flex flex-wrap gap-2">
             {WEEK_STARTS.map((w) => (
               <label
@@ -280,13 +278,12 @@ export function SystemSettingsPage() {
                 }`}
               >
                 <input type="radio" name="company-week-start" className="sr-only" checked={weekStart === w.value} onChange={() => setMut.mutate({ key: 'company.weekStart', value: w.value })} />
-                {w.label}
+                {t(w.label)}
               </label>
             ))}
           </div>
           <p className="mt-2 text-xs text-ink-2">
-            The Management page’s weeks and the weekly summary’s day follow it (a company can have its own in Notification &amp; Scheduling → Working time).
-          </p>
+            {t('The Management page’s weeks and the weekly summary’s day follow it (a company can have its own in Notification & Scheduling → Working time).')}</p>
         </fieldset>
       </section>
     ),
@@ -294,24 +291,22 @@ export function SystemSettingsPage() {
     'data-keeping': (
       <section className="card card-pad h-full" aria-labelledby="data-keeping-heading">
         <SettingCardTitle id="data-keeping-heading" icon="keep">
-          Data keeping
-        </SettingCardTitle>
-        <p className="text-sm font-medium text-ink">Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read</p>
-        <p className="mt-1 text-xs text-ink-2">Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.</p>
+          {t('Data keeping')}</SettingCardTitle>
+        <p className="text-sm font-medium text-ink">{t('Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read')}</p>
+        <p className="mt-1 text-xs text-ink-2">{t('Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.')}</p>
       </section>
     ),
     // Current settings — known, safe values only (never raw JSON).
     'current-settings': (
       <section className="card card-pad h-full" aria-labelledby="current-settings-heading">
         <SettingCardTitle id="current-settings-heading" icon="list">
-          Current settings
-        </SettingCardTitle>
+          {t('Current settings')}</SettingCardTitle>
         {q.isLoading ? (
-          <p className="text-sm text-ink-2">Loading…</p>
+          <p className="text-sm text-ink-2">{t('Loading…')}</p>
         ) : q.isError ? (
-          <LoadError what="the settings" onRetry={() => void q.refetch()} />
+          <LoadError what={t('the settings')} onRetry={() => void q.refetch()} />
         ) : shown.rows.length === 0 ? (
-          <p className="text-sm text-ink-2">Everything is on its default setting.</p>
+          <p className="text-sm text-ink-2">{t('Everything is on its default setting.')}</p>
         ) : (
           <dl className="divide-y divide-line">
             {shown.rows.map((r) => (
@@ -327,7 +322,10 @@ export function SystemSettingsPage() {
         )}
         {!q.isLoading && !q.isError && shown.hidden > 0 ? (
           <p className="mt-3 text-xs text-ink-3">
-            {shown.hidden} other setting{shown.hidden === 1 ? ' is' : 's are'} managed on {shown.hidden === 1 ? 'its' : 'their'} own page (for example AI Management) and {shown.hidden === 1 ? 'isn’t' : 'aren’t'} shown here.
+            {plural(shown.hidden, {
+              one: '{count} other setting is managed on its own page (for example AI Management) and isn’t shown here.',
+              other: '{count} other settings are managed on their own page (for example AI Management) and aren’t shown here.',
+            })}
           </p>
         ) : null}
       </section>
@@ -336,7 +334,7 @@ export function SystemSettingsPage() {
 
   return (
     <SettingsHub
-      header={{ eyebrow: 'Admin', title: 'System Settings', subtitle: 'Company-wide settings, grouped by area.', learn: 'admin' }}
+      header={{ eyebrow: t('Admin'), title: t('System Settings'), subtitle: t('Company-wide settings, grouped by area.'), learn: 'admin' }}
       categories={SETTINGS_CATEGORIES}
       entries={entries}
       matches={matchesSetting}

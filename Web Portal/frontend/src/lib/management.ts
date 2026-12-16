@@ -5,12 +5,14 @@
 import type { ManagementFilters, ProjectStatus, Rag } from '../api/management';
 import { zonedDayKey } from './due-date';
 import { dayText } from './day-words';
+import { currentLang, msg, plural, t } from './i18n';
+import { fmtDate } from './i18n/format';
 
 export const PROJECT_STATUSES: ProjectStatus[] = ['PLANNING', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'];
 export const DEFAULT_STATUSES: ProjectStatus[] = ['PLANNING', 'ACTIVE', 'ON_HOLD'];
 export const PERIODS = [4, 12, 26] as const;
-export const STATUS_LABEL: Record<ProjectStatus, string> = { PLANNING: 'Planning', ACTIVE: 'Active', ON_HOLD: 'On hold', COMPLETED: 'Completed', ARCHIVED: 'Archived' };
-export const RAG_WORD: Record<Rag, string> = { RED: 'Red', AMBER: 'Amber', GREEN: 'Green' };
+export const STATUS_LABEL: Record<ProjectStatus, string> = { PLANNING: msg('Planning'), ACTIVE: msg('Active'), ON_HOLD: msg('On hold'), COMPLETED: msg('Completed'), ARCHIVED: msg('Archived') };
+export const RAG_WORD: Record<Rag, string> = { RED: msg('Red'), AMBER: msg('Amber'), GREEN: msg('Green') };
 
 const KEYS = ['projects', 'owner', 'status', 'weeks'] as const;
 const list = (v: string | null) => [...new Set((v ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
@@ -40,32 +42,34 @@ export function withFilters(params: URLSearchParams, f: ManagementFilters): URLS
 
 export const isDefaultFilters = (f: ManagementFilters) => f.projectIds.length === 0 && !f.ownerId && sameStatuses(f.statuses, DEFAULT_STATUSES) && f.weeks === 12;
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * "3 working days late" (the server counts the project's company's working days; "Late" when late only
  * by days off), "Due today", "Due tomorrow", "In 19 days", "No date" — or "Waiting for approval".
  */
 export function milestoneText(m: { due: string | null; daysLeft: number | null; waiting?: boolean; workingDaysLate?: number }): string {
-  if (m.waiting) return 'Waiting for approval';
-  if (!m.due || m.daysLeft === null) return 'No date';
-  if (m.daysLeft < 0 && m.workingDaysLate !== undefined) return m.workingDaysLate > 0 ? `${plural(m.workingDaysLate, 'working day')} late` : 'Late';
-  if (m.daysLeft < 0) return `${plural(-m.daysLeft, 'day')} late`;
-  if (m.daysLeft === 0) return 'Due today';
-  if (m.daysLeft === 1) return 'Due tomorrow';
-  return `In ${m.daysLeft} days`;
+  if (m.waiting) return t('Waiting for approval');
+  if (!m.due || m.daysLeft === null) return t('No date');
+  if (m.daysLeft < 0 && m.workingDaysLate !== undefined)
+    return m.workingDaysLate > 0 ? plural(m.workingDaysLate, { one: '{count} working day late', other: '{count} working days late' }) : t('Late');
+  if (m.daysLeft < 0) return plural(-m.daysLeft, { one: '{count} day late', other: '{count} days late' });
+  if (m.daysLeft === 0) return t('Due today');
+  if (m.daysLeft === 1) return t('Due tomorrow');
+  return plural(m.daysLeft, { one: 'In {count} day', other: 'In {count} days' });
 }
 
 const noon = (key: string) => Date.parse(`${key}T12:00:00Z`);
 /** "Today", "Yesterday", "26 days ago" — company days. */
 export function idleText(at: string, today: string, timeZone: string): string {
   const days = Math.round((noon(today) - noon(zonedDayKey(new Date(at), timeZone))) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
+  if (days <= 0) return t('Today');
+  if (days === 1) return t('Yesterday');
+  return plural(days, { one: '{count} day ago', other: '{count} days ago' });
 }
 
+/** A 'YYYY-MM-DD' day in Arabic (the day itself, never moved by a time zone); English keeps lib/day-words' fixed words. */
+const arabicDay = (key: string, opts: Intl.DateTimeFormatOptions) => (/^\d{4}-\d{2}-\d{2}/.test(key ?? '') ? fmtDate(`${key.slice(0, 10)}T12:00:00Z`, { ...opts, timeZone: 'UTC' }) : '');
+
 /** "Wed 28 Oct" for a 'YYYY-MM-DD' day ("Wed 30 Sep", never "Sept"). */
-export const shortDay = (key: string) => dayText(key, { weekday: 'short', year: false });
+export const shortDay = (key: string) => (currentLang() === 'ar' ? arabicDay(key, { weekday: 'short', day: 'numeric', month: 'short' }) : dayText(key, { weekday: 'short', year: false }));
 /** "9 Aug" for a 'YYYY-MM-DD' day. */
-export const dayMonth = (key: string) => dayText(key, { year: false });
+export const dayMonth = (key: string) => (currentLang() === 'ar' ? arabicDay(key, { day: 'numeric', month: 'short' }) : dayText(key, { year: false }));

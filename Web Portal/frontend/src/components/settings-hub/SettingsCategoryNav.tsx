@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../lib/i18n';
 
 /** A category of a settings hub: its id (its section's) and its name. */
 export interface HubCategory {
@@ -75,7 +76,7 @@ export function SettingsCategoryNav({ categories }: { categories: readonly HubCa
   if (categories.length === 0) return null;
   return (
     <nav
-      aria-label="Setting categories"
+      aria-label={t('Setting categories')}
       className="keyboard-unstick sticky top-14 z-10 -mx-[2.6%] mb-4 border-b border-line bg-ground/95 px-[2.6%] py-2 backdrop-blur xl:top-[4.5rem] xl:mx-0 xl:mb-0 xl:self-start xl:border-0 xl:bg-transparent xl:p-0 xl:backdrop-blur-none"
     >
       <ul ref={listRef} className="flex gap-2 overflow-x-auto [scrollbar-width:none] xl:flex-col xl:gap-0.5 xl:overflow-visible">
@@ -97,7 +98,7 @@ export function SettingsCategoryNav({ categories }: { categories: readonly HubCa
                     : 'border-line bg-surface text-ink-2 hover:text-ink xl:border-transparent xl:bg-transparent xl:hover:bg-surface'
                 }`}
               >
-                {c.label}
+                {t(c.label)}
               </a>
             </li>
           );

@@ -17,6 +17,8 @@ import { BuildingIcon, CompanyLogo } from './CompanyLogo';
 import { CompanyPeoplePanel } from './CompanyPeoplePanel';
 import { CompanyProjectsPanel } from './CompanyProjectsPanel';
 import { companyPeopleKey, companyProjectsKey, problemText, refreshCompanies, WEEK_START_OPTIONS, weekStartName } from './company-admin';
+import { msg, t as tx } from '../../lib/i18n';
+import { NameInText } from './NameInText';
 
 export type CompanyTab = 'details' | 'people' | 'projects';
 
@@ -30,13 +32,14 @@ export interface CompanyFormDialogProps {
 }
 
 // The server's words (backend company-service COMPANY_ADMIN_WORDS), so a check here reads as its own.
-const NAME_PROBLEM = 'Give the company a name of up to 120 characters.';
-const CODE_PROBLEM = 'Use 2–10 capital letters or digits for the short code.';
-const LOGO_PROBLEM = 'The logo must be a PNG, JPEG or WebP picture up to 2 MB.';
+const NAME_PROBLEM = msg('Give the company a name of up to 120 characters.');
+const CODE_PROBLEM = msg('Use 2–10 capital letters or digits for the short code.');
+const LOGO_PROBLEM = msg('The logo must be a PNG, JPEG or WebP picture up to 2 MB.');
 const CODE = /^[A-Z0-9]{2,10}$/;
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
+const isRtl = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
 const TABS: CompanyTab[] = ['details', 'people', 'projects'];
 
 const isHours = (v: unknown): v is CompanyWorkingHours =>
@@ -46,9 +49,9 @@ type Logo = { kind: 'keep' } | { kind: 'remove' } | { kind: 'new'; file: File; p
 
 /** What the days and times the form holds are missing, else null (the same words as System Settings → Meeting hours). */
 function hoursProblem(h: CompanyWorkingHours): string | null {
-  if (h.days.length === 0) return 'Choose at least one working day.';
-  if (!/^\d{2}:\d{2}$/.test(h.start) || !/^\d{2}:\d{2}$/.test(h.end)) return 'Choose a start and an end time.';
-  if (h.end <= h.start) return 'The day has to end after it starts.';
+  if (h.days.length === 0) return tx('Choose at least one working day.');
+  if (!/^\d{2}:\d{2}$/.test(h.start) || !/^\d{2}:\d{2}$/.test(h.end)) return tx('Choose a start and an end time.');
+  if (h.end <= h.start) return tx('The day has to end after it starts.');
   return null;
 }
 
@@ -96,7 +99,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
   const projectsQ = useQuery({ queryKey: companyProjectsKey(company?.id ?? ''), queryFn: () => api.projects(company!.id), enabled: false });
   const peopleN = Array.isArray(peopleQ.data) ? peopleQ.data.length : (company?.counts.people ?? 0);
   const projectsN = Array.isArray(projectsQ.data) ? projectsQ.data.length : (company?.counts.projects ?? 0);
-  const tabLabel: Record<CompanyTab, string> = { details: 'Details', people: `People (${peopleN})`, projects: `Projects (${projectsN})` };
+  const tabLabel: Record<CompanyTab, string> = { details: tx('Details'), people: tx('People ({count})', { count: peopleN }), projects: tx('Projects ({count})', { count: projectsN }) };
 
   // A picked logo's preview: the browser's own copy of the file, let go once it isn't shown.
   const preview = logo.kind === 'new' ? logo.preview : null;
@@ -107,7 +110,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
   function pickLogo(file: File | undefined) {
     if (!file) return;
     if (!LOGO_TYPES.includes(file.type) || file.size > LOGO_MAX_BYTES) {
-      setProblem(LOGO_PROBLEM);
+      setProblem(tx(LOGO_PROBLEM));
       return;
     }
     setProblem(null);
@@ -124,7 +127,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
         if (logo.kind === 'new') saved = await api.uploadLogo(saved.id, logo.file);
         else if (logo.kind === 'remove' && saved.logoUrl) saved = await api.removeLogo(saved.id);
       } catch (err) {
-        return { saved, created, logoProblem: problemText(err, 'Please try again.') };
+        return { saved, created, logoProblem: problemText(err, tx('Please try again.')) };
       }
       return { saved, created, logoProblem: null };
     },
@@ -132,21 +135,25 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
       refreshCompanies(qc);
       onSaved?.(saved, created);
       if (logoProblem) {
-        setProblem(`${saved.name} was ${created ? 'created' : 'saved'}, but its logo wasn’t saved: ${logoProblem}`);
+        setProblem(
+          created
+            ? tx('{name} was created, but its logo wasn’t saved: {problem}', { name: saved.name, problem: logoProblem })
+            : tx('{name} was saved, but its logo wasn’t saved: {problem}', { name: saved.name, problem: logoProblem }),
+        );
         return;
       }
       onClose();
     },
-    onError: (err) => setProblem(problemText(err, 'Couldn’t save the company. Please try again.')),
+    onError: (err) => setProblem(problemText(err, tx('Couldn’t save the company. Please try again.'))),
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setProblem(null);
     const cleanName = name.trim();
-    if (!cleanName || cleanName.length > 120) return setProblem(NAME_PROBLEM);
+    if (!cleanName || cleanName.length > 120) return setProblem(tx(NAME_PROBLEM));
     const cleanCode = code.trim();
-    if (!CODE.test(cleanCode)) return setProblem(CODE_PROBLEM);
+    if (!CODE.test(cleanCode)) return setProblem(tx(CODE_PROBLEM));
     if (!sameHours) {
       const wrong = hoursProblem(draftHours);
       if (wrong) return setProblem(wrong);
@@ -173,15 +180,17 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
       setTab(next);
       tabButtons.current.get(next)?.focus();
     };
-    if (e.key === 'ArrowRight') go(at + 1);
-    else if (e.key === 'ArrowLeft') go(at - 1);
+    // Right to left, the next tab is on the left.
+    const step = isRtl() ? -1 : 1;
+    if (e.key === 'ArrowRight') go(at + step);
+    else if (e.key === 'ArrowLeft') go(at - step);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(TABS.length - 1);
   }
 
   const shownLogoUrl = logo.kind === 'keep' ? (current?.logoUrl ?? null) : null;
   const hasLogo = logo.kind === 'new' || Boolean(shownLogoUrl);
-  const title = company ? company.name : 'New company';
+  const title = company ? company.name : tx('New company');
 
   // Big form (1.22): 960px and two columns from 1024px — the company on the left, its week and
   // working hours on the right. One column below (in the order the fields always had).
@@ -189,11 +198,11 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
   const nameFields = (
     <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor={id('name')} required>Name</FieldLabel>
+        <FieldLabel htmlFor={id('name')} required>{tx('Name')}</FieldLabel>
         <input id={id('name')} dir="auto" value={name} maxLength={120} aria-required="true" onChange={(e) => setName(e.target.value)} className={fieldClass(false)} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor={id('code')} required>Short code</FieldLabel>
+        <FieldLabel htmlFor={id('code')} required>{tx('Short code')}</FieldLabel>
         <input
           id={id('code')}
           value={code}
@@ -205,19 +214,19 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           className={fieldClass(false, 'font-mono uppercase')}
         />
-        <p id={id('code-hint')} className="text-xs text-ink-2">2–10 capital letters or digits</p>
+        <p id={id('code-hint')} className="text-xs text-ink-2">{tx('2–10 capital letters or digits')}</p>
       </div>
     </div>
   );
   const logoField = (
     <div className="flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-ink" id={id('logo-label')}>Logo</span>
+      <span className="text-sm font-medium text-ink" id={id('logo-label')}>{tx('Logo')}</span>
       <div className="flex flex-wrap items-center gap-3">
         <span className="grid h-12 w-12 flex-none place-items-center rounded-lg border border-line bg-ground text-ink-3">
           {logo.kind === 'new' && logo.preview ? (
-            <img src={logo.preview} alt={`${name.trim() || 'New company'} logo`} width={48} height={48} className="h-12 w-12 rounded-lg object-contain" />
+            <img src={logo.preview} alt={tx('{name} logo', { name: name.trim() || tx('New company') })} width={48} height={48} className="h-12 w-12 rounded-lg object-contain" />
           ) : shownLogoUrl && current ? (
-            <CompanyLogo company={{ name: current.name, logoUrl: shownLogoUrl }} size={48} alt={`${current.name} logo`} />
+            <CompanyLogo company={{ name: current.name, logoUrl: shownLogoUrl }} size={48} alt={tx('{name} logo', { name: current.name })} />
           ) : (
             <BuildingIcon size={24} />
           )}
@@ -226,7 +235,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
           ref={fileRef}
           type="file"
           accept={LOGO_TYPES.join(',')}
-          aria-label="Upload logo"
+          aria-label={tx('Upload logo')}
           tabIndex={-1}
           className="sr-only"
           onChange={(e) => {
@@ -235,39 +244,37 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
           }}
         />
         <Button type="button" variant="secondary" size="sm" aria-describedby={id('logo-hint')} onClick={() => fileRef.current?.click()} className="touch-wide:!min-h-11">
-          Upload logo
-        </Button>
+          {tx('Upload logo')}</Button>
         {hasLogo ? (
           <Button type="button" variant="ghost" size="sm" onClick={() => setLogo(logo.kind === 'new' && !current?.logoUrl ? { kind: 'keep' } : { kind: 'remove' })} className="touch-wide:!min-h-11">
-            Remove logo
-          </Button>
+            {tx('Remove logo')}</Button>
         ) : null}
       </div>
-      <p id={id('logo-hint')} className="text-xs text-ink-2">PNG, JPEG or WebP, up to 2 MB</p>
+      <p id={id('logo-hint')} className="text-xs text-ink-2">{tx('PNG, JPEG or WebP, up to 2 MB')}</p>
     </div>
   );
   const weekField = (
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor={id('week')}>Week starts on</FieldLabel>
+      <FieldLabel htmlFor={id('week')}>{tx('Week starts on')}</FieldLabel>
       <select id={id('week')} value={weekStart} onChange={(e) => setWeekStart(e.target.value)} className={fieldClass(false, 'sm:max-w-xs touch-wide:!min-h-11')}>
-        <option value="">Same as the site ({weekStartName(typeof siteWeekStart === 'number' ? siteWeekStart : 0)})</option>
+        <option value="">{tx('Same as the site ({day})', { day: weekStartName(typeof siteWeekStart === 'number' ? siteWeekStart : 0) })}</option>
         {WEEK_START_OPTIONS.map((o) => (
-          <option key={o.value} value={String(o.value)}>{o.label}</option>
+          <option key={o.value} value={String(o.value)}>{tx(o.label)}</option>
         ))}
       </select>
     </div>
   );
   const hoursField = (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1.5 text-sm font-medium text-ink">Working days and hours</legend>
+      <legend className="mb-1.5 text-sm font-medium text-ink">{tx('Working days and hours')}</legend>
       <div className="flex items-center gap-3">
-        <Toggle on={sameHours} onChange={() => setSameHours((v) => !v)} label="Same as the site" describedBy={id('hours-site')} />
-        <span className="text-sm text-ink">Same as the site</span>
+        <Toggle on={sameHours} onChange={() => setSameHours((v) => !v)} label={tx('Same as the site')} describedBy={id('hours-site')} />
+        <span className="text-sm text-ink">{tx('Same as the site')}</span>
         <span id={id('hours-site')} className="text-xs text-ink-2">{workingHoursText(siteHours)}</span>
       </div>
       {sameHours ? null : (
         <>
-          <div role="group" aria-label="Working days" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label={tx('Working days')} className="flex flex-wrap gap-1.5">
             {DAYS.map((dayName, day) => (
               <button
                 key={dayName}
@@ -276,41 +283,41 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
                 onClick={() => toggleDay(day)}
                 className={`min-h-9 min-w-[3rem] rounded-lg border px-2.5 text-sm font-semibold transition-colors touch-wide:!min-h-11 ${draftHours.days.includes(day) ? 'border-brand bg-brand text-white' : 'border-line text-ink-2 hover:border-brand/40'}`}
               >
-                {dayName}
+                {tx(dayName)}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-              From
-              <input type="time" step={60 * 30} value={draftHours.start} onChange={(e) => { const start = e.target.value; changeHours((h) => ({ ...h, start })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
+              {tx('From')}<input type="time" step={60 * 30} value={draftHours.start} onChange={(e) => { const start = e.target.value; changeHours((h) => ({ ...h, start })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-              To
-              <input type="time" step={60 * 30} value={draftHours.end} onChange={(e) => { const end = e.target.value; changeHours((h) => ({ ...h, end })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
+              {tx('To')}<input type="time" step={60 * 30} value={draftHours.end} onChange={(e) => { const end = e.target.value; changeHours((h) => ({ ...h, end })); }} className={fieldClass(false, 'py-1.5 touch-wide:!min-h-11')} />
             </label>
           </div>
         </>
       )}
       <p className="text-xs text-ink-2">
-        Holidays, reminders and quiet hours for this company are in{' '}
-        {inRouter ? (
-          <Link to={notificationSettingsPath('working-time', company?.id)} className="font-semibold text-brand hover:underline">
-            Notification &amp; Scheduling
-          </Link>
-        ) : (
-          <a href={notificationSettingsPath('working-time', company?.id)} className="font-semibold text-brand hover:underline">
-            Notification &amp; Scheduling
-          </a>
-        )}
-        .
+        <NameInText
+          text={tx('Holidays, reminders and quiet hours for this company are in {link}.')}
+          slot="link"
+          name={
+            inRouter ? (
+              <Link to={notificationSettingsPath('working-time', company?.id)} className="font-semibold text-brand hover:underline">
+                {tx('Notification & Scheduling')}</Link>
+            ) : (
+              <a href={notificationSettingsPath('working-time', company?.id)} className="font-semibold text-brand hover:underline">
+                {tx('Notification & Scheduling')}</a>
+            )
+          }
+        />
       </p>
     </fieldset>
   );
   const senderField = (
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor={id('sender')}>Email sender name</FieldLabel>
-      <input id={id('sender')} dir="auto" value={sender} maxLength={120} placeholder="Same as the site" onChange={(e) => setSender(e.target.value)} className={fieldClass(false)} />
+      <FieldLabel htmlFor={id('sender')}>{tx('Email sender name')}</FieldLabel>
+      <input id={id('sender')} dir="auto" value={sender} maxLength={120} placeholder={tx('Same as the site')} onChange={(e) => setSender(e.target.value)} className={fieldClass(false)} />
     </div>
   );
 
@@ -328,13 +335,13 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
           <div className="flex flex-none items-center gap-3 px-4 pb-3 pt-5 sm:px-6">
             <CompanyLogo company={current ? { name: current.name, logoUrl: current.logoUrl } : null} size={32} />
             <div className="min-w-0">
-              <h2 className="font-display text-xl font-bold leading-snug text-ink [overflow-wrap:anywhere]">{company ? <bdi>{company.name}</bdi> : 'New company'}</h2>
-              {company ? <p className="text-xs text-ink-2">{company.code}</p> : null}
+              <h2 className="font-display text-xl font-bold leading-snug text-ink [overflow-wrap:anywhere]">{company ? <bdi>{company.name}</bdi> : tx('New company')}</h2>
+              {company ? <p dir="ltr" className="text-start text-xs text-ink-2">{company.code}</p> : null}
             </div>
           </div>
 
           {company ? (
-            <div role="tablist" aria-label={`${company.name}: details, people and projects`} onKeyDown={onTabKey} className="-mb-px flex flex-none gap-1 overflow-x-auto border-b border-line px-4">
+            <div role="tablist" aria-label={tx('{name}: details, people and projects', { name: company.name })} onKeyDown={onTabKey} className="-mb-px flex flex-none gap-1 overflow-x-auto border-b border-line px-4">
               {TABS.map((t) => (
                 <button
                   key={t}
@@ -389,12 +396,10 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
                 )}
               </div>
               <div className="flex flex-none items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
-                <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground sm:flex-none">
-                  Cancel
-                </button>
+                <button type="button" title={tx('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground sm:flex-none">
+                  {tx('Cancel')}</button>
                 <Button type="submit" shortcut="save" loading={saveMut.isPending} className="!min-h-[44px] flex-[2] sm:min-w-[9.5rem] sm:flex-none">
-                  Save
-                </Button>
+                  {tx('Save')}</Button>
               </div>
             </form>
           ) : (
@@ -405,8 +410,7 @@ export function CompanyFormDialog({ company, initialTab = 'details', onClose, on
               </div>
               <div className="flex flex-none items-center border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
                 <button type="button" onClick={onClose} className="!min-h-[44px] w-full rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground sm:w-auto sm:min-w-[9.5rem]">
-                  Close
-                </button>
+                  {tx('Close')}</button>
               </div>
             </div>
           )}

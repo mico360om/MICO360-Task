@@ -1,6 +1,18 @@
 import { useId } from 'react';
 import { fieldClass } from '../ui/Field';
 import { SMS_COUNTRIES } from '../../lib/sms-phone';
+import { currentLang, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
+
+/** A country's name in the language in force (English: the list's own words). */
+function countryName(code: string, english: string): string {
+  if (currentLang() === 'en') return english;
+  try {
+    return new Intl.DisplayNames([intlLocale()], { type: 'region' }).of(code) ?? english;
+  } catch {
+    return english;
+  }
+}
 
 /**
  * A mobile number for SMS alerts (11 Dec 2026): the country (Oman first) and the number. A number typed with its own
@@ -32,16 +44,17 @@ export function PhoneInput({
         {label}
       </label>
       <div className="flex gap-2">
-        <select aria-label="Country" value={dial} onChange={(e) => onDial(e.target.value)} disabled={disabled} className={fieldClass(false, 'w-36 flex-none')}>
+        <select aria-label={t('Country')} value={dial} onChange={(e) => onDial(e.target.value)} disabled={disabled} className={fieldClass(false, 'w-36 flex-none')}>
           {SMS_COUNTRIES.map((c) => (
             <option key={c.code} value={c.dial}>
-              {c.name} +{c.dial}
+              {countryName(c.code, c.name)} +{c.dial}
             </option>
           ))}
         </select>
         <input
           id={`${id}-n`}
           type="tel"
+          dir="ltr"
           inputMode="tel"
           autoComplete="tel-national"
           value={value}

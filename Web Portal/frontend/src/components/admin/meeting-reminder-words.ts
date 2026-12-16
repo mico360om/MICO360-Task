@@ -4,6 +4,8 @@
  * minutes before the meeting, from 5 minutes to 7 days, at most five, each "also by email" or not.
  */
 
+import { msg, plural, t } from '../../lib/i18n';
+
 export interface ReminderTime {
   minutes: number;
   email: boolean;
@@ -31,12 +33,10 @@ export const DEFAULT_MEETING_REMINDERS: MeetingReminders = {
 
 export type ReminderUnit = 'minutes' | 'hours' | 'days';
 export const REMINDER_UNITS: { value: ReminderUnit; label: string; minutes: number }[] = [
-  { value: 'minutes', label: 'minutes', minutes: 1 },
-  { value: 'hours', label: 'hours', minutes: 60 },
-  { value: 'days', label: 'days', minutes: 24 * 60 },
+  { value: 'minutes', label: msg('minutes'), minutes: 1 },
+  { value: 'hours', label: msg('hours'), minutes: 60 },
+  { value: 'days', label: msg('days'), minutes: 24 * 60 },
 ];
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** A time in its largest whole unit — days from two days up, so 24 hours stays "24 hours". */
 export function splitMinutes(minutes: number): { amount: number; unit: ReminderUnit } {
@@ -48,15 +48,17 @@ export function splitMinutes(minutes: number): { amount: number; unit: ReminderU
 /** "15 minutes", "12 hours", "24 hours", "2 days". */
 export function durationText(minutes: number): string {
   const { amount, unit } = splitMinutes(minutes);
-  return plural(amount, unit.slice(0, -1));
+  if (unit === 'days') return plural(amount, { one: '{count} day', other: '{count} days' });
+  if (unit === 'hours') return plural(amount, { one: '{count} hour', other: '{count} hours' });
+  return plural(amount, { one: '{count} minute', other: '{count} minutes' });
 }
 
 /** "On: 24 hours (also by email), 12 hours and 15 minutes before", or "Off". */
 export function reminderSummary(r: MeetingReminders): string {
-  if (!r.enabled) return 'Off';
-  const parts = r.times.map((t) => `${durationText(t.minutes)}${t.email ? ' (also by email)' : ''}`);
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
-  return `On: ${list} before`;
+  if (!r.enabled) return t('Off');
+  const parts = r.times.map((x) => (x.email ? t('{time} (also by email)', { time: durationText(x.minutes) }) : durationText(x.minutes)));
+  const list = parts.length > 1 ? t('{items} and {last}', { items: parts.slice(0, -1).join(t(', ')), last: parts.at(-1) }) : (parts[0] ?? '');
+  return t('On: {list} before', { list });
 }
 
 export function isMeetingReminders(v: unknown): v is MeetingReminders {
@@ -85,17 +87,17 @@ export function draftOf(r: MeetingReminders): DraftTime[] {
 
 /** The edited times as the server stores them (longest first), or what to fix first. */
 export function readDraft(rows: DraftTime[]): { ok: true; times: ReminderTime[] } | { ok: false; problem: string } {
-  if (rows.length === 0) return { ok: false, problem: 'Add at least one reminder time, or switch meeting reminders off.' };
-  if (rows.length > MAX_REMINDER_TIMES) return { ok: false, problem: `Up to ${MAX_REMINDER_TIMES} reminder times.` };
+  if (rows.length === 0) return { ok: false, problem: t('Add at least one reminder time, or switch meeting reminders off.') };
+  if (rows.length > MAX_REMINDER_TIMES) return { ok: false, problem: t('Up to {count} reminder times.', { count: MAX_REMINDER_TIMES }) };
   const times: ReminderTime[] = [];
   for (const row of rows) {
     const text = row.amount.trim();
-    if (!/^\d+$/.test(text)) return { ok: false, problem: 'Enter how long before the meeting each reminder goes, as a whole number.' };
+    if (!/^\d+$/.test(text)) return { ok: false, problem: t('Enter how long before the meeting each reminder goes, as a whole number.') };
     const minutes = Number(text) * (REMINDER_UNITS.find((u) => u.value === row.unit)?.minutes ?? 1);
     if (minutes < MIN_REMINDER_MINUTES || minutes > MAX_REMINDER_MINUTES) {
-      return { ok: false, problem: 'Each reminder has to be between 5 minutes and 7 days before the meeting.' };
+      return { ok: false, problem: t('Each reminder has to be between 5 minutes and 7 days before the meeting.') };
     }
-    if (times.some((t) => t.minutes === minutes)) return { ok: false, problem: 'Two reminders are at the same time. Change or remove one.' };
+    if (times.some((t) => t.minutes === minutes)) return { ok: false, problem: t('Two reminders are at the same time. Change or remove one.') };
     times.push({ minutes, email: row.email });
   }
   return { ok: true, times: times.sort((a, b) => b.minutes - a.minutes) };

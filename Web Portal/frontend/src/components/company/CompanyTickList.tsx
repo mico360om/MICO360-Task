@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import { fieldClass } from '../ui/Field';
 import { CompanyLogo } from './CompanyLogo';
+import { t } from '../../lib/i18n';
 
 export interface TickListCompany {
   id: string;
@@ -61,15 +62,13 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
       {bulk && !single ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p role="status" className="text-xs text-ink-2">
-            {companies.filter((c) => value.includes(c.id)).length} of {companies.length} selected
+            {t('{count} of {total} selected', { count: companies.filter((c) => value.includes(c.id)).length, total: companies.length })}
           </p>
           <span className="flex items-center gap-1">
-            <button type="button" aria-label="Select all companies" onClick={() => onChange([...value, ...companies.map((c) => c.id).filter((x) => !value.includes(x))])} disabled={companies.every((c) => value.includes(c.id))} className={BULK_BUTTON}>
-              Select all
-            </button>
-            <button type="button" aria-label="Clear companies" onClick={() => onChange([])} disabled={value.length === 0} className={BULK_BUTTON}>
-              Clear
-            </button>
+            <button type="button" aria-label={t('Select all companies')} onClick={() => onChange([...value, ...companies.map((c) => c.id).filter((x) => !value.includes(x))])} disabled={companies.every((c) => value.includes(c.id))} className={BULK_BUTTON}>
+              {t('Select all')}</button>
+            <button type="button" aria-label={t('Clear companies')} onClick={() => onChange([])} disabled={value.length === 0} className={BULK_BUTTON}>
+              {t('Clear')}</button>
           </span>
         </div>
       ) : null}
@@ -81,9 +80,9 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
           </svg>
           <input
             type="search"
-            aria-label="Search companies"
+            aria-label={t('Search companies')}
             aria-controls={`${id}-list`}
-            placeholder="Search companies"
+            placeholder={t('Search companies')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             // It filters as you type; Enter must never submit the form it sits in (New user, Manage account).
@@ -112,14 +111,14 @@ export function CompanyTickList({ legend, legendClassName = 'mb-1.5 text-sm font
                 <CompanyLogo company={c} size={20} />
                 <span className="min-w-0 flex-1 text-sm leading-snug text-ink [overflow-wrap:anywhere]">
                   <bdi>{c.name}</bdi>
-                  {c.status === 'ARCHIVED' ? <span className="text-ink-2"> (archived)</span> : null}
+                  {c.status === 'ARCHIVED' ? <span className="text-ink-2">{' '}{t('(archived)')}</span> : null}
                 </span>
               </label>
             </li>
           );
         })}
       </ul>
-      {shown.length === 0 && q ? <p role="status" className="px-1 text-sm text-ink-2">No company matches “{query.trim()}”.</p> : null}
+      {shown.length === 0 && q ? <p role="status" className="px-1 text-sm text-ink-2">{t('No company matches “{query}”.', { query: query.trim() })}</p> : null}
     </fieldset>
   );
 }

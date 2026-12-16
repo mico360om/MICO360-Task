@@ -13,6 +13,7 @@ import { Button } from '../ui/Button';
 import { OnboardingStatusCell } from './OnboardingCells';
 import { LifetimeSelect, useInvitationDays } from './way-in';
 import { FieldLabel } from '../ui/Field';
+import { t } from '../../lib/i18n';
 
 const SECTION = 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2';
 
@@ -54,9 +55,9 @@ export function SignInSection({ user }: { user: ApiUser }) {
   const canCancel = neverSignedIn && !cancelled && (invited || !!user.mustChangePassword);
   // One way in: no reset link beside a cancelled invitation or a temporary password still to change.
   const resetBlocked = cancelled
-    ? 'The invitation is cancelled, so no reset link can be sent.'
+    ? t('The invitation is cancelled, so no reset link can be sent.')
     : user.mustChangePassword
-      ? 'They have a temporary password to change at their first sign-in, so no reset link can be sent. An invitation replaces it.'
+      ? t('They have a temporary password to change at their first sign-in, so no reset link can be sent. An invitation replaces it.')
       : null;
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['users'] });
@@ -67,25 +68,26 @@ export function SignInSection({ user }: { user: ApiUser }) {
     mutationFn: () => usersApi(apiClient).sendWelcome(user.id, days),
     onMutate: () => setNotice(null),
     onSuccess: (out) => {
-      setNotice({ text: `Invitation ${invited ? 'resent' : 'sent'} to ${out.email ?? user.email}. The link works for ${lifetimeText(days)}; any earlier one (and an unused temporary password) stops working.` });
+      const vars = { email: out.email ?? user.email, lifetime: lifetimeText(days) };
+      setNotice({ text: invited ? t('Invitation resent to {email}. The link works for {lifetime}; any earlier one (and an unused temporary password) stops working.', vars) : t('Invitation sent to {email}. The link works for {lifetime}; any earlier one (and an unused temporary password) stops working.', vars) });
       refresh();
     },
-    onError: (err) => setNotice({ text: said(err, 'Couldn’t send the invitation. Try again.'), error: true }),
+    onError: (err) => setNotice({ text: said(err, t('Couldn’t send the invitation. Try again.')), error: true }),
   });
   const cancelMut = useMutation({
     mutationFn: () => usersApi(apiClient).cancelInvitation(user.id),
     onMutate: () => setNotice(null),
     onSuccess: () => {
-      setNotice({ text: 'Invitation cancelled. They can’t get in — no link, Forgot password or emailed code — until you send a new invitation or set a temporary password.' });
+      setNotice({ text: t('Invitation cancelled. They can’t get in — no link, Forgot password or emailed code — until you send a new invitation or set a temporary password.') });
       refresh();
     },
-    onError: (err) => setNotice({ text: said(err, 'Couldn’t cancel the invitation. Try again.'), error: true }),
+    onError: (err) => setNotice({ text: said(err, t('Couldn’t cancel the invitation. Try again.')), error: true }),
   });
   const resetMut = useMutation({
     mutationFn: () => usersApi(apiClient).sendPasswordReset(user.id),
     onMutate: () => setNotice(null),
-    onSuccess: (out) => setNotice({ text: `Password reset link sent to ${out.email ?? user.email}. It works for an hour; their sign-ins stay until they set the new password.` }),
-    onError: (err) => setNotice({ text: said(err, 'Couldn’t send the reset link. Try again.'), error: true }),
+    onSuccess: (out) => setNotice({ text: t('Password reset link sent to {email}. It works for an hour; their sign-ins stay until they set the new password.', { email: out.email ?? user.email }) }),
+    onError: (err) => setNotice({ text: said(err, t('Couldn’t send the reset link. Try again.')), error: true }),
   });
   const verifyMut = useMutation({
     mutationFn: () => usersApi(apiClient).markEmailVerified(user.id, reason.trim()),
@@ -94,10 +96,10 @@ export function SignInSection({ user }: { user: ApiUser }) {
       setVerifying(false);
       setReason('');
       setVerifiedNow(true);
-      setNotice({ text: 'Email address marked as verified. The reason is in the audit log.' });
+      setNotice({ text: t('Email address marked as verified. The reason is in the audit log.') });
       refresh();
     },
-    onError: (err) => setNotice({ text: said(err, 'Couldn’t mark the email as verified. Try again.'), error: true }),
+    onError: (err) => setNotice({ text: said(err, t('Couldn’t mark the email as verified. Try again.')), error: true }),
   });
 
   const verified = verifiedNow || !!user.emailVerifiedAt;
@@ -109,11 +111,11 @@ export function SignInSection({ user }: { user: ApiUser }) {
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 id={`${id}-title`} className={SECTION}>Sign-in &amp; email</h3>
+      <h3 id={`${id}-title`} className={SECTION}>{t('Sign-in & email')}</h3>
       <div className="flex flex-wrap items-start gap-x-6 gap-y-2 rounded-lg border border-line p-3">
         <OnboardingStatusCell person={shown} />
         <dl className="grid min-w-0 gap-0.5 text-xs text-ink-2">
-          <div><dt className="inline">Last sign-in: </dt><dd className="inline text-ink">{signInText(user.lastLoginAt, timeZone)}</dd></div>
+          <div><dt className="inline">{t('Last sign-in:')}{' '}</dt><dd className="inline text-ink">{signInText(user.lastLoginAt, timeZone)}</dd></div>
           {invitedLine ? <div><dd>{invitedLine}</dd></div> : null}
           {tempLine ? <div><dd data-temporary-password-line>{tempLine}</dd></div> : null}
         </dl>
@@ -124,49 +126,45 @@ export function SignInSection({ user }: { user: ApiUser }) {
         </p>
       ) : null}
       {!emailEnabled ? (
-        <p id={offEmail} className="text-xs text-ink-2">Email isn’t set up on this server, so invitations and reset links can’t be sent. Set a temporary password below instead.</p>
+        <p id={offEmail} className="text-xs text-ink-2">{t('Email isn’t set up on this server, so invitations and reset links can’t be sent. Set a temporary password below instead.')}</p>
       ) : null}
       {emailEnabled && !deactivated && !self ? (
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1">
-            <FieldLabel htmlFor={`${id}-days`}>Invitation link works for</FieldLabel>
+            <FieldLabel htmlFor={`${id}-days`}>{t('Invitation link works for')}</FieldLabel>
             <LifetimeSelect id={`${id}-days`} value={days} onChange={setChosenDays} disabled={busy} />
           </div>
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={() => inviteMut.mutate()} disabled={!emailEnabled || deactivated || self || busy} loading={inviteMut.isPending} aria-describedby={offEmail} className="touch-wide:!min-h-11">
-          {invited ? 'Resend invitation' : 'Send invitation'}
+          {invited ? t('Resend invitation') : t('Send invitation')}
         </Button>
         <Button type="button" variant="secondary" size="sm" onClick={() => resetMut.mutate()} disabled={!emailEnabled || deactivated || busy || !!resetBlocked} loading={resetMut.isPending} aria-describedby={cancelled ? `${id}-cancelled` : resetBlocked ? `${id}-reset-blocked` : offEmail} className="touch-wide:!min-h-11">
-          Send password reset
-        </Button>
+          {t('Send password reset')}</Button>
         {canCancel && !self && !deactivated ? (
           <Button type="button" variant="secondary" size="sm" onClick={() => cancelMut.mutate()} disabled={busy} loading={cancelMut.isPending} className="touch-wide:!min-h-11">
-            Cancel invitation
-          </Button>
+            {t('Cancel invitation')}</Button>
         ) : null}
         {!verified && !self && !verifying ? (
           <Button type="button" variant="secondary" size="sm" onClick={() => setVerifying(true)} disabled={busy} className="touch-wide:!min-h-11">
-            Mark email as verified…
-          </Button>
+            {t('Mark email as verified…')}</Button>
         ) : null}
       </div>
-      {deactivated ? <p className="text-xs text-ink-2">The account is deactivated: reactivate it before sending anything.</p> : null}
+      {deactivated ? <p className="text-xs text-ink-2">{t('The account is deactivated: reactivate it before sending anything.')}</p> : null}
       {resetBlocked && !cancelled && !deactivated ? (
         <p id={`${id}-reset-blocked`} className="text-xs text-ink-2">
           {resetBlocked}
         </p>
       ) : null}
       {cancelled && !deactivated ? (
-        <p id={`${id}-cancelled`} className="text-xs text-ink-2">The invitation is cancelled: no way in works until you send a new invitation or set a temporary password.</p>
+        <p id={`${id}-cancelled`} className="text-xs text-ink-2">{t('The invitation is cancelled: no way in works until you send a new invitation or set a temporary password.')}</p>
       ) : null}
       {verifying ? (
         <div className="flex flex-col gap-1.5 rounded-lg border border-line p-3">
-          <label htmlFor={`${id}-reason`} className="text-sm font-medium text-ink">Why is this address right?</label>
+          <label htmlFor={`${id}-reason`} className="text-sm font-medium text-ink">{t('Why is this address right?')}</label>
           <p id={`${id}-reason-hint`} className="text-xs text-ink-2">
-            For when our code can’t reach them (a mail outage, a blocked address). They won’t be asked for a code at sign-in. Kept in the audit log.
-          </p>
+            {t('For when our code can’t reach them (a mail outage, a blocked address). They won’t be asked for a code at sign-in. Kept in the audit log.')}</p>
           <textarea
             id={`${id}-reason`}
             value={reason}
@@ -178,15 +176,13 @@ export function SignInSection({ user }: { user: ApiUser }) {
           />
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={() => verifyMut.mutate()} disabled={!reason.trim()} loading={verifyMut.isPending} className="touch-wide:!min-h-11">
-              Mark as verified
-            </Button>
+              {t('Mark as verified')}</Button>
             <Button type="button" variant="ghost" size="sm" onClick={() => { setVerifying(false); setReason(''); }} className="touch-wide:!min-h-11">
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
           </div>
         </div>
       ) : null}
-      {!verified && self ? <p className="text-xs text-ink-2">Your own address is confirmed with a code at sign-in, or by another administrator.</p> : null}
+      {!verified && self ? <p className="text-xs text-ink-2">{t('Your own address is confirmed with a code at sign-in, or by another administrator.')}</p> : null}
     </section>
   );
 }

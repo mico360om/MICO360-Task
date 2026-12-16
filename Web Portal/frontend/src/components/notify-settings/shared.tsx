@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client';
 import { ApiError } from '../../lib/api-client';
 import { NOTIFICATION_SETTINGS_KEY, notificationSettingsApi, type CompanyNotificationSettings, type NotificationPolicy } from '../../api/notification-settings';
 import { Button } from '../ui/Button';
+import { t } from '../../lib/i18n';
 
 /** What every tab gets: the company and its settings as loaded. */
 export interface TabProps {
@@ -35,22 +36,22 @@ export function usePolicySave(companyId: string) {
       qc.setQueryData<CompanyNotificationSettings>(settingsKey(companyId), (d) => (d ? { ...d, policy } : d));
       setSaved(true);
     },
-    onError: (e) => setProblem(problemOf(e, 'Couldn’t save these settings. Please try again.')),
+    onError: (e) => setProblem(problemOf(e, t('Couldn’t save these settings. Please try again.'))),
   });
   return { save: (patch: Partial<NotificationPolicy>) => m.mutate(patch), pending: m.isPending, saved, problem, touch: () => setSaved(false) };
 }
 
 /** A tab's Save button with its "Saved." status and its problem. */
-export function SaveRow({ onSave, pending, saved, problem, label = 'Save' }: { onSave: () => void; pending: boolean; saved: boolean; problem: string | null; label?: string }) {
+export function SaveRow({ onSave, pending, saved, problem, label }: { onSave: () => void; pending: boolean; saved: boolean; problem: string | null; label?: string }) {
+  label ??= t('Save');
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
       <Button onClick={onSave} disabled={pending} className="touch-wide:!min-h-11">
-        {pending ? 'Saving…' : label}
+        {pending ? t('Saving…') : label}
       </Button>
       {saved ? (
         <p role="status" className="text-sm text-ink-2">
-          Saved.
-        </p>
+          {t('Saved.')}</p>
       ) : null}
       {problem ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -79,7 +80,7 @@ export function DaysField({ label, value, onChange, help, min = 1, max = 60 }: {
           onChange={(e) => onChange(e.target.value === '' ? NaN : Math.round(Number(e.target.value)))}
           className={`${inputClass} w-24`}
         />
-        <span className="text-xs font-normal text-ink-2">working days</span>
+        <span className="text-xs font-normal text-ink-2">{t('working days')}</span>
       </span>
       {help ? <span className="text-xs font-normal text-ink-2">{help}</span> : null}
     </label>

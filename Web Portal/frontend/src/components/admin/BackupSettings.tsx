@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, assetOrigin } from '../../api/client';
 import { backupsApi, type BackupCopy, type BackupOverview } from '../../api/backups';
@@ -9,6 +9,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { LoadError } from '../ui/LoadError';
 import { copyWhen, driveResultNote, scheduleText, sizeText } from './backup-words';
 import { SettingCardTitle, type SettingChip } from '../settings-hub/SettingCardTitle';
+import { msg, plural, t } from '../../lib/i18n';
+import { intlLocale } from '../../lib/i18n/format';
 
 /** The section's address on the page: Google sends the administrator back to it. */
 export const BACKUPS_ANCHOR = 'backups';
@@ -16,7 +18,7 @@ export const BACKUPS_ANCHOR = 'backups';
 const POLL_MS = 3000;
 const COARSE = 'touch-wide:!min-h-11';
 const FOLDER = '“MICO360 Tasks backups”';
-const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: 'Nightly', weekly: 'Weekly', manual: 'Back up now' };
+const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: msg('Nightly'), weekly: msg('Weekly'), manual: msg('Back up now') };
 
 type Note = { ok: boolean; text: string };
 
@@ -45,10 +47,10 @@ function takeDriveResult(): Note | null {
 /** The title's chip (System Settings redesign): when the last good copy was made, or a warning. */
 export function backupChip(data: BackupOverview | null, timeZone: string): SettingChip | null {
   if (!data) return null;
-  if (data.warning) return { text: 'Needs a look', tone: 'warning' };
-  if (!data.lastSuccess) return { text: 'No copies yet', tone: 'neutral' };
-  const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(data.lastSuccess.at));
-  return { text: `Last good: ${when}`, tone: 'success' };
+  if (data.warning) return { text: t('Needs a look'), tone: 'warning' };
+  if (!data.lastSuccess) return { text: t('No copies yet'), tone: 'neutral' };
+  const when = new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).format(new Date(data.lastSuccess.at));
+  return { text: t('Last good: {when}', { when }), tone: 'success' };
 }
 
 const noteClass = (ok: boolean) => `rounded-lg px-3 py-2 text-sm ${ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'}`;
@@ -93,7 +95,7 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
   useEffect(() => {
     if (!waiting || !data || data.running || q.dataUpdatedAt <= waiting.at) return;
     setWaiting(null);
-    if (data.lastSuccess && data.lastSuccess.at >= waiting.since) setNote({ ok: true, text: 'The copy is ready.' });
+    if (data.lastSuccess && data.lastSuccess.at >= waiting.since) setNote({ ok: true, text: t('The copy is ready.') });
   }, [data, waiting, q.dataUpdatedAt]);
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['backups'] });
@@ -104,23 +106,23 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
       setWaiting({ since: run.startedAt, at: Date.now() });
       void refresh();
     },
-    onError: (e) => setNote({ ok: false, text: problemText(e, 'Couldn’t start the backup. Please try again.') }),
+    onError: (e) => setNote({ ok: false, text: problemText(e, t('Couldn’t start the backup. Please try again.')) }),
   });
   const download = useMutation({
     mutationFn: (id: string) => backupsApi(apiClient).downloadLink(id),
     onSuccess: (url) => open(`${assetOrigin}${url}`),
-    onError: (e) => setNote({ ok: false, text: problemText(e, 'Couldn’t download that copy. Please try again.') }),
+    onError: (e) => setNote({ ok: false, text: problemText(e, t('Couldn’t download that copy. Please try again.')) }),
   });
   const connect = useMutation({
     mutationFn: () => backupsApi(apiClient).connectDrive(),
     onSuccess: (url) => open(url),
-    onError: (e) => setDriveNote({ ok: false, text: problemText(e, 'Couldn’t open Google’s page. Please try again.') }),
+    onError: (e) => setDriveNote({ ok: false, text: problemText(e, t('Couldn’t open Google’s page. Please try again.')) }),
   });
   const disconnect = useMutation({
     mutationFn: () => backupsApi(apiClient).disconnectDrive(),
     onSuccess: async () => {
       setAskDisconnect(false);
-      setDriveNote({ ok: true, text: 'Google Drive is disconnected. The copies already there stay.' });
+      setDriveNote({ ok: true, text: t('Google Drive is disconnected. The copies already there stay.') });
       await refresh();
     },
   });
@@ -131,12 +133,11 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
   return (
     <section id={BACKUPS_ANCHOR} className="card card-pad h-full scroll-mt-32" aria-labelledby="backups-heading">
       <SettingCardTitle id="backups-heading" icon="backup" headingRef={headingRef} focusable chip={backupChip(data, tz)}>
-        Backups
-      </SettingCardTitle>
+        {t('Backups')}</SettingCardTitle>
       {q.isLoading ? (
-        <p className="text-sm text-ink-2">Loading…</p>
+        <p className="text-sm text-ink-2">{t('Loading…')}</p>
       ) : !data ? (
-        <LoadError what="the backups" onRetry={() => void q.refetch()} />
+        <LoadError what={t('the backups')} onRetry={() => void q.refetch()} />
       ) : (
         <>
           <p className="mb-4 text-sm text-ink-2">{scheduleText(data.nightly)}</p>
@@ -149,23 +150,22 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
             <div className="min-w-0">
               <div className="text-sm font-medium text-ink">
                 {data.lastSuccess
-                  ? `Last backup: ${copyWhen(data.lastSuccess.at, tz)} · ${sizeText(data.lastSuccess.sizeBytes)}`
+                  ? t('Last backup: {when} · {size}', { when: copyWhen(data.lastSuccess.at, tz), size: sizeText(data.lastSuccess.sizeBytes) })
                   : data.nightly.enabled
-                    ? 'No copies yet. The first one is made tonight, or press Back up now.'
-                    : 'No copies yet. Press Back up now to make one.'}
+                    ? t('No copies yet. The first one is made tonight, or press Back up now.')
+                    : t('No copies yet. Press Back up now to make one.')}
               </div>
               <div role="status" className="text-xs text-ink-2">
-                {running ? 'Making a copy… It takes a few minutes; you can leave this page.' : null}
+                {running ? t('Making a copy… It takes a few minutes; you can leave this page.') : null}
               </div>
             </div>
             <Button size="sm" loading={running} onClick={() => start.mutate()} className={COARSE}>
-              Back up now
-            </Button>
+              {t('Back up now')}</Button>
           </div>
           {note ? <p role="status" className={`mb-3 ${noteClass(note.ok)}`}>{note.text}</p> : null}
 
           {data.copies.length ? (
-            <ul aria-label="Kept copies" className="divide-y divide-line border-t border-line">
+            <ul aria-label={t('Kept copies')} className="divide-y divide-line border-t border-line">
               {data.copies.map((c) => (
                 <CopyRow key={c.id} copy={c} timeZone={tz} driveConnected={data.drive.connected} busy={download.isPending && download.variables === c.id} onDownload={() => download.mutate(c.id)} />
               ))}
@@ -173,47 +173,47 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
           ) : null}
           {data.copies.length ? (
             <p className="mt-3 text-xs font-medium text-ink-2">
-              {`${data.copies.length} ${data.copies.length === 1 ? 'copy' : 'copies'} kept on the server · ${sizeText(data.keptBytes ?? 0)} in all`}
+              {plural(data.copies.length, { one: '{count} copy kept on the server · {size} in all', other: '{count} copies kept on the server · {size} in all' }, { size: sizeText(data.keptBytes ?? 0) })}
             </p>
           ) : null}
           <p className="mt-3 text-xs text-ink-3">
-            Kept on the server in <span className="break-all font-mono">{data.folder}</span>, a private folder the website never shows.{' '}
-            {data.encrypted ? 'Copies are encrypted with the backup key: keep that key safe somewhere off the server, because no copy opens without it.' : 'Copies are not encrypted.'}
+            <Placed text={t('Kept on the server in {folder}, a private folder the website never shows.')} slot="{folder}">
+              <span dir="ltr" className="break-all font-mono">{data.folder}</span>
+            </Placed>{' '}
+            {data.encrypted ? t('Copies are encrypted with the backup key: keep that key safe somewhere off the server, because no copy opens without it.') : t('Copies are not encrypted.')}
           </p>
 
           <div className="mt-4 border-t border-line pt-4">
-            <h4 className="mb-1 text-sm font-semibold text-ink">Google Drive</h4>
+            <h4 className="mb-1 text-sm font-semibold text-ink">{t('Google Drive')}</h4>
             {driveNote ? <p role="status" className={`mb-3 ${noteClass(driveNote.ok)}`}>{driveNote.text}</p> : null}
             {!data.drive.configured ? (
               data.drive.stored ? (
                 // A connection kept from before, on a server without the Google settings: it does nothing; let it go.
                 <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 text-sm text-ink-2 sm:flex-1">
-                    <p>Google Drive isn’t set up on this server yet.</p>
-                    <p className="mt-1">A connection to {data.drive.email ?? 'a Google account'} is still kept from before; nothing is sent with it.</p>
+                    <p>{t('Google Drive isn’t set up on this server yet.')}</p>
+                    <p className="mt-1">{t('A connection to {account} is still kept from before; nothing is sent with it.', { account: data.drive.email ?? t('a Google account') })}</p>
                   </div>
                   <Button size="sm" variant="ghost" onClick={() => setAskDisconnect(true)} className={COARSE}>
-                    Disconnect
-                  </Button>
+                    {t('Disconnect')}</Button>
                 </div>
               ) : (
-                <p className="text-sm text-ink-2">Google Drive isn’t set up on this server yet.</p>
+                <p className="text-sm text-ink-2">{t('Google Drive isn’t set up on this server yet.')}</p>
               )
             ) : !data.drive.connected ? (
               <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="min-w-0 text-sm text-ink-2 sm:flex-1">
-                  Send each new copy to your own Google Drive too, into a folder called {FOLDER}. The app can only see the files it puts there.
+                  {t('Send each new copy to your own Google Drive too, into a folder called {folder}. The app can only see the files it puts there.', { folder: FOLDER })}
                 </p>
                 <Button size="sm" variant="secondary" loading={connect.isPending} onClick={() => connect.mutate()} className={COARSE}>
-                  Connect Google Drive
-                </Button>
+                  {t('Connect Google Drive')}</Button>
               </div>
             ) : (
               <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink">Connected as {data.drive.email ?? 'your Google account'}</p>
+                  <p className="text-sm font-medium text-ink">{t('Connected as {account}', { account: data.drive.email ?? t('your Google account') })}</p>
                   <p className="text-xs text-ink-2">
-                    {data.drive.connectedAt ? `Since ${copyWhen(data.drive.connectedAt, tz)}. ` : ''}Copies go into the {FOLDER} folder, and the same 7 + 4 are kept there.
+                    {data.drive.connectedAt ? `${t('Since {when}.', { when: copyWhen(data.drive.connectedAt, tz) })} ` : ''}{t('Copies go into the {folder} folder, and the same 7 + 4 are kept there.', { folder: FOLDER })}
                   </p>
                   {data.drive.problem ? <p role="alert" className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{data.drive.problem}</p> : null}
                   {!data.drive.problem && data.drive.warning ? <p role="alert" className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{data.drive.warning}</p> : null}
@@ -221,12 +221,10 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
                 <div className="flex flex-wrap gap-2">
                   {data.drive.problem ? (
                     <Button size="sm" variant="secondary" loading={connect.isPending} onClick={() => connect.mutate()} className={COARSE}>
-                      Connect again
-                    </Button>
+                      {t('Connect again')}</Button>
                   ) : null}
                   <Button size="sm" variant="ghost" onClick={() => setAskDisconnect(true)} className={COARSE}>
-                    Disconnect
-                  </Button>
+                    {t('Disconnect')}</Button>
                 </div>
               </div>
             )}
@@ -235,20 +233,32 @@ export function BackupSettings({ pollMs = POLL_MS, open = (url: string) => windo
       )}
       {askDisconnect ? (
         <ConfirmDialog
-          title="Disconnect Google Drive?"
-          confirmLabel="Disconnect"
-          keepLabel="Keep it connected"
+          title={t('Disconnect Google Drive?')}
+          confirmLabel={t('Disconnect')}
+          keepLabel={t('Keep it connected')}
           busy={disconnect.isPending}
-          error={disconnect.isError ? 'Couldn’t disconnect Google Drive. Please try again.' : null}
+          error={disconnect.isError ? t('Couldn’t disconnect Google Drive. Please try again.') : null}
           onConfirm={() => disconnect.mutate()}
           onClose={() => setAskDisconnect(false)}
         >
           {data?.drive.configured === false
-            ? 'The connection kept from before is removed. The copies already in Google Drive stay there.'
-            : 'New copies stop going to Google Drive. The copies already there stay in your Drive.'}
+            ? t('The connection kept from before is removed. The copies already in Google Drive stay there.')
+            : t('New copies stop going to Google Drive. The copies already there stay in your Drive.')}
         </ConfirmDialog>
       ) : null}
     </section>
+  );
+}
+
+/** A sentence with an element in place of one of its {values} (Arabic word order differs, so the sentence stays whole). */
+function Placed({ text, slot, children }: { text: string; slot: string; children: ReactNode }) {
+  const [before = '', after = ''] = text.split(slot);
+  return (
+    <>
+      {before}
+      {children}
+      {after}
+    </>
   );
 }
 
@@ -259,26 +269,25 @@ function CopyRow({ copy, timeZone, driveConnected, busy, onDownload }: { copy: B
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-ink">{when}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
-          <Badge tone={copy.kind === 'nightly' ? 'info' : copy.kind === 'manual' ? 'brand' : 'neutral'}>{KIND_LABEL[copy.kind]}</Badge>
+          <Badge tone={copy.kind === 'nightly' ? 'info' : copy.kind === 'manual' ? 'brand' : 'neutral'}>{t(KIND_LABEL[copy.kind])}</Badge>
           <span>{sizeText(copy.sizeBytes)}</span>
           {copy.drive === 'UPLOADED' ? (
             <span className="flex items-center gap-1 font-medium text-success">
               <span aria-hidden="true">✓</span>
-              <span>Sent to Google Drive</span>
+              <span>{t('Sent to Google Drive')}</span>
             </span>
           ) : copy.drive === 'FAILED' ? (
             <span className="flex items-center gap-1 font-medium text-danger" title={copy.driveError ?? undefined}>
               <span aria-hidden="true">✗</span>
-              <span>Not sent to Google Drive</span>
+              <span>{t('Not sent to Google Drive')}</span>
             </span>
           ) : driveConnected ? (
-            <span className="text-ink-3">Not in Google Drive</span>
+            <span className="text-ink-3">{t('Not in Google Drive')}</span>
           ) : null}
         </div>
       </div>
-      <Button size="sm" variant="secondary" loading={busy} onClick={onDownload} aria-label={`Download the copy of ${when}`} className={`flex-none ${COARSE}`}>
-        Download
-      </Button>
+      <Button size="sm" variant="secondary" loading={busy} onClick={onDownload} aria-label={t('Download the copy of {when}', { when })} className={`flex-none ${COARSE}`}>
+        {t('Download')}</Button>
     </li>
   );
 }

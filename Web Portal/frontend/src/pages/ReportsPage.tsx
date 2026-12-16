@@ -17,18 +17,20 @@ import { useAuthStore } from '../stores/auth-store';
 import { Link } from 'react-router-dom';
 import { kpiLinkState } from '../lib/kpi-from';
 import { isBackwards, isWholeDate } from '../lib/date-box';
-import { dayText } from '../lib/day-words';
 import { todayKey as companyTodayKey, shiftDayKey } from '../lib/due-date';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { namedProjectOption } from '../components/project-option';
 import { OVERDUE_CLASS, OVERDUE_COLOUR, STATUS_CLASS, statusColour } from '../lib/colour-classes';
 import { STATUS_META } from '../lib/taskStatus';
+import { msg, plural, t as tx } from '../lib/i18n';
+import { dayMonth } from '../lib/management';
+import { fill } from '../components/management/parts';
 
 // ── Date-range helpers: 'YYYY-MM-DD' day keys, where "today" is the company's today ──
 const DAY_MS = 86_400_000;
 const shiftKey = shiftDayKey;
 /** "2000-01-05" → "5 Jan" (the day itself, day before month). */
-const shortDay = (key: string) => dayText(key, { year: false });
+const shortDay = (key: string) => dayMonth(key);
 const cumulative = (vals: number[]) => {
   let sum = 0;
   return vals.map((v) => (sum += v));
@@ -37,27 +39,23 @@ const cumulative = (vals: number[]) => {
 const TYPED_WITHIN_MS = 1000;
 /** A typed date counts as finished after this long without another key. */
 const TYPING_PAUSE_MS = 600;
-const RANGE_PRESETS: { label: string; days: number }[] = [
-  { label: '7d', days: 7 },
-  { label: '30d', days: 30 },
-  { label: '90d', days: 90 },
-];
+const RANGE_PRESETS: { days: number }[] = [{ days: 7 }, { days: 30 }, { days: 90 }];
 
 // 1.23.8: the status colours are the one colour scheme's (lib/taskStatus / lib/colour-classes), as on the
 // Kanban board and the Dashboard chart (theme-aware, the same in the PDF).
 const CATEGORY: Record<string, { label: string; color: string }> = STATUS_META;
 
 const EXPORT_REPORTS: { value: ReportKind; label: string; file: string }[] = [
-  { value: 'export', label: 'Full report (all sections)', file: 'tasks-report' },
-  { value: 'projects', label: 'Project performance', file: 'project-performance' },
-  { value: 'status', label: 'Task status', file: 'status-breakdown' },
-  { value: 'workload', label: 'Employee workload', file: 'user-workload' },
-  { value: 'timeseries', label: 'Completion trend', file: 'completion-trend' },
+  { value: 'export', label: msg('Full report (all sections)'), file: 'tasks-report' },
+  { value: 'projects', label: msg('Project performance'), file: 'project-performance' },
+  { value: 'status', label: msg('Task status'), file: 'status-breakdown' },
+  { value: 'workload', label: msg('Employee workload'), file: 'user-workload' },
+  { value: 'timeseries', label: msg('Completion trend'), file: 'completion-trend' },
 ];
 const FORMATS: { format: ReportFormat; label: string; ext: string }[] = [
-  { format: 'xlsx', label: 'Excel', ext: 'xlsx' },
-  { format: 'pdf', label: 'PDF', ext: 'pdf' },
-  { format: 'csv', label: 'CSV', ext: 'csv' },
+  { format: 'xlsx', label: msg('Excel'), ext: 'xlsx' },
+  { format: 'pdf', label: msg('PDF'), ext: 'pdf' },
+  { format: 'csv', label: msg('CSV'), ext: 'csv' },
 ];
 
 const MINI_TONE: Record<string, string> = {
@@ -219,7 +217,7 @@ export function ReportsPage() {
       // The server's name (report + filters + the company's day), else report + the company's today.
       downloadBlob(fileNameOf(blob) ?? `${file}-${todayKey()}.${ext}`, blob);
     } catch {
-      setExportError('Couldn’t export the report. Please try again.');
+      setExportError(tx('Couldn’t export the report. Please try again.'));
     } finally {
       setExporting(null);
     }
@@ -229,8 +227,8 @@ export function ReportsPage() {
   // The project list (usually cached already) gives each report row its project's picture.
   const projectLooksQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const looks = Array.isArray(projectLooksQ.data) ? projectLooksQ.data : null;
-  const projectOptions = [{ value: '', label: 'All projects' }, ...optionRows.map((r) => namedProjectOption(r.projectId, r.projectName, looks))];
-  const projectLabel = (id: string) => optionRows.find((r) => r.projectId === id)?.projectName ?? 'Selected project';
+  const projectOptions = [{ value: '', label: tx('All projects') }, ...optionRows.map((r) => namedProjectOption(r.projectId, r.projectName, looks))];
+  const projectLabel = (id: string) => optionRows.find((r) => r.projectId === id)?.projectName ?? tx('Selected project');
   const allRows = Array.isArray(projectsQ.data) ? projectsQ.data : [];
   // Also narrow on the client, so the table is right even before the server applies the filter.
   const rows = projectFilter ? allRows.filter((r) => r.projectId === projectFilter) : allRows;
@@ -243,15 +241,15 @@ export function ReportsPage() {
   /** Done tasks that had a due date: the on-time rate means something only once there is one. */
   const rated = !!completion && completion.onTime + completion.late > 0;
   const statusBars = Object.entries(statusQ.data ?? {})
-    .map(([cat, n]) => ({ label: CATEGORY[cat]?.label ?? cat, value: n, color: CATEGORY[cat]?.color }))
+    .map(([cat, n]) => ({ label: CATEGORY[cat] ? tx(CATEGORY[cat].label) : cat, value: n, color: CATEGORY[cat]?.color }))
     .sort((a, b) => b.value - a.value);
   const allWorkload = [...(Array.isArray(workloadQ.data) ? workloadQ.data : [])].sort((a, b) => b.assigned - a.assigned);
   const teamRows = Array.isArray(teamOptionsQ.data) ? teamOptionsQ.data : [];
   const memberName = (w: { name?: string; username: string }) => w.name || w.username;
-  const teamOptions = [{ value: '', label: 'All team' }, ...teamRows.map((w) => ({ value: w.userId, label: memberName(w) }))];
+  const teamOptions = [{ value: '', label: tx('All team') }, ...teamRows.map((w) => ({ value: w.userId, label: memberName(w) }))];
   const teamLabel = (id: string) => {
     const w = teamRows.find((r) => r.userId === id);
-    return w ? memberName(w) : 'Selected member';
+    return w ? memberName(w) : tx('Selected member');
   };
   const workload = teamFilter ? allWorkload.filter((w) => w.userId === teamFilter) : allWorkload;
   const workloadBars = workload.map((w) => ({ label: memberName(w), value: w.assigned }));
@@ -265,13 +263,13 @@ export function ReportsPage() {
   const completedCum = cumulative(points.map((p) => p.completed));
   const createdCum = cumulative(points.map((p) => p.created));
   const completionSeries = [
-    { name: 'Completed', color: statusColour('DONE'), values: completedCum, area: true },
-    { name: 'Created', color: 'rgb(var(--c-ink-3))', values: createdCum },
+    { name: tx('Completed'), color: statusColour('DONE'), values: completedCum, area: true },
+    { name: tx('Created'), color: 'rgb(var(--c-ink-3))', values: createdCum },
   ];
-  const overdueSeries = [{ name: 'Overdue', color: OVERDUE_COLOUR, values: points.map((p) => p.overdue), area: true }];
+  const overdueSeries = [{ name: tx('Overdue'), color: OVERDUE_COLOUR, values: points.map((p) => p.overdue), area: true }];
   const burndownSeries = [
-    { name: 'Remaining', color: 'rgb(var(--c-brand))', values: points.map((p) => p.remaining), area: true },
-    { name: 'Ideal', color: 'rgb(var(--c-ink-3))', values: points.map((p) => p.ideal), dashed: true },
+    { name: tx('Remaining'), color: 'rgb(var(--c-brand))', values: points.map((p) => p.remaining), area: true },
+    { name: tx('Ideal'), color: 'rgb(var(--c-ink-3))', values: points.map((p) => p.ideal), dashed: true },
   ];
   const velocityBars = (trendsQ.data?.velocity ?? []).map((w) => ({ label: shortDay(w.weekStart), value: w.completed }));
   const totalCompletedInRange = points.reduce((s, p) => s + p.completed, 0);
@@ -285,15 +283,15 @@ export function ReportsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
-        title="Reports"
+        eyebrow={tx('Admin')}
+        title={tx('Reports')}
         learn="reports"
-        subtitle="Task delivery, project progress and team workload — with exports."
+        subtitle={tx('Task delivery, project progress and team workload — with exports.')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <span className="hidden text-xs font-medium text-ink-2 sm:inline">Export</span>
+            <span className="hidden text-xs font-medium text-ink-2 sm:inline">{tx('Export')}</span>
             <div className="w-56">
-              <SearchableSelect ariaLabel="Report to export" value={exportKind} onChange={(v) => setExportKind(v as ReportKind)} options={EXPORT_REPORTS} />
+              <SearchableSelect ariaLabel={tx('Report to export')} value={exportKind} onChange={(v) => setExportKind(v as ReportKind)} options={EXPORT_REPORTS.map((r) => ({ ...r, label: tx(r.label) }))} />
             </div>
             {FORMATS.map(({ format, label, ext }) => (
               <Button
@@ -303,13 +301,13 @@ export function ReportsPage() {
                 onClick={() => exportReport(format, ext)}
                 // CSV is one table: it suits a single report, not the full report's several sections.
                 disabled={exporting !== null || (format === 'csv' && exportKind === 'export')}
-                title={format === 'csv' && exportKind === 'export' ? 'Choose a single report for CSV' : undefined}
+                title={format === 'csv' && exportKind === 'export' ? tx('Choose a single report for CSV') : undefined}
                 loading={exporting === format}
               >
                 {exporting !== format ? (
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
                 ) : null}
-                {exporting === format ? 'Exporting…' : label}
+                {exporting === format ? tx('Exporting…') : tx(label)}
               </Button>
             ))}
           </div>
@@ -322,7 +320,7 @@ export function ReportsPage() {
 
       {isError ? (
         <p role="alert" className="text-danger">
-          Couldn’t load reports (admin only). <button className="font-semibold underline" onClick={() => { projectsQ.refetch(); statusQ.refetch(); workloadQ.refetch(); completionQ.refetch(); }}>Retry</button>
+          {tx('Couldn’t load reports (admin only).')}{' '}<button className="font-semibold underline" onClick={() => { projectsQ.refetch(); statusQ.refetch(); workloadQ.refetch(); completionQ.refetch(); }}>{tx('Retry')}</button>
         </p>
       ) : isLoading ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -333,76 +331,76 @@ export function ReportsPage() {
           {/* Filters */}
           {/* On a phone the two filters sit side by side under their label; one wrapping line from sm up. */}
           <div className="card grid grid-cols-2 items-center gap-2 p-2.5 sm:flex sm:flex-wrap">
-            <span className="col-span-2 px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">Filter</span>
-            <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel="Filter by project" value={projectFilter} onChange={setProjectFilter} options={projectOptions} /></div>
-            <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel="Filter by team member" value={teamFilter} onChange={setTeamFilter} options={teamOptions} /></div>
+            <span className="col-span-2 px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{tx('Filter')}</span>
+            <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by project')} value={projectFilter} onChange={setProjectFilter} options={projectOptions} /></div>
+            <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by team member')} value={teamFilter} onChange={setTeamFilter} options={teamOptions} /></div>
             {filtersActive ? (
-              <button type="button" onClick={() => { setProjectFilter(''); setTeamFilter(''); }} className="justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">Clear</button>
+              <button type="button" onClick={() => { setProjectFilter(''); setTeamFilter(''); }} className="justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">{tx('Clear')}</button>
             ) : null}
             {filtersActive ? (
-              <span dir="auto" className="text-xs text-ink-3 max-sm:col-span-2 sm:ml-auto">
-                Showing {projectFilter ? projectLabel(projectFilter) : 'all projects'}
-                {teamFilter ? ` · ${teamLabel(teamFilter)}’s tasks` : ''} — charts, tiles and exports
+              <span dir="auto" className="text-xs text-ink-3 max-sm:col-span-2 sm:ms-auto">
+                {teamFilter
+                  ? tx('Showing {projects} · {person}’s tasks — charts, tiles and exports', { projects: projectFilter ? projectLabel(projectFilter) : tx('all projects'), person: teamLabel(teamFilter) })
+                  : tx('Showing {projects} — charts, tiles and exports', { projects: projectFilter ? projectLabel(projectFilter) : tx('all projects') })}
               </span>
             ) : null}
             {teamFilter ? (
               <Link {...performanceLink(teamFilter)} className="col-span-2 inline-flex items-center gap-1 justify-self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline sm:col-span-1 touch-wide:!min-h-11">
-                <bdi>View {teamLabel(teamFilter)}’s performance</bdi>
-                <span aria-hidden="true">→</span>
+                <bdi>{tx('View {person}’s performance', { person: teamLabel(teamFilter) })}</bdi>
+                <span aria-hidden="true" className="rtl:-scale-x-100">→</span>
               </Link>
             ) : null}
             {/* Task archive: a finished archived task always counts (archiving never lowers a %); ticked, the unfinished
                 archived ones count too and every archived task is listed in the exports, marked Archived. */}
             <label
-              title="Finished archived tasks always count. Tick to count unfinished archived tasks too, and list every archived task in the exports (marked Archived)."
+              title={tx('Finished archived tasks always count. Tick to count unfinished archived tasks too, and list every archived task in the exports (marked Archived).')}
               className={`col-span-2 flex cursor-pointer items-center gap-2 rounded-lg px-1 text-sm text-ink sm:col-span-1 ${TOUCH_TALL}`}
             >
               <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} className="h-4 w-4 flex-none accent-brand" />
-              Include archived
-            </label>
+              {tx('Include archived')}</label>
           </div>
 
           {/* Summary tiles: two to a row on a phone, four on a wide screen (as on Management). */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <StatTile label="Total tasks" value={totals.total} tone="brand" hint={`${rows.length} project${rows.length === 1 ? '' : 's'}`} />
-            <StatTile label="Completed" value={totals.completed} tone="done" hint={`${completionPct}% completion`} />
-            <StatTile label="Overdue" value={totals.overdue} tone="overdue" hint={totals.total ? `${Math.round((totals.overdue / totals.total) * 100)}% of tasks` : '—'} />
+            <StatTile label={tx('Total tasks')} value={totals.total} tone="brand" hint={plural(rows.length, { one: '{count} project', other: '{count} projects' })} />
+            <StatTile label={tx('Completed')} value={totals.completed} tone="done" hint={tx('{percent}% completion', { percent: completionPct })} />
+            <StatTile label={tx('Overdue')} value={totals.overdue} tone="overdue" hint={totals.total ? tx('{percent}% of tasks', { percent: Math.round((totals.overdue / totals.total) * 100) }) : '—'} />
             {/* A rate needs something to rate: "—" until a task with a due date is done, not a 0% that reads as a failure. */}
-            <StatTile label="On-time rate" value={rated ? `${completion.onTimeRate}%` : '—'} tone="info" hint={rated ? `${completion.onTime} on time · ${completion.late} late` : completion ? 'Nothing delivered yet' : undefined} />
+            <StatTile label={tx('On-time rate')} value={rated ? `${completion.onTimeRate}%` : '—'} tone="info" hint={rated ? tx('{onTime} on time · {late} late', { onTime: completion.onTime, late: completion.late }) : completion ? tx('Nothing delivered yet') : undefined} />
           </div>
 
           {/* Status breakdown + completion timeliness */}
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="card card-pad">
-              <h2 className="eyebrow mb-3">Tasks by status</h2>
-              <BarChart data={statusBars} ariaLabel="Tasks by status" />
+              <h2 className="eyebrow mb-3">{tx('Tasks by status')}</h2>
+              <BarChart data={statusBars} ariaLabel={tx('Tasks by status')} />
             </section>
             <section className="card card-pad">
-              <h2 className="eyebrow mb-4">On-time delivery</h2>
+              <h2 className="eyebrow mb-4">{tx('On-time delivery')}</h2>
               {completionQ.isError && !completion ? (
                 <p role="alert" className="text-sm text-danger">
-                  Couldn’t load on-time data. <button className="font-semibold underline" onClick={() => void completionQ.refetch()}>Retry</button>
+                  {tx('Couldn’t load on-time data.')}{' '}<button className="font-semibold underline" onClick={() => void completionQ.refetch()}>{tx('Retry')}</button>
                 </p>
               ) : completion ? (
                 <div className="flex flex-col gap-4">
                   <div className="flex items-end gap-6">
-                    <div><div className={`font-display text-3xl font-bold ${STATUS_CLASS.DONE.text}`}>{completion.onTime}</div><div className="text-xs text-ink-2">On time</div></div>
-                    <div><div className={`font-display text-3xl font-bold ${OVERDUE_CLASS.text}`}>{completion.late}</div><div className="text-xs text-ink-2">Late</div></div>
-                    <div><div className="font-display text-3xl font-bold text-ink-2">{completion.unclassified}</div><div className="text-xs text-ink-2">No due date</div></div>
+                    <div><div className={`font-display text-3xl font-bold ${STATUS_CLASS.DONE.text}`}>{completion.onTime}</div><div className="text-xs text-ink-2">{tx('On time')}</div></div>
+                    <div><div className={`font-display text-3xl font-bold ${OVERDUE_CLASS.text}`}>{completion.late}</div><div className="text-xs text-ink-2">{tx('Late')}</div></div>
+                    <div><div className="font-display text-3xl font-bold text-ink-2">{completion.unclassified}</div><div className="text-xs text-ink-2">{tx('No due date')}</div></div>
                   </div>
                   <div className="h-3 overflow-hidden rounded-full bg-ground">
                     <div className="h-full bg-success" style={{ width: `${rated ? completion.onTimeRate : 0}%` }} />
                   </div>
                   {rated ? (
                     <p className="text-sm text-ink-2">
-                      <span className="font-semibold text-ink">{completion.onTimeRate}%</span> of completed tasks with a due date were delivered on time.
+                      {fill(tx('{percent} of completed tasks with a due date were delivered on time.'), { percent: <span className="font-semibold text-ink">{completion.onTimeRate}%</span> })}
                     </p>
                   ) : (
-                    <p className="text-sm text-ink-2">No completed tasks with a due date yet.</p>
+                    <p className="text-sm text-ink-2">{tx('No completed tasks with a due date yet.')}</p>
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-ink-2">No completion data yet.</p>
+                <p className="text-sm text-ink-2">{tx('No completion data yet.')}</p>
               )}
             </section>
           </div>
@@ -411,14 +409,14 @@ export function ReportsPage() {
           <section className="card card-pad">
             <div className="flex flex-wrap items-center gap-3">
               <div>
-                <h2 className="eyebrow">Trends &amp; burndown</h2>
+                <h2 className="eyebrow">{tx('Trends & burndown')}</h2>
                 <p className="mt-0.5 text-xs text-ink-3">
-                  {shortDay(from)} – {shortDay(to)}
-                  {projectFilter ? ` · ${projectLabel(projectFilter)}` : ' · all projects'}
+                  {tx('{from} – {to}', { from: shortDay(from), to: shortDay(to) })}
+                  {projectFilter ? ` · ${projectLabel(projectFilter)}` : ` · ${tx('all projects')}`}
                   {teamFilter ? ` · ${teamLabel(teamFilter)}` : ''}
                 </p>
               </div>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
+              <div className="ms-auto flex flex-wrap items-center gap-2">
                 <div className="flex overflow-hidden rounded-lg border border-line">
                   {RANGE_PRESETS.map((p) => {
                     const active = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1 === p.days && to === todayKey();
@@ -429,62 +427,62 @@ export function ReportsPage() {
                         aria-pressed={active}
                         className={`px-2.5 py-1 text-xs font-medium transition-colors ${active ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground'}`}
                       >
-                        {p.label}
+                        {plural(p.days, { one: '{count}d', other: '{count}d' })}
                       </button>
                     );
                   })}
                 </div>
-                <input type="date" aria-label="From date" value={fromBox} max={isWholeDate(toBox) ? toBox : undefined} aria-invalid={rangeProblem === 'backwards' || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(e.target.value, toBox)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
-                <span className="text-xs text-ink-3">to</span>
-                <input type="date" aria-label="To date" value={toBox} min={isWholeDate(fromBox) ? fromBox : undefined} max={todayKey()} aria-invalid={rangeProblem !== null || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(fromBox, e.target.value)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
+                <input type="date" aria-label={tx('From date')} value={fromBox} max={isWholeDate(toBox) ? toBox : undefined} aria-invalid={rangeProblem === 'backwards' || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(e.target.value, toBox)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
+                <span className="text-xs text-ink-3">{tx('to')}</span>
+                <input type="date" aria-label={tx('To date')} value={toBox} min={isWholeDate(fromBox) ? fromBox : undefined} max={todayKey()} aria-invalid={rangeProblem !== null || undefined} aria-describedby={rangeProblem ? 'reports-range-problem' : undefined} onChange={(e) => editRange(fromBox, e.target.value)} {...dateBoxKeys} className="rounded-lg border border-line bg-surface px-2 py-1 text-xs text-ink outline-none focus:border-brand" />
               </div>
             </div>
 
             {rangeProblem ? (
               <p id="reports-range-problem" role="alert" className="mt-3 text-xs font-medium text-danger">
                 {rangeProblem === 'backwards' ? (
-                  <>The start date must be on or before the end date. Still showing {shortDay(from)} – {shortDay(to)}.</>
+                  <>{tx('The start date must be on or before the end date. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })}</>
                 ) : (
-                  <>The end date can’t be after today. Still showing {shortDay(from)} – {shortDay(to)}.</>
+                  <>{tx('The end date can’t be after today. Still showing {from} – {to}.', { from: shortDay(from), to: shortDay(to) })}</>
                 )}
               </p>
             ) : null}
 
             {trendsQ.isError ? (
-              <p role="alert" className="mt-4 text-sm text-danger">Couldn’t load trends. <button className="font-semibold underline" onClick={() => trendsQ.refetch()}>Retry</button></p>
+              <p role="alert" className="mt-4 text-sm text-danger">{tx('Couldn’t load trends.')}{' '}<button className="font-semibold underline" onClick={() => trendsQ.refetch()}>{tx('Retry')}</button></p>
             ) : trendsQ.isLoading ? (
               <div className="mt-4 grid gap-4 lg:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-48 rounded-xl" />)}</div>
             ) : (
               <>
                 {/* Window stats */}
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <MiniStat label="Completed in range" value={totalCompletedInRange} tone="done" />
-                  <MiniStat label="New tasks in range" value={totalCreatedInRange} tone="info" />
-                  <MiniStat label="Velocity" value={`${velocityPerWeek}/wk`} tone="brand" />
-                  <MiniStat label="Overdue now" value={latestOverdue} tone="overdue" />
+                  <MiniStat label={tx('Completed in range')} value={totalCompletedInRange} tone="done" />
+                  <MiniStat label={tx('New tasks in range')} value={totalCreatedInRange} tone="info" />
+                  <MiniStat label={tx('Velocity')} value={tx('{count}/wk', { count: velocityPerWeek })} tone="brand" />
+                  <MiniStat label={tx('Overdue now')} value={latestOverdue} tone="overdue" />
                 </div>
 
                 {/* Charts */}
                 <div className="mt-4 grid gap-5 lg:grid-cols-2">
                   <div>
-                    <h3 className="mb-1 text-sm font-semibold text-ink">Completion over time</h3>
-                    <p className="mb-2 text-xs text-ink-3">Cumulative tasks created vs completed — are we keeping up?</p>
-                    {flat(completionSeries) ? <QuietChart>Nothing was created or completed in these days.</QuietChart> : <LineChart ariaLabel="Completion over time" labels={trendLabels} series={completionSeries} />}
+                    <h3 className="mb-1 text-sm font-semibold text-ink">{tx('Completion over time')}</h3>
+                    <p className="mb-2 text-xs text-ink-3">{tx('Cumulative tasks created vs completed — are we keeping up?')}</p>
+                    {flat(completionSeries) ? <QuietChart>{tx('Nothing was created or completed in these days.')}</QuietChart> : <LineChart ariaLabel={tx('Completion over time')} labels={trendLabels} series={completionSeries} />}
                   </div>
                   <div>
-                    <h3 className="mb-1 text-sm font-semibold text-ink">Overdue trend</h3>
-                    <p className="mb-2 text-xs text-ink-3">Open tasks past their due date, each day.</p>
-                    {flat(overdueSeries) ? <QuietChart>No task was overdue in these days.</QuietChart> : <LineChart ariaLabel="Overdue trend" labels={trendLabels} series={overdueSeries} />}
+                    <h3 className="mb-1 text-sm font-semibold text-ink">{tx('Overdue trend')}</h3>
+                    <p className="mb-2 text-xs text-ink-3">{tx('Open tasks past their due date, each day.')}</p>
+                    {flat(overdueSeries) ? <QuietChart>{tx('No task was overdue in these days.')}</QuietChart> : <LineChart ariaLabel={tx('Overdue trend')} labels={trendLabels} series={overdueSeries} />}
                   </div>
                   <div>
-                    <h3 className="mb-1 text-sm font-semibold text-ink">Burndown</h3>
-                    <p className="mb-2 text-xs text-ink-3">Remaining open work vs an ideal linear burn.</p>
-                    {flat(burndownSeries) ? <QuietChart>No open work in these days.</QuietChart> : <LineChart ariaLabel="Burndown" labels={trendLabels} series={burndownSeries} />}
+                    <h3 className="mb-1 text-sm font-semibold text-ink">{tx('Burndown')}</h3>
+                    <p className="mb-2 text-xs text-ink-3">{tx('Remaining open work vs an ideal linear burn.')}</p>
+                    {flat(burndownSeries) ? <QuietChart>{tx('No open work in these days.')}</QuietChart> : <LineChart ariaLabel={tx('Burndown')} labels={trendLabels} series={burndownSeries} />}
                   </div>
                   <div>
-                    <h3 className="mb-1 text-sm font-semibold text-ink">Velocity</h3>
-                    <p className="mb-2 text-xs text-ink-3">Tasks completed per week ({velocityPerWeek}/wk average).</p>
-                    <BarChart data={velocityBars} ariaLabel="Tasks completed per week" />
+                    <h3 className="mb-1 text-sm font-semibold text-ink">{tx('Velocity')}</h3>
+                    <p className="mb-2 text-xs text-ink-3">{tx('Tasks completed per week ({count}/wk average).', { count: velocityPerWeek })}</p>
+                    <BarChart data={velocityBars} ariaLabel={tx('Tasks completed per week')} />
                   </div>
                 </div>
               </>
@@ -492,33 +490,33 @@ export function ReportsPage() {
           </section>
 
           {/* Project progress */}
-          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label="Project progress">
-            <h2 className="eyebrow p-4 pb-0">Project progress</h2>
+          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label={tx('Project progress')}>
+            <h2 className="eyebrow p-4 pb-0">{tx('Project progress')}</h2>
             {rows.length === 0 ? (
-              <p className="p-4 text-sm text-ink-2">No projects yet. Each project’s progress shows here once it has tasks.</p>
+              <p className="p-4 text-sm text-ink-2">{tx('No projects yet. Each project’s progress shows here once it has tasks.')}</p>
             ) : (
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
-                    <th className="p-3">Project</th>
-                    <th className="p-3 text-right">Total</th>
-                    <th className="p-3 text-right">Completed</th>
-                    <th className="p-3 text-right">Pending</th>
-                    <th className="p-3 text-right">Overdue</th>
-                    <th className="p-3">Completion</th>
+                  <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
+                    <th className="p-3">{tx('Project')}</th>
+                    <th className="p-3 text-end">{tx('Total')}</th>
+                    <th className="p-3 text-end">{tx('Completed')}</th>
+                    <th className="p-3 text-end">{tx('Pending')}</th>
+                    <th className="p-3 text-end">{tx('Overdue')}</th>
+                    <th className="p-3">{tx('Completion')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[...rows].sort((a, b) => b.completionPct - a.completionPct).map((r) => (
                     <tr key={r.projectId} className="border-b border-line last:border-0">
                       <td dir="auto" className="p-3 text-start font-medium text-ink">{r.projectName}</td>
-                      <td className="p-3 text-right tabular-nums">{r.total}</td>
-                      <td className={`p-3 text-right tabular-nums ${STATUS_CLASS.DONE.text}`}>{r.completed}</td>
-                      <td className="p-3 text-right tabular-nums">{r.total - r.completed}</td>
-                      <td className={`p-3 text-right tabular-nums ${OVERDUE_CLASS.text}`}>{r.overdue}</td>
+                      <td className="p-3 text-end tabular-nums">{r.total}</td>
+                      <td className={`p-3 text-end tabular-nums ${STATUS_CLASS.DONE.text}`}>{r.completed}</td>
+                      <td className="p-3 text-end tabular-nums">{r.total - r.completed}</td>
+                      <td className={`p-3 text-end tabular-nums ${OVERDUE_CLASS.text}`}>{r.overdue}</td>
                       <td className="p-3">
                         <PctBar pct={r.completionPct} />
-                        {r.completionBy === 'WEIGHT' ? <span className="mt-0.5 block text-[11px] text-ink-2">by weight</span> : null}
+                        {r.completionBy === 'WEIGHT' ? <span className="mt-0.5 block text-[11px] text-ink-2">{tx('by weight')}</span> : null}
                       </td>
                     </tr>
                   ))}
@@ -528,28 +526,28 @@ export function ReportsPage() {
           </section>
 
           {/* Employee workload */}
-          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label="Employee workload">
-            <h2 className="eyebrow p-4 pb-0">Employee workload {teamFilter ? `· ${teamLabel(teamFilter)}` : ''}</h2>
+          <section className="card table-scroll overflow-x-auto" tabIndex={0} aria-label={tx('Employee workload')}>
+            <h2 className="eyebrow p-4 pb-0">{tx('Employee workload')}{' '}{teamFilter ? `· ${teamLabel(teamFilter)}` : ''}</h2>
             {workloadQ.isError && workload.length === 0 ? (
               <p role="alert" className="p-4 text-sm text-danger">
-                Couldn’t load workload. <button className="font-semibold underline" onClick={() => void workloadQ.refetch()}>Retry</button>
+                {tx('Couldn’t load workload.')}{' '}<button className="font-semibold underline" onClick={() => void workloadQ.refetch()}>{tx('Retry')}</button>
               </p>
             ) : workload.length === 0 ? (
-              <p className="p-4 text-sm text-ink-2">No workload data.</p>
+              <p className="p-4 text-sm text-ink-2">{tx('No workload data.')}</p>
             ) : (
               <>
                 <div className="border-b border-line p-4">
-                  <p className="mb-2 text-xs font-medium text-ink-2">Assigned tasks by team member</p>
-                  <BarChart data={workloadBars} ariaLabel="Assigned tasks by team member" />
+                  <p className="mb-2 text-xs font-medium text-ink-2">{tx('Assigned tasks by team member')}</p>
+                  <BarChart data={workloadBars} ariaLabel={tx('Assigned tasks by team member')} />
                 </div>
                 <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
-                    <th className="p-3">Employee</th>
-                    <th className="p-3 text-right">Assigned</th>
-                    <th className="p-3 text-right">Completed</th>
-                    <th className="p-3 text-right">Overdue</th>
-                    <th className="p-3">Completion</th>
+                  <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
+                    <th className="p-3">{tx('Employee')}</th>
+                    <th className="p-3 text-end">{tx('Assigned')}</th>
+                    <th className="p-3 text-end">{tx('Completed')}</th>
+                    <th className="p-3 text-end">{tx('Overdue')}</th>
+                    <th className="p-3">{tx('Completion')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -557,13 +555,13 @@ export function ReportsPage() {
                     <tr key={w.userId} className="border-b border-line last:border-0">
                       <td dir="auto" className="p-3 text-start font-medium text-ink">
                         {/* 12 Dec 2026: the person's performance, as on the Workload page (the rows are those you may see). */}
-                        <Link {...performanceLink(w.userId)} aria-label={`${memberName(w)}, open performance`} title={`${memberName(w)}: performance`} className="hover:text-brand hover:underline [@media(pointer:coarse)]:inline-flex touch-wide:min-h-11 [@media(pointer:coarse)]:items-center">
+                        <Link {...performanceLink(w.userId)} aria-label={tx('{name}, open performance', { name: memberName(w) })} title={tx('{name}: performance', { name: memberName(w) })} className="hover:text-brand hover:underline [@media(pointer:coarse)]:inline-flex touch-wide:min-h-11 [@media(pointer:coarse)]:items-center">
                           {memberName(w)}
                         </Link>
                       </td>
-                      <td className="p-3 text-right tabular-nums">{w.assigned}</td>
-                      <td className={`p-3 text-right tabular-nums ${STATUS_CLASS.DONE.text}`}>{w.completed}</td>
-                      <td className={`p-3 text-right tabular-nums ${OVERDUE_CLASS.text}`}>{w.overdue}</td>
+                      <td className="p-3 text-end tabular-nums">{w.assigned}</td>
+                      <td className={`p-3 text-end tabular-nums ${STATUS_CLASS.DONE.text}`}>{w.completed}</td>
+                      <td className={`p-3 text-end tabular-nums ${OVERDUE_CLASS.text}`}>{w.overdue}</td>
                       <td className="p-3"><PctBar pct={w.assigned ? Math.round((w.completed / w.assigned) * 100) : 0} /></td>
                     </tr>
                   ))}

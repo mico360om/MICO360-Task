@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 /** The match a column has when it fills one of the project's task fields (the server's import-task-fields.ts). */
 export const FIELD_MATCH_PREFIX = 'field:';
 
@@ -14,7 +16,7 @@ const headerKey = (s: string): string => s.normalize('NFKD').toLowerCase().repla
 
 /** Custom task fields (15 Dec 2026): the project's live fields as "Imports as" choices. */
 export function fieldImportOptions(fields: FieldLike[]): { key: string; label: string; required: boolean; hint: string }[] {
-  return fields.filter((f) => !f.archived).map((f) => ({ key: `${FIELD_MATCH_PREFIX}${f.id}`, label: `${f.name} (task field)`, required: false, hint: '' }));
+  return fields.filter((f) => !f.archived).map((f) => ({ key: `${FIELD_MATCH_PREFIX}${f.id}`, label: t('{name} (task field)', { name: f.name }), required: false, hint: '' }));
 }
 
 /**

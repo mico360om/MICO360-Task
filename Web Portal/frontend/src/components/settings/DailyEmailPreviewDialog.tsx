@@ -7,6 +7,7 @@ import { LoadError } from '../ui/LoadError';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../lib/email-preview';
+import { t } from '../../lib/i18n';
 
 /** 44 px on a touch screen (`!`: the site's global touch rule gives buttons 32 px and would win otherwise). */
 export const touchTarget = 'touch-wide:!min-h-11';
@@ -48,30 +49,30 @@ export function DailyEmailPreviewDialog({ onClose, load, queryKey }: { onClose: 
         >
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0">
-              <h2 id={titleId} className="font-display text-lg font-semibold text-ink">Your daily email</h2>
-              <p id={noteId} className="mt-1 text-sm text-ink-2">As it would be sent to you now, from your tasks and day as they are. Nothing is sent; links don’t open here.</p>
+              <h2 id={titleId} className="font-display text-lg font-semibold text-ink">{t('Your daily email')}</h2>
+              <p id={noteId} className="mt-1 text-sm text-ink-2">{t('As it would be sent to you now, from your tasks and day as they are. Nothing is sent; links don’t open here.')}</p>
             </div>
-            <div role="group" aria-label="Width" className="flex flex-none gap-1 rounded-lg bg-ground p-1">
-              {choice('computer', 'Computer')}
-              {choice('phone', 'Phone')}
+            <div role="group" aria-label={t('Width')} className="flex flex-none gap-1 rounded-lg bg-ground p-1">
+              {choice('computer', t('Computer'))}
+              {choice('phone', t('Phone'))}
             </div>
           </div>
           {/* The email can be taller than a phone's window: this area scrolls, so keyboard users can reach it. */}
-          <div role="region" aria-label="Email preview" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto bg-ground px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-5">
+          <div role="region" aria-label={t('Email preview')} tabIndex={0} className="min-h-0 flex-1 overflow-y-auto bg-ground px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-5">
             {q.isLoading ? (
-              <p className="text-sm text-ink-2">Building your email…</p>
+              <p className="text-sm text-ink-2">{t('Building your email…')}</p>
             ) : q.isError || !q.data ? (
-              <LoadError what="your email" onRetry={() => void q.refetch()} />
+              <LoadError what={t('your email')} onRetry={() => void q.refetch()} />
             ) : q.data.empty || !q.data.html ? (
-              <p className="text-sm text-ink-2">There’s nothing in your daily email right now, so none would be sent.</p>
+              <p className="text-sm text-ink-2">{t('There’s nothing in your daily email right now, so none would be sent.')}</p>
             ) : (
               <>
                 <p className="mb-2 text-sm text-ink">
-                  <span className="text-ink-2">Subject: </span>
+                  <span className="text-ink-2">{t('Subject:')}{' '}</span>
                   <span dir="auto" className="font-medium">{q.data.subject}</span>
                 </p>
                 <iframe
-                  title="Your daily email as it is now"
+                  title={t('Your daily email as it is now')}
                   // 15 Dec 2026: a link opens in a new tab (the footer’s website link opened inside the frame).
                   sandbox={EMAIL_PREVIEW_SANDBOX}
                   srcDoc={emailPreviewDoc(q.data.html)}
@@ -82,7 +83,7 @@ export function DailyEmailPreviewDialog({ onClose, load, queryKey }: { onClose: 
             )}
           </div>
           <div className="flex justify-end border-t border-line px-5 py-3">
-            <Button variant="secondary" size="sm" onClick={onClose}>Close</Button>
+            <Button variant="secondary" size="sm" onClick={onClose}>{t('Close')}</Button>
           </div>
         </div>
       </div>

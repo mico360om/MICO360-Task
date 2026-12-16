@@ -21,6 +21,7 @@ import { AppearanceSettings, LayoutSettings, ShortcutSettings } from '../compone
 import { useImpersonation } from '../lib/impersonation';
 import { useManagementAccess } from '../lib/useManagementAccess';
 import { useMicrosoftTeams } from '../lib/useMicrosoftTeams';
+import { t } from '../lib/i18n';
 
 /**
  * Settings (/settings): the person's own profile and preferences. My settings v2 (owner, 16 Dec 2026: "improve the
@@ -54,8 +55,7 @@ export function SettingsPage() {
     dates: (
       <section id="time-zone" className="card card-pad scroll-mt-36 lg:scroll-mt-20" aria-labelledby="dates-heading">
         <SettingCardTitle id="dates-heading" icon="week">
-          Week &amp; time zone
-        </SettingCardTitle>
+          {t('Week & time zone')}</SettingCardTitle>
         <div className="border-t border-line pt-3">
           <DatePreferences />
         </div>
@@ -72,5 +72,5 @@ export function SettingsPage() {
     'microsoft-teams': <MicrosoftTeamsSettings />,
   };
 
-  return <MySettingsShell entries={entries} render={(e) => cards[e.id]} profile={<ProfileHeader readOnly={impersonating} />} subtitle="Your profile and how the app works for you." />;
+  return <MySettingsShell entries={entries} render={(e) => cards[e.id]} profile={<ProfileHeader readOnly={impersonating} />} subtitle={t('Your profile and how the app works for you.')} />;
 }

@@ -1,7 +1,8 @@
 import type { DatabaseCheck } from '../../api/error-log';
-import { relativeTime } from '../../lib/relative-time';
 import { TOUCH_TALL } from '../../lib/touch';
 import { Button } from '../ui/Button';
+import { t } from '../../lib/i18n';
+import { relativeTimeL } from '../../lib/i18n/day-words-l10n';
 
 /**
  * 1.23.1 — System Settings → Error log: the server's database self-check at its start, in one line —
@@ -35,30 +36,29 @@ export function DatabaseCheckLine({
   return (
     <section
       data-database-check={state}
-      aria-label="Database check"
+      aria-label={t('Database check')}
       className={`card mb-4 px-3 py-2 text-sm ${state === 'problems' ? 'border-danger/40' : state === 'busy' ? 'border-warning/40' : ''}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-          <span className={`font-semibold ${tone}`}>{check.summary}</span>
-          <span className="text-xs text-ink-3">checked {relativeTime(check.checkedAt)}</span>
+          <span dir="auto" className={`font-semibold ${tone}`}>{check.summary}</span>
+          <span className="text-xs text-ink-3">{t('checked {when}', { when: relativeTimeL(check.checkedAt) })}</span>
         </p>
         {onCheckAgain ? (
           <Button variant="secondary" size="sm" loading={checking} onClick={onCheckAgain} className={`flex-none ${TOUCH_TALL}`}>
-            {checking ? 'Checking…' : 'Check again'}
+            {checking ? t('Checking…') : t('Check again')}
           </Button>
         ) : null}
       </div>
-      {settings ? <p className="mt-0.5 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{settings}</p> : null}
+      {settings ? <p dir="ltr" className="mt-0.5 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{settings}</p> : null}
       {checkFailed ? (
         <p role="alert" className="mt-1 text-xs text-danger">
-          The check couldn’t run just now — try again.
-        </p>
+          {t('The check couldn’t run just now — try again.')}</p>
       ) : null}
       {check.problems.length ? (
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-ink">
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-ink">
           {check.problems.map((p) => (
-            <li key={`${p.kind}:${p.name}`} className="break-words">
+            <li key={`${p.kind}:${p.name}`} dir="auto" className="break-words">
               {p.text}
             </li>
           ))}

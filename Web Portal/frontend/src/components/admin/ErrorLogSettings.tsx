@@ -7,6 +7,7 @@ import { Toggle } from '../ui/Toggle';
 import { buttonClass } from '../ui/Button';
 import { TOUCH_TALL } from '../../lib/touch';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
+import { t } from '../../lib/i18n';
 
 export const COLLECT_KEY = 'errorLog.collectBrowserErrors';
 
@@ -28,27 +29,25 @@ export function ErrorLogSettings() {
       void qc.invalidateQueries({ queryKey: ['system-settings'] });
       void qc.invalidateQueries({ queryKey: ['app-config'] });
     },
-    onError: () => setProblem('Couldn’t save the setting. Please try again.'),
+    onError: () => setProblem(t('Couldn’t save the setting. Please try again.')),
   });
   return (
     <section className="card card-pad h-full" aria-labelledby="error-log-admin-heading">
-      <SettingCardTitle id="error-log-admin-heading" icon="error">Error log</SettingCardTitle>
+      <SettingCardTitle id="error-log-admin-heading" icon="error">{t('Error log')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        Errors in people’s browsers — and pages that were blocked or slow — are sent here with the server’s own errors, so a problem in the field can be traced.
-        Never what anyone typed. Kept 30 days.
+        {t('Errors in people’s browsers — and pages that were blocked or slow — are sent here with the server’s own errors, so a problem in the field can be traced. Never what anyone typed. Kept 30 days.')}
       </p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <div className="flex items-center justify-between gap-3 border-t border-line py-3">
         <div>
-          <div id="collect-browser-errors-label" className="text-sm font-medium text-ink">Collect browser errors</div>
-          <div id="collect-browser-errors-hint" className="text-xs text-ink-2">Off: pages stop sending; server errors are still kept.</div>
+          <div id="collect-browser-errors-label" className="text-sm font-medium text-ink">{t('Collect browser errors')}</div>
+          <div id="collect-browser-errors-hint" className="text-xs text-ink-2">{t('Off: pages stop sending; server errors are still kept.')}</div>
         </div>
-        <Toggle on={on} disabled={q.isLoading || save.isPending} onChange={() => save.mutate(!on)} label="Collect browser errors" describedBy="collect-browser-errors-hint" />
+        <Toggle on={on} disabled={q.isLoading || save.isPending} onChange={() => save.mutate(!on)} label={t('Collect browser errors')} describedBy="collect-browser-errors-hint" />
       </div>
       <div className="border-t border-line pt-3">
         <Link to="/admin/error-log" className={buttonClass('secondary', 'sm', TOUCH_TALL)}>
-          Open the error log
-        </Link>
+          {t('Open the error log')}</Link>
       </div>
     </section>
   );

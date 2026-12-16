@@ -16,12 +16,13 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { guestLabel, GUEST_WORDS } from '../lib/guest-contacts';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { msg, t as tx } from '../lib/i18n';
 
 type Status = 'active' | 'retired' | 'all';
 const STATUSES: { key: Status; label: string }[] = [
-  { key: 'active', label: 'Active' },
-  { key: 'retired', label: 'Retired' },
-  { key: 'all', label: 'All' },
+  { key: 'active', label: msg('Active') },
+  { key: 'retired', label: msg('Retired') },
+  { key: 'all', label: msg('All') },
 ];
 
 /** Below 768px (the md width, in em as the layout's widths are): one card per guest instead of the table. */
@@ -118,16 +119,16 @@ export function GuestContactsPage() {
     mutationFn: (g: ApiAdminGuest) => (g.retiredAt ? api.unretire(g.id) : api.retire(g.id)),
     onMutate: () => setNotice(null),
     onSuccess: (saved, g) => {
-      setNotice({ text: saved.retiredAt ? `${guestLabel(g)} retired: hidden from picking, kept on their tasks.` : `${guestLabel(g)} can be picked again.` });
+      setNotice({ text: saved.retiredAt ? tx('{guest} retired: hidden from picking, kept on their tasks.', { guest: guestLabel(g) }) : tx('{guest} can be picked again.', { guest: guestLabel(g) }) });
       refresh();
     },
-    onError: (err, g) => setNotice({ text: problemText(err, `Couldn’t change ${guestLabel(g)}. Please try again.`), error: true }),
+    onError: (err, g) => setNotice({ text: problemText(err, tx('Couldn’t change {guest}. Please try again.', { guest: guestLabel(g) })), error: true }),
   });
   const removeMut = useMutation({
     mutationFn: (g: ApiAdminGuest) => api.remove(g.id),
     onSuccess: (_, g) => {
       setRemoving(null);
-      setNotice({ text: `${guestLabel(g)} removed from the list.` });
+      setNotice({ text: tx('{guest} removed from the list.', { guest: guestLabel(g) }) });
       setTicked((m) => {
         if (!m.has(g.id)) return m;
         const next = new Map(m);
@@ -140,7 +141,7 @@ export function GuestContactsPage() {
 
   const askRemove = (g: ApiAdminGuest) => {
     if (g.taskCount > 0) {
-      setNotice({ text: GUEST_WORDS.inUse, error: true });
+      setNotice({ text: tx(GUEST_WORDS.inUse), error: true });
       return;
     }
     removeMut.reset();
@@ -152,42 +153,40 @@ export function GuestContactsPage() {
     const inUse = g.taskCount > 0;
     return (
       <>
-        <button type="button" onClick={() => setEditing(g)} aria-label={`Edit ${label}`} className={ACTION}>
-          Edit
-        </button>
-        <button type="button" onClick={() => retireMut.mutate(g)} disabled={retireMut.isPending} aria-label={g.retiredAt ? `Use ${label} again` : `Retire ${label}`} className={`${ACTION} disabled:opacity-50`}>
-          {g.retiredAt ? 'Use again' : 'Retire'}
+        <button type="button" onClick={() => setEditing(g)} aria-label={tx('Edit {name}', { name: label })} className={ACTION}>
+          {tx('Edit')}</button>
+        <button type="button" onClick={() => retireMut.mutate(g)} disabled={retireMut.isPending} aria-label={g.retiredAt ? tx('Use {name} again', { name: label }) : tx('Retire {name}', { name: label })} className={`${ACTION} disabled:opacity-50`}>
+          {g.retiredAt ? tx('Use again') : tx('Retire')}
         </button>
         <button
           type="button"
           onClick={() => askRemove(g)}
-          aria-label={`Remove ${label}`}
+          aria-label={tx('Remove {name}', { name: label })}
           aria-disabled={inUse ? true : undefined}
-          title={inUse ? GUEST_WORDS.inUse : undefined}
+          title={inUse ? tx(GUEST_WORDS.inUse) : undefined}
           className={`${ACTION} ${inUse ? UNAVAILABLE : 'hover:text-danger'}`}
         >
-          Remove
-        </button>
+          {tx('Remove')}</button>
       </>
     );
   };
   const tick = (g: ApiAdminGuest) => (
     <label className={`inline-grid place-items-center rounded ${TOUCH_SQUARE}`}>
-      <input type="checkbox" checked={ticked.has(g.id)} onChange={() => toggleTick(g)} aria-label={`Select ${guestLabel(g)}`} className="h-4 w-4 cursor-pointer accent-brand" />
+      <input type="checkbox" checked={ticked.has(g.id)} onChange={() => toggleTick(g)} aria-label={tx('Select {name}', { name: guestLabel(g) })} className="h-4 w-4 cursor-pointer accent-brand" />
     </label>
   );
   const name = (g: ApiAdminGuest) => (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-      <bdi className="font-medium text-ink [overflow-wrap:anywhere]">{g.name}</bdi>
+      <bdi dir="auto" className="font-medium text-ink [overflow-wrap:anywhere]">{g.name}</bdi>
       {g.notes ? (
-        <span role="img" aria-label="Has notes" title={g.notes} className="inline-flex text-ink-2">
+        <span role="img" aria-label={tx('Has notes')} title={g.notes} dir="auto" className="inline-flex text-ink-2">
           {NOTES_ICON}
         </span>
       ) : null}
       {g.retiredAt ? (
         <>
           {' '}
-          <Badge>{GUEST_WORDS.retired}</Badge>
+          <Badge>{tx(GUEST_WORDS.retired)}</Badge>
         </>
       ) : null}
     </span>
@@ -196,21 +195,20 @@ export function GuestContactsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
-        title={GUEST_WORDS.adminTitle}
-        subtitle={GUEST_WORDS.adminHint}
+        eyebrow={tx('Admin')}
+        title={tx(GUEST_WORDS.adminTitle)}
+        subtitle={tx(GUEST_WORDS.adminHint)}
         actions={
           // Excel/CSV import (3 Dec 2026): a company's guests from a spreadsheet.
           <Link to={`/import?kind=guests${company ? `&company=${encodeURIComponent(company)}` : ''}`} className="inline-flex min-h-9 items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand touch-wide:min-h-11">
-            Import guests
-          </Link>
+            {tx('Import guests')}</Link>
         }
       />
 
       {notice ? (
         <div role={notice.error ? 'alert' : 'status'} className={`mb-4 flex items-start justify-between gap-3 rounded-lg px-3 py-2 text-sm ${notice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <p className="[overflow-wrap:anywhere]">{notice.text}</p>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className={`shrink-0 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>✕</button>
+          <button type="button" onClick={() => setNotice(null)} aria-label={tx('Dismiss')} className={`shrink-0 opacity-80 hover:opacity-100 ${TOUCH_SQUARE}`}>✕</button>
         </div>
       ) : null}
 
@@ -218,19 +216,19 @@ export function GuestContactsPage() {
         <div className="flex flex-wrap items-end gap-3">
           {multi ? (
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={ids.company} className="text-xs font-medium text-ink-2">Company list</label>
+              <label htmlFor={ids.company} className="text-xs font-medium text-ink-2">{tx('Company list')}</label>
               <select id={ids.company} value={companyId} onChange={(e) => setCompanyId(e.target.value)} className={`max-w-[16rem] ${SELECT}`}>
-                <option value="">All companies</option>
+                <option value="">{tx('All companies')}</option>
                 {companies.map((c) => (
-                  <option key={c.id} value={c.id}>{c.status === 'ARCHIVED' ? `${c.name} (archived)` : c.name}</option>
+                  <option key={c.id} value={c.id}>{c.status === 'ARCHIVED' ? tx('{name} (archived)', { name: c.name }) : c.name}</option>
                 ))}
               </select>
             </div>
           ) : null}
-          <div role="group" aria-label="Status" className="inline-flex gap-0.5 rounded-xl border border-line bg-surface p-0.5">
+          <div role="group" aria-label={tx('Status')} className="inline-flex gap-0.5 rounded-xl border border-line bg-surface p-0.5">
             {STATUSES.map((s) => (
               <button key={s.key} type="button" aria-pressed={status === s.key} onClick={() => setStatus(s.key)} className={segment(status === s.key)}>
-                {s.label}
+                {tx(s.label)}
               </button>
             ))}
           </div>
@@ -240,8 +238,8 @@ export function GuestContactsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           maxLength={120}
-          placeholder={GUEST_WORDS.search}
-          aria-label="Search guests"
+          placeholder={tx(GUEST_WORDS.search)}
+          aria-label={tx('Search guests')}
           className={`w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-brand ${TOUCH_TALL}`}
         />
       </div>
@@ -251,7 +249,7 @@ export function GuestContactsPage() {
           <span className="text-sm font-semibold text-ink">{tickedText(tickedList.length)}</span>
           {!canMerge ? (
             <p id={ids.reason} className={`min-w-0 flex-[1_1_10rem] text-sm ${mixed ? 'font-medium text-danger' : 'text-ink-2'}`}>
-              {mixed ? MIXED_COMPANIES : TICK_TWO}
+              {mixed ? tx(MIXED_COMPANIES) : tx(TICK_TWO)}
             </p>
           ) : (
             <span className="flex-1" />
@@ -265,33 +263,31 @@ export function GuestContactsPage() {
             aria-describedby={canMerge ? undefined : ids.reason}
             className={`rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:brightness-95 ${TOUCH_TALL} ${canMerge ? '' : 'cursor-not-allowed opacity-50'}`}
           >
-            Merge…
-          </button>
+            {tx('Merge…')}</button>
           <button type="button" onClick={() => setTicked(new Map())} className={`rounded-lg px-2 py-1.5 text-sm font-medium text-ink-2 hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
-            Clear
-          </button>
+            {tx('Clear')}</button>
         </div>
       ) : null}
 
-      {listQ.isError && listQ.data ? <LoadError className="mb-3" what="the guest list" onRetry={() => void listQ.refetch()} /> : null}
+      {listQ.isError && listQ.data ? <LoadError className="mb-3" what={tx('the guest list')} onRetry={() => void listQ.refetch()} /> : null}
 
       <div className={phone ? '' : 'card table-scroll overflow-x-auto'}>
         {listQ.isLoading ? (
-          <p className="p-4 text-ink-2">Loading…</p>
+          <p className="p-4 text-ink-2">{tx('Loading…')}</p>
         ) : listQ.isError && !listQ.data ? (
-          <LoadError className="p-4" what="the guest list" onRetry={() => void listQ.refetch()} />
+          <LoadError className="p-4" what={tx('the guest list')} onRetry={() => void listQ.refetch()} />
         ) : guests.length === 0 ? (
           <EmptyState
             bare={!phone}
-            title={filtered ? 'No guest matches' : 'No guests yet'}
+            title={filtered ? tx('No guest matches') : tx('No guests yet')}
             description={
               filtered
-                ? 'Try other words, another company or another status.'
-                : 'Guests are added on tasks: in the Assign box choose Guest, then + New guest.'
+                ? tx('Try other words, another company or another status.')
+                : tx('Guests are added on tasks: in the Assign box choose Guest, then + New guest.')
             }
           />
         ) : phone ? (
-          <ul aria-label="Guests" className="flex flex-col gap-2">
+          <ul aria-label={tx('Guests')} className="flex flex-col gap-2">
             {guests.map((g) => (
               <li key={g.id} className="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-soft">
                 <div className="flex items-start gap-2">
@@ -300,28 +296,28 @@ export function GuestContactsPage() {
                     {name(g)}
                     {g.company || g.designation ? (
                       <p className="text-sm text-ink-2 [overflow-wrap:anywhere]">
-                        <bdi>{[g.company, g.designation].filter(Boolean).join(' · ')}</bdi>
+                        <bdi dir="auto">{[g.company, g.designation].filter(Boolean).join(' · ')}</bdi>
                       </p>
                     ) : null}
                   </div>
                 </div>
                 <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 text-sm min-[400px]:grid-cols-2">
                   <div className="min-w-0">
-                    <dt className="text-xs text-ink-3">{GUEST_WORDS.labels.email}</dt>
+                    <dt className="text-xs text-ink-3">{tx(GUEST_WORDS.labels.email)}</dt>
                     <dd className="text-ink">{text(g.email, true)}</dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-xs text-ink-3">{GUEST_WORDS.labels.phone}</dt>
+                    <dt className="text-xs text-ink-3">{tx(GUEST_WORDS.labels.phone)}</dt>
                     <dd className="text-ink">{text(g.phone, true)}</dd>
                   </div>
                   {showCompany ? (
                     <div className="min-w-0">
-                      <dt className="text-xs text-ink-3">Company list</dt>
+                      <dt className="text-xs text-ink-3">{tx('Company list')}</dt>
                       <dd className="text-ink-2">{text(g.companyName)}</dd>
                     </div>
                   ) : null}
                   <div className="min-w-0">
-                    <dt className="text-xs text-ink-3">Tasks</dt>
+                    <dt className="text-xs text-ink-3">{tx('Tasks')}</dt>
                     <dd className="text-ink-2">{onTasksText(g.taskCount)}</dd>
                   </div>
                 </dl>
@@ -330,20 +326,20 @@ export function GuestContactsPage() {
             ))}
           </ul>
         ) : (
-          <table aria-label="Guests" className="w-full text-sm">
+          <table aria-label={tx('Guests')} className="w-full text-sm">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
+              <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
                 <th className="w-10 p-3">
-                  <span className="sr-only">Select</span>
+                  <span className="sr-only">{tx('Select')}</span>
                 </th>
-                <th className="min-w-[10rem] p-3">Name</th>
-                <th className="p-3">Company</th>
-                <th className="p-3">Designation</th>
-                <th className="p-3">Email</th>
-                <th className="p-3">Phone</th>
-                {showCompany ? <th className="p-3">Company list</th> : null}
-                <th className="p-3">Tasks</th>
-                <th className="p-3 text-right">Actions</th>
+                <th className="min-w-[10rem] p-3">{tx('Name')}</th>
+                <th className="p-3">{tx('Company')}</th>
+                <th className="p-3">{tx('Designation')}</th>
+                <th className="p-3">{tx('Email')}</th>
+                <th className="p-3">{tx('Phone')}</th>
+                {showCompany ? <th className="p-3">{tx('Company list')}</th> : null}
+                <th className="p-3">{tx('Tasks')}</th>
+                <th className="p-3 text-end">{tx('Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -373,7 +369,7 @@ export function GuestContactsPage() {
           guest={editing}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
-            setNotice({ text: `${guestLabel(saved)} saved.` });
+            setNotice({ text: tx('{guest} saved.', { guest: guestLabel(saved) }) });
             refresh();
           }}
         />
@@ -391,16 +387,15 @@ export function GuestContactsPage() {
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title={`Remove ${guestLabel(removing)}?`}
-          confirmLabel="Remove guest"
-          keepLabel="Cancel"
+          title={tx('Remove {name}?', { name: guestLabel(removing) })}
+          confirmLabel={tx('Remove guest')}
+          keepLabel={tx('Cancel')}
           busy={removeMut.isPending}
-          error={removeMut.isError ? problemText(removeMut.error, `Couldn’t remove ${guestLabel(removing)}. Please try again.`) : null}
+          error={removeMut.isError ? problemText(removeMut.error, tx('Couldn’t remove {guest}. Please try again.', { guest: guestLabel(removing) })) : null}
           onConfirm={() => removeMut.mutate(removing)}
           onClose={() => setRemoving(null)}
         >
-          They come off the company’s guest list. They’re on no task, so no task changes. This can’t be undone.
-        </ConfirmDialog>
+          {tx('They come off the company’s guest list. They’re on no task, so no task changes. This can’t be undone.')}</ConfirmDialog>
       ) : null}
     </div>
   );

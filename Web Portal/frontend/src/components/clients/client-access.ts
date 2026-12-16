@@ -1,5 +1,6 @@
 import type { ClientGrant, ClientProjectAccess, ClientProjectOption, ClientRole, GrantActions, GrantModules } from '../../api/clients';
 import type { BadgeTone } from '../ui/Badge';
+import { msg, plural, t, currentLang } from '../../lib/i18n';
 
 /**
  * A client's project access (1.23; a permission matrix since 1.23.7), as the one editor shows it (New
@@ -29,20 +30,20 @@ export interface Permission {
 }
 
 const VIEWS: readonly ModuleKey[] = ['progress', 'meetings'];
-const NEEDS_TASKS = 'Needs View tasks';
-const NEEDS_MEETINGS = 'Needs View meetings & minutes';
-const NEEDS_A_VIEW = 'Needs View tasks or View meetings & minutes';
+const NEEDS_TASKS = msg('Needs View tasks');
+const NEEDS_MEETINGS = msg('Needs View meetings & minutes');
+const NEEDS_A_VIEW = msg('Needs View tasks or View meetings & minutes');
 
 /** The eight permissions, in the matrix's order. */
 export const PERMISSIONS: readonly Permission[] = [
-  { key: 'progress', label: 'View tasks', needs: [], hint: null },
-  { key: 'meetings', label: 'View meetings & minutes', needs: [], hint: null },
-  { key: 'download', label: 'Download reports', needs: VIEWS, hint: NEEDS_A_VIEW },
-  { key: 'notify', label: 'Receive notifications', needs: VIEWS, hint: NEEDS_A_VIEW },
-  { key: 'comment', label: 'Comment', needs: ['progress'], hint: NEEDS_TASKS },
-  { key: 'upload', label: 'Upload documents', needs: ['progress'], hint: NEEDS_TASKS },
-  { key: 'respond', label: 'Reply to invites', needs: ['meetings'], hint: NEEDS_MEETINGS },
-  { key: 'signOff', label: 'Sign off', needs: ['progress'], hint: NEEDS_TASKS },
+  { key: 'progress', label: msg('View tasks'), needs: [], hint: null },
+  { key: 'meetings', label: msg('View meetings & minutes'), needs: [], hint: null },
+  { key: 'download', label: msg('Download reports'), needs: VIEWS, hint: NEEDS_A_VIEW },
+  { key: 'notify', label: msg('Receive notifications'), needs: VIEWS, hint: NEEDS_A_VIEW },
+  { key: 'comment', label: msg('Comment'), needs: ['progress'], hint: NEEDS_TASKS },
+  { key: 'upload', label: msg('Upload documents'), needs: ['progress'], hint: NEEDS_TASKS },
+  { key: 'respond', label: msg('Reply to invites'), needs: ['meetings'], hint: NEEDS_MEETINGS },
+  { key: 'signOff', label: msg('Sign off'), needs: ['progress'], hint: NEEDS_TASKS },
 ];
 
 const isModule = (key: PermissionKey): key is ModuleKey => key === 'progress' || key === 'meetings';
@@ -57,7 +58,7 @@ export const ROLE_SETS: Readonly<Record<LadderRole, readonly PermissionKey[]>> =
   APPROVER: ['progress', 'meetings', 'download', 'notify', 'comment', 'upload', 'respond', 'signOff'],
 };
 
-export const ROLE_WORDS: Readonly<Record<ClientRole, string>> = { VIEWER: 'Viewer', CONTRIBUTOR: 'Contributor', APPROVER: 'Approver', CUSTOM: 'Custom' };
+export const ROLE_WORDS: Readonly<Record<ClientRole, string>> = { VIEWER: msg('Viewer'), CONTRIBUTOR: msg('Contributor'), APPROVER: msg('Approver'), CUSTOM: msg('Custom') };
 
 /** The roles, in the Role select's order. */
 export const ROLES: readonly { value: ClientRole; label: string }[] = [...LADDER, 'CUSTOM' as const].map((value) => ({ value, label: ROLE_WORDS[value] }));
@@ -65,14 +66,18 @@ export const ROLES: readonly { value: ClientRole; label: string }[] = [...LADDER
 /** A role's badge colour ("Clients with access"). */
 export const ROLE_TONE: Readonly<Record<ClientRole, BadgeTone>> = { VIEWER: 'neutral', CONTRIBUTOR: 'info', APPROVER: 'success', CUSTOM: 'brand' };
 
-const labelOf = (key: PermissionKey) => PERMISSIONS.find((p) => p.key === key)?.label ?? key;
+const labelOf = (key: PermissionKey) => {
+  const label = PERMISSIONS.find((p) => p.key === key)?.label;
+  return label ? t(label) : key;
+};
 
 /** What a role includes, for the legend: "Viewer, plus Comment, Upload documents, Reply to invites". */
 export function roleAbout(role: ClientRole): string {
-  if (role === 'CUSTOM') return 'Only the boxes you tick';
+  if (role === 'CUSTOM') return t('Only the boxes you tick');
   const below = LADDER[LADDER.indexOf(role) - 1];
   const own = ROLE_SETS[role].filter((k) => !below || !ROLE_SETS[below].includes(k)).map(labelOf);
-  return below ? `${ROLE_WORDS[below]}, plus ${own.join(', ')}` : own.join(', ');
+  const sep = currentLang() === 'en' ? ', ' : '، ';
+  return below ? t('{role}, plus {permissions}', { role: t(ROLE_WORDS[below]), permissions: own.join(sep) }) : own.join(sep);
 }
 
 /** One project in the editor: the grant (its role always known), and the project's name to show. */
@@ -86,7 +91,7 @@ export interface AccessRow extends ClientGrant {
 }
 
 /** A Custom row with neither view: its own note (the save's names the projects, in the server's words). */
-export const NO_MODULE_ROW = 'Tick at least one of View tasks or View meetings & minutes.';
+export const NO_MODULE_ROW = msg('Tick at least one of View tasks or View meetings & minutes.');
 
 /**
  * The role a project just added starts with: the bottom of the ladder. It is valid as it stands (a row
@@ -174,14 +179,15 @@ export function rowsWithoutModule(rows: readonly AccessRow[]): AccessRow[] {
 /** "Tick at least one of View tasks or View meetings & minutes for MICO Tower and Rig Refit." (none named: "for each project", as the server). */
 export function noModuleText(missing: readonly Pick<AccessRow, 'name'>[]): string {
   const names = missing.map((r) => r.name);
-  const list = names.length === 0 ? 'each project' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-  return `Tick at least one of View tasks or View meetings & minutes for ${list}.`;
+  if (names.length === 0) return t('Tick at least one of View tasks or View meetings & minutes for each project.');
+  const list = names.length === 1 ? names[0] : currentLang() === 'en' ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : t('{names} and {last}', { names: names.slice(0, -1).join('، '), last: names.at(-1) });
+  return t('Tick at least one of View tasks or View meetings & minutes for {projects}.', { projects: list });
 }
 
 /** Why "Preview as client" can't open yet (null: it can). */
 export function previewBlocked(rows: readonly AccessRow[]): string | null {
-  if (rows.length === 0) return 'Add a project to preview what they would see.';
-  if (rowsWithoutModule(rows).length > 0) return 'Tick a view on each project to preview.';
+  if (rows.length === 0) return t('Add a project to preview what they would see.');
+  if (rowsWithoutModule(rows).length > 0) return t('Tick a view on each project to preview.');
   return null;
 }
 
@@ -211,4 +217,4 @@ export function accessWords(row: Pick<ClientGrant, 'role' | 'modules' | 'actions
 }
 
 /** "1 project" / "3 projects". */
-export const projectCount = (n: number) => `${n} ${n === 1 ? 'project' : 'projects'}`;
+export const projectCount = (n: number) => plural(n, { one: '{count} project', other: '{count} projects' });

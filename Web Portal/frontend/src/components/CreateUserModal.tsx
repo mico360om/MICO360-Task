@@ -21,6 +21,8 @@ import { accountProblems, RULE_WORDS, type AccountDetails } from '../lib/account
 import { EmailTaken, SameNameWarning, UsernameTaken, useIdentityCheck } from './onboarding/identity';
 import { LifetimeSelect, StyleChoice, TemporaryPasswordReveal, useInvitationDays } from './onboarding/way-in';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
+import { t, msg } from '../lib/i18n';
+import { ruleText } from '../lib/account-rule-words';
 
 export interface CreateUserModalProps {
   onClose: () => void;
@@ -40,34 +42,34 @@ type Role = 'EMPLOYEE' | 'MANAGER' | 'ADMIN' | 'CLIENT';
 /** Why the server refused the new account, in words that point at the detail to fix. */
 function createFailure(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.code === 'WEAK_PASSWORD') return PASSWORD_RULE_ERROR;
-    if (e.code === 'ONE_WAY_IN') return 'Choose one way in: an invitation link or a temporary password — not both.';
+    if (e.code === 'WEAK_PASSWORD') return t(PASSWORD_RULE_ERROR);
+    if (e.code === 'ONE_WAY_IN') return t('Choose one way in: an invitation link or a temporary password — not both.');
     if (e.code === 'EMAIL_NOT_CONFIGURED') {
-      return 'Email isn’t set up on this server, so the invitation can’t be sent and the account wasn’t created. Give them a temporary password instead.';
+      return t('Email isn’t set up on this server, so the invitation can’t be sent and the account wasn’t created. Give them a temporary password instead.');
     }
     // Onboarding: the server names the field and whose it is ("This email address is already used by …").
     if (e.code === 'DUPLICATE_USER' && e.message && !/^Request failed/.test(e.message)) return e.message;
-    if (e.code === 'DUPLICATE_USER' || e.status === 409) return 'That email or username is already in use. Choose a different one.';
+    if (e.code === 'DUPLICATE_USER' || e.status === 409) return t('That email or username is already in use. Choose a different one.');
     const fields = (e.details as { fieldErrors?: Record<string, string[] | undefined> } | undefined)?.fieldErrors ?? {};
-    if (fields.email?.length) return 'Enter a valid email address, like name@company.com.';
+    if (fields.email?.length) return t('Enter a valid email address, like name@company.com.');
     const [field, messages] = Object.entries(fields).find(([, m]) => m?.length) ?? [];
-    if (field && messages?.[0]) return `Check the ${FIELD_NAMES[field] ?? field}: ${messages[0]}`;
-    if (e.status === 403) return 'You don’t have permission to create accounts.';
+    if (field && messages?.[0]) return t('Check the {field}: {problem}', { field: FIELD_NAMES[field] ? t(FIELD_NAMES[field]) : field, problem: messages[0] });
+    if (e.status === 403) return t('You don’t have permission to create accounts.');
     // The server's own sentence for a detail it refused (a company: "Choose at least one company.").
     if (e.status === 400 && e.message && !/^Request failed/.test(e.message)) return e.message;
   }
-  return 'Couldn’t create the account. Please try again.';
+  return t('Couldn’t create the account. Please try again.');
 }
 
 const FIELD_NAMES: Record<string, string> = {
-  firstName: 'first name',
-  lastName: 'last name',
-  username: 'username',
-  password: 'password',
-  roleNames: 'role',
-  organisation: 'organisation',
-  phone: 'phone',
-  projects: 'project access',
+  firstName: msg('first name'),
+  lastName: msg('last name'),
+  username: msg('username'),
+  password: msg('password'),
+  roleNames: msg('role'),
+  organisation: msg('organisation'),
+  phone: msg('phone'),
+  projects: msg('project access'),
 };
 
 /**
@@ -140,7 +142,7 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
   const renewMut = useMutation({
     mutationFn: (id: string) => usersApi(apiClient).makeTemporaryPassword(id, style, days),
     onSuccess: (made) => setIssued((prev) => (prev ? { ...prev, password: made.temporaryPassword, expiresAt: made.expiresAt } : prev)),
-    onError: () => setError('Couldn’t make a new password. The one shown still works.'),
+    onError: () => setError(t('Couldn’t make a new password. The one shown still works.')),
   });
 
   const createMut = useMutation({
@@ -191,21 +193,21 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
     setError(null);
     // Onboarding: the same rules as the server, said under each field.
     const problems = accountProblems({ firstName, lastName, email, username, ...(isClient ? { phone, organisation } : {}) }, { client: isClient });
-    setFieldErrors(problems);
+    setFieldErrors(Object.fromEntries(Object.entries(problems).map(([k, v]) => [k, ruleText(v)])) as typeof problems);
     const first = (['firstName', 'lastName', 'username', 'email', 'organisation', 'phone'] as FieldName[]).find((k) => problems[k]);
     if (first) {
       const missing = !firstName.trim() || !lastName.trim() || !username.trim() || !email.trim() || (isClient && !organisation.trim());
-      setError(missing ? 'Fill in every field.' : 'Check the highlighted details.');
+      setError(missing ? t('Fill in every field.') : t('Check the highlighted details.'));
       document.getElementById(`nu-${first === 'firstName' ? 'first' : first === 'lastName' ? 'last' : first}`)?.focus();
       return;
     }
     if (found?.email || found?.username) {
-      setError(found.email ? 'That email address is already used by another account.' : 'That username is taken. Choose another.');
+      setError(found.email ? t('That email address is already used by another account.') : t('That username is taken. Choose another.'));
       return;
     }
     // An employee or a Manager needs a company (administrators see every company anyway). The server's words.
     if (!isClient && companyChoices.show && (role === 'EMPLOYEE' || role === 'MANAGER') && companyIds.length === 0) {
-      setError('Choose at least one company.');
+      setError(t('Choose at least one company.'));
       return;
     }
     // A client's projects each need a module (the server's rule), said before anything is sent.
@@ -227,51 +229,51 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
   const companiesShown = companyChoices.show && !isClient;
   const size = companiesShown || isClient ? 'wide' : 'form';
   const twoColumns = useTwoColumns() && (companiesShown || isClient);
-  const title = clientOnly ? 'New client' : 'New user';
+  const title = clientOnly ? t('New client') : t('New user');
   // The person: their name, username and email (a client's organisation and phone).
   const identityFields = (
     <>
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="nu-first" required>First name</FieldLabel>
+          <FieldLabel htmlFor="nu-first" required>{t('First name')}</FieldLabel>
           <input id="nu-first" ref={firstRef} dir="auto" value={firstName} onChange={(e) => { setFirstName(e.target.value); clearField('firstName'); }} aria-required="true" aria-invalid={fieldErrors.firstName ? true : undefined} aria-describedby={fieldErrors.firstName ? 'nu-firstName-error' : undefined} maxLength={191} className={fieldClass(!!fieldErrors.firstName)} />
           <FieldError id="nu-firstName-error">{fieldErrors.firstName}</FieldError>
         </div>
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="nu-last" required>Last name</FieldLabel>
+          <FieldLabel htmlFor="nu-last" required>{t('Last name')}</FieldLabel>
           <input id="nu-last" dir="auto" value={lastName} onChange={(e) => { setLastName(e.target.value); clearField('lastName'); }} aria-required="true" aria-invalid={fieldErrors.lastName ? true : undefined} aria-describedby={fieldErrors.lastName ? 'nu-lastName-error' : undefined} maxLength={191} className={fieldClass(!!fieldErrors.lastName)} />
           <FieldError id="nu-lastName-error">{fieldErrors.lastName}</FieldError>
         </div>
       </div>
       <SameNameWarning matches={found?.sameName ?? []} onOpen={onOpenAccount} />
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="nu-username" required>Username</FieldLabel>
+        <FieldLabel htmlFor="nu-username" required>{t('Username')}</FieldLabel>
         <input id="nu-username" value={username} onChange={(e) => { setUsername(e.target.value); clearField('username'); }} autoComplete="off" spellCheck={false} aria-required="true" aria-invalid={fieldErrors.username || found?.username ? true : undefined} aria-describedby={describe('username', found?.username && 'nu-username-taken')} maxLength={32} className={fieldClass(!!fieldErrors.username || !!found?.username)} />
-        <p id="nu-username-hint" className="text-xs text-ink-2">{RULE_WORDS.username}</p>
+        <p id="nu-username-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.username)}</p>
         <FieldError id="nu-username-error">{fieldErrors.username}</FieldError>
         <UsernameTaken id="nu-username-taken" match={found?.username ?? null} onOpen={onOpenAccount} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="nu-email" required>Email</FieldLabel>
+        <FieldLabel htmlFor="nu-email" required>{t('Email')}</FieldLabel>
         <input id="nu-email" type="email" value={email} onChange={(e) => { setEmail(e.target.value); clearField('email'); }} autoComplete="off" spellCheck={false} aria-required="true" aria-invalid={fieldErrors.email || found?.email ? true : undefined} aria-describedby={describe('email', found?.email && 'nu-email-taken')} maxLength={191} className={fieldClass(!!fieldErrors.email || !!found?.email)} />
-        <p id="nu-email-hint" className="text-xs text-ink-2">{RULE_WORDS.email}</p>
+        <p id="nu-email-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.email)}</p>
         <FieldError id="nu-email-error">{fieldErrors.email}</FieldError>
         <EmailTaken id="nu-email-taken" match={found?.email ?? null} onOpen={onOpenAccount} />
       </div>
       {isClient ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <FieldLabel htmlFor="nu-organisation" required>Organisation</FieldLabel>
+            <FieldLabel htmlFor="nu-organisation" required>{t('Organisation')}</FieldLabel>
             <input id="nu-organisation" dir="auto" value={organisation} onChange={(e) => { setOrganisation(e.target.value); clearField('organisation'); }} maxLength={160} autoComplete="organization" aria-required="true" aria-invalid={fieldErrors.organisation ? true : undefined} aria-describedby={describe('organisation')} className={fieldClass(!!fieldErrors.organisation)} />
-            <p id="nu-organisation-hint" className="text-xs text-ink-2">{RULE_WORDS.organisation}</p>
+            <p id="nu-organisation-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.organisation)}</p>
             <FieldError id="nu-organisation-error">{fieldErrors.organisation}</FieldError>
           </div>
           <div className="flex flex-col gap-1.5">
             <FieldLabel htmlFor="nu-phone">
-              Phone<span className="font-normal text-ink-2"> (optional)</span>
+              {t('Phone')}<span className="font-normal text-ink-2"> {' '}{t('(optional)')}</span>
             </FieldLabel>
             <input id="nu-phone" type="tel" dir="ltr" value={phone} onChange={(e) => { setPhone(e.target.value); clearField('phone'); }} maxLength={40} autoComplete="tel" aria-invalid={fieldErrors.phone ? true : undefined} aria-describedby={describe('phone')} className={fieldClass(!!fieldErrors.phone)} />
-            <p id="nu-phone-hint" className="text-xs text-ink-2">{RULE_WORDS.phone}</p>
+            <p id="nu-phone-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.phone)}</p>
             <FieldError id="nu-phone-error">{fieldErrors.phone}</FieldError>
           </div>
         </div>
@@ -280,8 +282,8 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
   );
   const wayFields = (
     <fieldset className="flex flex-col gap-2 rounded-lg border border-line bg-ground/60 px-3 py-3" aria-describedby={`${wayId}-why`}>
-      <legend className="px-1 text-sm font-semibold text-ink">How will they get in?</legend>
-      <p id={`${wayId}-why`} className="sr-only">One way only: an invitation link or a temporary password.</p>
+      <legend className="px-1 text-sm font-semibold text-ink">{t('How will they get in?')}</legend>
+      <p id={`${wayId}-why`} className="sr-only">{t('One way only: an invitation link or a temporary password.')}</p>
       <div className="flex items-start gap-2.5">
         <input
           id="nu-way-link"
@@ -295,10 +297,10 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
         />
         <div className="flex min-w-0 flex-col gap-0.5">
           <label htmlFor="nu-way-link" className={`tap text-sm font-medium ${emailEnabled ? 'cursor-pointer text-ink' : 'cursor-not-allowed text-ink-2'}`}>
-            Email an invitation link{emailEnabled ? ' (recommended)' : ''}
+            {emailEnabled ? t('Email an invitation link (recommended)') : t('Email an invitation link')}
           </label>
           <p id="nu-way-link-hint" className="text-xs text-ink-2">
-            {emailEnabled ? 'They get their username and a one-time link to set their own password.' : 'Email isn’t set up on this server, so no invitation can be sent.'}
+            {emailEnabled ? t('They get their username and a one-time link to set their own password.') : t('Email isn’t set up on this server, so no invitation can be sent.')}
           </p>
         </div>
       </div>
@@ -314,17 +316,15 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
         />
         <div className="flex min-w-0 flex-col gap-0.5">
           <label htmlFor="nu-way-temporary" className="tap cursor-pointer text-sm font-medium text-ink">
-            Give them a temporary password yourself
-          </label>
+            {t('Give them a temporary password yourself')}</label>
           <p id="nu-way-temporary-hint" className="text-xs text-ink-2">
-            We make a strong one; you see it once, to give them yourself (never by email). They choose their own at their first sign-in.
-          </p>
+            {t('We make a strong one; you see it once, to give them yourself (never by email). They choose their own at their first sign-in.')}</p>
         </div>
       </div>
       <div className="mt-1 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
         {way === 'temporary' ? <StyleChoice name="nu-style" value={style} onChange={setStyle} /> : null}
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="nu-days">{way === 'link' ? 'The link works for' : 'Unused, it stops working after'}</FieldLabel>
+          <FieldLabel htmlFor="nu-days">{way === 'link' ? t('The link works for') : t('Unused, it stops working after')}</FieldLabel>
           <LifetimeSelect id="nu-days" value={days} onChange={setChosenDays} />
         </div>
       </div>
@@ -334,7 +334,7 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
   const roleField = clientOnly ? null : (
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="nu-role">Role</FieldLabel>
+        <FieldLabel htmlFor="nu-role">{t('Role')}</FieldLabel>
         <select
           id="nu-role"
           value={role}
@@ -345,13 +345,13 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
           aria-describedby={isClient || role === 'MANAGER' ? 'nu-role-hint' : undefined}
           className={fieldClass(false)}
         >
-          <option value="EMPLOYEE">Employee</option>
-          <option value="MANAGER">Manager</option>
-          <option value="ADMIN">Administrator</option>
-          <option value="CLIENT">Client</option>
+          <option value="EMPLOYEE">{t('Employee')}</option>
+          <option value="MANAGER">{t('Manager')}</option>
+          <option value="ADMIN">{t('Administrator')}</option>
+          <option value="CLIENT">{t('Client')}</option>
         </select>
-        {isClient ? <p id="nu-role-hint" className="text-xs text-ink-2">Someone outside the company: they sign in to the Client portal and see only the projects you give them.</p> : null}
-        {role === 'MANAGER' ? <p id="nu-role-hint" className="text-xs text-ink-2">{MANAGER_HINT}</p> : null}
+        {isClient ? <p id="nu-role-hint" className="text-xs text-ink-2">{t('Someone outside the company: they sign in to the Client portal and see only the projects you give them.')}</p> : null}
+        {role === 'MANAGER' ? <p id="nu-role-hint" className="text-xs text-ink-2">{t(MANAGER_HINT)}</p> : null}
       </div>
     </div>
   );
@@ -385,7 +385,7 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
             // 1.23.6: the made temporary password, once (Copy, New one); Done closes.
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 sm:p-6">
-                <h2 className="mb-1 font-display text-xl font-bold text-ink">{isClient ? 'Client created' : 'User created'}</h2>
+                <h2 className="mb-1 font-display text-xl font-bold text-ink">{isClient ? t('Client created') : t('User created')}</h2>
                 {error ? (
                   <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
                     {error}
@@ -406,8 +406,7 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
               </div>
               <div className="flex flex-none items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
                 <Button type="button" onClick={finish} className="!min-h-[44px] flex-1 sm:min-w-[9.5rem] sm:flex-none">
-                  Done
-                </Button>
+                  {t('Done')}</Button>
               </div>
             </div>
           ) : (
@@ -445,11 +444,10 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
               ) : null}
             </div>
             <div className="flex flex-none items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:justify-end sm:px-6">
-              <button type="button" title="Cancel (Esc)" aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
-                Cancel
-              </button>
+              <button type="button" title={t('Cancel (Esc)')} aria-keyshortcuts="Escape" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground disabled:opacity-50 sm:flex-none">
+                {t('Cancel')}</button>
               <Button type="submit" shortcut="submit" showShortcut loading={createMut.isPending} className="!min-h-[44px] flex-[2] sm:min-w-[9.5rem] sm:flex-none">
-                {createMut.isPending ? 'Creating…' : isClient ? 'Create client' : 'Create user'}
+                {createMut.isPending ? t('Creating…') : isClient ? t('Create client') : t('Create user')}
               </Button>
             </div>
           </form>

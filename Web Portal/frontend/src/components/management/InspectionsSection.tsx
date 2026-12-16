@@ -3,7 +3,8 @@ import type { ManagementOverview } from '../../api/management';
 import { EmptyState } from '../ui/EmptyState';
 import { Link } from 'react-router-dom';
 import { TOUCH_TALL } from '../../lib/touch';
-import { NumberButton, Section, plural, type OpenList } from './parts';
+import { NumberButton, Section, fill, type OpenList } from './parts';
+import { plural, t } from '../../lib/i18n';
 
 /** One figure: its number (opening the list behind it) over its words. */
 function Figure({ label, children, help }: { label: string; children: ReactNode; help?: string }) {
@@ -24,52 +25,51 @@ function Figure({ label, children, help }: { label: string; children: ReactNode;
 export function InspectionsSection({ data, onOpen }: { data: ManagementOverview['inspections']; onOpen: OpenList }) {
   const nothing = data.due === 0 && data.finished === 0 && data.missing === 0 && data.openFollowUps === 0;
   return (
-    <Section id="mgmt-inspections" title="Inspections" note="Checks are tasks that carry an inspection form. Due, done and the pass rate cover the chosen period; missing checks and follow-ups are now.">
+    <Section id="mgmt-inspections" title={t('Inspections')} note={t('Checks are tasks that carry an inspection form. Due, done and the pass rate cover the chosen period; missing checks and follow-ups are now.')}>
       {nothing ? (
         <EmptyState
           bare
-          title="No inspections yet"
-          description="Checks due and inspections finished in this period show here. Start with a form in Templates, then schedule checks from a project’s Inspections tab."
+          title={t('No inspections yet')}
+          description={t('Checks due and inspections finished in this period show here. Start with a form in Templates, then schedule checks from a project’s Inspections tab.')}
           action={
             <Link to="/templates?tab=inspections" className={`inline-flex items-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}>
-              Inspection forms
-            </Link>
+              {t('Inspection forms')}</Link>
           }
         />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Figure label="Checks due">
-              <NumberButton value={data.due} label={`${plural(data.due, 'check')} due in the period`} query={{ metric: 'checks-due' }} onOpen={onOpen} />
+            <Figure label={t('Checks due')}>
+              <NumberButton value={data.due} label={plural(data.due, { one: '{count} check due in the period', other: '{count} checks due in the period' })} query={{ metric: 'checks-due' }} onOpen={onOpen} />
             </Figure>
-            <Figure label="Done" help={data.due ? `${Math.round((data.done / data.due) * 100)}% of those due` : undefined}>
-              <NumberButton value={data.done} label={`${plural(data.done, 'check')} done`} query={{ metric: 'checks-done' }} onOpen={onOpen} />
+            <Figure label={t('Done')} help={data.due ? t('{percent}% of those due', { percent: Math.round((data.done / data.due) * 100) }) : undefined}>
+              <NumberButton value={data.done} label={plural(data.done, { one: '{count} check done', other: '{count} checks done' })} query={{ metric: 'checks-done' }} onOpen={onOpen} />
             </Figure>
-            <Figure label="Done late">
-              <NumberButton value={data.doneLate} label={`${plural(data.doneLate, 'check')} done late`} query={{ metric: 'checks-done-late' }} onOpen={onOpen} tone="warning" />
+            <Figure label={t('Done late')}>
+              <NumberButton value={data.doneLate} label={plural(data.doneLate, { one: '{count} check done late', other: '{count} checks done late' })} query={{ metric: 'checks-done-late' }} onOpen={onOpen} tone="warning" />
             </Figure>
-            <Figure label="Missing now">
-              <NumberButton value={data.missing} label={`${plural(data.missing, 'missing check')}`} query={{ metric: 'missing-checks' }} onOpen={onOpen} tone="danger" />
+            <Figure label={t('Missing now')}>
+              <NumberButton value={data.missing} label={plural(data.missing, { one: '{count} missing check', other: '{count} missing checks' })} query={{ metric: 'missing-checks' }} onOpen={onOpen} tone="danger" />
             </Figure>
-            <Figure label="Closed without a report">
-              <NumberButton value={data.noReport} label={`${plural(data.noReport, 'check')} closed without a report`} query={{ metric: 'checks-no-report' }} onOpen={onOpen} tone="warning" />
+            <Figure label={t('Closed without a report')}>
+              <NumberButton value={data.noReport} label={plural(data.noReport, { one: '{count} check closed without a report', other: '{count} checks closed without a report' })} query={{ metric: 'checks-no-report' }} onOpen={onOpen} tone="warning" />
             </Figure>
-            <Figure label="Inspections finished" help={data.passRate === null ? 'No items passed or failed yet' : `${data.passed} items passed · ${data.failed} failed`}>
-              <NumberButton value={data.finished} label={`${plural(data.finished, 'inspection')} finished in the period`} query={{ metric: 'inspections' }} onOpen={onOpen} />
+            <Figure label={t('Inspections finished')} help={data.passRate === null ? t('No items passed or failed yet') : t('{passed} items passed · {failed} failed', { passed: data.passed, failed: data.failed })}>
+              <NumberButton value={data.finished} label={plural(data.finished, { one: '{count} inspection finished in the period', other: '{count} inspections finished in the period' })} query={{ metric: 'inspections' }} onOpen={onOpen} />
             </Figure>
-            <Figure label="Pass rate" help="Items passed of those passed or failed">
+            <Figure label={t('Pass rate')} help={t('Items passed of those passed or failed')}>
               <span className="inline-block px-2 py-1 tabular-nums text-ink">{data.passRate === null ? '—' : `${data.passRate}%`}</span>
             </Figure>
-            <Figure label="Open follow-ups">
-              <NumberButton value={data.openFollowUps} label={`${plural(data.openFollowUps, 'open follow-up task')}`} query={{ metric: 'follow-ups' }} onOpen={onOpen} />
+            <Figure label={t('Open follow-ups')}>
+              <NumberButton value={data.openFollowUps} label={plural(data.openFollowUps, { one: '{count} open follow-up task', other: '{count} open follow-up tasks' })} query={{ metric: 'follow-ups' }} onOpen={onOpen} />
             </Figure>
           </div>
 
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
             <div className="min-w-0">
-              <h3 className="mb-2 text-sm font-semibold text-ink">Most-failed items</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink">{t('Most-failed items')}</h3>
               {data.topItems.length === 0 ? (
-                <p className="rounded-lg bg-ground/60 px-3 py-3 text-sm text-ink-2">No item failed in this period.</p>
+                <p className="rounded-lg bg-ground/60 px-3 py-3 text-sm text-ink-2">{t('No item failed in this period.')}</p>
               ) : (
                 <ol className="divide-y divide-line rounded-xl border border-line">
                   {data.topItems.map((i) => (
@@ -84,7 +84,7 @@ export function InspectionsSection({ data, onOpen }: { data: ManagementOverview[
                       </span>
                       <NumberButton
                         value={i.failures}
-                        label={`“${i.label}” failed ${plural(i.failures, 'time')}`}
+                        label={plural(i.failures, { one: '“{item}” failed {count} time', other: '“{item}” failed {count} times' }, { item: i.label })}
                         query={{ metric: 'failed-item', formId: i.formId ?? 'none', itemId: i.itemId }}
                         onOpen={onOpen}
                         tone="danger"
@@ -96,9 +96,9 @@ export function InspectionsSection({ data, onOpen }: { data: ManagementOverview[
               )}
             </div>
             <div className="min-w-0">
-              <h3 className="mb-2 text-sm font-semibold text-ink">Forms with the most failed items</h3>
+              <h3 className="mb-2 text-sm font-semibold text-ink">{t('Forms with the most failed items')}</h3>
               {data.topForms.length === 0 ? (
-                <p className="rounded-lg bg-ground/60 px-3 py-3 text-sm text-ink-2">No form had a failed item in this period.</p>
+                <p className="rounded-lg bg-ground/60 px-3 py-3 text-sm text-ink-2">{t('No form had a failed item in this period.')}</p>
               ) : (
                 <ul className="divide-y divide-line rounded-xl border border-line">
                   {data.topForms.map((f) => {
@@ -109,12 +109,16 @@ export function InspectionsSection({ data, onOpen }: { data: ManagementOverview[
                           <bdi>{f.title}</bdi>
                         </span>
                         <span className="flex flex-wrap items-center gap-x-1 text-xs text-ink-2">
-                          <NumberButton value={f.failedItems} label={`${plural(f.failedItems, 'failed item')} in ${f.title}`} query={{ metric: 'failed-form', formId }} onOpen={onOpen} tone="danger" />
-                          <span>{f.failedItems === 1 ? 'failed item' : 'failed items'} ·</span>
-                          <NumberButton value={f.withFailures} label={`${plural(f.withFailures, 'inspection')} of ${f.title} had a failure`} query={{ metric: 'inspections', formId, failed: true }} onOpen={onOpen} />
-                          <span>of</span>
-                          <NumberButton value={f.finished} label={`${plural(f.finished, 'inspection')} of ${f.title} finished`} query={{ metric: 'inspections', formId }} onOpen={onOpen} />
-                          <span>{f.finished === 1 ? 'inspection had' : 'inspections had'} a failure</span>
+                          {fill(plural(f.failedItems, { one: '{count} failed item ·', other: '{count} failed items ·' }, { count: '{count}' }), {
+                            count: <NumberButton value={f.failedItems} label={plural(f.failedItems, { one: '{count} failed item in {form}', other: '{count} failed items in {form}' }, { form: f.title })} query={{ metric: 'failed-form', formId }} onOpen={onOpen} tone="danger" />,
+                          })}
+                          {fill(
+                            plural(f.finished, { one: '{withFailures} of {count} inspection had a failure', other: '{withFailures} of {count} inspections had a failure' }, { count: '{count}', withFailures: '{withFailures}' }),
+                            {
+                              withFailures: <NumberButton value={f.withFailures} label={plural(f.withFailures, { one: '{count} inspection of {form} had a failure', other: '{count} inspections of {form} had a failure' }, { form: f.title })} query={{ metric: 'inspections', formId, failed: true }} onOpen={onOpen} />,
+                              count: <NumberButton value={f.finished} label={plural(f.finished, { one: '{count} inspection of {form} finished', other: '{count} inspections of {form} finished' }, { form: f.title })} query={{ metric: 'inspections', formId }} onOpen={onOpen} />,
+                            },
+                          )}
                         </span>
                       </li>
                     );

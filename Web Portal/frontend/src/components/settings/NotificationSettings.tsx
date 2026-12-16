@@ -12,35 +12,36 @@ import { KIND_WORDS, momentText, pauseChoices, workingDaysText } from '../../lib
 import { canChange, kindsForPerson, matchingPreset, NOTICE_PRESETS, presetPatch, undoPatch, type NoticePreset } from '../../lib/my-settings/presets';
 import { urgentChoiceFrom, urgentSwitches } from '../../lib/my-settings/profile';
 import { SMS_ME_KEY } from './SmsSettings';
+import { msg, plural, t as tx } from '../../lib/i18n';
 
 export const PREFS_KEY = ['notification-prefs'] as const;
 
 /** "Remind me before due": one extra "due soon" reminder for the person's own tasks. `null` = none of their own. */
 const LEAD_OPTIONS: { label: string; value: number | null }[] = [
-  { label: 'No extra reminder', value: null },
-  { label: 'At due time', value: 0 },
-  { label: '1 hour before', value: 60 },
-  { label: '4 hours before', value: 240 },
-  { label: '1 day before', value: 1440 },
-  { label: '2 days before', value: 2880 },
-  { label: '1 week before', value: 10080 },
+  { label: msg('No extra reminder'), value: null },
+  { label: msg('At due time'), value: 0 },
+  { label: msg('1 hour before'), value: 60 },
+  { label: msg('4 hours before'), value: 240 },
+  { label: msg('1 day before'), value: 1440 },
+  { label: msg('2 days before'), value: 2880 },
+  { label: msg('1 week before'), value: 10080 },
 ];
 
 /** The matrix's columns: the bell, phone push and email always; SMS and WhatsApp only where the site sends them. */
 type Column = 'bell' | 'push' | 'email' | 'sms' | 'whatsapp';
 const COLUMN_WORDS: Record<Column, { head: string; word: string }> = {
-  bell: { head: 'In the app', word: 'in the app' },
-  push: { head: 'Phone', word: 'phone push' },
-  email: { head: 'Email', word: 'email' },
+  bell: { head: msg('In the app'), word: msg('in the app') },
+  push: { head: msg('Phone'), word: msg('phone push') },
+  email: { head: msg('Email'), word: msg('email') },
   sms: { head: 'SMS', word: 'SMS' },
   whatsapp: { head: 'WhatsApp', word: 'WhatsApp' },
 };
 
 /** The kinds that can also come by SMS, and the person's switch for each (shown only while the administrator turned it on). */
 const SMS_FOR_KIND: Partial<Record<PolicyKind, { key: keyof SmsPersonKinds; site: 'meeting' | 'approval' | 'urgentOverdue'; note: string }>> = {
-  meetings: { key: 'smsMeeting', site: 'meeting', note: '15 min before' },
-  approvalWaiting: { key: 'smsApproval', site: 'approval', note: 'after a long wait' },
-  overdue: { key: 'smsUrgentOverdue', site: 'urgentOverdue', note: 'Urgent tasks only' },
+  meetings: { key: 'smsMeeting', site: 'meeting', note: msg('15 min before') },
+  approvalWaiting: { key: 'smsApproval', site: 'approval', note: msg('after a long wait') },
+  overdue: { key: 'smsUrgentOverdue', site: 'urgentOverdue', note: msg('Urgent tasks only') },
 };
 
 const field = 'rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11';
@@ -48,15 +49,15 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** The company's quiet hours in words. */
 function companyQuietText(p: PersonPolicy): string {
-  if (p.quietHours.mode === 'custom') return `From ${p.quietHours.start} to ${p.quietHours.end}, and on days off`;
-  return `Outside working hours (${workingDaysText(p.workingDays)}, ${p.hours.start}–${p.hours.end}) and on days off`;
+  if (p.quietHours.mode === 'custom') return tx('From {start} to {end}, and on days off', { start: p.quietHours.start, end: p.quietHours.end });
+  return tx('Outside working hours ({days}, {start}–{end}) and on days off', { days: workingDaysText(p.workingDays), start: p.hours.start, end: p.hours.end });
 }
 
 /** The card's chip: paused, or the preset in use (or "Your own mix"). */
 export function noticesChip(paused: boolean, preset: NoticePreset | null): SettingChip {
-  if (paused) return { text: 'Paused', tone: 'warning' };
+  if (paused) return { text: tx('Paused'), tone: 'warning' };
   const p = NOTICE_PRESETS.find((x) => x.value === preset);
-  return p ? { text: p.label, tone: 'success' } : { text: 'Your own mix', tone: 'info' };
+  return p ? { text: tx(p.label), tone: 'success' } : { text: tx('Your own mix'), tone: 'info' };
 }
 
 /** A row of the matrix: its name, one line, a note (required, off), and a switch (or nothing) per column. */
@@ -105,7 +106,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     onSuccess: (data) => {
       qc.setQueryData(PREFS_KEY, data);
     },
-    onError: () => setProblem('Couldn’t save that change. Please try again.'),
+    onError: () => setProblem(tx('Couldn’t save that change. Please try again.')),
     onSettled: async (_data, _err, body) => {
       await Promise.all([qc.invalidateQueries({ queryKey: PREFS_KEY }), qc.invalidateQueries({ queryKey: PERSON_POLICY_KEY })]);
       // A kind goes back to the server's answer only when nothing was flipped since this save (a later flip
@@ -122,7 +123,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     mutationFn: (input: SmsPersonInput) => smsApi(apiClient).saveMe(input),
     onMutate: () => setProblem(null),
     onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v),
-    onError: () => setProblem('Couldn’t save that change. Please try again.'),
+    onError: () => setProblem(tx('Couldn’t save that change. Please try again.')),
   });
   const undoShown = useRef<Partial<Record<PolicyKind, Partial<Channels>>>>({});
   const test = useMutation({ meta: { quiet: true }, mutationFn: () => notificationsApi(apiClient).sendTest() });
@@ -148,7 +149,7 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   const applyPreset = (p: NoticePreset) => {
     const patch = presetPatch(shownKinds, p);
     if (Object.keys(patch).length === 0) return;
-    setUndo({ label: NOTICE_PRESETS.find((x) => x.value === p)!.label, patch: undoPatch(shownKinds, patch), restore: { channels: structuredClone(prefs.channels ?? {}), muted: [...prefs.muted] } });
+    setUndo({ label: tx(NOTICE_PRESETS.find((x) => x.value === p)!.label), patch: undoPatch(shownKinds, patch), restore: { channels: structuredClone(prefs.channels ?? {}), muted: [...prefs.muted] } });
     take(patch);
     save.mutate({ channels: patch });
   };
@@ -195,9 +196,9 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   if (sms && (smsOn || waOn)) {
     rows.push({
       key: 'superUrgent',
-      label: 'Super Urgent tasks',
-      desc: 'A text when you’re given one, before it’s due and while it’s overdue',
-      note: hasPhone ? null : { text: 'Add your mobile number in Profile first', tone: 'brand' },
+      label: tx('Super Urgent tasks'),
+      desc: tx('A text when you’re given one, before it’s due and while it’s overdue'),
+      note: hasPhone ? null : { text: tx('Add your mobile number in Profile first'), tone: 'brand' },
       cells: {
         sms: smsOn ? { on: urgent.sms, locked: !hasPhone, toggle: () => flipUrgent('sms') } : null,
         whatsapp: waOn ? { on: urgent.whatsapp, locked: !hasPhone, toggle: () => flipUrgent('whatsapp') } : null,
@@ -205,7 +206,8 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
     });
   }
   for (const k of kinds) {
-    const words = KIND_WORDS[k.key] ?? { label: k.key, desc: '' };
+    const known = KIND_WORDS[k.key];
+    const words = known ? { label: tx(known.label), desc: tx(known.desc) } : { label: k.key, desc: '' };
     const ch = channelOf(k);
     const textKind = SMS_FOR_KIND[k.key];
     const textOn = smsOn && textKind !== undefined && sms?.kindsOn?.[textKind.site] !== false;
@@ -213,28 +215,28 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
       key: k.key,
       label: words.label,
       desc: words.desc,
-      note: !k.on ? { text: 'Off for your company', tone: 'muted' } : k.required ? { text: 'Required by your company', tone: 'brand' } : null,
+      note: !k.on ? { text: tx('Off for your company'), tone: 'muted' } : k.required ? { text: tx('Required by your company'), tone: 'brand' } : null,
       cells: {
         bell: { on: k.on && ch.bell, locked: !canChange(k, 'bell'), toggle: () => flip(k, 'bell') },
         push: { on: k.on && ch.push, locked: !canChange(k, 'push') || !ch.bell, toggle: () => flip(k, 'push') },
         email: k.emailChannel ? { on: k.on && ch.email, locked: !canChange(k, 'email'), toggle: () => flip(k, 'email') } : null,
-        sms: textOn && textKind ? { on: personKinds[textKind.key], locked: !hasPhone, toggle: () => flipSmsKind(textKind.key), hint: textKind.note } : null,
+        sms: textOn && textKind ? { on: personKinds[textKind.key], locked: !hasPhone, toggle: () => flipSmsKind(textKind.key), hint: tx(textKind.note) } : null,
       },
     });
   }
   // Automatic rules (16 Dec 2026): texts a rule sends — the person's own switch, by their own way (SMS or WhatsApp).
   if (sms && (smsOn || waOn) && sms.kindsOn?.rule === true) {
-    const cell = { on: personKinds.smsRule, locked: !hasPhone, toggle: () => flipSmsKind('smsRule'), hint: 'SMS or WhatsApp' };
+    const cell = { on: personKinds.smsRule, locked: !hasPhone, toggle: () => flipSmsKind('smsRule'), hint: tx('SMS or WhatsApp') };
     rows.push({
       key: 'ruleTexts',
-      label: 'Texts from automatic rules',
-      desc: 'When an automatic rule sends a text about a task to you',
-      note: hasPhone ? null : { text: 'Add your mobile number in Profile first', tone: 'brand' },
+      label: tx('Texts from automatic rules'),
+      desc: tx('When an automatic rule sends a text about a task to you'),
+      note: hasPhone ? null : { text: tx('Add your mobile number in Profile first'), tone: 'brand' },
       cells: smsOn ? { sms: cell } : { whatsapp: cell },
     });
   }
   if (admin && smsOn && sms) {
-    rows.push({ key: 'system', label: 'System alerts', desc: 'A failed backup, a failing job, a crash or the SMS phone offline', cells: { sms: { on: personKinds.smsSystem, locked: !hasPhone, toggle: () => flipSmsKind('smsSystem') } } });
+    rows.push({ key: 'system', label: tx('System alerts'), desc: tx('A failed backup, a failing job, a crash or the SMS phone offline'), cells: { sms: { on: personKinds.smsSystem, locked: !hasPhone, toggle: () => flipSmsKind('smsSystem') } } });
   }
 
   const grid = { gridTemplateColumns: `minmax(0,1fr) repeat(${columns.length}, 4.5rem)` };
@@ -242,15 +244,14 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
   return (
     <section id="notifications" className="card card-pad scroll-mt-36 lg:scroll-mt-20" aria-labelledby="notifications-heading">
       <SettingCardTitle id="notifications-heading" icon="bell" chip={policy && prefsQ.data ? noticesChip(paused !== null, preset) : null}>
-        What reaches you
-      </SettingCardTitle>
+        {tx('What reaches you')}</SettingCardTitle>
       <p className="mb-4 text-sm text-ink-2">
-        {policy?.companyName ? `${policy.companyName} sets` : 'Your company sets'} the defaults; change them for yourself here. Outside working hours, phone notices and emails wait
-        for the next working morning.
-      </p>
+        {policy?.companyName
+          ? tx('{company} sets the defaults; change them for yourself here. Outside working hours, phone notices and emails wait for the next working morning.', { company: policy.companyName })
+          : tx('Your company sets the defaults; change them for yourself here. Outside working hours, phone notices and emails wait for the next working morning.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       {prefsQ.isError || policyQ.isError ? (
-        <LoadError what="your notification settings" onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />
+        <LoadError what={tx('your notification settings')} onRetry={() => void Promise.all([prefsQ.refetch(), policyQ.refetch()])} />
       ) : !policy ? (
         <div aria-hidden="true" className="h-96 animate-pulse rounded-xl bg-ground" />
       ) : (
@@ -259,14 +260,12 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           <div className="mb-4 grid gap-2">
             <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
               <span id="notice-preset-label" className="text-sm font-medium text-ink">
-                Start from
-              </span>
+                {tx('Start from')}</span>
               {undo ? (
                 <p role="status" className="flex items-center gap-1 text-xs text-ink-2">
-                  “{undo.label}” is on.
+                  {tx('“{preset}” is on.', { preset: undo.label })}
                   <button type="button" onClick={undoPreset} className="inline-flex min-h-8 items-center rounded-md px-2 font-semibold text-brand hover:bg-brand/10 touch-wide:min-h-11">
-                    Undo
-                  </button>
+                    {tx('Undo')}</button>
                 </p>
               ) : null}
             </div>
@@ -276,21 +275,21 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
                   key={p.value}
                   type="button"
                   aria-pressed={preset === p.value}
-                  aria-label={p.label}
+                  aria-label={tx(p.label)}
                   aria-describedby={`notice-preset-${p.value}`}
                   onClick={() => applyPreset(p.value)}
                   className={`flex min-h-11 flex-col items-start rounded-xl border px-3 py-2 text-start transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[rgb(var(--c-brand-text))] ${
                     preset === p.value ? 'border-brand bg-brand/10' : 'border-line hover:border-brand/40 hover:bg-ground'
                   }`}
                 >
-                  <span className={`text-sm font-semibold ${preset === p.value ? 'text-brand' : 'text-ink'}`}>{p.label}</span>
+                  <span className={`text-sm font-semibold ${preset === p.value ? 'text-brand' : 'text-ink'}`}>{tx(p.label)}</span>
                   <span id={`notice-preset-${p.value}`} className="text-xs text-ink-2">
-                    {p.hint}
+                    {tx(p.hint)}
                   </span>
                 </button>
               ))}
             </div>
-            {preset === null ? <p className="text-xs text-ink-2">You have your own mix below. A preset replaces it (and you can undo).</p> : null}
+            {preset === null ? <p className="text-xs text-ink-2">{tx('You have your own mix below. A preset replaces it (and you can undo).')}</p> : null}
           </div>
 
           {/* Pause */}
@@ -298,19 +297,19 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
             {paused ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p role="status" className="text-sm text-ink">
-                  <span className="font-semibold">Paused until {momentText(paused, zone)}.</span> Only what your company requires still comes through.
+                  <span className="font-semibold">{tx('Paused until {moment}.', { moment: momentText(paused, zone) })}</span>{' '}
+                  {tx('Only what your company requires still comes through.')}
                 </p>
                 <Button size="sm" variant="secondary" onClick={() => save.mutate({ pauseUntil: null })} className="touch-wide:!min-h-11">
-                  Resume now
-                </Button>
+                  {tx('Resume now')}</Button>
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-ink">Pause everything except required</div>
-                  <div className="text-xs text-ink-2">The bell still fills; nothing else reaches you until then.</div>
+                  <div className="text-sm font-medium text-ink">{tx('Pause everything except required')}</div>
+                  <div className="text-xs text-ink-2">{tx('The bell still fills; nothing else reaches you until then.')}</div>
                 </div>
-                <div role="group" aria-label="Pause notifications" className="flex flex-wrap gap-1.5">
+                <div role="group" aria-label={tx('Pause notifications')} className="flex flex-wrap gap-1.5">
                   {pauseChoices(now, zone, policy.weekStart).map((c) => (
                     <button
                       key={c.key}
@@ -329,14 +328,14 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           {/* Each kind × channel */}
           <div data-notice-matrix className="text-sm">
             <div aria-hidden="true" className="hidden items-end gap-x-2 border-b border-line pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3 sm:grid" style={grid}>
-              <span>Notice</span>
+              <span>{tx('Notice')}</span>
               {columns.map((c) => (
                 <span key={c} className="text-center">
-                  {COLUMN_WORDS[c].head}
+                  {tx(COLUMN_WORDS[c].head)}
                 </span>
               ))}
             </div>
-            <ul aria-label="What reaches you, and how">
+            <ul aria-label={tx('What reaches you, and how')}>
               {rows.map((r) => (
                 <li key={r.key} data-notice-row={r.key} className="flex flex-col gap-2 border-b border-line py-3 last:border-b-0 sm:grid sm:items-center sm:gap-x-2 sm:py-2.5" style={grid}>
                   <div className="min-w-0">
@@ -356,10 +355,9 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
                       return (
                         <div key={c} className="flex items-center gap-2 sm:flex-col sm:justify-center sm:gap-0">
                           {/* Never disabled while saving: a switch keeps keyboard focus (saves queue one after another). */}
-                          <Toggle on={cell.on} onChange={cell.toggle} label={`${r.label}: ${COLUMN_WORDS[c].word}`} disabled={cell.locked} />
+                          <Toggle on={cell.on} onChange={cell.toggle} label={tx('{notice}: {channel}', { notice: r.label, channel: tx(COLUMN_WORDS[c].word) })} disabled={cell.locked} />
                           <span aria-hidden="true" className="text-xs text-ink-2 sm:hidden">
-                            {COLUMN_WORDS[c].head}
-                            {cell.hint ? ` (${cell.hint})` : ''}
+                            {cell.hint ? tx('{channel} ({hint})', { channel: tx(COLUMN_WORDS[c].head), hint: cell.hint }) : tx(COLUMN_WORDS[c].head)}
                           </span>
                           {cell.hint ? <span className="hidden text-center text-[10px] leading-tight text-ink-3 sm:block">{cell.hint}</span> : null}
                         </div>
@@ -377,10 +375,9 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
                   onChange={(e) => saveSms.mutate({ ...smsBase(), whatsappFallback: e.target.checked })}
                   className="h-4 w-4 cursor-pointer accent-brand touch-wide:h-6 touch-wide:w-6"
                 />
-                If WhatsApp doesn’t work, send an SMS instead
-              </label>
+                {tx('If WhatsApp doesn’t work, send an SMS instead')}</label>
             ) : null}
-            {smsOn || waOn ? <p className="mt-2 text-xs text-ink-2">Texts go to your mobile number. Your quiet hours and Pause hold reminders; meeting texts come anyway.</p> : null}
+            {smsOn || waOn ? <p className="mt-2 text-xs text-ink-2">{tx('Texts go to your mobile number. Your quiet hours and Pause hold reminders; meeting texts come anyway.')}</p> : null}
             {sms?.countryNote ? (
               <p data-sms-country-note role="status" className="mt-2 text-sm text-warning">
                 {sms.countryNote}
@@ -390,14 +387,14 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
 
           {/* Quiet hours */}
           <fieldset className="mt-5 border-t border-line pt-4">
-            <legend className="text-sm font-medium text-ink">Quiet hours</legend>
-            <p className="mb-2 text-xs text-ink-2">Phone notices and emails wait until quiet hours end; the bell still fills.</p>
+            <legend className="text-sm font-medium text-ink">{tx('Quiet hours')}</legend>
+            <p className="mb-2 text-xs text-ink-2">{tx('Phone notices and emails wait until quiet hours end; the bell still fills.')}</p>
             <div className="flex flex-col gap-1">
               {(
                 [
-                  { mode: 'company', label: `My company’s — ${companyQuietText(policy)}` },
-                  { mode: 'custom', label: 'My own hours (in my time zone)' },
-                  { mode: 'off', label: 'None — let everything through' },
+                  { mode: 'company', label: tx('My company’s — {hours}', { hours: companyQuietText(policy) }) },
+                  { mode: 'custom', label: tx('My own hours (in my time zone)') },
+                  { mode: 'off', label: tx('None — let everything through') },
                 ] as const
               ).map((o) => (
                 <label key={o.mode} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink touch-wide:min-h-11">
@@ -409,16 +406,14 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
             {quiet.mode === 'custom' ? (
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                  Quiet from
-                  <input type="time" value={own.start} onChange={(e) => saveOwn({ ...own, start: e.target.value })} className={field} />
+                  {tx('Quiet from')}<input type="time" value={own.start} onChange={(e) => saveOwn({ ...own, start: e.target.value })} className={field} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-medium text-ink-2">
-                  Until
-                  <input type="time" value={own.end} onChange={(e) => saveOwn({ ...own, end: e.target.value })} className={field} />
+                  {tx('Until')}<input type="time" value={own.end} onChange={(e) => saveOwn({ ...own, end: e.target.value })} className={field} />
                 </label>
                 <div className="flex items-center gap-2 text-sm text-ink">
-                  <Toggle on={own.daysOff} onChange={() => saveOwn({ ...own, daysOff: !own.daysOff })} label="Quiet on days off" />
-                  <span aria-hidden="true">Quiet on days off</span>
+                  <Toggle on={own.daysOff} onChange={() => saveOwn({ ...own, daysOff: !own.daysOff })} label={tx('Quiet on days off')} />
+                  <span aria-hidden="true">{tx('Quiet on days off')}</span>
                 </div>
               </div>
             ) : null}
@@ -428,8 +423,8 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
             {(
               [
-                { key: 'meetings', label: 'Meeting reminders come through quiet hours' },
-                { key: 'mentions', label: '@mentions and direct messages come through quiet hours' },
+                { key: 'meetings', label: tx('Meeting reminders come through quiet hours') },
+                { key: 'mentions', label: tx('@mentions and direct messages come through quiet hours') },
               ] as const
             ).map((b) => (
               <div key={b.key} className="flex min-h-9 items-center justify-between gap-3">
@@ -442,18 +437,18 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           {/* One extra "due soon" reminder of their own */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <div className="min-w-0">
-              <div className="text-sm font-medium text-ink">Remind me before due</div>
-              <div className="text-xs text-ink-2">One extra “due soon” reminder for your tasks.</div>
+              <div className="text-sm font-medium text-ink">{tx('Remind me before due')}</div>
+              <div className="text-xs text-ink-2">{tx('One extra “due soon” reminder for your tasks.')}</div>
             </div>
             <select
-              aria-label="Reminder timing"
+              aria-label={tx('Reminder timing')}
               value={prefs.reminderLeadMinutes ?? ''}
               onChange={(e) => save.mutate({ reminderLeadMinutes: e.target.value === '' ? null : Number(e.target.value) })}
               className={field}
             >
               {LEAD_OPTIONS.map((o) => (
                 <option key={o.label} value={o.value ?? ''}>
-                  {o.label}
+                  {tx(o.label)}
                 </option>
               ))}
             </select>
@@ -462,15 +457,17 @@ export function NotificationSettings({ admin = true, runsProjects = true }: { ad
           {/* A test */}
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
             <Button size="sm" variant="secondary" onClick={() => test.mutate()} loading={test.isPending} className="touch-wide:!min-h-11">
-              Send me a test notice
-            </Button>
+              {tx('Send me a test notice')}</Button>
             <p role="status" data-test-notice-result className="min-w-0 flex-1 text-sm text-ink-2">
               {test.isError
-                ? 'Couldn’t send the test. Please try again in a minute.'
+                ? tx('Couldn’t send the test. Please try again in a minute.')
                 : test.data
                   ? test.data.devices > 0
-                    ? `Sent — look at your bell, and at ${test.data.devices === 1 ? 'your phone or browser' : `your ${test.data.devices} phones and browsers`}.`
-                    : 'Sent to your bell. No phone or browser has notices on yet — turn them on under “Notices on this device”.'
+                    ? plural(test.data.devices, {
+                        one: 'Sent — look at your bell, and at your phone or browser.',
+                        other: 'Sent — look at your bell, and at your {count} phones and browsers.',
+                      })
+                    : tx('Sent to your bell. No phone or browser has notices on yet — turn them on under “Notices on this device”.')
                   : null}
             </p>
           </div>

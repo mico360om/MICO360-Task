@@ -24,6 +24,8 @@ import { OnboardingStatusCell } from '../components/onboarding/OnboardingCells';
 import { AccountStatusDialog } from '../components/onboarding/AccountStatusDialog';
 import { EMAIL_OFF_BANNER, invitedText, matchesStatusFilter, NO_ONE_WITH_STATUS, ONBOARDING_FILTERS, type StatusFilter } from '../lib/onboarding';
 import { useAuthStore } from '../stores/auth-store';
+import { t, currentLang } from '../lib/i18n';
+import { fmtDate } from '../lib/i18n/format';
 
 /**
  * 1.24.5: below 1440px (in em as the layout's widths are) one card per client instead of the table — one column on a
@@ -49,12 +51,16 @@ function problemText(err: unknown, fallback: string): string {
 
 /** What the page says once a new client account is made (as User Management says it). */
 function createdNotice({ user, welcome }: CreatedUser): Notice {
-  const whose = user.username ? `${user.username}’s account is ready` : 'The account is ready';
+  const name = user.username;
   // 1.23.6: a temporary password (shown once in the form): they choose their own at the first sign-in.
-  if (user.mustChangePassword) return { text: `${whose}. They choose their own password at their first sign-in.` };
-  if (!welcome) return { text: `${whose}.` };
-  if (welcome.sent) return { text: `${whose}. Welcome email sent to ${welcome.email ?? user.email}.` };
-  return { text: `${whose}, but the welcome email wasn’t sent: ${welcome.why ?? 'it couldn’t be sent'}.`, error: true };
+  if (user.mustChangePassword) return { text: name ? t('{name}’s account is ready. They choose their own password at their first sign-in.', { name }) : t('The account is ready. They choose their own password at their first sign-in.') };
+  if (!welcome) return { text: name ? t('{name}’s account is ready.', { name }) : t('The account is ready.') };
+  if (welcome.sent) {
+    const email = welcome.email ?? user.email;
+    return { text: name ? t('{name}’s account is ready. Welcome email sent to {email}.', { name, email }) : t('The account is ready. Welcome email sent to {email}.', { email }) };
+  }
+  const why = welcome.why ?? t('it couldn’t be sent');
+  return { text: name ? t('{name}’s account is ready, but the welcome email wasn’t sent: {why}.', { name, why }) : t('The account is ready, but the welcome email wasn’t sent: {why}.', { why }), error: true };
 }
 
 interface Notice {
@@ -112,7 +118,7 @@ export function ClientsPage() {
     mutationFn: (c: ClientAccount) => usersApi(apiClient).sendPasswordReset(c.id),
     onSuccess: (out, c) => {
       setResetting(null);
-      setNotice({ text: `Password reset link sent to ${nameOf(c)} (${out.email ?? c.email}).` });
+      setNotice({ text: t('Password reset link sent to {name} ({email}).', { name: nameOf(c), email: out.email ?? c.email }) });
     },
   });
   const statusMut = useMutation({
@@ -120,7 +126,7 @@ export function ClientsPage() {
     onMutate: () => setNotice(null),
     onSuccess: (_r, { c, status }) => {
       setStatusChange(null);
-      setNotice({ text: status === 'ACTIVE' ? `${nameOf(c)} can sign in again.` : `${nameOf(c)} can’t sign in now.` });
+      setNotice({ text: status === 'ACTIVE' ? t('{name} can sign in again.', { name: nameOf(c) }) : t('{name} can’t sign in now.', { name: nameOf(c) }) });
       refresh();
     },
   });
@@ -128,16 +134,16 @@ export function ClientsPage() {
     mutationFn: (c: ClientAccount) => usersApi(apiClient).unlock(c.id),
     onMutate: () => setNotice(null),
     onSuccess: (_r, c) => {
-      setNotice({ text: `${nameOf(c)} can sign in again.` });
+      setNotice({ text: t('{name} can sign in again.', { name: nameOf(c) }) });
       refresh();
     },
-    onError: (err, c) => setNotice({ text: problemText(err, `Couldn’t unlock ${nameOf(c)}.`), error: true }),
+    onError: (err, c) => setNotice({ text: problemText(err, t('Couldn’t unlock {name}.', { name: nameOf(c) })), error: true }),
   });
   const deleteMut = useMutation({
     mutationFn: (c: ClientAccount) => usersApi(apiClient).remove(c.id),
     onSuccess: (_r, c) => {
       setDeleting(null);
-      setNotice({ text: `${nameOf(c)}’s client account was deleted.` });
+      setNotice({ text: t('{name}’s client account was deleted.', { name: nameOf(c) }) });
       refresh();
     },
   });
@@ -150,31 +156,31 @@ export function ClientsPage() {
       setEditing(listed);
       return;
     }
-    void usersApi(apiClient).get(id).then((u) => setEditingUser(u), () => setNotice({ text: 'Couldn’t open that account. Try again.', error: true }));
+    void usersApi(apiClient).get(id).then((u) => setEditingUser(u), () => setNotice({ text: t('Couldn’t open that account. Try again.'), error: true }));
   };
 
   const nameButton = (c: ClientAccount) => (
-    <button type="button" onClick={() => setEditing(c)} aria-label={`Open ${nameOf(c)}`} className={`flex min-w-0 flex-col items-start rounded text-left ${TOUCH}`}>
+    <button type="button" onClick={() => setEditing(c)} aria-label={t('Open {name}', { name: nameOf(c) })} className={`flex min-w-0 flex-col items-start rounded text-start ${TOUCH}`}>
       <bdi className="font-medium text-ink [overflow-wrap:anywhere] hover:text-brand hover:underline">{nameOf(c)}</bdi>
-      <span className="text-xs font-normal text-ink-3 [overflow-wrap:anywhere]">@{c.username}</span>
+      <span className="text-xs font-normal text-ink-3 [overflow-wrap:anywhere]" dir="ltr">@{c.username}</span>
     </button>
   );
   const organisation = (c: ClientAccount) => (c.organisation ? <bdi className="[overflow-wrap:anywhere]">{c.organisation}</bdi> : <span className="text-ink-3">—</span>);
   const projects = (c: ClientAccount) => {
-    if (c.projects.length === 0) return <span className="text-ink-3">None yet</span>;
+    if (c.projects.length === 0) return <span className="text-ink-3">{t('None yet')}</span>;
     const rest = c.projects.length - NAMED;
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-xs font-medium text-ink-2">{projectCount(c.projects.length)}</span>
-        <ul aria-label="Projects" className="flex flex-wrap gap-1">
+        <ul aria-label={t('Projects')} className="flex flex-wrap gap-1">
           {c.projects.slice(0, NAMED).map((p) => (
-            <li key={p.projectId} className="rounded-md bg-ground px-1.5 py-0.5 text-xs text-ink-2 [overflow-wrap:anywhere]" title={p.archived ? 'Archived: hidden in the Client portal' : undefined}>
+            <li key={p.projectId} className="rounded-md bg-ground px-1.5 py-0.5 text-xs text-ink-2 [overflow-wrap:anywhere]" title={p.archived ? t('Archived: hidden in the Client portal') : undefined}>
               <bdi>{p.name}</bdi>
-              {p.archived ? <span> (archived)</span> : null}
+              {p.archived ? <span> {' '}{t('(archived)')}</span> : null}
             </li>
           ))}
         </ul>
-        {rest > 0 ? <span className="text-xs text-ink-3">+{rest} more</span> : null}
+        {rest > 0 ? <span className="text-xs text-ink-3">{t('+{count} more', { count: rest })}</span> : null}
       </div>
     );
   };
@@ -182,7 +188,7 @@ export function ClientsPage() {
     const invited = invitedText(c, timeZone);
     return (
       <>
-        {c.lastLoginAt ? <span className="text-ink">{instantDayText(c.lastLoginAt, timeZone)}</span> : <span className="italic text-ink-2">Never</span>}
+        {c.lastLoginAt ? <span className="text-ink">{currentLang() === 'en' ? instantDayText(c.lastLoginAt, timeZone) : fmtDate(c.lastLoginAt, { timeZone, day: 'numeric', month: 'short', year: 'numeric' })}</span> : <span className="italic text-ink-2">{t('Never')}</span>}
         {invited ? <span className="block text-xs text-ink-2">{invited}</span> : null}
       </>
     );
@@ -197,17 +203,16 @@ export function ClientsPage() {
         <button
           type="button"
           onClick={() => setPreviewing({ clientId: c.id, firstName: c.firstName, lastName: c.lastName, organisation: c.organisation, email: c.email })}
-          aria-label={`Preview as client — ${c.username}`}
-          title="See the Client portal as they see it (nothing is changed or sent)"
+          aria-label={t('Preview as client — {name}', { name: c.username })}
+          title={t('See the Client portal as they see it (nothing is changed or sent)')}
           className={PLAIN}
         >
-          Preview as client
-        </button>
+          {t('Preview as client')}</button>
         <button
           type="button"
           onClick={() => { welcomeMut.reset(); setWelcoming(c); }}
           disabled={!emailEnabled || !!blocked}
-          aria-label={`${invitationLabel(c)} to ${c.username}`}
+          aria-label={t('{action} to {name}', { action: invitationLabel(c), name: c.username })}
           aria-describedby={!emailEnabled ? NOT_SET_UP_ID : undefined}
           title={blocked ?? undefined}
           className={PLAIN}
@@ -218,70 +223,64 @@ export function ClientsPage() {
           type="button"
           onClick={() => { resetMut.reset(); setResetting(c); }}
           disabled={!emailEnabled || c.status !== 'ACTIVE'}
-          aria-label={`Send password reset to ${c.username}`}
+          aria-label={t('Send password reset to {name}', { name: c.username })}
           aria-describedby={!emailEnabled ? NOT_SET_UP_ID : undefined}
-          title={c.status !== 'ACTIVE' ? 'Reactivate the account first' : 'Email them a link to choose a new password (works for an hour)'}
+          title={c.status !== 'ACTIVE' ? t('Reactivate the account first') : t('Email them a link to choose a new password (works for an hour)')}
           className={PLAIN}
         >
-          Send password reset
-        </button>
+          {t('Send password reset')}</button>
         {c.locked ? (
-          <button type="button" onClick={() => unlockMut.mutate(c)} disabled={unlockMut.isPending} aria-label={`Unlock ${c.username}`} className={`${ACTION} border-warning/40 font-semibold text-warning hover:bg-warning-soft`}>
-            Unlock
-          </button>
+          <button type="button" onClick={() => unlockMut.mutate(c)} disabled={unlockMut.isPending} aria-label={t('Unlock {name}', { name: c.username })} className={`${ACTION} border-warning/40 font-semibold text-warning hover:bg-warning-soft`}>
+            {t('Unlock')}</button>
         ) : null}
         {c.status === 'ACTIVE' ? (
-          <button type="button" onClick={() => { statusMut.reset(); setStatusChange({ c, to: 'INACTIVE' }); }} disabled={busy} aria-label={`Deactivate ${c.username}`} className={PLAIN}>
-            Deactivate
-          </button>
+          <button type="button" onClick={() => { statusMut.reset(); setStatusChange({ c, to: 'INACTIVE' }); }} disabled={busy} aria-label={t('Deactivate {name}', { name: c.username })} className={PLAIN}>
+            {t('Deactivate')}</button>
         ) : (
-          <button type="button" onClick={() => { statusMut.reset(); setStatusChange({ c, to: 'ACTIVE' }); }} disabled={busy} aria-label={`Reactivate ${c.username}`} className={PLAIN}>
-            Reactivate
-          </button>
+          <button type="button" onClick={() => { statusMut.reset(); setStatusChange({ c, to: 'ACTIVE' }); }} disabled={busy} aria-label={t('Reactivate {name}', { name: c.username })} className={PLAIN}>
+            {t('Reactivate')}</button>
         )}
-        <button type="button" onClick={() => { deleteMut.reset(); setDeleting(c); }} aria-label={`Delete ${c.username}`} className={`${ACTION} border-line text-danger hover:bg-danger-soft`}>
-          Delete
-        </button>
+        <button type="button" onClick={() => { deleteMut.reset(); setDeleting(c); }} aria-label={t('Delete {name}', { name: c.username })} className={`${ACTION} border-line text-danger hover:bg-danger-soft`}>
+          {t('Delete')}</button>
       </>
     );
   };
 
   const newButton = (
-    <Button onClick={() => setCreating(true)} title="New client" shortcut="new">
-      + New client
-    </Button>
+    <Button onClick={() => setCreating(true)} title={t('New client')} shortcut="new">
+      {t('+ New client')}</Button>
   );
 
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
-        title="Clients"
+        eyebrow={t('Admin')}
+        title={t('Clients')}
         learn="admin"
-        subtitle="People outside the company who follow their projects in the Client portal, and what each may see and do."
+        subtitle={t('People outside the company who follow their projects in the Client portal, and what each may see and do.')}
         actions={newButton}
       />
 
       {notice ? (
         <div role={notice.error ? 'alert' : 'status'} className={`mb-4 flex items-start justify-between gap-3 rounded-lg px-3 py-2 text-sm ${notice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
           <p className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</p>
-          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 opacity-80 hover:opacity-100">✕</button>
+          <button type="button" onClick={() => setNotice(null)} aria-label={t('Dismiss')} className="shrink-0 opacity-80 hover:opacity-100">✕</button>
         </div>
       ) : null}
 
       {!emailEnabled ? (
         <p id={NOT_SET_UP_ID} className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {EMAIL_OFF_BANNER}
+          {t(EMAIL_OFF_BANNER)}
         </p>
       ) : null}
 
       {clients.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor="clients-status" className="text-xs font-medium text-ink-2">Status</label>
+            <label htmlFor="clients-status" className="text-xs font-medium text-ink-2">{t('Status')}</label>
             <select id="clients-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:!min-h-11">
               {ONBOARDING_FILTERS.map((f) => (
-                <option key={f.value} value={f.value}>{f.label}</option>
+                <option key={f.value} value={f.value}>{t(f.label)}</option>
               ))}
             </select>
           </div>
@@ -289,16 +288,16 @@ export function ClientsPage() {
       ) : null}
 
       {q.isLoading ? (
-        <p className="card card-pad text-ink-2" role="status">Loading…</p>
+        <p className="card card-pad text-ink-2" role="status">{t('Loading…')}</p>
       ) : q.isError ? (
         <div className="card card-pad">
-          <LoadError what="the clients" onRetry={() => void q.refetch()} />
+          <LoadError what={t('the clients')} onRetry={() => void q.refetch()} />
         </div>
       ) : clients.length === 0 ? (
         <EmptyState
           titleAs="h2"
-          title="No clients yet"
-          description="A client account lets someone outside the company sign in and follow the projects you give them in the Client portal."
+          title={t('No clients yet')}
+          description={t('A client account lets someone outside the company sign in and follow the projects you give them in the Client portal.')}
           action={newButton}
           icon={
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -309,27 +308,27 @@ export function ClientsPage() {
           }
         />
       ) : statusFilter && shown.length === 0 ? (
-        <p className="card card-pad text-ink-2">{NO_ONE_WITH_STATUS[statusFilter]}</p>
+        <p className="card card-pad text-ink-2">{t(NO_ONE_WITH_STATUS[statusFilter])}</p>
       ) : cards ? (
-        <ul aria-label="Clients" className="grid grid-cols-1 items-start gap-2 md:grid-cols-2">
+        <ul aria-label={t('Clients')} className="grid grid-cols-1 items-start gap-2 md:grid-cols-2">
           {shown.map((c) => (
             <li key={c.id} className="min-w-0 rounded-xl border border-line bg-surface p-3 shadow-soft">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">{nameButton(c)}</div>
                 <div className="flex-none">{status(c)}</div>
               </div>
-              <p className="mt-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]">{c.email}</p>
+              <p className="mt-0.5 text-sm text-ink-2 [overflow-wrap:anywhere]" dir="auto">{c.email}</p>
               <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                 <div className="min-w-0">
-                  <dt className="text-xs text-ink-3">Organisation</dt>
+                  <dt className="text-xs text-ink-3">{t('Organisation')}</dt>
                   <dd className="text-ink-2">{organisation(c)}</dd>
                 </div>
                 <div className="min-w-0">
-                  <dt className="text-xs text-ink-3">Last sign-in</dt>
+                  <dt className="text-xs text-ink-3">{t('Last sign-in')}</dt>
                   <dd className="text-ink-2">{lastSignIn(c)}</dd>
                 </div>
                 <div className="col-span-2 min-w-0">
-                  <dt className="text-xs text-ink-3">Projects</dt>
+                  <dt className="text-xs text-ink-3">{t('Projects')}</dt>
                   <dd className="mt-0.5">{projects(c)}</dd>
                 </div>
               </dl>
@@ -339,16 +338,16 @@ export function ClientsPage() {
         </ul>
       ) : (
         // A safety net only (review): the table fits from 1440 px; a row that still can't scrolls inside the card, never the page.
-        <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label="Clients">
+        <div className="card table-scroll overflow-x-auto" tabIndex={0} role="region" aria-label={t('Clients')}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-2">
-                <th className="min-w-[12rem] p-3">Client</th>
-                <th className="p-3">Organisation</th>
-                <th className="min-w-[9rem] p-3">Projects</th>
-                <th className="whitespace-nowrap p-3">Last sign-in</th>
-                <th className="p-3">Status</th>
-                <th className="w-[15.5rem] p-3 text-right">Actions</th>
+              <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
+                <th className="min-w-[12rem] p-3">{t('Client')}</th>
+                <th className="p-3">{t('Organisation')}</th>
+                <th className="min-w-[9rem] p-3">{t('Projects')}</th>
+                <th className="whitespace-nowrap p-3">{t('Last sign-in')}</th>
+                <th className="p-3">{t('Status')}</th>
+                <th className="w-[15.5rem] p-3 text-end">{t('Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -356,7 +355,7 @@ export function ClientsPage() {
                 <tr key={c.id} className="border-b border-line align-top last:border-0">
                   <td className="p-3">
                     {nameButton(c)}
-                    <span className="mt-0.5 block text-xs text-ink-2 [overflow-wrap:anywhere]">{c.email}</span>
+                    <span className="mt-0.5 block text-xs text-ink-2 [overflow-wrap:anywhere]" dir="auto">{c.email}</span>
                   </td>
                   <td className="p-3 text-ink-2">{organisation(c)}</td>
                   <td className="p-3">{projects(c)}</td>
@@ -375,29 +374,28 @@ export function ClientsPage() {
       {welcoming ? (
         <ConfirmDialog
           title={inviteConfirmTitle(welcoming, nameOf(welcoming))}
-          confirmLabel="Send"
-          keepLabel="Cancel"
+          confirmLabel={t('Send')}
+          keepLabel={t('Cancel')}
           tone="primary"
           busy={welcomeMut.isPending}
-          error={welcomeMut.isError ? problemText(welcomeMut.error, 'Couldn’t send the invitation. Try again.') : null}
+          error={welcomeMut.isError ? problemText(welcomeMut.error, t('Couldn’t send the invitation. Try again.')) : null}
           onConfirm={() => welcomeMut.mutate(welcoming)}
           onClose={() => setWelcoming(null)}
         >
-          They get their username and a link to set their password (it works for 7 days; an earlier invitation stops working). Using the link signs them out on their other devices.
-        </ConfirmDialog>
+          {t('They get their username and a link to set their password (it works for 7 days; an earlier invitation stops working). Using the link signs them out on their other devices.')}</ConfirmDialog>
       ) : null}
       {resetting ? (
         <ConfirmDialog
-          title={`Send a password reset link to ${nameOf(resetting)} (${resetting.email})?`}
-          confirmLabel="Send"
-          keepLabel="Cancel"
+          title={t('Send a password reset link to {name} ({email})?', { name: nameOf(resetting), email: resetting.email })}
+          confirmLabel={t('Send')}
+          keepLabel={t('Cancel')}
           tone="primary"
           busy={resetMut.isPending}
-          error={resetMut.isError ? problemText(resetMut.error, 'Couldn’t send the reset link. Try again.') : null}
+          error={resetMut.isError ? problemText(resetMut.error, t('Couldn’t send the reset link. Try again.')) : null}
           onConfirm={() => resetMut.mutate(resetting)}
           onClose={() => setResetting(null)}
         >
-          {RESET_LINK_NOTE}
+          {t(RESET_LINK_NOTE)}
         </ConfirmDialog>
       ) : null}
       {statusChange ? (
@@ -406,23 +404,22 @@ export function ClientsPage() {
           to={statusChange.to}
           neverSignedIn={!statusChange.c.lastLoginAt && !statusChange.c.activatedAt}
           busy={statusMut.isPending}
-          error={statusMut.isError ? problemText(statusMut.error, `Couldn’t change ${nameOf(statusChange.c)}’s account. Please try again.`) : null}
+          error={statusMut.isError ? problemText(statusMut.error, t('Couldn’t change {name}’s account. Please try again.', { name: nameOf(statusChange.c) })) : null}
           onConfirm={(why) => statusMut.mutate({ c: statusChange.c, status: statusChange.to, why })}
           onClose={() => setStatusChange(null)}
         />
       ) : null}
       {deleting ? (
         <ConfirmDialog
-          title={`Delete ${nameOf(deleting)}’s client account?`}
-          confirmLabel="Delete client"
-          keepLabel="Cancel"
+          title={t('Delete {name}’s client account?', { name: nameOf(deleting) })}
+          confirmLabel={t('Delete client')}
+          keepLabel={t('Cancel')}
           busy={deleteMut.isPending}
-          error={deleteMut.isError ? problemText(deleteMut.error, 'Couldn’t delete. Try again.') : null}
+          error={deleteMut.isError ? problemText(deleteMut.error, t('Couldn’t delete. Try again.')) : null}
           onConfirm={() => deleteMut.mutate(deleting)}
           onClose={() => setDeleting(null)}
         >
-          They can’t sign in to the Client portal any more. This can’t be undone.
-        </ConfirmDialog>
+          {t('They can’t sign in to the Client portal any more. This can’t be undone.')}</ConfirmDialog>
       ) : null}
       {creating ? <CreateUserModal clientOnly onClose={() => setCreating(false)} onCreated={(result) => setNotice(createdNotice(result))} onOpenAccount={openAccount} /> : null}
       {editing ? <EditUserModal user={clientAsUser(editing)} onClose={() => setEditing(null)} /> : null}

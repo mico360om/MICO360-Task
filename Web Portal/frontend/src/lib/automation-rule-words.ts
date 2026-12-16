@@ -14,7 +14,7 @@ import type {
   RunResult,
   TriggerType,
 } from '../api/automation-rules';
-import { msg } from './i18n';
+import { msg, t } from './i18n';
 import { TIME_TRIGGERS } from './automation-rule-sentence';
 
 /**
@@ -308,14 +308,14 @@ export function newAction(type: ActionType): RuleAction {
     case 'ADD_COMMENT':
       return { type, text: '' };
     case 'CREATE_TASK':
-      return { type, title: 'Follow up: {task}', projectId: null, assign: 'SAME', userId: null, dueDays: 3 };
+      return { type, title: t('Follow up: {task}'), projectId: null, assign: 'SAME', userId: null, dueDays: 3 };
     case 'REQUIRE_APPROVAL':
     case 'ARCHIVE':
       return { type };
     case 'EMAIL_CONTACTS':
       return { type, subject: null, message: '' };
     case 'SEND_TEXT':
-      return { type, assignees: true, userIds: [], message: '{task} needs your attention.' };
+      return { type, assignees: true, userIds: [], message: t('{task} needs your attention.') };
   }
 }
 
@@ -337,8 +337,8 @@ export const toInput = (r: AutomationRule): RuleInput => ({
 
 /** "Duplicate": the same rule as a new one, named "… (copy)" and starting switched off. */
 export function copyOf(r: AutomationRule): RuleInput {
-  const name = `${r.name} (copy)`;
-  return { ...toInput(r), name: name.length > 120 ? `${r.name.slice(0, 113)} (copy)` : name, enabled: false };
+  const name = t('{name} (copy)', { name: r.name });
+  return { ...toInput(r), name: name.length > 120 ? t('{name} (copy)', { name: r.name.slice(0, 113) }) : name, enabled: false };
 }
 
 /** "Site, Office" → ['Site', 'Office'] (no blanks, each once). */
@@ -369,46 +369,46 @@ export const delayMinutesOf = (amount: number, unit: DelayUnit) => Math.round(am
 const isTime = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
 
-/** The first thing to fix before the rule can be saved or tested, in words; null when it is ready. */
+/** The first thing to fix before the rule can be saved or tested, in words (in the language in force); null when it is ready. */
 export function ruleProblem(r: RuleInput): string | null {
-  if (!r.companyId) return msg('Pick a company.');
-  if (!r.name.trim()) return msg('Give the rule a name.');
-  if (r.projectIds && r.projectIds.length === 0) return msg('Pick at least one project, or choose all projects.');
-  const t = r.trigger;
-  if (t.type === 'OVERDUE' && !whole(t.days, 1, 365)) return msg('Overdue by: 1 to 365 days.');
-  if (t.type === 'DUE_SOON' && !whole(t.days, 0, 365)) return msg('Due in: 0 to 365 days.');
-  if (t.type === 'STALE' && !whole(t.days, 1, 365)) return msg('No update for: 1 to 365 days.');
-  if (t.type === 'APPROVAL_WAITING' && !whole(t.days, 1, 90)) return msg('Waiting for approval: 1 to 90 days.');
-  if (t.type === 'FIELD_CHANGED' && !t.field.trim()) return msg('Pick the custom field to watch.');
-  if (t.type === 'SCHEDULE' && !isTime(t.time)) return msg('Type the time, such as 08:00.');
-  if (t.type === 'SCHEDULE' && t.every === 'MONTH' && !whole(t.monthDay, 1, 31)) return msg('Day of the month: 1 to 31.');
+  if (!r.companyId) return t('Pick a company.');
+  if (!r.name.trim()) return t('Give the rule a name.');
+  if (r.projectIds && r.projectIds.length === 0) return t('Pick at least one project, or choose all projects.');
+  const tr = r.trigger;
+  if (tr.type === 'OVERDUE' && !whole(tr.days, 1, 365)) return t('Overdue by: 1 to 365 days.');
+  if (tr.type === 'DUE_SOON' && !whole(tr.days, 0, 365)) return t('Due in: 0 to 365 days.');
+  if (tr.type === 'STALE' && !whole(tr.days, 1, 365)) return t('No update for: 1 to 365 days.');
+  if (tr.type === 'APPROVAL_WAITING' && !whole(tr.days, 1, 90)) return t('Waiting for approval: 1 to 90 days.');
+  if (tr.type === 'FIELD_CHANGED' && !tr.field.trim()) return t('Pick the custom field to watch.');
+  if (tr.type === 'SCHEDULE' && !isTime(tr.time)) return t('Type the time, such as 08:00.');
+  if (tr.type === 'SCHEDULE' && tr.every === 'MONTH' && !whole(tr.monthDay, 1, 31)) return t('Day of the month: 1 to 31.');
   if (r.delayMinutes !== null) {
-    if (isTimeTriggerType(t.type)) return msg('A delay can be used only with a “When” that follows a change (not with times or schedules).');
-    if (!whole(r.delayMinutes, 1, DELAY_MAX_MINUTES)) return msg('Wait: 1 minute to 7 days.');
+    if (isTimeTriggerType(tr.type)) return t('A delay can be used only with a “When” that follows a change (not with times or schedules).');
+    if (!whole(r.delayMinutes, 1, DELAY_MAX_MINUTES)) return t('Wait: 1 minute to 7 days.');
   }
   const c = r.conditions;
-  if (c.due?.is === 'WITHIN' && !whole(c.due.days, 0, 365)) return msg('Due within: 0 to 365 days.');
-  if (c.fields.some((f) => !f.field.trim())) return msg('Pick the custom field to check.');
-  if (c.fields.some((f) => f.op !== 'EMPTY' && f.op !== 'NOT_EMPTY' && !f.value.trim())) return msg('Type the value the custom field is compared with.');
-  if (r.actions.length === 0) return msg('Add at least one action.');
-  if (r.actions.length > MAX_ACTIONS) return `Up to ${MAX_ACTIONS} actions.`;
+  if (c.due?.is === 'WITHIN' && !whole(c.due.days, 0, 365)) return t('Due within: 0 to 365 days.');
+  if (c.fields.some((f) => !f.field.trim())) return t('Pick the custom field to check.');
+  if (c.fields.some((f) => f.op !== 'EMPTY' && f.op !== 'NOT_EMPTY' && !f.value.trim())) return t('Type the value the custom field is compared with.');
+  if (r.actions.length === 0) return t('Add at least one action.');
+  if (r.actions.length > MAX_ACTIONS) return t('Up to {count} actions.', { count: MAX_ACTIONS });
   for (const [i, a] of r.actions.entries()) {
-    const n = r.actions.length > 1 ? ` (action ${i + 1})` : '';
-    if (a.type === 'NOTIFY' && a.groups.length === 0 && a.userIds.length === 0) return `Choose who to notify${n}.`;
-    if ((a.type === 'ADD_ASSIGNEE' || a.type === 'ADD_WATCHER' || a.type === 'REPLACE_ASSIGNEES') && !a.userId) return `Pick a person${n}.`;
-    if (a.type === 'ROUND_ROBIN' && a.userIds.length < 2) return `Pick at least two people to take turns${n}.`;
-    if ((a.type === 'ADD_TAG' || a.type === 'REMOVE_TAG') && !a.tag.trim()) return `Type the tag${n}.`;
-    if (a.type === 'ADD_CATEGORY' && !a.category.trim()) return `Type the category${n}.`;
-    if (a.type === 'SET_FIELD' && !a.field.trim()) return `Pick the custom field${n}.`;
-    if (a.type === 'ADD_CHECKLIST' && a.items.filter((x) => x.trim()).length === 0) return `Type at least one checklist item${n}.`;
-    if (a.type === 'ADD_COMMENT' && !a.text.trim()) return `Type the comment${n}.`;
-    if (a.type === 'CREATE_TASK' && !a.title.trim()) return `Type the follow-up task’s title${n}.`;
-    if (a.type === 'CREATE_TASK' && a.assign === 'PERSON' && !a.userId) return `Pick who the follow-up task is for${n}.`;
-    if (a.type === 'EMAIL_CONTACTS' && !a.message.trim()) return `Type the email’s message${n}.`;
-    if (a.type === 'SEND_TEXT' && !a.assignees && a.userIds.length === 0) return `Choose who gets the text${n}.`;
-    if (a.type === 'SEND_TEXT' && !a.message.trim()) return `Type the text message${n}.`;
-    if (a.type === 'SEND_TEXT' && a.message.trim().length > TEXT_MESSAGE_MAX) return `A text message is at most ${TEXT_MESSAGE_MAX} characters${n}.`;
-    if ((a.type === 'SET_DUE_DATE' || a.type === 'SET_START_DATE') && !whole(a.days, -365, 365)) return `Days: −365 to 365${n}.`;
+    const n = r.actions.length > 1 ? t(' (action {number})', { number: i + 1 }) : '';
+    if (a.type === 'NOTIFY' && a.groups.length === 0 && a.userIds.length === 0) return t('Choose who to notify{n}.', { n });
+    if ((a.type === 'ADD_ASSIGNEE' || a.type === 'ADD_WATCHER' || a.type === 'REPLACE_ASSIGNEES') && !a.userId) return t('Pick a person{n}.', { n });
+    if (a.type === 'ROUND_ROBIN' && a.userIds.length < 2) return t('Pick at least two people to take turns{n}.', { n });
+    if ((a.type === 'ADD_TAG' || a.type === 'REMOVE_TAG') && !a.tag.trim()) return t('Type the tag{n}.', { n });
+    if (a.type === 'ADD_CATEGORY' && !a.category.trim()) return t('Type the category{n}.', { n });
+    if (a.type === 'SET_FIELD' && !a.field.trim()) return t('Pick the custom field{n}.', { n });
+    if (a.type === 'ADD_CHECKLIST' && a.items.filter((x) => x.trim()).length === 0) return t('Type at least one checklist item{n}.', { n });
+    if (a.type === 'ADD_COMMENT' && !a.text.trim()) return t('Type the comment{n}.', { n });
+    if (a.type === 'CREATE_TASK' && !a.title.trim()) return t('Type the follow-up task’s title{n}.', { n });
+    if (a.type === 'CREATE_TASK' && a.assign === 'PERSON' && !a.userId) return t('Pick who the follow-up task is for{n}.', { n });
+    if (a.type === 'EMAIL_CONTACTS' && !a.message.trim()) return t('Type the email’s message{n}.', { n });
+    if (a.type === 'SEND_TEXT' && !a.assignees && a.userIds.length === 0) return t('Choose who gets the text{n}.', { n });
+    if (a.type === 'SEND_TEXT' && !a.message.trim()) return t('Type the text message{n}.', { n });
+    if (a.type === 'SEND_TEXT' && a.message.trim().length > TEXT_MESSAGE_MAX) return t('A text message is at most {max} characters{n}.', { max: TEXT_MESSAGE_MAX, n });
+    if ((a.type === 'SET_DUE_DATE' || a.type === 'SET_START_DATE') && !whole(a.days, -365, 365)) return t('Days: −365 to 365{n}.', { n });
   }
   return null;
 }
@@ -439,10 +439,10 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
     title: msg('Overdue 3 days → raise the priority'),
     description: msg('A task 3 days late becomes Urgent and its project managers are told.'),
     rule: {
-      name: 'Raise late work',
+      name: msg('Raise late work'),
       trigger: { type: 'OVERDUE', days: 3, workingDays: false },
       conditions: C,
-      actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }, { type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: '{task} is {days} days overdue' }],
+      actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }, { type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: msg('{task} is {days} days overdue') }],
       delayMinutes: null,
     },
   },
@@ -450,23 +450,23 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
     id: 'done-manager',
     title: msg('Done → tell the manager'),
     description: msg('When a task is marked Done, its project managers hear about it.'),
-    rule: { name: 'Tell the managers when done', trigger: { type: 'TASK_DONE' }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: '{task} is done' }], delayMinutes: null },
+    rule: { name: msg('Tell the managers when done'), trigger: { type: 'TASK_DONE' }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: msg('{task} is done') }], delayMinutes: null },
   },
   {
     id: 'stale-remind',
     title: msg('No update for 7 days → remind the assignee'),
     description: msg('A task nobody has touched for a week reminds the people assigned to it.'),
-    rule: { name: 'Remind about quiet tasks', trigger: { type: 'STALE', days: 7 }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['ASSIGNEES'], userIds: [], message: '{task} has had no update for {days} days' }], delayMinutes: null },
+    rule: { name: msg('Remind about quiet tasks'), trigger: { type: 'STALE', days: 7 }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['ASSIGNEES'], userIds: [], message: msg('{task} has had no update for {days} days') }], delayMinutes: null },
   },
   {
     id: 'super-urgent',
     title: msg('New Super Urgent task → tell the managers'),
     description: msg('A new Super Urgent task notifies its project managers (its assignees already get the Super Urgent alert, by text message where that is set up).'),
     rule: {
-      name: 'Super Urgent: tell the managers',
+      name: msg('Super Urgent: tell the managers'),
       trigger: { type: 'TASK_CREATED' },
       conditions: { ...C, priorities: ['SUPER_URGENT'] },
-      actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: 'Super Urgent: {task}' }],
+      actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: msg('Super Urgent: {task}') }],
       delayMinutes: null,
     },
   },
@@ -474,23 +474,23 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
     id: 'approval-waiting',
     title: msg('Waiting 2 days for approval → remind the approvers'),
     description: msg('A task sent for approval 2 days ago reminds the people who run its project.'),
-    rule: { name: 'Remind approvers', trigger: { type: 'APPROVAL_WAITING', days: 2 }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: '{task} is waiting for your approval' }], delayMinutes: null },
+    rule: { name: msg('Remind approvers'), trigger: { type: 'APPROVAL_WAITING', days: 2 }, conditions: C, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: msg('{task} is waiting for your approval') }], delayMinutes: null },
   },
   {
     id: 'unassigned-new',
     title: msg('New task with nobody assigned → tell the managers'),
     description: msg('Two hours after a task is created, if nobody is assigned yet, its project managers are told.'),
-    rule: { name: 'Nobody assigned', trigger: { type: 'TASK_CREATED' }, conditions: { ...C, noAssignee: true }, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: 'Nobody is assigned to {task}' }], delayMinutes: 120 },
+    rule: { name: msg('Nobody assigned'), trigger: { type: 'TASK_CREATED' }, conditions: { ...C, noAssignee: true }, actions: [{ type: 'NOTIFY', groups: ['PROJECT_MANAGERS'], userIds: [], message: msg('Nobody is assigned to {task}') }], delayMinutes: 120 },
   },
   {
     id: 'weekly-overdue',
     title: msg('Every Sunday → remind about overdue work'),
     description: msg('Each Sunday at 08:00, every open overdue task reminds its assignees.'),
     rule: {
-      name: 'Weekly overdue reminder',
+      name: msg('Weekly overdue reminder'),
       trigger: { type: 'SCHEDULE', every: 'WEEK', weekday: 0, monthDay: 1, time: '08:00' },
       conditions: { ...C, due: { is: 'PAST', days: 7 } },
-      actions: [{ type: 'NOTIFY', groups: ['ASSIGNEES'], userIds: [], message: '{task} is overdue' }],
+      actions: [{ type: 'NOTIFY', groups: ['ASSIGNEES'], userIds: [], message: msg('{task} is overdue') }],
       delayMinutes: null,
     },
   },
@@ -498,11 +498,15 @@ export const RULE_TEMPLATES: RuleTemplate[] = [
     id: 'done-archive',
     title: msg('Done → archive after 7 days'),
     description: msg('Seven days after a task is marked Done, it is archived (it can be unarchived; rules never delete).'),
-    rule: { name: 'Archive finished work', trigger: { type: 'TASK_DONE' }, conditions: C, actions: [{ type: 'ARCHIVE' }], delayMinutes: 7 * 1440 },
+    rule: { name: msg('Archive finished work'), trigger: { type: 'TASK_DONE' }, conditions: C, actions: [{ type: 'ARCHIVE' }], delayMinutes: 7 * 1440 },
   },
 ];
 
 /** A template as a new rule of this company. */
 export function fromTemplate(tpl: RuleTemplate, companyId: string): RuleInput {
-  return { companyId, enabled: true, projectIds: null, ...(JSON.parse(JSON.stringify(tpl.rule)) as RuleTemplate['rule']) };
+  const rule = JSON.parse(JSON.stringify(tpl.rule)) as RuleTemplate['rule'];
+  // The ready-made name and messages in the language in force (then the rule's own words, kept as typed).
+  rule.name = t(rule.name);
+  rule.actions = rule.actions.map((a) => (a.type === 'NOTIFY' && a.message ? { ...a, message: t(a.message) } : a));
+  return { companyId, enabled: true, projectIds: null, ...rule };
 }

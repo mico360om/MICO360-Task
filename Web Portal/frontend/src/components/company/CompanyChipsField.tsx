@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { CompanyLogo } from './CompanyLogo';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
+import { msg, t } from '../../lib/i18n';
 
 /** A company as the field names it. */
 export interface CompanyChoice {
@@ -10,7 +11,7 @@ export interface CompanyChoice {
 }
 
 /** The server's words for a project left without a company. */
-const NEEDS_ONE = 'A project needs at least one company.';
+const NEEDS_ONE = msg('A project needs at least one company.');
 
 function LockIcon() {
   return (
@@ -62,7 +63,7 @@ export function CompanyChipsField({
   const known = new Map<string, CompanyChoice>();
   for (const c of [...all, ...usable]) if (!known.has(c.id)) known.set(c.id, c);
   const usableIds = new Set(usable.map((c) => c.id));
-  const nameOf = (id: string) => known.get(id)?.name ?? 'A company';
+  const nameOf = (id: string) => known.get(id)?.name ?? t('A company');
   const addable = usable.filter((c) => !value.includes(c.id)).sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
   // Opened: the first company has focus.
@@ -118,8 +119,7 @@ export function CompanyChipsField({
   return (
     <div ref={root} role="group" aria-labelledby={labelId} aria-describedby={error ? `${errorId} ${noteId}` : noteId}>
       <span id={labelId} className="mb-1.5 block text-sm font-semibold text-ink">
-        Companies
-      </span>
+        {t('Companies')}</span>
       <div className="flex flex-wrap items-center gap-1.5">
         <ul className="flex max-w-full flex-wrap items-center gap-1.5">
           {value.map((id, i) => {
@@ -136,24 +136,23 @@ export function CompanyChipsField({
                 <CompanyLogo company={company} size={16} />
                 <bdi className="min-w-0 truncate">{name}</bdi>
                 {i === 0 ? (
-                  <span className="flex-none rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand">Main</span>
+                  <span className="flex-none rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand">{t('Main')}</span>
                 ) : !locked ? (
                   <button
                     type="button"
                     onClick={() => onChange([id, ...value.filter((x) => x !== id)])}
                     disabled={disabled}
-                    aria-label={`Make ${name} the main company`}
+                    aria-label={t('Make {name} the main company', { name })}
                     className={`flex-none rounded-full px-2 py-0.5 text-xs font-semibold text-brand transition-colors hover:bg-brand/10 disabled:opacity-50 ${TOUCH_TALL}`}
                   >
-                    Make main
-                  </button>
+                    {t('Make main')}</button>
                 ) : null}
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((x) => x !== id))}
                   disabled={disabled || locked || only}
-                  aria-label={`Remove ${name}`}
-                  title={!locked && only ? NEEDS_ONE : undefined}
+                  aria-label={t('Remove {name}', { name })}
+                  title={!locked && only ? t(NEEDS_ONE) : undefined}
                   className={`grid h-6 w-6 flex-none place-items-center rounded-full text-ink-2 transition-colors enabled:hover:bg-danger-soft enabled:hover:text-danger disabled:cursor-not-allowed disabled:opacity-60 touch-wide:-my-2.5 ${TOUCH_SQUARE}`}
                 >
                   {locked ? (
@@ -179,14 +178,13 @@ export function CompanyChipsField({
               className={`inline-flex items-center gap-1 rounded-full border border-dashed border-line px-3 py-1 text-sm font-semibold text-brand transition-colors hover:border-brand disabled:opacity-50 ${TOUCH_TALL}`}
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-              Add company
-            </button>
+              {t('Add company')}</button>
             {open ? (
               <div
                 ref={menu}
                 id={menuId}
                 role="menu"
-                aria-label="Add company"
+                aria-label={t('Add company')}
                 onKeyDown={onMenuKey}
                 className="absolute start-0 top-full z-20 mt-1 max-h-64 w-max min-w-[12rem] max-w-[min(24rem,85vw)] overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-lift"
               >
@@ -217,8 +215,7 @@ export function CompanyChipsField({
         </p>
       ) : null}
       <p id={noteId} className="mt-1.5 text-xs text-ink-2">
-        The main company’s logo and name go on the project’s PDFs and emails.
-      </p>
+        {t('The main company’s logo and name go on the project’s PDFs and emails.')}</p>
     </div>
   );
 }

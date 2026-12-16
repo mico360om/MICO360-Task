@@ -7,8 +7,9 @@ import { useDialog } from '../../hooks/useDialog';
 import { ModalPortal } from '../ui/ModalPortal';
 import { LoadError } from '../ui/LoadError';
 import { shortDay } from '../../lib/management';
-import { plural } from './parts';
 import { TaskKey } from '../TaskKey';
+import { plural, t as tx } from '../../lib/i18n';
+import { clockText } from '../../lib/day-words';
 
 const TONE: Record<NonNullable<ItemRow['tone']>, string> = {
   danger: 'text-danger',
@@ -18,38 +19,56 @@ const TONE: Record<NonNullable<ItemRow['tone']>, string> = {
 };
 const ROW = 'flex w-full min-w-0 flex-col gap-0.5 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-ground focus-visible:bg-ground touch-wide:!min-h-11';
 /** What a list counts, in words ("4 tasks", "1 day"). */
-const UNIT: Record<ItemMetric, [string, string]> = {
-  'late-tasks': ['task', 'tasks'],
-  'late-milestones': ['milestone', 'milestones'],
-  'missing-checks': ['check', 'checks'],
-  'checks-due': ['check', 'checks'],
-  'checks-done': ['check', 'checks'],
-  'checks-done-late': ['check', 'checks'],
-  'checks-no-report': ['check', 'checks'],
-  'follow-ups': ['task', 'tasks'],
-  inspections: ['inspection', 'inspections'],
-  'failed-item': ['inspection', 'inspections'],
-  'failed-form': ['failed item', 'failed items'],
-  'person-overloaded': ['day', 'days'],
-  'person-actions': ['action item', 'action items'],
-  'overdue-actions': ['action item', 'action items'],
-  projects: ['project', 'projects'],
-  'people-overloaded': ['person', 'people'],
-  'awaiting-approval': ['task', 'tasks'],
-};
+function countText(metric: ItemMetric, n: number): string {
+  switch (metric) {
+    case 'late-tasks':
+    case 'follow-ups':
+    case 'awaiting-approval':
+      return plural(n, { one: '{count} task', other: '{count} tasks' });
+    case 'late-milestones':
+      return plural(n, { one: '{count} milestone', other: '{count} milestones' });
+    case 'missing-checks':
+    case 'checks-due':
+    case 'checks-done':
+    case 'checks-done-late':
+    case 'checks-no-report':
+      return plural(n, { one: '{count} check', other: '{count} checks' });
+    case 'inspections':
+    case 'failed-item':
+      return plural(n, { one: '{count} inspection', other: '{count} inspections' });
+    case 'failed-form':
+      return plural(n, { one: '{count} failed item', other: '{count} failed items' });
+    case 'person-overloaded':
+      return plural(n, { one: '{count} day', other: '{count} days' });
+    case 'person-actions':
+    case 'overdue-actions':
+      return plural(n, { one: '{count} action item', other: '{count} action items' });
+    case 'projects':
+      return plural(n, { one: '{count} project', other: '{count} projects' });
+    case 'people-overloaded':
+      return plural(n, { one: '{count} person', other: '{count} people' });
+    default:
+      return plural(n, { one: '{count} item', other: '{count} items' });
+  }
+}
 
 /** "Finished Wed 21 Oct, 12:00" in the company time zone. */
 function finishedText(at: string, timeZone: string): string {
   const d = new Date(at);
   const day = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-  return `Finished ${shortDay(day)}, ${time}`;
+  return tx('Finished {day}, {time}', { day: shortDay(day), time: clockText(d, timeZone) });
 }
 
 function RowBody({ row, timeZone }: { row: ItemRow; timeZone: string }) {
   // Days late are working days (the server counts the project's company's); late only by days off: "Late".
   const late = row.daysLate !== null && row.daysLate !== undefined;
-  const due = late ? (row.daysLate! > 0 ? `${plural(row.daysLate!, 'working day')} late` : 'Late') : row.due ? `Due ${shortDay(row.due)}` : null;
+  const due = late
+    ? row.daysLate! > 0
+      ? plural(row.daysLate!, { one: '{count} working day late', other: '{count} working days late' })
+      : tx('Late')
+    : row.due
+      ? tx('Due {day}', { day: shortDay(row.due) })
+      : null;
   return (
     <>
       <span className="flex min-w-0 items-baseline gap-2">
@@ -100,7 +119,6 @@ export function ItemsSheet({
   const dialogRef = useDialog<HTMLDivElement>(onClose, { initialFocus: 'container' });
   const q = useQuery({ queryKey: managementItemsKey(filters, query), queryFn: () => managementApi(apiClient).items(filters, query) });
   const data = q.data;
-  const unit = UNIT[query.metric] ?? ['item', 'items'];
   const workload = `/workload?week=${encodeURIComponent(workloadWeek)}`;
 
   const open = (row: ItemRow) => {
@@ -114,7 +132,7 @@ export function ItemsSheet({
         <div>
           <Link className={ROW} to={workload}>{body}</Link>
           {row.tasks?.length ? (
-            <ul className="mb-2 ms-3 flex flex-col gap-0.5" aria-label={`Tasks due ${row.title}`}>
+            <ul className="mb-2 ms-3 flex flex-col gap-0.5" aria-label={tx('Tasks due {day}', { day: row.title })}>
               {row.tasks.map((t) => (
                 <li key={t.id}>
                   <button type="button" onClick={() => onOpenTask(t.id)} className="flex w-full min-w-0 items-baseline gap-2 rounded-md px-2 py-1 text-start text-sm hover:bg-ground touch-wide:!min-h-11">
@@ -153,10 +171,10 @@ export function ItemsSheet({
                 <bdi>{data?.title ?? label}</bdi>
               </h2>
               <p className="text-sm text-ink-2" role="status">
-                {data ? (data.total ? `${data.total} ${data.total === 1 ? unit[0] : unit[1]}` : 'Nothing here now.') : q.isLoading ? 'Loading…' : ''}
+                {data ? (data.total ? countText(query.metric, data.total) : tx('Nothing here now.')) : q.isLoading ? tx('Loading…') : ''}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
+            <button type="button" onClick={onClose} aria-label={tx('Close')} className="grid h-9 w-9 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11 touch-wide:w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
@@ -168,7 +186,7 @@ export function ItemsSheet({
                 ))}
               </div>
             ) : q.isError ? (
-              <LoadError what="this list" onRetry={() => void q.refetch()} className="p-3" />
+              <LoadError what={tx('this list')} onRetry={() => void q.refetch()} className="p-3" />
             ) : data && data.rows.length ? (
               <ul className="divide-y divide-line">
                 {data.rows.map((row) => (
@@ -176,11 +194,11 @@ export function ItemsSheet({
                 ))}
               </ul>
             ) : (
-              <p className="p-3 text-sm text-ink-2">Nothing to list.</p>
+              <p className="p-3 text-sm text-ink-2">{tx('Nothing to list.')}</p>
             )}
           </div>
           {data && data.total > data.rows.length ? (
-            <p className="border-t border-line px-4 py-2 text-xs text-ink-2">Showing the first {data.rows.length} of {data.total}.</p>
+            <p className="border-t border-line px-4 py-2 text-xs text-ink-2">{tx('Showing the first {shown} of {total}.', { shown: data.rows.length, total: data.total })}</p>
           ) : null}
         </div>
       </div>

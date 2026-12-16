@@ -5,6 +5,7 @@ import { systemSettingsApi } from '../../api/system-settings';
 import { Toggle } from '../ui/Toggle';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
+import { t } from '../../lib/i18n';
 
 export const ROOMS_SETTING_KEY = 'rooms.enabled';
 
@@ -29,30 +30,29 @@ export function RoomsSwitchSettings() {
       // The menus, pages and meeting form follow /config.
       void qc.invalidateQueries({ queryKey: ['app-config'] });
     },
-    onError: () => setProblem('Couldn’t save the setting. Please try again.'),
+    onError: () => setProblem(t('Couldn’t save the setting. Please try again.')),
   });
   return (
     <section className="card card-pad h-full" aria-labelledby="rooms-switch-heading">
-      <SettingCardTitle id="rooms-switch-heading" icon="rooms">Meeting rooms</SettingCardTitle>
+      <SettingCardTitle id="rooms-switch-heading" icon="rooms">{t('Meeting rooms')}</SettingCardTitle>
       <p id="rooms-switch-hint" className="mb-4 text-sm text-ink-2">
-        When off, Rooms is hidden for everyone and door screens show that rooms are not in use. Nothing is deleted.
-      </p>
+        {t('When off, Rooms is hidden for everyone and door screens show that rooms are not in use. Nothing is deleted.')}</p>
       {problem && !asking ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <div className="flex items-center justify-between gap-3 border-t border-line py-3">
-        <div className="text-sm font-medium text-ink">{on ? 'On' : 'Off'}</div>
+        <div className="text-sm font-medium text-ink">{on ? t('On') : t('Off')}</div>
         <Toggle
           on={on}
           disabled={q.isLoading || save.isPending}
           onChange={() => (on ? setAsking(true) : save.mutate(true))}
-          label="Meeting rooms"
+          label={t('Meeting rooms')}
           describedBy="rooms-switch-hint"
         />
       </div>
       {asking ? (
         <ConfirmDialog
-          title="Turn off meeting rooms?"
-          confirmLabel="Turn off"
-          keepLabel="Keep it on"
+          title={t('Turn off meeting rooms?')}
+          confirmLabel={t('Turn off')}
+          keepLabel={t('Keep it on')}
           busy={save.isPending}
           error={problem}
           onConfirm={() => save.mutate(false)}
@@ -61,9 +61,7 @@ export function RoomsSwitchSettings() {
             setProblem(null);
           }}
         >
-          Rooms will be hidden for everyone, including administrators. Door screens will show that rooms are not in use.
-          Rooms, bookings and settings are kept, and come back when you turn it on again.
-        </ConfirmDialog>
+          {t('Rooms will be hidden for everyone, including administrators. Door screens will show that rooms are not in use. Rooms, bookings and settings are kept, and come back when you turn it on again.')}</ConfirmDialog>
       ) : null}
     </section>
   );

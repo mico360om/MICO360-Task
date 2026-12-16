@@ -1,8 +1,8 @@
-import { ARCHIVED_NOTICE } from '../../lib/companies';
 import { useSignOut } from '../../lib/useSignOut';
 import { SignOutWarning } from '../SignOutWarning';
 import { Button } from '../ui/Button';
 import { BuildingIcon } from './CompanyLogo';
+import { t } from '../../lib/i18n';
 
 /**
  * The whole page for someone whose companies are all archived (administrators never see it):
@@ -16,11 +16,10 @@ export function ArchivedCompanyState() {
         <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand/10 text-brand">
           <BuildingIcon size={24} />
         </div>
-        <h1 className="text-base font-semibold text-ink">{ARCHIVED_NOTICE}</h1>
+        <h1 className="text-base font-semibold text-ink">{t('Your company is archived — ask an administrator.') /* lib/companies ARCHIVED_NOTICE, a shared file that imports nothing */}</h1>
         {unsent !== null ? <SignOutWarning unsent={unsent} onConfirm={() => signOut({ force: true })} onCancel={cancel} className="w-full text-start" /> : null}
         <Button variant="secondary" onClick={() => signOut()} className="mt-1 touch-wide:!min-h-11">
-          Sign out
-        </Button>
+          {t('Sign out')}</Button>
       </div>
     </div>
   );

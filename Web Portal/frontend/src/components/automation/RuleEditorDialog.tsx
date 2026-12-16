@@ -20,7 +20,7 @@ import {
   type ConditionKind,
   type DelayUnit,
 } from '../../lib/automation-rule-words';
-import { ruleSummary } from '../../lib/automation-rule-sentence';
+import { ruleText } from '../../lib/automation-rule-text';
 import { ApiError } from '../../lib/api-client';
 import { t } from '../../lib/i18n';
 import { useDialog } from '../../hooks/useDialog';
@@ -86,7 +86,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
     const name = (u: string) => options.people.find((p) => p.id === u)?.name ?? t('someone');
     const company = options.companies.find((c) => c.id === r.companyId)?.name ?? null;
     const projectName = (p: string) => options.projects.find((x) => x.id === p)?.name ?? t('a project');
-    return ruleSummary(rule, name, { company, projects: rule.projectIds?.map(projectName) ?? null }, projectName);
+    return ruleText(rule, name, { company, projects: rule.projectIds?.map(projectName) ?? null }, projectName);
   })();
 
   const save = useMutation({
@@ -111,7 +111,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
   };
   const runTest = () => {
     const input = current();
-    const p = ruleProblem(input) ?? (taskKey.trim() ? null : 'Type a task number to test on, such as ACME-12.');
+    const p = ruleProblem(input) ?? (taskKey.trim() ? null : t('Type a task number to test on, such as ACME-12.'));
     setProblem(p ? t(p) : null);
     if (!p) test.mutate(input);
   };
@@ -149,7 +149,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                   <span className="font-medium text-ink">{t('Company')}</span>
                   <select className={fieldClass()} value={r.companyId} disabled={!!id} onChange={(e) => patch({ companyId: e.target.value, projectIds: null })}>
                     {options.companies.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
+                      <option key={c.id} value={c.id} dir="auto">{c.name}</option>
                     ))}
                   </select>
                 </label>
@@ -354,7 +354,7 @@ export function RuleEditorDialog({ id, initial, options, onDone }: { id: string 
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="grid gap-1 text-sm">
                     <span className="font-medium text-ink">{t('Test on a task')}</span>
-                    <input className={fieldClass()} value={taskKey} onChange={(e) => (setTested(null), setTaskKey(e.target.value))} placeholder="ACME-12" maxLength={40} data-rule-test-task />
+                    <input className={fieldClass()} value={taskKey} onChange={(e) => (setTested(null), setTaskKey(e.target.value))} placeholder={t('ACME-12')} maxLength={40} data-rule-test-task />
                   </label>
                   <Button type="button" variant="secondary" onClick={runTest} loading={test.isPending}>
                     {t('Test')}

@@ -3,6 +3,7 @@ import type { ManagementFilters as Filters, OptionProject } from '../../api/mana
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { DEFAULT_STATUSES, PERIODS, PROJECT_STATUSES, STATUS_LABEL, isDefaultFilters } from '../../lib/management';
+import { plural, t } from '../../lib/i18n';
 
 const CHIP =
   'relative flex min-h-8 cursor-pointer select-none items-center rounded-full border px-3 py-1 text-sm transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[rgb(var(--c-brand-text))] touch-wide:!min-h-11';
@@ -14,7 +15,12 @@ function ProjectPicker({ projects, chosen, onChange }: { projects: OptionProject
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const label = chosen.length === 0 ? 'Projects: All' : chosen.length === 1 ? `Projects: ${projects.find((p) => p.id === chosen[0])?.name ?? '1 chosen'}` : `Projects: ${chosen.length} chosen`;
+  const label =
+    chosen.length === 0
+      ? t('Projects: All')
+      : chosen.length === 1
+        ? t('Projects: {name}', { name: projects.find((p) => p.id === chosen[0])?.name ?? t('1 chosen') })
+        : t('Projects: {count} chosen', { count: chosen.length });
   const listed = q.trim() ? projects.filter((p) => `${p.name} ${p.code}`.toLowerCase().includes(q.trim().toLowerCase())) : projects;
 
   useEffect(() => {
@@ -48,7 +54,7 @@ function ProjectPicker({ projects, chosen, onChange }: { projects: OptionProject
         <div
           id={panelId}
           role="dialog"
-          aria-label="Projects to show"
+          aria-label={t('Projects to show')}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.stopPropagation();
@@ -59,10 +65,9 @@ function ProjectPicker({ projects, chosen, onChange }: { projects: OptionProject
           className="absolute start-0 z-30 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-card"
         >
           <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-            <span className="text-xs text-ink-2">{chosen.length ? `${chosen.length} chosen` : 'All projects'}</span>
+            <span className="text-xs text-ink-2">{chosen.length ? t('{count} chosen', { count: chosen.length }) : t('All projects')}</span>
             <button type="button" onClick={() => onChange([])} disabled={chosen.length === 0} className="rounded px-1.5 py-1 text-xs font-semibold text-brand hover:bg-ground disabled:opacity-50 touch-wide:!min-h-11">
-              Show all
-            </button>
+              {t('Show all')}</button>
           </div>
           {projects.length > 8 ? (
             <input
@@ -70,8 +75,8 @@ function ProjectPicker({ projects, chosen, onChange }: { projects: OptionProject
               value={q}
               dir="auto"
               onChange={(e) => setQ(e.target.value)}
-              aria-label="Find a project"
-              placeholder="Find a project"
+              aria-label={t('Find a project')}
+              placeholder={t('Find a project')}
               className="mb-1.5 w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand"
             />
           ) : null}
@@ -82,11 +87,11 @@ function ProjectPicker({ projects, chosen, onChange }: { projects: OptionProject
                   <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} aria-label={p.name} className="h-4 w-4 accent-[rgb(var(--c-brand))]" />
                   <ProjectAvatar project={p} size="xs" />
                   <span dir="auto" className="min-w-0 flex-1 truncate">{p.name}</span>
-                  <span className="flex-none text-[11px] text-ink-3">{STATUS_LABEL[p.status]}</span>
+                  <span className="flex-none text-[11px] text-ink-3">{t(STATUS_LABEL[p.status])}</span>
                 </label>
               </li>
             ))}
-            {listed.length === 0 ? <li className="px-2 py-2 text-xs text-ink-3">No project matches.</li> : null}
+            {listed.length === 0 ? <li className="px-2 py-2 text-xs text-ink-3">{t('No project matches.')}</li> : null}
           </ul>
         </div>
       ) : null}
@@ -119,15 +124,15 @@ export function ManagementFilters({ filters, projects, owners, onChange }: { fil
         />
         <div className="w-full min-w-0 sm:w-56 touch-wide:[&_button]:!min-h-11">
           <SearchableSelect
-            ariaLabel="Owner"
+            ariaLabel={t('Owner')}
             value={filters.ownerId ?? ''}
             onChange={(v) => set({ ownerId: v || null })}
-            placeholder="Owner: Anyone"
-            options={[{ value: '', label: 'Owner: Anyone' }, ...owners.map((o) => ({ value: o.id, label: o.name }))]}
+            placeholder={t('Owner: Anyone')}
+            options={[{ value: '', label: t('Owner: Anyone') }, ...owners.map((o) => ({ value: o.id, label: o.name }))]}
           />
         </div>
         <fieldset className="flex min-w-0 items-center gap-1 rounded-lg border border-line p-0.5">
-          <legend className="sr-only">Period</legend>
+          <legend className="sr-only">{t('Period')}</legend>
           {PERIODS.map((w) => (
             <label
               key={w}
@@ -136,24 +141,23 @@ export function ManagementFilters({ filters, projects, owners, onChange }: { fil
               }`}
             >
               <input type="radio" name="mgmt-period" className="sr-only" checked={filters.weeks === w} onChange={() => set({ weeks: w })} />
-              {w} weeks
+              {plural(w, { one: '{count} week', other: '{count} weeks' })}
             </label>
           ))}
         </fieldset>
         {!isDefaultFilters(filters) ? (
           <button type="button" onClick={() => onChange({ projectIds: [], ownerId: null, statuses: [...DEFAULT_STATUSES], weeks: 12 })} className="tap rounded-lg px-2 text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11">
-            Clear filters
-          </button>
+            {t('Clear filters')}</button>
         ) : null}
       </div>
       <fieldset className="flex flex-wrap items-center gap-2">
-        <legend className="me-1 float-start text-xs font-semibold uppercase tracking-wide text-ink-3">Status</legend>
+        <legend className="me-1 float-start text-xs font-semibold uppercase tracking-wide text-ink-3">{t('Status')}</legend>
         {PROJECT_STATUSES.map((s) => {
           const on = filters.statuses.includes(s);
           return (
             <label key={s} className={`${CHIP} ${on ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:border-brand/30'}`}>
               <input type="checkbox" className="sr-only" checked={on} onChange={() => toggleStatus(s)} />
-              {STATUS_LABEL[s]}
+              {t(STATUS_LABEL[s])}
             </label>
           );
         })}

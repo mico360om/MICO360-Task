@@ -40,6 +40,8 @@ import { Link } from 'react-router-dom';
 import { kpiLinkState } from '../lib/kpi-from';
 import { SignInAsButton } from './impersonation/SignInAsButton';
 import { isImpersonating } from '../lib/impersonation';
+import { t, msg } from '../lib/i18n';
+import { ruleText } from '../lib/account-rule-words';
 
 export interface EditUserModalProps {
   user: ApiUser;
@@ -49,10 +51,10 @@ export interface EditUserModalProps {
 /** Said on the New password box when Save changes is pressed with a password typed but not reset. */
 
 const ROLE_OPTIONS: { value: string; label: string; hint: string }[] = [
-  { value: 'ADMIN', label: 'Administrator', hint: 'Full access — manage users, settings and every project.' },
+  { value: 'ADMIN', label: msg('Administrator'), hint: msg('Full access — manage users, settings and every project.') },
   // Manager role (10 Dec 2026): between Employee and Administrator, for their companies only.
-  { value: 'MANAGER', label: 'Manager', hint: MANAGER_HINT },
-  { value: 'EMPLOYEE', label: 'Employee', hint: 'Works on assigned tasks and projects.' },
+  { value: 'MANAGER', label: msg('Manager'), hint: MANAGER_HINT },
+  { value: 'EMPLOYEE', label: msg('Employee'), hint: msg('Works on assigned tasks and projects.') },
 ];
 
 const SECTION = 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2';
@@ -100,7 +102,7 @@ function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUs
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={`Edit ${user.username}`}
+          aria-label={t('Edit {name}', { name: user.username })}
           className={`keyboard-flow-cramped card relative flex ${dialogPanel(size)} animate-scale-in flex-col overflow-hidden`}
         >
           <header className="flex flex-none items-start gap-3 border-b border-line px-4 py-3.5 sm:gap-4 sm:px-6">
@@ -108,12 +110,12 @@ function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUs
               <Avatar name={name} src={user.avatarUrl ?? null} size="lg" decorative />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-2">Manage account</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-ink-2">{t('Manage account')}</p>
               <h2 dir="auto" className="font-display text-xl font-bold text-ink [overflow-wrap:anywhere]">{user.firstName} {user.lastName}</h2>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                <span className="text-sm text-ink-2">@{user.username}</span>
+                <span className="text-sm text-ink-2" dir="ltr">@{user.username}</span>
                 {user.roles.map((r) => (
-                  <Badge key={r} tone="brand">{ROLE_LABELS[r] ?? r}</Badge>
+                  <Badge key={r} tone="brand">{ROLE_LABELS[r] ? t(ROLE_LABELS[r]) : r}</Badge>
                 ))}
                 <Badge tone={status.tone} dot>{status.label}</Badge>
                 {/* 12 Dec 2026 (owner): their performance (staff only: a client account has none). */}
@@ -121,18 +123,18 @@ function AccountDialog({ user, onClose, children, size = 'wide' }: { user: ApiUs
                   <Link
                     to={user.id === myId ? '/performance' : `/performance/${encodeURIComponent(user.id)}`}
                     state={user.id === myId ? undefined : kpiLinkState('/admin/users')}
-                    aria-label={`Performance of ${user.username}`}
+                    aria-label={t('Performance of {name}', { name: user.username })}
                     className="inline-flex items-center gap-1 rounded-lg px-1 text-sm font-semibold text-brand hover:underline touch-wide:!min-h-11"
                   >
-                    Performance
-                    <span aria-hidden="true">→</span>
+                    {t('Performance')}
+                    <span aria-hidden="true" className="inline-block rtl:-scale-x-100">→</span>
                   </Link>
                 )}
                 {/* Sign in as (12 Dec 2026): see and do everything as this person for up to an hour; beside Performance. */}
                 <SignInAsButton user={user} className="touch-wide:!min-h-11" />
               </div>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
+            <button type="button" onClick={onClose} aria-label={t('Close')} title={t('Close (Esc)')} className="grid h-10 w-10 flex-none place-items-center rounded-lg text-ink-2 transition-colors hover:bg-ground hover:text-ink touch-wide:!h-11 touch-wide:!w-11">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </header>
@@ -156,18 +158,16 @@ function DialogFooter({ onClose, saving = false, disabled = false, dirty, saves 
             {dirty ? (
               <>
                 <span className="h-2 w-2 flex-none rounded-full bg-warning" aria-hidden="true" />
-                Unsaved changes
-              </>
+                {t('Unsaved changes')}</>
             ) : null}
           </p>
           {saves ? <p id="eu-saves" className="max-md:sr-only">{saves}</p> : null}
         </div>
       ) : null}
       <button type="button" onClick={onClose} className="!min-h-[44px] flex-1 rounded-xl border border-line px-4 text-sm font-semibold text-ink transition-colors hover:bg-ground sm:flex-none">
-        Close
-      </button>
+        {t('Close')}</button>
       <Button type="submit" shortcut="save" showShortcut disabled={disabled} loading={saving} aria-describedby={saves ? 'eu-saves' : undefined} className="!min-h-[44px] flex-[2] sm:min-w-[9.5rem] sm:flex-none">
-        {saving ? 'Saving…' : 'Save changes'}
+        {saving ? t('Saving…') : t('Save changes')}
       </Button>
     </div>
   );
@@ -257,30 +257,30 @@ function ProfileFields({ values, onChange, firstRef, more, saved, userId, client
   const describe = (...ids: (string | false | null | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className={SECTION}><h3>Profile</h3></legend>
+      <legend className={SECTION}><h3>{t('Profile')}</h3></legend>
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="eu-first" required>First name</FieldLabel>
+          <FieldLabel htmlFor="eu-first" required>{t('First name')}</FieldLabel>
           <input id="eu-first" ref={firstRef} dir="auto" value={values.firstName} onChange={(e) => onChange({ firstName: e.target.value })} className={fieldClass(false)} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <FieldLabel htmlFor="eu-last" required>Last name</FieldLabel>
+          <FieldLabel htmlFor="eu-last" required>{t('Last name')}</FieldLabel>
           <input id="eu-last" dir="auto" value={values.lastName} onChange={(e) => onChange({ lastName: e.target.value })} className={fieldClass(false)} />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-username" required>Username</FieldLabel>
+        <FieldLabel htmlFor="eu-username" required>{t('Username')}</FieldLabel>
         <input id="eu-username" value={values.username} onChange={(e) => onChange({ username: e.target.value })} autoComplete="off" spellCheck={false} maxLength={191} aria-invalid={usernameRule || found?.username ? true : undefined} aria-describedby={describe('eu-username-hint', usernameRule && 'eu-username-error', found?.username && 'eu-username-taken')} className={fieldClass(!!usernameRule || !!found?.username)} />
-        <p id="eu-username-hint" className="text-xs text-ink-2">{RULE_WORDS.username}</p>
-        {usernameRule ? <p id="eu-username-error" className="text-xs text-danger">{usernameRule}</p> : null}
+        <p id="eu-username-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.username)}</p>
+        {usernameRule ? <p id="eu-username-error" className="text-xs text-danger">{ruleText(usernameRule)}</p> : null}
         <UsernameTaken id="eu-username-taken" match={found?.username ?? null} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-email" required>Email</FieldLabel>
+        <FieldLabel htmlFor="eu-email" required>{t('Email')}</FieldLabel>
         <input id="eu-email" type="email" value={values.email} onChange={(e) => onChange({ email: e.target.value })} autoComplete="off" spellCheck={false} maxLength={191} aria-invalid={emailRule || found?.email ? true : undefined} aria-describedby={describe(emailRule && 'eu-email-error', found?.email && 'eu-email-taken', emailChanged && 'eu-email-note')} className={fieldClass(!!emailRule || !!found?.email)} />
-        {emailRule ? <p id="eu-email-error" className="text-xs text-danger">{emailRule}</p> : null}
+        {emailRule ? <p id="eu-email-error" className="text-xs text-danger">{ruleText(emailRule)}</p> : null}
         <EmailTaken id="eu-email-taken" match={found?.email ?? null} />
-        {emailChanged && !emailRule && !found?.email ? <p id="eu-email-note" className="rounded-lg bg-info-soft px-3 py-2 text-xs text-info">{EMAIL_CHANGE_NOTE}</p> : null}
+        {emailChanged && !emailRule && !found?.email ? <p id="eu-email-note" className="rounded-lg bg-info-soft px-3 py-2 text-xs text-info">{t(EMAIL_CHANGE_NOTE)}</p> : null}
       </div>
       {more}
     </fieldset>
@@ -311,20 +311,18 @@ function usePasswordReset(person: { id: string; firstName: string; lastName: str
       setMade({ password: m.temporaryPassword, expiresAt: m.expiresAt });
       invalidate(); // a temporary password also clears a sign-in lock and ends the invitation link
     },
-    onError: (err) => setPwNotice({ text: reason(err, 'Couldn’t make a temporary password. Try again.'), error: true }),
+    onError: (err) => setPwNotice({ text: reason(err, t('Couldn’t make a temporary password. Try again.')), error: true }),
   });
 
   const section = (
     <section aria-labelledby="eu-reset-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 id="eu-reset-title" className={SECTION}>Set a temporary password</h3>
+      <h3 id="eu-reset-title" className={SECTION}>{t('Set a temporary password')}</h3>
       {isSelf ? (
-        <p className="text-xs text-ink-2">Change your own password in Settings → Security.</p>
+        <p className="text-xs text-ink-2">{t('Change your own password in Settings → Security.')}</p>
       ) : (
         <>
           <p className="text-xs text-ink-2">
-            We make a strong password for you to give them yourself — never by email. It ends any invitation link, unlocks a locked account, and they choose their own
-            at their first sign-in. (Send password reset above emails them a link instead.)
-          </p>
+            {t('We make a strong password for you to give them yourself — never by email. It ends any invitation link, unlocks a locked account, and they choose their own at their first sign-in. (Send password reset above emails them a link instead.)')}</p>
           {pwNotice ? (
             <p role={pwNotice.error ? 'alert' : 'status'} className={`rounded-lg px-3 py-2 text-sm ${pwNotice.error ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>
               {pwNotice.text}
@@ -345,12 +343,11 @@ function usePasswordReset(person: { id: string; firstName: string; lastName: str
               <StyleChoice name="eu-style" value={style} onChange={setStyle} disabled={makeMut.isPending} />
               <div className="flex flex-wrap items-end gap-3">
                 <div className="flex min-w-[10rem] flex-1 flex-col gap-1.5">
-                  <FieldLabel htmlFor="eu-days">Unused, it stops working after</FieldLabel>
+                  <FieldLabel htmlFor="eu-days">{t('Unused, it stops working after')}</FieldLabel>
                   <LifetimeSelect id="eu-days" value={days} onChange={setChosenDays} disabled={makeMut.isPending} />
                 </div>
                 <Button type="button" variant="secondary" onClick={() => makeMut.mutate()} loading={makeMut.isPending} className="touch-wide:!min-h-11">
-                  Make a temporary password
-                </Button>
+                  {t('Make a temporary password')}</Button>
               </div>
             </div>
           )}
@@ -373,19 +370,19 @@ function StatusField({ value, onChange, saved, reason, onReason, name, neverSign
   const words = changed ? statusChangeWords(name, value, { neverSignedIn }) : null;
   return (
     <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor="eu-status">Account status</FieldLabel>
+      <FieldLabel htmlFor="eu-status">{t('Account status')}</FieldLabel>
       <select id="eu-status" value={value} onChange={(e) => onChange(e.target.value as UserStatus)} aria-describedby={words ? 'eu-status-note' : undefined} className={fieldClass(false, 'disabled:opacity-60')}>
-        <option value="ACTIVE">Active</option>
-        <option value="INACTIVE">Inactive</option>
-        <option value="SUSPENDED">Suspended</option>
+        <option value="ACTIVE">{t('Active')}</option>
+        <option value="INACTIVE">{t('Inactive')}</option>
+        <option value="SUSPENDED">{t('Suspended')}</option>
       </select>
       {words ? (
         <>
           <p id="eu-status-note" className={`rounded-lg px-3 py-2 text-xs ${value === 'ACTIVE' ? 'bg-info-soft text-info' : 'bg-warning-soft text-warning'}`}>
-            On save: {words.body.join(' ')}
+            {t('On save: {changes}', { changes: words.body.join(' ') })}
           </p>
           <label htmlFor="eu-status-reason" className="text-sm font-medium text-ink">
-            Reason<span className="font-normal text-ink-2"> (optional, kept in the audit log)</span>
+            {t('Reason')}<span className="font-normal text-ink-2"> {' '}{t('(optional, kept in the audit log)')}</span>
           </label>
           <textarea id="eu-status-reason" rows={2} maxLength={300} value={reason} onChange={(e) => onReason(e.target.value.slice(0, 300))} className={fieldClass(false)} />
         </>
@@ -466,10 +463,10 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     onError: (err) => {
       if (err instanceof StatusChangeError) {
         invalidate(); // the profile part was saved
-        setError(`Profile saved, but the status couldn’t be changed. ${reason(err.inner, '')}`.trim());
+        setError(`${t('Profile saved, but the status couldn’t be changed.')} ${reason(err.inner, '')}`.trim());
         return;
       }
-      setError(reason(err, 'Couldn’t save. Check the details (email/username may already be in use).'));
+      setError(reason(err, t('Couldn’t save. Check the details (email/username may already be in use).')));
     },
   });
 
@@ -488,17 +485,17 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     setError(null);
     if (password.holdsSave()) return;
     if (missingName(names)) {
-      setError('First name, last name, username and email are all required.');
+      setError(t('First name, last name, username and email are all required.'));
       return;
     }
     // Onboarding: the rules bite on what changes (an older username still saves).
     const nameProblem = (names.username.trim() !== user.username && usernameProblem(names.username)) || (!sameEmail(names.email, user.email) && emailProblem(names.email));
     if (nameProblem) {
-      setError(nameProblem);
+      setError(ruleText(nameProblem));
       return;
     }
     if (!isSelf && roles.size === 0) {
-      setError('Give the account at least one role.');
+      setError(t('Give the account at least one role.'));
       return;
     }
     saveMut.mutate();
@@ -520,23 +517,22 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   ) : null;
   const accessFields = (
     <fieldset className="flex flex-col gap-3" disabled={isSelf} aria-describedby={isSelf ? 'eu-self-note' : undefined}>
-      <legend className={SECTION}><h3>Access</h3></legend>
+      <legend className={SECTION}><h3>{t('Access')}</h3></legend>
       {isSelf ? (
         <p id="eu-self-note" className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">
-          You can’t change your own roles or account status. Ask another administrator if they need to change.
-        </p>
+          {t('You can’t change your own roles or account status. Ask another administrator if they need to change.')}</p>
       ) : null}
       <StatusField value={status} onChange={setStatus} saved={user.status} reason={statusReason} onReason={setStatusReason} name={`${user.firstName} ${user.lastName}`.trim() || user.username} neverSignedIn={!user.lastLoginAt && !user.activatedAt} />
       <div role="group" aria-labelledby="eu-roles-label" className="flex flex-col gap-2">
-        <span id="eu-roles-label" className="text-sm font-medium text-ink">Roles &amp; permissions</span>
+        <span id="eu-roles-label" className="text-sm font-medium text-ink">{t('Roles & permissions')}</span>
         {/* 12 Dec 2026: compact cards, all three side by side when there is room (31rem), else one per row (never 2 + 1). */}
         <div data-role-cards className="grid grid-cols-[repeat(auto-fit,minmax(clamp(calc(33.333%_-_0.5rem),calc((31rem_-_100%)_*_999),100%),1fr))] gap-2">
         {ROLE_OPTIONS.map((r) => (
           <label key={r.value} className={`flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors touch-wide:!min-h-11 ${roles.has(r.value) ? 'border-brand/40 bg-brand/[0.04]' : 'border-line'} ${isSelf ? 'opacity-60' : 'cursor-pointer hover:bg-ground'}`}>
-            <input type="checkbox" aria-label={r.label} checked={roles.has(r.value)} onChange={() => toggleRole(r.value)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
+            <input type="checkbox" aria-label={t(r.label)} checked={roles.has(r.value)} onChange={() => toggleRole(r.value)} className="mt-0.5 h-4 w-4 flex-none accent-brand" />
             <span>
-              <span className="block text-sm font-medium text-ink">{r.label}</span>
-              <span className="block text-xs text-ink-2">{r.hint}</span>
+              <span className="block text-sm font-medium text-ink">{t(r.label)}</span>
+              <span className="block text-xs text-ink-2">{t(r.hint)}</span>
             </span>
           </label>
         ))}
@@ -548,13 +544,13 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // Outside Access: on your own account the roles are locked, this isn't (Settings has it too).
   const projectsField = adminInForm ? (
     <section aria-labelledby="eu-projects-title" className="flex flex-col gap-2">
-      <h3 id="eu-projects-title" className={SECTION}>{MY_PROJECTS_WORDS.heading}</h3>
+      <h3 id="eu-projects-title" className={SECTION}>{t(MY_PROJECTS_WORDS.heading)}</h3>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">{MY_PROJECTS_WORDS.label}</div>
-          <div id="eu-my-projects-hint" className="text-xs text-ink-2">{isSelf ? MY_PROJECTS_WORDS.hint : MY_PROJECTS_WORDS.hintTheirs}</div>
+          <div className="text-sm font-medium text-ink">{t(MY_PROJECTS_WORDS.label)}</div>
+          <div id="eu-my-projects-hint" className="text-xs text-ink-2">{isSelf ? t(MY_PROJECTS_WORDS.hint) : t(MY_PROJECTS_WORDS.hintTheirs)}</div>
         </div>
-        <Toggle on={mine} onChange={() => setMine((v) => !v)} label={MY_PROJECTS_WORDS.label} describedBy="eu-my-projects-hint" />
+        <Toggle on={mine} onChange={() => setMine((v) => !v)} label={t(MY_PROJECTS_WORDS.label)} describedBy="eu-my-projects-hint" />
       </div>
     </section>
   ) : null;
@@ -562,7 +558,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // 1.28: where the person is signed in, with Sign out (immediate, audit-logged).
   const devicesSection = (
     <section aria-labelledby="eu-devices-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 id="eu-devices-title" className={SECTION}>Devices</h3>
+      <h3 id="eu-devices-title" className={SECTION}>{t('Devices')}</h3>
       <YourDevices person={{ id: user.id, name: `${user.firstName} ${user.lastName}`.trim() || user.username }} />
     </section>
   );
@@ -570,8 +566,8 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // SMS alerts (11 Dec 2026): their mobile number and SMS for Super Urgent tasks (its own Save).
   const smsSection = (
     <section aria-labelledby="eu-sms-title" className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 id="eu-sms-title" className={SECTION}>SMS</h3>
-      <p className="text-xs text-ink-2">Saved by its own Save button, not by Save changes.</p>
+      <h3 id="eu-sms-title" className={SECTION}>{t('SMS')}</h3>
+      <p className="text-xs text-ink-2">{t('Saved by its own Save button, not by Save changes.')}</p>
       <PersonSmsSettings userId={user.id} name={`${user.firstName} ${user.lastName}`.trim() || user.username} />
     </section>
   );
@@ -613,7 +609,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
             below={dangerSection}
           />
         </div>
-        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves="Save changes saves everything except SMS (it has its own Save)." />
+        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS (it has its own Save).')} />
       </form>
       {password.form}
     </AccountDialog>
@@ -622,11 +618,11 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
 
 /** What the Training fields say (and the tests read). */
 export const TRAINING_FIELD_WORDS = {
-  reportsToHint: 'Overdue mandatory training is escalated to this person; empty: the Training managers.',
-  departmentHint: 'Pick one or type a new name. Empty: no department.',
-  managerHint: 'Can create, publish and assign training and see training reports — no other administrator powers.',
+  reportsToHint: msg('Overdue mandatory training is escalated to this person; empty: the Training managers.'),
+  departmentHint: msg('Pick one or type a new name. Empty: no department.'),
+  managerHint: msg('Can create, publish and assign training and see training reports — no other administrator powers.'),
   /** 1.24.0 Employee Appreciation. */
-  appreciationHint: 'Can send and schedule appreciations to people in their own companies, edit the templates and see the history — no other administrator powers.',
+  appreciationHint: msg('Can send and schedule appreciations to people in their own companies, edit the templates and see the history — no other administrator powers.'),
 } as const;
 
 /**
@@ -650,10 +646,10 @@ function useTrainingFields(user: ApiUser) {
   const deptQ = useQuery({ queryKey: ['users', 'departments'], queryFn: () => usersApi(apiClient).departments() });
   const people = (Array.isArray(dirQ.data) ? dirQ.data : []).filter((p) => p.active !== false && p.id !== user.id);
   const options = [
-    { value: '', label: 'No one' },
+    { value: '', label: t('No one') },
     ...people.map((p) => ({ value: p.id, label: `${p.firstName} ${p.lastName}`.trim() || p.username, hint: `@${p.username}` })),
     // Someone saved before who is no longer offered (made inactive): still named, so the box doesn't look empty.
-    ...(savedReportsTo && dirQ.data && !people.some((p) => p.id === savedReportsTo) ? [{ value: savedReportsTo, label: 'Someone no longer active' }] : []),
+    ...(savedReportsTo && dirQ.data && !people.some((p) => p.id === savedReportsTo) ? [{ value: savedReportsTo, label: t('Someone no longer active') }] : []),
   ];
   const departments = Array.isArray(deptQ.data) ? deptQ.data : [];
   const patch = {
@@ -665,38 +661,38 @@ function useTrainingFields(user: ApiUser) {
   };
   const section = (
     <section aria-labelledby="eu-training-title" className="flex flex-col gap-3">
-      <h3 id="eu-training-title" className={SECTION}>Training</h3>
+      <h3 id="eu-training-title" className={SECTION}>{t('Training')}</h3>
       {/* Excel/CSV import (3 Dec 2026): the person's job title (the users import fills it in). */}
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-job-title">Job title</FieldLabel>
+        <FieldLabel htmlFor="eu-job-title">{t('Job title')}</FieldLabel>
         <input id="eu-job-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={120} autoComplete="off" dir="auto" className={fieldClass(false)} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-ink" aria-hidden="true">Reports to</span>
-        <SearchableSelect size="lg" ariaLabel="Reports to" describedBy="eu-reports-to-hint" options={options} value={reportsTo} onChange={setReportsTo} placeholder="No one" />
-        <p id="eu-reports-to-hint" className="text-xs text-ink-2">{TRAINING_FIELD_WORDS.reportsToHint}</p>
+        <span className="text-sm font-medium text-ink" aria-hidden="true">{t('Reports to')}</span>
+        <SearchableSelect size="lg" ariaLabel={t('Reports to')} describedBy="eu-reports-to-hint" options={options} value={reportsTo} onChange={setReportsTo} placeholder={t('No one')} />
+        <p id="eu-reports-to-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.reportsToHint)}</p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-department">Department</FieldLabel>
+        <FieldLabel htmlFor="eu-department">{t('Department')}</FieldLabel>
         <input id="eu-department" list="eu-department-list" value={department} onChange={(e) => setDepartment(e.target.value)} maxLength={120} autoComplete="off" dir="auto" aria-describedby="eu-department-hint" className={fieldClass(false)} />
         <datalist id="eu-department-list">
           {departments.map((d) => <option key={d.id} value={d.name} />)}
         </datalist>
-        <p id="eu-department-hint" className="text-xs text-ink-2">{TRAINING_FIELD_WORDS.departmentHint}</p>
+        <p id="eu-department-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.departmentHint)}</p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Training manager</div>
-          <div id="eu-training-manager-hint" className="text-xs text-ink-2">{TRAINING_FIELD_WORDS.managerHint}</div>
+          <div className="text-sm font-medium text-ink">{t('Training manager')}</div>
+          <div id="eu-training-manager-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.managerHint)}</div>
         </div>
-        <Toggle on={manager} onChange={() => setManager((v) => !v)} label="Training manager" describedBy="eu-training-manager-hint" />
+        <Toggle on={manager} onChange={() => setManager((v) => !v)} label={t('Training manager')} describedBy="eu-training-manager-hint" />
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">
         <div className="min-w-0">
-          <div className="text-sm font-medium text-ink">Appreciation manager</div>
-          <div id="eu-appreciation-manager-hint" className="text-xs text-ink-2">{TRAINING_FIELD_WORDS.appreciationHint}</div>
+          <div className="text-sm font-medium text-ink">{t('Appreciation manager')}</div>
+          <div id="eu-appreciation-manager-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.appreciationHint)}</div>
         </div>
-        <Toggle on={appreciation} onChange={() => setAppreciation((v) => !v)} label="Appreciation manager" describedBy="eu-appreciation-manager-hint" />
+        <Toggle on={appreciation} onChange={() => setAppreciation((v) => !v)} label={t('Appreciation manager')} describedBy="eu-appreciation-manager-hint" />
       </div>
     </section>
   );
@@ -716,7 +712,7 @@ function ClientAccountDialog({ user, onClose }: EditUserModalProps) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
-            {q.isError ? <LoadError what="this client" onRetry={() => void q.refetch()} /> : <p className="text-sm text-ink-2" role="status">Loading…</p>}
+            {q.isError ? <LoadError what={t('this client')} onRetry={() => void q.refetch()} /> : <p className="text-sm text-ink-2" role="status">{t('Loading…')}</p>}
           </div>
           {/* The footer as it will be; Save waits for the client. */}
           <form onSubmit={(e) => e.preventDefault()}>
@@ -778,10 +774,10 @@ function ClientAccountForm({ client, onClose }: { client: ClientAccount; onClose
     onError: (err) => {
       if (err instanceof StatusChangeError) {
         invalidate(); // the details were saved
-        setError(`Details saved, but the status couldn’t be changed. ${reason(err.inner, '')}`.trim());
+        setError(`${t('Details saved, but the status couldn’t be changed.')} ${reason(err.inner, '')}`.trim());
         return;
       }
-      setError(reason(err, 'Couldn’t save. Check the details (email/username may already be in use).'));
+      setError(reason(err, t('Couldn’t save. Check the details (email/username may already be in use).')));
     },
   });
 
@@ -790,7 +786,7 @@ function ClientAccountForm({ client, onClose }: { client: ClientAccount; onClose
     setError(null);
     if (password.holdsSave()) return;
     if (missingName(names)) {
-      setError('First name, last name, username and email are all required.');
+      setError(t('First name, last name, username and email are all required.'));
       return;
     }
     // Onboarding: the rules bite on what changes (an older phone still saves; a set organisation stays set).
@@ -800,7 +796,7 @@ function ClientAccountForm({ client, onClose }: { client: ClientAccount; onClose
       ((phone.trim() || null) !== client.phone && phoneProblem(phone)) ||
       ((organisation.trim() || null) !== client.organisation && organisationProblem(organisation, client.organisation !== null));
     if (detailProblem) {
-      setError(detailProblem);
+      setError(ruleText(detailProblem));
       return;
     }
     setAccessChecked(true);
@@ -824,17 +820,17 @@ function ClientAccountForm({ client, onClose }: { client: ClientAccount; onClose
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <FieldLabel htmlFor="eu-organisation" required={client.organisation !== null}>
-              Organisation{client.organisation === null ? <span className="font-normal text-ink-2"> (optional)</span> : null}
+              {t('Organisation')}{client.organisation === null ? <span className="font-normal text-ink-2"> {' '}{t('(optional)')}</span> : null}
             </FieldLabel>
             <input id="eu-organisation" dir="auto" value={organisation} onChange={(e) => setOrganisation(e.target.value)} maxLength={160} autoComplete="organization" aria-describedby="eu-organisation-hint" className={fieldClass(false)} />
-            <p id="eu-organisation-hint" className="text-xs text-ink-2">{RULE_WORDS.organisation}</p>
+            <p id="eu-organisation-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.organisation)}</p>
           </div>
           <div className="flex flex-col gap-1.5">
             <FieldLabel htmlFor="eu-phone">
-              Phone<span className="font-normal text-ink-2"> (optional)</span>
+              {t('Phone')}<span className="font-normal text-ink-2"> {' '}{t('(optional)')}</span>
             </FieldLabel>
             <input id="eu-phone" type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="tel" aria-describedby="eu-phone-hint" className={fieldClass(false)} />
-            <p id="eu-phone-hint" className="text-xs text-ink-2">{RULE_WORDS.phone}</p>
+            <p id="eu-phone-hint" className="text-xs text-ink-2">{ruleText(RULE_WORDS.phone)}</p>
           </div>
         </div>
       }
@@ -854,10 +850,9 @@ function ClientAccountForm({ client, onClose }: { client: ClientAccount; onClose
   );
   const accountFields = (
     <fieldset className="flex flex-col gap-3">
-      <legend className={SECTION}>Account</legend>
+      <legend className={SECTION}>{t('Account')}</legend>
       <p className="rounded-lg bg-ground px-3 py-2 text-xs text-ink-2">
-        Client account: they sign in to the Client portal only. To make them staff, make a new account.
-      </p>
+        {t('Client account: they sign in to the Client portal only. To make them staff, make a new account.')}</p>
       <StatusField value={status} onChange={setStatus} saved={client.status} reason={statusReason} onReason={setStatusReason} name={`${client.firstName} ${client.lastName}`.trim() || client.username} neverSignedIn={!client.lastLoginAt && !client.activatedAt} />
     </fieldset>
   );

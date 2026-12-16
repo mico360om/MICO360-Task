@@ -5,6 +5,7 @@ import { webPushApi } from '../../api/web-push';
 import { browserPushWorld, createWebPush, type WebPush } from '../../lib/web-push';
 import { useAuthStore } from '../../stores/auth-store';
 import { useInstallApp } from '../../lib/install-app';
+import { t } from '../../lib/i18n';
 
 /**
  * The installed app's one-time "Get notices on this device?" banner (above every page, so in the main bundle) and what
@@ -75,21 +76,20 @@ export function WebPushBanner({ webPush = pageWebPush(), installed, frameClass =
   };
   return (
     <div className={frameClass}>
-      <div role="region" aria-label="Notices on this device" data-web-push-banner className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-sm text-ink">
+      <div role="region" aria-label={t('Notices on this device')} data-web-push-banner className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-sm text-ink">
         <svg className="flex-none text-brand" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </svg>
         <p className="min-w-0 flex-1">
-          <strong className="font-semibold">Get notices on this device?</strong> Tasks and meetings that need you, also when the app is closed.
+          <strong className="font-semibold">{t('Get notices on this device?')}</strong>{' '}
+          {t('Tasks and meetings that need you, also when the app is closed.')}
         </p>
         <div className="flex gap-2">
           <button type="button" onClick={done} className="rounded-lg border border-line px-3 py-1.5 text-sm text-ink hover:bg-ground touch-wide:min-h-11">
-            Not now
-          </button>
+            {t('Not now')}</button>
           <button type="button" onClick={() => void turnOn()} disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white shadow-brand disabled:opacity-60 touch-wide:min-h-11">
-            Turn on
-          </button>
+            {t('Turn on')}</button>
         </div>
       </div>
     </div>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { t as tx } from '../lib/i18n';
 
 export interface LineSeries {
+  /** Shown in the legend as given: the caller passes it in the language in force. */
   name: string;
   /** CSS colour string (pass theme tokens, e.g. rgb(var(--c-brand))). */
   color: string;
@@ -71,7 +73,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
   if (!hasData) {
     return (
       <div ref={ref}>
-        <p className="py-8 text-center text-sm text-ink-2">No data to chart yet.</p>
+        <p className="py-8 text-center text-sm text-ink-2">{tx('No data to chart yet.')}</p>
       </div>
     );
   }
@@ -123,17 +125,22 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
     if (run.length) runs.push(run);
     return runs;
   };
-  const pointsAttr = (run: { i: number; v: number }[]) => run.map((p) => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  // Right to left (Arabic): time runs from the right, the value labels sit on the right — the layout above is worked
+  // out left to right and mirrored as it is drawn (the SVG itself stays left to right, so anchors stay physical).
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+  const mx = (px: number) => (rtl ? width - px : px);
+  const flipAnchor = (a: 'start' | 'middle' | 'end') => (!rtl || a === 'middle' ? a : a === 'start' ? 'end' : 'start');
+  const pointsAttr = (run: { i: number; v: number }[]) => run.map((p) => `${mx(x(p.i)).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const areaPath = (run: { i: number; v: number }[]) =>
-    `M ${x(run[0]!.i).toFixed(1)},${baseY.toFixed(1)} ` + run.map((p) => `L ${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') + ` L ${x(run.at(-1)!.i).toFixed(1)},${baseY.toFixed(1)} Z`;
+    `M ${mx(x(run[0]!.i)).toFixed(1)},${baseY.toFixed(1)} ` + run.map((p) => `L ${mx(x(p.i)).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') + ` L ${mx(x(run.at(-1)!.i)).toFixed(1)},${baseY.toFixed(1)} Z`;
   return (
     <div ref={ref} className="w-full">
-      <svg role="img" aria-label={ariaLabel} width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block w-full">
+      <svg role="img" aria-label={ariaLabel} width={width} height={height} viewBox={`0 0 ${width} ${height}`} direction="ltr" className="block w-full">
         {/* gridlines + y labels */}
         {gridRows.map((g, idx) => (
           <g key={idx}>
-            <line x1={PAD.left} y1={g.yy} x2={width - PAD.right} y2={g.yy} stroke="rgb(var(--c-line))" strokeWidth={1} />
-            <text x={PAD.left - 6} y={g.yy + 3} textAnchor="end" fontSize={10} fill="rgb(var(--c-ink-3))">
+            <line x1={mx(PAD.left)} y1={g.yy} x2={mx(width - PAD.right)} y2={g.yy} stroke="rgb(var(--c-line))" strokeWidth={1} />
+            <text x={mx(PAD.left - 6)} y={g.yy + 3} textAnchor={flipAnchor('end')} fontSize={10} fill="rgb(var(--c-ink-3))">
               {g.v}
               {unit}
             </text>
@@ -163,9 +170,9 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
                   />
                 ))}
               {gaps
-                ? runs.flat().map((p) => <circle key={`p${p.i}`} data-point cx={x(p.i)} cy={y(p.v)} r={3} fill={s.color} />)
+                ? runs.flat().map((p) => <circle key={`p${p.i}`} data-point cx={mx(x(p.i))} cy={y(p.v)} r={3} fill={s.color} />)
                 : !s.dashed && last
-                  ? <circle cx={x(last.i)} cy={y(last.v)} r={3.5} fill={s.color} />
+                  ? <circle cx={mx(x(last.i))} cy={y(last.v)} r={3.5} fill={s.color} />
                   : null}
             </g>
           );
@@ -173,7 +180,7 @@ export function LineChart({ series, labels, ariaLabel, height = 220, unit = '', 
 
         {/* x tick labels */}
         {ticks.map(({ label, i }) => (
-          <text key={i} x={tickX(i)} y={height - 8} textAnchor={anchorOf(i)} fontSize={10} fill="rgb(var(--c-ink-3))">
+          <text key={i} x={mx(tickX(i))} y={height - 8} textAnchor={flipAnchor(anchorOf(i))} fontSize={10} fill="rgb(var(--c-ink-3))">
             {label}
           </text>
         ))}

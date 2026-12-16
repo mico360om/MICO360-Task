@@ -11,16 +11,21 @@ import { ApiError } from '../../lib/api-client';
 import { formatCustomValue } from '../../lib/kpi-format';
 import { TOUCH_TALL } from '../../lib/touch';
 import { LightMark } from './kpi-ui';
+import { currentLang, t } from '../../lib/i18n';
+import { fmtDate } from '../../lib/i18n/format';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const monthWords = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-const monthShort = (m: string) => MONTHS[Number(m.slice(5, 7)) - 1]!.slice(0, 3);
+/** A month ('YYYY-MM') in Arabic words; English keeps its fixed words ("October 2026", "Oct"). */
+const arabicMonth = (m: string, opts: Intl.DateTimeFormatOptions) => fmtDate(`${m.slice(0, 7)}-15T12:00:00Z`, { ...opts, timeZone: 'UTC' });
+const monthWords = (m: string) => (currentLang() === 'ar' ? arabicMonth(m, { month: 'long', year: 'numeric' }) : `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`);
+const monthShort = (m: string) => (currentLang() === 'ar' ? arabicMonth(m, { month: 'short' }) : MONTHS[Number(m.slice(5, 7)) - 1]!.slice(0, 3));
 const field = `w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${TOUCH_TALL}`;
-const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : 'Couldn’t save. Please try again.');
+const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : t('Couldn’t save. Please try again.'));
 
 function targetWords(k: CustomKpiView): string {
-  if (k.target === null) return 'No target';
-  return `${k.direction === 'HIGHER' ? 'At least' : 'At most'} ${formatCustomValue(k.target, k.unit)}`;
+  if (k.target === null) return t('No target');
+  const value = formatCustomValue(k.target, k.unit);
+  return k.direction === 'HIGHER' ? t('At least {value}', { value }) : t('At most {value}', { value });
 }
 
 /** Add or change one of the project's own KPIs: its name, unit, which way is better, target and amber band. */
@@ -49,44 +54,41 @@ function KpiDialog({ kpi, busy, error, onSave, onClose }: { kpi: CustomKpiView |
             };
             const target = num('target');
             const amberBand = num('band');
-            if (!name) return setProblem('Give it a name.');
-            if ((target !== null && !Number.isFinite(target)) || (amberBand !== null && (!Number.isFinite(amberBand) || amberBand < 0))) return setProblem('Target and amber band are numbers (or empty).');
+            if (!name) return setProblem(t('Give it a name.'));
+            if ((target !== null && !Number.isFinite(target)) || (amberBand !== null && (!Number.isFinite(amberBand) || amberBand < 0))) return setProblem(t('Target and amber band are numbers (or empty).'));
             setProblem(null);
             onSave({ name, unit: String(f.get('unit') ?? '').trim(), direction, target, amberBand });
           }}
         >
           <h2 id={`${id}-title`} className="font-display text-lg font-semibold text-ink">
-            {kpi ? 'Change this KPI' : 'Add a KPI'}
+            {kpi ? t('Change this KPI') : t('Add a KPI')}
           </h2>
-          <p className="mt-1 text-sm text-ink-2">Entered once a month by whoever runs the project, e.g. “Safety incidents” or “Budget used”.</p>
+          <p className="mt-1 text-sm text-ink-2">{t('Entered once a month by whoever runs the project, e.g. “Safety incidents” or “Budget used”.')}</p>
           <div className="mt-4 grid gap-3">
             <label className="grid gap-1 text-sm font-medium text-ink">
-              Name
-              <input name="name" required maxLength={80} defaultValue={kpi?.name ?? ''} className={field} autoComplete="off" />
+              {t('Name')}<input name="name" required maxLength={80} defaultValue={kpi?.name ?? ''} className={field} autoComplete="off" />
             </label>
             <label className="grid gap-1 text-sm font-medium text-ink">
-              Unit <span className="text-xs font-normal text-ink-2">Shown after the value: %, incidents, OMR… (optional)</span>
+              {t('Unit')} <span className="text-xs font-normal text-ink-2">{t('Shown after the value: %, incidents, OMR… (optional)')}</span>
               <input name="unit" maxLength={24} defaultValue={kpi?.unit ?? ''} className={field} autoComplete="off" />
             </label>
             <fieldset className="grid gap-1">
-              <legend className="text-sm font-medium text-ink">Better when it is</legend>
+              <legend className="text-sm font-medium text-ink">{t('Better when it is')}</legend>
               <div className="flex gap-4 text-sm">
                 {(['HIGHER', 'LOWER'] as const).map((d) => (
                   <label key={d} className={`inline-flex items-center gap-2 ${TOUCH_TALL}`}>
                     <input type="radio" name="direction" value={d} checked={direction === d} onChange={() => setDirection(d)} />
-                    {d === 'HIGHER' ? 'Higher' : 'Lower'}
+                    {d === 'HIGHER' ? t('Higher') : t('Lower')}
                   </label>
                 ))}
               </div>
             </fieldset>
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1 text-sm font-medium text-ink">
-                Target
-                <input name="target" inputMode="decimal" defaultValue={kpi?.target ?? ''} placeholder="No target" className={field} />
+                {t('Target')}<input name="target" inputMode="decimal" defaultValue={kpi?.target ?? ''} placeholder={t('No target')} className={field} />
               </label>
               <label className="grid gap-1 text-sm font-medium text-ink">
-                Amber band
-                <input name="band" inputMode="decimal" defaultValue={kpi?.amberBand ?? ''} placeholder="10% of the target" className={field} />
+                {t('Amber band')}<input name="band" inputMode="decimal" defaultValue={kpi?.amberBand ?? ''} placeholder={t('10% of the target')} className={field} />
               </label>
             </div>
           </div>
@@ -97,10 +99,9 @@ function KpiDialog({ kpi, busy, error, onSave, onClose }: { kpi: CustomKpiView |
           ) : null}
           <div className="mt-5 flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose} disabled={busy} className={TOUCH_TALL}>
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button type="submit" loading={busy} className={TOUCH_TALL}>
-              {kpi ? 'Save' : 'Add KPI'}
+              {kpi ? t('Save') : t('Add KPI')}
             </Button>
           </div>
         </form>
@@ -132,7 +133,7 @@ function ValueDialog({ kpi, months, busy, error, onSave, onClear, onClose }: { k
             const f = new FormData(e.currentTarget);
             const raw = String(f.get('value') ?? '').trim();
             const value = Number(raw);
-            if (raw === '' || !Number.isFinite(value)) return setProblem('Enter a number.');
+            if (raw === '' || !Number.isFinite(value)) return setProblem(t('Enter a number.'));
             setProblem(null);
             const note = String(f.get('note') ?? '').trim();
             onSave(month, value, note || null);
@@ -143,22 +144,20 @@ function ValueDialog({ kpi, months, busy, error, onSave, onClear, onClose }: { k
           </h2>
           <div className="mt-4 grid gap-3">
             <label className="grid gap-1 text-sm font-medium text-ink">
-              Month
-              <select value={month} onChange={(e) => setMonth(e.target.value)} className={field}>
+              {t('Month')}<select value={month} onChange={(e) => setMonth(e.target.value)} className={field}>
                 {[...months].reverse().map((m) => (
                   <option key={m} value={m}>
-                    {monthWords(m)}
-                    {kpi.values.find((v) => v.month === m)?.value !== null && kpi.values.find((v) => v.month === m)?.value !== undefined ? ' (entered)' : ''}
+                    {kpi.values.find((v) => v.month === m)?.value !== null && kpi.values.find((v) => v.month === m)?.value !== undefined ? t('{month} (entered)', { month: monthWords(m) }) : monthWords(m)}
                   </option>
                 ))}
               </select>
             </label>
             <label className="grid gap-1 text-sm font-medium text-ink">
-              Value{kpi.unit ? ` (${kpi.unit})` : ''}
+              {kpi.unit ? t('Value ({unit})', { unit: kpi.unit }) : t('Value')}
               <input key={month} name="value" inputMode="decimal" defaultValue={current?.value ?? ''} className={field} autoFocus />
             </label>
             <label className="grid gap-1 text-sm font-medium text-ink">
-              Note <span className="text-xs font-normal text-ink-2">(optional)</span>
+              {t('Note')} <span className="text-xs font-normal text-ink-2">{t('(optional)')}</span>
               <textarea key={`${month}-note`} name="note" maxLength={500} rows={2} defaultValue={current?.note ?? ''} className={field} />
             </label>
           </div>
@@ -170,15 +169,13 @@ function ValueDialog({ kpi, months, busy, error, onSave, onClear, onClose }: { k
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             {current && current.value !== null ? (
               <Button type="button" variant="ghost" onClick={() => onClear(month)} disabled={busy} className={`me-auto ${TOUCH_TALL}`}>
-                Clear {monthShort(month)}
+                {t('Clear {month}', { month: monthShort(month) })}
               </Button>
             ) : null}
             <Button type="button" variant="secondary" onClick={onClose} disabled={busy} className={TOUCH_TALL}>
-              Cancel
-            </Button>
+              {t('Cancel')}</Button>
             <Button type="submit" loading={busy} className={TOUCH_TALL}>
-              Save value
-            </Button>
+              {t('Save value')}</Button>
           </div>
         </form>
       </div>
@@ -226,41 +223,39 @@ export function CustomKpisSection({ projectId, custom, canManage }: { projectId:
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id={`custom-kpis-${projectId}`} className="eyebrow">
-            The project’s own KPIs
-          </h2>
-          <p className="text-sm text-ink-2">Entered each month{canManage ? ' — you’re reminded on the first working day of the month.' : ' by whoever runs the project.'}</p>
+            {t('The project’s own KPIs')}</h2>
+          <p className="text-sm text-ink-2">{canManage ? t('Entered each month — you’re reminded on the first working day of the month.') : t('Entered each month by whoever runs the project.')}</p>
         </div>
         {canManage ? (
           <Button size="sm" variant="secondary" onClick={() => { save.reset(); setEditing('new'); }} className={TOUCH_TALL}>
-            Add a KPI
-          </Button>
+            {t('Add a KPI')}</Button>
         ) : null}
       </div>
       {custom.length === 0 ? (
-        <p className="text-sm text-ink-2">{canManage ? 'None yet. Add one to track something tasks don’t show, like safety incidents or budget used.' : 'None yet.'}</p>
+        <p className="text-sm text-ink-2">{canManage ? t('None yet. Add one to track something tasks don’t show, like safety incidents or budget used.') : t('None yet.')}</p>
       ) : (
         <div className="table-scroll overflow-x-auto">
           <table className="w-full min-w-[40rem] text-sm">
-            <caption className="sr-only">The project’s own KPIs by month</caption>
+            <caption className="sr-only">{t('The project’s own KPIs by month')}</caption>
             <thead>
-              <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-ink-3">
-                <th scope="col" className="py-2 pe-3">KPI</th>
-                <th scope="col" className="py-2 pe-3">Latest</th>
+              <tr className="border-b border-line text-start text-xs font-semibold uppercase tracking-wide text-ink-3">
+                <th scope="col" className="py-2 pe-3">{t('KPI')}</th>
+                <th scope="col" className="py-2 pe-3">{t('Latest')}</th>
                 {months.map((m) => (
-                  <th key={m} scope="col" className="py-2 pe-3 text-right">
+                  <th key={m} scope="col" className="py-2 pe-3 text-end">
                     {monthShort(m)}
                   </th>
                 ))}
-                {canManage ? <th scope="col" className="py-2"><span className="sr-only">Actions</span></th> : null}
+                {canManage ? <th scope="col" className="py-2"><span className="sr-only">{t('Actions')}</span></th> : null}
               </tr>
             </thead>
             <tbody>
               {custom.map((k) => (
                 <tr key={k.id} className="border-b border-line/70 align-top">
-                  <th scope="row" className="py-2 pe-3 text-left font-medium text-ink">
+                  <th scope="row" className="py-2 pe-3 text-start font-medium text-ink">
                     <bdi>{k.name}</bdi>
                     <span className="block text-xs font-normal text-ink-2">{targetWords(k)}</span>
-                    {k.due && canManage ? <span className="block text-xs font-normal text-ink-2">{monthWords(k.due)} not entered yet</span> : null}
+                    {k.due && canManage ? <span className="block text-xs font-normal text-ink-2">{t('{month} not entered yet', { month: monthWords(k.due) })}</span> : null}
                   </th>
                   <td className="py-2 pe-3">
                     <span className="block font-semibold tabular-nums text-ink">{k.latest ? formatCustomValue(k.latest.value, k.unit) : '—'}</span>
@@ -268,23 +263,20 @@ export function CustomKpisSection({ projectId, custom, canManage }: { projectId:
                     <LightMark light={k.light} words={k.words} className="mt-1" />
                   </td>
                   {k.values.map((v) => (
-                    <td key={v.month} className="py-2 pe-3 text-right tabular-nums text-ink" title={v.note ?? undefined}>
+                    <td key={v.month} className="py-2 pe-3 text-end tabular-nums text-ink" title={v.note ?? undefined}>
                       {v.value === null ? <span className="text-ink-3">—</span> : formatCustomValue(v.value, k.unit === '%' ? '%' : '')}
-                      {v.note ? <span className="sr-only">. Note: {v.note}</span> : null}
+                      {v.note ? <span className="sr-only">{t('. Note: {note}', { note: v.note })}</span> : null}
                     </td>
                   ))}
                   {canManage ? (
                     <td className="py-2">
                       <div className="flex flex-wrap justify-end gap-1">
-                        <Button size="sm" variant="secondary" onClick={() => { value.reset(); setEntering(k); }} className={TOUCH_TALL} aria-label={`Enter a value for ${k.name}`}>
-                          Enter value
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => { save.reset(); setEditing(k); }} className={TOUCH_TALL} aria-label={`Change ${k.name}`}>
-                          Change
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => { remove.reset(); setRemoving(k); }} className={TOUCH_TALL} aria-label={`Remove ${k.name}`}>
-                          Remove
-                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => { value.reset(); setEntering(k); }} className={TOUCH_TALL} aria-label={t('Enter a value for {kpi}', { kpi: k.name })}>
+                          {t('Enter value')}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { save.reset(); setEditing(k); }} className={TOUCH_TALL} aria-label={t('Change {kpi}', { kpi: k.name })}>
+                          {t('Change')}</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { remove.reset(); setRemoving(k); }} className={TOUCH_TALL} aria-label={t('Remove {kpi}', { kpi: k.name })}>
+                          {t('Remove')}</Button>
                       </div>
                     </td>
                   ) : null}
@@ -307,9 +299,8 @@ export function CustomKpisSection({ projectId, custom, canManage }: { projectId:
         />
       ) : null}
       {removing ? (
-        <ConfirmDialog title={`Remove “${removing.name}”?`} confirmLabel="Remove" busy={remove.isPending} error={remove.error ? problemOf(remove.error) : undefined} onConfirm={() => remove.mutate(removing)} onClose={() => setRemoving(null)}>
-          Its monthly values go with it. This can’t be undone.
-        </ConfirmDialog>
+        <ConfirmDialog title={t('Remove “{kpi}”?', { kpi: removing.name })} confirmLabel={t('Remove')} busy={remove.isPending} error={remove.error ? problemOf(remove.error) : undefined} onConfirm={() => remove.mutate(removing)} onClose={() => setRemoving(null)}>
+          {t('Its monthly values go with it. This can’t be undone.')}</ConfirmDialog>
       ) : null}
     </section>
   );
