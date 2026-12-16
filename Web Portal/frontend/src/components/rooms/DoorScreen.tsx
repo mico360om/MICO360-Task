@@ -112,6 +112,15 @@ function ScreenName({ screen }: { screen?: { name: string; count: number } | nul
   );
 }
 
+/**
+ * Owner, 16 Dec 2026: on a phone-sized screen (under 480 px wide) the room's name always keeps room for about eight
+ * characters (then "…"): the top bar leaves out the brand logo, and in Classic and Split — whose clock is widest —
+ * the language button and Next 7 days sit one above the other (44 px each). Timeline has its own two-row top bar.
+ */
+const PHONE_TOP_BAR = `[data-door-phone] :has(> [data-door-top-buttons]):has(h1) > [data-door-brand] { display: none; }
+[data-door-phone]:is([data-door-template=classic], [data-door-template=split]) [data-door-top-buttons] { flex-direction: column; align-items: stretch; gap: 6px; }
+[data-door-phone]:is([data-door-template=classic], [data-door-template=split]) [data-door-top-buttons] > button { min-height: 44px !important; }`;
+
 export function DoorScreen({ template, orientation, ...props }: DoorScreenProps) {
   const ctl = useDoorController(props);
   const root = useRef<HTMLDivElement | null>(null);
@@ -122,6 +131,7 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
   // 1% of the short side, kept between a small phone's and a large screen's (px).
   const unit = size ? Math.min(14, Math.max(4.5, Math.min(size.w, size.h) / 100)) : 8;
   const Template = DOOR_TEMPLATE_COMPONENTS[name];
+  const phoneTopBar = !!size && size.w < 480 && name !== 'timeline';
   return (
     <div
       ref={root}
@@ -131,8 +141,10 @@ export function DoorScreen({ template, orientation, ...props }: DoorScreenProps)
       data-door-online={props.online ? 'yes' : 'no'}
       data-door-template={name}
       data-door-orientation={shape}
+      data-door-phone={phoneTopBar ? '' : undefined}
     >
       <Template ctl={ctl} orientation={shape} size={size} />
+      {phoneTopBar ? <style>{PHONE_TOP_BAR}</style> : null}
       <ScreenName screen={props.status.screen} />
       {name !== 'classic' ? <DoorToast ctl={ctl} /> : null}
       <DoorDialog ctl={ctl} />

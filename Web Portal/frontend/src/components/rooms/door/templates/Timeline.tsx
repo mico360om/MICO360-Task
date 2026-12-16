@@ -58,13 +58,14 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
   const { status, look, plan } = ctl;
   const wide = orientation === 'landscape';
   const featured = plan.featured ?? status.next;
-  // A small phone held upright: the top bar takes two rows (name and buttons, then the state and the clock).
-  const narrow = !!size && size.w < 560;
+  // Upright (up to 899 px wide) or a small phone: the top bar takes two rows (name and buttons, then the state and the
+  // clock), so the room's name stays readable.
+  const narrow = !!size && (size.w < 560 || (!wide && size.w < 900));
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" style={{ backgroundColor: C.ground, color: C.ink }}>
       <header className={`flex flex-none items-center text-white ${narrow ? 'flex-wrap' : ''}`} style={{ backgroundColor: look.solid, padding: `${u(1.8)} ${u(3)}`, gap: u(2.4) }}>
         <BrandMark ctl={ctl} height={u(4.6)} chip />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1" style={narrow ? { minWidth: '6em' } : undefined}>
           <h1 dir="auto" className="rtl:text-right truncate font-display font-extrabold leading-tight" style={fs(3.6)}>
             {status.room.name}
           </h1>
@@ -73,7 +74,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
           </p>
         </div>
         {/* A small phone held upright: the button's words would push the state off the screen — its icon only. */}
-        <WeekButton ctl={ctl} tone="colour" iconOnly={narrow} />
+        <WeekButton ctl={ctl} tone="colour" iconOnly={!!size && size.w < 560} />
         <div className={narrow ? 'flex w-full items-center justify-between' : 'contents'} data-door-state-row={narrow || undefined}>
         <div className="flex-none text-end">
           <p className="font-display font-black uppercase leading-none" style={fs(status.state === 'SOON' ? 4.2 : 5)} role="status" aria-live="polite">
