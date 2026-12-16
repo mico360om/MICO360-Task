@@ -87,7 +87,7 @@ const NOT_ON_THE_SCALE = new Set([
   // 1.23.7 Preview as client: the whole Client portal, full screen (a page shown in a layer, not a form).
   'components/portal/ClientPreviewDialog.tsx',
   // Training Center: the first-time tour's card, placed beside the part of the page it points at (a popover).
-  'components/training/Tour.tsx',
+  'components/training/TourDialog.tsx',
   // Bulk changes: the phone's sheet of actions, rising from the foot of the screen (a sheet).
   'components/bulk/BulkBar.tsx',
   // 1.23.35 Learning Hub: the certificate full size, a picture viewer over the whole screen (owner: tap to enlarge).
