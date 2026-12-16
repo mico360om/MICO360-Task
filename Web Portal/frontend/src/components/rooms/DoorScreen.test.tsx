@@ -242,7 +242,7 @@ describe('the door screen', () => {
       // The private one: only “Booked”.
       expect(within(rows[1]!).getByText('Booked')).toBeTruthy();
       expect(within(rows[1]!).getByText('Private booking')).toBeTruthy();
-      expect(screen.getByText('3 bookings left')).toBeTruthy();
+      expect(screen.getByText('2 upcoming bookings')).toBeTruthy();
     });
 
     it('nothing left today: “No more bookings today”; the top bar shows the building, seats and seating style', () => {

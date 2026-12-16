@@ -27,6 +27,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   checkInGrace: 10,
   privateAllowed: true,
   doorLanguage: 'en',
+  doorShowOrganizer: true,
 };
 
 const DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
@@ -291,6 +292,9 @@ export function DoorScreenFields({ value, onChange }: FieldsProps) {
       </fieldset>
       <div className="border-t border-line pt-1">
         <SwitchRow id={`${id}-priv`} on={value.privateAllowed} onChange={() => set({ privateAllowed: !value.privateAllowed })} label={t('Allow Private bookings')} hint={t('A private booking shows only “Booked” on the screen.')} />
+        {/* Door clarity (owner, 16 Dec 2026): "Optionally show the booking owner, subject to a privacy setting". On by
+            default — names showed before. Off: the server sends no organizer name to the room's screens. */}
+        <SwitchRow id={`${id}-who`} on={value.doorShowOrganizer !== false} onChange={() => set({ doorShowOrganizer: value.doorShowOrganizer === false })} label={t('Show who booked')} hint={t('The organizer’s name on the screen. Private bookings and bookings made at the door never show it.')} />
       </div>
     </>
   );

@@ -90,4 +90,14 @@ describe('door screen templates — the routes', () => {
     expect(calls).toContainEqual(['saveRoom', { buildingId: 'b1', name: 'Room 1', doorLanguage: 'ar', id: 'r1' }]);
     expect((await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorLanguage: 'fr' } })).statusCode).toBe(400);
   });
+
+  // Door clarity (owner, 16 Dec 2026): "Show who booked" on the room's door screens (a yes/no only).
+  it('the room’s Edit dialog may turn “Show who booked” off and on', async () => {
+    const { app, calls } = await makeApp();
+    const h = await auth('a1', ['ADMIN']);
+    const ok = await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorShowOrganizer: false } });
+    expect(ok.statusCode).toBe(200);
+    expect(calls).toContainEqual(['saveRoom', { buildingId: 'b1', name: 'Room 1', doorShowOrganizer: false, id: 'r1' }]);
+    expect((await app.inject({ method: 'PATCH', url: '/api/v1/admin/rooms/r1', headers: h, payload: { buildingId: 'b1', name: 'Room 1', doorShowOrganizer: 'no' } })).statusCode).toBe(400);
+  });
 });

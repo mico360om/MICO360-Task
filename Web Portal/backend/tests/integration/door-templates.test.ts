@@ -187,6 +187,41 @@ describe('door screen templates (database)', () => {
   });
 });
 
+// Door clarity (owner, 16 Dec 2026): "Show who booked" — on for every room (names showed before); off: the door's
+// data (status, preview, Next 7 days) carries no organizer name. Kept on a save without it; the Edit dialog reads it.
+describe('the room’s “Show who booked” switch (database)', () => {
+  it('on by default; off leaves the organizer’s name out of every door answer; a save without it keeps it', async () => {
+    const r = await room('Room 1');
+    expect(r.doorShowOrganizer).toBe(true);
+    await rooms.book(admin, { roomId: r.id, startAt: new Date('2027-01-12T04:45:00Z'), endAt: new Date('2027-01-12T06:00:00Z'), title: 'Site review' });
+    await rooms.book(admin, { roomId: r.id, startAt: new Date('2027-01-13T04:45:00Z'), endAt: new Date('2027-01-13T06:00:00Z'), title: 'Tomorrow’s walk' });
+    const on = await door.preview(admin, r.id);
+    expect(on.current).toMatchObject({ title: 'Site review', organizerName: expect.any(String) });
+    const name = on.current!.organizerName!;
+
+    const off = await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Room 1', doorShowOrganizer: false });
+    expect(off.doorShowOrganizer).toBe(false);
+    const hidden = await door.preview(admin, r.id);
+    expect(hidden.current).toMatchObject({ title: 'Site review', organizerName: null });
+    const week = await door.previewWeek(admin, r.id);
+    expect(week.days.flatMap((d) => d.bookings).map((b) => b.title)).toEqual(['Site review', 'Tomorrow’s walk']);
+    expect(week.days.flatMap((d) => d.bookings).every((b) => b.organizerName === null)).toBe(true);
+    const { code } = await door.createTablet(admin, { roomId: r.id, name: 'Door 1' });
+    const { tablet } = await door.pair(code.toLowerCase());
+    const onTablet = await door.status(tablet);
+    // The names a PIN is taken for (each booking's people, for the buttons) stay; nothing else names the organizer.
+    const noPeople = (b: { people: unknown[] } | null) => (b ? { ...b, people: [] } : b);
+    expect(JSON.stringify({ ...onTablet, current: noPeople(onTablet.current), next: noPeople(onTablet.next), today: onTablet.today.map(noPeople) })).not.toContain(name);
+    expect(onTablet.current).toMatchObject({ title: 'Site review', organizerName: null });
+
+    const kept = await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Room 1 renamed' });
+    expect(kept.doorShowOrganizer).toBe(false);
+    const back = await rooms.saveRoom(admin, { id: r.id, buildingId: r.buildingId, name: 'Room 1', doorShowOrganizer: true });
+    expect(back.doorShowOrganizer).toBe(true);
+    expect((await door.preview(admin, r.id)).current!.organizerName).toBe(name);
+  });
+});
+
 // Owner, 5 Dec 2026: "If project is selected that show on Room Screen also".
 describe('a booking made for a company and project (database)', () => {
   it('the door shows the booking’s project and company; private hides both', async () => {

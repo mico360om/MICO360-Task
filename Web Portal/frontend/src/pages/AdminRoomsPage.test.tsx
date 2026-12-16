@@ -194,6 +194,8 @@ describe('Admin › Rooms (1.28)', () => {
       doorTemplate: null,
       // Arabic stage G (Dec 2026): the door screens' language, English unless changed.
       doorLanguage: 'en',
+      // Door clarity (Dec 2026): “Show who booked” is on unless turned off.
+      doorShowOrganizer: true,
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add room' })).toBeNull());
   });

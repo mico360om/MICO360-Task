@@ -183,6 +183,8 @@ export interface RoomSettings {
   privateAllowed: boolean;
   /** Arabic version (Dec 2026): the language its door screens show (absent from an older server: English). */
   doorLanguage?: 'en' | 'ar';
+  /** Door clarity (owner, 16 Dec 2026): "Show who booked" on its door screens (absent from an older server: on). */
+  doorShowOrganizer?: boolean;
 }
 export type AdminRoomFull = AdminRoom & Partial<RoomSettings>;
 

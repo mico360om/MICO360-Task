@@ -1,6 +1,6 @@
 import type { Timeline } from '../../door-layout';
-import { bookingsLeft, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, PRIVATE_BLOCK, DayBar, BrandMark, OfflineBadge, fs, WeekButton } from '../parts';
+import { u, upcomingWords } from '../door-kit';
+import { ActionButtons, DOOR_COLOURS as C, PRIVATE_BLOCK, DayBar, BrandMark, OfflineBadge, StaleTag, StateWord, fs, WeekButton, staleLook, wordMarks } from '../parts';
 import { Featured, type TemplateProps } from './common';
 import { t } from '../../../../lib/i18n';
 
@@ -76,9 +76,10 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
         {/* A small phone held upright: the button's words would push the state off the screen — its icon only. */}
         <WeekButton ctl={ctl} tone="colour" iconOnly={!!size && size.w < 560} />
         <div className={narrow ? 'flex w-full items-center justify-between' : 'contents'} data-door-state-row={narrow || undefined}>
-        <div className="flex-none text-end">
-          <p className="font-display font-black uppercase leading-none" style={fs(status.state === 'SOON' ? 4.2 : 5)} role="status" aria-live="polite">
-            {ctl.word}
+        <div className="flex flex-none flex-col items-end text-end">
+          <StaleTag ctl={ctl} tone="colour" size={1.5} />
+          <p className="font-display font-black uppercase leading-none" style={{ ...fs(status.state === 'SOON' ? 4.2 : 5), ...staleLook(ctl) }} role="status" aria-live="polite" {...wordMarks(ctl)}>
+            <StateWord ctl={ctl} />
           </p>
           {ctl.countdown ?? plan.freeLine ? (
             <p className="font-semibold opacity-95" style={fs(1.9)} data-door-countdown>
@@ -101,7 +102,7 @@ export function TimelineTemplate({ ctl, orientation, size }: TemplateProps) {
         <div className="flex flex-none items-baseline justify-between">
           <h2 className="font-display font-extrabold" style={fs(3)}>
             {t('Today')}</h2>
-          <p style={{ ...fs(1.8), color: C.ink2 }}>{ctl.agenda.length ? bookingsLeft(ctl.agenda.length) : t('Nothing booked')}</p>
+          <p style={{ ...fs(1.8), color: C.ink2 }}>{upcomingWords(ctl.upcoming.length)}</p>
         </div>
         {wide ? <DayBar timeline={ctl.timeline} nowColour={look.solid} tall /> : <VerticalDay timeline={ctl.timeline} nowColour={look.solid} />}
       </section>

@@ -250,6 +250,28 @@ describe('Add room / Edit room (1.29)', () => {
     expect(within(dialog).getByLabelText('Minutes to check in after the start')).toHaveValue('10');
   });
 
+  // Door clarity (owner, 16 Dec 2026): "Optionally show the booking owner, subject to a privacy setting".
+  it('door screen: “Show who booked” — on by default (names show today); turning it off is saved', async () => {
+    const user = userEvent.setup();
+    const { dialog, onSaved } = renderDialog(existing);
+    await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
+    const sw = within(dialog).getByRole('switch', { name: 'Show who booked' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw).toHaveAccessibleDescription(/organizer/i);
+    await user.click(sw);
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(sent.find((r) => r.method === 'PATCH')!.body).toMatchObject({ doorShowOrganizer: false });
+  });
+
+  it('door screen: a room saved off keeps it off', async () => {
+    const user = userEvent.setup();
+    const { dialog } = renderDialog({ ...existing, doorShowOrganizer: false });
+    await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
+    expect(within(dialog).getByRole('switch', { name: 'Show who booked' })).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('door screen templates (Dec 2026): the Door screen tab picks the room’s own template or the default', async () => {
     const user = userEvent.setup();
     const { dialog, onSaved } = renderDialog({ ...existing, doorTemplate: 'ribbon' });

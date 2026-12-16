@@ -1,7 +1,7 @@
 import type { DoorBooking } from '../../../../api/rooms';
 import { doorClock, seatingWord, progressOf, timeRange } from '../../door-layout';
 import { roomFacts, u } from '../door-kit';
-import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, BrandMark, OfflineBadge, SOFT_CARD, fs, WeekButton } from '../parts';
+import { ActionButtons, DOOR_COLOURS as C, MeetingTitle, BrandMark, OfflineBadge, SOFT_CARD, StaleTag, fs, WeekButton, staleLook } from '../parts';
 import type { DoorController } from '../useDoorController';
 import { Booker, UpcomingList, type TemplateProps } from './common';
 import { DoorRing } from './ring';
@@ -18,7 +18,7 @@ import { Phrase } from '../../../portal/Phrase';
  */
 function Pill({ ctl }: { ctl: DoorController }) {
   return (
-    <span className="inline-flex w-fit flex-none items-center rounded-full font-extrabold" style={{ ...fs(2.8), gap: u(1.2), padding: `${u(0.8)} ${u(2.4)}`, backgroundColor: ctl.look.solid, color: '#FFFFFF' }} data-door-pill>
+    <span className="inline-flex w-fit flex-none items-center rounded-full font-extrabold" style={{ ...fs(2.8), gap: u(1.2), padding: `${u(0.8)} ${u(2.4)}`, backgroundColor: ctl.look.solid, color: '#FFFFFF', ...staleLook(ctl) }} data-door-pill>
       <span className="rounded-full" style={{ width: u(1.6), height: u(1.6), backgroundColor: '#FFFFFF' }} aria-hidden="true" />
       {ctl.word}
     </span>
@@ -79,14 +79,19 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
       style={{ ...card, ...(wide ? { contain: 'size' } : null) }}
       data-door-now
     >
-      {wide ? <Pill ctl={ctl} /> : null}
+      {wide ? (
+        <div className="flex flex-wrap items-center" style={{ gap: u(1.2) }}>
+          <Pill ctl={ctl} />
+          <StaleTag ctl={ctl} />
+        </div>
+      ) : null}
       {/* Starting soon: the pill (and the ring) say it already — the card says what is coming. */}
       <Eyebrow colour={look.solid}>{status.current ? t('In this room now') : featured ? t('Next meeting') : t('Right now')}</Eyebrow>
       {featured ? (
         <>
           <MeetingNow ctl={ctl} booking={featured} compact={compact} />
           {/* Check in for the meeting about to start (the bar below offers Book this room then). */}
-          {!status.current && ctl.checkIn.length && ctl.bookButtons.length ? <ActionButtons ctl={ctl} only={ctl.checkIn} /> : null}
+          {!status.current && ctl.checkIn.length && ctl.bookButtons.length ? <ActionButtons ctl={ctl} only={ctl.checkIn} note={false} /> : null}
         </>
       ) : (
         <div className="flex min-w-0 flex-col" style={{ gap: u(1.2) }}>
@@ -147,7 +152,11 @@ export function ClockTemplate({ ctl, orientation, size }: TemplateProps) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ gap: u(2), containerType: 'size' }}>
           <div className="flex flex-none flex-col items-center" style={{ gap: u(1.6) }}>
-            <Pill ctl={ctl} />
+            {/* Offline: the striped "Last known" tag beside the pill (same line — the ring keeps its size). */}
+            <div className="flex flex-wrap items-center justify-center" style={{ gap: u(1.2) }}>
+              <Pill ctl={ctl} />
+              <StaleTag ctl={ctl} />
+            </div>
             <DoorRing ctl={ctl} style={{ width: compact ? (ctl.online ? 'min(52cqw, 25cqh)' : 'min(52cqw, 14cqh)') : 'min(72cqw, 38cqh)' }} />
           </div>
           {rightNow}

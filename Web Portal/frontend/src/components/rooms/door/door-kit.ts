@@ -6,6 +6,7 @@ import type { DoorStatus } from '../../../api/rooms';
 import { currentLang, msg, plural, t } from '../../../lib/i18n';
 import { formatDate } from '../../../lib/i18n/core';
 import { seatsWords, typedText, wallTimeOf } from '../door-layout';
+import { syncedWords } from './door-saved';
 
 export type DoorOrientation = 'landscape' | 'portrait';
 
@@ -17,10 +18,19 @@ export const stateWord = (s: DoorStatus['state']): string => t(STATE_WORD[s] ?? 
 export const moreLaterToday = (n: number): string => plural(n, { one: '+{count} more later today', other: '+{count} more later today' });
 /** "And 3 more later today". */
 export const andMoreLaterToday = (n: number): string => plural(n, { one: 'And {count} more later today', other: 'And {count} more later today' });
-/** "+3 more". */
-export const moreCount = (n: number): string => plural(n, { one: '+{count} more', other: '+{count} more' }, undefined, 'bookings');
-/** "3 bookings left". */
-export const bookingsLeft = (n: number): string => plural(n, { one: '{count} booking left', other: '{count} bookings left' });
+/**
+ * Door clarity (owner, 16 Dec 2026): "1 booking left" could mean one reservation or one free slot — the count of the
+ * bookings still to come today, said as such ("1 upcoming booking"), or "No more bookings today".
+ */
+export const upcomingWords = (n: number): string => (n > 0 ? plural(n, { one: '{count} upcoming booking', other: '{count} upcoming bookings' }) : t('No more bookings today'));
+
+/**
+ * Door clarity: offline, the big status word is the LAST KNOWN status (the last schedule the screen had, moved on by
+ * the clock) — "Last known · 10:42 AM" (when it was fetched), or "Last known" when that isn't known.
+ */
+export function lastKnownWords(lastSynced: number | null | undefined, now: Date, timeZone: string): string {
+  return lastSynced ? t('Last known · {time}', { time: syncedWords(lastSynced, now, timeZone) }) : t('Last known');
+}
 
 /** A length that scales with the screen: n hundredths of its short side (the door root sets --u). */
 export const u = (n: number): string => `calc(var(--u, 8px) * ${n})`;

@@ -555,15 +555,17 @@ export function createDoor(deps: DoorDeps) {
   /**
    * Security review (Dec 2026): a private booking is hidden on its own flag — never on the room's "private allowed"
    * (turning that off only refuses new private bookings; it must not show existing ones on the door).
+   * Door clarity (owner, 16 Dec 2026): `showOrganizer` — the room's "Show who booked" switch; off: no organizer name
+   * leaves the server for its door screens (hiding it only on the screen would not be enough).
    */
-  function shown(b: Row, people: DoorPerson[] = [], projects: Map<string, MeetingProject> = new Map()): DoorBooking {
+  function shown(b: Row, people: DoorPerson[] = [], projects: Map<string, MeetingProject> = new Map(), showOrganizer = true): DoorBooking {
     const hidden = b.private;
     const meetingProject = b.meeting?.projectId ? projects.get(b.meeting.projectId) : undefined;
     return {
       id: b.id,
       title: hidden ? 'Booked' : ((b.meetingId ? b.meeting?.title : b.title) ?? 'Booked'),
       // Booked at the door: the screen's administrator's booking — not the person in the room, so no name shown.
-      organizerName: hidden || b.atDoor ? null : `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
+      organizerName: hidden || b.atDoor || !showOrganizer ? null : `${b.organizer.firstName} ${b.organizer.lastName}`.trim(),
       startAt: b.startAt.toISOString(),
       endAt: b.endAt.toISOString(),
       status: b.status,
@@ -582,7 +584,7 @@ export function createDoor(deps: DoorDeps) {
       project: doorProject({ private: hidden, atDoor: b.atDoor, bookingProject: b.project?.name, meetingProject: meetingProject?.name }),
     };
   }
-  const withPeople = async (b: Row, projects: Map<string, MeetingProject>) => shown(b, await doorPeople(b, b.private), projects);
+  const withPeople = async (b: Row, projects: Map<string, MeetingProject>, showOrganizer: boolean) => shown(b, await doorPeople(b, b.private), projects, showOrganizer);
 
   async function statusOf(roomId: string, tablet: DoorTablet | null = null): Promise<DoorStatus> {
     const room = await rooms.loadRoom(roomId);
@@ -622,6 +624,7 @@ export function createDoor(deps: DoorDeps) {
         : [];
     const identify = room.doorIdentify === 'ANYONE' || room.doorIdentify === 'QR' ? room.doorIdentify : 'PIN';
     const projects = await projectCompanies(rows);
+    const showOrganizer = room.doorShowOrganizer !== false;
     const home = await prisma.company.findUnique({ where: { id: room.companyId }, select: COMPANY });
     return {
       room: {
@@ -643,9 +646,9 @@ export function createDoor(deps: DoorDeps) {
       door: { bookNow: room.doorBookNow && !room.needsApproval, checkIn: room.doorCheckIn, endEarly: room.doorEndEarly, extend: room.doorExtend, identify, checkInGrace: grace },
       now: t.toISOString(),
       state,
-      current: current ? await withPeople(current, projects) : null,
-      next: next ? await withPeople(next, projects) : null,
-      today: rest.map((b) => shown(b, [], projects)),
+      current: current ? await withPeople(current, projects, showOrganizer) : null,
+      next: next ? await withPeople(next, projects, showOrganizer) : null,
+      today: rest.map((b) => shown(b, [], projects, showOrganizer)),
       bookNow: choices.lengths,
       bookNowUntil: choices.until ? choices.until.toISOString() : null,
       checkInId: checkIn?.id ?? null,
@@ -675,12 +678,13 @@ export function createDoor(deps: DoorDeps) {
     }
     const rows = await roomBookings(roomId, t, new Date(t.getTime() + 24 * (WEEK_DAYS + 1) * 3600_000));
     const projects = await projectCompanies(rows);
+    const showOrganizer = room.doorShowOrganizer !== false;
     const byDay = new Map(days.map((d) => [d, [] as DoorBooking[]]));
-    for (const b of rows) byDay.get(wallTime(b.startAt, tz).day)?.push(shown(b, [], projects));
+    for (const b of rows) byDay.get(wallTime(b.startAt, tz).day)?.push(shown(b, [], projects, showOrganizer));
     // A booking that began before now and is still on (it started on an earlier day) belongs to today.
     for (const b of rows) {
       const d = wallTime(b.startAt, tz).day;
-      if (d < days[0]! && !byDay.get(days[0]!)!.some((x) => x.id === b.id)) byDay.get(days[0]!)!.unshift(shown(b, [], projects));
+      if (d < days[0]! && !byDay.get(days[0]!)!.some((x) => x.id === b.id)) byDay.get(days[0]!)!.unshift(shown(b, [], projects, showOrganizer));
     }
     return { timeZone: tz, days: days.map((day) => ({ day, bookings: byDay.get(day)! })) };
   }

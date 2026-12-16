@@ -2007,6 +2007,9 @@ model Room {
   doorTemplate  String?       @db.VarChar(16)
   /// Arabic version (Dec 2026): the language its door screens show — "en" or "ar" (a door screen has no signed-in person).
   doorLanguage  String        @default("en") @db.VarChar(8)
+  /// Door clarity (owner, 16 Dec 2026): "Show who booked" — the organizer's name on its door screens. false: the door
+  /// data carries no organizer name (private bookings and bookings made at the door never show one anyway).
+  doorShowOrganizer Boolean   @default(true)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)

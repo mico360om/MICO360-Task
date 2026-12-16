@@ -83,6 +83,8 @@ const roomBody = z
     privateAllowed: z.boolean().optional(),
     // Arabic version (Dec 2026): the language the room's door screens show.
     doorLanguage: z.enum(['en', 'ar']).optional(),
+    // Door clarity (owner, 16 Dec 2026): "Show who booked" on the room's door screens.
+    doorShowOrganizer: z.boolean().optional(),
     // 1.29 room details: how the seats are set out (null: not set).
     seatingStyle: z.enum(SEATING_STYLES).nullable().optional(),
     // Door screen templates (Dec 2026): the room's own template (null: the site default).
