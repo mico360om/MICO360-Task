@@ -594,5 +594,16 @@
   "{first}–{last}": "{first}–{last}",
   "This week ({range})": "هذا الأسبوع ({range})",
   "This month ({range})": "هذا الشهر ({range})",
-  "This quarter ({range})": "هذا الربع ({range})"
+  "This quarter ({range})": "هذا الربع ({range})",
+  "As it is now: the weeks don’t change it": "كما هو الآن: لا تغيّره الأسابيع",
+  "Now · {hint}": "الآن · {hint}",
+  "Uses its own period, not the 4 / 12 / 26 weeks.": "يستخدم فترته الخاصة، وليس 4 / 12 / 26 أسبوعًا.",
+  "{shown} of {count} projects": {
+    "zero": "{shown} من 0 مشروع",
+    "one": "{shown} من مشروع واحد",
+    "two": "{shown} من مشروعين",
+    "few": "{shown} من {count} مشاريع",
+    "many": "{shown} من {count} مشروعًا",
+    "other": "{shown} من {count} مشروع"
+  }
 }

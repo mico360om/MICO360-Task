@@ -537,6 +537,10 @@ describe('1.22 “Show my projects only”', () => {
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.length).toBeLessThan(everyone.length);
     expect(source.calls).toContain('projects:all:team of sara');
+    // The page says so in its header (it said "All projects").
+    expect((await svc.overview(asSaraAdmin, filters())).myProjectsOnly).toBe(true);
+    expect((await service().svc.overview(ADMIN, filters())).myProjectsOnly).toBe(false);
+    expect((await svc.overview(SARA, filters())).myProjectsOnly).toBe(false);
     // The weekly summary is an email: every project, as before.
     source.calls.length = 0;
     await svc.digest(ADMIN);

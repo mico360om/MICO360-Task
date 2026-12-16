@@ -164,6 +164,8 @@ export interface TopForm {
 
 export interface ManagementOverview {
   scope: ManagementScope;
+  /** An administrator's "Only my projects" narrows the page (said in its header). */
+  myProjectsOnly: boolean;
   generatedAt: string;
   timeZone: string;
   today: string;
@@ -360,7 +362,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const projects = runnable.filter(
       (p) => f.statuses.includes(p.status) && (chosen.length === 0 || chosen.includes(p.id)) && (!f.ownerId || p.ownerId === f.ownerId),
     );
-    return { scope: (admin ? 'ALL' : 'RUN') as ManagementScope, runnable, projects, filters };
+    return { scope: (admin ? 'ALL' : 'RUN') as ManagementScope, runnable, projects, filters, myProjectsOnly: teamOf !== null };
   }
 
   /** The weeks and working days are the reader's company's (companies: asked with the reader). */
@@ -559,6 +561,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const sum = health.summary.total;
     return {
       scope: s.scope,
+      myProjectsOnly: s.myProjectsOnly,
       generatedAt: ctx.at.toISOString(),
       timeZone: tz,
       today: ctx.today,

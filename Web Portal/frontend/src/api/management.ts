@@ -95,6 +95,8 @@ export interface TrendRow {
 
 export interface ManagementOverview {
   scope: ManagementScope;
+  /** An administrator's "Only my projects" narrows the page (an older server sends none). */
+  myProjectsOnly?: boolean;
   generatedAt: string;
   timeZone: string;
   today: string;

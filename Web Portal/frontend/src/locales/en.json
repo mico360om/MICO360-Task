@@ -788,6 +788,7 @@
   "Arranging": "Arranging",
   "Arranging: {what}.": "Arranging: {what}.",
   "Arrow keys change the time. Enter books it.": "Arrow keys change the time. Enter books it.",
+  "As it is now: the weeks don’t change it": "As it is now: the weeks don’t change it",
   "As it would be sent now — not a copy of the one they got at {time}. The server keeps no copy of sent emails.": "As it would be sent now — not a copy of the one they got at {time}. The server keeps no copy of sent emails.",
   "As it would be sent now — not a copy of the one they got. The server keeps no copy of sent emails.": "As it would be sent now — not a copy of the one they got. The server keeps no copy of sent emails.",
   "As it would be sent now, from their tasks and day as they are now.": "As it would be sent now, from their tasks and day as they are now.",
@@ -5073,6 +5074,7 @@
   "Now": "Now",
   "Now in Notification & Scheduling → Channels": "Now in Notification & Scheduling → Channels",
   "Now in Notification & Scheduling → Working time": "Now in Notification & Scheduling → Working time",
+  "Now · {hint}": "Now · {hint}",
   "Number": "Number",
   "Number of days": "Number of days",
   "Number of occurrences": "Number of occurrences",
@@ -8282,6 +8284,7 @@
   "Username": "Username",
   "Username taken by {who}": "Username taken by {who}",
   "Users": "Users",
+  "Uses its own period, not the 4 / 12 / 26 weeks.": "Uses its own period, not the 4 / 12 / 26 weeks.",
   "Uses the AI API of MICO360 Connect 2.6.28 – 2.6.31, as its API guide describes: https on port 5310, under /v1. In MICO360 Connect, allow the key Chat — and Ocr to read whole scanned files (every page), Vision for the picture reader, Embedding for meaning search.": "Uses the AI API of MICO360 Connect 2.6.28 – 2.6.31, as its API guide describes: https on port 5310, under /v1. In MICO360 Connect, allow the key Chat — and Ocr to read whole scanned files (every page), Vision for the picture reader, Embedding for meaning search.",
   "Using JSON mode": "Using JSON mode",
   "Using the link signs them out of MICO360 Tasks on their other devices (the app and the extension too).": "Using the link signs them out of MICO360 Tasks on their other devices (the app and the extension too).",
@@ -11600,6 +11603,10 @@
   "{shown} of {count} cards": {
     "one": "{shown} of {count} card",
     "other": "{shown} of {count} cards"
+  },
+  "{shown} of {count} projects": {
+    "one": "{shown} of {count} project",
+    "other": "{shown} of {count} projects"
   },
   "{shown} of {total}": "{shown} of {total}",
   "{shown} of {total} shown": "{shown} of {total} shown",

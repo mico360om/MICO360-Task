@@ -41,7 +41,7 @@ export function PeopleSection({ people, week, limit, onOpen }: { people: PersonR
   );
 
   return (
-    <Section id="mgmt-people" title={t('People and workload')} note={t('This week from {day}. Overloaded: more than {limit} open tasks due on a working day (the Workload limit).', { day: shortDay(week), limit })}>
+    <Section id="mgmt-people" now title={t('People and workload')} note={t('This week from {day}. Overloaded: more than {limit} open tasks due on a working day (the Workload limit).', { day: shortDay(week), limit })}>
       {people.length === 0 ? (
         <EmptyState bare title={t('Nobody is behind')} description={t('Nobody has late work, an overloaded day or open action items in these projects.')} />
       ) : (

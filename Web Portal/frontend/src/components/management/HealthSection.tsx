@@ -149,6 +149,7 @@ export function HealthSection({
   return (
     <Section
       id="mgmt-health"
+      now
       title={t('Project health')}
       note={t('Red: a milestone is late, a quarter or more of the open tasks are late (at least 3), or 3 or more checks are missing. Amber: any late task or missing check, or an active project with no change for 14 days.')}
       action={

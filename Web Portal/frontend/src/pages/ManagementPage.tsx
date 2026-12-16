@@ -18,7 +18,7 @@ import { ApprovalsSection } from '../components/management/ApprovalsSection';
 import { ItemsSheet } from '../components/management/ItemsSheet';
 import { ManagementKpiTable } from '../components/kpis/ManagementKpiTable';
 import { downloadBlob, fileNameOf } from '../lib/download';
-import { dayMonth, filtersFromParams, notOffered, whyChosenHidden, withFilters } from '../lib/management';
+import { dayMonth, filtersFromParams, notOffered, scopeWords, whyChosenHidden, withFilters } from '../lib/management';
 import { useManagementAccess } from '../lib/useManagementAccess';
 import { plural, t as tx } from '../lib/i18n';
 import { clockText } from '../lib/day-words';
@@ -142,11 +142,12 @@ export function ManagementPage() {
   }
 
   const t = data?.tiles;
-  const tile = (o: { label: string; value: number | string; hint?: string; tone?: 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue' | 'late'; query?: ItemQuery; count: number; action: string }) => (
+  // now: a figure as it is now, which the 4 / 12 / 26 weeks don't change (said in its hint).
+  const tile = (o: { label: string; value: number | string; hint?: string; now?: boolean; tone?: 'brand' | 'success' | 'warning' | 'info' | 'danger' | 'overdue' | 'late'; query?: ItemQuery; count: number; action: string }) => (
     <StatTile
       label={o.label}
       value={o.value}
-      hint={o.hint}
+      hint={o.now && o.hint ? tx('Now · {hint}', { hint: o.hint }) : o.hint}
       tone={o.tone}
       {...(o.query && o.count > 0 ? { onClick: () => setSheetFromTile(o.query!, o.action), actionLabel: tx('{label}: show the list', { label: o.action }) } : {})}
     />
@@ -174,7 +175,7 @@ export function ManagementPage() {
       {pdfProblem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{pdfProblem}</p> : null}
       {data ? (
         <p className="mb-3 text-sm text-ink-2">
-          {data.scope === 'ALL' ? tx('All projects') : tx('The projects you run')} ·{' '}
+          {scopeWords(data, filters)} ·{' '}
           {plural(data.period.weeks, { one: 'last {count} week ({from} – {to})', other: 'last {count} weeks ({from} – {to})' }, { from: dayMonth(data.period.from), to: dayMonth(data.period.to) })} ·{' '}
           <span>{tx('updated {time}', { time: clock(data.generatedAt, data.timeZone) })}</span>
         </p>
@@ -192,10 +193,11 @@ export function ManagementPage() {
         <div className={`space-y-4 transition-opacity ${q.isFetching && q.isPlaceholderData ? 'opacity-60' : ''}`}>
           {q.isError ? <LoadError what={tx('the latest figures')} onRetry={() => void q.refetch()} /> : null}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {tile({ label: tx('Projects'), value: t.projects, hint: tx('{red} red · {amber} amber · {green} green', { red: t.red, amber: t.amber, green: t.green }), tone: 'brand', query: { metric: 'projects' }, count: t.projects, action: plural(t.projects, { one: '{count} project', other: '{count} projects' }) })}
-            {tile({ label: tx('In red'), value: t.red, hint: tx('Need attention now'), tone: 'late', query: { metric: 'projects', rag: 'RED' }, count: t.red, action: plural(t.red, { one: '{count} project in red', other: '{count} projects in red' }) })}
+            {tile({ label: tx('Projects'), now: true, value: t.projects, hint: tx('{red} red · {amber} amber · {green} green', { red: t.red, amber: t.amber, green: t.green }), tone: 'brand', query: { metric: 'projects' }, count: t.projects, action: plural(t.projects, { one: '{count} project', other: '{count} projects' }) })}
+            {tile({ label: tx('In red'), now: true, value: t.red, hint: tx('Need attention now'), tone: 'late', query: { metric: 'projects', rag: 'RED' }, count: t.red, action: plural(t.red, { one: '{count} project in red', other: '{count} projects in red' }) })}
             {tile({
               label: tx('Late tasks'),
+              now: true,
               value: t.lateTasks,
               hint: tx('Open and past their due day'),
               tone: 'overdue',
@@ -205,7 +207,7 @@ export function ManagementPage() {
                 ? plural(t.lateTasks, { one: '{count} late task in the projects you run', other: '{count} late tasks in the projects you run' })
                 : plural(t.lateTasks, { one: '{count} late task in all projects', other: '{count} late tasks in all projects' }),
             })}
-            {tile({ label: tx('Missing checks'), value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning', query: { metric: 'missing-checks' }, count: t.missingChecks, action: plural(t.missingChecks, { one: '{count} missing check', other: '{count} missing checks' }) })}
+            {tile({ label: tx('Missing checks'), now: true, value: t.missingChecks, hint: tx('Inspections not done on time'), tone: 'warning', query: { metric: 'missing-checks' }, count: t.missingChecks, action: plural(t.missingChecks, { one: '{count} missing check', other: '{count} missing checks' }) })}
             {tile({
               label: tx('Checks done'),
               value: tx('{done} of {due}', { done: t.checksDone, due: t.checksDue }),
@@ -218,7 +220,7 @@ export function ManagementPage() {
             {/* A percentage, not a list: shown, not a button. */}
             {tile({ label: tx('Pass rate'), value: t.passRate === null ? '—' : `${t.passRate}%`, hint: tx('Items passed in the period'), tone: 'info', count: 0, action: '' })}
             {tile({ label: tx('Overloaded this week'), value: t.overloadedPeople, hint: tx('Over the daily limit of {limit}', { limit: data.workload.limit }), tone: 'warning', query: { metric: 'people-overloaded' }, count: t.overloadedPeople, action: plural(t.overloadedPeople, { one: '{count} person overloaded this week', other: '{count} people overloaded this week' }) })}
-            {tile({ label: tx('Open follow-ups'), value: t.openFollowUps, hint: tx('From failed inspection items'), tone: 'brand', query: { metric: 'follow-ups' }, count: t.openFollowUps, action: plural(t.openFollowUps, { one: '{count} open follow-up', other: '{count} open follow-ups' }) })}
+            {tile({ label: tx('Open follow-ups'), now: true, value: t.openFollowUps, hint: tx('From failed inspection items'), tone: 'brand', query: { metric: 'follow-ups' }, count: t.openFollowUps, action: plural(t.openFollowUps, { one: '{count} open follow-up', other: '{count} open follow-ups' }) })}
           </div>
 
           <HealthSection rows={data.projects} today={data.today} timeZone={data.timeZone} onOpen={openList} onOpenTask={openTask} chosenHidden={whyChosenHidden(filters, data.options.projects)} noneAtAll={data.options.projects.length === 0} />

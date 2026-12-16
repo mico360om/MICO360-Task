@@ -407,6 +407,7 @@ function managementOverview(): ManagementOverview {
   const rags = ['RED', 'AMBER', 'GREEN', 'GREEN', 'AMBER', 'RED', 'GREEN'] as const;
   return {
     scope: 'ALL',
+    myProjectsOnly: false,
     generatedAt: '2026-11-10T10:05:00.000Z',
     timeZone: TZ,
     today: '2026-11-10',

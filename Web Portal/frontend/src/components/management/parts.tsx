@@ -89,12 +89,20 @@ export function ListButton({ label, query, onOpen, children, className = '' }: {
 }
 
 /** A section card whose heading is its accessible name (a landmark region). */
-export function Section({ id, title, action, children, note }: { id: string; title: string; action?: ReactNode; note?: ReactNode; children: ReactNode }) {
+/** now: the section shows things as they are now — the 4 / 12 / 26 weeks don't change it (a small tag says so). */
+export function Section({ id, title, action, children, note, now }: { id: string; title: string; action?: ReactNode; note?: ReactNode; children: ReactNode; now?: boolean }) {
   return (
     <section aria-labelledby={id} className="card min-w-0 p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 id={id} className="font-display text-lg font-bold text-ink">{title}</h2>
+          {now ? (
+            <div className="flex items-baseline gap-2">
+              <h2 id={id} className="font-display text-lg font-bold text-ink">{title}</h2>
+              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-2" title={t('As it is now: the weeks don’t change it')}>{t('Now')}</span>
+            </div>
+          ) : (
+            <h2 id={id} className="font-display text-lg font-bold text-ink">{title}</h2>
+          )}
           {note ? <p className="text-xs text-ink-2">{note}</p> : null}
         </div>
         {action}

@@ -223,6 +223,8 @@ const readScreen = (page) =>
       picker: main.querySelector('button[aria-haspopup="dialog"]')?.textContent.trim() ?? '',
       owner: main.querySelector('[aria-label="Owner"]')?.textContent.trim() ?? '',
       clear: !![...main.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Clear filters'),
+      nowTags: [health, people].filter((s) => [...(s?.querySelectorAll('h2 + span') ?? [])].some((x) => x.textContent.trim() === 'Now')).length,
+      kpiOwnPeriod: !!kpis?.textContent.includes('Uses its own period, not the 4 / 12 / 26 weeks.'),
     };
   });
 
@@ -292,6 +294,19 @@ async function compare(page, who, label, { expectCodes, sheet = false, pick = nu
   check(`${pre} period button ${f.weeks} weeks is on`, ui.period === `${f.weeks} weeks`, ui.period);
   check(`${pre} status chips match the address`, ALL_STATUSES.every((s) => ui.chips[STATUS_WORD[s]] === f.statuses.includes(s)), JSON.stringify(ui.chips));
   check(`${pre} header: last ${f.weeks} weeks`, ui.header.includes(`last ${f.weeks} weeks`), ui.header);
+  // The header says what is shown (it said "All projects" whatever the filters).
+  const defaultStatuses = same(f.statuses, ['PLANNING', 'ACTIVE', 'ON_HOLD']);
+  const narrowed = f.projectIds.length > 0 || !!f.ownerId || !defaultStatuses;
+  const lead = o.myProjectsOnly ? 'Only my projects' : o.scope === 'RUN' ? 'The projects you run' : null;
+  const total = o.options.projects.length;
+  const words = [
+    ...(lead ? [lead] : []),
+    narrowed ? `${shown.length} of ${total} project${total === 1 ? '' : 's'}` : lead ? `${shown.length} project${shown.length === 1 ? '' : 's'}` : 'All projects',
+    ...(f.ownerId ? [`Owner: ${o.options.owners.find((p) => p.id === f.ownerId)?.name}`] : []),
+    ...(defaultStatuses ? [] : [ALL_STATUSES.filter((s) => f.statuses.includes(s)).map((s) => STATUS_WORD[s]).join(', ')]),
+  ].join(' · ');
+  check(`${pre} header says “${words}”`, ui.header.startsWith(`${words} · last`), ui.header);
+  check(`${pre} the “now” figures and the KPI table’s own period are marked`, ui.nowTags === 2 && ui.kpiOwnPeriod, `${ui.nowTags} ${ui.kpiOwnPeriod}`);
   check(`${pre} tiles: projects ${o.tiles.projects}, red ${o.tiles.red}, late ${o.tiles.lateTasks}, missing ${o.tiles.missingChecks}`,
     ui.tiles.Projects === String(o.tiles.projects) && ui.tiles['In red'] === String(o.tiles.red) && ui.tiles['Late tasks'] === String(o.tiles.lateTasks) && ui.tiles['Missing checks'] === String(o.tiles.missingChecks),
     JSON.stringify(ui.tiles));
@@ -476,6 +491,23 @@ await block('A company picked in the top bar while a project of another company 
   await page.getByRole('menuitemradio', { name: 'All my companies' }).click();
   await settle(page);
   await context.close();
+});
+
+await block('An administrator with “Only my projects” on: the header says so', async () => {
+  if (!DB) return check('“Only my projects” needs --db', false);
+  const { createPrismaClient } = await import(pathToFileURL(path.resolve(here, '../dist/src/lib/prisma-adapter.js')).href);
+  const prisma = createPrismaClient(DB);
+  await prisma.user.update({ where: { id: admin.user.id }, data: { myProjectsOnly: true } });
+  try {
+    const { page, context } = await open('admin', '/management?weeks=26');
+    const r = await compare(page, 'admin', 'Only my projects');
+    check('Only my projects: the server says so, and narrows the page', r.o.myProjectsOnly === true && r.ui.header.startsWith('Only my projects · '), r.ui.header);
+    await page.screenshot({ path: path.join(OUT, '7-only-my-projects.png'), fullPage: false });
+    await context.close();
+  } finally {
+    await prisma.user.update({ where: { id: admin.user.id }, data: { myProjectsOnly: false } });
+    await prisma.$disconnect();
+  }
 });
 
 await block('Someone who runs projects (omar): only theirs, filters too', async () => {
