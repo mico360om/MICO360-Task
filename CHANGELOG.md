@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.43.1] - 2026-12-17
+
 ### Security
 - Updated the database driver, web server and build tools to versions that fix reported security problems.
 
