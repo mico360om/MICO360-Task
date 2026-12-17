@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- MICO AI now explains how MICO360 Tasks works for you: why you can or can’t edit, move, delete, finish or approve a task; why a task is overdue, where it came from, why it is (or isn’t) on today’s Board or in My Priorities; why you got a notification, text or email and how to change it; why a project is red, amber or green; what a setting does; and who to ask. It answers only within your own access: rules for your role and items you can see. Anything run by others is “managed by your administrators” (or the project’s managers), with their names; a setting’s value is shown only to people who can change it. Where you can act, the answer links there (for example My settings → Notifications). In English and Arabic.
+
 ## [1.43.1] - 2026-12-17
 
 ### Security

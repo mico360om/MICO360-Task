@@ -344,6 +344,7 @@ import { createPrismaFinalMinutesRepository } from './modules/meetings/final-min
 import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-send-repository';
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
 import { createMicoAiTools } from './modules/mico-ai/mico-ai-tools';
+import { createPrismaRulesPort } from './modules/mico-ai/rules/prisma-rules-port';
 import { createAiDailyService, readSwitches } from './modules/ai-daily/ai-daily-service';
 import { prepBriefsForDaily } from './modules/ai-daily/prep-brief-link';
 import { createNewTask } from './modules/tasks/task-create';
@@ -2045,10 +2046,40 @@ async function main(): Promise<void> {
   // and a restart resumes it.
   const aiJobStore = createPrismaAiJobStore(prisma);
   const aiJobs = createAiJobRunner({ store: aiJobStore, logger: logger.job('ai-jobs'), retryDelaysMs: aiJobRetryDelays(env) });
+  // 17 Dec 2026: MICO AI explains the system's rules, within the asker's own access. Each lookup reads the
+  // app's own rules (project access, canManageProject, the notification policy, project health, My
+  // Priorities); SMS, health and the AI switches are made further down, so they are reached through arrows.
+  const micoAiRules = createPrismaRulesPort({
+    prisma,
+    data: micoAiData,
+    projectAccess,
+    projectAuthz,
+    activeCompanyIds: (userId) => companyAccess.activeCompanyIds(userId),
+    personPolicy: (userId) => notifyWiring.personPolicy(userId),
+    async companyPolicy(userId) {
+      const { policy } = (await notifyWiring.contextFor(userId, new Date())).rules;
+      return {
+        required: policy.required,
+        escalation: { step1Days: policy.escalation.step1Days, step2Days: policy.escalation.step2Days, toAdministrators: policy.escalation.admins },
+        approvals: policy.approvals,
+        inactivity: policy.inactivity,
+        quietHours: policy.quietHours,
+        remindersOn: policy.remindersOn,
+      };
+    },
+    async projectHealth(projectId) {
+      const d = projectHealth ? await projectHealth.detail(projectId) : null;
+      return d ? { rag: d.rag, reasons: d.reasons, completion: d.completion, timeUsedPct: d.timeUsedPct, risks: d.risks.map((r) => ({ code: r.code, level: r.level, title: r.title })), counts: d.counts } : null;
+    },
+    priorities: (viewer, pick) => dashboardPriorities.get(viewer, pick),
+    carryForward: () => settingsService.getCarryForward(DEFAULT_CARRY_STATUSES),
+    smsSetup: async () => ({ on: await smsConfig.isOn(), whatSendsAText: await smsConfig.kinds() }),
+    aiSetup: async () => ({ aiAnswersReady: await aiFeatureService.chatReady() }),
+  });
   const micoAiService = createMicoAiService({
     langOf: userLang.byId,
     repo: micoAiRepository,
-    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz }),
+    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz, rules: micoAiRules }),
     actions: micoAiActions,
     model: {
       ready: () => aiFeatureService.chatReady(),

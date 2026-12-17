@@ -1,0 +1,139 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { RULE_GUIDE, ruleById } from './rule-guide';
+import { LEVELS } from './rule-access';
+import { DELETE_NOT_ALLOWED, DELETE_SERIES_NOT_ALLOWED, mayDeleteTask } from '../../tasks/task-delete-rule';
+import { SUPER_URGENT_WORDS } from '../../tasks/task-service';
+import { MAX_MERGE_TASKS, MIN_MERGE_TASKS } from '../../task-merge/merge-rules';
+import { DEFAULT_CARRY_STATUSES } from '../../tasks/board-date';
+import { DEFAULT_POLICY, POLICY_KINDS } from '../../notify-policy/policy';
+import { MAX_PAUSE_MS } from '../../notify-policy/person-prefs';
+import { REASON_GROUP } from '../../dashboard/priorities';
+import { BEHIND_POINTS, FAR_BEHIND_POINTS, NO_ACTIVITY_DAYS, RED_LATE_MIN, RED_LATE_SHARE, RED_MISSING_CHECKS } from '../../management/management-rules';
+import { BLOCKED_OVER_DAYS, BLOCKED_RED, WORKLOAD_MIN, WORKLOAD_SHARE } from '../../project-health/health-facts';
+import { MAX_ACTIONS, MAX_RULES_PER_COMPANY } from '../../automation/rule-definition';
+import { WAIT_CATEGORIES } from '../../tasks/task-approval';
+import { TASK_SMS_KINDS, EXTRA_SMS_KINDS } from '../../sms/sms-text';
+import { PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
+import { managesProject } from '../../projects/project-managers';
+
+const SRC = path.resolve(__dirname, '../../..');
+const source = (rel: string) => fs.readFileSync(path.join(SRC, rel), 'utf8');
+const en = (id: string) => ruleById(id)!.text.en;
+const ar = (id: string) => ruleById(id)!.text.ar;
+const ARABIC = /[؀-ۿ]/;
+
+describe('the rule guide: every entry is whole', () => {
+  it('unique ids, a valid audience and owner, keywords, English and Arabic, and real code paths', () => {
+    expect(new Set(RULE_GUIDE.map((r) => r.id)).size).toBe(RULE_GUIDE.length);
+    for (const r of RULE_GUIDE) {
+      expect(LEVELS).toContain(r.audience);
+      expect(['project', 'company']).toContain(r.owner);
+      expect(r.keywords.length).toBeGreaterThan(2);
+      expect(r.title.en.length).toBeGreaterThan(3);
+      expect(r.title.ar).toMatch(ARABIC);
+      expect(r.text.en.length).toBeGreaterThan(60);
+      expect(r.text.ar).toMatch(ARABIC);
+      // Short enough to read in one answer (and to keep a lookup's result small).
+      expect(r.text.en.length).toBeLessThan(900);
+      expect(r.code.length).toBeGreaterThan(0);
+      for (const file of r.code) expect(fs.existsSync(path.join(SRC, file)), `${r.id}: ${file}`).toBe(true);
+      if (r.where) expect(LEVELS).toContain(r.where.level);
+    }
+  });
+
+  it('covers the topics the owner named', () => {
+    const ids = RULE_GUIDE.map((r) => r.id);
+    for (const id of ['task-delete', 'task-edit', 'task-move', 'task-merge', 'approvals', 'recurring', 'automatic-rules', 'notifications', 'quiet-hours', 'project-health', 'my-priorities', 'board', 'meetings', 'rooms', 'client-view', 'multi-company', 'manager-role']) {
+      expect(ids).toContain(id);
+    }
+  });
+
+  it('administrator-only setup stays administrator-only (SMS gateway, AI, company notification rules)', () => {
+    expect(ruleById('sms-gateway')!.audience).toBe('admin');
+    expect(ruleById('ai-settings')!.audience).toBe('admin');
+    expect(ruleById('notification-company-rules')!.audience).toBe('admin');
+    expect(ruleById('automatic-rules-setup')!.audience).toBe('manager');
+    expect(ruleById('manager-role')!.audience).toBe('manager');
+  });
+});
+
+describe('the rule guide follows the code (drift)', () => {
+  it('task delete: the refusal words and the rule itself', () => {
+    expect(en('task-delete')).toContain(DELETE_NOT_ALLOWED);
+    expect(en('task-delete')).toContain(DELETE_SERIES_NOT_ALLOWED);
+    // "its creator, or the one person it's assigned to" — still the rule.
+    expect(mayDeleteTask({ viewerId: 'a', mayManage: true, createdById: 'b', assigneeIds: ['a'] })).toBe(true);
+    expect(mayDeleteTask({ viewerId: 'a', mayManage: true, createdById: 'b', assigneeIds: ['a', 'c'] })).toBe(false);
+    expect(mayDeleteTask({ viewerId: 'a', mayManage: false, createdById: 'a', assigneeIds: [] })).toBe(false);
+  });
+
+  it('who runs a project: owner, named manager, MANAGER member (as the entries say)', () => {
+    const p = { ownerId: 'o', managerId: 'm', members: [{ userId: 'x', role: 'MANAGER' }, { userId: 'y', role: 'MEMBER' }] };
+    expect(['o', 'm', 'x'].every((u) => managesProject(p, u))).toBe(true);
+    expect(managesProject(p, 'y')).toBe(false);
+    expect(en('roles')).toMatch(/owner, the named manager and the Manager members/);
+  });
+
+  it('edit and Super Urgent: the server’s own words', () => {
+    expect(en('task-edit')).toContain(SUPER_URGENT_WORDS.set);
+    expect(en('task-edit')).toContain(PROJECT_ARCHIVED_MESSAGE);
+    expect(en('task-edit')).toContain(TASK_ARCHIVED_MESSAGE);
+    expect(en('super-urgent')).toContain(SUPER_URGENT_WORDS.remove);
+    // Editing a task = seeing it (app.ts wires canEditTask to canViewTask).
+    expect(source('app.ts')).toMatch(/canEditTask: canViewTask/);
+  });
+
+  it('merge: the limits', () => {
+    expect(en('task-merge')).toContain(`${MIN_MERGE_TASKS} to ${MAX_MERGE_TASKS}`);
+    expect(ar('task-merge')).toContain(String(MAX_MERGE_TASKS));
+  });
+
+  it('approvals: a waiting task goes to a Review column', () => {
+    expect(WAIT_CATEGORIES).toEqual(['REVIEW']);
+    expect(en('approvals')).toMatch(/first Review column/);
+  });
+
+  it('board: the statuses carried forward', () => {
+    expect(en('board')).toContain(DEFAULT_CARRY_STATUSES.join(', '));
+  });
+
+  it('My Priorities: the groups and their order', () => {
+    expect(REASON_GROUP).toEqual({ overdue: 1, approval: 2, blocking: 3, 'due-today': 4, urgent: 5, 'team-overdue': 6, 'team-blocked': 6, unassigned: 7, 'blocked-status': 8, 'blocked-by': 8, 'due-soon': 9 });
+    expect(en('my-priorities')).toContain(`in ${Math.max(...Object.values(REASON_GROUP))} groups`);
+  });
+
+  it('project health: every threshold', () => {
+    const h = en('project-health');
+    for (const n of [FAR_BEHIND_POINTS, BEHIND_POINTS, RED_LATE_MIN, RED_MISSING_CHECKS, BLOCKED_RED, BLOCKED_OVER_DAYS, WORKLOAD_MIN, NO_ACTIVITY_DAYS]) expect(h).toContain(String(n));
+    expect(h).toContain(`${Math.round(RED_LATE_SHARE * 100)}%`);
+    expect(h).toContain(`${Math.round(WORKLOAD_SHARE * 100)}%`);
+    for (const n of [FAR_BEHIND_POINTS, RED_LATE_MIN, NO_ACTIVITY_DAYS]) expect(ar('project-health')).toContain(String(n));
+  });
+
+  it('notifications: the kinds, the required defaults, the escalation days and Pause', () => {
+    expect(POLICY_KINDS).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation']);
+    expect(en('notifications')).toContain(`${POLICY_KINDS.length} kinds`);
+    expect(en('notification-company-rules')).toContain(DEFAULT_POLICY.required.join(', '));
+    const e = en('escalation');
+    for (const n of [DEFAULT_POLICY.escalation.step1Days, DEFAULT_POLICY.escalation.step2Days, DEFAULT_POLICY.approvals.step1Days, DEFAULT_POLICY.inactivity.assigneeDays, DEFAULT_POLICY.inactivity.managerDays]) expect(e).toContain(String(n));
+    expect(en('quiet-hours')).toContain(`up to ${MAX_PAUSE_MS / 86_400_000} days`);
+  });
+
+  it('automatic rules: the limits, and who manages them (administrators and Managers)', () => {
+    expect(en('automatic-rules-setup')).toContain(`up to ${MAX_ACTIONS} actions`);
+    expect(en('automatic-rules-setup')).toContain(`at most ${MAX_RULES_PER_COMPANY} rules`);
+    expect(source('modules/automation/rule-routes.ts')).toMatch(/requireRoles\('ADMIN', 'MANAGER'\)/);
+    expect(en('automatic-rules')).toMatch(/administrators and company Managers/);
+  });
+
+  it('SMS: the kinds of text, and the gateway is administrators’ only', () => {
+    expect(TASK_SMS_KINDS).toEqual(['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE']);
+    expect(EXTRA_SMS_KINDS).toEqual(['MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE']);
+    expect(en('sms-alerts')).toContain(`${TASK_SMS_KINDS.length} moments`);
+    expect(source('modules/sms/sms-routes.ts')).toMatch(/requireRoles\('ADMIN'\)/);
+    expect(source('modules/ai/ai-config-routes.ts')).toMatch(/requireRoles\('ADMIN'\)/);
+    expect(source('modules/notify-policy/policy-routes.ts')).toMatch(/requireRoles\('ADMIN'\)/);
+  });
+});

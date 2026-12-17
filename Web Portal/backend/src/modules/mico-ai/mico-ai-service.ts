@@ -461,17 +461,19 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
     const today = todayKey(timeZone, at);
     const weekday = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short' }).format(at);
     const draft = draftKeeper(answerId);
+    // 17 Dec 2026: the rule lookups answer in the person's language (their words come from the rule guide).
+    const lang = (await deps.langOf?.(viewer.userId).catch(() => 'en' as const)) ?? 'en';
     const out = await runTurn(
       {
         // b2: a job's tries of the same step are one piece of work on MICO360 AI.
         complete: (req: ModelRequest) => model.chat({ ...req, ...(jobId ? { idempotencyKey: `tasks-ai-${jobId}` } : {}) }, viewer.userId),
         onDraft: (text) => draft.set(text),
         tools: tools.catalogue,
-        runTool: (name, args) => tools.run(viewer, name, args),
+        runTool: (name, args) => tools.run({ ...viewer, lang }, name, args),
         onStep: async (step) => {
           await repo.updateMessage(answerId, { step }, 'PENDING');
         },
-        context: { today, todayLabel: `${weekday} ${formatDay(today)}`, timeZone, userName: (await deps.userName?.(viewer.userId)) || 'the user', lang: (await deps.langOf?.(viewer.userId).catch(() => 'en' as const)) ?? 'en' },
+        context: { today, todayLabel: `${weekday} ${formatDay(today)}`, timeZone, userName: (await deps.userName?.(viewer.userId)) || 'the user', lang },
         ...(actions ? { propose: (changes: Array<Record<string, unknown>>, opts: { final: boolean }) => actions.prepare(viewer, changes, opts) } : {}),
       },
       { question, history, summary: chat.summary, earlier, signal },

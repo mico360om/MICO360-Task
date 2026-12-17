@@ -6,7 +6,8 @@ import type { ProposalDraft } from './mico-ai-actions-types';
  * model's own text), and what a chat message holds.
  */
 
-export type SourceType = 'task' | 'project' | 'meeting' | 'chat' | 'person';
+/** 17 Dec 2026: `page` — a page where the person can act on a rule (My settings → Notifications…). */
+export type SourceType = 'task' | 'project' | 'meeting' | 'chat' | 'person' | 'page';
 
 /** Where a fact came from: a record the person can open (url) or name (a person has no page). */
 export interface SourceRef {

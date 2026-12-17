@@ -4,7 +4,7 @@ import type { FinalMinutesContent } from './meetings';
 
 /** MICO AI: the signed-in person's own chats with the read-only assistant (mirrors the backend). */
 
-export type SourceType = 'task' | 'project' | 'meeting' | 'chat' | 'person';
+export type SourceType = 'task' | 'project' | 'meeting' | 'chat' | 'person' | 'page';
 
 export interface MicoAiSource {
   type: SourceType;

@@ -15,6 +15,8 @@ export interface Viewer {
    * tool and every proposed change answers from that company's projects only.
    */
   pick?: string | null;
+  /** 17 Dec 2026 (rule lookups): the asker's language, so a rule's words come back in it. Absent: English. */
+  lang?: 'en' | 'ar';
 }
 
 /** companies: a viewer with the pick the question was asked under. */

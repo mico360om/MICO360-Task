@@ -190,9 +190,12 @@ describe('every AI conversation fits MICO360 AI’s 32,000 characters, at the la
   });
 
   it('MICO AI: its rules and tools, plus the most its prompt may hold (PROMPT_BUDGET)', () => {
-    const { catalogue } = createMicoAiTools({ data: {} as never, timeZone: 'Asia/Muscat' });
-    const ctx = { today: '2026-11-11', todayLabel: 'Wednesday 11 November 2026', timeZone: 'America/Argentina/ComodRivadavia', userName: s(383) };
+    // 17 Dec 2026: with the rule lookups, and the Arabic line (the largest the rules get).
+    const { catalogue } = createMicoAiTools({ data: {} as never, timeZone: 'Asia/Muscat', rules: {} as never });
+    expect(catalogue.map((c) => c.name)).toContain('why_task');
+    const ctx = { today: '2026-11-11', todayLabel: 'Wednesday 11 November 2026', timeZone: 'America/Argentina/ComodRivadavia', userName: s(383), lang: 'ar' as const };
     const system = systemPrompt(catalogue, ctx, 6, true);
+    expect(system).toContain('Never guess a rule.');
     expect(system.length + PROMPT_BUDGET).toBeLessThanOrEqual(FITS);
   });
 
