@@ -224,3 +224,14 @@ describe('pinnedFetch — the checked address is the one connected to (AI-01, DN
     await expect(pinned('http://slow.example.com/', { signal: AbortSignal.timeout(30) })).rejects.toMatchObject({ name: expect.stringMatching(/Abort|Timeout/) });
   });
 });
+describe('isPrivateAddress — more IPv6 forms (re-review, 18 Dec 2026)', () => {
+  it('refuses site-local, SIIT with a private IPv4, Teredo and written-out documentation addresses', () => {
+    for (const a of ['fec0::1', 'feff::1', '::ffff:0:a00:1', '::ffff:0:7f00:1', '::ffff:0:10.0.0.1', '2001:0:4136:e378:8000:63bf:3fff:fdd2', '2001::1', '2001:0db8::1', '2001:DB8::1', '2001:db8::'])
+      expect(isPrivateAddress(a), a).toBe(true);
+  });
+
+  it('still lets public addresses through (AI providers, calendars)', () => {
+    for (const a of ['2606:4700::1111', '2001:4860:4860::8888', '2a00:1450:4001:80b::200e', '::ffff:0:808:808', '2001:1::1', '8.8.8.8'])
+      expect(isPrivateAddress(a), a).toBe(false);
+  });
+});

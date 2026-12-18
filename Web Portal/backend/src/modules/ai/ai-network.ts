@@ -68,6 +68,8 @@ export function isPrivateAddress(address: string): boolean {
   if (zeros(6)) return true;
   // ::ffff:0:0/96 — IPv4-mapped: the IPv4 address inside decides.
   if (zeros(5) && g[5] === 0xffff) return isPrivateV4(v4(g[6]!, g[7]!));
+  // ::ffff:0:0:0/96 — SIIT (IPv4-translated): the IPv4 address inside decides.
+  if (zeros(4) && g[4] === 0xffff && g[5] === 0) return isPrivateV4(v4(g[6]!, g[7]!));
   // 64:ff9b::/96 — NAT64: the IPv4 address inside decides; 64:ff9b:1::/48 — local-use NAT64: refused.
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isPrivateV4(v4(g[6]!, g[7]!));
   if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
@@ -77,8 +79,10 @@ export function isPrivateAddress(address: string): boolean {
   return (
     (first & 0xfe00) === 0xfc00 || // fc00::/7 unique local
     (first & 0xffc0) === 0xfe80 || // fe80::/10 link-local
+    (first & 0xffc0) === 0xfec0 || // fec0::/10 site-local (old, still routed inside some networks)
     (first & 0xff00) === 0xff00 || // ff00::/8 multicast
-    ip.startsWith('2001:db8:') // documentation
+    (first === 0x2001 && g[1] === 0) || // 2001::/32 Teredo (its IPv4 is hidden): refused
+    (first === 0x2001 && g[1] === 0xdb8) // 2001:db8::/32 documentation, however it is written
   );
 }
 
