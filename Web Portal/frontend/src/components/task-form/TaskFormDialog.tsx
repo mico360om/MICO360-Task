@@ -26,6 +26,8 @@ import { invalidateTaskQueries } from '../../lib/task-cache';
 import { useDialog } from '../../hooks/useDialog';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel, useTwoColumns } from '../ui/dialog-size';
+import { useAiDailyStatus } from '../ai-daily/useAiDailyStatus';
+import { useIsPhone } from '../../lib/phone';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SearchableSelect } from '../ui/SearchableSelect';
@@ -203,6 +205,11 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const editing = !!task;
   // Duplicate Task: the form for a copy of another task (a new task, filled in from it).
   const duplicating = !editing && !!duplicateOfId;
+  // Speed pass (Dec 2026, audit fix 9): the Describe box only when AI is set up (no dead end); on a phone it is a
+  // small "Describe with AI" link below the title (the one field that must be filled in comes first).
+  const aiReady = useAiDailyStatus(!editing && !duplicating)?.aiReady === true;
+  const phone = useIsPhone();
+  const [describeOpen, setDescribeOpen] = useState(false);
   const qc = useQueryClient();
   const timeZone = useCompanyTimeZone();
   const ids = { title: useId(), desc: useId(), due: useId(), dueNote: useId(), dueWarn: useId(), start: useId(), startNote: useId(), startErr: useId(), startEarly: useId(), titleErr: useId(), untilErr: useId(), owner: useId(), place: useId(), formNote: useId(), approvalHint: useId(), approvalLocked: useId(), teamErr: useId(), catLabel: useId(), catErr: useId(), copyNote: useId() };
@@ -1118,8 +1125,15 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       {usedTemplate ? <p role="status" dir="auto" className="mt-1 text-xs text-ink-2">{tx('Filled in from “{name}” — change anything before saving.', { name: usedTemplate.name })}</p> : null}
     </div>
   ) : null;
-  const describeField = !editing && !duplicating && !noProjects ? (
+  const describeField = !editing && !duplicating && !noProjects && aiReady ? (
+    phone && !describeOpen ? (
+      <button type="button" onClick={() => setDescribeOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:underline">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2zM18.5 14l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8.8-2.4z" /></svg>
+        {tx('Describe with AI')}
+      </button>
+    ) : (
     <DescribeTask
+      autoFocus={phone && describeOpen}
       onParse={(text, detail) => aiApi(apiClient).parseTask(text, todayKey(timeZone), detail)}
       current={{ title: draft.title, description: draft.description, dueDate: draft.dueDate, priority: draft.priority, rule: draft.rule, projectId: draft.projectId }}
       initial={{ title: saved.title, description: saved.description, dueDate: saved.dueDate, priority: saved.priority, rule: saved.rule, projectId: saved.projectId }}
@@ -1135,6 +1149,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         setNoteForFields(note);
       }}
     />
+    )
   ) : null;
   const asideField = !editing && !duplicating && !noProjects ? aside : null;
   const fieldsFromNoteText = fieldsFromNote ? <p role="status" className="mt-1 text-xs text-ink-2">{fieldsFromNote}</p> : null;
@@ -1573,13 +1588,17 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
               ) : (
                 <>
                   {templateField}
-                  {describeField}
-                    {asideField}
-                  {fieldsFromNoteText}
+                  {phone ? null : describeField}
+                  {phone ? null : asideField}
+                  {phone ? null : fieldsFromNoteText}
                   {placeFields}
                   {noticeLine}
                   {alsoCopiedLine}
                   {titleField}
+                  {/* Speed pass (Dec 2026): on a phone the title comes before the AI helper. */}
+                  {phone ? describeField : null}
+                  {phone ? asideField : null}
+                  {phone ? fieldsFromNoteText : null}
                   {descriptionField}
                   {checklistField}
                   {formFields}

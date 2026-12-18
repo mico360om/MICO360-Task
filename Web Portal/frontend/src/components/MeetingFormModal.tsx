@@ -16,6 +16,8 @@ import { ConfirmDialog } from './ui/ConfirmDialog';
 import { useDialog } from '../hooks/useDialog';
 import { ModalPortal } from './ui/ModalPortal';
 import { dialogLayer, dialogPanel, useTwoColumns } from './ui/dialog-size';
+import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
+import { useIsPhone } from '../lib/phone';
 import { projectOption } from './project-option';
 import { RecurrenceEditor, REPEAT_FREQUENCIES, REPEAT_LABEL, withFrequency } from './RecurrenceEditor';
 import { SeriesScopeChoice } from './meeting/series-scope';
@@ -96,6 +98,11 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
   const today = todayKey(timeZone);
   const twoColumns = useTwoColumns();
   const editing = !!meeting;
+  // Speed pass (Dec 2026, audit fix 9): Describe the meeting only when AI is set up (no dead end); on a phone a small
+  // "Describe with AI" link below the title.
+  const aiReady = useAiDailyStatus()?.aiReady === true;
+  const phone = useIsPhone();
+  const [describeOpen, setDescribeOpen] = useState(false);
   // 1.26: someone invited updates the details; the project, repeat, Teams link and cancelling are the organizers'.
   const limited = editing && meeting!.canManage === false;
   const seriesId = meeting ? seriesIdOf(meeting) : null;
@@ -446,9 +453,15 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
     saveMut.mutate('one');
   }
 
-  const describeField = (
+  const describeField = !aiReady ? null : phone && !describeOpen ? (
+              <button type="button" onClick={() => setDescribeOpen(true)} className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2l1.6 4.9L18.5 8.5 13.6 10 12 15l-1.6-5L5.5 8.5 10.4 6.9 12 2zM18.5 14l.8 2.4 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8.8-2.4z" /></svg>
+                {tx('Describe with AI')}
+              </button>
+  ) : (
               <NeedsInternetArea>
               <DescribeMeeting
+                autoFocus={phone && describeOpen}
                 onParse={(text) => {
                   setSentence(text);
                   return aiApi(apiClient).parseMeeting(text, todayKey(timeZone));
@@ -771,8 +784,10 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                 </div>
               ) : (
                 <>
-                  {describeField}
+                  {phone ? null : describeField}
                   {titleField}
+                  {/* Speed pass (Dec 2026): on a phone the title comes before the AI helper. */}
+                  {phone ? describeField : null}
                   {whenFields}
                   {freeTimesField}
                   {limited ? organizersOnly : repeatFields}

@@ -19,16 +19,20 @@ const directory = [
 ];
 
 let freeReply: Record<string, unknown>;
+/** Speed pass (Dec 2026): whether AI is set up (GET /ai/daily/status) — Describe the meeting shows only then. */
+let aiReady: boolean;
 
 beforeEach(() => {
   calls = [];
   freeReply = { suggestions: [], clashes: [], day: [], workingHours: { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' } };
+  aiReady = true;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     const method = init?.method ?? 'GET';
     calls.push({ url: u, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: 'MICO360', companyName: 'MICO', serverTime: new Date().toISOString() } });
     if (u.endsWith('/users/directory')) return json({ data: directory });
+    if (u.endsWith('/ai/daily/status')) return json({ data: { morningBrief: false, inboxToTasks: false, smartReply: false, catchUp: false, photos: false, aiReady } });
     if (u.endsWith('/meetings/free-times')) return json({ data: freeReply });
     if (u.endsWith('/projects') && method === 'GET') {
       return json({ data: [{ id: 'p4', name: 'Pump Station Upgrade', code: 'PUMP', number: 'NWT-2026-020', status: 'ACTIVE' }, { id: 'p1', name: 'Rig Inspection', code: 'RIG1', number: null, status: 'ACTIVE' }] });
@@ -375,7 +379,7 @@ describe('MeetingFormModal: AI help', () => {
   it('a described meeting fills the form, people and agenda included', async () => {
     renderModal();
     await waitFor(() => expect(screen.getByText(/company time \(Asia\/Muscat\)/i)).toBeInTheDocument());
-    await userEvent.type(screen.getByLabelText('Describe the meeting'), 'weekly site review Monday 10am for 90 minutes with Sara, PUMP');
+    await userEvent.type(await screen.findByLabelText('Describe the meeting'), 'weekly site review Monday 10am for 90 minutes with Sara, PUMP');
     await userEvent.click(screen.getByRole('button', { name: 'Fill meeting details' }));
     const found = await screen.findByRole('group', { name: 'Suggested details' });
     await waitFor(() => expect(within(found).getByRole('checkbox', { name: /project: pump/i })).toBeInTheDocument());
@@ -394,7 +398,7 @@ describe('MeetingFormModal: AI help', () => {
 
   async function describeIt() {
     await waitFor(() => expect(screen.getByText(/company time \(Asia\/Muscat\)/i)).toBeInTheDocument());
-    await userEvent.type(screen.getByLabelText('Describe the meeting'), 'move it to Monday 10am for 90 minutes, PUMP');
+    await userEvent.type(await screen.findByLabelText('Describe the meeting'), 'move it to Monday 10am for 90 minutes, PUMP');
     await userEvent.click(screen.getByRole('button', { name: 'Fill meeting details' }));
     const found = await screen.findByRole('group', { name: 'Suggested details' });
     await waitFor(() => expect(within(found).getByRole('checkbox', { name: /project: pump/i })).toBeInTheDocument());
@@ -451,11 +455,32 @@ describe('MeetingFormModal: AI help', () => {
     expect(screen.getByLabelText(/description/i, { selector: 'textarea' })).toHaveValue('Weekly review of the pump station site.');
     expect(calls.find((c) => c.url.endsWith('/ai/write-meeting-description'))!.body).toMatchObject({ title: 'Weekly sync' });
     // Editing also offers Describe, without people or agenda.
-    expect(screen.getByLabelText('Describe the meeting')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Describe the meeting')).toBeInTheDocument();
   });
 });
 
 describe('MeetingFormModal on a phone', () => {
+  // Speed pass (Dec 2026, audit fix 9): the title first; Describe folded into a small link below it.
+  it('the title comes first, and Describe the meeting is a small link below it that opens the box', async () => {
+    windowWidth(390);
+    renderModal();
+    const link = await screen.findByRole('button', { name: 'Describe with AI' });
+    expect(screen.queryByLabelText('Describe the meeting')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/title/i).compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(link);
+    expect(screen.getByLabelText('Describe the meeting')).toHaveFocus();
+    vi.unstubAllGlobals();
+  });
+
+  it('AI not set up: no Describe box at all (no dead end)', async () => {
+    aiReady = false;
+    renderModal();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/ai/daily/status'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByLabelText('Describe the meeting')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Describe with AI' })).not.toBeInTheDocument();
+  });
+
   it('gives the start and end times a full row each, side by side only from sm up, so the time is never cut off', () => {
     renderModal();
     const row = screen.getByRole('group', { name: 'Starts' }).closest('.grid')!;
@@ -471,7 +496,7 @@ describe('MeetingFormModal on a phone', () => {
 
 describe('MeetingFormModal: the wider dialog and the site’s date and time (1.22)', () => {
 
-  it('is up to 960px wide on a desktop (720px on a tablet), two columns from 1024px: the details, then Describe, Free times, People and Agenda', () => {
+  it('is up to 960px wide on a desktop (720px on a tablet), two columns from 1024px: the details, then Describe, Free times, People and Agenda', async () => {
     windowWidth(1280);
     renderModal();
     const dialog = screen.getByRole('dialog', { name: 'New meeting' });
@@ -487,7 +512,7 @@ describe('MeetingFormModal: the wider dialog and the site’s date and time (1.2
     expect(details).toContainElement(screen.getByLabelText('Location'));
     expect(details).toContainElement(screen.getByRole('button', { name: 'Status' }));
     expect(details).toContainElement(screen.getByLabelText(/description/i, { selector: 'textarea' }));
-    expect(helpers).toContainElement(screen.getByLabelText('Describe the meeting'));
+    expect(helpers).toContainElement(await screen.findByLabelText('Describe the meeting'));
     expect(helpers).toContainElement(screen.getByRole('group', { name: 'People' }));
     // The details column is narrower: Starts and Ends take a row each, so the day reads in full.
     expect(screen.getByRole('group', { name: 'Starts' }).closest('.grid')!.className).not.toMatch(/sm:grid-cols-2/);
@@ -496,12 +521,12 @@ describe('MeetingFormModal: the wider dialog and the site’s date and time (1.2
     vi.unstubAllGlobals();
   });
 
-  it('below 1024px it is one column in today’s order (Describe first, Free times under the times)', () => {
+  it('below 1024px it is one column in today’s order (Describe first, Free times under the times)', async () => {
     windowWidth(800);
     renderModal();
     const dialog = screen.getByRole('dialog', { name: 'New meeting' });
     expect(dialog.querySelector('[data-form-column]')).toBeNull();
-    const describe = screen.getByLabelText('Describe the meeting');
+    const describe = await screen.findByLabelText('Describe the meeting');
     const title = screen.getByLabelText(/title/i);
     expect(describe.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     vi.unstubAllGlobals();

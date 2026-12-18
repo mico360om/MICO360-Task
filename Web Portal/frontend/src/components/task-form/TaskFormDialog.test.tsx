@@ -62,12 +62,15 @@ type Call = { url: string; method: string; body: Record<string, unknown> | null;
 let calls: Call[];
 let override: (url: string, method: string, body: Record<string, unknown> | null) => Response | Promise<Response> | undefined;
 let parseReply: () => Response;
+/** Speed pass (Dec 2026): whether AI is set up (GET /ai/daily/status) — the Describe box shows only then. */
+let aiReady: boolean;
 
 beforeEach(() => {
   localStorage.clear();
   calls = [];
   override = () => undefined;
   parseReply = () => json({ data: { title: 'Review the report', dueDate: '2026-10-16', priority: 'HIGH' } });
+  aiReady = true;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -85,6 +88,7 @@ beforeEach(() => {
       if (u.endsWith('/users/directory')) return json({ data: (MEMBERS.p1 as unknown[]) });
       if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: 'x', companyName: 'y', serverTime: '' } });
       if (u.endsWith('/ai/parse-task')) return parseReply();
+      if (u.endsWith('/ai/daily/status')) return json({ data: { morningBrief: false, inboxToTasks: false, smartReply: false, catchUp: false, photos: false, aiReady } });
       if (u.endsWith('/tasks') && method === 'POST') return json({ data: { id: 't99', key: 'MICO-9', title: body?.title, projectId: body?.projectId, columnId: body?.columnId } }, 201);
       if (u.endsWith('/tasks/t1/assignees') && method === 'GET') return json({ data: [person('u9', 'Omar', 'A', 'omar')] });
       if (/\/tasks\/t1$/.test(u) && method === 'PUT') return json({ data: { ...TASK, ...body, version: 8 } });
@@ -611,6 +615,29 @@ describe('Describe it in plain English', () => {
     renderDialog();
     await ready();
     expect(within(level()).getByRole('radio', { name: 'Default' })).toBeChecked();
+  });
+
+  // Speed pass (Dec 2026, audit fix 9): no dead end — without AI set up there is no box to type into.
+  it('AI not set up: no Describe box (the title is the first thing to fill in)', async () => {
+    aiReady = false;
+    renderDialog();
+    await ready();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/ai/daily/status'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByLabelText(/describe it in plain english/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Describe with AI' })).not.toBeInTheDocument();
+  });
+
+  it('on a phone: the title comes first, and Describe is folded into a small link below it', async () => {
+    windowWidth(390);
+    renderDialog();
+    await ready();
+    const link = await screen.findByRole('button', { name: 'Describe with AI' });
+    expect(screen.queryByLabelText(/describe it in plain english/i)).not.toBeInTheDocument();
+    const title = screen.getByLabelText(/^task title/i);
+    expect(title.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(link);
+    expect(screen.getByLabelText(/describe it in plain english/i)).toHaveFocus();
   });
 });
 

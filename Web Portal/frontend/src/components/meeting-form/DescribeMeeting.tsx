@@ -56,6 +56,7 @@ export function DescribeMeeting({
   projects,
   people,
   repeatText,
+  autoFocus = false,
 }: {
   onParse: (text: string) => Promise<AiMeetingDraft>;
   current: DescribedMeetingFields;
@@ -69,6 +70,8 @@ export function DescribeMeeting({
   /** Already invited: not offered again. */
   people: MeetingPerson[];
   repeatText: (rule: RecurrenceRule, startIso: string | null) => string;
+  /** Opened from the phone's "Describe with AI" link: the box takes the focus. */
+  autoFocus?: boolean;
 }) {
   const id = useId();
   const timeZone = useCompanyTimeZone();
@@ -177,6 +180,7 @@ export function DescribeMeeting({
         id={`${id}-text`}
         dir="auto"
         rows={2}
+        autoFocus={autoFocus}
         value={text}
         aria-describedby={`${id}-hint`}
         onChange={(e) => { setText(e.target.value); if (problem) setProblem(null); }}

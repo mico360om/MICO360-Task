@@ -57,7 +57,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
  * suggestions that would replace something you set yourself start unticked. A project is only
  * offered when the task's project can still be chosen, and only one of `projects`.
  */
-export function DescribeTask({ onParse, current, initial, onApply, projects, projectChosen = false, repeatText }: {
+export function DescribeTask({ onParse, current, initial, onApply, projects, projectChosen = false, repeatText, autoFocus = false }: {
   /** s137: `detail` is the Short · Default · Detailed choice (only the title and description length differ). */
   onParse: (text: string, detail: DescribeDetail) => Promise<AiTaskDraft>;
   /** The form's values now, and when it opened (what isn't yours, e.g. a day picked on the calendar). */
@@ -71,6 +71,8 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
   projectChosen?: boolean;
   /** How a repeat reads ("Repeats every week on Mon"), given the due date it would start from. */
   repeatText: (rule: RecurrenceRule, dueDate: string) => string;
+  /** Opened from the phone's "Describe with AI" link: the box takes the focus. */
+  autoFocus?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState('');
@@ -158,6 +160,7 @@ export function DescribeTask({ onParse, current, initial, onApply, projects, pro
         id={`${id}-text`}
         dir="auto"
         rows={2}
+        autoFocus={autoFocus}
         value={text}
         aria-describedby={`${id}-hint`}
         onChange={(e) => { setText(e.target.value); if (problem) setProblem(null); }}
