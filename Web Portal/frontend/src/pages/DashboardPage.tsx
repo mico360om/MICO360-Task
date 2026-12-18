@@ -62,6 +62,7 @@ import { useMyAppreciations } from '../components/appreciation/useMyAppreciation
 import { themeStyle } from '../lib/appreciation';
 import { currentLang, plural, t as tx } from '../lib/i18n';
 import { fill } from '../components/i18n/fill';
+import { yourDayReservedHeight } from '../lib/your-day-height';
 
 /** The most "Due soon" rows a tall screen shows (rowsForHeight(6, …) is at most twice 6). */
 const DUE_SOON_MAX = 12;
@@ -337,7 +338,15 @@ export function DashboardPage() {
     switch (id) {
       case 'your-day':
         return (
-          <Suspense fallback={<section className="card card-pad" aria-busy="true"><h2 className="eyebrow">{tx('Your day')}</h2></section>}>
+          // Layout jumps (Dec 2026): the stand-in is drawn as tall as the card will be (lib/your-day-height).
+          <Suspense
+            fallback={
+              <section className="card card-pad" aria-busy="true" data-testid="your-day-loading">
+                <div className="mb-3 flex min-h-11 items-center"><h2 className="eyebrow">{tx('Your day')}</h2></div>
+                <div style={{ minHeight: yourDayReservedHeight() }} />
+              </section>
+            }
+          >
             <YourDayWidget onOpenTask={openTask} size={size} />
           </Suspense>
         );

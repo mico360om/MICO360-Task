@@ -73,6 +73,43 @@ describe('Your day (Morning brief)', () => {
     expect(screen.getByText('Site walk').closest('a')!.className).toContain('min-h-6');
   });
 
+  it('layout jumps (Dec 2026): while loading, the list area keeps last time’s height (the folded height the first time)', async () => {
+    localStorage.removeItem('mico360.yourDay.bodyHeight');
+    api.brief.mockReturnValue(new Promise(() => {}));
+    const { unmount } = wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+    expect(screen.getByTestId('your-day-body')).toHaveStyle({ minHeight: '396px' });
+    unmount();
+    localStorage.setItem('mico360.yourDay.bodyHeight', '210');
+    wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+    expect(screen.getByTestId('your-day-body')).toHaveStyle({ minHeight: '210px' });
+    localStorage.removeItem('mico360.yourDay.bodyHeight');
+  });
+
+  it('layout jumps (Dec 2026): a shorter day than the kept height keeps the room for this visit (the widgets below don’t move up)', async () => {
+    localStorage.removeItem('mico360.yourDay.bodyHeight');
+    let answer: (v: BriefAnswer) => void = () => {};
+    api.brief.mockReturnValue(new Promise<BriefAnswer>((r) => (answer = r)));
+    wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+    answer({ facts: facts({ overdue: [], meetings: [], changes: { total: 0, items: [] } }), sentence: null, state: 'empty', madeAt: 'x', note: null, canRefresh: false });
+    expect(await screen.findByText('Nothing due, nothing blocked and no meetings today.')).toBeInTheDocument();
+    expect(screen.getByTestId('your-day-body')).toHaveStyle({ minHeight: '396px' });
+  });
+
+  it('layout jumps (Dec 2026): a long day is folded, “Show all” opens it', async () => {
+    api.brief.mockResolvedValue({ facts: facts(), sentence: null, state: 'ready', madeAt: 'x', note: null, canRefresh: true });
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+    try {
+      wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+      const more = await screen.findByRole('button', { name: 'Show all' });
+      expect(screen.getByTestId('your-day-list')).toHaveStyle({ maxHeight: '352px' });
+      await userEvent.click(more);
+      expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('your-day-list').style.maxHeight).toBe('');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
   it('an empty day says so', async () => {
     api.brief.mockResolvedValue({ facts: facts({ overdue: [], meetings: [], changes: { total: 0, items: [] } }), sentence: null, state: 'empty', madeAt: null, note: null, canRefresh: false });
     wrap(<YourDayWidget onOpenTask={() => {}} size="small" />);

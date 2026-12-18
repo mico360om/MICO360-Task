@@ -1,5 +1,5 @@
 import { apiClient } from '../../api/client';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { aiDailyApi, BRIEF_KEY, type BriefAnswer, type BriefTask } from '../../api/ai-daily';
@@ -7,6 +7,7 @@ import { TaskKeyButton } from '../TaskKey';
 import { LoadError } from '../ui/LoadError';
 import { OVERDUE_CLASS, statusClass } from '../../lib/colour-classes';
 import { t as tx } from '../../lib/i18n';
+import { rememberYourDayHeight, YOUR_DAY_FOLD_PX, yourDayReservedHeight } from '../../lib/your-day-height';
 
 /** How often the card asks whether the AI sentence is written yet (the provider can take two minutes). */
 const SENTENCE_POLL_MS = 15_000;
@@ -20,6 +21,9 @@ export function YourDayWidget({ onOpenTask, size }: { onOpenTask: (taskId: strin
   const qc = useQueryClient();
   const q = useQuery({ queryKey: BRIEF_KEY, queryFn: () => aiDailyApi(apiClient).brief(), staleTime: 60_000 });
   const working = q.data?.state === 'working';
+  // Layout jumps (Dec 2026): the height kept while the card loaded stays for this visit (a shorter day leaves room
+  // rather than pulling the widgets below it up); the next visit keeps the height drawn this time.
+  const [reserved] = useState(() => (q.isLoading ? yourDayReservedHeight() : 0));
   // While the AI is writing, a small check every 15 s; the facts don't move.
   useEffect(() => {
     if (!working) return;
@@ -44,20 +48,65 @@ export function YourDayWidget({ onOpenTask, size }: { onOpenTask: (taskId: strin
 
   return (
     <section className="card card-pad" data-testid="your-day" aria-labelledby="your-day-title">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      {/* The heading row is as tall as its “Write again” button whether or not it shows (no jump when it appears). */}
+      <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
         <h2 id="your-day-title" className="eyebrow">{tx('Your day')}</h2>
         {q.data?.canRefresh ? (
           <button type="button" onClick={() => void refresh()} className="tap text-xs font-semibold text-brand hover:underline">{tx('Write again')}</button>
         ) : null}
       </div>
       {q.isLoading ? (
-        <p className="py-4 text-center text-sm text-ink-2" role="status">{tx('Getting your day…')}</p>
+        // Layout jumps (Dec 2026): the list area keeps last time's height while it loads, so nothing below moves.
+        <div data-testid="your-day-body" style={{ minHeight: reserved || yourDayReservedHeight() }}>
+          <p className="py-4 text-center text-sm text-ink-2" role="status">{tx('Getting your day…')}</p>
+        </div>
       ) : q.isError || !q.data?.facts ? (
         <LoadError what={tx('your day')} onRetry={() => void q.refetch()} className="py-4 text-center" />
       ) : (
-        <BriefBody brief={q.data} onOpenTask={onOpenTask} wide={size === 'wide'} />
+        <FoldedBody keep={reserved}>
+          <BriefBody brief={q.data} onOpenTask={onOpenTask} wide={size === 'wide'} />
+        </FoldedBody>
       )}
     </section>
+  );
+}
+
+/**
+ * Layout jumps (Dec 2026): a long day is folded at YOUR_DAY_FOLD_PX with "Show all"; the drawn height is remembered
+ * for the next load (lib/your-day-height).
+ */
+function FoldedBody({ children, keep }: { children: React.ReactNode; keep: number }) {
+  const natural = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const measure = () => {
+      setLong(el.scrollHeight > YOUR_DAY_FOLD_PX + 8);
+      if (!open && natural.current) rememberYourDayHeight(natural.current.getBoundingClientRect().height);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
+  const folded = long && !open;
+  return (
+    <div data-testid="your-day-body" style={keep ? { minHeight: keep } : undefined}>
+      <div ref={natural}>
+      <div ref={list} data-testid="your-day-list" className={folded ? 'overflow-hidden [mask-image:linear-gradient(to_bottom,black_85%,transparent)]' : undefined} style={folded ? { maxHeight: YOUR_DAY_FOLD_PX } : undefined}>
+        {children}
+      </div>
+      {long ? (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="tap text-xs font-semibold text-brand hover:underline">
+          {open ? tx('Show fewer') : tx('Show all')}
+        </button>
+      ) : null}
+      </div>
+    </div>
   );
 }
 
