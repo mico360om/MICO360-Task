@@ -129,7 +129,15 @@ try {
     await card(t1).focus();
     await page.keyboard.press('Space');
     await saysSoon(`Picked up task ${t1.key}`);
+    // Final test (19 Dec 2026): the drag library starts listening for the arrow keys a moment after a card is picked up
+    // (@dnd-kit KeyboardSensor.attach() adds its keydown listener in a setTimeout), so a key pressed in the very same
+    // instant as "Picked up" is said is lost — a timing flake of this script, never something a person can do. Wait for
+    // the card to be marked picked up and that moment to pass, as the "keyboard move" block above does, then press keys.
+    check('the picked-up card is marked', (await card(t1).getAttribute('data-picked-up')) === 'true');
+    await page.waitForTimeout(150);
     await page.keyboard.press('ArrowRight');
+    // And wait for the move to be said before Escape, as a person hears it.
+    check('Right moves it while picked up, said', await saysSoon(`Moved to ${second.name}`), (await live.textContent()) ?? '');
     await page.keyboard.press('Escape');
     check('Escape puts it back, said', await saysSoon(`Cancelled. Back in ${first.name}.`), (await live.textContent()) ?? '');
     await page.waitForTimeout(500);
