@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { RuleTrigger } from '../../api/automation-rules';
 import { insertField, previewDays, previewMessage, SAMPLE, smsAsSent, type MessageKind, type SampleTask } from '../../lib/automation-rule-message';
 import { noDaysWords, PLACEHOLDERS, type Placeholder } from '../../lib/automation-rule-placeholders';
@@ -78,6 +78,24 @@ export function MessageField({
   const [noDue, setNoDue] = useState(false);
   const [full, setFull] = useState<Placeholder | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  // What to do once React has drawn a change (final test, 19 Dec 2026): the caret after an inserted field, the
+  // menu's first field. Done in a layout effect — not a frame later, when it could undo the person's next move or,
+  // under load, come before the new text was drawn (the caret then landed at the end).
+  const caretAfter = useRef<{ value: string; caret: number } | null>(null);
+  const focusFirst = useRef(false);
+  useLayoutEffect(() => {
+    const want = caretAfter.current;
+    const el = box.current;
+    if (want && el && el.value === want.value) {
+      caretAfter.current = null;
+      el.focus();
+      el.setSelectionRange(want.caret, want.caret);
+    }
+    if (focusFirst.current && open) {
+      focusFirst.current = false;
+      items.current[0]?.focus();
+    }
+  });
   // Escape closes only the menu (the rule window listens for Escape on its own element, before React's handlers).
   useEffect(() => {
     const el = wrap.current;
@@ -105,16 +123,13 @@ export function MessageField({
       return;
     }
     setFull(null);
+    // Back to the box, the cursor just after the field (once React has drawn the new value: the layout effect).
+    caretAfter.current = { value: next.value, caret: next.caret };
     onChange(next.value);
-    // Back to the box, the cursor just after the field (once React has drawn the new value).
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(next.caret, next.caret);
-    });
   };
   const openMenu = () => {
+    focusFirst.current = true;
     setOpen(true);
-    requestAnimationFrame(() => items.current[0]?.focus());
   };
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = items.current.findIndex((b) => b === document.activeElement);
