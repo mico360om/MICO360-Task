@@ -15,7 +15,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### New features
-- The weather now covers the whole week. Open the weather on the top bar to see what it feels like, the chance of rain, the wind, the humidity, sunrise and sunset (the city’s own time) and the UV level, then the next 7 days with each day’s weather, high and low and chance of rain. People who use °F also see the wind in mph. Meeting room door screens show the coming days under the weather (day, icon, high and low) — as many as fit the screen.
+- The weather now covers the whole week. Open the weather on the top bar to see what it feels like, the chance of rain, the wind, the humidity, sunrise and sunset (the city’s own time) and the UV level, then the next 7 days with each day’s weather, high and low and chance of rain. People who use °F also see the wind in mph. Meeting room door screens keep it simple: where the whole week fits (for example the Executive design) they show the 7 days under the weather (day, icon, high and low); anywhere else, today only, a little bigger, with today's high and low on a line of their own. Just after midnight a door or the top bar never shows yesterday as “Today”. On a phone, the weather button now opens and closes the details reliably.
 
 ## [1.44.0] - 2026-12-18
 
