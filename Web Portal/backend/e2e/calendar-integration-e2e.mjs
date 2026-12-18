@@ -92,6 +92,15 @@ const call = async (session, method, p, body) => {
 
 const dayKey = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const plusDays = (key, days) => new Date(Date.parse(`${key}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+// Final test (19 Dec 2026): any time of day. Muscat is UTC+4 all year (no daylight saving). Too close to midnight for a
+// booking later today: wait for the new day, so "today" doesn't change while the script runs.
+const MUSCAT_MS = 4 * 3_600_000;
+const muscatMinute = () => Math.floor(((Date.now() + MUSCAT_MS) % 86_400_000) / 60_000);
+if (muscatMinute() >= 23 * 60 + 15) {
+  const wait = (24 * 60 - muscatMinute() + 1) * 60_000;
+  console.log(`NOTE — it is after 23:15 in Muscat: waiting ${Math.round(wait / 60_000)} min for the new day`);
+  await new Promise((r) => setTimeout(r, wait));
+}
 const TODAY = dayKey(new Date());
 // Timed things late in today (Muscat): 20:00 and 21:00 Muscat = 16:00Z / 17:00Z.
 const at = (hourUtc) => `${TODAY}T${String(hourUtc).padStart(2, '0')}:00:00.000Z`;
@@ -163,8 +172,13 @@ await block('Milestones, project dates and my room booking', async () => {
   check('a milestone due today', ms.status === 201, short(ms.body));
   const b = await call(admin, 'POST', '/admin/buildings', { companies: 'all', name: 'Contoso HQ', timeZone: TZ });
   const r = await call(admin, 'POST', '/admin/rooms', { buildingId: b.body?.data?.id, name: 'Fabrikam room', capacity: 8 });
-  const book = await call(omar, 'POST', '/room-bookings', { roomId: r.body?.data?.id, startAt: at(17), endAt: at(18), title: 'Acme supplier call' });
-  check('omar books a room 21:00–22:00 today', book.status === 201, short(book.body));
+  // 21:00–22:00 Muscat today — or, later in the evening (a time that has passed can't be booked), the next 5 minutes
+  // that are at least 10 minutes away, for half an hour (still today: the script waits after 23:15).
+  const startMs = Math.max(Date.parse(at(17)), Math.ceil((Date.now() + 10 * 60_000) / 300_000) * 300_000);
+  const endMs = startMs === Date.parse(at(17)) ? Date.parse(at(18)) : startMs + 30 * 60_000;
+  const hhmm = (ms) => new Date(ms + MUSCAT_MS).toISOString().slice(11, 16);
+  const book = await call(omar, 'POST', '/room-bookings', { roomId: r.body?.data?.id, startAt: new Date(startMs).toISOString(), endAt: new Date(endMs).toISOString(), title: 'Acme supplier call' });
+  check(`omar books a room ${hhmm(startMs)}–${hhmm(endMs)} today`, book.status === 201 && dayKey(new Date(startMs)) === TODAY, short(book.body));
   const lay = (await call(omar, 'GET', `/calendar/layers?from=${TODAY}&to=${plusDays(TODAY, 1)}`)).body?.data;
   check('omar’s layers: 2 events, the milestone, both project dates, his booking', lay?.events?.length === 2 && lay.milestones.some((m) => m.title === 'Northwind handover') && lay.projectDates.filter((d) => d.projectId === MICO.id).length === 2 && lay.bookings.some((x) => x.title === 'Acme supplier call') && lay.canAddEvents === true, short(lay));
   const ml = (await call(mariam, 'GET', `/calendar/layers?from=${TODAY}&to=${plusDays(TODAY, 1)}`)).body?.data;

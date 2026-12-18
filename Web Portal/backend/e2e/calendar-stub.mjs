@@ -9,9 +9,14 @@ import http from 'node:http';
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
 
-/** Events at fixed UTC times on the day the stub starts and the next. */
+/**
+ * Events at fixed UTC times on the day the stub starts and the next — that day as the test servers count it (Muscat,
+ * UTC+4). Final test (19 Dec 2026): it was the UTC day, so between midnight and 4 am in Muscat "today's" Dentist
+ * (15:00 UTC) fell on yesterday and an Agenda from today didn't list it.
+ */
 export function stubCalendar(now = new Date()) {
-  const at = (days, hourUtc) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, hourUtc, 0));
+  const day = new Date(now.getTime() + 4 * 3600_000); // Asia/Muscat has no daylight saving
+  const at = (days, hourUtc) => new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + days, hourUtc, 0));
   const ev = (uid, title, start, hours, extra = '') =>
     ['BEGIN:VEVENT', `UID:${uid}@stub.test`, `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(new Date(start.getTime() + hours * 3600_000))}`, `SUMMARY:${title}`, extra, 'END:VEVENT'].filter(Boolean).join('\r\n');
   return [
