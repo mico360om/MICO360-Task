@@ -158,7 +158,8 @@ describe('AppShell', () => {
     renderShell();
     await userEvent.click(screen.getByRole('button', { name: /account menu/i }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /log out/i }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/2 changes saved on this device haven’t been sent yet/i);
+    // Speed pass (Dec 2026): the inspection outbox loads on demand, so the warning comes a moment later.
+    expect(await screen.findByRole('alert', {}, { timeout: 8000 })).toHaveTextContent(/2 changes saved on this device haven’t been sent yet/i);
     await userEvent.click(screen.getByRole('button', { name: /log out anyway/i }));
     expect(localStorage.getItem(`mico360.inspection.${uid}.i1`)).toBeNull();
     vi.unstubAllGlobals();
