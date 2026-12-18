@@ -29,7 +29,7 @@ import { isMonthKey } from './board-month';
 import { inMonth, monthWindow } from './month-list';
 import type { GuestService } from '../guests/guest-service';
 import type { CategoryService } from '../categories/category-service';
-import { summaryRows } from './task-summary-view';
+import { calendarRows, summaryRows } from './task-summary-view';
 
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
 
@@ -74,8 +74,14 @@ const listQuerySchema = z.object({
    * Left out (or `exclude`), archived tasks are never listed.
    */
   archived: z.enum(['exclude', 'only']).optional(),
+  /** Speed (Dec 2026, audit fix 1): only unfinished tasks (the Dashboard's due-soon list). */
+  open: queryBoolean.optional(),
+  /** Only tasks with a due date. */
+  dated: queryBoolean.optional(),
+  /** Only tasks not waiting for a later start day (My Tasks' Upcoming ones are left out). */
+  started: queryBoolean.optional(),
   /** Speed (Dec 2026): `summary` = only the fields the project page's Overview reads (task-summary-view.ts). */
-  view: z.enum(['summary']).optional(),
+  view: z.enum(['summary', 'calendar']).optional(),
 });
 
 const recurrenceSchema = z.object({
@@ -97,7 +103,13 @@ const recurrenceSchema = z.object({
 
 /** The calendar asks for one visible range at a time (a month grid is 42 days). */
 const MAX_CALENDAR_DAYS = 100;
-const calendarQuerySchema = z.object({ from: calendarDay, to: calendarDay, team: queryBoolean.optional() });
+const calendarQuerySchema = z.object({
+  from: calendarDay,
+  to: calendarDay,
+  team: queryBoolean.optional(),
+  /** Speed (Dec 2026, audit fix 3): `slim` = task rows with only what the calendar reads (task-summary-view.ts). */
+  view: z.enum(['slim']).optional(),
+});
 /** Calendar scheduling: a bar is at most three weeks, so one crossing into a range starts at most 22 days before it. */
 const SPAN_LOOKBACK_DAYS = 23;
 
@@ -317,12 +329,32 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     return { list, own: deps.ownProjectIds ? await deps.ownProjectIds(req.user!.id, roles, pick) : list };
   }
 
+  /**
+   * Speed (Dec 2026, audit fixes 1 and 3): what the database can narrow — open, dated, not waiting for a later start
+   * day (the Dashboard's due-soon list) and, for overdue, unfinished tasks not waiting for approval and due before the
+   * day after tomorrow (any company zone's yesterday is inside it). Overdue's exact company-day rule still runs on
+   * the rows (task-filter), so the answer is the same — only far fewer rows are read.
+   */
+  function narrowing(params: { open?: boolean; dated?: boolean; started?: boolean; overdue?: boolean; dueBefore?: Date }): Partial<TaskListFilter> {
+    const today = todayKey(taskService.timeZone);
+    const out: Partial<TaskListFilter> = {};
+    if (params.open || params.overdue) out.open = true;
+    if (params.dated) out.dated = true;
+    if (params.started) out.boardDayBefore = new Date(`${shiftDayKey(today, 1)}T00:00:00.000Z`);
+    if (params.overdue) {
+      out.notAwaitingApproval = true;
+      const bound = new Date(`${shiftDayKey(today, 2)}T00:00:00.000Z`);
+      out.dueBefore = params.dueBefore && params.dueBefore.getTime() < bound.getTime() ? params.dueBefore : bound;
+    }
+    return out;
+  }
+
   app.get('/tasks', { preHandler: guard.authenticate }, async (req, reply) => {
     const params = listQuerySchema.parse(req.query);
     if (params.month && params.boardDate) return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Ask for a day or a month, not both.' } });
     // Task archive: a project's archived tasks are listed one project at a time (anyone who sees it).
     const archivedOnly = params.archived === 'only';
-    const shape = (rows: TaskRecord[]) => (params.view === 'summary' ? summaryRows(rows) : rows);
+    const shape = (rows: TaskRecord[]) => (params.view === 'summary' ? summaryRows(rows) : params.view === 'calendar' ? calendarRows(rows) : rows);
     if (archivedOnly && !params.projectId) return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Archived tasks are listed one project at a time.' } });
     // Object-level scope: a non-admin only ever sees tasks in projects they belong to. One named
     // project (its board, opened by its link) is checked by its own rule; the plain list follows
@@ -360,6 +392,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       dueAfter: criteria.dueAfter,
       ...(params.month && monthClock ? { month: monthWindow(params.month, monthClock) } : {}),
       ...(archivedOnly ? { archived: 'only' as const } : {}),
+      ...narrowing(params),
     };
     // 1.34.1 (review 7 Dec 2026, row 18): a page asked for (limit/offset) with nothing only memory can judge —
     // keyword, overdue, guests, task categories, contacts' company, the month rule, a title sort — is sorted,
@@ -392,7 +425,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
   // The calendar: tasks due in one visible range (projects the caller can see), plus the days the
   // repeating ones among them will be copied to — computed, never stored ("projected").
   app.get('/calendar', { preHandler: guard.authenticate }, async (req, reply) => {
-    const { from, to, team } = calendarQuerySchema.parse(req.query);
+    const { from, to, team, view } = calendarQuerySchema.parse(req.query);
     const span = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
     if (span < 0 || span > MAX_CALENDAR_DAYS) {
       return reply.status(400).send({ error: { code: 'VALIDATION', message: `Ask for 1 to ${MAX_CALENDAR_DAYS + 1} days, ending on or after the start.` } });
@@ -437,7 +470,8 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const extras = deps.calendarExtras
       ? await deps.calendarExtras({ viewer: { id: me, roles: req.user!.roles ?? [] }, from, to, own: ownIds, list: allowedIds, team: team === true })
       : {};
-    return { data: { from, to, timeZone: tz, tasks, spanning, occurrences, series, checklistItems, ...extras } };
+    const slim = (rows: TaskRecord[]) => (view === 'slim' ? calendarRows(rows) : rows);
+    return { data: { from, to, timeZone: tz, tasks: slim(tasks), spanning: slim(spanning), occurrences, series: slim(series), checklistItems, ...extras } };
   });
 
   // Tasks assigned to the current user (My Tasks) — only in projects they can still see. 1.22 (owner,

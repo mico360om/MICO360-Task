@@ -62,7 +62,7 @@ describe('DashboardPage', () => {
     (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
       const u = String(url);
       if (u.endsWith('/tasks/mine')) return json({ data: [task('t1', 'Still open', { columnCategory: 'TODO' }), task('t2', 'Already shipped', { columnCategory: 'DONE' })] });
-      if (u.endsWith('/tasks')) return json({ data: [task('t3', 'Finished early', { columnCategory: 'DONE', dueDate: '2026-01-01T00:00:00.000Z' })] });
+      if (/\/tasks(\?|$)/.test(u)) return json({ data: [task('t3', 'Finished early', { columnCategory: 'DONE', dueDate: '2026-01-01T00:00:00.000Z' })] });
       return json({ data: [] });
     });
     renderPage();
@@ -71,6 +71,17 @@ describe('DashboardPage', () => {
     // a finished task is never "due soon"/overdue
     await waitFor(() => expect(screen.getByText(/nothing due/i)).toBeInTheDocument());
     expect(screen.queryByText('Finished early')).not.toBeInTheDocument();
+  });
+
+  // Speed (Dec 2026, audit fix 1): "Due soon" asked for every task (27 MB for an administrator on a big site) and kept
+  // about six. It now asks for open tasks with a due date that have started, soonest first — one small page.
+  it('asks only for the open, dated, started tasks, soonest first, one page — never every task', async () => {
+    renderPage();
+    const urls = () => (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([u]) => String(u));
+    await waitFor(() => expect(urls().some((u) => /\/tasks\?/.test(u) && u.includes('open=true'))).toBe(true));
+    const asked = new URL(urls().find((u) => /\/tasks\?/.test(u) && u.includes('open=true'))!, 'http://x');
+    expect(Object.fromEntries(asked.searchParams)).toEqual({ open: 'true', dated: 'true', started: 'true', sort: 'dueDate', order: 'asc', limit: '12' });
+    expect(urls().some((u) => /\/tasks$/.test(u))).toBe(false);
   });
 
   it('opens a task through the address (?task=<id>), so a reload or a shared link opens it again', async () => {
@@ -100,7 +111,7 @@ describe('DashboardPage', () => {
   it('shows an error with Retry — not “all clear” — when the task list fails to load', async () => {
     (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => {
       const u = String(url);
-      if (u.endsWith('/tasks')) return new Response(JSON.stringify({ error: { code: 'ERROR', message: 'down' } }), { status: 500 });
+      if (/\/tasks(\?|$)/.test(u)) return new Response(JSON.stringify({ error: { code: 'ERROR', message: 'down' } }), { status: 500 });
       return json({ data: [] });
     });
     renderPage();
@@ -253,7 +264,7 @@ describe('DashboardPage', () => {
 
   it('is not a first day while anything is still loading or failed to load', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      String(url).endsWith('/tasks') ? new Response(JSON.stringify({ error: { code: 'X', message: 'down' } }), { status: 500 }) : json({ data: [] }),
+      /\/tasks(\?|$)/.test(String(url)) ? new Response(JSON.stringify({ error: { code: 'X', message: 'down' } }), { status: 500 }) : json({ data: [] }),
     ));
     renderPage();
     expect(await screen.findByText(/couldn’t load due tasks/i)).toBeInTheDocument();

@@ -264,6 +264,11 @@ function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   if (filter.startAfter) and.push({ startDate: { gte: filter.startAfter } });
   if (filter.recurring) and.push({ recurrenceRule: { not: Prisma.DbNull } });
   if (filter.awaitingApproval) and.push({ approvalRequestedAt: { not: null } });
+  // Speed (Dec 2026): the Dashboard's due-soon list and the overdue list, narrowed here instead of in memory.
+  if (filter.open) and.push({ completedAt: null, column: { category: { not: 'DONE' } } });
+  if (filter.dated) and.push({ dueDate: { not: null } });
+  if (filter.notAwaitingApproval) and.push({ approvalRequestedAt: null });
+  if (filter.boardDayBefore) and.push({ OR: [{ boardDate: null }, { boardDate: { lt: filter.boardDayBefore } }] });
   if (filter.month) and.push(monthWindowWhere(filter.month));
   if (filter.changedSince) and.push(changedSinceWhere(filter.changedSince));
   if (filter.after) and.push({ OR: [{ createdAt: { gt: filter.after.createdAt } }, { createdAt: filter.after.createdAt, id: { gt: filter.after.id } }] });

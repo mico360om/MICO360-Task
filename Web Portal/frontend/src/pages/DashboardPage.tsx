@@ -49,6 +49,7 @@ import { myDueCounts } from '../lib/dashboard-tiles';
 import { useCompanyWeekStart } from '../lib/useDatePrefs';
 import { OVERDUE_CLASS, healthColour, statusColour } from '../lib/colour-classes';
 import { dashboardColumns, dashboardSpans, rowsForHeight } from '../lib/dashboard-layout';
+import { orFromCopy } from '../lib/offline/offline-copy';
 import { useElementWidth, useWindowHeight } from '../lib/useElementWidth';
 import { OverdueTrainingLink } from '../components/training/OverdueTrainingLink';
 import { InstallAppCard } from '../components/install/InstallAppCard';
@@ -61,6 +62,9 @@ import { useMyAppreciations } from '../components/appreciation/useMyAppreciation
 import { themeStyle } from '../lib/appreciation';
 import { currentLang, plural, t as tx } from '../lib/i18n';
 import { fill } from '../components/i18n/fill';
+
+/** The most "Due soon" rows a tall screen shows (rowsForHeight(6, …) is at most twice 6). */
+const DUE_SOON_MAX = 12;
 
 /** Traffic-light colour for a completion percentage, so the bar reads its health at a glance (1.23.8: the health colours). */
 const completionColor = (pct: number): string => healthColour(pct >= 67 ? 'ON_TRACK' : pct >= 34 ? 'AT_RISK' : 'LATE');
@@ -180,7 +184,11 @@ export function DashboardPage() {
 
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const myTasksQ = useQuery({ queryKey: ['my-tasks'], queryFn: () => tasksApi(apiClient).mine() });
-  const allTasksQ = useQuery({ queryKey: ['tasks', 'all'], queryFn: () => tasksApi(apiClient).list() });
+  // Speed (Dec 2026, audit fix 1): "Due soon" reads one small page (the most rows a tall screen shows), not every task.
+  const allTasksQ = useQuery({
+    queryKey: ['tasks', 'due-soon', DUE_SOON_MAX],
+    queryFn: () => orFromCopy(() => tasksApi(apiClient).dueSoon(DUE_SOON_MAX), (copy) => copy.getQueryData<ApiTask[]>(['tasks', 'all']), qc),
+  });
   const activityQ = useQuery({ queryKey: ['activity'], queryFn: () => activityApi(apiClient).recent() });
   const statusQ = useQuery({ queryKey: ['report-status'], queryFn: () => reportsApi(apiClient).status(), enabled: isAdmin });
   const perfQ = useQuery({ queryKey: ['report-projects'], queryFn: () => reportsApi(apiClient).projectPerformance(), enabled: isAdmin });

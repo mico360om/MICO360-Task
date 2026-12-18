@@ -238,6 +238,14 @@ export interface TaskListFilter {
   recurring?: boolean;
   /** Only tasks waiting for approval (task-approval). */
   awaitingApproval?: boolean;
+  /** Speed (Dec 2026): only unfinished tasks (not in a Done column, no completion time). */
+  open?: boolean;
+  /** Speed (Dec 2026): only tasks with a due date. */
+  dated?: boolean;
+  /** Speed (Dec 2026): only tasks not waiting for approval. */
+  notAwaitingApproval?: boolean;
+  /** Speed (Dec 2026): not waiting for a later start day — no board day, or one before this instant (tomorrow's UTC midnight). */
+  boardDayBefore?: Date;
   /**
    * Month view: only tasks that may show in this window (month-list.ts) — the exact month rule then
    * runs on the rows. Repositories that can't narrow may return more; never fewer.

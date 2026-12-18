@@ -26,7 +26,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string) => {
       const u = String(url);
-      if (u.endsWith('/tasks/mine') || u.endsWith('/tasks')) return json({ data: [TODAYS, WAITING] });
+      if (u.endsWith('/tasks/mine') || /\/tasks(\?|$)/.test(u)) return json({ data: [TODAYS, WAITING] });
       if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: 'x', companyName: 'y', serverTime: '' } });
       return json({ data: [] });
     }),

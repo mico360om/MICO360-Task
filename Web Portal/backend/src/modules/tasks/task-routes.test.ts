@@ -16,6 +16,7 @@ import { CompanyNotAvailableError } from '../companies/company-pick';
 import type { CompanyAccess } from '../companies/company-access';
 import { signSyncToken } from '../offline/sync-token';
 import { ClientIdTakenError } from '../offline/client-id';
+import { shiftDayKey, todayKey } from '../../lib/due-date';
 
 // c1/c2/done belong to p1, c3 to p2.
 const COLUMNS: Record<string, ColumnInfo> = {
@@ -529,6 +530,62 @@ describe('Task routes', () => {
     // No paging asked for: the whole list, as before.
     await paged.inject({ method: 'GET', url: '/api/v1/tasks?projectId=p1', headers });
     expect(lists).toBe(4);
+  });
+
+  // Speed (Dec 2026, audit fix 1): the Dashboard's "due soon" list asks for open tasks with a due date that aren't
+  // waiting for a later start day, soonest first, one page — narrowed, sorted and cut in the database.
+  it('open / dated / started narrow a page in the database (the Dashboard’s due-soon list)', async () => {
+    const mem = inMemory();
+    const pages: { filter: Record<string, unknown>; page: unknown }[] = [];
+    let lists = 0;
+    const tasks: TaskRepository = {
+      ...mem.tasks,
+      async list(filter) { lists++; return mem.tasks.list(filter); },
+      async listPage(filter, page) { pages.push({ filter: filter as unknown as Record<string, unknown>, page }); return { rows: [], total: 0 }; },
+    };
+    const paged = await buildApp({ authService, tokenService, taskService: createTaskService({ ...mem, tasks }) });
+    const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
+    const res = await paged.inject({ method: 'GET', url: '/api/v1/tasks?open=true&dated=true&started=true&sort=dueDate&order=asc&limit=12', headers });
+    expect(res.statusCode).toBe(200);
+    expect(lists).toBe(0);
+    expect(pages).toHaveLength(1);
+    const f = pages[0]!.filter;
+    expect(f.open).toBe(true);
+    expect(f.dated).toBe(true);
+    // Not waiting: a board day up to today (company time) — before tomorrow's midnight (UTC day anchor).
+    const tomorrow = new Date(`${shiftDayKey(todayKey('Asia/Muscat'), 1)}T00:00:00.000Z`);
+    expect(f.boardDayBefore).toEqual(tomorrow);
+    expect(pages[0]!.page).toEqual({ sort: 'dueDate', order: 'asc', skip: 0, take: 12 });
+    // Left out, nothing changes for anyone else.
+    await paged.inject({ method: 'GET', url: '/api/v1/tasks?projectId=p1&limit=5', headers });
+    expect(pages[1]!.filter.open).toBeUndefined();
+    expect(pages[1]!.filter.dated).toBeUndefined();
+    expect(pages[1]!.filter.boardDayBefore).toBeUndefined();
+  });
+
+  // Speed (Dec 2026, audit fix 3): overdue was judged in memory on every task in scope (8.5 MB for an administrator).
+  // The database now narrows to unfinished tasks, not waiting for approval, due before the day after tomorrow; the
+  // exact company-day rule still decides on those rows.
+  it('overdue=true narrows the read in the database; the exact rule still decides', async () => {
+    const mem = inMemory();
+    const seen: Record<string, unknown>[] = [];
+    const tasks: TaskRepository = { ...mem.tasks, async list(filter) { seen.push(filter as unknown as Record<string, unknown>); return mem.tasks.list(filter); } };
+    const app2 = await buildApp({ authService, tokenService, taskService: createTaskService({ ...mem, tasks }) });
+    const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
+    await app2.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'Late', projectId: 'p1', columnId: 'c1', dueDate: '2020-01-01' } });
+    await app2.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'Fine', projectId: 'p1', columnId: 'c1', dueDate: '2999-01-01' } });
+    seen.length = 0;
+    const res = await app2.inject({ method: 'GET', url: '/api/v1/tasks?overdue=true', headers });
+    expect(res.json().data.map((t: { title: string }) => t.title)).toEqual(['Late']);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.open).toBe(true);
+    expect(seen[0]!.notAwaitingApproval).toBe(true);
+    const before = seen[0]!.dueBefore as Date;
+    expect(before.toISOString()).toBe(`${shiftDayKey(todayKey('Asia/Muscat'), 2)}T00:00:00.000Z`);
+    // A later dueBefore asked for is never widened; an earlier one is kept.
+    seen.length = 0;
+    await app2.inject({ method: 'GET', url: '/api/v1/tasks?overdue=true&dueBefore=2021-01-01', headers });
+    expect((seen[0]!.dueBefore as Date).toISOString().slice(0, 10)).toBe('2021-01-01');
   });
 
   it('filters by keyword across Arabic spelling variants', async () => {

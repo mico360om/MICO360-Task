@@ -432,6 +432,14 @@ export function tasksApi(client: ApiClient) {
     archive: (id: string) => client.post<{ data: ApiTask }>(`/tasks/${id}/archive`, {}).then((r) => r.data),
     unarchive: (id: string) => client.post<{ data: ApiTask }>(`/tasks/${id}/unarchive`, {}).then((r) => r.data),
     mine: () => client.get<{ data: ApiTask[] }>('/tasks/mine').then((r) => r.data),
+    /**
+     * Speed (Dec 2026, audit fix 1): the Dashboard's "Due soon" — open tasks with a due date that have started (not
+     * waiting for a later start day), soonest first, `limit` of them. Sorted and cut by the server, never every task.
+     */
+    dueSoon: (limit: number) =>
+      client
+        .get<{ data: ApiTask[] }>(`/tasks?${new URLSearchParams({ open: 'true', dated: 'true', started: 'true', sort: 'dueDate', order: 'asc', limit: String(limit) }).toString()}`)
+        .then((r) => r.data),
     get: (id: string) => client.get<{ data: ApiTask }>(`/tasks/${id}`).then((r) => r.data),
     create: (input: NewTaskInput, opts?: CreateTaskOptions) =>
       client
