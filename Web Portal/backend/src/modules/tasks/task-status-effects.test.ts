@@ -218,3 +218,21 @@ describe('a finished task tells the tasks waiting on it', () => {
     expect(w.deps.onError).toHaveBeenCalled();
   });
 });
+
+// Review (18 Dec 2026): a finished task open again holds the tasks waiting on it back again — they may be told again later.
+describe('a finished task reopened clears the waiting tasks\' ready mark', () => {
+  it('out of Done into an open column: asked; into Done, or between open columns: not', async () => {
+    const w = world({ blockerReopened: vi.fn(async () => undefined) });
+    await w.statusChanged(task({ columnId: 'doing', completedAt: null }), 'done', 'aisha');
+    expect(w.deps.blockerReopened).toHaveBeenCalledWith('t1');
+    await w.statusChanged(task(), 'doing', 'aisha');
+    await w.statusChanged(task({ columnId: 'doing', completedAt: null }), 'todo', 'aisha');
+    expect(w.deps.blockerReopened).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failure there is only reported (the reopen stands)', async () => {
+    const w = world({ blockerReopened: vi.fn(async () => { throw new Error('db'); }) });
+    await expect(w.statusChanged(task({ columnId: 'doing', completedAt: null }), 'done', 'aisha')).resolves.toBeUndefined();
+    expect(w.deps.onError).toHaveBeenCalled();
+  });
+});

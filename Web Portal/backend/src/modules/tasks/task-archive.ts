@@ -36,6 +36,8 @@ export interface ArchivableTask {
   title: string;
   projectId: string;
   archivedAt: Date | null;
+  /** It was finished (Done) — read with it; absent: not known. */
+  finished?: boolean;
 }
 
 export interface TaskArchivePorts {
@@ -52,8 +54,8 @@ export interface TaskArchivePorts {
   setArchived(taskId: string, value: { at: Date; by: string } | null): Promise<boolean>;
   recordActivity?: RecordTaskActivity;
   audit?: (entry: { userId: string; module: string; action: string; entityId: string | null; newValue: Record<string, unknown>; ip?: string | null }) => Promise<unknown>;
-  /** After each change: its views (boards, search) hear it. Never fails the change. */
-  onChanged?: (task: ArchivableTask, archived: boolean) => Promise<void>;
+  /** After each change: its views (boards, search) hear it, and who made it. Never fails the change. */
+  onChanged?: (task: ArchivableTask, archived: boolean, actor: ArchiveActor) => Promise<void>;
   onError?: (err: unknown, what: string) => void;
   now?: () => Date;
 }
@@ -86,7 +88,7 @@ export function createTaskArchiveService(ports: TaskArchivePorts) {
   const now = ports.now ?? (() => new Date());
 
   /** Each task's verdict: the ones that may change (`done`) and why the others may not. */
-  async function plan(actor: ArchiveActor, taskIds: string[], archiving: boolean): Promise<ArchiveResult> {
+  async function verdictOf(actor: ArchiveActor, taskIds: string[], archiving: boolean): Promise<ArchiveResult & { found: Map<string, ArchivableTask> }> {
     const ids = [...new Set(taskIds)].slice(0, MAX_ARCHIVE_TASKS);
     const byId = new Map((await ports.find(ids)).map((t) => [t.id, t]));
     const runs = new Map<string, boolean>();
@@ -120,11 +122,11 @@ export function createTaskArchiveService(ports: TaskArchivePorts) {
       }
       done.push({ ...named, projectId: t.projectId });
     }
-    return { done, refused };
+    return { done, refused, found: byId };
   }
 
   async function change(actor: ArchiveActor, taskIds: string[], archiving: boolean, opts: { ip?: string | null } = {}): Promise<ArchiveResult> {
-    const verdict = await plan(actor, taskIds, archiving);
+    const verdict = await verdictOf(actor, taskIds, archiving);
     const at = now();
     const done: ArchiveDone[] = [];
     const refused = [...verdict.refused];
@@ -137,7 +139,9 @@ export function createTaskArchiveService(ports: TaskArchivePorts) {
       done.push(t);
       await noteActivity(ports.recordActivity, { taskId: t.id, userId: actor.id, action: archiving ? 'ARCHIVED' : 'UNARCHIVED', meta: {} });
       try {
-        await ports.onChanged?.({ ...t, archivedAt: archiving ? at : null }, archiving);
+        // `finished` as it was read (release test, 18 Dec 2026: a Done task archived tells no one Ready to start).
+        const finished = verdict.found.get(t.id)?.finished;
+        await ports.onChanged?.({ ...t, archivedAt: archiving ? at : null, ...(finished !== undefined ? { finished } : {}) }, archiving, actor);
       } catch (err) {
         ports.onError?.(err, 'telling the views about an archived task');
       }
@@ -160,7 +164,10 @@ export function createTaskArchiveService(ports: TaskArchivePorts) {
   }
 
   return {
-    plan,
+    plan: async (actor: ArchiveActor, taskIds: string[], archiving: boolean): Promise<ArchiveResult> => {
+      const { done, refused } = await verdictOf(actor, taskIds, archiving);
+      return { done, refused };
+    },
     archive: (actor: ArchiveActor, taskIds: string[], opts?: { ip?: string | null }) => change(actor, taskIds, true, opts),
     unarchive: (actor: ArchiveActor, taskIds: string[], opts?: { ip?: string | null }) => change(actor, taskIds, false, opts),
   };

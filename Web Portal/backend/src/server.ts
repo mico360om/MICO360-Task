@@ -69,7 +69,7 @@ import { createTaskMergeService, type MergeResult, type UndoResult } from './mod
 import { mergedNoticeTitle } from './modules/task-merge/merge-rules';
 import { createStatusChangeEffects, type StatusChangeEffects } from './modules/tasks/task-status-effects';
 import { createPrismaEarlierTasks, createPrismaReadyPorts } from './modules/tasks/prisma-earlier-tasks';
-import { createReadyToStart } from './modules/tasks/ready-to-start';
+import { createReadyRearm, createReadyToStart, readyAfterArchive } from './modules/tasks/ready-to-start';
 import { STARTED_EARLY, startedEarlyMeta } from './modules/tasks/start-early';
 import { createNextRepeatNotices, outsideNextOccurrences, toNextOccurrence, type NextOccurrence } from './modules/tasks/next-occurrence';
 import { currentRule } from './lib/rule-marks';
@@ -655,6 +655,9 @@ async function main(): Promise<void> {
     // notice says it was completed or re-opened (one notice, not a second "moved to Done").
     onStatusChanged: (task, prevColumnId, actorId, extra) => statusChanged(task, prevColumnId, actorId, { notify: false, ...(extra ?? {}) }),
     onMoved: (move) => onTaskProjectMoved(move),
+    // Task dependencies (review, 18 Dec): moved into a started column, the same start check and activity line as a board move.
+    earlier: earlierTasks,
+    onStartedEarly: (task, earlier, actorId) => onStartedEarly(task, earlier, actorId),
     onError: (err, taskId) => logger.error('moving a task to another project: a follow-up step failed', { err, taskId }),
   });
 
@@ -841,9 +844,14 @@ async function main(): Promise<void> {
     logger,
   });
 
+  // Task dependencies (review, 18 Dec 2026): Ready to start is once per time a task becomes ready — held back again (a new
+  // unfinished earlier task, or a finished one open again), its mark is cleared so it can be told again.
+  const readyPorts = createPrismaReadyPorts(prisma);
+  const readyRearm = createReadyRearm({ ...readyPorts, onError: (err, taskId) => logger.error('ready to start: clearing the mark failed', { err, taskId }) });
   const dependencyService = createDependencyService({
     repo: createPrismaDependencyRepository(prisma),
     taskLookup: createPrismaTaskLookup(prisma),
+    onLinked: (taskId, dependsOnTaskId) => readyRearm.linked(taskId, dependsOnTaskId),
   });
 
   // Late-bound: the token service is created further down, but a password change must revoke
@@ -1373,7 +1381,6 @@ async function main(): Promise<void> {
     (await prisma.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } })).map((r) => r.role.name);
   // Task dependencies (18 Dec 2026): "Ready to start" to a waiting task's assignees when its last earlier task is
   // finished (Done or archived) — once only, not when it already started, each person's notification settings decide.
-  const readyPorts = createPrismaReadyPorts(prisma);
   const readyToStart = createReadyToStart({
     ...readyPorts,
     recipients: async (taskId, actorId) => visibleTaskRecipients(taskId, await readyPorts.assigneeIds(taskId), actorId),
@@ -1436,6 +1443,7 @@ async function main(): Promise<void> {
     // 1.23.7: a shared task finished (or approved): clients who may sign it off are told (bell + email).
     clientReady: async (taskId) => clientNotices?.signOffReady(taskId),
     blockerFinished: (taskId, actorId) => readyToStart(taskId, actorId),
+    blockerReopened: (taskId) => readyRearm.blockerReopened(taskId),
     notify: (n) => notificationService.notify(n),
     record: (entry) => activityService.record(entry),
     onError: (err, taskId) => logger.error('action items could not follow their task', { err, taskId }),
@@ -1800,6 +1808,8 @@ async function main(): Promise<void> {
           await taskSearchIndex.taskChanged(t.id);
           const task = await taskService.getTask(t.id);
           broadcast(task.projectId, 'task:created', task);
+          // Task dependencies: an unfinished task back from the bin holds the tasks waiting on it back again.
+          await readyRearm.blockerReopened(t.id);
           if (t.deleteBatchId && told.has(t.deleteBatchId)) continue;
           if (t.deleteBatchId) told.add(t.deleteBatchId);
           for (const userId of await taskRecipientIds(task.id, actor.id)) {
@@ -1823,12 +1833,19 @@ async function main(): Promise<void> {
     isProjectArchived: (projectId) => binArchive.isArchived(projectId),
     recordActivity: recordTaskActivity,
     audit: (entry) => auditService.record(entry),
-    onChanged: async (t, archived) => {
+    onChanged: async (t, archived, actor) => {
       await taskSearchIndex.taskChanged(t.id);
-      // Task dependencies: an archived task no longer holds anything back — the tasks waiting on it may be ready.
-      if (archived) await readyToStart(t.id);
       if (archived) broadcast(t.projectId, 'task:deleted', { id: t.id, archived: true });
       else broadcast(t.projectId, 'task:created', await taskService.getTask(t.id));
+      // Task dependencies (after the boards hear it; a failure here is only logged): archived, it no longer holds
+      // anything back — the tasks waiting on it may be ready (the archiver isn't told about their own change);
+      // unarchived and unfinished, it holds them back again.
+      // Already finished when archived: it held nothing back, so no one is told (readyAfterArchive).
+      try {
+        await readyAfterArchive({ blockerFinished: readyToStart, blockerReopened: readyRearm.blockerReopened }, t, archived, actor.id);
+      } catch (err) {
+        logger.error('task archive: ready to start failed', { err, taskId: t.id });
+      }
     },
     onError: (err, what) => logger.error(`task archive: ${what} failed`, { err }),
   });
@@ -2039,6 +2056,7 @@ async function main(): Promise<void> {
     port: createMicoAiActionsPort({
       prisma,
       superUrgent: superUrgentRule,
+      earlierTasks: (taskId) => earlierTasks.unfinished(taskId),
       meetingHistory, // 1.26: Final MOM changes made through MICO AI appear in the meeting's History
       timeZone: companyTz,
       taskService,

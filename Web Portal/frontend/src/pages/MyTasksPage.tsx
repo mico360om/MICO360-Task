@@ -694,7 +694,7 @@ function MyTaskCard({ e, today, onOpen, selected, onToggleSelect }: { e: Enriche
         {e.waits ? <StartsChip day={e.waits} today={today} /> : null}
         {t.approvalRequestedAt ? <ApprovalChip /> : null}
         {t.inspectionFormId ? <InspectionChip /> : null}
-        {t.waitingOn && !e.done ? <WaitingBadge taskId={t.id} count={t.waitingOn} className="relative z-[1]" /> : null}
+        {t.waitingOn && !e.done ? <WaitingBadge taskId={t.id} count={t.waitingOn} /> : null}
       </div>
       <button
         type="button"
@@ -773,7 +773,7 @@ function MyTaskRow({ e, today, onOpen, selected, onToggleSelect }: { e: Enriched
             <InspectionChip />
           </span>
         ) : null}
-        {t.waitingOn && !e.done ? <WaitingBadge taskId={t.id} count={t.waitingOn} className="relative z-[1]" /> : null}
+        {t.waitingOn && !e.done ? <WaitingBadge taskId={t.id} count={t.waitingOn} /> : null}
         {/* 1.24: its categories beside the title (the title gives way; Detailed: all, wrapping). */}
         <RowCategoryChips categories={t.categories} density={density} />
         {detailed ? <DescriptionLine description={t.description} className="basis-full" /> : null}

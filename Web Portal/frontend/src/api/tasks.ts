@@ -468,7 +468,9 @@ export function tasksApi(client: ApiClient) {
     movePreview: (taskIds: string[], projectId: string) =>
       client.post<{ data: MovePreview }>('/tasks/move-preview', { taskIds, projectId }).then((r) => r.data),
     /** Move one task to another project. */
-    moveToProject: (id: string, input: MoveInput) => client.post<{ data: MoveResult }>(`/tasks/${id}/move-to-project`, input).then((r) => r.data),
+    // Task dependencies (review, 18 Dec): into a started column it starts the task — the same ask and warning.
+    moveToProject: (id: string, input: MoveInput, opts?: StartOptions) =>
+      askingToStart((h) => client.post<{ data: MoveResult }>(`/tasks/${id}/move-to-project`, input, h), opts).then((r) => r.data),
     /** Move several tasks to another project: a result for each. */
     moveManyToProject: (taskIds: string[], input: MoveInput) =>
       client.post<{ data: BulkMoveResult }>('/tasks/move-to-project', { taskIds, ...input }).then((r) => r.data),

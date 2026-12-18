@@ -7,6 +7,25 @@ import { useSourceTarget } from './AnswerParts';
 import { KindBadge, RowEditor, RowSummary, type Shown } from './proposal-rows';
 import { msg, plural, t } from '../../lib/i18n';
 
+/**
+ * Task dependencies (review, 18 Dec 2026): a change that would start a task whose earlier tasks aren't finished says so —
+ * warn only (Confirm still does it, and the task's activity records it). The ones the person can't open are counted.
+ */
+export function waitsWarning(item: ProposalChange): string | null {
+  if (item.type !== 'update_task' || !item.waits || !item.fields.columnId || !item.waits.startColumnIds.includes(item.fields.columnId)) return null;
+  const { keys, hidden } = item.waits;
+  const total = keys.length + hidden;
+  if (total === 0) return null;
+  const head = plural(total, { one: 'This task still waits on {count} earlier task that isn’t finished', other: 'This task still waits on {count} earlier tasks that aren’t finished' });
+  const list = keys.join(', ');
+  const which = !keys.length
+    ? ` ${plural(hidden, { one: '(one you can’t open)', other: '(all {count} you can’t open)' })}.`
+    : hidden
+      ? `: ${plural(hidden, { one: '{list} and {count} you can’t open', other: '{list} and {count} you can’t open' }, { list })}.`
+      : `: ${list}.`;
+  return `${head}${which} ${t('Confirm starts it anyway, and its activity says so.')}`;
+}
+
 /** What the card can ask the page to do. Each resolves with an error to show, or null once done. */
 export interface ProposalActions {
   /** Carry out the ticked changes, with the person's edits (the server checks them again). */
@@ -286,6 +305,7 @@ export function ProposalCard({ proposal, actions }: { proposal: MicoAiProposal; 
                   {proposed && item.locked ? <p dir="auto" className="text-sm text-danger">{t('Can’t do: {reason}', { reason: item.problem ?? t('this change can’t be made.') })}</p> : null}
                   {needs.length ? <p dir="auto" className="text-sm text-danger">{t('Put right first: {list}', { list: needs.map((n) => n.message).join(' ') })}</p> : null}
                   {proposed && item.warning ? <p dir="auto" className="text-xs text-warning">{item.warning}</p> : null}
+                  {proposed && waitsWarning(item) ? <p dir="auto" data-testid="waits-warning" className="text-xs text-warning">{waitsWarning(item)}</p> : null}
                   {editing ? (
                     <div className="rounded-xl border border-line bg-ground/50 p-3">
                       <RowEditor item={item} onEdit={edit(proposal.items.find((x) => x.id === item.id)!)} />

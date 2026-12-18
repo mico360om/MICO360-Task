@@ -4,6 +4,7 @@ import { createMemoryTaskMoveRepository, type MemoryMoveState, type MemoryMoveTa
 import { TaskMovedConflictError, type MoveProject, type TaskMoveRepository } from './task-move-repository';
 import { TaskKeyConflictError } from './task-repository';
 import { HttpError } from '../../lib/http-errors';
+import { StartEarlyError } from './start-early';
 
 const TZ = 'Asia/Muscat';
 // 10:00 on Saturday 24 Oct in Muscat.
@@ -546,5 +547,57 @@ describe('Moving a task back with its old number (Undo of a bulk move)', () => {
     await w.service.moveTask(aisha, 't1', { projectId: 'ops' });
     const back = await w.service.moveTask(aisha, 't1', { projectId: 'rig', reclaimKey: 'RIG-2' });
     expect(back.task.key).not.toBe('RIG-2');
+  });
+});
+
+// Review (18 Dec 2026): moving a task to another project into a started column (In progress, Review, Done) starts it —
+// the same check as a move on the board: the website asks (409 with the list) and confirms; others go ahead, recorded.
+describe('Moving a task to another project that starts it while earlier tasks are unfinished', () => {
+  const open = [{ id: 'x9', key: 'RIG-9', title: 'Pour the slab', projectId: 'rig', status: 'To do', category: 'TODO', dueDate: null, assignees: [] }];
+  function startWorld(fail = false) {
+    const w = world();
+    const unfinished = vi.fn(async (id: string) => (id === 't1' || id === 't3' ? open : []));
+    const onStartedEarly = vi.fn(async () => {
+      if (fail) throw new Error('db');
+    });
+    const onError = vi.fn();
+    const service = createTaskMoveService({ repo: w.repo, timeZone: TZ, now: () => NOW, checklistPercent: async () => 40, earlier: { unfinished }, onStartedEarly, onError });
+    return { ...w, service, unfinished, onStartedEarly, onError };
+  }
+
+  it('asked (the website): refused with the list, and nothing moves', async () => {
+    const w = startWorld();
+    const err = await refusal(w.service.moveTask(aisha, 't1', { projectId: 'ops', columnId: 'o-doing', startCheck: 'ask' }));
+    expect(err).toBeInstanceOf(StartEarlyError);
+    expect(err.code).toBe('EARLIER_TASKS_NOT_FINISHED');
+    expect((err as StartEarlyError).earlier).toEqual(open);
+    expect(w.find('RIG-1').projectId).toBe('rig');
+    expect(w.onStartedEarly).not.toHaveBeenCalled();
+  });
+
+  it('confirmed, or not asked (other clients): it moves, and the early start is recorded by the mover', async () => {
+    const w = startWorld();
+    const a = await w.service.moveTask(aisha, 't1', { projectId: 'ops', columnId: 'o-doing', startCheck: 'confirmed' });
+    expect(a.task.columnId).toBe('o-doing');
+    expect(w.onStartedEarly).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), open, 'aisha');
+    const many = await w.service.moveTasks(aisha, ['t3'], { projectId: 'ops', columnId: 'o-doing' });
+    expect(many.moved).toBe(1);
+    // RIG-3 was in Review already: not a start, not recorded.
+    expect(w.onStartedEarly).toHaveBeenCalledTimes(1);
+  });
+
+  it('into a not-started column (or a task already started): no check at all', async () => {
+    const w = startWorld();
+    await w.service.moveTask(aisha, 't1', { projectId: 'ops', columnId: 'o-todo', startCheck: 'ask' });
+    await w.service.moveTask(aisha, 't4', { projectId: 'ops', columnId: 'o-doing', startCheck: 'ask', assignees: 'UNASSIGN' });
+    expect(w.unfinished).not.toHaveBeenCalled();
+    expect(w.onStartedEarly).not.toHaveBeenCalled();
+  });
+
+  it('recording it fails: the move stands, the failure is reported', async () => {
+    const w = startWorld(true);
+    const r = await w.service.moveTask(aisha, 't1', { projectId: 'ops', columnId: 'o-doing' });
+    expect(r.task.projectId).toBe('ops');
+    expect(w.onError).toHaveBeenCalled();
   });
 });

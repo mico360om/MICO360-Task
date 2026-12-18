@@ -4,8 +4,8 @@ import { ConflictError } from '../../lib/http-errors';
  * Task dependencies, warn only (owner, 18 Dec 2026): starting a task whose earlier tasks ("Blocked by") aren't
  * finished is allowed, but the website asks first and every early start is recorded in the task's activity.
  *
- *   - A start is a move from a not-started stage (Backlog, To Do) into In Progress, Review or Done. Moving to
- *     Blocked is not a start.
+ *   - A start is a move from a not-started stage (Backlog, To Do, Blocked — owner, 18 Dec: a task parked in Blocked
+ *     hasn't started) into In Progress, Review or Done. Moving into Blocked is not a start.
  *   - An earlier task counts as finished when it is Done or archived; one in the Recycle Bin (or merged) doesn't block.
  *   - The website opts in with the X-Start-Check header: `ask` answers 409 with the unfinished list; `confirmed`
  *     goes ahead. Without it (the Android app, the extension, offline replays, rules, imports, MICO AI) the change
@@ -13,7 +13,9 @@ import { ConflictError } from '../../lib/http-errors';
  *   - Earlier tasks the reader can't open are counted, never named.
  */
 
-const NOT_STARTED = new Set(['BACKLOG', 'TODO']);
+/** Not started yet: Backlog, To Do and Blocked (owner, 18 Dec 2026). The Ready to start notice uses the same stages. */
+export const NOT_STARTED_STAGES: readonly string[] = ['BACKLOG', 'TODO', 'BLOCKED'];
+const NOT_STARTED = new Set(NOT_STARTED_STAGES);
 const STARTED = new Set(['IN_PROGRESS', 'REVIEW', 'DONE']);
 
 /** Moving from `from` to `to` starts the task. */

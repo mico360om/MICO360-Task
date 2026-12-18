@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { personName } from '../../lib/person-summary';
-import type { EarlierTask } from './start-early';
+import { Prisma } from '@prisma/client';
+import { NOT_STARTED_STAGES, type EarlierTask } from './start-early';
 
 /**
  * Task dependencies (18 Dec 2026): an earlier task ("Blocked by") that still holds a task back — not Done (no
@@ -87,11 +88,21 @@ export function createPrismaReadyPorts(prisma: PrismaClient) {
       const t = await prisma.task.findFirst({ where: { id: taskId, deletedAt: null, archivedAt: null }, select: { key: true, title: true, completedAt: true, column: { select: { category: true } } } });
       if (!t) return null;
       const unfinished = await prisma.taskDependency.count({ where: { taskId, ...unfinishedEarlierWhere } });
-      return { notStarted: !t.completedAt && (t.column.category === 'BACKLOG' || t.column.category === 'TODO'), unfinished, key: t.key, title: t.title };
+      return { notStarted: !t.completedAt && NOT_STARTED_STAGES.includes(t.column.category), unfinished, key: t.key, title: t.title };
     },
     /** One statement: only the first caller sets it (two blockers finished at once tell them once). Its updatedAt stays. */
     async claim(taskId: string): Promise<boolean> {
       return (await prisma.$executeRaw`UPDATE tasks SET readyNoticeAt = ${new Date()} WHERE id = ${taskId} AND readyNoticeAt IS NULL`) === 1;
+    },
+    /** This task holds others back now: not Done, not archived, not in the Recycle Bin, in a live project. */
+    async isUnfinished(taskId: string): Promise<boolean> {
+      const held = unfinishedEarlierWhere.dependsOn.is;
+      return (await prisma.task.count({ where: { id: taskId, ...held } })) > 0;
+    },
+    /** Clear the told mark (one statement; the tasks' updatedAt stays): they can be told again once ready. */
+    async rearm(taskIds: string[]): Promise<void> {
+      if (!taskIds.length) return;
+      await prisma.$executeRaw`UPDATE tasks SET readyNoticeAt = NULL WHERE id IN (${Prisma.join(taskIds)}) AND readyNoticeAt IS NOT NULL`;
     },
     async assigneeIds(taskId: string): Promise<string[]> {
       return (await prisma.taskAssignee.findMany({ where: { taskId }, select: { userId: true } })).map((a) => a.userId);

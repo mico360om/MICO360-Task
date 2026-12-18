@@ -104,6 +104,8 @@ export interface UpdateTaskChange extends ChangeBase {
   /** Only the fields that change. */
   fields: TaskChangeFields;
   labels: { column?: string; assignees?: MicoAiNamed[] };
+  /** Task dependencies: not started, with unfinished earlier tasks — warned about when the new status is one of `startColumnIds`. */
+  waits?: { keys: string[]; hidden: number; startColumnIds: string[] };
 }
 
 export interface MinutesChange extends ChangeBase {

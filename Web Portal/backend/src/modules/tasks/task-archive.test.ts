@@ -22,7 +22,8 @@ function world(opts: { runs?: string[]; archivedProjects?: string[] } = {}) {
   const archivedProjects = new Set(opts.archivedProjects ?? ['old']);
   const activity: TaskActivityEvent[] = [];
   const audit: unknown[] = [];
-  const changed: { id: string; archived: boolean }[] = [];
+  const changed: { id: string; archived: boolean; finished?: boolean }[] = [];
+  const by: (string | undefined)[] = [];
   const ports: TaskArchivePorts = {
     async find(ids) {
       return ids.map((id) => tasks.get(id)).filter((t): t is ArchivableTask => !!t).map((t) => ({ ...t }));
@@ -48,12 +49,13 @@ function world(opts: { runs?: string[]; archivedProjects?: string[] } = {}) {
     audit: async (e) => {
       audit.push(e);
     },
-    onChanged: async (t, archived) => {
-      changed.push({ id: t.id, archived });
+    onChanged: async (t, archived, actor) => {
+      changed.push({ id: t.id, archived, ...(t.finished !== undefined ? { finished: t.finished } : {}) });
+      by.push(actor?.id);
     },
     now: () => T0,
   };
-  return { service: createTaskArchiveService(ports), tasks, activity, audit, changed };
+  return { service: createTaskArchiveService(ports), tasks, activity, audit, changed, by };
 }
 
 const manager = { id: 'mona', roles: ['EMPLOYEE'] };
@@ -77,6 +79,16 @@ describe('archive: one task or many, each by its own rule', () => {
     expect(w.audit).toHaveLength(1);
     expect(w.audit[0]).toMatchObject({ userId: 'mona', module: 'tasks', action: 'task.archived', newValue: { count: 2, taskKeys: ['RIG-1', 'RIG-2'] } });
     expect(w.changed).toEqual([{ id: 't1', archived: true }, { id: 't2', archived: true }]);
+    // Review (18 Dec 2026): the views hear who did it (the archiver isn't told Ready to start about their own change).
+    expect(w.by).toEqual(['mona', 'mona']);
+  });
+
+  it('the views hear whether the task was already finished (release test: archiving a Done task tells no one Ready to start)', async () => {
+    w.tasks.get('t1')!.finished = true;
+    w.tasks.get('t2')!.finished = false;
+    const r = await w.service.archive(manager, ['t1', 't2']);
+    expect(w.changed).toEqual([{ id: 't1', archived: true, finished: true }, { id: 't2', archived: true, finished: false }]);
+    expect(r.done[0]).not.toHaveProperty('finished');
   });
 
   it('refuses a task of a project they don’t run — named, as they can open it', async () => {

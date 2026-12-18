@@ -39,6 +39,8 @@ export interface FakeWorld {
   maxDraftsAtOnce: number;
   /** The stop signals the drafts were given. */
   draftSignals: Array<AbortSignal | undefined>;
+  /** Task dependencies: each task's unfinished earlier tasks as the viewer sees them (absent: none). */
+  earlier: Record<string, { keys: string[]; hidden: number }>;
 }
 
 const DAY = (key: string) => new Date(`${key}T00:00:00.000Z`);
@@ -154,7 +156,11 @@ export function createFakeWorld(data: MemoryData = company()): FakeWorld {
     for (let i = 0; i < rows; i++) m.history.push({ userId: actor, via });
   };
 
+  const earlier: FakeWorld['earlier'] = {};
   const port: MicoAiWritePort = {
+    async earlierOf(_v, taskId) {
+      return earlier[taskId] ?? { keys: [], hidden: 0 };
+    },
     async taskState(id) {
       return state(id);
     },
@@ -347,6 +353,7 @@ export function createFakeWorld(data: MemoryData = company()): FakeWorld {
   };
 
   const world: FakeWorld = {
+    earlier,
     data,
     read,
     port,

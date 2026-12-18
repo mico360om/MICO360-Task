@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createPrismaTaskRepository } from '../../src/modules/tasks/prisma-task-repository';
 import { createPrismaEarlierTasks, createPrismaReadyPorts } from '../../src/modules/tasks/prisma-earlier-tasks';
 import { createReadyToStart, READY_NOTICE } from '../../src/modules/tasks/ready-to-start';
+import { createPrismaTaskArchiveStore } from '../../src/modules/tasks/prisma-task-archive-store';
 import { batch4aWorld } from './batch4a-helpers';
 import { testPrisma } from './test-prisma';
 
@@ -120,5 +121,40 @@ describe('"Ready to start", in the database', () => {
     const r = await Promise.all([ready.claim(s.waiting.id), ready.claim(s.waiting.id)]);
     expect(r.sort()).toEqual([false, true]);
     expect((await prisma.task.findUniqueOrThrow({ where: { id: s.waiting.id } })).updatedAt.getTime()).toBe(before.getTime());
+  });
+
+  // Review (18 Dec 2026): Blocked counts as not started; the told mark is cleared when the task is held back again.
+  it('a waiting task parked in Blocked is not started, so it is told', async () => {
+    const s = await setting();
+    const blocked = await prisma.kanbanColumn.create({ data: { projectId: s.p.id, name: 'Blocked', category: 'BLOCKED', position: 3 } });
+    await prisma.task.update({ where: { id: s.waiting.id }, data: { columnId: blocked.id } });
+    expect(await ready.state(s.waiting.id)).toMatchObject({ notStarted: true });
+  });
+
+  it('isUnfinished and rearm: told, held back again, told again — and rearm leaves updatedAt alone', async () => {
+    const s = await setting();
+    expect(await ready.isUnfinished(s.open.id)).toBe(true);
+    for (const b of [s.finished, s.archived, s.binned]) expect(await ready.isUnfinished(b.id)).toBe(false);
+    expect(await ready.claim(s.waiting.id)).toBe(true);
+    expect(await ready.claim(s.waiting.id)).toBe(false);
+    const before = (await prisma.task.findUniqueOrThrow({ where: { id: s.waiting.id } })).updatedAt;
+    await ready.rearm([s.waiting.id]);
+    await ready.rearm([]);
+    const after = await prisma.task.findUniqueOrThrow({ where: { id: s.waiting.id } });
+    expect(after.readyNoticeAt).toBeNull();
+    expect(after.updatedAt.getTime()).toBe(before.getTime());
+    expect(await ready.claim(s.waiting.id)).toBe(true);
+  });
+});
+
+describe('archiving an earlier task (release test, 18 Dec 2026)', () => {
+  it('the archive reads whether it was finished: Done (or completed) — archiving such a task tells no one', async () => {
+    const s = await setting();
+    const doneNoStamp = await world.task(s.p.id, s.p.code, s.done.id, s.owner.id);
+    const rows = await createPrismaTaskArchiveStore(prisma).find([s.open.id, s.finished.id, doneNoStamp.id]);
+    const of = (id: string) => rows.find((r) => r.id === id)?.finished;
+    expect(of(s.open.id)).toBe(false);
+    expect(of(s.finished.id)).toBe(true);
+    expect(of(doneNoStamp.id)).toBe(true);
   });
 });

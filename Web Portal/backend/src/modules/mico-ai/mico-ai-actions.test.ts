@@ -645,3 +645,33 @@ describe('MICO AI actions: an archived task (task archive, bulk lane)', () => {
     expect(await actions.prepare(OMAR, [{ type: 'update_task', task: 'Safety checklist v2', priority: 'HIGH' }], { final: false })).toEqual({ kind: 'retry', problems: ['No task you can see matches “Safety checklist v2”.'] });
   });
 });
+
+// Review (18 Dec 2026): a change that would start a task whose earlier tasks aren't finished says so on the card (warn
+// only — Confirm still does it, and the start is recorded). Earlier tasks the person can't open are counted, not named.
+describe('MICO AI actions: starting a task whose earlier tasks aren’t finished', () => {
+  it('the card carries the unfinished earlier tasks and which statuses would start it', async () => {
+    const { actions, world } = setup();
+    world.earlier.t9 = { keys: ['RIG-2'], hidden: 1 };
+    const { items } = await card(actions, SARA, [{ type: 'update_task', task: 'RIG-9', status: 'in progress' }]);
+    const u = items[0] as UpdateTaskItem;
+    expect(u.waits).toEqual({ keys: ['RIG-2'], hidden: 1, startColumnIds: ['p-rig:doing', 'p-rig:review', 'p-rig:done'] });
+    expect(u.problem).toBeNull();
+  });
+
+  it('a task parked in Blocked counts as not started; one already started, or with nothing unfinished: nothing said', async () => {
+    const { actions, world } = setup((d) => {
+      const t = d.tasks.find((x) => x.id === 't21')!;
+      Object.assign(t, { category: 'BLOCKED', columnName: 'Blocked' });
+    });
+    world.earlier.t21 = { keys: ['RIG-9'], hidden: 0 };
+    world.earlier.t14 = { keys: ['RIG-9'], hidden: 0 };
+    const { items } = await card(actions, SARA, [
+      { type: 'update_task', task: 'RIG-21', status: 'review' },
+      { type: 'update_task', task: 'RIG-14', status: 'done' },
+      { type: 'update_task', task: 'RIG-9', priority: 'HIGH' },
+    ]);
+    expect((items[0] as UpdateTaskItem).waits?.keys).toEqual(['RIG-9']);
+    expect((items[1] as UpdateTaskItem).waits).toBeUndefined();
+    expect((items[2] as UpdateTaskItem).waits).toBeUndefined();
+  });
+});

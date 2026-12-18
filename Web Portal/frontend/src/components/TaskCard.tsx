@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react';
+import { useId, type HTMLAttributes } from 'react';
 import { Avatar } from './ui/Avatar';
 import { ProjectAvatar } from './ProjectAvatar';
 import { PriorityBadge, type Priority } from './ui/PriorityBadge';
@@ -92,7 +92,16 @@ export interface TaskCardProps {
   interactive?: boolean;
   /** Leave room in the top corner for the card's "⋯" menu (drawn beside the card, over this corner). */
   menuSpace?: boolean;
+  /**
+   * Task dependencies (review, 18 Dec): the "Waiting on" badge's id, when the wrapper (the draggable card) is the
+   * button and is described by it (waitingDescribedBy). Absent: the card's own id.
+   */
+  waitingId?: string;
 }
+
+/** A card's aria-describedby for its "Waiting on" badge and list (WaitingBadge's `describedId`): only when it shows one. */
+export const waitingDescribedBy = (task: Pick<TaskCardTask, 'waitingOn' | 'taskId' | 'done'>, id: string): string | undefined =>
+  task.waitingOn && task.taskId && !task.done ? `${id} ${id}-list` : undefined;
 
 /** A milestone's flag. */
 export function MilestoneIcon({ size = 14 }: { size?: number }) {
@@ -140,7 +149,9 @@ function CountBadge({ label, value, children }: { label: string; value: string; 
   );
 }
 
-export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interactive = true, menuSpace = false }: TaskCardProps) {
+export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interactive = true, menuSpace = false, waitingId }: TaskCardProps) {
+  const ownWaitingId = useId();
+  const waitId = waitingId ?? ownWaitingId;
   // Calendar-day rule in the company zone; finished work is never flagged overdue, nor work waiting
   // for approval (its badge says so instead: owner, 30 Oct).
   const overdue = !task.done && !task.awaitingApproval && isOverdue(task.dueDate, timeZone);
@@ -170,6 +181,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
         ? ({
             role: 'button',
             tabIndex: 0,
+            'aria-describedby': waitingDescribedBy(task, waitId),
             onKeyDown: (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -259,7 +271,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       {task.awaitingApproval || task.inspection || hasDue || (task.waitingOn && task.taskId && !task.done) || (c && (c.checklistTotal > 0 || c.comments > 0 || c.attachments > 0)) ? (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {task.awaitingApproval ? <ApprovalChip /> : null}
-          {task.waitingOn && task.taskId && !task.done ? <WaitingBadge taskId={task.taskId} count={task.waitingOn} /> : null}
+          {task.waitingOn && task.taskId && !task.done ? <WaitingBadge taskId={task.taskId} count={task.waitingOn} describedId={waitId} /> : null}
           {task.inspection ? <InspectionChip /> : null}
           {hasDue ? (
             // Overdue: a badge, the scheme's overdue words on its pale tint (owner, 10 Nov) — dark red on pale

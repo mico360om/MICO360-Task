@@ -194,6 +194,9 @@ describe('why_task: the real checks, per role', () => {
     expect(row(r, 'Start (move to In Progress)')).toMatchObject({ allowed: 'Yes, with a warning', why: 'Earlier tasks aren’t finished yet: RIG-0 and 1 earlier task you can’t see. You may start anyway; it is recorded in the task’s activity.' });
     const other = await ask(PM, 'why_task', { task: 'RIG-2' });
     expect(row(other.r, 'Start (move to In Progress)')).toBeUndefined();
+    // Owner (18 Dec 2026): a task parked in Blocked hasn't started — the same warning.
+    const parked = await ask(PM, 'why_task', { task: 'RIG-3' });
+    expect(row(parked.r, 'Start (move to In Progress)')).toMatchObject({ allowed: 'Yes, with a warning', why: 'Earlier tasks aren’t finished yet: RIG-1. You may start anyway; it is recorded in the task’s activity.' });
   });
 
   it('project manager: deletes what they created; not a task someone else made for another person', async () => {

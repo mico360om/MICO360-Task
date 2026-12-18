@@ -89,6 +89,12 @@ export interface UpdateTaskItem extends ItemBase {
   /** Only the fields that change. */
   fields: TaskChangeFields;
   labels: { column?: string; assignees?: Named[] };
+  /**
+   * Task dependencies (review, 18 Dec 2026): it hasn't started and earlier tasks aren't finished — the card warns when
+   * its new status is one of `startColumnIds` (warn only: Confirm still does it, and the start is recorded).
+   * Earlier tasks the person can't open are counted (`hidden`), never named.
+   */
+  waits?: { keys: string[]; hidden: number; startColumnIds: string[] };
 }
 
 export interface MinutesItem extends ItemBase {

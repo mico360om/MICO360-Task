@@ -13,7 +13,13 @@ describe('isStart: from a not-started stage into work, review or done', () => {
     ['BACKLOG', 'TODO', false],
     ['TODO', 'TODO', false],
     ['IN_PROGRESS', 'DONE', false],
-    ['BLOCKED', 'IN_PROGRESS', false],
+    // Owner (18 Dec 2026): Blocked counts as not started — leaving it for work, review or done is a start.
+    ['BLOCKED', 'IN_PROGRESS', true],
+    ['BLOCKED', 'REVIEW', true],
+    ['BLOCKED', 'DONE', true],
+    ['BLOCKED', 'TODO', false],
+    ['BACKLOG', 'BLOCKED', false],
+    ['IN_PROGRESS', 'BLOCKED', false],
     [null, 'IN_PROGRESS', false],
   ])('%s → %s: %s', (from, to, expected) => {
     expect(isStart(from, to as string)).toBe(expected);

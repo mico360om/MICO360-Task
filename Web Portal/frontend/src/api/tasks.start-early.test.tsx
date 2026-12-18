@@ -22,6 +22,7 @@ function client(answers: Array<unknown>) {
   const c = {
     patch: (path: string, _b: unknown, opts?: { headers?: Record<string, string> }) => answer('PATCH', path, opts),
     put: (path: string, _b: unknown, opts?: { headers?: Record<string, string> }) => answer('PUT', path, opts),
+    post: (path: string, _b: unknown, opts?: { headers?: Record<string, string> }) => answer('POST', path, opts),
   } as unknown as ApiClient;
   return { c, sent };
 }
@@ -77,5 +78,21 @@ describe('starting a task whose earlier tasks aren’t finished', () => {
     const conflict = new ApiError(409, 'VERSION_CONFLICT', 'changed');
     const other = client([conflict]);
     await expect(tasksApi(other.c).move('t1', 'c2')).rejects.toBe(conflict);
+  });
+});
+
+// Review (18 Dec 2026): moving a task to another project into a started column is a start too — the same warning.
+describe('moving a task to another project that starts it', () => {
+  it('asks; Start anyway sends it again, confirmed', async () => {
+    const { c, sent } = client([EARLY]);
+    const moving = tasksApi(c).moveToProject('t1', { projectId: 'p2', columnId: 'c9' });
+    await screen.findByRole('alertdialog', { name: 'Earlier tasks aren’t finished yet' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start anyway' })));
+    await moving;
+    expect(sent).toEqual([
+      { method: 'POST', path: '/tasks/t1/move-to-project', headers: { 'X-Start-Check': 'ask' } },
+      { method: 'POST', path: '/tasks/t1/move-to-project', headers: { 'X-Start-Check': 'confirmed' } },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 });

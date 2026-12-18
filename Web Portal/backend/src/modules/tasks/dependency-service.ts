@@ -5,6 +5,8 @@ import type { TaskLookup } from './assignee-repository';
 export interface DependencyServiceDeps {
   repo: DependencyRepository;
   taskLookup: TaskLookup;
+  /** Task dependencies (review, 18 Dec): after a new link is saved (the Ready to start mark may be cleared). Never fails the link. */
+  onLinked?: (taskId: string, dependsOnTaskId: string) => Promise<unknown>;
 }
 
 export interface DependencyView {
@@ -14,7 +16,7 @@ export interface DependencyView {
   blocks: string[];
 }
 
-export function createDependencyService({ repo, taskLookup }: DependencyServiceDeps) {
+export function createDependencyService({ repo, taskLookup, onLinked }: DependencyServiceDeps) {
   async function ensureTask(id: string): Promise<void> {
     if (!(await taskLookup.exists(id))) throw new NotFoundError('Task not found.');
   }
@@ -44,7 +46,7 @@ export function createDependencyService({ repo, taskLookup }: DependencyServiceD
     // Review fix #12: the check and the insert as one step, one link at a time across the site — two
     // links made at the same moment can't close a loop together (cross-project links are allowed).
     const oneAtATime = repo.oneAtATime ? <T,>(work: (r: DependencyRepository) => Promise<T>) => repo.oneAtATime!(work) : <T,>(work: (r: DependencyRepository) => Promise<T>) => work(repo);
-    return oneAtATime(async (links) => {
+    const edge = await oneAtATime(async (links) => {
       if (await links.exists(taskId, dependsOnTaskId)) {
         throw new ConflictError('That dependency already exists.', 'DEPENDENCY_EXISTS');
       }
@@ -54,6 +56,8 @@ export function createDependencyService({ repo, taskLookup }: DependencyServiceD
       }
       return links.add(taskId, dependsOnTaskId);
     });
+    if (onLinked) await onLinked(taskId, dependsOnTaskId).catch(() => undefined);
+    return edge;
   }
 
   async function removeDependency(taskId: string, dependsOnTaskId: string): Promise<void> {
