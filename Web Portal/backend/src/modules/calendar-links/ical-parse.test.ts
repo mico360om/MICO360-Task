@@ -277,3 +277,53 @@ describe('parseIcal — many zone names, many series (third review, 18 Dec 2026)
     expect(sevenDays.ms).toBeLessThan(3000);
   });
 });
+
+describe('zone offsets — cached by day, right on change-over days (final review, 18 Dec 2026)', () => {
+  const W = (y: number, mo: number, d: number, h: number, mi: number) => ({ y, mo, d, h, mi, s: 0 });
+
+  it('Europe/London around the March and October changes, asked in any order', () => {
+    expect(iso(zonedToUtc(W(2027, 3, 28, 9, 0), 'Europe/London'))).toBe('2027-03-28T08:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 28, 0, 30), 'Europe/London'))).toBe('2027-03-28T00:30:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 28, 2, 30), 'Europe/London'))).toBe('2027-03-28T01:30:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 27, 9, 0), 'Europe/London'))).toBe('2027-03-27T09:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 10, 31, 0, 30), 'Europe/London'))).toBe('2027-10-30T23:30:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 10, 31, 9, 0), 'Europe/London'))).toBe('2027-10-31T09:00:00.000Z');
+  });
+
+  it('America/New_York around the March and November changes', () => {
+    expect(iso(zonedToUtc(W(2027, 3, 14, 9, 0), 'America/New_York'))).toBe('2027-03-14T13:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 14, 1, 30), 'America/New_York'))).toBe('2027-03-14T06:30:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 14, 3, 30), 'America/New_York'))).toBe('2027-03-14T07:30:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 3, 13, 9, 0), 'America/New_York'))).toBe('2027-03-13T14:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 11, 7, 9, 0), 'America/New_York'))).toBe('2027-11-07T14:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 11, 6, 21, 0), 'America/New_York'))).toBe('2027-11-07T01:00:00.000Z');
+    expect(iso(zonedToUtc(W(2027, 11, 7, 23, 30), 'America/New_York'))).toBe('2027-11-08T04:30:00.000Z');
+  });
+
+  it('a daily London series keeps 9:00 local across the change', () => {
+    const out = parseIcal(cal(ev('UID:l', 'SUMMARY:L', 'DTSTART;TZID=Europe/London:20270326T090000', 'RRULE:FREQ=DAILY;COUNT=4')), WINDOW);
+    expect(out.map((e) => iso(e.startAt))).toEqual(['2027-03-26T09:00:00.000Z', '2027-03-27T09:00:00.000Z', '2027-03-28T08:00:00.000Z', '2027-03-29T08:00:00.000Z']);
+  });
+
+  const ZONES = Intl.supportedValuesOf('timeZone');
+  const q = (i: number) => `${String(Math.floor((i % 96) / 4)).padStart(2, '0')}${String((i % 4) * 15).padStart(2, '0')}00`;
+  const thrash = (n: number, rule: string) =>
+    cal(...Array.from({ length: n }, (_, i) => ev(`UID:c${i}`, 'SUMMARY:x', `DTSTART;TZID=${ZONES[i % 200]}:20250101T${q(Math.floor(i / 200) * 7 + i)}`, `RRULE:${rule}`)));
+  const timed = (text: string) => {
+    const t0 = performance.now();
+    try {
+      parseIcal(text, { from: new Date('2026-09-18T00:00:00Z'), to: new Date('2027-06-19T00:00:00Z'), now: new Date('2026-12-18T00:00:00Z'), defaultTimeZone: 'Asia/Muscat' });
+    } catch (err) {
+      if (!(err instanceof IcalTooBig)) throw err;
+    }
+    return performance.now() - t0;
+  };
+
+  it('6,000 daily series over 200 zones, each at its own quarter hour: read or refused in under 2 s', () => {
+    expect(timed(thrash(6000, 'FREQ=DAILY'))).toBeLessThan(2000);
+  });
+
+  it('20,000 seven-day weekly series over 200 zones: read or refused in under 2 s', () => {
+    expect(timed(thrash(20_000, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'))).toBeLessThan(2000);
+  });
+});

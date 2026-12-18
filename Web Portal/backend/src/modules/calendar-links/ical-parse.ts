@@ -180,20 +180,43 @@ type ZoneOf = (tzid: string | undefined, fallback: Zone) => Zone;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /**
- * A zone's offset by quarter hour (third review, 18 Dec 2026): offsets change only on quarter hours, and thousands of
- * daily repeats ask for the same few hundred days, so each is worked out by Intl once. Bounded: emptied when full.
+ * A zone's offset by (UTC) day (final review, 18 Dec 2026; by quarter hour before, which many zones at many times of
+ * day could overflow and empty again and again): a day's offset is its first and last quarter hour's when those agree;
+ * on a change-over day (they differ) it is worked out at the quarter hour asked for. The cache holds zones × days
+ * (a read has at most 200 zone names and about 300 days), emptied when full. `charge` costs a read's steps: a day
+ * worked out (or a change-over quarter) OFFSET_MISS_STEPS; a cached day is a map lookup, already paid for by the
+ * repeat's own step.
  */
-const offsets = new Map<string, number>();
+const offsetDays = new Map<string, Map<number, number>>();
+let offsetDayCount = 0;
+const MAX_OFFSET_DAYS = 100_000;
 const QUARTER = 15 * 60_000;
-function offsetAt(ms: number, zone: string): number {
-  const quarter = Math.floor(ms / QUARTER);
-  const key = `${zone}|${quarter}`;
-  const hit = offsets.get(key);
-  if (hit !== undefined) return hit;
-  const off = offsetUncached(quarter * QUARTER, zone);
-  if (offsets.size >= 100_000) offsets.clear();
-  offsets.set(key, off);
-  return off;
+export const OFFSET_MISS_STEPS = 10;
+type Charge = (steps: number) => void;
+function offsetAt(ms: number, zone: string, charge?: Charge): number {
+  const day = Math.floor(ms / DAY);
+  let days = offsetDays.get(zone);
+  let off = days?.get(day);
+  if (off === undefined) {
+    charge?.(OFFSET_MISS_STEPS);
+    const first = offsetUncached(day * DAY, zone);
+    const last = offsetUncached(day * DAY + DAY - QUARTER, zone);
+    off = first === last ? first : NaN;
+    if (offsetDayCount >= MAX_OFFSET_DAYS) {
+      offsetDays.clear();
+      offsetDayCount = 0;
+      days = undefined;
+    }
+    if (!days) {
+      days = new Map();
+      offsetDays.set(zone, days);
+    }
+    days.set(day, off);
+    offsetDayCount++;
+  }
+  if (!Number.isNaN(off)) return off;
+  charge?.(OFFSET_MISS_STEPS);
+  return offsetUncached(Math.floor(ms / QUARTER) * QUARTER, zone);
 }
 function offsetUncached(ms: number, zone: string): number {
   let f = formatters.get(zone);
@@ -208,13 +231,13 @@ function offsetUncached(ms: number, zone: string): number {
 }
 
 /** A wall-clock time in a zone → the instant. */
-export function zonedToUtc(w: WallTime, zone: Zone): Date {
+export function zonedToUtc(w: WallTime, zone: Zone, charge?: Charge): Date {
   const guess = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
   if (typeof zone !== 'string') return new Date(guess - zone.offsetMinutes * 60_000);
   if (zone === 'UTC') return new Date(guess);
-  const first = offsetAt(guess, zone);
+  const first = offsetAt(guess, zone, charge);
   let at = guess - first;
-  const second = offsetAt(at, zone);
+  const second = offsetAt(at, zone, charge);
   if (second !== first) at = guess - second;
   return new Date(at);
 }
@@ -543,6 +566,8 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     zoneNames.set(tzid, zone);
     return zone ?? fallback;
   };
+  const charge: Charge = (n) => spend(budget, n);
+  const instant = (w: When): Date => (w.allDay ? new Date(Date.UTC(w.wall.y, w.wall.mo - 1, w.wall.d)) : zonedToUtc(w.wall, w.zone, charge));
   const when = (value: string, params: Record<string, string>, fallback: Zone) => {
     spend(budget);
     return readWhen(value, params, zoneOf, fallback);
@@ -565,7 +590,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const w = when(rid.value, rid.params, floating);
     if (!w) continue;
     const byStart = overrides.get(uid) ?? new Map<number, RawEvent>();
-    byStart.set(instantOf(w).getTime(), e);
+    byStart.set(instant(w).getTime(), e);
     overrides.set(uid, byStart);
   }
 
@@ -583,13 +608,13 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     if (!ds) return null;
     const start = when(ds.value, ds.params, floating);
     if (!start) return null;
-    const startAt = instantOf(start);
+    const startAt = instant(start);
     const de = prop(e, 'DTEND');
     const dur = prop(e, 'DURATION');
     let lengthMs = start.allDay ? DAY : 0;
     if (de) {
       const end = when(de.value, de.params, floating);
-      if (end) lengthMs = instantOf(end).getTime() - startAt.getTime();
+      if (end) lengthMs = instant(end).getTime() - startAt.getTime();
     } else if (dur) {
       lengthMs = durationMs(dur.value) ?? lengthMs;
     }
@@ -641,7 +666,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
         const w = when(v, ex.params, s.start.zone);
         if (!w) continue;
         if (w.allDay) excludedDays.add(dayKey(w.wall));
-        else excluded.add(instantOf(w).getTime());
+        else excluded.add(instant(w).getTime());
       }
     }
     const changed = overrides.get(info.uid) ?? new Map<number, RawEvent>();
@@ -659,7 +684,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
       if (day > untilDay) break;
       if (day < nearDay) continue;
       const { y, mo, d } = fromDayNum(day);
-      const occ = s.start.allDay ? Date.UTC(y, mo - 1, d) : zonedToUtc({ ...s.start.wall, y, mo, d }, s.start.zone).getTime();
+      const occ = s.start.allDay ? Date.UTC(y, mo - 1, d) : zonedToUtc({ ...s.start.wall, y, mo, d }, s.start.zone, charge).getTime();
       if (rule.until && (s.start.allDay ? dayKey({ y, mo, d }) > rule.until.day : occ > rule.until.at.getTime())) break;
       if (occ >= toMs) break;
       if (excluded.has(occ) || excludedDays.has(dayKey({ y, mo, d }))) continue;
@@ -681,7 +706,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     if (!s) continue;
     const info = base(e);
     const ridWhen = when(rid.value, rid.params, floating);
-    const key = ridWhen ? instantOf(ridWhen).toISOString() : s.startAt.toISOString();
+    const key = ridWhen ? instant(ridWhen).toISOString() : s.startAt.toISOString();
     const one = make(info, `${info.uid}/${key}`, s.start.allDay, s.startAt.getTime(), s.lengthMs);
     if (overlaps(one)) keep(one);
   }
