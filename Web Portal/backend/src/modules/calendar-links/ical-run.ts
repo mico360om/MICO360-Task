@@ -116,6 +116,8 @@ export function createParsePool(opts: ParsePoolOptions = {}) {
     if (kind === 'person') people++;
     peak = Math.max(peak, running);
     let freed = false;
+    /** A slot runs one worker, once (final review, 18 Dec 2026). */
+    let used = false;
     const release = () => {
       if (freed) return;
       freed = true;
@@ -127,7 +129,8 @@ export function createParsePool(opts: ParsePoolOptions = {}) {
     };
     return {
       parse: (text, req, timeoutMs = PARSE_TIME_LIMIT_MS) => {
-        if (freed) return Promise.reject(new Error('This reader slot was already used.'));
+        if (freed || used) return Promise.reject(new Error('This reader slot was already used.'));
+        used = true;
         return runWorker(startWorker, text, req, timeoutMs, limits, release);
       },
       release,

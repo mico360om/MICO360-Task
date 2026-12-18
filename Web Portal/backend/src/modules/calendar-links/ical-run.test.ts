@@ -1,3 +1,4 @@
+import { Worker } from 'node:worker_threads';
 import { describe, expect, it, vi } from 'vitest';
 import { IcalBusy, IcalError, IcalTooBig } from './ical-parse';
 import { createParsePool, PARSE_LIMITS, parseIcalOffThread } from './ical-run';
@@ -93,6 +94,18 @@ describe('the reader pool — fair to the sweep, safe at start-up (third review,
     a.release();
     expect(pool.stats().running).toBe(0);
   });
+
+  it('a slot parses once: a second parse on it is refused (never two workers on one slot)', async () => {
+    let started = 0;
+    const pool = createParsePool({ size: 2, startWorker: (file, options) => (started++, new Worker(file, options)) });
+    const slot = await pool.acquire('sweep');
+    const text = cal('BEGIN:VEVENT', 'UID:a', 'DTSTART:20270115T060000Z', 'END:VEVENT');
+    const first = slot.parse(text, REQ);
+    await expect(slot.parse(text, REQ)).rejects.toThrow('already used');
+    expect(await first).toHaveLength(1);
+    expect(started).toBe(1);
+    await vi.waitFor(() => expect(pool.stats().running).toBe(0));
+  }, 60000);
 
   it('a reader that can’t even start frees its slot and answers busy', async () => {
     const pool = createParsePool({ size: 1, startWorker: () => { throw new Error('ERR_WORKER_INIT_FAILED'); } });
