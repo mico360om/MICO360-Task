@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { aiProjectsApi, aiWorkloadKey, type WorkloadAsk, type WorkloadSuggestion } from '../../api/ai-projects';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -11,6 +11,9 @@ import { t } from '../../lib/i18n';
  * manager picks who and until when — leave isn't recorded in the system). Each move is approved (with a confirm) or
  * declined by the manager; nothing moves on its own. Project managers, company Managers and administrators only.
  */
+/** Speed (Dec 2026): how many tasks nobody has room for are named before "Show all". */
+const NO_ROOM_FIRST = 10;
+
 export default function WorkloadCard({ projectId, focus, onFocusDone }: { projectId: string; focus?: { userId: string; taskIds: string[] } | null; onFocusDone?: () => void }) {
   const api = aiProjectsApi(apiClient);
   const qc = useQueryClient();
@@ -20,7 +23,10 @@ export default function WorkloadCard({ projectId, focus, onFocusDone }: { projec
   useEffect(() => {
     if (focus) setAsk({ focus });
   }, [focus]);
-  const q = useQuery({ queryKey: aiWorkloadKey(projectId, ask), queryFn: () => api.workload(projectId, ask), staleTime: 30_000 });
+  // Speed (Dec 2026): the first ten tasks nobody has room for, until "Show all" (a big project had a thousand).
+  const [allNoRoom, setAllNoRoom] = useState(false);
+  const asked: WorkloadAsk = allNoRoom ? ask : { ...ask, first: NO_ROOM_FIRST };
+  const q = useQuery({ queryKey: aiWorkloadKey(projectId, asked), queryFn: () => api.workload(projectId, asked), staleTime: 30_000, placeholderData: keepPreviousData });
   const [pending, setPending] = useState<WorkloadSuggestion | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +129,21 @@ export default function WorkloadCard({ projectId, focus, onFocusDone }: { projec
               {ask.away ? t('Nothing to hand over for that time.') : t('Nobody needs help right now: everyone’s due work fits.')}
             </p>
           )}
-          {data?.noRoom.length ? <p className="mt-2 text-xs text-ink-3">{t('No one on the team has room for {tasks}.', { tasks: data.noRoom.map((n) => n.key).join(t(', ')) })}</p> : null}
+          {data?.noRoom.length ? (
+            <p className="mt-2 text-xs text-ink-3">
+              {(data.noRoomTotal ?? 0) > data.noRoom.length
+                ? t('No one on the team has room for {tasks} and {count} more.', { tasks: data.noRoom.map((n) => n.key).join(t(', ')), count: (data.noRoomTotal ?? 0) - data.noRoom.length })
+                : t('No one on the team has room for {tasks}.', { tasks: data.noRoom.map((n) => n.key).join(t(', ')) })}
+              {(data.noRoomTotal ?? 0) > data.noRoom.length ? (
+                <>
+                  {' '}
+                  <button type="button" className="font-semibold text-brand hover:underline" onClick={() => setAllNoRoom(true)}>
+                    {t('Show all {count}', { count: data.noRoomTotal ?? 0 })}
+                  </button>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </>
       )}
       {pending ? (

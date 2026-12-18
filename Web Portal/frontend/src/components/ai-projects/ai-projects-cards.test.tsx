@@ -54,3 +54,20 @@ describe('AI for projects on the Overview', () => {
     expect(screen.getByText(/every number was checked/)).toBeTruthy();
   });
 });
+
+describe('Workload suggestions, a long “no room” list (speed, Dec 2026)', () => {
+  it('names the first ten tasks nobody has room for, then “Show all” reads the rest', async () => {
+    const { default: WorkloadCard } = await import('./WorkloadCard');
+    const row = (i: number) => ({ taskId: `t${i}`, key: `ACME-${i}`, title: `Task ${i}`, from: 'Sam' });
+    get.mockImplementation(async (url: string) => {
+      const all = Array.from({ length: 25 }, (_, i) => row(i + 1));
+      const first = /first=(\d+)/.exec(url);
+      return { data: { overloaded: [], suggestions: [], noRoom: first ? all.slice(0, Number(first[1])) : all, noRoomTotal: 25, team: [], windowDays: 10 } };
+    });
+    wrap(<WorkloadCard projectId="p1" />);
+    expect(await screen.findByText(/No one on the team has room for ACME-1, .*ACME-10 and 15 more\./)).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/projects/p1/ai/workload?first=10');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 25' }));
+    expect(await screen.findByText(/ACME-25\./)).toBeTruthy();
+  });
+});

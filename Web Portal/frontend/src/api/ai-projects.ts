@@ -81,6 +81,8 @@ export interface WorkloadAnswer {
   overloaded: { userId: string; name: string; why: string }[];
   suggestions: WorkloadSuggestion[];
   noRoom: { taskId: string; key: string; title: string; from: string }[];
+  /** Speed (Dec 2026): how many tasks nobody has room for (more than `noRoom` when only the first were asked for). */
+  noRoomTotal?: number;
   team: { id: string; name: string; due: number; limit: number }[];
   windowDays: number;
 }
@@ -88,6 +90,8 @@ export interface WorkloadAnswer {
 export interface WorkloadAsk {
   away?: { userId: string; until: string } | null;
   focus?: { userId: string; taskIds: string[] } | null;
+  /** Speed (Dec 2026): only the first tasks nobody has room for (the card's "Show all" asks for the rest). */
+  first?: number;
 }
 
 export interface PlanItem {
@@ -142,6 +146,7 @@ export function aiProjectsApi(client: ApiClient) {
         q.set('focus', ask.focus.userId);
         q.set('tasks', ask.focus.taskIds.join(','));
       }
+      if (ask.first) q.set('first', String(ask.first));
       const s = q.toString();
       return client.get<{ data: WorkloadAnswer }>(`${p(projectId)}/workload${s ? `?${s}` : ''}`).then((r) => r.data);
     },

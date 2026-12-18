@@ -176,6 +176,9 @@ describe('Early warnings and their actions', () => {
     expect(codes).toContain('OVERLOADED');
     expect(d.people.sara).toBe('Sara Ali');
     expect(d.tasks.t1).toEqual({ key: 'NWF-1', title: 'Order glass' });
+    // Speed (Dec 2026): only the tasks a warning or its actions point to are named.
+    const pointed = new Set(d.warnings.flatMap((w: { taskIds: string[]; actions: { taskIds?: string[] }[] }) => [...w.taskIds, ...w.actions.flatMap((a) => a.taskIds ?? [])]));
+    expect(Object.keys(d.tasks).every((id) => pointed.has(id))).toBe(true);
   });
 
   it('asking for an update tells each person in their own language, and is audited', async () => {
@@ -202,6 +205,12 @@ describe('Workload suggestions', () => {
     expect(d.overloaded[0]).toMatchObject({ userId: 'sara' });
     expect(d.suggestions[0]).toMatchObject({ taskId: 't1', from: { id: 'sara' } });
     expect(d.team.find((p: { id: string }) => p.id === 'sara')).toEqual({ id: 'sara', name: 'Sara Ali', due: 60, limit: 50 });
+    // Speed (Dec 2026): how many tasks nobody has room for, always; `first` sends only the first ones.
+    expect(d.noRoomTotal).toBe(d.noRoom.length);
+    const brief = (await call('pm', 'GET', '/projects/p1/ai/workload?first=1')).body.data;
+    expect(brief.noRoom.length).toBeLessThanOrEqual(1);
+    expect(brief.noRoomTotal).toBe(d.noRoomTotal);
+    expect((await call('pm', 'GET', '/projects/p1/ai/workload?first=0')).status).toBe(400);
   });
 
   it('approve swaps through the assignees route and is audited; a stale one is refused; decline is audited', async () => {

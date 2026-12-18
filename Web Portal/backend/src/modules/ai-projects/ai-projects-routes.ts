@@ -28,6 +28,7 @@ import { checkedReport, DONE_DAYS, DONE_LISTED, LATE_LISTED, NEXT_LISTED, plainS
 import { plainPlan, planFrame, MAX_ITEMS } from './plan';
 import { buildStatusPdf } from './status-pdf';
 import { nudgeNotice, type Lang } from './lang';
+import { referencedTaskRefs, workloadFirst } from './brief-answers';
 
 export const NUDGE_TYPE = 'PROJECT_UPDATE_REQUEST';
 
@@ -312,7 +313,8 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
       (uid) => names.get(uid) ?? 'Someone',
       await langFor(req.user!.id),
     );
-    const taskRefs = Object.fromEntries(facts.tasks.map((t) => [t.id, { key: t.key, title: t.title }]));
+    // Speed (Dec 2026): only the tasks the warnings and their actions point to (not every task of the project).
+    const taskRefs = referencedTaskRefs(warnings, facts.tasks);
     return { data: { warnings, people: Object.fromEntries(names), tasks: taskRefs } };
   });
 
@@ -365,7 +367,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
     await feature('workload');
     const projectId = await managed(req);
     const q = z
-      .object({ away: id.optional(), until: day.optional(), focus: id.optional(), tasks: z.string().max(5000).optional() })
+      .object({ away: id.optional(), until: day.optional(), focus: id.optional(), tasks: z.string().max(5000).optional(), first: z.coerce.number().int().min(1).max(500).optional() })
       .parse(req.query ?? {});
     const { facts, people } = await projectView(projectId);
     const team = people.filter((p) => facts.teamIds.includes(p.id));
@@ -374,7 +376,7 @@ export async function registerAiProjectRoutes(app: FastifyInstance, deps: AiProj
       away: q.away && q.until ? { userId: q.away, until: q.until } : null,
       focus: q.focus ? { userId: q.focus, taskIds: (q.tasks ?? '').split(',').filter(Boolean) } : null,
     }, await langFor(req.user!.id));
-    return { data: { ...balance, team: loads.map((l) => ({ id: l.id, name: l.name, due: l.due, limit: l.limit })), windowDays: LOAD_WORKING_DAYS } };
+    return { data: { ...workloadFirst(balance, q.first ?? null), team: loads.map((l) => ({ id: l.id, name: l.name, due: l.due, limit: l.limit })), windowDays: LOAD_WORKING_DAYS } };
   });
 
   app.post('/projects/:id/ai/workload/apply', auth, async (req) => {
