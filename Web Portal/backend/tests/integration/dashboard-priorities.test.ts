@@ -399,6 +399,34 @@ describe('review I5: an item due later is never looked at', () => {
       await prisma.meeting.delete({ where: { id: later.id } });
     }
   });
+
+  it('speed (Dec 2026): with the many-at-once check, the meetings are asked about in one call, never one by one', async () => {
+    const other = await prisma.meeting.create({ data: { title: `Other ${w.tag}`, projectId: w.projects.PA, organizerId: w.people.ana, createdById: w.people.ana, startAt: new Date(), status: 'SCHEDULED' } });
+    const a = await prisma.actionItem.create({ data: { meetingId: w.meetings.MA, projectId: w.projects.PA, description: `soon a ${w.tag}`, assigneeId: w.people.ana, createdById: w.people.ana, dueDate: due(1) } });
+    const b = await prisma.actionItem.create({ data: { meetingId: other.id, projectId: w.projects.PA, description: `soon b ${w.tag}`, assigneeId: w.people.ana, createdById: w.people.ana, dueDate: due(2) } });
+    try {
+      const calls: string[][] = [];
+      const source = createActionItemPrioritySource({
+        prisma,
+        actionItems: createActionItemService({ actionItems: createPrismaActionItemRepository(prisma), timeZone: TZ }),
+        canOpenMeeting: async () => {
+          throw new Error('asked one by one');
+        },
+        canOpenMeetings: async (_v, ids) => {
+          calls.push([...ids].sort());
+          return new Set(ids.filter((id) => id === other.id));
+        },
+      });
+      const rows = await source.collect({ viewer: w.as.ana, pick: null, today, timeZone: TZ });
+      expect(calls).toEqual([[w.meetings.MA, other.id].sort()]);
+      const meetingOf = (id: string) => (rows.find((r) => r.id === id)?.row as { actionItem?: { meeting: unknown } } | undefined)?.actionItem?.meeting;
+      expect(meetingOf(a.id)).toBeNull();
+      expect(meetingOf(b.id)).toMatchObject({ id: other.id });
+    } finally {
+      await prisma.actionItem.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+      await prisma.meeting.delete({ where: { id: other.id } });
+    }
+  });
 });
 
 describe('nothing hidden leaks', () => {

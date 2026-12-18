@@ -191,3 +191,61 @@ describe('meeting access: co-organizers and invited employees (1.26.0)', () => {
     expect(flags.get('x')).toEqual({ canManage: true, canEdit: true });
   });
 });
+
+describe('viewsOf: many meetings at once (speed, Dec 2026 — the Dashboard priorities asked one by one)', () => {
+  const many: Record<string, MeetingAccessCore> = {
+    a: { organizerId: 'me', createdById: 'me', projectId: 'p1', attendeeUserIds: [] },
+    b: { organizerId: 'x', createdById: 'x', projectId: 'p1', attendeeUserIds: ['me'] },
+    c: { organizerId: 'x', createdById: 'x', projectId: 'p2', attendeeUserIds: [] },
+    d: { organizerId: 'x', createdById: 'x', projectId: 'p3', attendeeUserIds: [] },
+    e: { organizerId: 'x', createdById: 'x', projectId: null, attendeeUserIds: [] },
+    f: { organizerId: 'x', createdById: 'x', projectId: 'p2', attendeeUserIds: [] },
+  };
+  const ids = [...Object.keys(many), 'ghost'];
+  let coreReads = 0;
+  let projectAsks = 0;
+  const deps = {
+    meetings: {
+      async accessCore(id: string) {
+        coreReads++;
+        return many[id] ?? null;
+      },
+      async accessCores(list: readonly string[]) {
+        coreReads++;
+        return new Map(list.filter((id) => many[id]).map((id) => [id, many[id]!] as const));
+      },
+    },
+    projectAccess: {
+      async canViewProject(_u: string, _r: string[], projectId: string) {
+        projectAsks++;
+        return projectId === 'p2';
+      },
+      async accessibleProjectIds() {
+        return [];
+      },
+    },
+    meetingView: async (_v: { id: string }, m: MeetingAccessCore) => (m.projectId === 'p1' && m.organizerId !== 'me' ? ('invitee' as const) : ('full' as const)),
+    meetingViews: async (_v: { id: string }, metas: Array<{ id: string; projectId: string | null; organizerId: string }>) =>
+      new Map(metas.map((m) => [m.id, m.projectId === 'p1' && m.organizerId !== 'me' ? ('invitee' as const) : ('full' as const)])),
+  };
+
+  it('gives every meeting the same answer as viewOf, with one read of the meetings and one ask per project', async () => {
+    const access = createMeetingAccess(deps);
+    const one = new Map<string, unknown>();
+    for (const id of ids) one.set(id, await access.viewOf('me', [], id));
+    coreReads = 0;
+    projectAsks = 0;
+    const all = await access.viewsOf('me', [], ids);
+    expect(new Map(ids.map((id) => [id, all.get(id) ?? null]))).toEqual(one);
+    expect(coreReads).toBe(1);
+    expect(projectAsks).toBe(2); // p2 and p3 once each
+  });
+
+  it('an administrator sees them all, nothing read', async () => {
+    const access = createMeetingAccess(deps);
+    coreReads = 0;
+    const all = await access.viewsOf('boss', ['ADMIN'], ['a', 'ghost']);
+    expect(all.get('a')).toBe('full');
+    expect(coreReads).toBe(0);
+  });
+});

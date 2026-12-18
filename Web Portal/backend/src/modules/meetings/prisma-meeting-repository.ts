@@ -133,6 +133,19 @@ export async function meetingScopeWhere(prisma: Pick<PrismaClient, 'projectCompa
   return { OR: or };
 }
 
+/** A meeting row's access facts (accessCore / accessCores). */
+function accessCoreOf(row: { organizerId: string; createdById: string; projectId: string | null; attendees: Array<{ userId: string | null; isOrganizer: boolean; response: string }> }): MeetingAccessCore {
+  const staff = row.attendees.filter((a): a is typeof a & { userId: string } => !!a.userId);
+  return {
+    organizerId: row.organizerId,
+    createdById: row.createdById,
+    projectId: row.projectId,
+    attendeeUserIds: staff.map((a) => a.userId),
+    coOrganizerIds: staff.filter((a) => a.isOrganizer).map((a) => a.userId),
+    activeAttendeeUserIds: staff.filter((a) => a.response !== 'DECLINED').map((a) => a.userId),
+  };
+}
+
 export function createPrismaMeetingRepository(
   prisma: PrismaClient,
   hooks: { onClientMinutesHidden?: (hidden: ClientMinutesHidden) => void } = {},
@@ -221,16 +234,17 @@ export function createPrismaMeetingRepository(
         where: { id, deletedAt: null },
         select: { organizerId: true, createdById: true, projectId: true, attendees: { select: { userId: true, isOrganizer: true, response: true } } },
       });
-      if (!row) return null;
-      const staff = row.attendees.filter((a): a is typeof a & { userId: string } => !!a.userId);
-      return {
-        organizerId: row.organizerId,
-        createdById: row.createdById,
-        projectId: row.projectId,
-        attendeeUserIds: staff.map((a) => a.userId),
-        coOrganizerIds: staff.filter((a) => a.isOrganizer).map((a) => a.userId),
-        activeAttendeeUserIds: staff.filter((a) => a.response !== 'DECLINED').map((a) => a.userId),
-      };
+      return row ? accessCoreOf(row) : null;
+    },
+
+    // Speed (Dec 2026): many meetings' access facts in one read (the Dashboard priorities, review lists).
+    async accessCores(ids): Promise<Map<string, MeetingAccessCore>> {
+      if (ids.length === 0) return new Map();
+      const rows = await prisma.meeting.findMany({
+        where: { id: { in: [...ids] }, deletedAt: null },
+        select: { id: true, organizerId: true, createdById: true, projectId: true, attendees: { select: { userId: true, isOrganizer: true, response: true } } },
+      });
+      return new Map(rows.map((row) => [row.id, accessCoreOf(row)]));
     },
 
     async memberships(userId, meetingIds) {

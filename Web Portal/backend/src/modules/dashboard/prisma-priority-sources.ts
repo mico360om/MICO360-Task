@@ -309,6 +309,8 @@ export function createActionItemPrioritySource(deps: {
   actionItems: Pick<ActionItemService, 'listMine'>;
   /** May the person open this meeting's page (the full or the invitee view)? */
   canOpenMeeting: (viewer: PriorityViewer, meetingId: string) => Promise<boolean>;
+  /** Speed (Dec 2026): the same for many meetings at once (the ones the person may open). Preferred when given. */
+  canOpenMeetings?: (viewer: PriorityViewer, meetingIds: string[]) => Promise<Set<string>>;
 }): PrioritySource {
   const reads = priorityReads(deps.prisma);
   return {
@@ -326,8 +328,15 @@ export function createActionItemPrioritySource(deps: {
       const meetingOf = new Map(meetings.map((m) => [m.id, m]));
       const projectOf = (a: (typeof items)[number]) => a.projectId ?? (a.meetingId ? (meetingOf.get(a.meetingId)?.projectId ?? null) : null);
       const live = await reads.liveProjectIds([...new Set(items.map(projectOf).filter((id): id is string => !!id))]);
-      const seen = await Promise.all(meetings.map((m) => deps.canOpenMeeting(viewer, m.id).catch(() => false)));
-      const openable = new Set(meetings.filter((_, i) => seen[i]).map((m) => m.id));
+      // Speed (Dec 2026, audit): one check for all the meetings — one by one it was 4 reads per meeting.
+      const openable = deps.canOpenMeetings
+        ? meetings.length
+          ? await deps.canOpenMeetings(viewer, meetings.map((m) => m.id)).catch(() => new Set<string>())
+          : new Set<string>()
+        : await (async () => {
+            const seen = await Promise.all(meetings.map((m) => deps.canOpenMeeting(viewer, m.id).catch(() => false)));
+            return new Set(meetings.filter((_, i) => seen[i]).map((m) => m.id));
+          })();
       const out: SourcedCandidate[] = [];
       for (const a of items) {
         const projectId = projectOf(a);

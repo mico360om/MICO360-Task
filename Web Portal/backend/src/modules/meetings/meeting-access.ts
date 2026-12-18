@@ -11,7 +11,7 @@ export interface ProjectAccessLike {
 }
 
 export interface MeetingAccessDeps {
-  meetings: Pick<MeetingRepository, 'accessCore'>;
+  meetings: Pick<MeetingRepository, 'accessCore'> & Partial<Pick<MeetingRepository, 'accessCores'>>;
   projectAccess?: ProjectAccessLike;
   /**
    * companies (CompanyAccess.meetingView): how the meeting's own people (organizer, creator,
@@ -70,6 +70,45 @@ export function createMeetingAccess({ meetings, projectAccess, meetingView, memb
     }
     if (core.projectId && projectAccess) return (await projectAccess.canViewProject(userId, roles, core.projectId)) ? 'full' : null;
     return null;
+  }
+
+  /**
+   * Speed (Dec 2026): viewOf for many meetings at once — the meetings read together, the companies rule asked
+   * together, each project asked once. Same answers as viewOf one by one (unknown meetings: absent, i.e. no access).
+   */
+  async function viewsOf(userId: string, roles: string[], meetingIds: readonly string[]): Promise<Map<string, MeetingView>> {
+    const out = new Map<string, MeetingView>();
+    const ids = [...new Set(meetingIds)];
+    if (isAdmin(roles)) {
+      for (const id of ids) out.set(id, 'full');
+      return out;
+    }
+    if (ids.length === 0) return out;
+    const cores = meetings.accessCores
+      ? await meetings.accessCores(ids)
+      : new Map((await Promise.all(ids.map(async (id) => [id, await meetings.accessCore(id)] as const))).filter((e): e is readonly [string, MeetingAccessCore] => !!e[1]));
+    const own: Array<{ id: string; core: MeetingAccessCore }> = [];
+    const byProject = new Map<string, Promise<boolean>>();
+    const sees = (projectId: string) => {
+      let answer = byProject.get(projectId);
+      if (!answer) byProject.set(projectId, (answer = projectAccess!.canViewProject(userId, roles, projectId)));
+      return answer;
+    };
+    await Promise.all(
+      [...cores].map(async ([id, core]) => {
+        if (core.organizerId === userId || core.createdById === userId || core.attendeeUserIds.includes(userId)) own.push({ id, core });
+        else out.set(id, core.projectId && projectAccess ? ((await sees(core.projectId)) ? 'full' : null) : null);
+      }),
+    );
+    if (own.length) {
+      const views = !meetingView
+        ? new Map(own.map((o) => [o.id, 'full' as const]))
+        : meetingViews
+          ? await meetingViews({ id: userId, roles }, own.map((o) => ({ id: o.id, projectId: o.core.projectId, organizerId: o.core.organizerId, createdById: o.core.createdById, attendeeUserIds: [...o.core.attendeeUserIds] })))
+          : new Map(await Promise.all(own.map(async (o) => [o.id, await meetingView({ id: userId, roles }, o.core)] as const)));
+      for (const o of own) out.set(o.id, views.get(o.id) ?? null);
+    }
+    return out;
   }
 
   /**
@@ -169,7 +208,7 @@ export function createMeetingAccess({ meetings, projectAccess, meetingView, memb
     return projectAccess ? projectAccess.accessibleProjectIds(userId, roles, pick) : [];
   }
 
-  return { canViewMeeting, viewOf, recipientViewOf, canEditMeeting, canEditMeetingRecord, canManageMeeting, canManageMeetingRecord, editFlags, accessibleProjectIds };
+  return { canViewMeeting, viewOf, viewsOf, recipientViewOf, canEditMeeting, canEditMeetingRecord, canManageMeeting, canManageMeetingRecord, editFlags, accessibleProjectIds };
 }
 
 export type MeetingAccess = ReturnType<typeof createMeetingAccess>;

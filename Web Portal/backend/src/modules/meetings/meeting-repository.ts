@@ -161,6 +161,8 @@ export interface MeetingRepository {
   softDelete(id: string): Promise<void>;
   /** Access facts (organizer/creator/project + attendee user ids) for authorization. */
   accessCore(id: string): Promise<MeetingAccessCore | null>;
+  /** Speed (Dec 2026): accessCore for many meetings in one read (unknown or deleted ones absent). */
+  accessCores?(ids: readonly string[]): Promise<Map<string, MeetingAccessCore>>;
   /** 1.26: the person's own attendee rows in these meetings (only meetings they're on appear). */
   memberships?(userId: string, meetingIds: readonly string[]): Promise<Map<string, MeetingMembership>>;
   /** Stamp when invitations were sent (status + cancellation notices); markReminderSent clears the old one-hour reminder's stamp. */

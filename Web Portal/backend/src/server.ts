@@ -1227,7 +1227,13 @@ async function main(): Promise<void> {
         openableProjectIds: (v) => projectAccess.accessibleProjectIds(v.id, v.roles),
       }),
       createApprovalPrioritySource({ prisma, approvals: approvalSource, listProjectIds: (v, pick) => projectAccess.accessibleProjectIds(v.id, v.roles, pick) }),
-      createActionItemPrioritySource({ prisma, actionItems: actionItemService, canOpenMeeting: async (v, meetingId) => (await meetingAccess.viewOf(v.id, v.roles, meetingId)) !== null }),
+      createActionItemPrioritySource({
+        prisma,
+        actionItems: actionItemService,
+        canOpenMeeting: async (v, meetingId) => (await meetingAccess.viewOf(v.id, v.roles, meetingId)) !== null,
+        // Speed (Dec 2026): all the meetings checked at once.
+        canOpenMeetings: async (v, ids) => new Set([...(await meetingAccess.viewsOf(v.id, v.roles, ids))].filter(([, view]) => view !== null).map(([id]) => id)),
+      }),
       // 1.23.3: open checklist items given to the person, overdue or due within 3 days (My Tasks' scope).
       createChecklistPrioritySource({ prisma, mine: (u, p) => checklistQueries.mine(u, p), ownProjectIds: (v, pick) => projectAccess.ownProjectIds(v.id, v.roles, pick) }),
     ],
