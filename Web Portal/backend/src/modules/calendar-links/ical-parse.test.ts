@@ -221,3 +221,59 @@ describe('parseIcal — hostile repeat rules (re-review, 18 Dec 2026)', () => {
     expect(out.some((e) => e.uid === 'TODAY-MEETING')).toBe(true);
   });
 });
+
+describe('parseIcal — many zone names, many series (third review, 18 Dec 2026)', () => {
+  const REQ9 = { from: new Date('2026-09-18T00:00:00Z'), to: new Date('2027-06-19T00:00:00Z'), now: new Date('2026-12-18T00:00:00Z'), defaultTimeZone: 'Asia/Muscat' };
+  const E = (uid: string, ...lines: string[]) => ev(`UID:${uid}`, 'SUMMARY:x', ...lines);
+  const run = (text: string) => {
+    const t0 = performance.now();
+    let result: ParsedEventLike[] | 'too big';
+    try {
+      result = parseIcal(text, REQ9);
+    } catch (err) {
+      if (!(err instanceof IcalTooBig)) throw err;
+      result = 'too big';
+    }
+    return { result, ms: performance.now() - t0 };
+  };
+  type ParsedEventLike = ReturnType<typeof parseIcal>[number];
+
+  it('600 made-up zones, then 199,000 EXDATEs each with a made-up zone: well under a second', () => {
+    const warm = Array.from({ length: 600 }, (_, i) => E(`w${i}`, `DTSTART;TZID=Bogus/Warm${i}:20270101T090000`));
+    const big = Array.from({ length: 199 }, (_, j) => `EXDATE;TZID=Fake/Zone_${j}:${Array.from({ length: 1000 }, () => '20270102T090000').join(',')}`);
+    expect(run(cal(...warm, E('s', 'DTSTART:20270101T090000Z', 'RRULE:FREQ=DAILY', ...big))).ms).toBeLessThan(1000);
+  });
+
+  it('20,000 events each with their own made-up zones on three dates: well under a second', () => {
+    const body = Array.from({ length: 20_000 }, (_, i) => E(`d${i}`, `RECURRENCE-ID;TZID=Bogus/R${i}:20270101T090000`, `DTSTART;TZID=Bogus/S${i}:20270101T090000`, `DTEND;TZID=Bogus/E${i}:20270101T100000`));
+    expect(run(cal(...body)).ms).toBeLessThan(1000);
+  });
+
+  it('past 50 unknown zone names a calendar uses its own zone without looking them up; known names still read', () => {
+    const body = [...Array.from({ length: 60 }, (_, i) => E(`b${i}`, `DTSTART;TZID=Bogus/Z${i}:20270105T090000`)), E('known', 'DTSTART;TZID=Europe/London:20270105T090000')];
+    const out = parseIcal(cal(...body), WINDOW);
+    expect(out.find((e) => e.uid === 'b59')!.startAt.toISOString()).toBe('2027-01-05T05:00:00.000Z'); // Muscat, the default
+    expect(out.find((e) => e.uid === 'known')!.startAt.toISOString()).toBe('2027-01-05T09:00:00.000Z');
+  });
+
+  it('2,000 daily series in a zone (9-month window) still read: the 3,000 nearest today', () => {
+    const body = Array.from({ length: 2000 }, (_, i) => E(`o${i}`, 'DTSTART;TZID=Asia/Dubai:20250101T090000', 'RRULE:FREQ=DAILY'));
+    const { result, ms } = run(cal(...body));
+    expect(result).not.toBe('too big');
+    expect((result as ParsedEventLike[]).length).toBe(3000);
+    expect(ms).toBeLessThan(4000);
+  });
+
+  it('4,800 weekly series still read; hostile rules are still refused quickly', () => {
+    const weekly = run(cal(...Array.from({ length: 4800 }, (_, i) => E(`w${i}`, 'DTSTART:20250106T090000Z', 'RRULE:FREQ=WEEKLY'))));
+    expect(weekly.result).not.toBe('too big');
+    const ords: string[] = [];
+    for (let n = -53; n <= 53; n++) if (n) for (const d of ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU']) ords.push(`${n}${d}`);
+    const pos = Array.from({ length: 366 }, (_, i) => `${i + 1},-${i + 1}`).join(',');
+    const md = Array.from({ length: 31 }, (_, i) => `${i + 1},-${i + 1}`).join(',');
+    const yearly = run(cal(...Array.from({ length: 50 }, (_, i) => E(`y${i}`, 'DTSTART:19000101T090000Z', `RRULE:FREQ=YEARLY;COUNT=100000;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12;BYDAY=${ords.join(',')};BYMONTHDAY=${md};BYSETPOS=${pos}`))));
+    expect(yearly.ms).toBeLessThan(3000);
+    const sevenDays = run(cal(...Array.from({ length: 3000 }, (_, i) => E(`s${i}`, 'DTSTART;TZID=Asia/Dubai:19000101T090000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR,SA,SU'))));
+    expect(sevenDays.ms).toBeLessThan(3000);
+  });
+});

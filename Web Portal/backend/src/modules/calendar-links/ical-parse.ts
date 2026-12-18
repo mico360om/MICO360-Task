@@ -59,7 +59,12 @@ const MAX_PER_SERIES = 1000;
 const MAX_PERIODS = 200_000;
 export const MAX_ICAL_EVENTS = 3000;
 /** Repeat steps for one whole calendar; past it the calendar is "too big" (a hostile file can't hold the server). */
-export const MAX_PARSE_STEPS = 200_000;
+export const MAX_PARSE_STEPS = 1_500_000;
+/** Zone names looked up in one calendar: unknown ones (beyond, cheap checks only) and all (beyond, the calendar's own zone). */
+const MAX_UNKNOWN_ZONES = 50;
+const MAX_ZONE_NAMES = 200;
+/** Steps a zone lookup costs (an Intl check is far dearer than a date). */
+const ZONE_LOOKUP_STEPS = 20;
 
 interface Budget {
   steps: number;
@@ -132,8 +137,15 @@ const WINDOWS_ZONES: Record<string, string> = {
 };
 
 const knownZones = new Map<string, boolean>();
+/** The runtime's own zone names (canonical), read once: a lookup in it never throws. */
+let canonicalZones: ReadonlySet<string> | null = null;
+function isCanonicalZone(name: string): boolean {
+  canonicalZones ??= new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+  return canonicalZones.has(name);
+}
 function isIanaZone(name: string): boolean {
   if (!name || name.length > 64) return false;
+  if (isCanonicalZone(name)) return true;
   const hit = knownZones.get(name);
   if (hit !== undefined) return hit;
   let ok = false;
@@ -147,22 +159,43 @@ function isIanaZone(name: string): boolean {
   return ok;
 }
 
-/** A TZID as a zone: IANA, a Windows name, a "/vendor/…/Area/City" name, the calendar's VTIMEZONE offset, else `fallback`. */
-export function resolveZone(tzid: string | undefined, vtimezones: ReadonlyMap<string, { offsetMinutes: number }>, fallback: Zone): Zone {
-  if (!tzid) return fallback;
+/** A TZID as a zone: IANA, a Windows name, a "/vendor/…/Area/City" name, the calendar's VTIMEZONE offset, else null. */
+function lookupZone(tzid: string, vtimezones: ReadonlyMap<string, { offsetMinutes: number }>, cheapOnly = false): Zone | null {
   const id = tzid.replace(/^"|"$/g, '').trim();
-  if (isIanaZone(id)) return id;
+  const isZone = cheapOnly ? isCanonicalZone : isIanaZone;
+  if (isZone(id)) return id;
   const windows = WINDOWS_ZONES[id];
   if (windows) return windows;
   const tail = id.match(/([A-Za-z_]+\/[A-Za-z0-9_+-]+(?:\/[A-Za-z_]+)?)$/)?.[1];
-  if (tail && isIanaZone(tail)) return tail;
-  const own = vtimezones.get(id);
-  if (own) return own;
-  return fallback;
+  if (tail && tail !== id && isZone(tail)) return tail;
+  return vtimezones.get(id) ?? null;
 }
 
+/** A TZID as a zone: IANA, a Windows name, a "/vendor/…/Area/City" name, the calendar's VTIMEZONE offset, else `fallback`. */
+export function resolveZone(tzid: string | undefined, vtimezones: ReadonlyMap<string, { offsetMinutes: number }>, fallback: Zone): Zone {
+  return (tzid ? lookupZone(tzid, vtimezones) : null) ?? fallback;
+}
+
+type ZoneOf = (tzid: string | undefined, fallback: Zone) => Zone;
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * A zone's offset by quarter hour (third review, 18 Dec 2026): offsets change only on quarter hours, and thousands of
+ * daily repeats ask for the same few hundred days, so each is worked out by Intl once. Bounded: emptied when full.
+ */
+const offsets = new Map<string, number>();
+const QUARTER = 15 * 60_000;
 function offsetAt(ms: number, zone: string): number {
+  const quarter = Math.floor(ms / QUARTER);
+  const key = `${zone}|${quarter}`;
+  const hit = offsets.get(key);
+  if (hit !== undefined) return hit;
+  const off = offsetUncached(quarter * QUARTER, zone);
+  if (offsets.size >= 100_000) offsets.clear();
+  offsets.set(key, off);
+  return off;
+}
+function offsetUncached(ms: number, zone: string): number {
   let f = formatters.get(zone);
   if (!f) {
     f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
@@ -229,7 +262,7 @@ interface When {
   zone: Zone;
 }
 
-function readWhen(value: string, params: Record<string, string>, zones: ReadonlyMap<string, { offsetMinutes: number }>, floating: Zone): When | null {
+function readWhen(value: string, params: Record<string, string>, zoneOf: ZoneOf, floating: Zone): When | null {
   const v = value.trim();
   const date = v.match(/^(\d{4})(\d{2})(\d{2})$/);
   if (date || params.VALUE === 'DATE') {
@@ -242,7 +275,7 @@ function readWhen(value: string, params: Record<string, string>, zones: Readonly
   if (!m) return null;
   const wall = { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]), h: Number(m[4]), mi: Number(m[5]), s: Number(m[6]) };
   if (!validDay(wall.y, wall.mo, wall.d) || wall.h > 23 || wall.mi > 59 || wall.s > 60) return null;
-  const zone: Zone = m[7] ? 'UTC' : resolveZone(params.TZID, zones, floating);
+  const zone: Zone = m[7] ? 'UTC' : zoneOf(params.TZID, floating);
   return { allDay: false, wall, zone };
 }
 
@@ -277,7 +310,7 @@ interface Rule {
   wkst: number;
 }
 
-function readRule(value: string, zones: ReadonlyMap<string, { offsetMinutes: number }>, startZone: Zone): Rule | null {
+function readRule(value: string, when: (value: string, params: Record<string, string>, fallback: Zone) => When | null, startZone: Zone): Rule | null {
   const kv: Record<string, string> = {};
   for (const part of value.split(';')) {
     const [k, v] = part.split('=');
@@ -297,7 +330,7 @@ function readRule(value: string, zones: ReadonlyMap<string, { offsetMinutes: num
   };
   let until: Rule['until'] = null;
   if (kv.UNTIL) {
-    const w = readWhen(kv.UNTIL, {}, zones, startZone);
+    const w = when(kv.UNTIL, {}, startZone);
     if (w) until = { at: instantOf(w), day: dayKey(w.wall) };
   }
   const byDayKeys = new Set<string>();
@@ -493,6 +526,28 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     }
   }
 
+  // Each zone name is looked up once a read (third review, 18 Dec 2026: names a calendar makes up — each a costly
+  // failed lookup — kept a read busy for seconds). Past MAX_UNKNOWN_ZONES unknown names, or MAX_ZONE_NAMES names in
+  // all, a new name gets only the cheap checks (no failed Intl lookups) or the calendar's own zone. Every date read and every lookup costs steps.
+  const zoneNames = new Map<string, Zone | null>();
+  let unknownZones = 0;
+  const zoneOf: ZoneOf = (tzid, fallback) => {
+    if (!tzid) return fallback;
+    const known = zoneNames.get(tzid);
+    if (known !== undefined) return known ?? fallback;
+    if (zoneNames.size >= MAX_ZONE_NAMES) return fallback;
+    spend(budget, ZONE_LOOKUP_STEPS);
+    // Past the unknown-name limit only the cheap checks run (the runtime's zone list, Windows names, the calendar's own).
+    const zone = lookupZone(tzid, zones, unknownZones >= MAX_UNKNOWN_ZONES);
+    if (zone === null) unknownZones++;
+    zoneNames.set(tzid, zone);
+    return zone ?? fallback;
+  };
+  const when = (value: string, params: Record<string, string>, fallback: Zone) => {
+    spend(budget);
+    return readWhen(value, params, zoneOf, fallback);
+  };
+
   const fromMs = opts.from.getTime();
   const toMs = opts.to.getTime();
   const out: ParsedEvent[] = [];
@@ -507,7 +562,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const rid = prop(e, 'RECURRENCE-ID');
     const uid = prop(e, 'UID')?.value.trim();
     if (!rid || !uid) continue;
-    const w = readWhen(rid.value, rid.params, zones, floating);
+    const w = when(rid.value, rid.params, floating);
     if (!w) continue;
     const byStart = overrides.get(uid) ?? new Map<number, RawEvent>();
     byStart.set(instantOf(w).getTime(), e);
@@ -526,14 +581,14 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
   const span = (e: RawEvent): { start: When; startAt: Date; lengthMs: number } | null => {
     const ds = prop(e, 'DTSTART');
     if (!ds) return null;
-    const start = readWhen(ds.value, ds.params, zones, floating);
+    const start = when(ds.value, ds.params, floating);
     if (!start) return null;
     const startAt = instantOf(start);
     const de = prop(e, 'DTEND');
     const dur = prop(e, 'DURATION');
     let lengthMs = start.allDay ? DAY : 0;
     if (de) {
-      const end = readWhen(de.value, de.params, zones, floating);
+      const end = when(de.value, de.params, floating);
       if (end) lengthMs = instantOf(end).getTime() - startAt.getTime();
     } else if (dur) {
       lengthMs = durationMs(dur.value) ?? lengthMs;
@@ -572,7 +627,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const info = base(e);
     const uid = info.uid || `${s.startAt.toISOString()}-${info.title}`;
     const rrule = prop(e, 'RRULE');
-    const rule = rrule ? readRule(rrule.value, zones, s.start.zone) : null;
+    const rule = rrule ? readRule(rrule.value, when, s.start.zone) : null;
     if (!rule) {
       const one = make(info, uid, s.start.allDay, s.startAt.getTime(), s.lengthMs);
       if (overlaps(one)) keep(one);
@@ -583,8 +638,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const excludedDays = new Set<string>();
     for (const ex of props(e, 'EXDATE')) {
       for (const v of ex.value.split(',')) {
-        spend(budget);
-        const w = readWhen(v, ex.params, zones, s.start.zone);
+        const w = when(v, ex.params, s.start.zone);
         if (!w) continue;
         if (w.allDay) excludedDays.add(dayKey(w.wall));
         else excluded.add(instantOf(w).getTime());
@@ -626,7 +680,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const s = span(e);
     if (!s) continue;
     const info = base(e);
-    const ridWhen = readWhen(rid.value, rid.params, zones, floating);
+    const ridWhen = when(rid.value, rid.params, floating);
     const key = ridWhen ? instantOf(ridWhen).toISOString() : s.startAt.toISOString();
     const one = make(info, `${info.uid}/${key}`, s.start.allDay, s.startAt.getTime(), s.lengthMs);
     if (overlaps(one)) keep(one);
