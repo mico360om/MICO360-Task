@@ -102,6 +102,23 @@ describe('a project’s task fields', () => {
   });
 });
 
+describe('several projects’ fields at once', () => {
+  // Review fix (Dec 2026): as one project's list (a deleted project is not found), a deleted project's fields are left out.
+  it('reads each project’s fields in order and leaves out a deleted project’s', async () => {
+    await service.create(P.TFA!.id, { name: 'Site', type: 'TEXT' }, admin);
+    await service.create(P.TFA!.id, { name: 'Cost', type: 'MONEY' }, admin);
+    await service.create(P.TFB!.id, { name: 'Zone', type: 'TEXT' }, admin);
+    const both = await service.listMany([P.TFA!.id, P.TFB!.id]);
+    expect(both.get(P.TFA!.id)!.map((f) => f.name)).toEqual(['Site', 'Cost']);
+    expect(both.get(P.TFB!.id)!.map((f) => f.name)).toEqual(['Zone']);
+    await prisma.project.update({ where: { id: P.TFB!.id }, data: { deletedAt: new Date() } });
+    await expect(service.list(P.TFB!.id)).rejects.toMatchObject({ status: 404 });
+    const after = await service.listMany([P.TFA!.id, P.TFB!.id]);
+    expect(after.get(P.TFA!.id)!.map((f) => f.name)).toEqual(['Site', 'Cost']);
+    expect(after.get(P.TFB!.id) ?? []).toEqual([]);
+  });
+});
+
 describe('a task’s values', () => {
   it('stores each value in its one form, changes only what is sent and words the history', async () => {
     const cost = await service.create(P.TFA!.id, { name: 'Cost', type: 'MONEY' }, admin);

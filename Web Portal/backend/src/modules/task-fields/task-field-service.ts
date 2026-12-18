@@ -148,7 +148,8 @@ export function createTaskFieldService(deps: TaskFieldServiceDeps) {
   async function listMany(projectIds: string[]): Promise<Map<string, TaskFieldRecord[]>> {
     const out = new Map<string, TaskFieldRecord[]>(projectIds.map((id) => [id, []]));
     if (!projectIds.length) return out;
-    const rows = await prisma.projectTaskField.findMany({ where: { projectId: { in: projectIds } }, orderBy: ORDER });
+    // Review fix (Dec 2026): a deleted project's fields are left out, as its own list (liveProject) refuses it.
+    const rows = await prisma.projectTaskField.findMany({ where: { projectId: { in: projectIds }, project: { deletedAt: null } }, orderBy: ORDER });
     for (const r of rows) out.get(r.projectId)?.push(toFieldRecord(r));
     return out;
   }
