@@ -29,6 +29,7 @@ import { isMonthKey } from './board-month';
 import { inMonth, monthWindow } from './month-list';
 import type { GuestService } from '../guests/guest-service';
 import type { CategoryService } from '../categories/category-service';
+import { summaryRows } from './task-summary-view';
 
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
 
@@ -73,6 +74,8 @@ const listQuerySchema = z.object({
    * Left out (or `exclude`), archived tasks are never listed.
    */
   archived: z.enum(['exclude', 'only']).optional(),
+  /** Speed (Dec 2026): `summary` = only the fields the project page's Overview reads (task-summary-view.ts). */
+  view: z.enum(['summary']).optional(),
 });
 
 const recurrenceSchema = z.object({
@@ -319,6 +322,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     if (params.month && params.boardDate) return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Ask for a day or a month, not both.' } });
     // Task archive: a project's archived tasks are listed one project at a time (anyone who sees it).
     const archivedOnly = params.archived === 'only';
+    const shape = (rows: TaskRecord[]) => (params.view === 'summary' ? summaryRows(rows) : rows);
     if (archivedOnly && !params.projectId) return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Archived tasks are listed one project at a time.' } });
     // Object-level scope: a non-admin only ever sees tasks in projects they belong to. One named
     // project (its board, opened by its link) is checked by its own rule; the plain list follows
@@ -367,7 +371,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       const offset = params.offset ?? 0;
       const sort = params.sort ?? (archivedOnly ? ('archivedAt' as const) : undefined);
       const page = await taskService.listTasksPage(filter, { sort: sort as TaskListPage['sort'], order: params.order, skip: offset, take: params.limit });
-      if (page) return { data: page.rows, meta: { total: page.total, offset, limit: params.limit ?? page.total } };
+      if (page) return { data: shape(page.rows), meta: { total: page.total, offset, limit: params.limit ?? page.total } };
     }
     // Scope and the simple filters run in the database; keyword (Arabic-aware) and overdue
     // (company calendar day) run in memory on the already-narrowed rows.
@@ -379,10 +383,10 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const month = params.month && monthClock ? inMonth(filtered, params.month, monthClock, params.undated === true) : null;
     const data = month ? month.rows : filtered;
     const monthMeta = month ? { month: params.month, undated: month.undated } : null;
-    if (params.limit === undefined && params.offset === undefined) return monthMeta ? { data, meta: monthMeta } : { data };
+    if (params.limit === undefined && params.offset === undefined) return monthMeta ? { data: shape(data), meta: monthMeta } : { data: shape(data) };
     const offset = params.offset ?? 0;
     const limit = params.limit ?? data.length;
-    return { data: data.slice(offset, offset + limit), meta: { total: data.length, offset, limit, ...monthMeta } };
+    return { data: shape(data.slice(offset, offset + limit)), meta: { total: data.length, offset, limit, ...monthMeta } };
   });
 
   // The calendar: tasks due in one visible range (projects the caller can see), plus the days the
