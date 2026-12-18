@@ -24,6 +24,8 @@ import { FeelsLike, TodayDetails, WeekDays } from './WeatherDetails';
  * Its own chunk (LazyTopBarWeather.tsx): the first download stays small.
  */
 export const WEATHER_REFRESH_MS = 15 * 60_000;
+/** The details panel's width (w-80), in px. */
+const PANEL_WIDTH = 320;
 
 export function usePersonWeatherPrefs(): { shown: boolean; unit: TemperatureUnit; known: boolean } {
   const signedIn = useAuthStore((s) => s.isAuthenticated);
@@ -56,7 +58,9 @@ export function TopBarWeather() {
   const show = () => {
     const r = button.current?.getBoundingClientRect();
     const top = (r?.bottom ?? 0) + 6;
-    setPlace(document.documentElement.dir === 'rtl' ? { top, left: Math.max(8, r?.left ?? 0) } : { top, right: Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth)) });
+    // Weather week (18 Dec 2026): the panel is wider now (w-80) — kept wholly inside the window on a phone too.
+    const room = Math.max(8, window.innerWidth - Math.min(PANEL_WIDTH, window.innerWidth - 16) - 8);
+    setPlace(document.documentElement.dir === 'rtl' ? { top, left: Math.min(room, Math.max(8, r?.left ?? 0)) } : { top, right: Math.min(room, Math.max(8, window.innerWidth - (r?.right ?? window.innerWidth))) });
     setOpen(true);
   };
   const hide = () => setOpen(false);

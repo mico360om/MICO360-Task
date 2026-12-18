@@ -91,9 +91,9 @@ export function DoorWeatherDays({ days, tone, size, align }: { days: WeatherDay[
             {dayLabel(d.date, i)}
           </span>
           {d.code === null ? (
-            <span style={{ height: u(size * 1.1) }} />
+            <span style={{ height: u(size * 1.35) }} />
           ) : (
-            <WeatherIcon code={d.code} isDay size={u(size * 1.1)} colour={tone !== 'colour'} style={tone === 'light' ? undefined : { color: '#FFFFFF' }} />
+            <WeatherIcon code={d.code} isDay size={u(size * 1.35)} colour={tone !== 'colour'} style={tone === 'light' ? undefined : { color: '#FFFFFF' }} />
           )}
           <span className="whitespace-nowrap tabular-nums" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
             <span className="font-bold" style={{ color: strong }} data-door-day-high>

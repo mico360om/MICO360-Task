@@ -24,9 +24,10 @@ export function FeelsLike({ w, unit }: { w: WeatherNow; unit: TemperatureUnit })
 function Stat({ stat, label, value }: { stat: WeatherStat; label: string; value: ReactNode }) {
   return (
     <div className="min-w-0" data-weather-stat={stat}>
-      <dt className="flex items-center gap-1 text-xs text-ink-3">
+      <dt className="flex items-start gap-1 text-xs leading-tight text-ink-3">
         <WeatherStatIcon stat={stat} />
-        <span className="truncate">{label}</span>
+        {/* A long label (Arabic "UV index") wraps rather than being cut. */}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </dt>
       <dd className="mt-0.5 text-sm font-semibold tabular-nums text-ink" dir="auto">
         {value}

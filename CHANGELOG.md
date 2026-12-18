@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- The weather now covers the whole week. Open the weather on the top bar to see what it feels like, the chance of rain, the wind, the humidity, sunrise and sunset (the city’s own time) and the UV level, then the next 7 days with each day’s weather, high and low and chance of rain. People who use °F also see the wind in mph. Meeting room door screens show the coming days under the weather (day, icon, high and low) — as many as fit the screen.
+
 ## [1.44.0] - 2026-12-18
 
 ### New features
