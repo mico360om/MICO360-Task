@@ -156,6 +156,8 @@ describe('Meeting routes', () => {
     const titles = res.json().data.map((m: { title: string }) => m.title);
     expect(titles).toContain('Mine A');
     expect(titles).not.toContain('Someone else');
+    // Speed (Dec 2026): a list row never carries the meeting's transcript (a long text only the meeting's own page reads).
+    expect(res.json().data.every((m: object) => !('transcript' in m))).toBe(true);
   });
 
   it('gives each listed meeting its attendee and open action-item counts', async () => {

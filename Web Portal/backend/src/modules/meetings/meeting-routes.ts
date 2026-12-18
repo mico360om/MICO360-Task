@@ -422,7 +422,8 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       // 1.23: the plain list's scope is the one search uses too (meetingListScope).
       scope: !pick && q.mine ? { userId, projectIds: [] } : meetingListScope({ userId, projectIds, pick, admin, mineOnly }),
     });
-    const flagged = await withSeriesNames(await withEditFlags(req, data));
+    // Speed (Dec 2026): list rows leave out the transcript (a long text only the meeting's own page reads).
+    const flagged = (await withSeriesNames(await withEditFlags(req, data))).map(({ transcript: _transcript, ...row }) => row);
     if (!deps.listCounts || flagged.length === 0) return { data: flagged };
     const counts = await deps.listCounts(flagged.map((m) => m.id), req.user!.id);
     return {
