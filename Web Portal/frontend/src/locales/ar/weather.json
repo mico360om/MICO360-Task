@@ -72,6 +72,7 @@
   "weather|Rain chance": "احتمال المطر",
   "weather|Wind": "الرياح",
   "weather|Humidity": "الرطوبة",
+  "weather|H {high} · L {low}": "العظمى {high} · الصغرى {low}",
   "weather|Sunrise": "الشروق",
   "weather|Sunset": "الغروب",
   "weather|UV index": "الأشعة فوق البنفسجية",

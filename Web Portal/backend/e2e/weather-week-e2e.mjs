@@ -221,6 +221,22 @@ await block('a phone (390 px): the wider panel stays inside the screen', async (
     check('phone: the 7 days are there', (await details(page).locator('[data-weather-day]').count()) === 7);
     check('phone: no sideways scrolling', await page.evaluate(() => document.scrollingElement.scrollWidth <= window.innerWidth + 1));
     await shot(page, 'weather-week-popover-phone');
+    // Phone fix (18 Dec 2026): after a tap inside the open panel, a tap on the button closes it — and it stays closed.
+    await details(page).locator('[data-weather-stat="wind"]').tap();
+    await page.waitForTimeout(400);
+    check('phone: a tap inside the panel keeps it open', (await details(page).count()) === 1);
+    await details(page).evaluate((el) => el.scrollBy(0, 120));
+    await page.waitForTimeout(300);
+    check('phone: scrolling inside the panel keeps it open', (await details(page).count()) === 1);
+    await chip(page).tap();
+    await page.waitForTimeout(600);
+    check('phone: then a tap on the button closes it (and it stays closed)', (await details(page).count()) === 0 && (await chip(page).getAttribute('aria-expanded')) === 'false');
+    await chip(page).tap();
+    await page.waitForTimeout(600);
+    check('phone: the next tap opens it again', (await details(page).count()) === 1);
+    await chip(page).tap();
+    await page.waitForTimeout(600);
+    check('phone: and closes it again', (await details(page).count()) === 0);
   } finally {
     await phone.close();
   }
@@ -303,6 +319,15 @@ const doorPage = async (token, viewport) => {
   await page.waitForSelector('[data-door-template]', { timeout: 30000 });
   return { context, page };
 };
+// Simple (owner, 18 Dec 2026, "Today only, bigger"): a door shows all 7 days or none — never 3 to 6; with none, today
+// only, bigger: the icon, temperature and words, and "H 28° · L 22°" on its own line.
+const shownDays = (page) => page.locator('[data-door-weather-days][role="img"] [data-door-day]').count();
+async function settled(page) {
+  await page.locator('[data-door-weather]').first().waitFor({ timeout: 20000 });
+  await page.waitForTimeout(800);
+  return { days: await shownDays(page), today: await page.locator('[data-door-weather-today]').count(), range: (await page.locator('[data-door-weather-range]').first().textContent().catch(() => null))?.replace(/[\u2066-\u2069]/g, '').trim() ?? null, any: await page.locator('[data-door-day]').count() };
+}
+const simpleShown = {};
 const fits = (page) =>
   page.evaluate(() => {
     const se = document.scrollingElement;
@@ -315,25 +340,30 @@ const fits = (page) =>
     };
   });
 
-await block('door screens: every design shows the coming days and still fits (1280 × 800)', async () => {
+await block('door screens: every design shows all 7 days or today only, and still fits (1280 × 800)', async () => {
   for (const design of DESIGNS) {
     await setDesign(rooms.en, design);
     const d = await doorPage(tokens.en, { width: 1280, height: 800 });
     try {
       check(`${design}: the screen draws that design`, (await d.page.locator(`[data-door-template="${design}"]`).count()) === 1, await d.page.locator('[data-door-template]').first().getAttribute('data-door-template'));
-      const strip = d.page.locator('[data-door-weather-days][role="img"]');
-      const ok = await strip.waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
-      const days = await d.page.locator('[data-door-day]').count();
-      check(`${design}: 3 to 7 days shown`, ok && days >= 3 && days <= 7, `${days} days`);
-      const names = await d.page.locator('[data-door-day-name]').allTextContents();
-      check(`${design}: Today first, then day names`, names[0] === 'Today' && (names.length < 2 || names[1] === SHORT_DAY(1)), names.join(','));
-      const text = await strip.textContent();
-      check(`${design}: high / low only (no rain chance, no wind)`, !text.includes('%') && !text.includes('km/h') && /28°/.test(text), text);
-      check(`${design}: an SVG icon per day`, (await d.page.locator('[data-door-day] svg[data-weather-icon]').count()) === days);
+      const st = await settled(d.page);
+      simpleShown[design] = st.days;
+      check(`${design}: all 7 days or none (never a part of the week)`, (st.days === 7 || st.days === 0) && st.any === st.days, JSON.stringify(st));
+      if (st.days === 7) {
+        const strip = d.page.locator('[data-door-weather-days][role="img"]');
+        const names = await d.page.locator('[data-door-day-name]').allTextContents();
+        check(`${design}: Today first, then day names`, names[0] === 'Today' && names[1] === SHORT_DAY(1), names.join(','));
+        const text = await strip.textContent();
+        check(`${design}: high / low only (no rain chance, no wind)`, !text.includes('%') && !text.includes('km/h') && /28°/.test(text), text);
+        check(`${design}: an SVG icon per day`, (await d.page.locator('[data-door-day] svg[data-weather-icon]').count()) === 7);
+        check(`${design}: no "today only" block beside the week`, st.today === 0);
+      } else {
+        check(`${design}: today only, bigger — "H … · L …" on its own line`, st.today === 1 && /^H \d+° · L \d+°$/.test(st.range ?? ''), JSON.stringify(st));
+        check(`${design}: today's icon`, (await d.page.locator('[data-door-weather-today] svg[data-weather-icon]').count()) === 1);
+      }
       const f = await fits(d.page);
       check(`${design}: the screen fits (no scrolling), every day whole, one row`, f.noScroll && f.cellsInside && f.oneRow, JSON.stringify(f));
-      if (['classic', 'executive', 'cards'].includes(design)) await shot(d.page, `weather-week-door-${design}-1280x800`, true);
-      else await shot(d.page, `weather-week-door-${design}-1280x800`);
+      await shot(d.page, `simple-door-${design}-1280x800`, true);
     } finally {
       await d.context.close();
     }
@@ -343,34 +373,36 @@ await block('door screens: every design shows the coming days and still fits (12
 await block('door screens: portrait tablet, a short landscape tablet, an Arabic door', async () => {
   await setDesign(rooms.en, 'split');
   const portrait = await doorPage(tokens.en, { width: 800, height: 1280 });
-  await portrait.page.locator('[data-door-weather-days][role="img"]').waitFor({ timeout: 20000 });
-  const pd = await portrait.page.locator('[data-door-day]').count();
-  check('portrait (800 × 1280): 3 to 7 days', pd >= 3 && pd <= 7, String(pd));
+  const ps = await settled(portrait.page);
+  check('portrait (800 × 1280): all 7 days or today only', (ps.days === 7 && ps.today === 0) || (ps.days === 0 && ps.any === 0 && ps.today === 1), JSON.stringify(ps));
   const pf = await fits(portrait.page);
   check('portrait: fits', pf.noScroll && pf.cellsInside && pf.oneRow, JSON.stringify(pf));
-  await shot(portrait.page, 'weather-week-door-split-portrait-800x1280', true);
+  await shot(portrait.page, 'simple-door-split-portrait-800x1280', true);
   await portrait.context.close();
 
   await setDesign(rooms.en, 'classic');
   const short = await doorPage(tokens.en, { width: 1024, height: 600 });
-  await short.page.locator('[data-door-weather]').waitFor({ timeout: 20000 });
-  await short.page.waitForTimeout(800);
-  // Classic on a low landscape screen (under 720 px tall) keeps the weather line and leaves out the days.
-  check('Classic, 1024 × 600: the weather line, no days (no height to spare)', (await short.page.locator('[data-door-day]').count()) === 0);
+  const ss = await settled(short.page);
+  // Classic on a low landscape screen (under 720 px tall): no height for another row — today on the one compact line.
+  const line = await short.page.locator('[data-door-weather]').first().textContent();
+  check('Classic, 1024 × 600: today on one compact line, no days (no height to spare)', ss.any === 0 && ss.today === 0 && /\d+° \/ \d+°/.test(line ?? ''), JSON.stringify({ ...ss, line }));
   const sf = await fits(short.page);
   check('a short landscape tablet (1024 × 600): fits', sf.noScroll, JSON.stringify(sf));
-  await shot(short.page, 'weather-week-door-classic-1024x600');
+  await shot(short.page, 'simple-door-classic-1024x600', true);
   await short.context.close();
 
   await setDesign(rooms.ar, 'infoboard');
   const ar = await doorPage(tokens.ar, { width: 1280, height: 800 });
-  await ar.page.locator('[data-door-weather-days][role="img"]').waitFor({ timeout: 20000 });
-  const names = await ar.page.locator('[data-door-day-name]').allTextContents();
-  check('Arabic door: اليوم, then Arabic day names', names[0] === 'اليوم' && names.slice(1).every((x) => !/[A-Za-z]/.test(x)), names.join(','));
+  const as = await settled(ar.page);
+  if (as.days === 7) {
+    const names = await ar.page.locator('[data-door-day-name]').allTextContents();
+    check('Arabic door: اليوم, then Arabic day names', names[0] === 'اليوم' && names.slice(1).every((x) => !/[A-Za-z]/.test(x)), names.join(','));
+  } else check('Arabic door: today only, "العظمى … · الصغرى …"', as.any === 0 && as.today === 1 && /^العظمى \d+° · الصغرى \d+°$/.test(as.range ?? ''), JSON.stringify(as));
   check('Arabic door: right to left', (await ar.page.evaluate(() => document.documentElement.dir)) === 'rtl');
   const af = await fits(ar.page);
   check('Arabic door: fits', af.noScroll && af.cellsInside && af.oneRow, JSON.stringify(af));
-  await shot(ar.page, 'weather-week-door-infoboard-ar-1280x800', true);
+  await shot(ar.page, 'simple-door-infoboard-ar-1280x800', true);
+  console.log('7-day strip shown at 1280 × 800:', JSON.stringify(simpleShown));
   await ar.context.close();
 });
 
