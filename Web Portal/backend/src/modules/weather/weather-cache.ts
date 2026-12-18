@@ -1,4 +1,5 @@
-import { roundCoord, type Reading, type WeatherSource } from './open-meteo';
+import { roundCoord, type Reading, type WeatherDay, type WeatherSource } from './open-meteo';
+import { servedForToday } from './weather-today';
 
 export type { Reading } from './open-meteo';
 
@@ -36,7 +37,8 @@ export function completeReading(r: Reading): Reading {
     uv: v.uv ?? null,
     sunrise: v.sunrise ?? null,
     sunset: v.sunset ?? null,
-    days: Array.isArray(v.days) ? v.days : [],
+    days: Array.isArray(v.days) ? v.days.map((d: Partial<WeatherDay>) => ({ ...d, uv: d.uv ?? null, sunrise: d.sunrise ?? null, sunset: d.sunset ?? null }) as WeatherDay) : [],
+    utcOffsetSeconds: typeof v.utcOffsetSeconds === 'number' ? v.utcOffsetSeconds : null,
   };
 }
 
@@ -51,8 +53,10 @@ export function createWeatherCache(deps: { source: WeatherSource; now?: () => nu
   const ttl = deps.ttlMs ?? WEATHER_TTL_MS;
   const entries = new Map<string, Entry>();
 
-  const fresh = (e: Entry) => (e.good ? { ...completeReading(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: false } : null);
-  const fallback = (e: Entry): CachedReading | null => (e.good && now() - e.good.at <= WEATHER_STALE_MAX_MS ? { ...completeReading(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: true } : null);
+  // Served for the city's actual today (a reading taken before its midnight drops yesterday): weather-today.ts.
+  const served = (r: Reading) => servedForToday(completeReading(r), now());
+  const fresh = (e: Entry) => (e.good ? { ...served(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: false } : null);
+  const fallback = (e: Entry): CachedReading | null => (e.good && now() - e.good.at <= WEATHER_STALE_MAX_MS ? { ...served(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: true } : null);
 
   function entryFor(key: string): Entry {
     let e = entries.get(key);

@@ -15,7 +15,7 @@ const asked: Array<[number, number]> = [];
 const cache = {
   async get(lat: number, lon: number): Promise<CachedReading> {
     asked.push([lat, lon]);
-    return { temperature: 31, code: 0, isDay: true, high: 33, low: 24, feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [], observedAt: '2026-12-16T10:00:00.000Z', stale: false };
+    return { temperature: 31, code: 0, isDay: true, high: 33, low: 24, feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [], utcOffsetSeconds: null, observedAt: '2026-12-16T10:00:00.000Z', stale: false };
   },
 };
 const weather = createWeather({ prisma, cache, search: async () => [] });

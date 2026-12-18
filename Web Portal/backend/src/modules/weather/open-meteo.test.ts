@@ -18,6 +18,7 @@ function fakeFetch(answer: (url: URL) => { status?: number; body?: unknown } | P
 }
 
 const FORECAST = {
+  utc_offset_seconds: 14400,
   current: { time: '2026-12-16T14:00', temperature_2m: 31.4, weather_code: 1, is_day: 1, apparent_temperature: 34.2, relative_humidity_2m: 58, wind_speed_10m: 12.4 },
   daily: {
     time: ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'],
@@ -30,7 +31,8 @@ const FORECAST = {
     sunset: ['2026-12-16T17:21', '2026-12-17T17:22', '2026-12-18T17:22', '2026-12-19T17:23', '2026-12-20T17:23', '2026-12-21T17:24', '2026-12-22T17:24'],
   },
 };
-const NO_EXTRAS = { feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [] };
+const NO_EXTRAS = { feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [], utcOffsetSeconds: null };
+const NO_DAY_EXTRAS = { uv: null, sunrise: null, sunset: null };
 
 describe('Open-Meteo client', () => {
   it('asks the forecast with rounded coordinates only and reads now, the code and today’s high and low', async () => {
@@ -49,14 +51,15 @@ describe('Open-Meteo client', () => {
       uv: 8.35,
       sunrise: '06:50',
       sunset: '17:21',
+      utcOffsetSeconds: 14400,
       days: [
-        { date: '2026-12-16', code: 1, high: 33.2, low: 24.6, rainChance: 10 },
-        { date: '2026-12-17', code: 2, high: 32, low: 24, rainChance: 0 },
-        { date: '2026-12-18', code: 3, high: 30.5, low: 23.5, rainChance: 20 },
-        { date: '2026-12-19', code: 61, high: 27.1, low: 21, rainChance: 80 },
-        { date: '2026-12-20', code: 80, high: 28, low: 22.2, rainChance: 65 },
-        { date: '2026-12-21', code: 0, high: 31, low: 23, rainChance: 5 },
-        { date: '2026-12-22', code: 95, high: 29.4, low: 22, rainChance: 90 },
+        { date: '2026-12-16', code: 1, high: 33.2, low: 24.6, rainChance: 10, uv: 8.35, sunrise: '06:50', sunset: '17:21' },
+        { date: '2026-12-17', code: 2, high: 32, low: 24, rainChance: 0, uv: 8, sunrise: '06:51', sunset: '17:22' },
+        { date: '2026-12-18', code: 3, high: 30.5, low: 23.5, rainChance: 20, uv: 7, sunrise: '06:51', sunset: '17:22' },
+        { date: '2026-12-19', code: 61, high: 27.1, low: 21, rainChance: 80, uv: 3, sunrise: '06:52', sunset: '17:23' },
+        { date: '2026-12-20', code: 80, high: 28, low: 22.2, rainChance: 65, uv: 4, sunrise: '06:52', sunset: '17:23' },
+        { date: '2026-12-21', code: 0, high: 31, low: 23, rainChance: 5, uv: 9, sunrise: '06:53', sunset: '17:24' },
+        { date: '2026-12-22', code: 95, high: 29.4, low: 22, rainChance: 90, uv: 5, sunrise: '06:53', sunset: '17:24' },
       ],
     });
     expect(f.calls).toHaveLength(1);
@@ -81,7 +84,7 @@ describe('Open-Meteo client', () => {
   it('the old answer (no extras, one day): the extras are null, never an error', async () => {
     const f = fakeFetch(() => ({ body: { current: { temperature_2m: 20, weather_code: 0, is_day: 1 }, daily: { time: ['2026-12-16'], temperature_2m_max: [24], temperature_2m_min: [15] } } }));
     const r = await createOpenMeteo({ fetchFn: f.fetchFn }).forecast(1, 1);
-    expect(r).toEqual({ temperature: 20, code: 0, isDay: true, high: 24, low: 15, ...NO_EXTRAS, days: [{ date: '2026-12-16', code: null, high: 24, low: 15, rainChance: null }] });
+    expect(r).toEqual({ temperature: 20, code: 0, isDay: true, high: 24, low: 15, ...NO_EXTRAS, days: [{ date: '2026-12-16', code: null, high: 24, low: 15, rainChance: null, ...NO_DAY_EXTRAS }] });
   });
 
   it('short and holey arrays: bad dates dropped, nulls kept, at most 7 days; odd values made sane', async () => {
@@ -108,14 +111,15 @@ describe('Open-Meteo client', () => {
     expect(r.uv).toBe(0);
     expect(r.sunrise).toBeNull();
     expect(r.sunset).toBeNull();
+    expect(r.utcOffsetSeconds).toBeNull();
     expect(r.days).toEqual([
-      { date: '2026-12-16', code: 2, high: 24, low: 15, rainChance: 0 },
-      { date: '2026-12-18', code: null, high: null, low: null, rainChance: 34 },
-      { date: '2026-12-20', code: null, high: null, low: null, rainChance: null },
-      { date: '2026-12-21', code: null, high: null, low: null, rainChance: null },
-      { date: '2026-12-22', code: null, high: null, low: null, rainChance: null },
-      { date: '2026-12-23', code: null, high: null, low: null, rainChance: null },
-      { date: '2026-12-24', code: null, high: null, low: null, rainChance: null },
+      { date: '2026-12-16', code: 2, high: 24, low: 15, rainChance: 0, uv: 0, sunrise: null, sunset: null },
+      { date: '2026-12-18', code: null, high: null, low: null, rainChance: 34, ...NO_DAY_EXTRAS },
+      { date: '2026-12-20', code: null, high: null, low: null, rainChance: null, ...NO_DAY_EXTRAS },
+      { date: '2026-12-21', code: null, high: null, low: null, rainChance: null, ...NO_DAY_EXTRAS },
+      { date: '2026-12-22', code: null, high: null, low: null, rainChance: null, ...NO_DAY_EXTRAS },
+      { date: '2026-12-23', code: null, high: null, low: null, rainChance: null, ...NO_DAY_EXTRAS },
+      { date: '2026-12-24', code: null, high: null, low: null, rainChance: null, ...NO_DAY_EXTRAS },
     ]);
   });
 

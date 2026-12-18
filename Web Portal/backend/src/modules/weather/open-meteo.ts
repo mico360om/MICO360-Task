@@ -21,6 +21,13 @@ export interface WeatherDay {
   low: number | null;
   /** The day's highest chance of rain, 0–100 %. */
   rainChance: number | null;
+  /**
+   * Review fix (18 Dec 2026): the day's UV, sunrise and sunset too, so a reading served after the city's midnight takes
+   * today's from the right day (weather-today.ts).
+   */
+  uv: number | null;
+  sunrise: string | null;
+  sunset: string | null;
 }
 
 /**
@@ -49,6 +56,8 @@ export interface Reading {
   sunset: string | null;
   /** Today and the next 6 days (fewer when Open-Meteo sends fewer). */
   days: WeatherDay[];
+  /** The city's offset from UTC when read (Open-Meteo's utc_offset_seconds): which date is the city's today. */
+  utcOffsetSeconds: number | null;
 }
 
 export const FORECAST_DAYS = 7;
@@ -83,6 +92,11 @@ const percent = (v: unknown): number | null => {
 const clockOf = (v: unknown): string | null => {
   const m = typeof v === 'string' ? /T([01]\d|2[0-3]):([0-5]\d)/.exec(v) : null;
   return m ? `${m[1]}:${m[2]}` : null;
+};
+/** A sane UTC offset in whole seconds (−14 h … +14 h), else null. */
+const offsetOf = (v: unknown): number | null => {
+  const n = num(v);
+  return n !== null && Math.abs(n) <= 14 * 3600 ? Math.round(n) : null;
 };
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const text = (v: unknown, max = 80): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -121,7 +135,7 @@ export function createOpenMeteo(opts: { fetchFn?: typeof fetch; forecastUrl?: st
       col('time').forEach((d, i) => {
         if (typeof d !== 'string' || !DATE.test(d) || days.length >= FORECAST_DAYS) return;
         const c = at('weather_code', i);
-        days.push({ date: d, code: c === null ? null : Math.round(c), high: at('temperature_2m_max', i), low: at('temperature_2m_min', i), rainChance: percent(col('precipitation_probability_max')[i]) });
+        days.push({ date: d, code: c === null ? null : Math.round(c), high: at('temperature_2m_max', i), low: at('temperature_2m_min', i), rainChance: percent(col('precipitation_probability_max')[i]), uv: clamp(at('uv_index_max', i), 0, 30), sunrise: clockOf(col('sunrise')[i]), sunset: clockOf(col('sunset')[i]) });
       });
       const wind = clamp(num(cur.wind_speed_10m), 0, 500);
       const uv = clamp(first('uv_index_max'), 0, 30);
@@ -139,6 +153,7 @@ export function createOpenMeteo(opts: { fetchFn?: typeof fetch; forecastUrl?: st
         sunrise: clockOf(col('sunrise')[0]),
         sunset: clockOf(col('sunset')[0]),
         days,
+        utcOffsetSeconds: offsetOf((body as { utc_offset_seconds?: unknown } | null)?.utc_offset_seconds),
       };
     },
 
