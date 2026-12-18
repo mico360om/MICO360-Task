@@ -2797,15 +2797,17 @@ async function main(): Promise<void> {
 
   // Calendar integration (18 Dec 2026): each person's pasted Google / Outlook calendar links, read safely (https only, no
   // internal addresses, 5 MB, 15 s) about every 30 minutes — a few at a time, by one lease-locked instance.
-  // CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS lets a test server read its own stand-in calendar; never in production.
+  // CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS lets a test server read its own stand-in calendar on this machine (loopback
+  // only: other internal addresses stay blocked); never in production.
   const calendarLinksPrivate = env.CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS && env.NODE_ENV !== 'production';
   if (env.CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS && !calendarLinksPrivate) logger.warn('CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS is ignored in production');
+  const calendarLinksLoopback = calendarLinksPrivate ? (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1' : false;
   const calendarLinkService = createCalendarLinkService({
     store: createPrismaCalendarLinkStore(prisma),
     box: secretBoxFromEnv(env),
-    fetchText: (url) => fetchCalendar(url, { allowPrivateHosts: calendarLinksPrivate }),
+    fetchText: (url) => fetchCalendar(url, { allowPrivateHosts: calendarLinksLoopback }),
     timeZone: companyTz,
-    allowPrivateHosts: calendarLinksPrivate,
+    allowPrivateHosts: calendarLinksLoopback,
   });
   const runCalendarLinks = () =>
     runExclusive(jobLock, 'calendar-links', SWEEP_LEASE_MS, () => new Date(), async () => {
