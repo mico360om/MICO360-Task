@@ -1,7 +1,7 @@
 import { WeatherIcon } from '../../weather/WeatherIcon';
 import { conditionWords, degrees, highLowShort } from '../../../lib/weather';
 import { t } from '../../../lib/i18n';
-import { daysOf } from '../../../lib/weather-details';
+import { daysOf, forCityToday } from '../../../lib/weather-details';
 import { u } from './door-kit';
 import { DoorWeatherDays } from './DoorWeatherDays';
 import { DOOR_COLOURS as C } from './parts';
@@ -24,7 +24,7 @@ export function DoorWeather({
   week = true,
   className = '',
 }: {
-  ctl: Pick<DoorController, 'weather'>;
+  ctl: Pick<DoorController, 'weather' | 'now'>;
   /** light: dark words on a light ground; dark / colour: white words on a dark or coloured ground. */
   tone?: 'light' | 'dark' | 'colour';
   /** The words' size in screen units (the date's size beside it). */
@@ -35,7 +35,8 @@ export function DoorWeather({
   week?: boolean;
   className?: string;
 }) {
-  const w = ctl.weather;
+  // Review fix (18 Dec 2026): a door keeps its last reading — drawn for the city's actual today by the door's clock.
+  const w = ctl.weather ? forCityToday(ctl.weather, ctl.now.getTime()) : null;
   if (!w) return null;
   const words = conditionWords(w.code);
   const range = highLowShort(w.high, w.low, 'C');

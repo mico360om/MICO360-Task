@@ -12,6 +12,7 @@ import { formatDate } from '../../lib/i18n/core';
 import { useAuthStore } from '../../stores/auth-store';
 import { WeatherIcon } from './WeatherIcon';
 import { FeelsLike, TodayDetails, WeekDays } from './WeatherDetails';
+import { forCityToday } from '../../lib/weather-details';
 
 /**
  * Weather (owner, 16 Dec 2026): the top bar's weather — an icon and the temperature ("☀ 31°", the icon drawn); a hover
@@ -97,7 +98,9 @@ export function TopBarWeather() {
     };
   }, [open]);
 
-  const w = q.data?.enabled ? q.data.weather : null;
+  // Review fix (18 Dec 2026): for the city's actual today (a reading from before its midnight drops yesterday).
+  const read = q.data?.enabled ? q.data.weather : null;
+  const w = read ? forCityToday(read, Date.now()) : null;
   if (!shown || !w) return null;
   const now = degrees(w.temperature, unit);
   const words = conditionWords(w.code);

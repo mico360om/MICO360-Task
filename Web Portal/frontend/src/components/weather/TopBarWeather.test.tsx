@@ -179,6 +179,25 @@ describe('the top bar’s weather', () => {
       expect(panel).toHaveTextContent('High 33° · Low 25°');
     });
 
+    it('just after the city’s midnight: yesterday is not "Today", and the sunrise is today’s', async () => {
+      // Muscat (UTC+4): read at 23:55 on 18 Dec, opened at 00:05 on the 19th (a Saturday).
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T20:05:00Z'));
+      try {
+        const days = DAYS.map((d, i) => ({ ...d, uv: i + 2, sunrise: `06:5${i}`, sunset: `17:2${i}` }));
+        answer = { enabled: true, weather: { ...FULL, days, utcOffsetSeconds: 14400, observedAt: '2026-12-18T19:55:00.000Z' } };
+        mount();
+        await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+        const panel = screen.getByRole('region', { name: 'Weather' });
+        const names = [...panel.querySelectorAll('[data-weather-day-name]')].map((n) => n.textContent);
+        expect(names).toEqual(['Today', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu']);
+        expect(stat(panel, 'sunrise')).toBe('Sunrise6:51');
+        expect(stat(panel, 'uv')).toBe('UV indexModerate (3)');
+        expect(panel).toHaveTextContent('High 32° · Low 24°');
+      } finally {
+        now.mockRestore();
+      }
+    });
+
     it('missing details are left out, the rest shown', async () => {
       answer = { enabled: true, weather: { ...FULL, humidity: null, uv: null, sunset: null, feelsLike: null } };
       mount();

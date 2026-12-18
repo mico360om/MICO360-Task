@@ -81,6 +81,18 @@ describe('the coming days on a door', () => {
     expect(daysThatFit([])).toBe(0);
   });
 
+  it('drawn for the city’s actual today: a reading from before the city’s midnight drops yesterday', () => {
+    // NOW is 10:10 on 12 Jan in Muscat (UTC+4); the reading's first day is the 11th.
+    const days = ['2027-01-11', ...DAYS.map((d) => d.date).slice(0, 6)].map((date, i) => ({ date, code: 2, high: 40 - i, low: 30 - i, rainChance: 10, uv: 5, sunrise: '06:50', sunset: '17:30' }));
+    const held: WeatherNow = { ...week, high: 40, low: 30, days, utcOffsetSeconds: 14400, observedAt: '2027-01-11T19:55:00.000Z' };
+    const { container } = render(<DoorScreen status={status} online template="classic" orientation="landscape" fixedNow={NOW} weather={held} />);
+    const cells = [...container.querySelectorAll('[data-door-day]')];
+    expect(cells.map((c) => c.getAttribute('data-door-day'))).toEqual(days.slice(1).map((d) => d.date));
+    expect(cells[0]!.querySelector('[data-door-day-name]')?.textContent).toBe('Today');
+    // The line's high / low are the 12th's too.
+    expect(container.querySelector('[data-door-weather]')?.textContent).toContain('39° / 29°');
+  });
+
   it('Arabic day names', async () => {
     await act(() => setLanguage('ar'));
     const { container } = render(<DoorScreen status={status} online template="classic" orientation="landscape" fixedNow={NOW} weather={week} />);
