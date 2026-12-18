@@ -287,6 +287,7 @@ function loadFcmServiceAccount(source: { json: string; file: string }, onProblem
 import { createReportService } from './modules/reports/report-service';
 import { createPrismaTaskExportSource } from './modules/tasks/task-export';
 import { createPrismaReportDataSource } from './modules/reports/prisma-report-data-source';
+import { cachedReportData } from './modules/reports/report-scope';
 import { createSearchService, createCachedSearchDataSource } from './modules/search/search-service';
 import { createPrismaSearchDataSource } from './modules/search/prisma-search-data-source';
 import { createTaskSearchIndex } from './modules/search/task-search-index';
@@ -1013,7 +1014,10 @@ async function main(): Promise<void> {
   });
   const deviceTokenService = createDeviceTokenService({ deviceTokens: deviceTokenRepository });
 
-  const reportService = createReportService({ data: createPrismaReportDataSource(prisma), timeZone: companyTz, weekStart: () => settingsService.companyWeekStart() });
+  // Speed (Dec 2026, audit fix 5): the page's report calls share one read per scope for 30 s — forgotten after any
+  // change the server saves (below, onResponse), so a report never shows figures from before a save.
+  const reportData = cachedReportData(createPrismaReportDataSource(prisma), { ttlMs: 30_000 });
+  const reportService = createReportService({ data: reportData, timeZone: companyTz, weekStart: () => settingsService.companyWeekStart() });
 
   // Cache the top bar's snapshot (projects and people by name) for a few seconds so bursty, debounced
   // searches don't reload them per keystroke — important on low-memory hosts. Who may see what is
@@ -4537,6 +4541,11 @@ async function main(): Promise<void> {
   };
   await runAdminSignOut().catch((err) => logger.job('two-step sign-in').warn('1.24.0 administrator sign-out could not run yet; tried again in 10 minutes', { error: err instanceof Error ? err.message : String(err) }));
   jobs.every(10 * 60 * 1000, () => runAdminSignOut().catch(sweepFailed('admin-sign-out-124', 'ending the administrators’ sessions from before 1.24.0')), { name: 'admin-sign-out-124' });
+
+  // Speed (Dec 2026): any saved change makes the reports read again (their shared read is kept 30 s at most).
+  app.addHook('onResponse', async (req) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') reportData.clear();
+  });
 
   await app.listen({ port: env.PORT, host: env.HOST });
   logger.info('MICO360 Tasks API listening', { port: env.PORT, realtime: true, env: env.NODE_ENV });

@@ -1,16 +1,32 @@
 import type { PrismaClient } from '@prisma/client';
-import type { ReportDataSource } from './report-service';
+import type { Prisma } from '@prisma/client';
+import type { ReportDataSource, ReportScope } from './report-service';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { effectiveWeight, weightDefaultsOf } from '../project-health/completion';
 import { guestLabel } from '../tasks/guest-contacts';
 
+/** Speed (Dec 2026, audit fix 5): the report's scope as conditions — the viewer's projects, the project, the person, the period. */
+function scopeWhere(scope?: ReportScope): Prisma.TaskWhereInput[] {
+  if (!scope) return [];
+  const and: Prisma.TaskWhereInput[] = [];
+  if (scope.projectIds) and.push({ projectId: { in: scope.projectIds } });
+  if (scope.projectId) and.push({ projectId: scope.projectId });
+  if (scope.userId) and.push({ assignees: { some: { userId: scope.userId } } });
+  if (scope.createdBefore) and.push({ createdAt: { lt: scope.createdBefore } });
+  // A task finished before the period doesn't count; one without a completion time is kept (it may sit in a Done
+  // column, whose last change then stands in — the rules decide).
+  if (scope.doneSince) and.push({ OR: [{ completedAt: null }, { completedAt: { gte: scope.doneSince } }] });
+  return and;
+}
+
 export function createPrismaReportDataSource(prisma: PrismaClient): ReportDataSource {
   return {
-    async getTasks() {
+    async getTasks(scope?: ReportScope) {
       const tasks = await prisma.task.findMany({
         // Exclude tasks of soft-deleted projects too, otherwise a deleted project's tasks keep
         // inflating the dashboard totals/overdue and add an orphan bar to project completion.
-        where: { deletedAt: null, project: { is: { deletedAt: null } } },
+        // Speed (Dec 2026): narrowed by the report's scope (a superset of what counts — report-service scopeOf).
+        where: { deletedAt: null, project: { is: { deletedAt: null } }, AND: scopeWhere(scope) },
         include: {
           // 1.23.5: how the project counts completion, and its default weights.
           project: { select: { name: true, completionMode: true, weightUrgent: true, weightHigh: true, weightNormal: true, weightLow: true } },

@@ -10,6 +10,7 @@ import { apiClient } from '../api/client';
 import { filterParams, reportsApi, type ReportFilters, type ReportFormat, type ReportKind } from '../api/reports';
 import { TOUCH_TALL } from '../lib/touch';
 import { projectsApi } from '../api/projects';
+import { usersApi } from '../api/users';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
@@ -214,9 +215,9 @@ export function ReportsPage() {
   const statusQ = useQuery({ queryKey: ['report-status', filters], queryFn: () => reportsApi(apiClient).status(filters), ...keep });
   const workloadQ = useQuery({ queryKey: ['report-workload', filters], queryFn: () => reportsApi(apiClient).workload(filters), ...keep });
   const completionQ = useQuery({ queryKey: ['report-completion', filters], queryFn: () => reportsApi(apiClient).completion(filters), ...keep });
-  // Unfiltered lists that feed the filter pickers (the same cache entries when no filter is set).
-  const projectOptionsQ = useQuery({ queryKey: ['report-projects', {}], queryFn: () => reportsApi(apiClient).projectPerformance() });
-  const teamOptionsQ = useQuery({ queryKey: ['report-workload', {}], queryFn: () => reportsApi(apiClient).workload() });
+  // Speed (Dec 2026, audit fix 5): the pickers list the projects and people the viewer can see (the project list and
+  // the people directory, usually cached already) — no longer two extra all-time reports over every task.
+  const peopleQ = useQuery({ queryKey: ['users', 'directory'], queryFn: () => usersApi(apiClient).directory() });
 
   const trendsQ = useQuery({
     queryKey: ['report-timeseries', filters],
@@ -240,12 +241,12 @@ export function ReportsPage() {
     }
   }
 
-  const optionRows = Array.isArray(projectOptionsQ.data) ? projectOptionsQ.data : [];
-  // The project list (usually cached already) gives each report row its project's picture.
+  // The project list (usually cached already): the project picker, and each report row's picture.
   const projectLooksQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const looks = Array.isArray(projectLooksQ.data) ? projectLooksQ.data : null;
-  const projectOptions = [{ value: '', label: tx('All projects') }, ...optionRows.map((r) => namedProjectOption(r.projectId, r.projectName, looks))];
-  const projectLabel = (id: string) => optionRows.find((r) => r.projectId === id)?.projectName ?? tx('Selected project');
+  const optionRows = [...(looks ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const projectOptions = [{ value: '', label: tx('All projects') }, ...optionRows.map((p) => namedProjectOption(p.id, p.name, looks))];
+  const projectLabel = (id: string) => optionRows.find((p) => p.id === id)?.name ?? (Array.isArray(projectsQ.data) ? projectsQ.data.find((r) => r.projectId === id)?.projectName : undefined) ?? tx('Selected project');
   const allRows = Array.isArray(projectsQ.data) ? projectsQ.data : [];
   // Also narrow on the client, so the table is right even before the server applies the filter.
   const rows = projectFilter ? allRows.filter((r) => r.projectId === projectFilter) : allRows;
@@ -261,11 +262,14 @@ export function ReportsPage() {
     .map(([cat, n]) => ({ label: CATEGORY[cat] ? tx(CATEGORY[cat].label) : cat, value: n, color: CATEGORY[cat]?.color }))
     .sort((a, b) => b.value - a.value);
   const allWorkload = [...(Array.isArray(workloadQ.data) ? workloadQ.data : [])].sort((a, b) => b.assigned - a.assigned);
-  const teamRows = Array.isArray(teamOptionsQ.data) ? teamOptionsQ.data : [];
   const memberName = (w: { name?: string; username: string }) => w.name || w.username;
+  // The people the viewer knows (the directory: staff only), by full name, else username — as the workload names them.
+  const teamRows = (Array.isArray(peopleQ.data) ? peopleQ.data : [])
+    .map((u) => ({ userId: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ').trim() }))
+    .sort((a, b) => memberName(a).localeCompare(memberName(b)));
   const teamOptions = [{ value: '', label: tx('All team') }, ...teamRows.map((w) => ({ value: w.userId, label: memberName(w) }))];
   const teamLabel = (id: string) => {
-    const w = teamRows.find((r) => r.userId === id);
+    const w = teamRows.find((r) => r.userId === id) ?? allWorkload.find((r) => r.userId === id);
     return w ? memberName(w) : tx('Selected member');
   };
   const workload = teamFilter ? allWorkload.filter((w) => w.userId === teamFilter) : allWorkload;

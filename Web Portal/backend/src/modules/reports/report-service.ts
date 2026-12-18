@@ -2,7 +2,7 @@ import type { ExportFieldValue } from './report-fields';
 import { completionOf } from '../project-health/completion';
 import { buildTimeSeries, type TimeSeriesResult } from './report-timeseries';
 import type { WeekStart } from '../planning/timeline';
-import { completedOnTime, dueDayKey } from '../../lib/due-date';
+import { completedOnTime, dueDayKey, shiftDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { defaultCompanyTimeZone, isTaskDone } from '../tasks/task-status';
 import { periodRules, type PeriodRules } from './report-period';
 
@@ -226,8 +226,24 @@ export function completionStats(tasks: ReportTask[], timeZone: string = defaultC
   };
 }
 
+/**
+ * Speed (Dec 2026, audit fix 5): what a report's read may be narrowed by — always a superset of the tasks that count
+ * (the filters and the period's rules still decide in memory, so the figures never change). Absent: every task.
+ */
+export interface ReportScope {
+  /** Only these projects (a company pick, a team member's or Manager's projects). */
+  projectIds?: string[] | null;
+  projectId?: string;
+  /** Only tasks assigned to this person. */
+  userId?: string;
+  /** Period: only tasks made before this instant (a day after the period's end). */
+  createdBefore?: Date;
+  /** Period: only tasks not finished before this instant (a day before the period's start; unfinished ones always). */
+  doneSince?: Date;
+}
+
 export interface ReportDataSource {
-  getTasks(): Promise<ReportTask[]>;
+  getTasks(scope?: ReportScope): Promise<ReportTask[]>;
   getUsers(): Promise<ReportUser[]>;
 }
 
@@ -243,8 +259,26 @@ export interface ReportServiceDeps {
 export function createReportService({ data, timeZone = defaultCompanyTimeZone(), now = () => new Date(), weekStart }: ReportServiceDeps) {
   /** The period's rules (all time without one): every report below counts with the same ones. */
   const rulesFor = (filter?: ReportFilter) => periodRules(periodOf(filter), timeZone, now());
+  /**
+   * Speed (Dec 2026, audit fix 5): what the read may be narrowed by — the filter's projects and person exactly, the
+   * period with a day to spare either side (company days are never wider than that). The rules below still decide.
+   */
+  const scopeOf = (filter?: ReportFilter): ReportScope | undefined => {
+    if (!filter) return undefined;
+    const scope: ReportScope = {};
+    if (filter.projectIds) scope.projectIds = [...filter.projectIds];
+    if (filter.projectId) scope.projectId = filter.projectId;
+    if (filter.userId) scope.userId = filter.userId;
+    const period = periodOf(filter);
+    if (period) {
+      scope.createdBefore = zonedStartOfDay(shiftDayKey(period.to, 2), timeZone);
+      scope.doneSince = zonedStartOfDay(shiftDayKey(period.from, -1), timeZone);
+    }
+    return Object.keys(scope).length ? scope : undefined;
+  };
   /** The filtered tasks that count in the period (all of them without one). */
-  const tasksFor = async (filter?: ReportFilter, rules: PeriodRules = rulesFor(filter)) => applyReportFilter(await data.getTasks(), filter).filter(rules.counts);
+  const tasksFor = async (filter?: ReportFilter, rules: PeriodRules = rulesFor(filter)) =>
+    applyReportFilter(await data.getTasks(scopeOf(filter)), filter).filter(rules.counts);
 
   async function taskStatusReport(filter?: ReportFilter): Promise<Record<string, number>> {
     return statusBreakdown(await tasksFor(filter));

@@ -22,6 +22,9 @@ beforeEach(() => {
     if (u.includes('/reports/workload')) return json({ data: [{ userId: 'u1', username: 'ada', assigned: 5, completed: 3, overdue: 1 }, { userId: 'u2', username: 'omar', name: 'Omar Ahmed', assigned: 2, completed: 2, overdue: 0 }] });
     if (u.includes('/reports/completion')) return json({ data: { total: 10, completed: 6, onTime: 4, late: 2, unclassified: 0, onTimeRate: 67 } });
     if (u.includes('/reports/timeseries')) return json({ data: { from: '', to: '', points: [], velocity: [], velocityPerWeek: 0 } });
+    // Speed (Dec 2026): the pickers read the project list and the people directory.
+    if (/\/v1\/projects(\?|$)/.test(u)) return json({ data: [{ id: 'p1', name: 'MICO360', code: 'MIC' }, { id: 'p2', name: 'Rig Portal', code: 'RIG' }, { id: 'p3', name: 'Quiet project', code: 'QP' }] });
+    if (u.includes('/users/directory')) return json({ data: [{ id: 'u1', username: 'ada', firstName: '', lastName: '', avatarUrl: null, active: true, colleague: true }, { id: 'u2', username: 'omar', firstName: 'Omar', lastName: 'Ahmed', avatarUrl: null, active: true, colleague: true }, { id: 'u3', username: 'lee', firstName: 'Lee', lastName: 'Park', avatarUrl: null, active: true, colleague: true }] });
     return json({ data: [
       { projectId: 'p1', projectName: 'MICO360', total: 5, completed: 2, overdue: 1, completionPct: 40 },
       { projectId: 'p2', projectName: 'Rig Portal', total: 3, completed: 3, overdue: 0, completionPct: 100 },
@@ -47,6 +50,23 @@ async function pick(label: RegExp, option: RegExp) {
   await userEvent.click(screen.getByRole('button', { name: label }));
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
+
+describe('ReportsPage: the pickers come from the project list and the people directory (speed, Dec 2026)', () => {
+  it('never asks for the unfiltered all-time reports just to fill the pickers', async () => {
+    renderPage();
+    await waitFor(() => expect(urls.some((u) => u.includes('/users/directory'))).toBe(true));
+    await waitFor(() => expect(urls.some((u) => /\/v1\/projects(\?|$)/.test(u))).toBe(true));
+    await waitFor(() => expect(urls.some((u) => u.includes('/reports/workload'))).toBe(true));
+    // Every report request carries the period: none is the old all-time read for the pickers.
+    expect(urls.filter((u) => /\/reports\/(projects|workload)/.test(u) && !u.includes('from='))).toEqual([]);
+    // Projects and people with no work in the period are still offered.
+    await userEvent.click(screen.getByRole('button', { name: /filter by project/i }));
+    expect(await screen.findByRole('option', { name: /Quiet project/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await pick(/filter by team member/i, /Lee Park/);
+    await waitFor(() => expect(urls.some((u) => u.includes('/reports/status') && u.includes('userId=u3'))).toBe(true));
+  });
+});
 
 describe('ReportsPage: a person’s performance (12 Dec 2026)', () => {
   it('with a team member chosen, links to their performance', async () => {
