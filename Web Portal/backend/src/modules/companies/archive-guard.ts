@@ -196,6 +196,11 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
 /** Write routes (one project's, task's or meeting's) an archived project does not refuse, and why. */
 export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'POST /projects': 'a new project',
+  // Calendar integration (18 Dec 2026): an archived project's important events are refused by calendar-events itself
+  // (prisma-calendar-integration runsProject: live projects only — 403); a company-wide event has no project.
+  'POST /calendar/events': 'calendar-events refuses an archived project’s events itself',
+  'PATCH /calendar/events/:id': 'calendar-events refuses an archived project’s events itself',
+  'DELETE /calendar/events/:id': 'calendar-events refuses an archived project’s events itself',
   'PUT /projects/:id': 'its details and status — reopening it; administrators change its status and companies',
   'POST /projects/:id/archive': 'archiving it',
   'DELETE /projects/:id': 'deleting, as today',
