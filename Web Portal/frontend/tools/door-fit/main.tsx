@@ -98,7 +98,12 @@ const shift = (iso: string, days: number) => new Date(Date.parse(iso) + days * 8
 
 // Weather (16 Dec 2026): shown by default (a long city and long words: the hardest fit); &weather=0 hides it,
 // &wcode=95 picks the weather code.
-const weather = p.get('weather') === '0' ? null : { place: 'Salalah, Dhofar Governorate, Oman', temperature: 31.4, code: Number(p.get('wcode') ?? 96), isDay: true, high: 33.2, low: 24.6, observedAt: NOW.toISOString(), stale: false };
+// Weather week (18 Dec 2026): with the 7 days (the widest numbers: two digits and a minus); &days=0 leaves them out.
+const weekDays = Array.from({ length: 7 }, (_, i) => ({ date: shift(NOW.toISOString(), i).slice(0, 10), code: [96, 61, 3, 2, 71, 95, 0][i]!, high: [33.2, 44.6, 38, -2.4, -11.6, 29.9, 31][i]!, low: [24.6, 31.2, 27, -10.6, -18.2, 22.4, 23][i]!, rainChance: [80, 10, 0, 40, 95, 70, 5][i]! }));
+const weather =
+  p.get('weather') === '0'
+    ? null
+    : { place: 'Salalah, Dhofar Governorate, Oman', temperature: 31.4, code: Number(p.get('wcode') ?? 96), isDay: true, high: 33.2, low: 24.6, feelsLike: 35.1, humidity: 61, wind: 14.2, rainChance: 80, uv: 9.1, sunrise: '06:50', sunset: '17:21', days: p.get('days') === '0' ? [] : weekDays, observedAt: NOW.toISOString(), stale: false };
 
 function App() {
   if (s === 'pair') return <PairForm onPaired={() => {}} />;

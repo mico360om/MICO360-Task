@@ -170,6 +170,15 @@ describe('the top bar’s weather', () => {
       expect(panel.querySelector('ul')).toBeNull();
     });
 
+    it('one day only (today): no list — the high and low above say it', async () => {
+      answer = { enabled: true, weather: { ...READING, days: [{ date: '2026-12-18', code: null, high: 33.2, low: 24.6, rainChance: null }] } };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+      const panel = screen.getByRole('region', { name: 'Weather' });
+      expect(panel.querySelector('[data-weather-day]')).toBeNull();
+      expect(panel).toHaveTextContent('High 33° · Low 25°');
+    });
+
     it('missing details are left out, the rest shown', async () => {
       answer = { enabled: true, weather: { ...FULL, humidity: null, uv: null, sunset: null, feelsLike: null } };
       mount();

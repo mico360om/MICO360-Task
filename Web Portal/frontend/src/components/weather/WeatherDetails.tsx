@@ -9,7 +9,7 @@ import { WeatherStatIcon, type WeatherStat } from './WeatherStatIcon';
 /**
  * Weather week (owner, 18 Dec 2026): the weather popover's added parts — "Feels like" (under the sky), today's details
  * (rain chance · wind · humidity, then sunrise · sunset · UV) and the 7 days ("Today", then Sat, Sun…: icon, rain
- * chance, high / low). Each detail Open-Meteo didn't give is left out; a reading from before has none of them and the
+ * chance, high / low; only with 2 days or more). Each detail Open-Meteo didn't give is left out; a reading from before has none of them and the
  * popover is as it was. °F people: °F and mph; others °C and km/h.
  */
 export function FeelsLike({ w, unit }: { w: WeatherNow; unit: TemperatureUnit }) {
@@ -57,7 +57,8 @@ const dayRange = (high: number | null, low: number | null, unit: TemperatureUnit
 export function WeekDays({ w, unit }: { w: WeatherNow; unit: TemperatureUnit }) {
   const id = useId();
   const days = daysOf(w);
-  if (!days.length) return null;
+  // Today alone (an answer with one day) says nothing the high and low above don't.
+  if (days.length < 2) return null;
   return (
     <div className="mt-3 border-t border-line pt-3">
       <p id={id} className="text-xs font-semibold text-ink-2">

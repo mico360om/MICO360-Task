@@ -114,6 +114,10 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
   const short = !!size && (wide ? size.h < 720 || (crowded && size.h < 900) : size.h < 1100);
   // A small phone held upright: Today keeps its heading and list but not the mini timeline (the panel says what's next).
   const tiny = short && !wide && size!.h < 760;
+  // Weather week (18 Dec 2026): the coming days under the weather — not on a low landscape screen (under 720 px tall,
+  // e.g. 1024 × 600: the header would push the status panel's buttons out); on other short screens with a smaller clock.
+  const weekShown = !(wide && !!size && size.h < 720);
+  const weekStrip = short && weekShown && !!ctl.weather?.days?.length;
   const current = status.current;
   // Door clarity (owner, 16 Dec 2026): a booked landscape panel had a large empty band above its buttons — the next
   // booking goes there (time, title, who booked it when the room shows that). Only where it fits (measured at 1280 × 800:
@@ -134,11 +138,11 @@ export function ClassicTemplate({ ctl, orientation, size }: TemplateProps) {
         </div>
         <WeekButton ctl={ctl} />
         <div className="flex-none text-end">
-          <p className={`font-display text-3xl font-extrabold leading-none tabular-nums ${short ? 'md:text-[2.6rem]' : 'md:text-[3.4rem]'}`}>{ctl.clock}</p>
-          <p className="mt-1 text-sm md:text-lg" style={{ color: C.ink2 }}>
+          <p className={`font-display text-3xl font-extrabold leading-none tabular-nums ${weekStrip ? 'md:text-[2.2rem]' : short ? 'md:text-[2.6rem]' : 'md:text-[3.4rem]'}`}>{ctl.clock}</p>
+          <p className={`text-sm ${weekStrip ? 'mt-0.5 md:text-base' : 'mt-1 md:text-lg'}`} style={{ color: C.ink2 }}>
             {ctl.date}
           </p>
-          <DoorWeather ctl={ctl} size={short ? 1.8 : 2.1} className="mt-0.5" />
+          <DoorWeather ctl={ctl} size={short ? 1.8 : 2.1} week={weekShown} className="mt-0.5" />
         </div>
       </header>
 

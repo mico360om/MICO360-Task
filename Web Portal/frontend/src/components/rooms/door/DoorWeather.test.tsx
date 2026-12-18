@@ -5,6 +5,7 @@ import type { DoorStatus } from '../../../api/rooms';
 import type { WeatherNow } from '../../../api/weather';
 import { DOOR_TEMPLATES } from './door-templates';
 import { setLanguage } from '../../../lib/i18n';
+import { daysThatFit } from './DoorWeatherDays';
 
 // Weather (owner, 16 Dec 2026): every door design shows the weather by its clock — icon, temperature (°C), the
 // weather in words and today's high and low — and nothing at all when there is no reading (off, no city, failed).
@@ -24,6 +25,10 @@ const status: DoorStatus = {
 };
 const weather: WeatherNow = { place: 'Muscat, Oman', temperature: 30.6, code: 61, isDay: true, high: 33.4, low: 24.2, observedAt: NOW.toISOString(), stale: false };
 
+// Weather week (owner, 18 Dec 2026): a strip of the coming days under the line (2027-01-12 is a Tuesday).
+const DAYS = ['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-18'].map((date, i) => ({ date, code: [61, 2, 3, 0, 80, 95, 1][i]!, high: 33.4 - i, low: 24.2 - i, rainChance: 40 }));
+const week: WeatherNow = { ...weather, feelsLike: 35, humidity: 60, wind: 14, rainChance: 40, uv: 9, sunrise: '06:50', sunset: '17:21', days: DAYS };
+
 afterEach(async () => {
   await act(() => setLanguage('en'));
 });
@@ -40,6 +45,48 @@ describe.each(DOOR_TEMPLATES)('the %s design', (template) => {
     expect(w.querySelector('svg[data-weather-icon="rain"]')).not.toBeNull();
     rerender(<DoorScreen status={status} online template={template} orientation="landscape" fixedNow={NOW} weather={null} />);
     expect(container.querySelector('[data-door-weather]')).toBeNull();
+  });
+});
+
+describe.each(DOOR_TEMPLATES)('the %s design: the coming days', (template) => {
+  it.each(['landscape', 'portrait'] as const)('%s: day name, icon, high / low — no extras', (orientation) => {
+    const { container } = render(<DoorScreen status={status} online template={template} orientation={orientation} fixedNow={NOW} weather={week} />);
+    const strip = container.querySelector('[data-door-weather-days]') as HTMLElement;
+    expect(strip).not.toBeNull();
+    const cells = [...strip.querySelectorAll('[data-door-day]')];
+    expect(cells).toHaveLength(7);
+    expect(cells.map((c) => c.querySelector('[data-door-day-name]')?.textContent)).toEqual(['Today', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon']);
+    expect(cells[1]!.querySelector('[data-door-day-high]')?.textContent).toBe('32°');
+    expect(cells[1]!.querySelector('[data-door-day-low]')?.textContent).toBe('23°');
+    expect(cells[1]!.querySelector('svg[data-weather-icon="partly"]')).not.toBeNull();
+    // Read from a distance: no rain chance, no today's extras on a door.
+    expect(strip.textContent).not.toContain('%');
+    expect(container.textContent).not.toContain('Feels like');
+    expect(container.textContent).not.toContain('km/h');
+  });
+});
+
+describe('the coming days on a door', () => {
+  it('no days (a reading from before): the line alone, no strip', () => {
+    const { container } = render(<DoorScreen status={status} online template="classic" orientation="landscape" fixedNow={NOW} weather={weather} />);
+    expect(container.querySelector('[data-door-weather]')).not.toBeNull();
+    expect(container.querySelector('[data-door-weather-days]')).toBeNull();
+  });
+
+  it('as many whole days as fit on the first row, never fewer than 3 (else none)', () => {
+    expect(daysThatFit([10, 10, 10, 10, 10, 10, 10])).toBe(7);
+    expect(daysThatFit([10, 10, 10, 10, 60, 60, 60])).toBe(4);
+    expect(daysThatFit([10, 10, 10, 60, 60, 60, 110])).toBe(3);
+    expect(daysThatFit([10, 10, 60, 60, 110, 110, 160])).toBe(0);
+    expect(daysThatFit([])).toBe(0);
+  });
+
+  it('Arabic day names', async () => {
+    await act(() => setLanguage('ar'));
+    const { container } = render(<DoorScreen status={status} online template="classic" orientation="landscape" fixedNow={NOW} weather={week} />);
+    const names = [...container.querySelectorAll('[data-door-day-name]')].map((n) => n.textContent);
+    expect(names[0]).toBe('اليوم');
+    expect(names[1]).toBe('الأربعاء');
   });
 });
 
