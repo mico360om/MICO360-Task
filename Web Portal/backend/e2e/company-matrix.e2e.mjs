@@ -79,6 +79,14 @@ const QUERY = {
   '/search/saved/counts': '?ids=x',
   '/chat/search': '?q=ZZ',
   '/reports/timeseries': `?from=${shift(-60)}&to=${today}`,
+  // Final test (19 Dec 2026): lists that need their dates — without them the request was refused as invalid (400)
+  // before the picked company was looked at, so (a) read nothing and (c) never reached the company check.
+  '/calendar/layers': `?from=${shift(-30)}&to=${shift(30)}`,
+  '/workload.pdf': `?week=${today}`,
+  '/timeline.pdf': `?from=${shift(-30)}&to=${shift(60)}`,
+  '/rooms/availability': `?startAt=${shift(1)}T06:00:00Z&endAt=${shift(1)}T07:00:00Z`,
+  '/rooms/day': `?date=${shift(1)}`,
+  '/rooms/right-size': `?roomId=x&startAt=${shift(1)}T06:00:00Z&endAt=${shift(1)}T07:00:00Z&people=4`,
 };
 const REPORT_KEYS = ['status', 'projects', 'workload'];
 /** Concrete URLs for one route path (template paths expanded, params from the ids given). */
