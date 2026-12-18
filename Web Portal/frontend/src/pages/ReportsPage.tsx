@@ -244,7 +244,7 @@ export function ReportsPage() {
   // The project list (usually cached already): the project picker, and each report row's picture.
   const projectLooksQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const looks = Array.isArray(projectLooksQ.data) ? projectLooksQ.data : null;
-  const optionRows = [...(looks ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const optionRows = [...(looks ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const projectOptions = [{ value: '', label: tx('All projects') }, ...optionRows.map((p) => namedProjectOption(p.id, p.name, looks))];
   const projectLabel = (id: string) => optionRows.find((p) => p.id === id)?.name ?? (Array.isArray(projectsQ.data) ? projectsQ.data.find((r) => r.projectId === id)?.projectName : undefined) ?? tx('Selected project');
   const allRows = Array.isArray(projectsQ.data) ? projectsQ.data : [];
@@ -266,7 +266,7 @@ export function ReportsPage() {
   // The people the viewer knows (the directory: staff only), by full name, else username — as the workload names them.
   const teamRows = (Array.isArray(peopleQ.data) ? peopleQ.data : [])
     .map((u) => ({ userId: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ').trim() }))
-    .sort((a, b) => memberName(a).localeCompare(memberName(b)));
+    .sort((a, b) => memberName(a).localeCompare(memberName(b), 'en'));
   const teamOptions = [{ value: '', label: tx('All team') }, ...teamRows.map((w) => ({ value: w.userId, label: memberName(w) }))];
   const teamLabel = (id: string) => {
     const w = teamRows.find((r) => r.userId === id) ?? allWorkload.find((r) => r.userId === id);
