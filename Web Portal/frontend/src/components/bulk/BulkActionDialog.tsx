@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { bulkApi, type BulkAction, type BulkActionType, type BulkResult, type BulkStatus } from '../../api/bulk';
+import { bulkApi, type BulkAction, type BulkActionType, type BulkChanged, type BulkResult, type BulkStatus } from '../../api/bulk';
 import type { Priority } from '../../api/tasks';
 import { membersApi } from '../../api/members';
 import { usersApi } from '../../api/users';
@@ -181,6 +181,7 @@ export function BulkActionDialog({ type, taskIds, projectIds, assigned = [], tod
             </li>
           ))}
         </ul>
+        {dry ? <EarlierWarning changed={dry.changed} /> : null}
         {apply.isError ? (
           <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             {failureText(apply.error, t('Couldn’t apply the change.'))}
@@ -333,6 +334,30 @@ function ContinueRow({ disabled, onClick, onCancel }: { disabled?: boolean; onCl
           {t('Continue')}
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Task dependencies (18 Dec 2026, warn only): one combined warning for a bulk start — each task whose earlier tasks
+ * aren't finished, with their keys (the ones the person can't open counted). Applying starts them anyway; each is
+ * noted in its task's activity.
+ */
+function EarlierWarning({ changed }: { changed: BulkChanged[] }) {
+  const waiting = changed.filter((c) => c.earlier && (c.earlier.keys.length || c.earlier.hidden));
+  if (!waiting.length) return null;
+  return (
+    <div role="note" data-testid="bulk-earlier" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-ink">
+      <p className="font-medium">{t('Earlier tasks aren’t finished yet')}</p>
+      <ul className="mt-1 flex flex-col gap-0.5 text-ink-2">
+        {waiting.map((c) => {
+          const e = c.earlier!;
+          const hidden = e.hidden ? plural(e.hidden, { one: '{count} task you can’t see', other: '{count} tasks you can’t see' }) : '';
+          const on = e.keys.length && hidden ? t('{keys} and {hidden}', { keys: e.keys.join(', '), hidden }) : e.keys.length ? e.keys.join(', ') : hidden;
+          return <li key={c.id}>{t('{key} waits on {earlier}', { key: c.key, earlier: on })}</li>;
+        })}
+      </ul>
+      <p className="mt-1 text-ink-2">{t('Applying starts them anyway: it is noted in each task’s activity.')}</p>
     </div>
   );
 }

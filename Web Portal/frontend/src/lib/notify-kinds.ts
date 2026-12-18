@@ -20,6 +20,7 @@ export const KIND_WORDS: Record<PolicyKind, { label: string; desc: string }> = {
   meetings: { label: msg('Meeting reminders'), desc: msg('Before each meeting you organize or are invited to') },
   training: { label: msg('Training'), desc: msg('Courses assigned to you, due dates, certificates expiring and answers to your questions') },
   appreciation: { label: msg('Appreciations'), desc: msg('You’re appreciated by your company on the day it was scheduled for') },
+  readyToStart: { label: msg('Ready to start'), desc: msg('The earlier tasks a task of yours waits on are all finished') },
 };
 
 const WEEKDAYS = [msg('Sunday'), msg('Monday'), msg('Tuesday'), msg('Wednesday'), msg('Thursday'), msg('Friday'), msg('Saturday')];

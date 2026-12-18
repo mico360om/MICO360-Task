@@ -128,6 +128,8 @@ export function composeBoard(columns: ApiColumn[], tasks: ApiTask[]): KanbanColu
           fields: t.fields,
           description: t.description,
           tags: t.tags,
+          // Task dependencies: "Waiting on N" (only when there are some — the card lists them by its id).
+          ...(t.waitingOn ? { waitingOn: t.waitingOn, taskId: t.id } : {}),
         })),
       };
     });
@@ -201,6 +203,8 @@ export function composeAllProjectsBoard(tasks: ApiTask[], projects: ApiProject[]
           fields: t.fields,
           description: t.description,
           tags: t.tags,
+          // Task dependencies: "Waiting on N" (only when there are some — the card lists them by its id).
+          ...(t.waitingOn ? { waitingOn: t.waitingOn, taskId: t.id } : {}),
           project: { name: p.name, code: p.code, color: p.color, icon: p.icon ?? null, imageUrl: p.imageUrl },
         };
       }),

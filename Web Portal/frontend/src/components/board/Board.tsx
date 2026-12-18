@@ -7,7 +7,7 @@ import { pagePdfApi } from '../../api/page-pdfs';
 import { DownloadPdfButton } from '../ui/DownloadPdfButton';
 import { guestCategoryWords } from '../../lib/page-pdf-words';
 import { columnsApi, type ApiColumn } from '../../api/columns';
-import { tasksApi, type ApiTask } from '../../api/tasks';
+import { isStartCancelled, tasksApi, type ApiTask } from '../../api/tasks';
 import type { ApiProject } from '../../api/projects';
 import { shiftKey, formatKeyLabel, relativeKeyHint } from '../../lib/board-date';
 import { todayKey as companyTodayKey } from '../../lib/due-date';
@@ -336,7 +336,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
         // Server rejected the move (e.g. a version conflict) — roll back + surface.
         if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev); // the key captured at mutate time — not the board the user may have navigated to since
         // An archived project's refusal is said across the page ("reopen it first"); trying again can't help.
-        if (!isArchivedRefusal(e)) setMoveError(true);
+        if (!isArchivedRefusal(e) && !isStartCancelled(e)) setMoveError(true);
       } else {
         // Offline (network failure) — keep the optimistic move and queue it to replay on reconnect.
         enqueueOffline('task.move', { id: vars.id, toColumnId: vars.toColumnId });
@@ -362,7 +362,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     },
     onError: (e, _vars, ctx) => {
       if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev); // the key captured at mutate time — not the board the user may have navigated to since
-      if (!isArchivedRefusal(e)) setMoveError(true);
+      if (!isArchivedRefusal(e) && !isStartCancelled(e)) setMoveError(true);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['board', projectId] }),
   });
@@ -422,7 +422,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       }
       if (e instanceof ApiError) {
         if (ctx?.prev && ctx.key) qc.setQueryData(ctx.key, ctx.prev);
-        if (!isArchivedRefusal(e)) setMoveError(true);
+        if (!isArchivedRefusal(e) && !isStartCancelled(e)) setMoveError(true);
       } else {
         enqueueOffline('task.move', { id: vars.id, toColumnId: vars.toColumnId });
         setNotice(OFFLINE_MOVE);

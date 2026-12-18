@@ -26,6 +26,8 @@ export const POLICY_KINDS = [
   'training',
   // Employee Appreciation (1.24.0): "You've been appreciated" (bell and push on, email off by default).
   'appreciation',
+  // Task dependencies (18 Dec 2026): "Ready to start" — a task of yours had its last earlier task finished.
+  'readyToStart',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 

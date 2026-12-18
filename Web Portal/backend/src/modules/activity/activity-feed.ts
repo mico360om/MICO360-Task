@@ -102,7 +102,8 @@ function startedEarlyText(entry: FeedEntry): string {
   const keys = list.map((e) => (e && typeof e === 'object' ? str((e as Record<string, unknown>).key) : null)).filter((k): k is string => Boolean(k));
   const hidden = typeof entry.meta?.hidden === 'number' ? entry.meta.hidden : 0;
   if (keys.length && hidden) return plural(hidden, { one: 'started this task before {keys} and {count} earlier task you can’t see were finished', other: 'started this task before {keys} and {count} earlier tasks you can’t see were finished' }, { keys: listText(keys) });
-  if (keys.length) return plural(keys.length, { one: 'started this task before {keys} was finished', other: 'started this task before {keys} were finished' }, { keys: listText(keys) });
+  // Keys only: "was" for one, "were" for more (the keys are named, so no count is said).
+  if (keys.length) return keys.length === 1 ? tx('started this task before {keys} was finished', { keys: listText(keys) }) : tx('started this task before {keys} were finished', { keys: listText(keys) });
   return plural(hidden || 1, { one: 'started this task before {count} earlier task was finished', other: 'started this task before {count} earlier tasks were finished' });
 }
 

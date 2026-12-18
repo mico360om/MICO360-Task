@@ -50,6 +50,8 @@ export interface BulkChanged {
   note?: { code: string; text: string };
   /** Duplicate: its copy. */
   copy?: { id: string; key: string };
+  /** Task dependencies (a dry run of a status change that starts it): its unfinished earlier tasks — keys, and the others counted. */
+  earlier?: { keys: string[]; hidden: number };
 }
 
 /** A task left as it was, and why (a task the person can't open has no key or title: never named). */

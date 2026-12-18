@@ -11,6 +11,7 @@ import { ClientEyeIcon } from '../TaskCard';
 import { TOUCH_TALL } from '../../lib/touch';
 import { EmptyState } from '../ui/EmptyState';
 import { ApprovalChip } from '../approvals/ApprovalChip';
+import { WaitingBadge } from '../WaitingBadge';
 import { GuestsLine } from '../GuestsLine';
 import { RowCategoryChips } from '../RowCategoryChips';
 import { GuestCategoryFilterBoxes, type GuestCategoryFilterState } from '../GuestCategoryFilters';
@@ -91,6 +92,7 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
         <StatusPill category={task.columnCategory} label={statusName} />
         {startsOn ? <span className="inline-flex flex-none items-center rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info">{startsOn}</span> : null}
         {task.approvalRequestedAt ? <ApprovalChip /> : null}
+        {task.waitingOn && task.columnCategory !== 'DONE' ? <WaitingBadge taskId={task.id} count={task.waitingOn} /> : null}
         <PriorityBadge priority={task.priority} />
         <span className="flex w-20 items-center gap-1.5" title={t('{pct}% done', { pct: progress })}>
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">

@@ -15,7 +15,7 @@ import { columnsApi } from '../api/columns';
 import { activityActorName, activityApi } from '../api/activity';
 import { watchersApi } from '../api/watchers';
 import { aiApi } from '../api/ai';
-import { tasksApi, type Priority, type RecurrenceRule } from '../api/tasks';
+import { isStartCancelled, tasksApi, type Priority, type RecurrenceRule } from '../api/tasks';
 import { downloadBlob, fileNameOf, fileSlug } from '../lib/download';
 import { ApiError } from '../lib/api-client';
 import { invalidateTaskQueries } from '../lib/task-cache';
@@ -739,8 +739,9 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onSetRecurrence={archived ? undefined : (rule) => attempt(() => recurrenceM.mutateAsync(rule), tx('Couldn’t save the repeat rule.')).then(() => undefined)}
             statusColumns={columns.map((c) => ({ id: c.id, name: c.name, category: c.category }))}
             onChangeStatus={archived ? undefined : (columnId) =>
-              attempt(() => moveM.mutateAsync(columnId), tx('Couldn’t change the status.')).then((t) => {
-                if (t === 'queued') return;
+              // Task dependencies: Cancel in the "Earlier tasks aren’t finished yet" warning leaves it as it was, quietly.
+              attempt(() => moveM.mutateAsync(columnId).catch((e: unknown) => (isStartCancelled(e) ? ('cancelled' as const) : Promise.reject(e))), tx('Couldn’t change the status.')).then((t) => {
+                if (t === 'queued' || t === 'cancelled') return;
                 // A task that needs approval, finished by someone who can't approve, waits instead.
                 const notice = approvalNotice(columnId, t);
                 if (notice) setToast(notice);

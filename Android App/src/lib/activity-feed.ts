@@ -96,6 +96,17 @@ const KIND_OF: Record<string, TimelineKind> = {
   EXTERNAL_CONTACT_CHANGED: 'external',
   EXTERNAL_CONTACT_REMOVED: 'external',
 };
+/** "started this task before MICO-12 and MICO-14 were finished" — earlier tasks the reader can't open are only counted. */
+function startedEarlyText(entry: FeedEntry): string {
+  const list = Array.isArray(entry.meta?.earlier) ? (entry.meta.earlier as unknown[]) : [];
+  const keys = list.map((e) => (e && typeof e === 'object' ? str((e as Record<string, unknown>).key) : null)).filter((k): k is string => Boolean(k));
+  const hidden = typeof entry.meta?.hidden === 'number' ? entry.meta.hidden : 0;
+  if (keys.length && hidden) return plural(hidden, { one: 'started this task before {keys} and {count} earlier task you can’t see were finished', other: 'started this task before {keys} and {count} earlier tasks you can’t see were finished' }, { keys: listText(keys) });
+  // Keys only: "was" for one, "were" for more (the keys are named, so no count is said).
+  if (keys.length) return keys.length === 1 ? tx('started this task before {keys} was finished', { keys: listText(keys) }) : tx('started this task before {keys} were finished', { keys: listText(keys) });
+  return plural(hidden || 1, { one: 'started this task before {count} earlier task was finished', other: 'started this task before {count} earlier tasks were finished' });
+}
+
 /** Older rows from before the timeline had details. */
 const OTHER_TEXT: Record<string, string> = {
   'comment.added': msg('left a comment'),
@@ -451,6 +462,8 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       // Task archive: hidden but kept, and brought back.
       if (newest.action === 'ARCHIVED') return { ...base, text: tx('archived this task') };
       if (newest.action === 'UNARCHIVED') return { ...base, text: tx('unarchived this task') };
+      // Task dependencies (18 Dec 2026): started while earlier tasks were unfinished (those the reader can't open only counted).
+      if (newest.action === 'STARTED_EARLY') return { ...base, text: startedEarlyText(newest) };
       // Duplicate Task: on the copy, and on the original (a task the reader can't open isn't named: the server leaves its number out).
       if (newest.action === 'DUPLICATED_FROM') return { ...base, text: str(newest.meta?.fromKey) ? tx('duplicated this task from {key}', { key: str(newest.meta?.fromKey) }) : tx('duplicated this task from another task') };
       if (newest.action === 'DUPLICATED') return { ...base, text: str(newest.meta?.copyKey) ? tx('duplicated this task as {key}', { key: str(newest.meta?.copyKey) }) : tx('duplicated this task') };
