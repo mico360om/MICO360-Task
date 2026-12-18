@@ -217,7 +217,7 @@ export function ReportsPage() {
   const completionQ = useQuery({ queryKey: ['report-completion', filters], queryFn: () => reportsApi(apiClient).completion(filters), ...keep });
   // Speed (Dec 2026, audit fix 5): the pickers list the projects and people the viewer can see (the project list and
   // the people directory, usually cached already) — no longer two extra all-time reports over every task.
-  const peopleQ = useQuery({ queryKey: ['users', 'directory'], queryFn: () => usersApi(apiClient).directory() });
+  const peopleQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
 
   const trendsQ = useQuery({
     queryKey: ['report-timeseries', filters],
