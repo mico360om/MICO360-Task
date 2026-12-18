@@ -21,6 +21,25 @@ export const WEATHER_RETRY_MS = 60_000;
 export const WEATHER_STALE_MAX_MS = 3 * 3600_000;
 const MAX_PLACES = 500;
 
+/**
+ * Weather week (18 Dec 2026): every field of a reading, the newer ones null (and no days) when the source didn't have
+ * them — an older reading, kept from before, still answers in the same shape.
+ */
+export function completeReading(r: Reading): Reading {
+  const v = r as Partial<Reading>;
+  return {
+    ...r,
+    feelsLike: v.feelsLike ?? null,
+    humidity: v.humidity ?? null,
+    wind: v.wind ?? null,
+    rainChance: v.rainChance ?? null,
+    uv: v.uv ?? null,
+    sunrise: v.sunrise ?? null,
+    sunset: v.sunset ?? null,
+    days: Array.isArray(v.days) ? v.days : [],
+  };
+}
+
 interface Entry {
   good: { reading: Reading; at: number } | null;
   failedAt: number | null;
@@ -32,8 +51,8 @@ export function createWeatherCache(deps: { source: WeatherSource; now?: () => nu
   const ttl = deps.ttlMs ?? WEATHER_TTL_MS;
   const entries = new Map<string, Entry>();
 
-  const fresh = (e: Entry) => (e.good ? { ...e.good.reading, observedAt: new Date(e.good.at).toISOString(), stale: false } : null);
-  const fallback = (e: Entry): CachedReading | null => (e.good && now() - e.good.at <= WEATHER_STALE_MAX_MS ? { ...e.good.reading, observedAt: new Date(e.good.at).toISOString(), stale: true } : null);
+  const fresh = (e: Entry) => (e.good ? { ...completeReading(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: false } : null);
+  const fallback = (e: Entry): CachedReading | null => (e.good && now() - e.good.at <= WEATHER_STALE_MAX_MS ? { ...completeReading(e.good.reading), observedAt: new Date(e.good.at).toISOString(), stale: true } : null);
 
   function entryFor(key: string): Entry {
     let e = entries.get(key);

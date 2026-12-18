@@ -6,7 +6,8 @@ import { createWeatherCache, type Reading } from './weather-cache';
 // error. A failure is not asked again at once (a minute's pause), and calls for the same place at the same moment
 // share one request.
 
-const reading = (temperature: number): Reading => ({ temperature, code: 0, isDay: true, high: temperature + 2, low: temperature - 5 });
+const NO_EXTRAS = { feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [] };
+const reading = (temperature: number): Reading => ({ temperature, code: 0, isDay: true, high: temperature + 2, low: temperature - 5, ...NO_EXTRAS });
 
 function world() {
   let now = Date.parse('2026-12-16T10:00:00Z');
@@ -25,6 +26,19 @@ function world() {
 }
 
 describe('weather cache', () => {
+  it('weather week (18 Dec 2026): a reading without the new fields (an older source) gets them as null — never an error', async () => {
+    const w = world();
+    w.answer(async () => ({ temperature: 30, code: 0, isDay: true, high: 32, low: 25 }) as unknown as Reading);
+    expect(await w.cache.get(23.58, 58.41)).toEqual({ temperature: 30, code: 0, isDay: true, high: 32, low: 25, ...NO_EXTRAS, observedAt: '2026-12-16T10:00:00.000Z', stale: false });
+  });
+
+  it('weather week: the new fields and the days pass through', async () => {
+    const w = world();
+    const full: Reading = { ...reading(30), feelsLike: 33, humidity: 60, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 1, high: 32, low: 25, rainChance: 20 }] };
+    w.answer(async () => full);
+    expect(await w.cache.get(23.58, 58.41)).toEqual({ ...full, observedAt: '2026-12-16T10:00:00.000Z', stale: false });
+  });
+
   it('one request per place for 15 minutes, shared by everyone (nearby coordinates are the same place)', async () => {
     const w = world();
     const a = await w.cache.get(23.5841, 58.4078);

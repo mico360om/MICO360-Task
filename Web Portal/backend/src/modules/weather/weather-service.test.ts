@@ -79,7 +79,7 @@ function world() {
   } as unknown as PrismaClient;
   const asked: Array<[number, number]> = [];
   let down = false;
-  const reading = (lat: number): CachedReading => ({ temperature: Math.round(lat), code: 2, isDay: true, high: 33, low: 24, observedAt: '2026-12-16T10:00:00.000Z', stale: false });
+  const reading = (lat: number): CachedReading => ({ temperature: Math.round(lat), code: 2, isDay: true, high: 33, low: 24, feelsLike: 26, humidity: 61, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 2, high: 33, low: 24, rainChance: 20 }], observedAt: '2026-12-16T10:00:00.000Z', stale: false });
   const cache = {
     async get(lat: number, lon: number) {
       asked.push([lat, lon]);
@@ -105,7 +105,7 @@ describe('the top bar’s weather (a signed-in person)', () => {
     const w = world();
     expect(await w.weather.forPerson(staff, null)).toEqual({
       enabled: true,
-      weather: { place: 'Muscat, Oman', temperature: 24, code: 2, isDay: true, high: 33, low: 24, observedAt: '2026-12-16T10:00:00.000Z', stale: false },
+      weather: { place: 'Muscat, Oman', temperature: 24, code: 2, isDay: true, high: 33, low: 24, feelsLike: 26, humidity: 61, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 2, high: 33, low: 24, rainChance: 20 }], observedAt: '2026-12-16T10:00:00.000Z', stale: false },
     });
     expect(w.asked).toEqual([[23.58413, 58.40778]]);
     // u2 has no primary company: their first (Fabrikam) has no city — no weather, quietly.
