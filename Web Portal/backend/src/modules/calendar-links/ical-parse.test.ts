@@ -178,3 +178,46 @@ describe('parseIcal', () => {
   });
 });
 
+
+describe('parseIcal — hostile repeat rules (re-review, 18 Dec 2026)', () => {
+  const rep = (s: string, n: number) => Array.from({ length: n }, () => s).join(',');
+  const OLD = 'DTSTART:19000101T090000Z';
+  const timed = (rule: string) => {
+    const t0 = performance.now();
+    let result: 'ok' | 'too big';
+    try {
+      parseIcal(cal(ev('UID:h', 'SUMMARY:H', OLD, `RRULE:${rule}`)), { ...WINDOW, now: new Date('2027-01-10T00:00:00Z') });
+      result = 'ok';
+    } catch (err) {
+      if (!(err instanceof IcalTooBig)) throw err;
+      result = 'too big';
+    }
+    return { result, ms: performance.now() - t0 };
+  };
+
+  it.each([
+    ['WEEKLY, BYDAY=MO 300,000 times', `FREQ=WEEKLY;COUNT=100000;BYDAY=${rep('MO', 300_000)}`],
+    ['MONTHLY, BYDAY=-1FR 200,000 times', `FREQ=MONTHLY;COUNT=100000;BYDAY=${rep('-1FR', 200_000)}`],
+    ['MONTHLY, BYDAY and BYMONTHDAY 50,000 each', `FREQ=MONTHLY;COUNT=100000;BYDAY=${rep('MO', 50_000)};BYMONTHDAY=${rep('1', 50_000)}`],
+    ['WEEKLY, BYSETPOS 300,000 times', `FREQ=WEEKLY;COUNT=100000;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYSETPOS=${rep('1', 300_000)}`],
+    ['YEARLY, BYMONTH 180,000 times', `FREQ=YEARLY;COUNT=100000;BYMONTH=${rep('1,2,3,4,5,6,7,8,9,10,11,12', 15_000)};BYDAY=MO`],
+  ])('%s: read or refused well under a second', (_name, rule) => {
+    expect(timed(rule).ms).toBeLessThan(1000);
+  });
+
+  it('repeated BY… values mean the same as one (the rule still reads right)', () => {
+    const once = parseIcal(cal(ev('UID:a', 'SUMMARY:A', 'DTSTART:20270104T090000Z', 'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4')), WINDOW);
+    const many = parseIcal(cal(ev('UID:a', 'SUMMARY:A', 'DTSTART:20270104T090000Z', `RRULE:FREQ=WEEKLY;BYDAY=${rep('MO', 500)};COUNT=4`)), WINDOW);
+    expect(many.map((e) => iso(e.startAt))).toEqual(once.map((e) => iso(e.startAt)));
+    expect(once).toHaveLength(4);
+    const lastFri = parseIcal(cal(ev('UID:f', 'SUMMARY:F', 'DTSTART:20270129T090000Z', `RRULE:FREQ=MONTHLY;BYDAY=${rep('-1FR', 300)};COUNT=2`)), WINDOW);
+    expect(lastFri.map((e) => iso(e.startAt))).toEqual(['2027-01-29T09:00:00.000Z', '2027-02-26T09:00:00.000Z']);
+  });
+
+  it('many daily series do not push out a meeting today (the list is cut nearest today as it grows)', () => {
+    const body = [...Array.from({ length: 100 }, (_, i) => ev(`UID:d${i}`, 'SUMMARY:D', 'DTSTART:20250101T090000Z', 'RRULE:FREQ=DAILY')), ev('UID:TODAY-MEETING', 'SUMMARY:Contoso', 'DTSTART:20261218T100000Z')];
+    const out = parseIcal(cal(...body), { from: new Date('2026-09-18T00:00:00Z'), to: new Date('2027-06-19T00:00:00Z'), now: new Date('2026-12-18T00:00:00Z'), defaultTimeZone: 'UTC' });
+    expect(out).toHaveLength(3000);
+    expect(out.some((e) => e.uid === 'TODAY-MEETING')).toBe(true);
+  });
+});

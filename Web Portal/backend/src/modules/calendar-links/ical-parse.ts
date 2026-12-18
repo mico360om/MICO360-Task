@@ -34,6 +34,16 @@ export class IcalTooBig extends IcalError {
   }
 }
 
+/**
+ * Every calendar reader is in use (re-review, 18 Dec 2026: the server reads at most 2 at once). Not a problem with the
+ * calendar: try again shortly — the sweep simply leaves the link for its next turn.
+ */
+export class IcalBusy extends Error {
+  constructor() {
+    super('A calendar is being read. Try again in a moment.');
+  }
+}
+
 export type Zone = string | { offsetMinutes: number };
 export interface WallTime {
   y: number;
@@ -50,8 +60,6 @@ const MAX_PERIODS = 200_000;
 export const MAX_ICAL_EVENTS = 3000;
 /** Repeat steps for one whole calendar; past it the calendar is "too big" (a hostile file can't hold the server). */
 export const MAX_PARSE_STEPS = 200_000;
-/** Occurrences collected before the nearest-to-today cut (bounds memory). */
-const MAX_COLLECTED = 20_000;
 
 interface Budget {
   steps: number;
@@ -277,22 +285,34 @@ function readRule(value: string, zones: ReadonlyMap<string, { offsetMinutes: num
   }
   const freq = kv.FREQ;
   if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') return null;
-  const ints = (s: string | undefined, lo: number, hi: number) =>
-    (s ?? '')
-      .split(',')
-      .filter(Boolean)
-      .map(Number)
-      .filter((n) => Number.isInteger(n) && n !== 0 && Math.abs(n) >= lo && Math.abs(n) <= hi);
+  // Each BY… list is read once, without repeats (re-review, 18 Dec 2026: "MO" 300,000 times is one Monday), so a
+  // list holds at most its few dozen possible values and a period's work stays small.
+  const ints = (s: string | undefined, lo: number, hi: number) => {
+    const seen = new Set<number>();
+    for (const x of (s ?? '').split(',')) {
+      const n = Number(x);
+      if (x && Number.isInteger(n) && n !== 0 && Math.abs(n) >= lo && Math.abs(n) <= hi) seen.add(n);
+    }
+    return [...seen].sort((a, b) => a - b);
+  };
   let until: Rule['until'] = null;
   if (kv.UNTIL) {
     const w = readWhen(kv.UNTIL, {}, zones, startZone);
     if (w) until = { at: instantOf(w), day: dayKey(w.wall) };
   }
-  const byDay = (kv.BYDAY ?? '')
-    .split(',')
-    .map((s) => s.match(/^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/))
-    .filter((m): m is RegExpMatchArray => !!m)
-    .map((m) => ({ n: m[1] ? Number(m[1]) : 0, wd: WEEKDAYS.indexOf(m[2]!) }));
+  const byDayKeys = new Set<string>();
+  const byDay: Rule['byDay'] = [];
+  for (const part of (kv.BYDAY ?? '').split(',')) {
+    const m = part.match(/^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/);
+    if (!m) continue;
+    // An ordinal (2nd Monday, last Friday) belongs to MONTHLY / YEARLY only (RFC 5545), up to 53.
+    const n = m[1] && (freq === 'MONTHLY' || freq === 'YEARLY') ? Number(m[1]) : 0;
+    if (Math.abs(n) > 53) continue;
+    const key = `${n}${m[2]}`;
+    if (byDayKeys.has(key)) continue;
+    byDayKeys.add(key);
+    byDay.push({ n, wd: WEEKDAYS.indexOf(m[2]!) });
+  }
   const interval = Math.max(1, Math.min(1000, Number(kv.INTERVAL ?? 1) || 1));
   const count = kv.COUNT ? Math.max(1, Math.min(100_000, Number(kv.COUNT) || 1)) : null;
   const wkst = kv.WKST && WEEKDAYS.includes(kv.WKST) ? WEEKDAYS.indexOf(kv.WKST) : 1;
@@ -317,16 +337,19 @@ function monthDays(y: number, mo: number, rule: Rule, fallbackDay: number): numb
   }
   if (rule.byDay.length) {
     const matched: number[] = [];
+    const firstWd = weekdayOf(dayNum(y, mo, 1));
+    const byWeekday: number[][] = [[], [], [], [], [], [], []];
+    for (let d = 1; d <= last; d++) byWeekday[(firstWd + d - 1) % 7]!.push(d);
     for (const { n, wd } of rule.byDay) {
-      const all: number[] = [];
-      for (let d = 1; d <= last; d++) if (weekdayOf(dayNum(y, mo, d)) === wd) all.push(d);
+      const all = byWeekday[wd]!;
       if (n === 0) matched.push(...all);
       else {
         const pick = n > 0 ? all[n - 1] : all[all.length + n];
         if (pick) matched.push(pick);
       }
     }
-    days = rule.byMonthDay.length ? days.filter((d) => matched.includes(d)) : matched;
+    const hit = new Set(matched);
+    days = rule.byMonthDay.length ? days.filter((d) => hit.has(d)) : matched;
   }
   if (!rule.byMonthDay.length && !rule.byDay.length) days = fallbackDay <= last ? [fallbackDay] : [];
   days = [...new Set(days)].sort((a, b) => a - b);
@@ -364,8 +387,10 @@ function* ruleDays(rule: Rule, start: { y: number; mo: number; d: number }, limi
   const startNum = dayNum(start.y, start.mo, start.d);
   if (!skip) yield startNum;
   const sorted = (xs: number[]) => xs.filter((n) => n > startNum).sort((a, b) => a - b);
+  // A period costs its rule's work, not 1 (re-review, 18 Dec 2026): long BY… lists use the budget up sooner.
+  const perPeriod = 1 + rule.byDay.length + rule.byMonthDay.length + rule.byMonth.length + rule.bySetPos.length;
   for (let k = skip, periods = 0; periods < MAX_PERIODS; k += rule.interval, periods++) {
-    spend(budget);
+    spend(budget, rule.freq === 'YEARLY' ? perPeriod * Math.max(1, rule.byMonth.length) : perPeriod);
     let candidates: number[] = [];
     if (rule.freq === 'DAILY') {
       const n = startNum + k;
@@ -378,8 +403,8 @@ function* ruleDays(rule: Rule, start: { y: number; mo: number; d: number }, limi
     } else if (rule.freq === 'WEEKLY') {
       const weekStart = startNum - ((weekdayOf(startNum) - rule.wkst + 7) % 7) + k * 7;
       if (weekStart > limitDay) return;
-      const wds = rule.byDay.length ? rule.byDay.map((b) => b.wd) : [weekdayOf(startNum)];
-      candidates = Array.from({ length: 7 }, (_, i) => weekStart + i).filter((n) => wds.includes(weekdayOf(n)) && (!rule.byMonth.length || rule.byMonth.includes(fromDayNum(n).mo)));
+      const wds = new Set(rule.byDay.length ? rule.byDay.map((b) => b.wd) : [weekdayOf(startNum)]);
+      candidates = Array.from({ length: 7 }, (_, i) => weekStart + i).filter((n) => wds.has(weekdayOf(n)) && (!rule.byMonth.length || rule.byMonth.includes(fromDayNum(n).mo)));
       candidates = applySetPos(candidates, rule.bySetPos);
     } else if (rule.freq === 'MONTHLY') {
       const total = start.mo - 1 + k;
@@ -517,6 +542,18 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     if (start.allDay) lengthMs = Math.max(DAY, Math.round(lengthMs / DAY) * DAY);
     return { start, startAt, lengthMs };
   };
+  // Kept nearest today: whenever the list passes twice the limit it is cut back to the limit (re-review, 18 Dec 2026:
+  // stopping at a fixed count kept the file's first series and dropped a meeting today further down).
+  const nowMs = (opts.now ?? new Date()).getTime();
+  const away = (e: ParsedEvent) => {
+    const end = e.allDay ? e.endAt.getTime() + DAY : e.endAt.getTime();
+    return e.startAt.getTime() > nowMs ? e.startAt.getTime() - nowMs : end < nowMs ? nowMs - end : 0;
+  };
+  const nearestFirst = (a: ParsedEvent, b: ParsedEvent) => away(a) - away(b) || a.startAt.getTime() - b.startAt.getTime();
+  const keep = (e: ParsedEvent) => {
+    out.push(e);
+    if (out.length > 2 * maxEvents) out.sort(nearestFirst).length = maxEvents;
+  };
   const make = (info: ReturnType<typeof base>, uid: string, allDay: boolean, startMs: number, lengthMs: number): ParsedEvent => ({
     uid: cut(uid, 191),
     title: info.title,
@@ -527,7 +564,6 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
   });
 
   for (const e of events) {
-    if (out.length >= MAX_COLLECTED) break;
     spend(budget);
     if (prop(e, 'RECURRENCE-ID')) continue; // handled with its series (or alone, below)
     if (cancelled(e)) continue;
@@ -539,7 +575,7 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const rule = rrule ? readRule(rrule.value, zones, s.start.zone) : null;
     if (!rule) {
       const one = make(info, uid, s.start.allDay, s.startAt.getTime(), s.lengthMs);
-      if (overlaps(one)) out.push(one);
+      if (overlaps(one)) keep(one);
       continue;
     }
     const excluded = new Set<number>();
@@ -577,14 +613,13 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
       if (replacement) continue; // added below, with its own times (or not at all when cancelled)
       const one = make(info, `${uid}/${new Date(occ).toISOString()}`, s.start.allDay, occ, s.lengthMs);
       if (overlaps(one)) {
-        out.push(one);
-        if (++made >= MAX_PER_SERIES || out.length >= MAX_COLLECTED) break;
+        keep(one);
+        if (++made >= MAX_PER_SERIES) break;
       }
     }
   }
   // Changed single occurrences (their series' original day replaced above), unless cancelled.
   for (const e of events) {
-    if (out.length >= MAX_COLLECTED) break;
     spend(budget);
     const rid = prop(e, 'RECURRENCE-ID');
     if (!rid || cancelled(e)) continue;
@@ -594,14 +629,9 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const ridWhen = readWhen(rid.value, rid.params, zones, floating);
     const key = ridWhen ? instantOf(ridWhen).toISOString() : s.startAt.toISOString();
     const one = make(info, `${info.uid}/${key}`, s.start.allDay, s.startAt.getTime(), s.lengthMs);
-    if (overlaps(one)) out.push(one);
+    if (overlaps(one)) keep(one);
   }
   // Over the limit, keep the events nearest today (not the first in the file), then put them in order.
-  const nowMs = (opts.now ?? new Date()).getTime();
-  const away = (e: ParsedEvent) => {
-    const end = e.allDay ? e.endAt.getTime() + DAY : e.endAt.getTime();
-    return e.startAt.getTime() > nowMs ? e.startAt.getTime() - nowMs : end < nowMs ? nowMs - end : 0;
-  };
-  const kept = out.length > maxEvents ? out.sort((a, b) => away(a) - away(b) || a.startAt.getTime() - b.startAt.getTime()).slice(0, maxEvents) : out;
+  const kept = out.length > maxEvents ? out.sort(nearestFirst).slice(0, maxEvents) : out;
   return kept.sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.uid.localeCompare(b.uid, 'en'));
 }
