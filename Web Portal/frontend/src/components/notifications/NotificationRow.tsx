@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import type { ApiNotification } from '../../api/notifications';
 import { clockText } from '../../lib/i18n/day-words-l10n';
-import { TOUCH_SQUARE } from '../../lib/touch';
+import { TOUCH_SQUARE, TOUCH_TALL } from '../../lib/touch';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { NotificationKindIcon, notificationKindLook } from './NotificationKindIcon';
 import { TaskKey, bodyWithoutKey } from '../TaskKey';
@@ -19,6 +20,10 @@ export interface NotificationRowProps {
   onRemove: () => void;
 }
 
+/** Speed & ease of use (Dec 2026): a notice longer than this many lines (the daily digest) shows its first lines and "Show all". */
+const LONG_LINES = 4;
+const FIRST_LINES = 3;
+
 const ICON_BUTTON = `grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition-colors compact:h-7 compact:w-7 hover:bg-ground hover:text-ink focus-visible:text-ink ${TOUCH_SQUARE}`;
 
 /**
@@ -30,7 +35,12 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
   const read = !!n.readAt;
   const kind = notificationKindLook(n.type);
   const time = clockText(n.createdAt, timeZone);
-  const body = bodyWithoutKey(n.body, n.taskKey);
+  const fullBody = bodyWithoutKey(n.body, n.taskKey);
+  const lines = fullBody ? fullBody.split('\n') : [];
+  const long = lines.length > LONG_LINES;
+  const [open, setOpen] = useState(false);
+  const body = long && !open ? lines.slice(0, FIRST_LINES).join('\n') : fullBody;
+  const hidden = lines.length - FIRST_LINES;
   return (
     <li
       data-notification-id={n.id}
@@ -44,7 +54,8 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       ) : null}
       <NotificationKindIcon type={n.type} />
       {/* data-open: where the keyboard goes when a neighbouring row is removed. */}
-      <button type="button" data-open onClick={onOpen} className="min-w-0 flex-1 rounded text-start touch-wide:!min-h-11">
+      <div className="min-w-0 flex-1">
+      <button type="button" data-open onClick={onOpen} className="block w-full min-w-0 rounded text-start touch-wide:!min-h-11">
         <span className="sr-only">{t('{kind}:', { kind: kind.name })} </span>
         <span dir="auto" className={`block text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}
@@ -63,6 +74,15 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
           </span>
         ) : null}
       </button>
+      {long ? (
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+          {open ? null : <span className="text-ink-3">{t('and {count} more', { count: hidden })}</span>}
+          <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`min-h-6 font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+            {open ? t('Show less') : t('Show all')}
+          </button>
+        </span>
+      ) : null}
+      </div>
       <div className="flex flex-none items-center gap-0.5 self-start">
         {time ? <time dateTime={n.createdAt} className="me-1 text-xs tabular-nums text-ink-3">{time}</time> : null}
         <button type="button" onClick={onToggleRead} aria-label={read ? t('Mark unread: {title}', { title: n.title }) : t('Mark read: {title}', { title: n.title })} title={read ? t('Mark unread') : t('Mark read')} className={ICON_BUTTON}>
