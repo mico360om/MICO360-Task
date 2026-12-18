@@ -7,6 +7,7 @@ import { dueDayText, instantDayText } from '../lib/i18n/day-words-l10n';
 import { DEFAULT_TIME_ZONE } from '../lib/company-clock';
 import { InspectionChip } from './inspections/inspection-ui';
 import { ApprovalChip } from './approvals/ApprovalChip';
+import { WaitingBadge } from './WaitingBadge';
 import type { ExternalContactSummary } from '../lib/external-contacts';
 import { GuestsLine } from './GuestsLine';
 import { CategoryChips, type CategoryChipData } from './CategoryChip';
@@ -74,6 +75,9 @@ export interface TaskCardTask {
   found?: CardFound | null;
   /** Board search (10 Nov): a live change left it no longer found — it fades out, then goes. */
   leaving?: boolean;
+  /** Task dependencies: how many earlier tasks aren't finished ("Waiting on 2"; not on a Done task) and its id (to list them). */
+  waitingOn?: number;
+  taskId?: string;
 }
 
 export interface TaskCardProps {
@@ -252,9 +256,10 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
 
       {/* A check's chip leads the line of facts (it wraps there; beside the key, with the priority and
           the flags, it overlapped them in a narrow column and broke the key in two). */}
-      {task.awaitingApproval || task.inspection || hasDue || (c && (c.checklistTotal > 0 || c.comments > 0 || c.attachments > 0)) ? (
+      {task.awaitingApproval || task.inspection || hasDue || (task.waitingOn && task.taskId && !task.done) || (c && (c.checklistTotal > 0 || c.comments > 0 || c.attachments > 0)) ? (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {task.awaitingApproval ? <ApprovalChip /> : null}
+          {task.waitingOn && task.taskId && !task.done ? <WaitingBadge taskId={task.taskId} count={task.waitingOn} /> : null}
           {task.inspection ? <InspectionChip /> : null}
           {hasDue ? (
             // Overdue: a badge, the scheme's overdue words on its pale tint (owner, 10 Nov) — dark red on pale

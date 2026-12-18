@@ -3,6 +3,8 @@ import { archivedOf, ARCHIVE_SELECT } from '../../companies/project-archive';
 import { COMPANY_MANAGER_ROLE } from '../../auth/company-manager';
 import { DEFAULT_PERSON_KINDS } from '../../sms/sms-kinds';
 import type { MicoAiDataPort, Viewer } from '../mico-ai-data';
+import { createPrismaEarlierTasks } from '../../tasks/prisma-earlier-tasks';
+import { visibleEarlier } from '../../tasks/start-early';
 import type { MicoAiRulesPort, RuleHealth, RulePerson, RulePersonPolicy, RulePriorityRow, RuleSettingValue, TaskOrigin } from './rules-port';
 
 /**
@@ -39,6 +41,7 @@ const PERSON = { id: true, firstName: true, lastName: true, username: true } as 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function createPrismaRulesPort(deps: PrismaRulesPortDeps): MicoAiRulesPort {
+  const earlier = createPrismaEarlierTasks(deps.prisma);
   const { prisma } = deps;
 
   async function people(where: Prisma.UserWhereInput): Promise<RulePerson[]> {
@@ -187,6 +190,11 @@ export function createPrismaRulesPort(deps: PrismaRulesPortDeps): MicoAiRulesPor
     },
 
     projectHealth: (projectId) => deps.projectHealth(projectId),
+
+    async earlierOf(v, taskId) {
+      const seen = await visibleEarlier(await earlier.unfinished(taskId), (id) => deps.projectAccess.canViewTask(v.userId, v.roles, id));
+      return { keys: seen.tasks.map((t) => t.key), hidden: seen.hidden };
+    },
 
     async priorityOf(v, taskId): Promise<RulePriorityRow | null> {
       if (!deps.priorities) return null;

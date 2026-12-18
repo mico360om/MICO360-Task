@@ -12,6 +12,7 @@ import { tasksApi, type ApiTask, type DuplicateFiles, type DuplicateInput, type 
 import { ApiError } from '../../lib/api-client';
 import { todayKey } from '../../lib/due-date';
 import { dueInputValue } from '../../lib/due-display';
+import { earlierOf, startBeforeEarlierText } from '../../lib/earlier-tasks';
 import { defaultDueDay, defaultDueNote } from '../../lib/default-due';
 import { formBoardDate, scheduledNote, waitingDay } from '../../lib/scheduled-start';
 import { recurrenceSummary } from '../../lib/recurrence-summary';
@@ -204,7 +205,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const duplicating = !editing && !!duplicateOfId;
   const qc = useQueryClient();
   const timeZone = useCompanyTimeZone();
-  const ids = { title: useId(), desc: useId(), due: useId(), dueNote: useId(), dueWarn: useId(), start: useId(), startNote: useId(), startErr: useId(), titleErr: useId(), untilErr: useId(), owner: useId(), place: useId(), formNote: useId(), approvalHint: useId(), approvalLocked: useId(), teamErr: useId(), catLabel: useId(), catErr: useId(), copyNote: useId() };
+  const ids = { title: useId(), desc: useId(), due: useId(), dueNote: useId(), dueWarn: useId(), start: useId(), startNote: useId(), startErr: useId(), startEarly: useId(), titleErr: useId(), untilErr: useId(), owner: useId(), place: useId(), formNote: useId(), approvalHint: useId(), approvalLocked: useId(), teamErr: useId(), catLabel: useId(), catErr: useId(), copyNote: useId() };
 
   // One empty checklist draft for how the form opened and the form itself (so an untouched form isn't "changed").
   const [blankChecklists] = useState(emptyDraft);
@@ -600,6 +601,11 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
     if (!notStarted) return draft.startDate > today ? tx('It’s already under way, so it stays where it is.') : null;
     return scheduledNote(draft.startDate, today);
   })();
+
+  // Task dependencies (18 Dec 2026): a Start date before an unfinished earlier task's due day is warned about (never
+  // refused); only earlier tasks the person can open are used.
+  const earlierQ = useQuery({ queryKey: ['task-earlier', task?.id], queryFn: () => tasksApi(apiClient).earlier(task!.id), enabled: editing && !!task?.id, staleTime: 15_000 });
+  const startEarly = earlierQ.data && draft.startDate && !startProblem ? startBeforeEarlierText(draft.startDate, earlierOf(earlierQ.data), (iso) => dueInputValue(iso, timeZone), today) : null;
 
   // ── An inspection form (a check): finishing its inspection completes the task ──
   const formsQ = useQuery({ queryKey: ['inspection-forms'], queryFn: () => inspectionsApi(apiClient).listForms(), staleTime: 30_000 });
@@ -1277,11 +1283,16 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           value={draft.startDate}
           onChange={(e) => set({ startDate: e.target.value })}
           aria-invalid={startProblem ? true : undefined}
-          aria-describedby={[startProblem ? ids.startErr : null, startNote ? ids.startNote : null].filter(Boolean).join(' ') || undefined}
+          aria-describedby={[startProblem ? ids.startErr : null, startNote ? ids.startNote : null, startEarly ? ids.startEarly : null].filter(Boolean).join(' ') || undefined}
           className={`${fieldClass(!!startProblem)} h-11`}
         />
         {startProblem ? <p id={ids.startErr} role="alert" className="mt-1 text-xs font-medium text-danger">{startProblem}</p> : null}
         {startNote ? <p id={ids.startNote} className="mt-1 text-xs text-ink-2">{startNote}</p> : null}
+        {startEarly ? (
+          <p id={ids.startEarly} data-testid="start-before-earlier" aria-live="polite" className="mt-1 text-xs font-medium text-warning">
+            {startEarly}
+          </p>
+        ) : null}
       </div>
       <div className="min-w-0">
         <Label htmlFor={ids.due} optional>{tx('Due date')}</Label>

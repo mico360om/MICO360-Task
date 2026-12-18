@@ -17,6 +17,8 @@ import { WAIT_CATEGORIES } from '../../tasks/task-approval';
 import { TASK_SMS_KINDS, EXTRA_SMS_KINDS } from '../../sms/sms-text';
 import { PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { managesProject } from '../../projects/project-managers';
+import { isStart, START_EARLY_MESSAGE } from '../../tasks/start-early';
+import { READY_TITLE } from '../../tasks/ready-to-start';
 
 const SRC = path.resolve(__dirname, '../../..');
 const source = (rel: string) => fs.readFileSync(path.join(SRC, rel), 'utf8');
@@ -112,8 +114,22 @@ describe('the rule guide follows the code (drift)', () => {
     for (const n of [FAR_BEHIND_POINTS, RED_LATE_MIN, NO_ACTIVITY_DAYS]) expect(ar('project-health')).toContain(String(n));
   });
 
+  it('task dependencies: warn only, the stages that start a task, the warning and the notice', () => {
+    const e = en('task-dependencies');
+    expect(e).toContain(START_EARLY_MESSAGE);
+    expect(e).toContain(READY_TITLE);
+    expect(e).toMatch(/never refused/);
+    // "from Backlog or To Do into In Progress, Review or Done"; Blocked is not a start.
+    for (const from of ['BACKLOG', 'TODO']) for (const to of ['IN_PROGRESS', 'REVIEW', 'DONE']) expect(isStart(from, to)).toBe(true);
+    expect(isStart('TODO', 'BLOCKED')).toBe(false);
+    expect(e).toMatch(/from Backlog or To Do into In Progress, Review or Done/);
+    expect(e).toMatch(/Blocked is not a start/);
+    expect(ruleById('task-dependencies')!.audience).toBe('everyone');
+    expect(ar('task-dependencies')).toMatch(ARABIC);
+  });
+
   it('notifications: the kinds, the required defaults, the escalation days and Pause', () => {
-    expect(POLICY_KINDS).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation']);
+    expect(POLICY_KINDS).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart']);
     expect(en('notifications')).toContain(`${POLICY_KINDS.length} kinds`);
     expect(en('notification-company-rules')).toContain(DEFAULT_POLICY.required.join(', '));
     const e = en('escalation');

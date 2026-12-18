@@ -213,8 +213,8 @@ export interface RequestOptions {
 export interface ApiClient {
   get<T = unknown>(path: string, opts?: RequestOptions): Promise<T>;
   post<T = unknown>(path: string, body?: unknown, opts?: RequestOptions): Promise<T>;
-  put<T = unknown>(path: string, body?: unknown): Promise<T>;
-  patch<T = unknown>(path: string, body?: unknown): Promise<T>;
+  put<T = unknown>(path: string, body?: unknown, opts?: RequestOptions): Promise<T>;
+  patch<T = unknown>(path: string, body?: unknown, opts?: RequestOptions): Promise<T>;
   del<T = unknown>(path: string, opts?: RequestOptions): Promise<T>;
   /**
    * POST multipart form data (e.g. file uploads); the browser sets the boundary. With `onProgress`
@@ -649,8 +649,8 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
     return {
       get: (path, opts) => request('GET', path, undefined, opts, asUser),
       post: (path, body, opts) => request('POST', path, body, opts, asUser),
-      put: (path, body) => request('PUT', path, body, undefined, asUser),
-      patch: (path, body) => request('PATCH', path, body, undefined, asUser),
+      put: (path, body, opts) => request('PUT', path, body, opts, asUser),
+      patch: (path, body, opts) => request('PATCH', path, body, opts, asUser),
       del: (path, opts) => request('DELETE', path, undefined, opts, asUser),
       upload: (path, form, opts) => upload(path, form, opts, asUser),
       getText: (path) => getText(path, asUser),

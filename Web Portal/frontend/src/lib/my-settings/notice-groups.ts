@@ -13,7 +13,7 @@ export interface NoticeGroup {
 }
 
 export const NOTICE_GROUPS: readonly NoticeGroup[] = [
-  { id: 'tasks', label: msg('Tasks'), keys: ['superUrgent', 'assigned', 'dueSoon', 'reminders', 'overdue', 'inactivity', 'status', 'projectAdded', 'ruleTexts'] },
+  { id: 'tasks', label: msg('Tasks'), keys: ['superUrgent', 'assigned', 'dueSoon', 'reminders', 'overdue', 'inactivity', 'readyToStart', 'status', 'projectAdded', 'ruleTexts'] },
   { id: 'talk', label: msg('Comments & @mentions'), keys: ['mentions', 'comments'] },
   { id: 'approvals', label: msg('Approvals & escalations'), keys: ['approvals', 'approvalWaiting', 'escalation', 'escalationAdmin'] },
   { id: 'meetings', label: msg('Meetings'), keys: ['meetings'] },

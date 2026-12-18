@@ -11,6 +11,7 @@ import { columnEntryChange, defaultCompanyTimeZone } from './task-status';
 import { dueDateOnEntry } from '../projects/project-task-settings';
 import { boardDayAfterStartEdit, newTaskBoardDay } from './scheduled-start';
 import type { ExternalContactFields } from './external-contacts';
+import { isStart, StartEarlyError, type EarlierTask, type StartCheck } from './start-early';
 import {
   approvalOnEntry,
   firstOpenColumn,
@@ -179,6 +180,10 @@ export interface TaskServiceDeps {
    * fix #15: also a step after a new task was saved (`what` names it) — the task stands and is returned.
    */
   onError?: (err: unknown, taskId: string, what?: string) => void;
+  /** Task dependencies (18 Dec 2026): a task's unfinished earlier tasks ("Blocked by"); absent: never checked. */
+  earlier?: { unfinished(taskId: string): Promise<EarlierTask[]> };
+  /** A task was started while earlier tasks were unfinished (confirmed, or not asked): its activity line. */
+  onStartedEarly?: (task: TaskRecord, earlier: EarlierTask[], actorId?: string, offline?: OfflineStamp) => void | Promise<void>;
 }
 
 /** How many consecutive key numbers to try when concurrent creates race for the same one. */
@@ -216,7 +221,7 @@ export interface CheckedUpdate {
 const sameInstant = (a: Date | null | undefined, b: Date | null | undefined): boolean =>
   (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
 
-export function createTaskService({ tasks, projects, now = () => new Date(), timeZone = defaultCompanyTimeZone(), onMoved, onCreated, onUpdated, onDeleting, checklistPercent, inspectionForms, approvals, onError, superUrgent }: TaskServiceDeps) {
+export function createTaskService({ tasks, projects, now = () => new Date(), timeZone = defaultCompanyTimeZone(), onMoved, onCreated, onUpdated, onDeleting, checklistPercent, inspectionForms, approvals, onError, superUrgent, earlier, onStartedEarly }: TaskServiceDeps) {
   /** Super Urgent set or removed by a person: only those who may (a change with no person — a sweep — isn't checked). */
   async function assertSuperUrgent(actorId: string | undefined, projectId: string, words: string): Promise<void> {
     if (!superUrgent || !actorId) return;
@@ -273,7 +278,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
    * instead of completing when the mover can't approve (task-approval). `unchanged`: it already waits
    * and someone who can't approve finished it again — nothing is to be written.
    */
-  async function columnChange(current: TaskRecord, columnId: string, actorId?: string, at?: Date): Promise<{ patch: UpdateTaskData; event: ApprovalEvent | null; unchanged: boolean; guarded: boolean }> {
+  async function columnChange(current: TaskRecord, columnId: string, actorId?: string, at?: Date): Promise<{ patch: UpdateTaskData; event: ApprovalEvent | null; unchanged: boolean; guarded: boolean; category?: string }> {
     const column = await requireColumn(columnId, current.projectId);
     let target = { columnId, category: column.category };
     let approval: UpdateTaskData = {};
@@ -293,7 +298,29 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     // An approval step, or a move of a task that waits: saved only from the version just read, so an
     // approval (or a send-back) made meanwhile is never overwritten by a move computed before it.
     const guarded = event !== null || isAwaitingApproval(current);
-    return { patch: { columnId: target.columnId, ...change, ...approval }, event, unchanged: false, guarded };
+    return { patch: { columnId: target.columnId, ...change, ...approval }, event, unchanged: false, guarded, category: target.category };
+  }
+
+  /**
+   * Task dependencies (warn only): a move that starts `current` while earlier tasks are unfinished. Asked
+   * (the website): refused with the list (StartEarlyError, 409) so the person can choose; otherwise the list,
+   * for the activity line once the change is saved. Not a start, or nothing unfinished: none.
+   */
+  async function startGate(current: TaskRecord, toCategory: string | undefined, startCheck: StartCheck | undefined): Promise<EarlierTask[]> {
+    if (!earlier || !isStart(current.columnCategory, toCategory)) return [];
+    const open = await earlier.unfinished(current.id);
+    if (open.length && startCheck === 'ask') throw new StartEarlyError(open);
+    return open;
+  }
+
+  /** The early start's activity line — best effort: the change is saved. */
+  async function startedEarly(task: TaskRecord, open: EarlierTask[], actorId: string | undefined, offline: OfflineStamp | undefined): Promise<void> {
+    if (!open.length || !onStartedEarly) return;
+    try {
+      await onStartedEarly(task, open, actorId, offline);
+    } catch (err) {
+      onError?.(err, task.id, 'recording an early start');
+    }
   }
 
   /** A step after a new task was saved: a failure is logged (onError) and never fails the create. */
@@ -429,7 +456,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
      * `requireNewest`: the change is meant for its series' newest copy (a schedule's Stop or Edit):
      * refused (409) when this is an earlier copy now — the repeat moved on — or it no longer repeats.
      */
-    opts: { requireNewest?: boolean; offline?: OfflineStamp } = {},
+    opts: { requireNewest?: boolean; offline?: OfflineStamp; startCheck?: StartCheck } = {},
   ): Promise<TaskRecord> {
     const current = await getTask(id);
     const offline = notBeforeMade(current, opts.offline);
@@ -484,9 +511,11 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let columnChanged = moving;
     let event: ApprovalEvent | null = null;
     let guardVersion = expectedVersion;
+    let early: EarlierTask[] = [];
     if (moving) {
       const c = await columnChange(subject, columnId, actorId, offline?.madeAt);
       if (c.guarded && guardVersion === undefined) guardVersion = current.version;
+      if (!c.unchanged) early = await startGate(current, c.category, opts.startCheck);
       if (c.unchanged) {
         // It already waits and was finished again: the move changes nothing (any other field is saved).
         columnChanged = false;
@@ -552,6 +581,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     }
 
     if (columnChanged || event) await moved(updated, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, offline);
+    await startedEarly(updated, early, actorId, offline);
     await onUpdated?.(current, updated, actorId, offline);
     return updated;
   }
@@ -568,7 +598,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     expectedVersion?: number,
     scope: 'one' | 'series' = 'one',
     actorId?: string,
-    opts: { requireNewest?: boolean; offline?: OfflineStamp } = {},
+    opts: { requireNewest?: boolean; offline?: OfflineStamp; startCheck?: StartCheck } = {},
   ): Promise<CheckedUpdate> {
     for (let attempt = 0; ; attempt++) {
       const current = await getTask(id);
@@ -590,7 +620,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
    * `expectedVersion` it moves only if nobody changed the task since that version, in the same
    * statement (VERSION_CONFLICT otherwise): two moves made from one reading can't both happen.
    */
-  async function moveTask(id: string, columnId: string, position?: number, actorId?: string, opts: { expectedVersion?: number; offline?: OfflineStamp } = {}): Promise<TaskRecord> {
+  async function moveTask(id: string, columnId: string, position?: number, actorId?: string, opts: { expectedVersion?: number; offline?: OfflineStamp; startCheck?: StartCheck } = {}): Promise<TaskRecord> {
     const current = await getTask(id);
     const offline = notBeforeMade(current, opts.offline);
     const stale = () => new ConflictError('This task was changed by someone else. Reload and try again.', 'VERSION_CONFLICT');
@@ -599,10 +629,12 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     let patch: UpdateTaskData = { columnId };
     let event: ApprovalEvent | null = null;
     let guardVersion = opts.expectedVersion;
+    let early: EarlierTask[] = [];
     if (columnId !== current.columnId) {
       const c = await columnChange(current, columnId, actorId, offline?.madeAt);
       // It already waits and someone who can't approve finished it again: nothing changes.
       if (c.unchanged) return current;
+      early = await startGate(current, c.category, opts.startCheck);
       patch = c.patch;
       event = c.event;
       if (c.guarded && guardVersion === undefined) guardVersion = current.version;
@@ -617,6 +649,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
       throw err;
     }
     await moved(after, current.columnId, actorId, event ? { approval: event, requestedById: current.approvalRequestedById ?? null } : null, offline);
+    await startedEarly(after, early, actorId, offline);
     return after;
   }
 

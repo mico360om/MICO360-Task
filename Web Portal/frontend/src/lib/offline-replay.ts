@@ -64,7 +64,8 @@ async function replayMutation(m: QueuedMutation): Promise<void> {
     if (m.kind === 'task.move') {
       // A move is idempotent by nature (PATCH to a target column); the API takes no expectedVersion for it.
       const p = m.payload as { id: string; toColumnId: string };
-      await api.move(p.id, p.toColumnId);
+      // Task dependencies: replayed later, with nobody to ask — it goes through (the server records an early start).
+      await api.move(p.id, p.toColumnId, undefined, { ask: false });
       return;
     }
     if (m.kind === 'appreciation.accept') {

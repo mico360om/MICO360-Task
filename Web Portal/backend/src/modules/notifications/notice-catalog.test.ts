@@ -14,6 +14,7 @@ import { noteNoticeTitle } from '../appreciations/appreciation-rules';
 import { SMS_HEALTH_WORDS } from '../sms/sms-health';
 import { NOT_DELIVERED_WORDS } from '../sms/sms-not-delivered';
 import { nudgeNotice, weeklyNotice } from '../ai-projects/lang';
+import { READY_TITLE } from '../tasks/ready-to-start';
 import NOTICES from '../../locales/ar/e-notices.json';
 
 /**
@@ -280,5 +281,11 @@ describe('notice titles and bodies in Arabic (e-notices.json)', () => {
         if (d && Object.prototype.hasOwnProperty.call(NOTICES, d.k)) expect.fail(`${file}: "${key}" is matched by the notice key "${d.k}"`);
       }
     }
+  });
+});
+
+describe('task dependencies (18 Dec 2026): the "Ready to start" notice in Arabic', () => {
+  it('its title is a notice key with Arabic', () => {
+    expectArabic(READY_TITLE);
   });
 });

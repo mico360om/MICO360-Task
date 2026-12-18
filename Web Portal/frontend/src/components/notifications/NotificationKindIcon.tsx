@@ -33,6 +33,8 @@ const LOOKS: Record<string, KindLook> = {
   TASK_CLIENT_SIGN_OFF: { id: 'client-sign-off', name: msg('Client sign-off'), tone: 'text-success bg-success-soft', paths: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m16 11 2 2 4-4" /></> },
   MEETING_REMINDER: { id: 'meeting', name: msg('Meeting'), tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
   MEETING_ROOM: { id: 'meeting', name: msg('Meeting room'), tone: 'text-brand bg-brand/10', paths: <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></> },
+  // Task dependencies (18 Dec 2026): its last earlier task is finished — it can start.
+  TASK_READY: { id: 'ready', name: msg('Ready to start'), tone: 'text-success bg-success-soft', paths: <><circle cx="12" cy="12" r="9" /><path d="m10 8 6 4-6 4z" /></> },
   TASK_STATUS: { id: 'status', name: msg('Status change'), tone: 'text-ink-2 bg-ground', paths: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></> },
   // Automatic rules (15 Dec 2026): a notice an administrator's rule sent.
   TASK_RULE: { id: 'rule', name: msg('Automatic rule'), tone: 'text-brand bg-brand/10', paths: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /> },

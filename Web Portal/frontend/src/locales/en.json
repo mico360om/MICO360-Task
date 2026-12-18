@@ -732,6 +732,7 @@
   "Apply changes to": "Apply changes to",
   "Apply edits to": "Apply edits to",
   "Apply {priority}": "Apply {priority}",
+  "Applying starts them anyway: it is noted in each task’s activity.": "Applying starts them anyway: it is noted in each task’s activity.",
   "Appreciated today": "Appreciated today",
   "Appreciated today by {name}": "Appreciated today by {name}",
   "Appreciated today by {name} — open My appreciations": "Appreciated today by {name} — open My appreciations",
@@ -1812,6 +1813,7 @@
   "Couldn’t load the companies.": "Couldn’t load the companies.",
   "Couldn’t load the companies. {problem}": "Couldn’t load the companies. {problem}",
   "Couldn’t load the due checks.": "Couldn’t load the due checks.",
+  "Couldn’t load the earlier tasks.": "Couldn’t load the earlier tasks.",
   "Couldn’t load the files.": "Couldn’t load the files.",
   "Couldn’t load the forms.": "Couldn’t load the forms.",
   "Couldn’t load the inspections.": "Couldn’t load the inspections.",
@@ -2638,6 +2640,7 @@
   "Earlier": "Earlier",
   "Earlier contacts on this project": "Earlier contacts on this project",
   "Earlier signed revisions": "Earlier signed revisions",
+  "Earlier tasks aren’t finished yet": "Earlier tasks aren’t finished yet",
   "Early each month, administrators and managers get last month’s summary (each in their own language).": "Early each month, administrators and managers get last month’s summary (each in their own language).",
   "Early warnings": "Early warnings",
   "Easy to read out, like Kite-Mango-Ripple-Fern-472": "Easy to read out, like Kite-Mango-Ripple-Fern-472",
@@ -3525,6 +3528,7 @@
   "It repeats: its next copies will be made in {project}.": "It repeats: its next copies will be made in {project}.",
   "It said: {reason}": "It said: {reason}",
   "It shows the projects you own or manage. An administrator can name you as a project’s manager.": "It shows the projects you own or manage. An administrator can name you as a project’s manager.",
+  "It starts before {key} is due ({day}), and {key} isn’t finished yet.": "It starts before {key} is due ({day}), and {key} isn’t finished yet.",
   "It stays in the list, marked Cancelled; its other repeats go ahead.": "It stays in the list, marked Cancelled; its other repeats go ahead.",
   "It stopped early: {error}": "It stopped early: {error}",
   "It stops at once and its run history goes with it. Changes it already made stay. To pause it instead, switch it off.": "It stops at once and its run history goes with it. Changes it already made stay. To pause it instead, switch it off.",
@@ -4995,6 +4999,7 @@
   "Not signed in anywhere.": "Not signed in anywhere.",
   "Not started": "Not started",
   "Not started · {time}": "Not started · {time}",
+  "Not started: its earlier tasks aren’t finished yet.": "Not started: its earlier tasks aren’t finished yet.",
   "Not taken (N/A)": "Not taken (N/A)",
   "Not tested": "Not tested",
   "Not the temporary one.": "Not the temporary one.",
@@ -5878,6 +5883,7 @@
   "Reading {name}…": "Reading {name}…",
   "Reading…": "Reading…",
   "Ready": "Ready",
+  "Ready to start": "Ready to start",
   "Ready-made rules": "Ready-made rules",
   "Real-time": "Real-time",
   "Reason": "Reason",
@@ -6993,6 +6999,7 @@
   "Some changes may not have been sent. Sign out anyway?": "Some changes may not have been sent. Sign out anyway?",
   "Some lessons changed since you finished. Review the ones marked “Review” — your certificate stays valid meanwhile.": "Some lessons changed since you finished. Review the ones marked “Review” — your certificate stays valid meanwhile.",
   "Some of the words": "Some of the words",
+  "Some of these tasks wait on earlier tasks that aren’t finished:": "Some of these tasks wait on earlier tasks that aren’t finished:",
   "Someone": "Someone",
   "Someone I pick": "Someone I pick",
   "Someone away?": "Someone away?",
@@ -7056,6 +7063,7 @@
   "Start an inspection for this task": "Start an inspection for this task",
   "Start another inspection": "Start another inspection",
   "Start another project": "Start another project",
+  "Start anyway": "Start anyway",
   "Start date": "Start date",
   "Start from": "Start from",
   "Start from a ready-made rule and change it as you like, or start from a blank one.": "Start from a ready-made rule and change it as you like, or start from a blank one.",
@@ -7538,6 +7546,7 @@
   "The draft, its lessons and its files are deleted. This can’t be undone.": "The draft, its lessons and its files are deleted. This can’t be undone.",
   "The due date": "The due date",
   "The due date can’t be before the start.": "The due date can’t be before the start.",
+  "The earlier tasks a task of yours waits on are all finished": "The earlier tasks a task of yours waits on are all finished",
   "The end date can’t be after today. Still showing {from} – {to}.": "The end date can’t be after today. Still showing {from} – {to}.",
   "The end must be after the start.": "The end must be after the start.",
   "The end time can’t be before the start time.": "The end time can’t be before the start time.",
@@ -7967,6 +7976,7 @@
   "This task is {days} days overdue.": "This task is {days} days overdue.",
   "This task repeats, so the next one was created: {key} · {title}, due {date}.": "This task repeats, so the next one was created: {key} · {title}, due {date}.",
   "This task repeats, so the next one was created: {key} · {title}.": "This task repeats, so the next one was created: {key} · {title}.",
+  "This task waits on earlier tasks that aren’t finished:": "This task waits on earlier tasks that aren’t finished:",
   "This task was deleted.": "This task was deleted.",
   "This text is in English for now.": "This text is in English for now.",
   "This was done already.": "This was done already.",
@@ -8467,6 +8477,15 @@
   "Waiting for your approval ({count})": "Waiting for your approval ({count})",
   "Waiting for your sign-off": "Waiting for your sign-off",
   "Waiting for {name}’s approval": "Waiting for {name}’s approval",
+  "Waiting on these earlier tasks:": "Waiting on these earlier tasks:",
+  "Waiting on {count}": {
+    "one": "Waiting on {count}",
+    "other": "Waiting on {count}"
+  },
+  "Waiting on {count} earlier tasks": {
+    "one": "Waiting on {count} earlier task",
+    "other": "Waiting on {count} earlier tasks"
+  },
   "Waiting on {count} open tasks": {
     "one": "Waiting on {count} open task",
     "other": "Waiting on {count} open tasks"
@@ -8786,6 +8805,7 @@
   "You can send {left} more this week.": "You can send {left} more this week.",
   "You can send {left} more this week. Remove {extra}.": "You can send {left} more this week. Remove {extra}.",
   "You can share with the team of a project you run.": "You can share with the team of a project you run.",
+  "You can start anyway: it is noted in the task’s activity.": "You can start anyway: it is noted in the task’s activity.",
   "You can undo it from the notice that follows.": "You can undo it from the notice that follows.",
   "You can undo it straight away, or restore it from the task’s history for 30 days.": "You can undo it straight away, or restore it from the task’s history for 30 days.",
   "You cancelled on Microsoft’s page — nothing was connected.": "You cancelled on Microsoft’s page — nothing was connected.",
@@ -9900,6 +9920,16 @@
   "start": "start",
   "start date {day}": "start date {day}",
   "start {day}": "start {day}",
+  "started this task before {count} earlier tasks were finished": {
+    "one": "started this task before {count} earlier task was finished",
+    "other": "started this task before {count} earlier tasks were finished"
+  },
+  "started this task before {keys} and {count} earlier tasks you can’t see were finished": {
+    "one": "started this task before {keys} and {count} earlier task you can’t see were finished",
+    "other": "started this task before {keys} and {count} earlier tasks you can’t see were finished"
+  },
+  "started this task before {keys} was finished": "started this task before {keys} was finished",
+  "started this task before {keys} were finished": "started this task before {keys} were finished",
   "starts {day}": "starts {day}",
   "status": "status",
   "status|Open": "Open",
@@ -10523,6 +10553,10 @@
     "one": "{count} door screen",
     "other": "{count} door screens"
   },
+  "{count} earlier tasks you can’t see aren’t finished yet.": {
+    "one": "{count} earlier task you can’t see isn’t finished yet.",
+    "other": "{count} earlier tasks you can’t see aren’t finished yet."
+  },
   "{count} emails": {
     "one": "{count} email",
     "other": "{count} emails"
@@ -10746,6 +10780,10 @@
   "{count} more checklist items on {day}": {
     "one": "{count} more checklist item on {day}",
     "other": "{count} more checklist items on {day}"
+  },
+  "{count} more earlier tasks you can’t see aren’t finished either.": {
+    "one": "{count} more earlier task you can’t see isn’t finished either.",
+    "other": "{count} more earlier tasks you can’t see aren’t finished either."
   },
   "{count} more in other companies": {
     "one": "{count} more in other companies",
@@ -11145,6 +11183,10 @@
     "one": "{count} task will change.",
     "other": "{count} tasks will change."
   },
+  "{count} tasks you can’t see": {
+    "one": "{count} task you can’t see",
+    "other": "{count} tasks you can’t see"
+  },
   "{count} times": {
     "one": "{count} time",
     "other": "{count} times"
@@ -11408,6 +11450,7 @@
   "{item}: made ({key}).": "{item}: made ({key}).",
   "{item}: made.": "{item}: made.",
   "{item}: not made, it no longer fails.": "{item}: not made, it no longer fails.",
+  "{keys} and {hidden}": "{keys} and {hidden}",
   "{keys} become separate tasks again, with their own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.": "{keys} become separate tasks again, with their own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.",
   "{keys} becomes a separate task again, with its own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.": "{keys} becomes a separate task again, with its own number, comments, files, checklist and people as at the merge. Anything added to {main} since stays on {main}.",
   "{keys} to save · Esc to cancel": "{keys} to save · Esc to cancel",
@@ -11442,6 +11485,7 @@
   "{key} no longer waits for approval.": "{key} no longer waits for approval.",
   "{key} stays in {to} (the merge moved it from {from}).": "{key} stays in {to} (the merge moved it from {from}).",
   "{key} unarchived — back on its board.": "{key} unarchived — back on its board.",
+  "{key} waits on {earlier}": "{key} waits on {earlier}",
   "{key} was merged into this task by {name}.": "{key} was merged into this task by {name}.",
   "{key} was merged into this task on {day} by {name}.": "{key} was merged into this task on {day} by {name}.",
   "{key} was merged into this task on {day}.": "{key} was merged into this task on {day}.",

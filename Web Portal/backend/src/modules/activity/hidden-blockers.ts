@@ -32,8 +32,19 @@ const otherTask = (row: ActivityLike): string | null => {
   return typeof id === 'string' ? id : null;
 };
 
+/** Task dependencies: a STARTED_EARLY line's earlier tasks ({ id, key } each). */
+const earlierOf = (row: ActivityLike): { id: string; key?: unknown }[] => {
+  if (row.action !== 'STARTED_EARLY' || !row.meta || typeof row.meta !== 'object') return [];
+  const list = (row.meta as Record<string, unknown>).earlier;
+  return Array.isArray(list) ? list.filter((e): e is { id: string } => !!e && typeof e === 'object' && typeof (e as { id?: unknown }).id === 'string') : [];
+};
+
+/**
+ * Also "started before MICO-12, MICO-14 were finished" (task dependencies, 18 Dec 2026): the earlier tasks the
+ * reader can't open are taken out of its list and only counted (`hidden`).
+ */
 export async function withoutHiddenBlockers<T extends ActivityLike>(rows: T[], canOpen: (taskId: string) => Promise<boolean>): Promise<T[]> {
-  const ids = [...new Set(rows.map(otherTask).filter((id): id is string => id !== null))];
+  const ids = [...new Set([...rows.map(otherTask).filter((id): id is string => id !== null), ...rows.flatMap((r) => earlierOf(r).map((e) => e.id))])];
   if (!ids.length) return rows;
   const open = new Set<string>();
   for (let i = 0; i < ids.length; i += CHECK_AT_ONCE) {
@@ -42,6 +53,12 @@ export async function withoutHiddenBlockers<T extends ActivityLike>(rows: T[], c
     batch.forEach((id, j) => seen[j] && open.add(id));
   }
   return rows.map((row) => {
+    const list = earlierOf(row);
+    if (list.length) {
+      const shown = list.filter((e) => open.has(e.id));
+      if (shown.length === list.length) return row;
+      return { ...row, meta: { ...(row.meta as Record<string, unknown>), earlier: shown, hidden: list.length - shown.length } };
+    }
     const id = otherTask(row);
     if (id === null || open.has(id)) return row;
     const hidden = LINKED[row.action]!.hidden;

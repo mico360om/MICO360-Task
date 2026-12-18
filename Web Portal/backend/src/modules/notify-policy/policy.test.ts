@@ -32,12 +32,19 @@ describe('policy kinds', () => {
 
   it('Training Center (R13): one "training" row holds every training notice — bell and push on, email off, not required', () => {
     // Release B: with the Calendar's 'reminders' row (My reminders) after Due soon.
-    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation']);
+    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart']);
     expect(KIND_TYPES.training).toEqual(['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION']);
     for (const t of KIND_TYPES.training) expect(policyKindOfType(t)).toBe('training');
     expect(DEFAULT_POLICY.channels.training).toEqual({ bell: true, push: true, email: false });
     expect(DEFAULT_POLICY.required).not.toContain('training');
     expect(REMINDER_KINDS as readonly string[]).not.toContain('training');
+  });
+
+  it('task dependencies (18 Dec 2026): "Ready to start" is a row of its own — bell and push on, email off, not required', () => {
+    expect(KIND_TYPES.readyToStart).toEqual(['TASK_READY']);
+    expect(policyKindOfType('TASK_READY')).toBe('readyToStart');
+    expect(DEFAULT_POLICY.channels.readyToStart).toEqual({ bell: true, push: true, email: false });
+    expect(DEFAULT_POLICY.required).not.toContain('readyToStart');
   });
 
   it('the reminder kinds are the planner’s own', () => {

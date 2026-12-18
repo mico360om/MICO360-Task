@@ -34,6 +34,7 @@ import { PriorityBadge } from '../ui/PriorityBadge';
 import { TaskKey } from '../TaskKey';
 import { ProjectAvatar } from '../ProjectAvatar';
 import { ApprovalChip } from '../approvals/ApprovalChip';
+import { WaitingBadge } from '../WaitingBadge';
 import { InspectionChip } from '../inspections/inspection-ui';
 import { ClientEyeIcon } from '../TaskCard';
 import { FlagIcon } from '../project-dashboard/parts';
@@ -379,9 +380,10 @@ export function TaskTable({
               done={done}
               lead={marks}
             />
-            {t.approvalRequestedAt || t.inspectionFormId ? (
+            {t.approvalRequestedAt || t.inspectionFormId || (t.waitingOn && !done) ? (
               <span className="flex flex-wrap gap-1">
                 {t.approvalRequestedAt ? <ApprovalChip /> : null}
+                {t.waitingOn && !done ? <WaitingBadge taskId={t.id} count={t.waitingOn} /> : null}
                 {t.inspectionFormId ? <InspectionChip /> : null}
               </span>
             ) : null}

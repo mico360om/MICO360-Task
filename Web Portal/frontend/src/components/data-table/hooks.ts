@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../stores/auth-store';
 import { readTableMemory, saveFailureText, writeTableMemory, type SortState, type TableFilters, type TableMemory } from '../../lib/data-table';
 import { readUserValue, writeUserValue } from '../../lib/user-storage';
+import { isStartCancelled } from '../../api/tasks';
 
 /**
  * A table's sort, filters and shown columns, remembered for the signed-in person on this page on this
@@ -110,7 +111,8 @@ export function useRowEdits<Row>() {
           else next.set(id, { base, patch: kept, tokens });
           return next;
         });
-        setError(saveFailureText(err));
+        // Task dependencies: Cancel in the "Earlier tasks aren’t finished yet" warning only puts it back.
+        if (!isStartCancelled(err)) setError(saveFailureText(err));
         return false;
       }
     },

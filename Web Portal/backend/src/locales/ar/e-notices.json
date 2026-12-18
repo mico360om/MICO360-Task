@@ -500,5 +500,6 @@
   "Question about {course}": "سؤال عن {course}",
   "Problem reported: {course}": "بلاغ عن مشكلة: {course}",
   "Next repeat created: {key} · {title} (due {day})": "أُنشئ التكرار التالي: {key} · {title} (الاستحقاق {day})",
-  "Next repeat created: {key} · {title}": "أُنشئ التكرار التالي: {key} · {title}"
+  "Next repeat created: {key} · {title}": "أُنشئ التكرار التالي: {key} · {title}",
+  "Ready to start: its earlier tasks are finished": "جاهزة للبدء: انتهت مهامها السابقة"
 }

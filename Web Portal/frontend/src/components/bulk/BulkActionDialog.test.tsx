@@ -217,3 +217,38 @@ describe('BulkActionDialog: choosing the change', () => {
     expect(posts[0]!.body.action).toEqual({ type: 'guests', add: ['g1'] });
   });
 });
+
+// Task dependencies (18 Dec 2026, warn only): one combined warning in the confirmation of a bulk start.
+describe('BulkActionDialog: earlier tasks not finished yet', () => {
+  it('lists each waiting task with its earlier tasks (the hidden ones counted); Apply still applies', async () => {
+    answer = (body) =>
+      json({
+        data: result({
+          dryRun: !!body.dryRun,
+          changed: [
+            { id: 't1', key: 'RIG-1', title: 'Pour the slab', projectId: 'p1', earlier: { keys: ['RIG-7', 'RIG-8'], hidden: 1 } },
+            { id: 't2', key: 'RIG-2', title: 'Set out', projectId: 'p1', earlier: { keys: [], hidden: 2 } },
+            { id: 't4', key: 'RIG-4', title: 'Fix rebar', projectId: 'p1' },
+          ],
+          skipped: [],
+        }),
+      });
+    const { onApplied } = show('status');
+    const dialog = screen.getByRole('dialog', { name: 'Change the status of 3 tasks' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'In Progress' }));
+    const box = await screen.findByTestId('bulk-earlier');
+    expect(box).toHaveTextContent('Earlier tasks aren’t finished yet');
+    expect(box).toHaveTextContent('RIG-1 waits on RIG-7, RIG-8 and 1 task you can’t see');
+    expect(box).toHaveTextContent('RIG-2 waits on 2 tasks you can’t see');
+    expect(box).not.toHaveTextContent('RIG-4');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalled());
+  });
+
+  it('no warning when nothing waits', async () => {
+    show('status');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' }));
+    await screen.findByRole('dialog', { name: 'Move 3 tasks to Done?' });
+    expect(screen.queryByTestId('bulk-earlier')).toBeNull();
+  });
+});

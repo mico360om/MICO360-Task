@@ -803,5 +803,77 @@
     "other": "تنسخ {key} {count} ضيف إلى قائمة الشركة الجديدة."
   },
   "{key} drops task field: {names}.": "تُسقط {key} حقل المهمة: {names}.",
-  "{key} drops task fields: {names}.": "تُسقط {key} حقول المهمة: {names}."
+  "{key} drops task fields: {names}.": "تُسقط {key} حقول المهمة: {names}.",
+  "started this task before {keys} and {count} earlier tasks you can’t see were finished": {
+    "zero": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "one": "بدأ هذه المهمة قبل انتهاء {keys} ومهمة سابقة لا يمكنك رؤيتها",
+    "two": "بدأ هذه المهمة قبل انتهاء {keys} ومهمتين سابقتين لا يمكنك رؤيتهما",
+    "few": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهام سابقة لا يمكنك رؤيتها",
+    "many": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهمة سابقة لا يمكنك رؤيتها",
+    "other": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهمة سابقة لا يمكنك رؤيتها"
+  },
+  "started this task before {keys} were finished": "بدأ هذه المهمة قبل انتهاء {keys}",
+  "started this task before {count} earlier tasks were finished": {
+    "zero": "بدأ هذه المهمة قبل انتهاء مهامها السابقة",
+    "one": "بدأ هذه المهمة قبل انتهاء مهمة سابقة",
+    "two": "بدأ هذه المهمة قبل انتهاء مهمتين سابقتين",
+    "few": "بدأ هذه المهمة قبل انتهاء {count} مهام سابقة",
+    "many": "بدأ هذه المهمة قبل انتهاء {count} مهمة سابقة",
+    "other": "بدأ هذه المهمة قبل انتهاء {count} مهمة سابقة"
+  },
+  "started this task before {keys} was finished": "بدأ هذه المهمة قبل انتهاء {keys}",
+  "Applying starts them anyway: it is noted in each task’s activity.": "التطبيق يبدؤها على أي حال، ويُسجَّل ذلك في سجل نشاط كل مهمة.",
+  "Couldn’t load the earlier tasks.": "تعذّر تحميل المهام السابقة.",
+  "Earlier tasks aren’t finished yet": "المهام السابقة لم تنتهِ بعد",
+  "It starts before {key} is due ({day}), and {key} isn’t finished yet.": "تبدأ قبل موعد استحقاق {key} ({day})، و{key} لم تنتهِ بعد.",
+  "Not started: its earlier tasks aren’t finished yet.": "لم تبدأ: مهامها السابقة لم تنتهِ بعد.",
+  "Ready to start": "جاهزة للبدء",
+  "Some of these tasks wait on earlier tasks that aren’t finished:": "بعض هذه المهام بانتظار مهام سابقة لم تنتهِ:",
+  "Start anyway": "ابدأ على أي حال",
+  "The earlier tasks a task of yours waits on are all finished": "انتهت كل المهام السابقة التي تنتظرها إحدى مهامك",
+  "This task waits on earlier tasks that aren’t finished:": "هذه المهمة بانتظار مهام سابقة لم تنتهِ:",
+  "Waiting on these earlier tasks:": "بانتظار هذه المهام السابقة:",
+  "You can start anyway: it is noted in the task’s activity.": "يمكنك البدء على أي حال، ويُسجَّل ذلك في سجل نشاط المهمة.",
+  "{keys} and {hidden}": "{keys} و{hidden}",
+  "{key} waits on {earlier}": "{key} بانتظار {earlier}",
+  "Waiting on {count}": {
+    "zero": "بانتظار {count}",
+    "one": "بانتظار {count}",
+    "two": "بانتظار {count}",
+    "few": "بانتظار {count}",
+    "many": "بانتظار {count}",
+    "other": "بانتظار {count}"
+  },
+  "Waiting on {count} earlier tasks": {
+    "zero": "بانتظار {count} مهمة سابقة",
+    "one": "بانتظار مهمة سابقة واحدة",
+    "two": "بانتظار مهمتين سابقتين",
+    "few": "بانتظار {count} مهام سابقة",
+    "many": "بانتظار {count} مهمة سابقة",
+    "other": "بانتظار {count} مهمة سابقة"
+  },
+  "{count} earlier tasks you can’t see aren’t finished yet.": {
+    "zero": "لا توجد مهام سابقة لا يمكنك رؤيتها لم تنتهِ.",
+    "one": "مهمة سابقة واحدة لا يمكنك رؤيتها لم تنتهِ بعد.",
+    "two": "مهمتان سابقتان لا يمكنك رؤيتهما لم تنتهيا بعد.",
+    "few": "{count} مهام سابقة لا يمكنك رؤيتها لم تنتهِ بعد.",
+    "many": "{count} مهمة سابقة لا يمكنك رؤيتها لم تنتهِ بعد.",
+    "other": "{count} مهمة سابقة لا يمكنك رؤيتها لم تنتهِ بعد."
+  },
+  "{count} more earlier tasks you can’t see aren’t finished either.": {
+    "zero": "ولا توجد مهام سابقة أخرى لا يمكنك رؤيتها.",
+    "one": "ومهمة سابقة أخرى لا يمكنك رؤيتها لم تنتهِ أيضًا.",
+    "two": "ومهمتان سابقتان أخريان لا يمكنك رؤيتهما لم تنتهيا أيضًا.",
+    "few": "و{count} مهام سابقة أخرى لا يمكنك رؤيتها لم تنتهِ أيضًا.",
+    "many": "و{count} مهمة سابقة أخرى لا يمكنك رؤيتها لم تنتهِ أيضًا.",
+    "other": "و{count} مهمة سابقة أخرى لا يمكنك رؤيتها لم تنتهِ أيضًا."
+  },
+  "{count} tasks you can’t see": {
+    "zero": "{count} مهمة لا يمكنك رؤيتها",
+    "one": "مهمة واحدة لا يمكنك رؤيتها",
+    "two": "مهمتين لا يمكنك رؤيتهما",
+    "few": "{count} مهام لا يمكنك رؤيتها",
+    "many": "{count} مهمة لا يمكنك رؤيتها",
+    "other": "{count} مهمة لا يمكنك رؤيتها"
+  }
 }

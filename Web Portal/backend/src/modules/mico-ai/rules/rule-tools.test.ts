@@ -189,6 +189,13 @@ describe('why_task: the real checks, per role', () => {
     expect(r.detailRefs).toEqual([{ type: 'task', id: 't1', label: 'RIG-1', url: '?task=t1' }]);
   });
 
+  it('task dependencies: a task not started whose earlier tasks aren’t finished — start with a warning, hidden ones counted', async () => {
+    const { r } = await ask(EMPLOYEE, 'why_task', { task: 'RIG-1' });
+    expect(row(r, 'Start (move to In Progress)')).toMatchObject({ allowed: 'Yes, with a warning', why: 'Earlier tasks aren’t finished yet: RIG-0 and 1 earlier task you can’t see. You may start anyway; it is recorded in the task’s activity.' });
+    const other = await ask(PM, 'why_task', { task: 'RIG-2' });
+    expect(row(other.r, 'Start (move to In Progress)')).toBeUndefined();
+  });
+
   it('project manager: deletes what they created; not a task someone else made for another person', async () => {
     const own = await ask(PM, 'why_task', { task: 'RIG-1' });
     expect(row(own.r, 'Delete')!.allowed).toBe('Yes');

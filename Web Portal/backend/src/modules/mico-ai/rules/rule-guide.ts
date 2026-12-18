@@ -23,6 +23,8 @@ import { PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_MESSAGE } from '../../companies
 import { COMPANY_MANAGER_WORDS } from '../../auth/company-manager';
 import { TASK_SMS_KINDS, EXTRA_SMS_KINDS } from '../../sms/sms-text';
 import type { RuleLevel } from './rule-access';
+import { START_EARLY_MESSAGE } from '../../tasks/start-early';
+import { READY_TITLE } from '../../tasks/ready-to-start';
 
 export interface Words {
   en: string;
@@ -138,6 +140,18 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
       ar: 'يستطيع المسؤولون نقل أي مهمة. أما غيرهم فيجب أن يدير مشروع المهمة والمشروع الجديد كليهما. ولا تُنقل المهام إلا إلى مشاريع مفتوحة (غير مكتملة ولا مؤرشفة). وتأخذ المهمة الرقم التالي في المشروع الجديد (ويظل رقمها القديم يدل عليها)، ومن ليس في الفريق الجديد يُضاف إليه أو يُلغى إسناده — بحسب اختيار من ينقلها.',
     },
     code: ['modules/tasks/task-move-service.ts'],
+  },
+  {
+    id: 'task-dependencies',
+    title: { en: 'Earlier tasks (Blocked by): starting a task too early', ar: 'المهام السابقة (معلّقة على): بدء مهمة مبكرًا' },
+    keywords: ['blocked by', 'blocks', 'dependency', 'dependencies', 'earlier task', 'waiting on', 'start early', 'start anyway', 'ready to start', 'معلقة على', 'تعتمد على', 'مهمة سابقة', 'بانتظار', 'البدء مبكرا', 'جاهزة للبدء'],
+    audience: 'everyone',
+    owner: 'project',
+    text: {
+      en: `A task can list earlier tasks it is "Blocked by". Starting it (moving it from Backlog or To Do into In Progress, Review or Done) while one of them isn't finished shows a warning ("${START_EARLY_MESSAGE}") with Start anyway or Cancel; it is never refused, and starting anyway is recorded in the task's activity. Moving it to Blocked is not a start. An earlier task counts as finished when it is Done or archived; one in the Recycle Bin doesn't hold anything back. Cards show "Waiting on" with how many are unfinished, and the people assigned get "${READY_TITLE}" once, when the last one is finished. Earlier tasks you can't open are counted, never named.`,
+      ar: 'يمكن أن تذكر المهمة مهامًا سابقة «معلّقة عليها». وعند بدئها (نقلها من «قائمة الانتظار» أو «للتنفيذ» إلى «قيد التنفيذ» أو «المراجعة» أو «منجزة») وإحدى تلك المهام لم تنتهِ بعد، يظهر تحذير مع خياري «ابدأ على أي حال» و«إلغاء»؛ ولا يُرفض البدء أبدًا، ويُسجَّل البدء المبكر في سجل نشاط المهمة. ونقلها إلى «معطّلة» لا يُعد بدءًا. وتُعد المهمة السابقة منتهية إذا كانت منجزة أو مؤرشفة، ولا تعيق المهمةُ الموجودة في سلة المحذوفات شيئًا. وتُظهر البطاقات «بانتظار» مع عدد المهام غير المنتهية، ويتلقى المُسندة إليهم إشعار «جاهزة للبدء» مرة واحدة عند انتهاء آخرها. أما المهام السابقة التي لا يمكنك فتحها فتُعد ولا تُسمّى.',
+    },
+    code: ['modules/tasks/start-early.ts', 'modules/tasks/ready-to-start.ts', 'modules/tasks/prisma-earlier-tasks.ts'],
   },
   {
     id: 'task-merge',

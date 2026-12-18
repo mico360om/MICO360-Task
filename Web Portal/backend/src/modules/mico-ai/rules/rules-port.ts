@@ -123,6 +123,8 @@ export interface MicoAiRulesPort {
   projectHealth(projectId: string): Promise<RuleHealth | null>;
   /** The task's row in the person's My Priorities Today (null: not on it). */
   priorityOf?(viewer: Viewer, taskId: string): Promise<RulePriorityRow | null>;
+  /** Task dependencies: its unfinished earlier tasks — the keys the person may open, the others counted. */
+  earlierOf?(viewer: Viewer, taskId: string): Promise<{ keys: string[]; hidden: number }>;
   /** Owner, named manager and MANAGER members of a project. */
   projectManagers(projectId: string): Promise<RulePerson[]>;
   /** The administrators and company Managers of these companies (administrators of no company: all of them). */

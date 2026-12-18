@@ -83,6 +83,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   meetings: 'a meeting reminder or room notice',
   training: 'a training course notice',
   appreciation: 'someone appreciated you',
+  readyToStart: 'the last earlier task of a task assigned to you was finished, so it is ready to start',
 };
 const OTHER_TYPES: Record<string, string> = {
   CHAT_MESSAGE: 'a direct chat message to you',
@@ -256,6 +257,15 @@ export function createRuleTools({ data, rules, timeZone, now = () => new Date() 
       const no = 'No';
       const rows: ResultRow[] = [];
       rows.push(row('Edit', blocked ? no : yes, blocked ?? 'Anyone who can open a task can edit it.'));
+      // Task dependencies (warn only): a task not started yet whose earlier tasks aren't all finished.
+      if (!done && !blocked && (t.column.category === 'BACKLOG' || t.column.category === 'TODO') && rules.earlierOf) {
+        const e = await rules.earlierOf(s.viewer, t.id);
+        if (e.keys.length || e.hidden) {
+          const named = e.keys.join(', ');
+          const unseen = e.hidden ? `${e.hidden} earlier task${e.hidden === 1 ? '' : 's'} you can’t see` : '';
+          rows.push(row('Start (move to In Progress)', 'Yes, with a warning', `Earlier tasks aren’t finished yet: ${[named, unseen].filter(Boolean).join(' and ')}. You may start anyway; it is recorded in the task’s activity.`));
+        }
+      }
       if (!done) {
         const needs = t.needsApproval && !mayManage;
         rows.push(row('Complete (move to Done)', blocked ? no : needs ? 'Yes, then it waits for approval' : yes, blocked ?? (needs ? 'This task needs approval and you can’t approve it: it waits in Review until an approver approves it.' : t.needsApproval ? 'You can approve it, so finishing it approves it.' : 'Anyone who can open it can finish it.')));

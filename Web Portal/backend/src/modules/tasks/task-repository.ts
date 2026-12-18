@@ -81,6 +81,8 @@ export interface TaskRecord {
   assignees?: PersonSummary[];
   /** Lightweight aggregate counts for card badges (present on list). */
   counts?: { comments: number; attachments: number; checklistDone: number; checklistTotal: number };
+  /** Task dependencies (list rows): how many earlier tasks are unfinished — "Waiting on N" (0 once it is done). */
+  waitingOn?: number;
   /**
    * Its external contacts in short — the first one's name and company, how many, every name and
    * company — for cards, list rows, search and the company filter; null when it has none.

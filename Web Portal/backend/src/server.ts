@@ -68,6 +68,9 @@ import { createMoveNotifier } from './modules/tasks/task-move-notices';
 import { createTaskMergeService, type MergeResult, type UndoResult } from './modules/task-merge/merge-service';
 import { mergedNoticeTitle } from './modules/task-merge/merge-rules';
 import { createStatusChangeEffects, type StatusChangeEffects } from './modules/tasks/task-status-effects';
+import { createPrismaEarlierTasks, createPrismaReadyPorts } from './modules/tasks/prisma-earlier-tasks';
+import { createReadyToStart } from './modules/tasks/ready-to-start';
+import { STARTED_EARLY, startedEarlyMeta } from './modules/tasks/start-early';
 import { createNextRepeatNotices, outsideNextOccurrences, toNextOccurrence, type NextOccurrence } from './modules/tasks/next-occurrence';
 import { currentRule } from './lib/rule-marks';
 import { createPrismaApprovalSource } from './modules/tasks/prisma-approval-source';
@@ -561,6 +564,9 @@ async function main(): Promise<void> {
   let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
   /** SMS alerts: wake the SMS sweep soon (a task became Super Urgent, someone was assigned); set once it exists. */
   let smsKick: () => void = () => {};
+  /** Task dependencies (18 Dec 2026): started while earlier tasks were unfinished — its activity line (set below). */
+  let onStartedEarly: (task: TaskRec, earlier: import('./modules/tasks/start-early').EarlierTask[], actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
+  const earlierTasks = createPrismaEarlierTasks(prisma);
 
   const companyTz = resolveTimeZone(env.COMPANY_TIMEZONE);
   /** 16 Dec 2026: a repeating task's next copy as answers carry it (next-occurrence). */
@@ -620,6 +626,9 @@ async function main(): Promise<void> {
     onDeleting: (task) => onTaskDeleting(task),
     // A task can carry an inspection form (a scheduled check): only a form that is there.
     inspectionForms: { isLive: async (id) => (await prisma.inspectionForm.count({ where: { id, deletedAt: null } })) > 0 },
+    // Task dependencies (warn only): its unfinished earlier tasks; a start made anyway is recorded.
+    earlier: earlierTasks,
+    onStartedEarly: (task, earlier, actorId, offline) => onStartedEarly(task, earlier, actorId, offline),
   });
 
   // The next occurrence lands on today's board in the company time zone.
@@ -1318,6 +1327,12 @@ async function main(): Promise<void> {
     await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'UNASSIGNED', meta: { assigneeId: userId, assignee, ...(released !== undefined ? { released } : {}) }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
   };
 
+  // Task dependencies: "started this task before MICO-12, MICO-14 were finished" (by whoever started it).
+  onStartedEarly = async (task, earlier, actorId, offline) => {
+    if (!actorId) return;
+    await activityService.record({ taskId: task.id, projectId: task.projectId, userId: actorId, action: STARTED_EARLY, meta: startedEarlyMeta(earlier), ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
+  };
+
   // An edit: one activity row listing what changed (old → new), so the timeline can say it.
   onTaskUpdated = async (before, after, actorId, offline) => {
     await taskSearchIndex.taskChanged(after.id);
@@ -1356,6 +1371,15 @@ async function main(): Promise<void> {
   });
   const rolesOf = async (userId: string): Promise<string[]> =>
     (await prisma.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } })).map((r) => r.role.name);
+  // Task dependencies (18 Dec 2026): "Ready to start" to a waiting task's assignees when its last earlier task is
+  // finished (Done or archived) — once only, not when it already started, each person's notification settings decide.
+  const readyPorts = createPrismaReadyPorts(prisma);
+  const readyToStart = createReadyToStart({
+    ...readyPorts,
+    recipients: async (taskId, actorId) => visibleTaskRecipients(taskId, await readyPorts.assigneeIds(taskId), actorId),
+    notify: (n) => notificationService.notify(n),
+    onError: (err, taskId) => logger.error('ready to start: the notice failed', { err, taskId }),
+  });
   statusChanged = createStatusChangeEffects({
     column: (id) => prisma.kanbanColumn.findUnique({ where: { id }, select: { name: true, category: true } }),
     // 16 Dec 2026: on-schedule series too (their start day dates one with no due day) — not a scheduled inspection check.
@@ -1411,6 +1435,7 @@ async function main(): Promise<void> {
     keepApprovalOnCopy: (copyId) => prisma.task.update({ where: { id: copyId }, data: { needsApproval: true } }),
     // 1.23.7: a shared task finished (or approved): clients who may sign it off are told (bell + email).
     clientReady: async (taskId) => clientNotices?.signOffReady(taskId),
+    blockerFinished: (taskId, actorId) => readyToStart(taskId, actorId),
     notify: (n) => notificationService.notify(n),
     record: (entry) => activityService.record(entry),
     onError: (err, taskId) => logger.error('action items could not follow their task', { err, taskId }),
@@ -1800,6 +1825,8 @@ async function main(): Promise<void> {
     audit: (entry) => auditService.record(entry),
     onChanged: async (t, archived) => {
       await taskSearchIndex.taskChanged(t.id);
+      // Task dependencies: an archived task no longer holds anything back — the tasks waiting on it may be ready.
+      if (archived) await readyToStart(t.id);
       if (archived) broadcast(t.projectId, 'task:deleted', { id: t.id, archived: true });
       else broadcast(t.projectId, 'task:created', await taskService.getTask(t.id));
     },
@@ -3784,6 +3811,7 @@ async function main(): Promise<void> {
       logger,
     }),
     taskService,
+    earlierTasks: (taskId) => earlierTasks.unfinished(taskId),
     taskMoveService,
     taskMergeService,
     binService, // Recycle Bin

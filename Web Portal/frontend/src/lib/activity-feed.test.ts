@@ -456,3 +456,19 @@ describe('Duplicate Task in a task’s history', () => {
     expect(items.map((i) => i.text)).toEqual(['duplicated this task as MSSP-41', 'duplicated this task as MSSP-40']);
   });
 });
+
+describe('task dependencies: started before earlier tasks were finished (18 Dec 2026)', () => {
+  const line = (meta: Record<string, unknown>) => buildTimeline([e('a1', 'STARTED_EARLY', 'Sara', 1, meta)])[0]!;
+  it('names the earlier tasks', () => {
+    expect(line({ earlier: [{ id: 'a', key: 'MICO-12' }, { id: 'b', key: 'MICO-14' }] })).toMatchObject({ kind: 'other', text: 'started this task before MICO-12 and MICO-14 were finished' });
+    expect(line({ earlier: [{ id: 'a', key: 'MICO-12' }] }).text).toBe('started this task before MICO-12 was finished');
+  });
+  it('counts the ones the reader can’t see, never naming them', () => {
+    expect(line({ earlier: [{ id: 'a', key: 'MICO-12' }], hidden: 1 }).text).toBe('started this task before MICO-12 and 1 earlier task you can’t see were finished');
+    expect(line({ earlier: [], hidden: 2 }).text).toBe('started this task before 2 earlier tasks were finished');
+  });
+  it('is a line of its own, never folded into the move', () => {
+    const items = buildTimeline([e('a2', 'STARTED_EARLY', 'Sara', 2, { earlier: [{ id: 'a', key: 'MICO-12' }] }), e('a1', 'MOVED', 'Sara', 1, { from: 'To Do', to: 'In Progress' })]);
+    expect(items.map((i) => i.kind)).toEqual(['other', 'moved']);
+  });
+});

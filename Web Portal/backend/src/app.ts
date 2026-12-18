@@ -312,6 +312,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** Object-level view authorization (T2.7). When present, task/column/member/comment reads are gated to accessible projects. */
   projectAccess?: ProjectAccess;
   taskService?: TaskService;
+  /** Task dependencies (18 Dec 2026): a task's unfinished earlier tasks (GET /tasks/:id/earlier, bulk's warning). */
+  earlierTasks?: (taskId: string) => Promise<import('./modules/tasks/start-early').EarlierTask[]>;
   /** 1.23.7: a task's file was shown to clients ("Show to client"): their notices. */
   onFileShownToClient?: (attachmentId: string) => void | Promise<void>;
   /** Moving tasks to another project (move-targets, move-preview, move-to-project). */
@@ -1166,6 +1168,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           binDeleted: deps.binService ? (e) => deps.binService!.deleted(e) : undefined,
           binNotice: deps.binService ? (viewer, taskId) => deps.binService!.noticeFor(viewer, taskId) : undefined,
           seriesSize: deps.seriesSize,
+          earlierTasks: deps.earlierTasks,
           projectOwnerOf: deps.projectService
             ? async (projectId) => (await deps.projectService!.getProject(projectId)).ownerId
             : undefined,

@@ -655,3 +655,28 @@ describe('review fixes', () => {
     expect(u.restored[0]).toMatchObject({ key: 'RIG-1', projectId: 'rig' });
   });
 });
+
+// Task dependencies (18 Dec 2026, warn only): the confirmation of a bulk status change that STARTS tasks lists,
+// per task, its unfinished earlier tasks (the ones the person can't open counted, never named) — one combined
+// warning on the website; applying goes through (each early start is recorded by the single-task move).
+describe('a bulk start: the earlier tasks not finished yet, in the confirmation', () => {
+  it('a start (To do → Review or Done) carries them; a task with none, or a move that isn’t a start, does not', async () => {
+    const w = world();
+    const asked: string[][] = [];
+    w.ports.earlierOf = async (_a, ids) => {
+      asked.push([...ids]);
+      return new Map([['t1', { keys: ['RIG-9'], hidden: 1 }]]);
+    };
+    const dry = await w.service.run(sara, { taskIds: ['t1', 't3'], action: { type: 'status', status: 'DONE' }, dryRun: true });
+    expect(dry.changed.find((c) => c.id === 't1')!.earlier).toEqual({ keys: ['RIG-9'], hidden: 1 });
+    expect(dry.changed.find((c) => c.id === 't3')!.earlier).toBeUndefined();
+    expect(asked).toEqual([['t1', 't3']]);
+    // Back to To do from Done is not a start: not asked.
+    const back = await w.service.run(sara, { taskIds: ['t7'], action: { type: 'status', status: 'TODO' }, dryRun: true });
+    expect(back.changed[0]!.earlier).toBeUndefined();
+    expect(asked).toHaveLength(1);
+    // Applying goes through.
+    const r = await w.service.run(sara, { taskIds: ['t1'], action: { type: 'status', status: 'DONE' } });
+    expect(r.changed.map((c) => c.id)).toEqual(['t1']);
+  });
+});

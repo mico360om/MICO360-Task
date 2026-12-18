@@ -7,6 +7,7 @@ import { checklistTreeSchema } from './checklist-tree-schema';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { NotFoundError } from '../../lib/http-errors';
 import type { TaskService } from './task-service';
+import { START_CHECK_HEADER, StartEarlyError, startCheckOf, visibleEarlier, type EarlierTask } from './start-early';
 import type { CarryForwardService } from './carry-forward-service';
 import type { TagService } from './tag-service';
 import type { AssigneeService } from './assignee-service';
@@ -264,6 +265,8 @@ export interface TaskRouteDeps {
   seriesSize?: (seriesId: string) => Promise<number>;
   /** Recycle Bin: a deleted task opened — 'TASK_DELETED' for its project's people, null for anyone else. */
   binNotice?: (viewer: { id: string; roles: string[] }, taskId: string) => Promise<'TASK_DELETED' | null>;
+  /** Task dependencies (18 Dec 2026): a task's unfinished earlier tasks (GET /tasks/:id/earlier). */
+  earlierTasks?: (taskId: string) => Promise<EarlierTask[]>;
 }
 
 /** Recycle Bin: what opening a deleted task answers its project's people (the app and extension read any 404 as gone). */
@@ -454,6 +457,21 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     return clashes.map((c) => ({ ...c, changedBy: found[c.field]?.changedBy ?? null, changedAt: found[c.field]?.changedAt ?? lastChange }));
   }
 
+  /**
+   * Task dependencies: the website's opt-in (X-Start-Check) — never for an offline replay (it must not stop on a
+   * question nobody is there to answer; the change goes ahead and is recorded).
+   */
+  const startCheckFor = (req: FastifyRequest, offline: unknown) => (offline || req.headers['x-offline-change'] === '1' ? undefined : startCheckOf(req.headers[START_CHECK_HEADER]));
+  /** A start asked about: the unfinished earlier tasks the caller may open, the others counted (never named). */
+  async function namedForCaller<T>(req: FastifyRequest, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (err) {
+      if (err instanceof StartEarlyError) throw new StartEarlyError(err.earlier, await visibleEarlier(err.earlier, (taskId) => assertTaskView(req, taskId)));
+      throw err;
+    }
+  }
+
   // Reject a task the caller can't see (404 — don't reveal that it exists).
   async function assertTaskView(req: FastifyRequest, id: string): Promise<boolean> {
     if (!deps.canViewTask) return true;
@@ -562,19 +580,28 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
     const { expectedVersion, scope, requireNewest, base, ...patch } = updateSchema.parse(req.body);
-    const opts = { requireNewest, offline: offlineStampOf(req, deps.offlineSecret) };
+    const offline = offlineStampOf(req, deps.offlineSecret);
+    const opts = { requireNewest, offline, startCheck: startCheckFor(req, offline) };
     if (base) {
       // Offline app: field by field — a field someone else changed meanwhile clashes, the rest is saved.
-      const { result: checked, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => taskService.updateTaskWithBase(id, patch, base, expectedVersion, scope, req.user!.id, opts));
+      const { result: checked, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => namedForCaller(req, () => taskService.updateTaskWithBase(id, patch, base, expectedVersion, scope, req.user!.id, opts)));
       if (checked.applied.length) deps.broadcast?.(checked.task.projectId, 'task:updated', checked.task);
       if (checked.clashes.length) throw new EditConflictError(await whoChanged(checked.task, checked.clashes), checked.applied);
       return { data: checked.task, nextOccurrence };
     }
     // A `columnId` here is handled as a move (same project only, completion status follows). 16 Dec 2026: a
     // repeating task finished by it answers its next copy too (nextOccurrence; null when none was made).
-    const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, opts));
+    const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () => namedForCaller(req, () => taskService.updateTask(id, patch, expectedVersion, scope, req.user!.id, opts)));
     deps.broadcast?.(task.projectId, 'task:updated', task);
     return { data: task, nextOccurrence };
+  });
+
+  // Task dependencies: a task's unfinished earlier tasks — those the caller may open named, the rest counted.
+  app.get('/tasks/:id/earlier', { preHandler: guard.authenticate }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    if (!(await assertTaskView(req, id))) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Task not found.' } });
+    const list = deps.earlierTasks ? await deps.earlierTasks(id) : [];
+    return { data: await visibleEarlier(list, (taskId) => assertTaskView(req, taskId)) };
   });
 
   // Kanban drag-and-drop persistence (T7.3) — broadcasts to everyone on the board (M4).
@@ -584,8 +611,9 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       return reply.status(403).send({ error: { code: 'FORBIDDEN', message: 'You do not have permission to do that.' } });
     }
     const { columnId, position } = moveSchema.parse(req.body);
+    const offline = offlineStampOf(req, deps.offlineSecret);
     const { result: task, nextOccurrence } = await withNextOccurrences(deps.nextOccurrences, () =>
-      taskService.moveTask(id, columnId, position, req.user!.id, { offline: offlineStampOf(req, deps.offlineSecret) }),
+      namedForCaller(req, () => taskService.moveTask(id, columnId, position, req.user!.id, { offline, startCheck: startCheckFor(req, offline) })),
     );
     deps.broadcast?.(task.projectId, 'task:moved', task);
     return { data: task, nextOccurrence };

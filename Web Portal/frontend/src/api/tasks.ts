@@ -1,4 +1,5 @@
-import type { ApiClient } from '../lib/api-client';
+import { ApiError, type ApiClient, type RequestOptions } from '../lib/api-client';
+import { t } from '../lib/i18n';
 import type { ChecklistTree } from '../lib/checklist-tree';
 import type { RecurrenceRule } from '../lib/recurrence';
 import type { ExternalContactDraft, ExternalContactSummary } from '../lib/external-contacts';
@@ -82,6 +83,8 @@ export interface ApiTask {
   updatedAt: string;
   /** Optimistic-concurrency version (bumped on every update/move). */
   version?: number;
+  /** Task dependencies: how many of its earlier tasks ("Blocked by") aren't finished (list rows; 0 once it is Done). */
+  waitingOn?: number;
   /** A milestone: a key date or deliverable of its project (older servers leave it out). */
   isMilestone?: boolean;
   /** Task archive: when it was archived (null/absent: it isn't) — read-only and out of every board and list until unarchived. */
@@ -367,6 +370,34 @@ function createHeaders(opts?: CreateTaskOptions): { headers: Record<string, stri
   return Object.keys(headers).length ? { headers } : undefined;
 }
 
+/**
+ * Task dependencies (18 Dec 2026, warn only). The website asks the server to check a start (X-Start-Check: ask):
+ * while earlier tasks aren't finished it answers 409 EARLIER_TASKS_NOT_FINISHED with their list, and the person
+ * chooses Start anyway (sent again, confirmed) or Cancel (START_CANCELLED: put back, nothing said). The dialog is
+ * loaded only then (lib/start-early). `ask: false`: a change replayed later, with nobody to ask.
+ */
+export interface StartOptions {
+  ask?: boolean;
+}
+export const START_EARLY_CODE = 'EARLIER_TASKS_NOT_FINISHED';
+export const START_CANCELLED = 'START_CANCELLED';
+
+/** The person chose Cancel in the "Earlier tasks aren't finished yet" warning (quiet: the change is put back). */
+export const isStartCancelled = (e: unknown): boolean => e instanceof ApiError && e.code === START_CANCELLED;
+
+async function askingToStart<T>(send: (opts?: RequestOptions) => Promise<T>, opts?: StartOptions): Promise<T> {
+  if (opts?.ask === false) return send();
+  try {
+    return await send({ headers: { 'X-Start-Check': 'ask' } });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== START_EARLY_CODE) throw e;
+    const { confirmStart } = await import('../lib/start-early');
+    // Quiet on the Board, the task panel and the Table; elsewhere these words show.
+    if (!(await confirmStart(e.details))) throw new ApiError(409, START_CANCELLED, t('Not started: its earlier tasks aren’t finished yet.'));
+    return send({ headers: { 'X-Start-Check': 'confirmed' } });
+  }
+}
+
 export function tasksApi(client: ApiClient) {
   return {
     /** The task as a document: an Excel workbook or a PDF. */
@@ -414,11 +445,12 @@ export function tasksApi(client: ApiClient) {
         /** Meant for its repeating series' newest copy (a schedule): 409 RECURRENCE_NOT_NEWEST otherwise. */
         requireNewest?: boolean;
       },
-    ) => client.put<WithNext>(`/tasks/${id}`, patch).then(taskWithNotice),
-    move: (id: string, columnId: string, position?: number) =>
-      client
-        .patch<WithNext>(`/tasks/${id}/move`, { columnId, ...(position !== undefined ? { position } : {}) })
-        .then(taskWithNotice),
+      opts?: StartOptions,
+    ) => askingToStart((h) => client.put<WithNext>(`/tasks/${id}`, patch, h), opts).then(taskWithNotice),
+    move: (id: string, columnId: string, position?: number, opts?: StartOptions) =>
+      askingToStart((h) => client.patch<WithNext>(`/tasks/${id}/move`, { columnId, ...(position !== undefined ? { position } : {}) }, h), opts).then(taskWithNotice),
+    /** Task dependencies: its unfinished earlier tasks (the ones the person can't open counted, never named). */
+    earlier: (id: string) => client.get<{ data: { tasks: unknown[]; hidden: number } }>(`/tasks/${id}/earlier`).then((r) => r.data),
     remove: (id: string, scope?: 'series') =>
       client.del<void>(scope ? `/tasks/${id}?scope=${scope}` : `/tasks/${id}`),
     /** Duplicate Task: the review form's pre-fill (only what the person may see). */
