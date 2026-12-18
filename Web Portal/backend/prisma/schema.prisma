@@ -250,6 +250,9 @@ model User {
   /// 1.34.1 (review 7 Dec 2026, row 60): this person's AI requests counted per company-local day.
   aiUsageDays          AiUsageDay[]
 
+  /// Calendar integration (18 Dec 2026): the person's pasted Google / Outlook calendar links.
+  calendarLinks              CalendarLink[]
+
   @@index([status])
   @@index([departmentId])
   @@index([primaryCompanyId])
@@ -331,6 +334,8 @@ model Company {
   /// 1.29: the buildings this company is one of the companies of (a building can be in several).
   buildingLinks      BuildingCompany[]
   rooms              Room[]
+  /// Calendar integration (18 Dec 2026): the company's company-wide important events.
+  calendarEvents     CalendarEvent[]
 
   @@index([status])
   @@map("companies")
@@ -437,6 +442,8 @@ model Project {
   roomBookings   RoomBooking[]
   /// Custom task fields (15 Dec 2026): its own extra fields on its tasks ("Site", "Cost"), in order.
   taskFields     ProjectTaskField[]
+  /// Calendar integration (18 Dec 2026): the project's important events.
+  calendarEvents CalendarEvent[]
 
   @@index([status])
   @@index([managerId])
@@ -4073,4 +4080,85 @@ model AiFileFacts {
   file     Attachment @relation(fields: [fileId], references: [id], onDelete: Cascade)
 
   @@map("ai_file_facts")
+}
+
+/// Calendar integration (owner, 18 Dec 2026): an important event's kind (each its own colour and icon on the Calendar).
+enum CalendarEventKind {
+  EVENT
+  DEADLINE
+  SITE_VISIT
+  AUDIT
+  OTHER
+}
+
+/// Calendar integration: an important event of one project (projectId) or of a whole company (companyId) — exactly one
+/// is set. All day: startAt/endAt are the UTC midnights of its first and last day (both inclusive); otherwise instants.
+/// Project events are added by whoever runs the project (and company Managers, administrators); company-wide ones by the
+/// company's administrators and Managers. No reminders or invitations.
+model CalendarEvent {
+  id          String            @id @default(cuid())
+  title       String            @db.VarChar(200)
+  kind        CalendarEventKind @default(EVENT)
+  allDay      Boolean           @default(true)
+  startAt     DateTime
+  endAt       DateTime
+  location    String?           @db.VarChar(200)
+  notes       String?           @db.Text
+  projectId   String?
+  companyId   String?
+  createdById String            @db.VarChar(191)
+  updatedById String?           @db.VarChar(191)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  project     Project?          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  company     Company?          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, startAt])
+  @@index([companyId, startAt])
+  @@index([startAt])
+  @@map("calendar_events")
+}
+
+/// Calendar integration: a person's pasted private calendar link (Google / Outlook iCal address), at most 3 each. The
+/// address is kept encrypted (settings/secret-box) and never shown again in full; urlHint is its host only. Read by the
+/// calendar-links sweep about every 30 minutes; status 'new' | 'ok' | 'error' with a problem code when it failed.
+model CalendarLink {
+  id          String              @id @default(cuid())
+  userId      String
+  name        String              @db.VarChar(60)
+  color       String              @db.VarChar(9)
+  urlEnc      String              @db.Text
+  urlHint     String              @db.VarChar(120)
+  status      String              @default("new") @db.VarChar(16)
+  problem     String?             @db.VarChar(32)
+  lastTriedAt DateTime?
+  lastOkAt    DateTime?
+  eventCount  Int                 @default(0)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events      CalendarLinkEvent[]
+
+  @@index([userId])
+  @@index([lastTriedAt])
+  @@map("calendar_links")
+}
+
+/// Calendar integration: the events copied from a calendar link (read-only; seen by that person alone). Replaced on
+/// each successful read; removed with the link.
+model CalendarLinkEvent {
+  id       String       @id @default(cuid())
+  linkId   String
+  userId   String       @db.VarChar(191)
+  uid      String       @db.VarChar(191)
+  title    String       @db.VarChar(300)
+  location String?      @db.VarChar(300)
+  allDay   Boolean      @default(false)
+  startAt  DateTime
+  endAt    DateTime
+  link     CalendarLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startAt])
+  @@index([linkId])
+  @@map("calendar_link_events")
 }
