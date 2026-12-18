@@ -79,7 +79,7 @@ function BriefBody({ brief, onOpenTask, wide }: { brief: BriefAnswer; onOpenTask
               <ul className="flex flex-col gap-1.5">
                 {f.meetings.map((m) => (
                   <li key={m.id} className="text-sm">
-                    <Link to={`/meetings/${m.id}`} className="font-medium text-ink hover:underline">
+                    <Link to={`/meetings/${m.id}`} className="inline-block min-h-6 py-0.5 font-medium text-ink hover:underline">
                       <span className="tabular-nums text-ink-2">{m.time}</span> <bdi dir="auto">{m.title}</bdi>
                     </Link>
                     {m.location ? <span className="text-ink-2"> · <bdi dir="auto">{m.location}</bdi></span> : null}
@@ -124,11 +124,12 @@ function TaskGroup({ title, tone, tasks, onOpenTask }: { title: string; tone: st
   return (
     <div>
       <h3 className={`mb-1 text-xs font-semibold ${tone}`}>{title} ({tasks.length})</h3>
+      {/* Ease of use (Dec 2026): each row at least 24px tall, so a finger lands on the right one. */}
       <ul className="flex flex-col gap-1">
         {tasks.map((t) => (
-          <li key={t.id} className="flex min-w-0 items-baseline gap-2 text-sm">
+          <li key={t.id} className="flex min-w-0 items-center gap-2 text-sm">
             <TaskKeyButton value={t.key} title={t.title} onClick={() => onOpenTask(t.id)} />
-            <button type="button" onClick={() => onOpenTask(t.id)} className="min-w-0 truncate text-start text-ink hover:underline" dir="auto">{t.title}</button>
+            <button type="button" onClick={() => onOpenTask(t.id)} className="min-h-6 min-w-0 truncate text-start text-ink hover:underline" dir="auto">{t.title}</button>
             {t.project ? <span dir="auto" className="shrink-0 text-xs text-ink-2">{t.project}</span> : null}
           </li>
         ))}

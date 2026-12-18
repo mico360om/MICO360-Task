@@ -66,6 +66,13 @@ describe('Your day (Morning brief)', () => {
     expect(screen.queryByTestId('your-day-sentence')).toBeNull();
   });
 
+  it('its task and meeting rows are at least 24px tall to tap (speed and ease of use, Dec 2026)', async () => {
+    api.brief.mockResolvedValue({ facts: facts(), sentence: null, state: 'ready', madeAt: 'x', note: null, canRefresh: true });
+    wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+    expect((await screen.findByText('Send the drawings')).className).toContain('min-h-6');
+    expect(screen.getByText('Site walk').closest('a')!.className).toContain('min-h-6');
+  });
+
   it('an empty day says so', async () => {
     api.brief.mockResolvedValue({ facts: facts({ overdue: [], meetings: [], changes: { total: 0, items: [] } }), sentence: null, state: 'empty', madeAt: null, note: null, canRefresh: false });
     wrap(<YourDayWidget onOpenTask={() => {}} size="small" />);

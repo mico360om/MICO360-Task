@@ -17,6 +17,18 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - Calendar integration. Important events on the Calendar: an event, deadline, site visit, audit or other date for one project or for a whole company. A project’s events are added, changed and deleted by whoever runs the project, the company’s Managers and administrators; a company-wide event by that company’s administrators and Managers. Everyone in the project or company sees them on the Calendar (Month, Week, Day and Agenda), on the project’s dashboard and in their calendar feed. Every change is in the audit log, and Delete asks first. Milestones and each project’s start and target dates now show on the Calendar too (read-only; click to open), and so do your own room bookings that aren’t already a meeting (not while meeting rooms are switched off). New in My settings → Calendar: add up to 3 of your own Google or Outlook calendars by pasting their private iCal link, with a name and colour, Test and Remove. They are read about every 30 minutes (or with Refresh), about 3 months back and 6 ahead, and only you see them: never your team, the Team view, the calendar feed or MICO AI. Links are kept encrypted and never shown again in full; only https links to public addresses are read, with size and time limits. A link that stops working shows a plain reason in My settings. The Calendar’s Show menu turns each of these on or off for you. In English and Arabic.
 
+### Improvements
+- Faster on big sites: the Dashboard’s Due soon list, the Calendar, Reports and the task panel no longer download every task. The Dashboard reads only the few open tasks it shows; the Calendar reads only what it draws and the first 200 overdue tasks (most urgent first, “Show all” reads the rest); Reports read only the projects, person and dates on screen, and the page’s charts share one read; the task panel names linked tasks straight away and reads the project’s task list only when you pick a blocking task. The figures and lists are the same as before.
+- The website starts faster: the first download is about 14% smaller, and the sign-in page, the celebration effects and the offline inspection sync load only when needed.
+- Board: each status shows its first 50 cards with “Show more”, so a big project’s board opens quickly. On a phone, the less-used board buttons are in one “More board options” (⋯) menu, so more cards fit on the screen.
+- My Tasks opens on your open work (overdue first) and has a “Due today” chip; the list shows 50 rows at a time. The status you pick is remembered on this device.
+- Project page: the overview opens without waiting for the full task list (read when you open the Tasks tab); Next actions shows the first 7 with “Show all”, and the AI warnings and workload lists are shorter.
+- New task and New meeting: the AI boxes are hidden when AI isn’t set up; on a phone the title comes first, with a small “Describe with AI” link; the meeting form has one “Draft with AI” button. “Column” is now called “Status”.
+- Task panel: on a tablet the header no longer overlaps the Previous button; on a phone a “Comments” button jumps to the comment box.
+- Notifications: a long notice (such as the daily summary) shows its first lines with “and N more”, and “Show all” on the Notifications page.
+- Your day on the Dashboard: task and meeting rows are taller, so they are easier to tap. The weather is read once for the whole page. The priorities list checks meetings all at once.
+- Arabic: the minutes steps’ arrows point the right way, and time zones show by name (for example توقيت الخليج) instead of “Asia/Muscat”.
+
 ## [1.45.0] - 2026-12-18
 
 ### New features
