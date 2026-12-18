@@ -197,3 +197,24 @@ describe('A change made offline', () => {
     expect(entry).not.toHaveProperty('sentAt');
   });
 });
+
+// Task dependencies (18 Dec 2026): a finished task may leave the tasks waiting on it ready to start.
+describe('a finished task tells the tasks waiting on it', () => {
+  it('into Done (or approved there): asked, with who finished it; a move, a reopen or a request for approval: not', async () => {
+    const w = world({ blockerFinished: vi.fn(async () => undefined) });
+    await w.statusChanged(task(), 'doing', 'aisha');
+    expect(w.deps.blockerFinished).toHaveBeenCalledWith('t1', 'aisha');
+    await w.statusChanged(task(), 'done', 'aisha', { approval: 'APPROVED' });
+    expect(w.deps.blockerFinished).toHaveBeenCalledTimes(2);
+    await w.statusChanged(task({ columnId: 'done' }), 'doing', 'aisha', { approval: 'REQUESTED' });
+    await w.statusChanged(task({ columnId: 'doing', completedAt: null }), 'todo', 'aisha');
+    await w.statusChanged(task({ columnId: 'todo', completedAt: null }), 'done', 'aisha');
+    expect(w.deps.blockerFinished).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failure there is only reported (the completion stands)', async () => {
+    const w = world({ blockerFinished: vi.fn(async () => { throw new Error('db'); }) });
+    await expect(w.statusChanged(task(), 'doing', 'aisha')).resolves.toBeUndefined();
+    expect(w.deps.onError).toHaveBeenCalled();
+  });
+});

@@ -566,6 +566,9 @@ model Task {
   /// by the SMS sweep for a task made Super Urgent another way.
   superUrgentAt         DateTime?
   superUrgentById       String?
+  /// Task dependencies (18 Dec 2026): when its people were told it is ready to start (its last unfinished earlier
+  /// task was finished) — set once, so the notice goes once only.
+  readyNoticeAt         DateTime?
 
   project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
   column              KanbanColumn          @relation(fields: [columnId], references: [id])

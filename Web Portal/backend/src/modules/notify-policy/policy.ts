@@ -35,6 +35,8 @@ export const POLICY_KINDS = [
   'training',
   // Employee Appreciation (1.24.0): "You've been appreciated" — bell and push on, email off by default.
   'appreciation',
+  // Task dependencies (18 Dec 2026): "Ready to start" — a task you wait on had its last earlier task finished.
+  'readyToStart',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
@@ -60,6 +62,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   meetings: ['MEETING_REMINDER', 'MEETING_ROOM'],
   training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
   appreciation: ['APPRECIATION'],
+  readyToStart: ['TASK_READY'],
 };
 
 /** The reminders the planner makes; an admin can turn each off for the company. */

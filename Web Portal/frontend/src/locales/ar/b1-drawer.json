@@ -803,5 +803,29 @@
     "other": "تنسخ {key} {count} ضيف إلى قائمة الشركة الجديدة."
   },
   "{key} drops task field: {names}.": "تُسقط {key} حقل المهمة: {names}.",
-  "{key} drops task fields: {names}.": "تُسقط {key} حقول المهمة: {names}."
+  "{key} drops task fields: {names}.": "تُسقط {key} حقول المهمة: {names}.",
+  "started this task before {keys} and {count} earlier tasks you can’t see were finished": {
+    "zero": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "one": "بدأ هذه المهمة قبل انتهاء {keys} ومهمة سابقة لا يمكنك رؤيتها",
+    "two": "بدأ هذه المهمة قبل انتهاء {keys} ومهمتين سابقتين لا يمكنك رؤيتهما",
+    "few": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهام سابقة لا يمكنك رؤيتها",
+    "many": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهمة سابقة لا يمكنك رؤيتها",
+    "other": "بدأ هذه المهمة قبل انتهاء {keys} و{count} مهمة سابقة لا يمكنك رؤيتها"
+  },
+  "started this task before {keys} were finished": {
+    "zero": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "one": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "two": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "few": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "many": "بدأ هذه المهمة قبل انتهاء {keys}",
+    "other": "بدأ هذه المهمة قبل انتهاء {keys}"
+  },
+  "started this task before {count} earlier tasks were finished": {
+    "zero": "بدأ هذه المهمة قبل انتهاء مهامها السابقة",
+    "one": "بدأ هذه المهمة قبل انتهاء مهمة سابقة",
+    "two": "بدأ هذه المهمة قبل انتهاء مهمتين سابقتين",
+    "few": "بدأ هذه المهمة قبل انتهاء {count} مهام سابقة",
+    "many": "بدأ هذه المهمة قبل انتهاء {count} مهمة سابقة",
+    "other": "بدأ هذه المهمة قبل انتهاء {count} مهمة سابقة"
+  }
 }

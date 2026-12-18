@@ -214,5 +214,6 @@
   "The app’s backend folder could not be found next to this tool.": "تعذّر العثور على مجلد الخادم الخاص بالتطبيق بجوار هذه الأداة.",
   "There is no settings file at {path}.": "لا يوجد ملف إعدادات في {path}.",
   "Usage: backup:create [--env-file <settings file>]": "الاستخدام: backup:create [--env-file <settings file>]",
-  "\"{target}\" is the database the app uses now. Restore into a new database instead (see docs/BACKUPS.md), or add --force to replace it.": "\"{target}\" هي قاعدة البيانات التي يستخدمها التطبيق حاليًا. استعد إلى قاعدة بيانات جديدة بدلًا من ذلك (راجع docs/BACKUPS.md)، أو أضف --force لاستبدالها."
+  "\"{target}\" is the database the app uses now. Restore into a new database instead (see docs/BACKUPS.md), or add --force to replace it.": "\"{target}\" هي قاعدة البيانات التي يستخدمها التطبيق حاليًا. استعد إلى قاعدة بيانات جديدة بدلًا من ذلك (راجع docs/BACKUPS.md)، أو أضف --force لاستبدالها.",
+  "Earlier tasks aren’t finished yet.": "لم تنتهِ المهام السابقة بعد."
 }

@@ -65,3 +65,26 @@ export function createPrismaEarlierTasks(prisma: PrismaClient) {
 }
 
 export type PrismaEarlierTasks = ReturnType<typeof createPrismaEarlierTasks>;
+
+/** Ready to start (ready-to-start.ts): the waiting tasks of a finished one, their state, and the once-only mark. */
+export function createPrismaReadyPorts(prisma: PrismaClient) {
+  return {
+    async waitingOn(blockerId: string): Promise<string[]> {
+      const rows = await prisma.taskDependency.findMany({ where: { dependsOnTaskId: blockerId, task: { is: { deletedAt: null, archivedAt: null } } }, select: { taskId: true } });
+      return rows.map((r) => r.taskId);
+    },
+    async state(taskId: string) {
+      const t = await prisma.task.findFirst({ where: { id: taskId, deletedAt: null, archivedAt: null }, select: { key: true, title: true, completedAt: true, column: { select: { category: true } } } });
+      if (!t) return null;
+      const unfinished = await prisma.taskDependency.count({ where: { taskId, ...unfinishedEarlierWhere } });
+      return { notStarted: !t.completedAt && (t.column.category === 'BACKLOG' || t.column.category === 'TODO'), unfinished, key: t.key, title: t.title };
+    },
+    /** One statement: only the first caller sets it (two blockers finished at once tell them once). Its updatedAt stays. */
+    async claim(taskId: string): Promise<boolean> {
+      return (await prisma.$executeRaw`UPDATE tasks SET readyNoticeAt = ${new Date()} WHERE id = ${taskId} AND readyNoticeAt IS NULL`) === 1;
+    },
+    async assigneeIds(taskId: string): Promise<string[]> {
+      return (await prisma.taskAssignee.findMany({ where: { taskId }, select: { userId: true } })).map((a) => a.userId);
+    },
+  };
+}

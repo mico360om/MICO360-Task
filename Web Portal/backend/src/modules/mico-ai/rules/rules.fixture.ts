@@ -171,6 +171,10 @@ export function rulesPort(d: MemoryData = rulesData()): MicoAiRulesPort & { sett
     async priorityOf(v, taskId) {
       return PRIORITIES[`${v.userId}:${taskId}`] ?? null;
     },
+    // Task dependencies: RIG-1 waits on RIG-0 and on one task in a project nobody here can see.
+    async earlierOf(_v, taskId) {
+      return taskId === 't1' ? { keys: ['RIG-0'], hidden: 1 } : { keys: [], hidden: 0 };
+    },
     async projectManagers(projectId) {
       const p = d.projects.find((x) => x.id === projectId);
       const ids = new Set([p?.ownerId, p?.managerId, ...d.members.filter((m) => m.projectId === projectId && m.role === 'MANAGER').map((m) => m.userId)].filter((x): x is string => !!x));
