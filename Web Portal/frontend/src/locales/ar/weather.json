@@ -67,5 +67,13 @@
   "uv|High": "عالية",
   "uv|Very high": "عالية جدًا",
   "uv|Extreme": "شديدة جدًا",
-  "uv|{level} ({uv})": "{level} ({uv})"
+  "uv|{level} ({uv})": "{level} ({uv})",
+  "weather|Feels like {temperature}": "الإحساس الفعلي {temperature}",
+  "weather|Rain chance": "احتمال المطر",
+  "weather|Wind": "الرياح",
+  "weather|Humidity": "الرطوبة",
+  "weather|Sunrise": "الشروق",
+  "weather|Sunset": "الغروب",
+  "weather|UV index": "الأشعة فوق البنفسجية",
+  "weather|7-day forecast": "توقعات 7 أيام"
 }

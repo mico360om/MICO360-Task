@@ -8,6 +8,18 @@ import { TopBarWeather } from './TopBarWeather';
 
 // Weather (owner, 16 Dec 2026): the top bar's weather — icon + temperature; hover/tap: city, words, high and low.
 const READING = { place: 'Muscat, Oman', temperature: 31.4, code: 2, isDay: true, high: 33.2, low: 24.6, observedAt: '2026-12-16T08:00:00.000Z', stale: false };
+// Weather week (owner, 18 Dec 2026): today's details and the 7 days (2026-12-18 is a Friday).
+const DAYS = [
+  { date: '2026-12-18', code: 2, high: 33.2, low: 24.6, rainChance: 10 },
+  { date: '2026-12-19', code: 3, high: 32, low: 24, rainChance: 0 },
+  { date: '2026-12-20', code: 61, high: 30.5, low: 23.5, rainChance: 80 },
+  { date: '2026-12-21', code: 80, high: 27.1, low: 21, rainChance: 65 },
+  { date: '2026-12-22', code: 0, high: 28, low: 22.2, rainChance: null },
+  { date: '2026-12-23', code: 95, high: 31, low: 23, rainChance: 90 },
+  { date: '2026-12-24', code: 1, high: 29.4, low: 22, rainChance: 5 },
+];
+const FULL = { ...READING, feelsLike: 34.2, humidity: 58, wind: 12.4, rainChance: 10, uv: 8.35, sunrise: '06:50', sunset: '17:21', days: DAYS };
+const stat = (panel: HTMLElement, k: string) => panel.querySelector(`[data-weather-stat="${k}"]`)?.textContent ?? null;
 let prefs: Record<string, unknown> = {};
 let answer: unknown = { enabled: true, weather: READING };
 const asked: string[] = [];
@@ -107,5 +119,78 @@ describe('the top bar’s weather', () => {
     const button = await screen.findByRole('button', { name: /مسقط|Muscat/ });
     await userEvent.click(button);
     expect(screen.getByRole('region')).toHaveTextContent('غائم جزئيًا');
+  });
+
+  describe('weather week: today’s details and the 7 days', () => {
+    it('feels like, rain chance, wind, humidity, sunrise, sunset, UV, then 7 days', async () => {
+      answer = { enabled: true, weather: FULL };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+      const panel = screen.getByRole('region', { name: 'Weather' });
+      expect(panel).toHaveTextContent('Feels like 34°');
+      expect(panel).toHaveTextContent('High 33° · Low 25°');
+      expect(stat(panel, 'rain')).toBe('Rain chance10%');
+      expect(stat(panel, 'wind')).toBe('Wind12 km/h');
+      expect(stat(panel, 'humidity')).toBe('Humidity58%');
+      expect(stat(panel, 'sunrise')).toBe('Sunrise6:50');
+      expect(stat(panel, 'sunset')).toBe('Sunset17:21');
+      expect(stat(panel, 'uv')).toBe('UV indexVery high (8)');
+      const days = [...panel.querySelectorAll('[data-weather-day]')];
+      expect(days).toHaveLength(7);
+      expect(days.map((d) => d.querySelector('[data-weather-day-name]')?.textContent)).toEqual(['Today', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu']);
+      expect(days[0]).toHaveTextContent('10%');
+      expect(days[0]).toHaveTextContent('33° / 25°');
+      expect(days[2]!.querySelector('svg[data-weather-icon="rain"]')).not.toBeNull();
+      expect(days[2]).toHaveTextContent('Light rain');
+      // A day without a rain chance just leaves it out.
+      expect(days[4]!.querySelector('[data-weather-day-rain]')).toBeNull();
+      expect(screen.getByRole('list', { name: '7-day forecast' })).toBe(panel.querySelector('ul'));
+    });
+
+    it('°F: temperatures in °F and the wind in mph', async () => {
+      prefs = { temperatureUnit: 'F' };
+      answer = { enabled: true, weather: FULL };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+      const panel = screen.getByRole('region', { name: 'Weather' });
+      expect(panel).toHaveTextContent('Feels like 94°');
+      expect(stat(panel, 'wind')).toBe('Wind8 mph');
+      expect(panel.querySelector('[data-weather-day]')).toHaveTextContent('92° / 76°');
+    });
+
+    it('a reading from before (no details, no days): the old view, no gaps', async () => {
+      answer = { enabled: true, weather: READING };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+      const panel = screen.getByRole('region', { name: 'Weather' });
+      expect(panel).toHaveTextContent('High 33° · Low 25°');
+      expect(panel).not.toHaveTextContent('Feels like');
+      expect(panel.querySelector('[data-weather-stat]')).toBeNull();
+      expect(panel.querySelector('[data-weather-day]')).toBeNull();
+      expect(panel.querySelector('ul')).toBeNull();
+    });
+
+    it('missing details are left out, the rest shown', async () => {
+      answer = { enabled: true, weather: { ...FULL, humidity: null, uv: null, sunset: null, feelsLike: null } };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Weather in/ }));
+      const panel = screen.getByRole('region', { name: 'Weather' });
+      expect([...panel.querySelectorAll('[data-weather-stat]')].map((e) => e.getAttribute('data-weather-stat'))).toEqual(['rain', 'wind', 'sunrise']);
+      expect(panel).not.toHaveTextContent('Feels like');
+      expect(panel.querySelectorAll('[data-weather-day]')).toHaveLength(7);
+    });
+
+    it('in Arabic: the labels and the day names', async () => {
+      await act(() => setLanguage('ar'));
+      answer = { enabled: true, weather: FULL };
+      mount();
+      await userEvent.click(await screen.findByRole('button', { name: /Muscat/ }));
+      const panel = screen.getByRole('region');
+      expect(stat(panel, 'wind')).toBe('الرياح12 كم/س');
+      expect(stat(panel, 'humidity')).toContain('الرطوبة');
+      expect(panel.querySelector('[data-weather-day-name]')?.textContent).toBe('اليوم');
+      expect(panel.querySelectorAll('[data-weather-day-name]')[1]?.textContent).toBe('السبت');
+      expect(panel).not.toHaveTextContent(/Feels like|Sunrise|Today/);
+    });
   });
 });

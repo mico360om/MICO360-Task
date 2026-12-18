@@ -11,6 +11,7 @@ import { currentLang, t, useLanguage } from '../../lib/i18n';
 import { formatDate } from '../../lib/i18n/core';
 import { useAuthStore } from '../../stores/auth-store';
 import { WeatherIcon } from './WeatherIcon';
+import { FeelsLike, TodayDetails, WeekDays } from './WeatherDetails';
 
 /**
  * Weather (owner, 16 Dec 2026): the top bar's weather — an icon and the temperature ("☀ 31°", the icon drawn); a hover
@@ -18,6 +19,8 @@ import { WeatherIcon } from './WeatherIcon';
  * person's own company's), set by an administrator; the reading comes from the server (never the browser, never the
  * browser's location), read again every 15 minutes. Each person may hide it or choose °F (Settings → Look & language →
  * Weather). Nothing at all when it is off, no city is set, or the server has no reading — quietly.
+ * Weather week (18 Dec 2026): the details also say "Feels like", today's rain chance, wind, humidity, sunrise, sunset and
+ * UV, and the 7 days (WeatherDetails.tsx); the panel scrolls inside itself on a short window.
  * Its own chunk (LazyTopBarWeather.tsx): the first download stays small.
  */
 export const WEATHER_REFRESH_MS = 15 * 60_000;
@@ -126,8 +129,8 @@ export function TopBarWeather() {
               aria-label={t('Weather')}
               onMouseEnter={() => later(show, 0)}
               onMouseLeave={() => later(hide, 250)}
-              style={{ top: place.top, right: place.right, left: place.left }}
-              className="fixed z-50 w-64 max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-surface p-3 text-ink shadow-lift animate-scale-in"
+              style={{ top: place.top, right: place.right, left: place.left, maxHeight: `calc(100dvh - ${place.top + 8}px)` }}
+              className="fixed z-50 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-3 text-ink shadow-lift animate-scale-in"
               data-weather-details
             >
               <p dir="auto" className="truncate text-sm font-semibold" title={w.place}>
@@ -143,6 +146,7 @@ export function TopBarWeather() {
                   <p className="mt-1 text-sm text-ink-2" data-weather-condition>
                     {words}
                   </p>
+                  <FeelsLike w={w} unit={unit} />
                 </div>
               </div>
               {range ? (
@@ -150,6 +154,8 @@ export function TopBarWeather() {
                   {range}
                 </p>
               ) : null}
+              <TodayDetails w={w} unit={unit} />
+              <WeekDays w={w} unit={unit} />
               <p className="mt-2 text-xs text-ink-3">{w.stale ? t('Last updated {time}', { time: at }, 'weather') : t('Updated {time}', { time: at }, 'weather')}</p>
             </div>,
             document.body,
