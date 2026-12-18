@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Tasks that wait on earlier tasks (“Blocked by”) now warn before they start too early. Moving such a task from Backlog or To Do into In Progress, Review or Done while an earlier task isn’t finished shows “Earlier tasks aren’t finished yet” with the list, and you choose Start anyway or Cancel: it never stops you, and starting anyway is noted in the task’s activity (“started this task before MICO-12 was finished”). This works on the Board, in the task panel, in the Table and in bulk changes (one combined warning). Cards, My Tasks, project lists and the Table show “Waiting on 2” on a task that isn’t finished; hover or tap it to see which. When the last earlier task is finished (Done or archived), the people assigned to the waiting task get “Ready to start” once, unless it already started; turn it off in My settings → Notifications. The task form warns when the Start date is before an unfinished earlier task’s due date. Earlier tasks you can’t open are counted, never named. MICO AI explains the rule. In English and Arabic.
+
 ## [1.44.0] - 2026-12-18
 
 ### New features
