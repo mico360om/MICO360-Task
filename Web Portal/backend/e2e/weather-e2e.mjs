@@ -343,7 +343,7 @@ await block('door screens: English and Arabic; the building’s city, else the c
   const w = doorWeather(doors.boardroom.page);
   await w.waitFor({ timeout: 20000 });
   const t = await w.textContent();
-  check('English door: Salalah’s weather (its building’s city)', t.includes('26°') && t.includes('Light rain') && (t.includes('28° / 22°') || t.includes('H 28° · L 22°')), t);
+  check('English door: Salalah’s weather (its building’s city)', t.includes('26°') && t.includes('Light rain') && (t.includes('28° / 22°') || t.replace(/[\u2066-\u2069]/g, '').includes('H 28° · L 22°')), t);
   check('English door: an SVG icon', (await w.locator('svg[data-weather-icon="rain"]').count()) === 1);
   check('English door: °C', (await w.getAttribute('aria-label'))?.includes('Weather in Salalah, Oman: 26°'));
   await shot(doors.boardroom.page, '09-door-en-landscape');

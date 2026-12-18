@@ -398,6 +398,26 @@ await block('door screens: portrait tablet, a short landscape tablet, an Arabic 
     const names = await ar.page.locator('[data-door-day-name]').allTextContents();
     check('Arabic door: اليوم, then Arabic day names', names[0] === 'اليوم' && names.slice(1).every((x) => !/[A-Za-z]/.test(x)), names.join(','));
   } else check('Arabic door: today only, "العظمى … · الصغرى …"', as.any === 0 && as.today === 1 && /^العظمى \d+° · الصغرى \d+°$/.test(as.range ?? ''), JSON.stringify(as));
+  // Each temperature reads left to right inside the Arabic ("28°", never "°28"): the ° sits right of its digits.
+  const order = await ar.page.evaluate(() => {
+    const el = document.querySelector('[data-door-weather-range]') ?? document.querySelector('[data-door-weather-range-short]');
+    if (!el) return null;
+    const pos = [];
+    const walk = (n) => {
+      if (n.nodeType === 3) for (let i = 0; i < n.data.length; i++) {
+        if (!/[0-9°]/.test(n.data[i])) continue;
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + 1);
+        pos.push([n.data[i], r.getBoundingClientRect().left]);
+      }
+      else n.childNodes.forEach(walk);
+    };
+    walk(el);
+    // Each "°" right of the digit just before it.
+    return pos.every(([c, x], i) => c !== '°' || (i > 0 && x > pos[i - 1][1]));
+  });
+  check('Arabic door: temperatures read "28°", not "°28"', order === true, String(order));
   check('Arabic door: right to left', (await ar.page.evaluate(() => document.documentElement.dir)) === 'rtl');
   const af = await fits(ar.page);
   check('Arabic door: fits', af.noScroll && af.cellsInside && af.oneRow, JSON.stringify(af));
