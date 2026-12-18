@@ -5,6 +5,8 @@ import { createAuthService } from '../auth/auth-service';
 import { ConflictError, ForbiddenError } from '../../lib/http-errors';
 import { RoomTakenError, type Rooms } from './rooms';
 import type { RoomPictures } from './room-pictures';
+import type { RoomAi } from './room-ai';
+import { CompanyNotAvailableError } from '../companies/company-pick';
 
 // 1.28 Meeting rooms on the routes: what is accepted and passed on; staff only (the service's own rules —
 // administrators, who may book which room, no double booking — have DB tests: tests/integration/rooms*.test.ts).
@@ -17,7 +19,7 @@ const tokenService = createTokenService({
 });
 const auth = async (id = 'u1', roles = ['EMPLOYEE']) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
 
-async function makeApp(opts: { taken?: boolean } = {}) {
+async function makeApp(opts: { taken?: boolean; companies?: Record<string, string[]> } = {}) {
   const authService = createAuthService({
     users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
     maxAttempts: 5,
@@ -52,7 +54,17 @@ async function makeApp(opts: { taken?: boolean } = {}) {
     },
   } as unknown as Rooms;
   const pictures = { async dropFiles(urls: string[]) { calls.push(['dropFiles', urls]); } } as unknown as RoomPictures;
-  const app = await buildApp({ authService, tokenService, rooms, roomPictures: pictures });
+  // Final test (19 Dec 2026): the company picked in the top bar (X-Company-Id), checked like every list.
+  const companyAccess = opts.companies
+    ? ({
+        async checkPick(v: { id: string }, pick: string | null) {
+          if (pick && !(opts.companies![v.id] ?? []).includes(pick)) throw new CompanyNotAvailableError();
+          return pick;
+        },
+      } as unknown as NonNullable<Parameters<typeof buildApp>[0]['companyAccess']>)
+    : undefined;
+  const roomAi = { async rightSize(_v: unknown, q: unknown) { calls.push(['rightSize', q]); return null; } } as unknown as RoomAi;
+  const app = await buildApp({ authService, tokenService, rooms, roomPictures: pictures, roomAi, ...(companyAccess ? { companyAccess } : {}) });
   return { app, calls };
 }
 
@@ -171,5 +183,27 @@ describe('meeting rooms — the routes (1.28)', () => {
     expect(screens.statusCode).toBe(409);
     expect(screens.json().error.message).toBe('This room has door screens paired to it. Unpair them first (Door screens on the room’s card).');
     expect(calls.at(-1)).toEqual(['deleteRoom', 'screens']);
+  });
+
+  it('a company the person is not in, picked in the top bar, is refused on the rooms lists (403, never widened)', async () => {
+    const { app, calls } = await makeApp({ companies: { u1: ['A'] } });
+    const lists = [
+      '/api/v1/rooms',
+      '/api/v1/rooms/availability?startAt=2027-01-12T06:00:00Z&endAt=2027-01-12T07:00:00Z',
+      '/api/v1/rooms/day?date=2027-01-12',
+      '/api/v1/rooms/right-size?roomId=r1&startAt=2027-01-12T06:00:00Z&endAt=2027-01-12T07:00:00Z&people=4',
+    ];
+    for (const url of lists) {
+      const foreign = await app.inject({ method: 'GET', url, headers: { ...(await auth()), 'x-company-id': 'B' } });
+      expect(foreign.statusCode, url).toBe(403);
+      expect(foreign.json().error.code, url).toBe('COMPANY_NOT_AVAILABLE');
+    }
+    expect(calls).toEqual([]);
+    for (const url of lists) {
+      const own = await app.inject({ method: 'GET', url, headers: { ...(await auth()), 'x-company-id': 'A' } });
+      expect(own.statusCode, url).toBe(200);
+      const none = await app.inject({ method: 'GET', url, headers: await auth() });
+      expect(none.statusCode, url).toBe(200);
+    }
   });
 });

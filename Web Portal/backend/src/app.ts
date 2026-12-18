@@ -1505,8 +1505,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           weather: deps.weather,
           userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
           pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
+          pickOf,
         });
-        if (deps.roomAi) await registerRoomAiRoutes(api, { roomAi: deps.roomAi, guard });
+        if (deps.roomAi) await registerRoomAiRoutes(api, { roomAi: deps.roomAi, guard, pickOf });
       }
       if (deps.weather) {
         // Weather (16 Dec 2026): the top bar's (the picked company's city) and System Settings → Weather (administrators).

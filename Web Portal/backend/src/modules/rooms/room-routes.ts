@@ -13,6 +13,7 @@ import { HttpError } from '../../lib/http-errors';
 import { todayKey, shiftDayKey } from '../../lib/due-date';
 import type { PdfBrand } from '../companies/company-branding';
 import type { Weather } from '../weather/weather-service';
+import { NO_PICK, type PickOf } from '../companies/company-pick';
 
 /**
  * 1.28 Meeting rooms (stage 1a): rooms for staff (which they may book, free or busy, a day per room, their
@@ -36,6 +37,12 @@ export interface RoomRouteDeps {
   doorTemplates?: DoorTemplates;
   /** Weather (16 Dec 2026): the door screen's weather (GET /door/weather, its device token). */
   weather?: Weather;
+  /**
+   * Final test (19 Dec 2026): the company picked in the top bar. The rooms lists check it like every list — a
+   * company the person isn't in is refused (403), never widened. A building can be in several companies, so the
+   * lists still show every room the person may book.
+   */
+  pickOf?: PickOf;
 }
 
 /** The header a door screen sends its device token in (not a person's sign-in). */
@@ -106,15 +113,23 @@ export async function registerRoomRoutes(app: FastifyInstance, deps: RoomRouteDe
   const own = { preHandler: guard.authenticate };
   const viewerOf = (req: FastifyRequest): RoomViewer => ({ id: req.user!.id, roles: req.user!.roles ?? [] });
   const idParam = z.object({ id });
+  const checkPick = async (req: FastifyRequest): Promise<void> => {
+    await (deps.pickOf ?? NO_PICK)(req);
+  };
 
-  app.get('/rooms', own, async (req) => ({ data: await rooms.bookableRooms(viewerOf(req)) }));
+  app.get('/rooms', own, async (req) => {
+    await checkPick(req);
+    return { data: await rooms.bookableRooms(viewerOf(req)) };
+  });
 
   app.get('/rooms/availability', own, async (req) => {
+    await checkPick(req);
     const q = z.object({ startAt: when, endAt: when, meetingId: id.optional(), bookingId: id.optional() }).parse(req.query ?? {});
     return { data: await rooms.availability(viewerOf(req), { startAt: q.startAt, endAt: q.endAt, excludeMeetingId: q.meetingId, excludeBookingId: q.bookingId }) };
   });
 
   app.get('/rooms/day', own, async (req) => {
+    await checkPick(req);
     const q = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), buildingId: id.optional() }).parse(req.query ?? {});
     return { data: await rooms.day(viewerOf(req), q) };
   });

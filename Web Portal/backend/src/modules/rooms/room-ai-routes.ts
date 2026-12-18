@@ -6,13 +6,14 @@ import type { RoomAi } from './room-ai';
 import type { Lang } from '../../lib/i18n-core';
 import { saidLang } from '../../lib/request-lang';
 import { fallbackTitleIn, findResultIn } from './room-ai-lang';
+import { NO_PICK, type PickOf } from '../companies/company-pick';
 
 /**
  * Room AI (owner, 16 Dec 2026; docs/superpowers/specs/2026-12-16-room-ai-design.md): find a room by typing, the
  * right-size hint, "Still need the room?" answers, Rooms › Insights (usage summary and repeat no-shows). Every route
  * is a rooms address (turned off with Meeting rooms); who may do what is checked by the service.
  */
-export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi: RoomAi; guard: AuthGuard }): Promise<void> {
+export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi: RoomAi; guard: AuthGuard; pickOf?: PickOf }): Promise<void> {
   const { roomAi, guard } = deps;
   const own = { preHandler: guard.authenticate };
   const viewerOf = (req: FastifyRequest): RoomViewer => ({ id: req.user!.id, roles: req.user!.roles ?? [] });
@@ -40,6 +41,7 @@ export async function registerRoomAiRoutes(app: FastifyInstance, deps: { roomAi:
   });
 
   app.get('/rooms/right-size', own, async (req) => {
+    await (deps.pickOf ?? NO_PICK)(req); // a company the person isn't in: 403, like every list
     const q = z
       .object({ roomId: id, startAt: z.coerce.date(), endAt: z.coerce.date(), people: z.coerce.number().int().min(1).max(10000), bookingId: id.optional(), meetingId: id.optional() })
       .parse(req.query ?? {});
