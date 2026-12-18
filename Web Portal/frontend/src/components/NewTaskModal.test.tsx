@@ -38,6 +38,8 @@ beforeEach(() => {
       if (u.endsWith('/config')) {
         return json({ data: { timeZone: 'Asia/Muscat', productName: 'x', companyName: 'y', serverTime: '' } });
       }
+      // Speed pass (Dec 2026): the Describe box shows only when AI is set up.
+      if (u.endsWith('/ai/daily/status')) return json({ data: { aiReady: true } });
       if (u.endsWith('/ai/parse-task') && method === 'POST') {
         parsed = JSON.parse(String(init?.body));
         return json({ data: { title: 'Review the report', dueDate: null, priority: null } });
@@ -79,7 +81,7 @@ describe('NewTaskModal', () => {
     const onClose = vi.fn();
     renderModal({ onCreated, onClose });
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /^column$/i })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^status$/i })).toHaveTextContent('To Do'));
     await userEvent.type(screen.getByLabelText(/task title/i), 'Ship it');
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Add people' })).toBeEnabled());
     await pickOmar();
@@ -96,7 +98,7 @@ describe('NewTaskModal', () => {
 
   it('creates a repeating task with its rule in the same request', async () => {
     renderModal();
-    await waitFor(() => expect(screen.getByRole('button', { name: /^column$/i })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^status$/i })).toHaveTextContent('To Do'));
     await userEvent.type(screen.getByLabelText(/task title/i), 'Daily check');
     await userEvent.click(screen.getByRole('button', { name: 'Repeat' }));
     await userEvent.click(screen.getByRole('option', { name: 'Daily' }));
@@ -116,7 +118,7 @@ describe('NewTaskModal', () => {
 
   it('leaves assigneeIds out when nobody is picked (the project default applies)', async () => {
     renderModal();
-    await waitFor(() => expect(screen.getByRole('button', { name: /^column$/i })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^status$/i })).toHaveTextContent('To Do'));
     await userEvent.type(screen.getByLabelText(/task title/i), 'Solo');
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(posted).toBeTruthy());
@@ -128,7 +130,7 @@ describe('NewTaskModal', () => {
     vi.setSystemTime(new Date('2026-09-26T21:30:00Z')); // already Sep 27 in Muscat (UTC+4)
     try {
       renderModal();
-      await waitFor(() => expect(screen.getByRole('button', { name: /^column$/i })).toHaveTextContent('To Do'));
+      await waitFor(() => expect(screen.getByRole('button', { name: /^status$/i })).toHaveTextContent('To Do'));
       await userEvent.type(screen.getByLabelText(/describe it in plain english/i), 'review the report tomorrow');
       await userEvent.click(screen.getByRole('button', { name: 'Fill task details' }));
       await waitFor(() => expect(parsed).toBeTruthy());
@@ -140,8 +142,8 @@ describe('NewTaskModal', () => {
 
   it('lets the user create in a different column', async () => {
     renderModal();
-    await waitFor(() => expect(screen.getByRole('button', { name: /^column$/i })).toHaveTextContent('To Do'));
-    await userEvent.click(screen.getByRole('button', { name: /^column$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^status$/i })).toHaveTextContent('To Do'));
+    await userEvent.click(screen.getByRole('button', { name: /^status$/i }));
     await userEvent.click(screen.getByRole('option', { name: 'Done' }));
     await userEvent.type(screen.getByLabelText(/task title/i), 'Done task');
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
