@@ -515,15 +515,13 @@ export function TaskDrawer({
     },
     { scope: rootRef, enabled: canAssignMe },
   );
-  useShortcut(
-    'comment',
-    () => {
-      const box = rootRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-comment-box]');
-      box?.scrollIntoView?.({ block: 'center' });
-      box?.focus();
-    },
-    { scope: rootRef, enabled: !!onAddComment },
-  );
+  /** The comment box, in view and ready to type in (C, and the phone's "Comment" button at the top). */
+  const toCommentBox = () => {
+    const box = rootRef.current?.querySelector<HTMLTextAreaElement>('textarea[data-comment-box]');
+    box?.scrollIntoView?.({ block: 'center' });
+    box?.focus();
+  };
+  useShortcut('comment', toCommentBox, { scope: rootRef, enabled: !!onAddComment });
   useShortcut(
     'bookmark',
     () => {
@@ -617,8 +615,10 @@ export function TaskDrawer({
     <div ref={rootRef} data-shortcut-refresh role="dialog" aria-modal="true" aria-label={t('Task {key}', { key: task.key })} className="keyboard-flow flex h-full w-full flex-col border-s border-line bg-surface shadow-lg">
       {/* A plain div, not <header>: inside a dialog that would be a second page "banner" landmark. */}
       <div data-testid="task-header" className="flex-none border-b border-line px-4 pb-3 pt-3 sm:px-6 sm:pt-4">
-        <div className="flex items-center gap-2 max-sm:flex-wrap">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
+        {/* Speed & ease of use (Dec 2026): from a tablet up the chips keep at least 16rem — with less room they take the
+            first line and the steps and buttons wrap under them (at 768 px they used to sit on top of Previous). */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div data-header-chips className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5 sm:min-w-[16rem]">
             {project ? (
               <span data-testid="task-project" className="inline-flex min-w-0 max-w-[14rem] items-center gap-1.5 text-xs font-medium text-ink-2">
                 <ProjectAvatar project={project} size="xs" />
@@ -711,6 +711,19 @@ export function TaskDrawer({
                 </svg>
                 <span aria-hidden="true" className="hidden sm:inline">{t('Edit')}</span>
                 <ShortcutHint action="edit" />
+              </button>
+            ) : null}
+            {onAddComment ? (
+              // Phones (Dec 2026): the comment box is a screen or more down the panel — one tap takes you there.
+              <button
+                type="button"
+                onClick={toCommentBox}
+                className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line px-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand sm:hidden"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                {t('Comments')}
               </button>
             ) : null}
             {bookmarks ? <TaskBookmarkButton bm={bookmarks} /> : null}

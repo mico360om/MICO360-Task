@@ -917,3 +917,26 @@ describe('TaskDrawer — 1.23.5 weight', () => {
     expect(screen.queryByRole('combobox', { name: 'Weight' })).toBeNull();
   });
 });
+
+describe('TaskDrawer — speed & ease of use (Dec 2026)', () => {
+  it('phones: a “Comments” button at the top jumps to the comment box and puts the cursor in it', async () => {
+    const onAddComment = vi.fn(async () => {});
+    render(<TaskDrawer task={task} checklist={[]} comments={[]} onAddComment={onAddComment} onClose={vi.fn()} />);
+    const jump = within(screen.getByTestId('task-header')).getByRole('button', { name: 'Comments' });
+    expect(jump).toHaveClass('sm:hidden');
+    await userEvent.click(jump);
+    expect(document.activeElement).toHaveAttribute('data-comment-box');
+  });
+
+  it('no comment box, no jump button', () => {
+    render(<TaskDrawer task={task} checklist={[]} comments={[]} onClose={vi.fn()} />);
+    expect(within(screen.getByTestId('task-header')).queryByRole('button', { name: 'Comments' })).toBeNull();
+  });
+
+  it('tablets: the key and chips wrap above the steps and buttons rather than sit under them', () => {
+    render(<TaskDrawer task={task} checklist={[]} comments={[]} stepper={{ position: 1, total: 3, onNext: vi.fn() }} onClose={vi.fn()} />);
+    const chips = within(screen.getByTestId('task-header')).getByText('MICO-1').closest('[data-header-chips]')!;
+    expect(chips).toHaveClass('sm:min-w-[16rem]');
+    expect(chips.parentElement).toHaveClass('flex-wrap');
+  });
+});
