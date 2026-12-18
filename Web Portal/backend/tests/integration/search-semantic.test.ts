@@ -14,7 +14,10 @@ const taskIndex = createTaskSearchIndex({ prisma });
 const tag = Math.random().toString(36).slice(2, 8);
 const WORDS = ['pump', 'valve', 'crane'];
 /** A stand-in embedding model: one number per known word, so "pump" questions are near pump tasks. */
-const vector = (text: string) => WORDS.map((w) => (text.toLowerCase().includes(w) ? 1 : 0.01));
+// The file's own tag is a number too (final test, 19 Dec 2026): other DB test files running at the same time make
+// "pump" tasks of their own, which this sweep embeds with the same vector — a tie the nearest search may order
+// either way. With the tag in the question, this file's pump task is the one nearest, whoever else is in the database.
+const vector = (text: string) => [...WORDS.map((w) => (text.toLowerCase().includes(w) ? 1 : 0.01)), text.includes(tag) ? 1 : 0.01];
 let embedded: string[] = [];
 /** How each embed call was asked: the sweep is background work (MICO360 AI waits 120 s), a question is not. */
 const asked: Array<{ background?: boolean; question: boolean }> = [];
@@ -66,7 +69,7 @@ describe('meaning search (database)', () => {
   it('makes vectors in the sweep and finds the nearest items for a question', async () => {
     for (let i = 0; i < 20 && (await prisma.searchEmbedding.count({ where: { model: `emb-${tag}`, recordId: { in: Object.values(t) } } })) < 3; i++) await semantic.embedPending(500);
     expect(await prisma.searchEmbedding.count({ where: { model: `emb-${tag}`, recordId: { in: Object.values(t) } } })).toBe(3);
-    const near = await semantic.nearest('my pump makes noise', { limit: 2 });
+    const near = await semantic.nearest(`my pump ${tag} makes noise`, { limit: 2 });
     expect(near[0]).toMatchObject({ kind: 'task', id: t.pump });
     expect(asked.filter((a) => !a.question).every((a) => a.background === true)).toBe(true);
     expect(asked.filter((a) => a.question)).toEqual([{ background: undefined, question: true }]);
