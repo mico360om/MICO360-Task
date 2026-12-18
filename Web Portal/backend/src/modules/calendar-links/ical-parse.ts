@@ -1,0 +1,544 @@
+/**
+ * Calendar integration (owner, 18 Dec 2026): read a pasted Google / Outlook calendar (iCalendar, RFC 5545) into plain
+ * events inside a window. Written here rather than added as a package (no iCal parser was in the tree, and the parts a
+ * subscribed calendar uses are small): folded lines, escaped text, all-day and timed events, TZID zones (IANA, Windows
+ * names as Outlook writes them, mozilla-style prefixes, else the calendar's own VTIMEZONE offset), floating times,
+ * DURATION, cancelled events, RRULE repeats (DAILY / WEEKLY / MONTHLY / YEARLY with INTERVAL, COUNT, UNTIL, BYDAY,
+ * BYMONTHDAY, BYMONTH, BYSETPOS), EXDATE and changed or cancelled single occurrences (RECURRENCE-ID). RDATE is not read.
+ * Anything it can't read in an event is skipped; never a crash.
+ */
+
+export interface ParsedEvent {
+  uid: string;
+  title: string;
+  location: string | null;
+  allDay: boolean;
+  /** All day: the first day's UTC midnight; otherwise the instant. */
+  startAt: Date;
+  /** All day: the last day's UTC midnight (inclusive); otherwise the instant. */
+  endAt: Date;
+}
+
+export class IcalError extends Error {
+  readonly code = 'NOT_ICAL' as const;
+  constructor(message = 'This is not a calendar file.') {
+    super(message);
+  }
+}
+
+export type Zone = string | { offsetMinutes: number };
+export interface WallTime {
+  y: number;
+  mo: number;
+  d: number;
+  h: number;
+  mi: number;
+  s: number;
+}
+
+const DAY = 86_400_000;
+const MAX_PER_SERIES = 1000;
+const MAX_PERIODS = 20_000;
+export const MAX_ICAL_EVENTS = 3000;
+
+// ── Zones ────────────────────────────────────────────────────────────────────
+
+/** Windows time-zone names (Outlook's TZID) → IANA, the common ones. */
+const WINDOWS_ZONES: Record<string, string> = {
+  'Arabian Standard Time': 'Asia/Dubai',
+  'Arab Standard Time': 'Asia/Riyadh',
+  'Arabic Standard Time': 'Asia/Baghdad',
+  'Egypt Standard Time': 'Africa/Cairo',
+  'Jordan Standard Time': 'Asia/Amman',
+  'Syria Standard Time': 'Asia/Damascus',
+  'Middle East Standard Time': 'Asia/Beirut',
+  'Israel Standard Time': 'Asia/Jerusalem',
+  'Iran Standard Time': 'Asia/Tehran',
+  'Turkey Standard Time': 'Europe/Istanbul',
+  'Russian Standard Time': 'Europe/Moscow',
+  'GMT Standard Time': 'Europe/London',
+  'Greenwich Standard Time': 'Atlantic/Reykjavik',
+  'W. Europe Standard Time': 'Europe/Berlin',
+  'Romance Standard Time': 'Europe/Paris',
+  'Central Europe Standard Time': 'Europe/Budapest',
+  'Central European Standard Time': 'Europe/Warsaw',
+  'E. Europe Standard Time': 'Europe/Chisinau',
+  'FLE Standard Time': 'Europe/Kiev',
+  'GTB Standard Time': 'Europe/Bucharest',
+  'South Africa Standard Time': 'Africa/Johannesburg',
+  'E. Africa Standard Time': 'Africa/Nairobi',
+  'W. Central Africa Standard Time': 'Africa/Lagos',
+  'Morocco Standard Time': 'Africa/Casablanca',
+  'Pakistan Standard Time': 'Asia/Karachi',
+  'India Standard Time': 'Asia/Kolkata',
+  'Nepal Standard Time': 'Asia/Kathmandu',
+  'Bangladesh Standard Time': 'Asia/Dhaka',
+  'Afghanistan Standard Time': 'Asia/Kabul',
+  'West Asia Standard Time': 'Asia/Tashkent',
+  'Caucasus Standard Time': 'Asia/Yerevan',
+  'Azerbaijan Standard Time': 'Asia/Baku',
+  'Georgian Standard Time': 'Asia/Tbilisi',
+  'SE Asia Standard Time': 'Asia/Bangkok',
+  'China Standard Time': 'Asia/Shanghai',
+  'Singapore Standard Time': 'Asia/Singapore',
+  'Taipei Standard Time': 'Asia/Taipei',
+  'Tokyo Standard Time': 'Asia/Tokyo',
+  'Korea Standard Time': 'Asia/Seoul',
+  'AUS Eastern Standard Time': 'Australia/Sydney',
+  'W. Australia Standard Time': 'Australia/Perth',
+  'New Zealand Standard Time': 'Pacific/Auckland',
+  'Eastern Standard Time': 'America/New_York',
+  'Central Standard Time': 'America/Chicago',
+  'Mountain Standard Time': 'America/Denver',
+  'US Mountain Standard Time': 'America/Phoenix',
+  'Pacific Standard Time': 'America/Los_Angeles',
+  'Alaskan Standard Time': 'America/Anchorage',
+  'Hawaiian Standard Time': 'Pacific/Honolulu',
+  'Atlantic Standard Time': 'America/Halifax',
+  'Canada Central Standard Time': 'America/Regina',
+  'SA Pacific Standard Time': 'America/Bogota',
+  'E. South America Standard Time': 'America/Sao_Paulo',
+  'Argentina Standard Time': 'America/Buenos_Aires',
+  'UTC': 'UTC',
+  'Coordinated Universal Time': 'UTC',
+};
+
+const knownZones = new Map<string, boolean>();
+function isIanaZone(name: string): boolean {
+  if (!name || name.length > 64) return false;
+  const hit = knownZones.get(name);
+  if (hit !== undefined) return hit;
+  let ok = false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    ok = true;
+  } catch {
+    ok = false;
+  }
+  if (knownZones.size < 500) knownZones.set(name, ok);
+  return ok;
+}
+
+/** A TZID as a zone: IANA, a Windows name, a "/vendor/…/Area/City" name, the calendar's VTIMEZONE offset, else `fallback`. */
+export function resolveZone(tzid: string | undefined, vtimezones: ReadonlyMap<string, { offsetMinutes: number }>, fallback: Zone): Zone {
+  if (!tzid) return fallback;
+  const id = tzid.replace(/^"|"$/g, '').trim();
+  if (isIanaZone(id)) return id;
+  const windows = WINDOWS_ZONES[id];
+  if (windows) return windows;
+  const tail = id.match(/([A-Za-z_]+\/[A-Za-z0-9_+-]+(?:\/[A-Za-z_]+)?)$/)?.[1];
+  if (tail && isIanaZone(tail)) return tail;
+  const own = vtimezones.get(id);
+  if (own) return own;
+  return fallback;
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function offsetAt(ms: number, zone: string): number {
+  let f = formatters.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+    formatters.set(zone, f);
+  }
+  const p: Record<string, number> = {};
+  for (const part of f.formatToParts(new Date(ms))) if (part.type !== 'literal') p[part.type] = Number(part.value);
+  const asUtc = Date.UTC(p.year!, p.month! - 1, p.day!, p.hour! % 24, p.minute!, p.second!);
+  return asUtc - Math.floor(ms / 1000) * 1000;
+}
+
+/** A wall-clock time in a zone → the instant. */
+export function zonedToUtc(w: WallTime, zone: Zone): Date {
+  const guess = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
+  if (typeof zone !== 'string') return new Date(guess - zone.offsetMinutes * 60_000);
+  if (zone === 'UTC') return new Date(guess);
+  const first = offsetAt(guess, zone);
+  let at = guess - first;
+  const second = offsetAt(at, zone);
+  if (second !== first) at = guess - second;
+  return new Date(at);
+}
+
+// ── Lines ────────────────────────────────────────────────────────────────────
+
+interface Prop {
+  name: string;
+  params: Record<string, string>;
+  value: string;
+}
+
+function parseLine(line: string): Prop | null {
+  // NAME;PARAM=a;PARAM="b:c":VALUE — the first colon outside quotes ends the name and parameters.
+  let inQuote = false;
+  let at = -1;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') inQuote = !inQuote;
+    else if (c === ':' && !inQuote) {
+      at = i;
+      break;
+    }
+  }
+  if (at <= 0) return null;
+  const head = line.slice(0, at);
+  const parts = head.match(/(?:[^;"]+|"[^"]*")+/g) ?? [];
+  const name = (parts[0] ?? '').trim().toUpperCase();
+  if (!name) return null;
+  const params: Record<string, string> = {};
+  for (const p of parts.slice(1)) {
+    const eq = p.indexOf('=');
+    if (eq > 0) params[p.slice(0, eq).trim().toUpperCase()] = p.slice(eq + 1).trim().replace(/^"|"$/g, '');
+  }
+  return { name, params, value: line.slice(at + 1) };
+}
+
+const unescapeText = (v: string) => v.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c)).trim();
+
+// ── Values ───────────────────────────────────────────────────────────────────
+
+interface When {
+  allDay: boolean;
+  wall: WallTime;
+  zone: Zone;
+}
+
+function readWhen(value: string, params: Record<string, string>, zones: ReadonlyMap<string, { offsetMinutes: number }>, floating: Zone): When | null {
+  const v = value.trim();
+  const date = v.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (date || params.VALUE === 'DATE') {
+    if (!date) return null;
+    const [y, mo, d] = [Number(date[1]), Number(date[2]), Number(date[3])];
+    if (!validDay(y, mo, d)) return null;
+    return { allDay: true, wall: { y, mo, d, h: 0, mi: 0, s: 0 }, zone: 'UTC' };
+  }
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+  if (!m) return null;
+  const wall = { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]), h: Number(m[4]), mi: Number(m[5]), s: Number(m[6]) };
+  if (!validDay(wall.y, wall.mo, wall.d) || wall.h > 23 || wall.mi > 59 || wall.s > 60) return null;
+  const zone: Zone = m[7] ? 'UTC' : resolveZone(params.TZID, zones, floating);
+  return { allDay: false, wall, zone };
+}
+
+function validDay(y: number, mo: number, d: number): boolean {
+  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || d < 1) return false;
+  return d <= daysInMonth(y, mo);
+}
+const daysInMonth = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+
+const instantOf = (w: When): Date => (w.allDay ? new Date(Date.UTC(w.wall.y, w.wall.mo - 1, w.wall.d)) : zonedToUtc(w.wall, w.zone));
+
+function durationMs(v: string): number | null {
+  const m = v.trim().match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  if (!m) return null;
+  const ms = ((Number(m[2] ?? 0) * 7 + Number(m[3] ?? 0)) * 24 * 3600 + Number(m[4] ?? 0) * 3600 + Number(m[5] ?? 0) * 60 + Number(m[6] ?? 0)) * 1000;
+  return m[1] === '-' ? -ms : ms;
+}
+
+// ── Repeats ──────────────────────────────────────────────────────────────────
+
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+interface Rule {
+  freq: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  interval: number;
+  count: number | null;
+  until: { at: Date; day: string } | null;
+  byDay: { n: number; wd: number }[];
+  byMonthDay: number[];
+  byMonth: number[];
+  bySetPos: number[];
+  wkst: number;
+}
+
+function readRule(value: string, zones: ReadonlyMap<string, { offsetMinutes: number }>, startZone: Zone): Rule | null {
+  const kv: Record<string, string> = {};
+  for (const part of value.split(';')) {
+    const [k, v] = part.split('=');
+    if (k && v !== undefined) kv[k.trim().toUpperCase()] = v.trim().toUpperCase();
+  }
+  const freq = kv.FREQ;
+  if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') return null;
+  const ints = (s: string | undefined, lo: number, hi: number) =>
+    (s ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n !== 0 && Math.abs(n) >= lo && Math.abs(n) <= hi);
+  let until: Rule['until'] = null;
+  if (kv.UNTIL) {
+    const w = readWhen(kv.UNTIL, {}, zones, startZone);
+    if (w) until = { at: instantOf(w), day: dayKey(w.wall) };
+  }
+  const byDay = (kv.BYDAY ?? '')
+    .split(',')
+    .map((s) => s.match(/^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/))
+    .filter((m): m is RegExpMatchArray => !!m)
+    .map((m) => ({ n: m[1] ? Number(m[1]) : 0, wd: WEEKDAYS.indexOf(m[2]!) }));
+  const interval = Math.max(1, Math.min(1000, Number(kv.INTERVAL ?? 1) || 1));
+  const count = kv.COUNT ? Math.max(1, Math.min(100_000, Number(kv.COUNT) || 1)) : null;
+  const wkst = kv.WKST && WEEKDAYS.includes(kv.WKST) ? WEEKDAYS.indexOf(kv.WKST) : 1;
+  return { freq, interval, count, until, byDay, byMonthDay: ints(kv.BYMONTHDAY, 1, 31), byMonth: ints(kv.BYMONTH, 1, 12), bySetPos: ints(kv.BYSETPOS, 1, 366), wkst };
+}
+
+const dayKey = (w: { y: number; mo: number; d: number }) => `${w.y}-${String(w.mo).padStart(2, '0')}-${String(w.d).padStart(2, '0')}`;
+/** A day as a UTC-midnight number (days only). */
+const dayNum = (y: number, mo: number, d: number) => Date.UTC(y, mo - 1, d) / DAY;
+const fromDayNum = (n: number) => {
+  const dt = new Date(n * DAY);
+  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+};
+const weekdayOf = (n: number) => new Date(n * DAY).getUTCDay();
+
+/** The days of a month matching BYDAY (with ordinals) / BYMONTHDAY, or `fallbackDay`; sorted. */
+function monthDays(y: number, mo: number, rule: Rule, fallbackDay: number): number[] {
+  const last = daysInMonth(y, mo);
+  let days: number[] = [];
+  if (rule.byMonthDay.length) {
+    days = rule.byMonthDay.map((n) => (n > 0 ? n : last + n + 1)).filter((d) => d >= 1 && d <= last);
+  }
+  if (rule.byDay.length) {
+    const matched: number[] = [];
+    for (const { n, wd } of rule.byDay) {
+      const all: number[] = [];
+      for (let d = 1; d <= last; d++) if (weekdayOf(dayNum(y, mo, d)) === wd) all.push(d);
+      if (n === 0) matched.push(...all);
+      else {
+        const pick = n > 0 ? all[n - 1] : all[all.length + n];
+        if (pick) matched.push(pick);
+      }
+    }
+    days = rule.byMonthDay.length ? days.filter((d) => matched.includes(d)) : matched;
+  }
+  if (!rule.byMonthDay.length && !rule.byDay.length) days = fallbackDay <= last ? [fallbackDay] : [];
+  days = [...new Set(days)].sort((a, b) => a - b);
+  return applySetPos(days, rule.bySetPos);
+}
+
+function applySetPos(list: number[], pos: number[]): number[] {
+  if (!pos.length) return list;
+  return [...new Set(pos.map((p) => (p > 0 ? list[p - 1] : list[list.length + p])).filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
+}
+
+/** The repeat's days (day numbers), first DTSTART's day, in order; stops at `limitDay`. */
+function* ruleDays(rule: Rule, start: { y: number; mo: number; d: number }, limitDay: number): Generator<number> {
+  const startNum = dayNum(start.y, start.mo, start.d);
+  yield startNum;
+  const sorted = (xs: number[]) => xs.filter((n) => n > startNum).sort((a, b) => a - b);
+  for (let k = 0, periods = 0; periods < MAX_PERIODS; k += rule.interval, periods++) {
+    let candidates: number[] = [];
+    if (rule.freq === 'DAILY') {
+      const n = startNum + k;
+      if (n > limitDay) return;
+      const { mo, d } = fromDayNum(n);
+      const okDay = !rule.byDay.length || rule.byDay.some((b) => b.wd === weekdayOf(n));
+      const okMonth = !rule.byMonth.length || rule.byMonth.includes(mo);
+      const okMonthDay = !rule.byMonthDay.length || rule.byMonthDay.includes(d);
+      if (okDay && okMonth && okMonthDay) candidates = [n];
+    } else if (rule.freq === 'WEEKLY') {
+      const weekStart = startNum - ((weekdayOf(startNum) - rule.wkst + 7) % 7) + k * 7;
+      if (weekStart > limitDay) return;
+      const wds = rule.byDay.length ? rule.byDay.map((b) => b.wd) : [weekdayOf(startNum)];
+      candidates = Array.from({ length: 7 }, (_, i) => weekStart + i).filter((n) => wds.includes(weekdayOf(n)) && (!rule.byMonth.length || rule.byMonth.includes(fromDayNum(n).mo)));
+      candidates = applySetPos(candidates, rule.bySetPos);
+    } else if (rule.freq === 'MONTHLY') {
+      const total = start.mo - 1 + k;
+      const y = start.y + Math.floor(total / 12);
+      const mo = (total % 12) + 1;
+      if (dayNum(y, mo, 1) > limitDay) return;
+      if (!rule.byMonth.length || rule.byMonth.includes(mo)) candidates = monthDays(y, mo, rule, start.d).map((d) => dayNum(y, mo, d));
+    } else {
+      const y = start.y + k;
+      if (dayNum(y, 1, 1) > limitDay) return;
+      const months = rule.byMonth.length ? rule.byMonth : [start.mo];
+      for (const mo of [...months].sort((a, b) => a - b)) candidates.push(...monthDays(y, mo, { ...rule, bySetPos: [] }, start.d).map((d) => dayNum(y, mo, d)));
+      candidates = applySetPos(candidates, rule.bySetPos);
+    }
+    for (const n of sorted(candidates)) {
+      if (n > limitDay) return;
+      yield n;
+    }
+  }
+}
+
+// ── Calendar ─────────────────────────────────────────────────────────────────
+
+interface RawEvent {
+  props: Prop[];
+}
+
+const prop = (e: RawEvent, name: string) => e.props.find((p) => p.name === name);
+const props = (e: RawEvent, name: string) => e.props.filter((p) => p.name === name);
+
+/**
+ * The events of an iCalendar text that overlap [from, to), at most `maxEvents` (3000), sorted by start. Text that isn't
+ * a calendar (no BEGIN:VCALENDAR — a sign-in page, an error page) throws IcalError.
+ */
+export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTimeZone: string; maxEvents?: number }): ParsedEvent[] {
+  const maxEvents = opts.maxEvents ?? MAX_ICAL_EVENTS;
+  const unfolded = text.replace(/^﻿/, '').replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '');
+  if (!/^BEGIN:VCALENDAR\s*$/im.test(unfolded)) throw new IcalError();
+
+  const events: RawEvent[] = [];
+  const zones = new Map<string, { offsetMinutes: number }>();
+  let floating: Zone = isIanaZone(opts.defaultTimeZone) ? opts.defaultTimeZone : 'UTC';
+  const stack: string[] = [];
+  let current: RawEvent | null = null;
+  let tz: { id: string | null; std: number | null; any: number | null } | null = null;
+  for (const raw of unfolded.split('\n')) {
+    const line = raw.trimEnd();
+    if (!line) continue;
+    const p = parseLine(line);
+    if (!p) continue;
+    if (p.name === 'BEGIN') {
+      const what = p.value.trim().toUpperCase();
+      stack.push(what);
+      if (what === 'VEVENT' && stack.length === 2) current = { props: [] };
+      if (what === 'VTIMEZONE') tz = { id: null, std: null, any: null };
+      continue;
+    }
+    if (p.name === 'END') {
+      const what = stack.pop();
+      if (what === 'VEVENT' && current) {
+        if (events.length < 20_000) events.push(current);
+        current = null;
+      }
+      if (what === 'VTIMEZONE' && tz) {
+        const off = tz.std ?? tz.any;
+        if (tz.id && off !== null && zones.size < 100) zones.set(tz.id, { offsetMinutes: off });
+        tz = null;
+      }
+      continue;
+    }
+    const top = stack[stack.length - 1];
+    if (current && top === 'VEVENT') {
+      if (current.props.length < 200) current.props.push(p);
+    } else if (tz && top === 'VTIMEZONE' && p.name === 'TZID') {
+      tz.id = p.value.trim();
+    } else if (tz && (top === 'STANDARD' || top === 'DAYLIGHT') && p.name === 'TZOFFSETTO') {
+      const m = p.value.trim().match(/^([+-])(\d{2})(\d{2})/);
+      if (m) {
+        const off = (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+        if (top === 'STANDARD' && tz.std === null) tz.std = off;
+        if (tz.any === null) tz.any = off;
+      }
+    } else if (top === 'VCALENDAR' && p.name === 'X-WR-TIMEZONE' && isIanaZone(p.value.trim())) {
+      floating = p.value.trim();
+    }
+  }
+
+  const fromMs = opts.from.getTime();
+  const toMs = opts.to.getTime();
+  const out: ParsedEvent[] = [];
+  const overlaps = (e: ParsedEvent) => {
+    const end = e.allDay ? e.endAt.getTime() + DAY : Math.max(e.endAt.getTime(), e.startAt.getTime() + 1);
+    return e.startAt.getTime() < toMs && end > fromMs;
+  };
+
+  // Changed / cancelled single occurrences, by series and original start.
+  const overrides = new Map<string, Map<number, RawEvent>>();
+  for (const e of events) {
+    const rid = prop(e, 'RECURRENCE-ID');
+    const uid = prop(e, 'UID')?.value.trim();
+    if (!rid || !uid) continue;
+    const w = readWhen(rid.value, rid.params, zones, floating);
+    if (!w) continue;
+    const byStart = overrides.get(uid) ?? new Map<number, RawEvent>();
+    byStart.set(instantOf(w).getTime(), e);
+    overrides.set(uid, byStart);
+  }
+
+  const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+  const base = (e: RawEvent): { uid: string; title: string; location: string | null } => {
+    const title = unescapeText(prop(e, 'SUMMARY')?.value ?? '');
+    const location = unescapeText(prop(e, 'LOCATION')?.value ?? '');
+    return { uid: (prop(e, 'UID')?.value ?? '').trim(), title: cut(title || '(No title)', 300), location: location ? cut(location, 300) : null };
+  };
+  const cancelled = (e: RawEvent) => (prop(e, 'STATUS')?.value ?? '').trim().toUpperCase() === 'CANCELLED';
+
+  /** One event's start/end (a single occurrence), or null when its dates can't be read. */
+  const span = (e: RawEvent): { start: When; startAt: Date; lengthMs: number } | null => {
+    const ds = prop(e, 'DTSTART');
+    if (!ds) return null;
+    const start = readWhen(ds.value, ds.params, zones, floating);
+    if (!start) return null;
+    const startAt = instantOf(start);
+    const de = prop(e, 'DTEND');
+    const dur = prop(e, 'DURATION');
+    let lengthMs = start.allDay ? DAY : 0;
+    if (de) {
+      const end = readWhen(de.value, de.params, zones, floating);
+      if (end) lengthMs = instantOf(end).getTime() - startAt.getTime();
+    } else if (dur) {
+      lengthMs = durationMs(dur.value) ?? lengthMs;
+    }
+    if (!(lengthMs >= 0) || lengthMs > 400 * DAY) lengthMs = start.allDay ? DAY : 0;
+    if (start.allDay) lengthMs = Math.max(DAY, Math.round(lengthMs / DAY) * DAY);
+    return { start, startAt, lengthMs };
+  };
+  const make = (info: ReturnType<typeof base>, uid: string, allDay: boolean, startMs: number, lengthMs: number): ParsedEvent => ({
+    uid: cut(uid, 191),
+    title: info.title,
+    location: info.location,
+    allDay,
+    startAt: new Date(startMs),
+    endAt: new Date(allDay ? startMs + lengthMs - DAY : startMs + lengthMs),
+  });
+
+  for (const e of events) {
+    if (out.length >= maxEvents) break;
+    if (prop(e, 'RECURRENCE-ID')) continue; // handled with its series (or alone, below)
+    if (cancelled(e)) continue;
+    const s = span(e);
+    if (!s) continue;
+    const info = base(e);
+    const uid = info.uid || `${s.startAt.toISOString()}-${info.title}`;
+    const rrule = prop(e, 'RRULE');
+    const rule = rrule ? readRule(rrule.value, zones, s.start.zone) : null;
+    if (!rule) {
+      const one = make(info, uid, s.start.allDay, s.startAt.getTime(), s.lengthMs);
+      if (overlaps(one)) out.push(one);
+      continue;
+    }
+    const excluded = new Set<number>();
+    for (const ex of props(e, 'EXDATE')) {
+      for (const v of ex.value.split(',')) {
+        const w = readWhen(v, ex.params, zones, s.start.zone);
+        if (w) excluded.add(w.allDay && !s.start.allDay ? Date.UTC(w.wall.y, w.wall.mo - 1, w.wall.d) : instantOf(w).getTime());
+      }
+    }
+    const excludedDays = new Set([...excluded].map((ms) => Math.floor(ms / DAY)));
+    const changed = overrides.get(info.uid) ?? new Map<number, RawEvent>();
+    const limitDay = Math.floor(toMs / DAY) + 1;
+    let n = 0;
+    let made = 0;
+    for (const day of ruleDays(rule, s.start.wall, limitDay)) {
+      if (rule.count !== null && n >= rule.count) break;
+      n++;
+      const { y, mo, d } = fromDayNum(day);
+      const occ = s.start.allDay ? Date.UTC(y, mo - 1, d) : zonedToUtc({ ...s.start.wall, y, mo, d }, s.start.zone).getTime();
+      if (rule.until && (s.start.allDay ? dayKey({ y, mo, d }) > rule.until.day : occ > rule.until.at.getTime())) break;
+      if (occ >= toMs) break;
+      if (excluded.has(occ) || (s.start.allDay && excludedDays.has(Math.floor(occ / DAY)))) continue;
+      const replacement = changed.get(occ);
+      if (replacement) continue; // added below, with its own times (or not at all when cancelled)
+      const one = make(info, `${uid}/${new Date(occ).toISOString()}`, s.start.allDay, occ, s.lengthMs);
+      if (overlaps(one)) {
+        out.push(one);
+        if (++made >= MAX_PER_SERIES || out.length >= maxEvents) break;
+      }
+    }
+  }
+  // Changed single occurrences (their series' original day replaced above), unless cancelled.
+  for (const e of events) {
+    if (out.length >= maxEvents) break;
+    const rid = prop(e, 'RECURRENCE-ID');
+    if (!rid || cancelled(e)) continue;
+    const s = span(e);
+    if (!s) continue;
+    const info = base(e);
+    const ridWhen = readWhen(rid.value, rid.params, zones, floating);
+    const key = ridWhen ? instantOf(ridWhen).toISOString() : s.startAt.toISOString();
+    const one = make(info, `${info.uid}/${key}`, s.start.allDay, s.startAt.getTime(), s.lengthMs);
+    if (overlaps(one)) out.push(one);
+  }
+  return out.sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.uid.localeCompare(b.uid, 'en')).slice(0, maxEvents);
+}

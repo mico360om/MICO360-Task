@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { IcalError, parseIcal, resolveZone, zonedToUtc } from './ical-parse';
+
+// Calendar integration: the pasted Google / Outlook calendar's events. Local text only — never a real address.
+const WINDOW = { from: new Date('2027-01-01T00:00:00Z'), to: new Date('2027-07-01T00:00:00Z'), defaultTimeZone: 'Asia/Muscat' };
+const cal = (...body: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Acme//Test//EN', ...body, 'END:VCALENDAR'].join('\r\n');
+const ev = (...lines: string[]) => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n');
+const iso = (d: Date) => d.toISOString();
+
+describe('zonedToUtc / resolveZone', () => {
+  it('turns a wall time in a zone into the instant (with and without summer time)', () => {
+    expect(iso(zonedToUtc({ y: 2027, mo: 3, d: 10, h: 9, mi: 0, s: 0 }, 'Asia/Muscat'))).toBe('2027-03-10T05:00:00.000Z');
+    expect(iso(zonedToUtc({ y: 2027, mo: 1, d: 10, h: 9, mi: 0, s: 0 }, 'Europe/London'))).toBe('2027-01-10T09:00:00.000Z');
+    expect(iso(zonedToUtc({ y: 2027, mo: 6, d: 10, h: 9, mi: 0, s: 0 }, 'Europe/London'))).toBe('2027-06-10T08:00:00.000Z');
+    expect(iso(zonedToUtc({ y: 2027, mo: 6, d: 10, h: 9, mi: 0, s: 0 }, 'UTC'))).toBe('2027-06-10T09:00:00.000Z');
+    expect(iso(zonedToUtc({ y: 2027, mo: 6, d: 10, h: 9, mi: 0, s: 0 }, { offsetMinutes: 180 }))).toBe('2027-06-10T06:00:00.000Z');
+  });
+
+  it('reads IANA, Windows and prefixed zone names, a VTIMEZONE offset, else the default', () => {
+    expect(resolveZone('Asia/Muscat', new Map(), 'UTC')).toBe('Asia/Muscat');
+    expect(resolveZone('Arabian Standard Time', new Map(), 'UTC')).toBe('Asia/Dubai');
+    expect(resolveZone('"Pacific Standard Time"', new Map(), 'UTC')).toBe('America/Los_Angeles');
+    expect(resolveZone('/mozilla.org/20070129_1/Europe/London', new Map(), 'UTC')).toBe('Europe/London');
+    expect(resolveZone('Acme Odd Zone', new Map([['Acme Odd Zone', { offsetMinutes: 330 }]]), 'UTC')).toEqual({ offsetMinutes: 330 });
+    expect(resolveZone('Nowhere', new Map(), 'Asia/Muscat')).toBe('Asia/Muscat');
+  });
+});
+
+describe('parseIcal', () => {
+  it('reads folded lines, escaped text, a timed UTC event and an all-day event', () => {
+    const text = cal(
+      ev('UID:a1@acme', 'SUMMARY:Site walk\\, block B', ' with Contoso', 'LOCATION:Gate 3\\; north', 'DTSTART:20270115T060000Z', 'DTEND:20270115T073000Z'),
+      ev('UID:a2@acme', 'SUMMARY:Holiday', 'DTSTART;VALUE=DATE:20270120', 'DTEND;VALUE=DATE:20270122'),
+    ).replace('Site walk\\, block B\r\n with', 'Site walk\\, block B\r\n  with');
+    const out = parseIcal(text, WINDOW);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toEqual({ uid: 'a1@acme', title: 'Site walk, block B with Contoso', location: 'Gate 3; north', allDay: false, startAt: new Date('2027-01-15T06:00:00Z'), endAt: new Date('2027-01-15T07:30:00Z') });
+    // All day: the first and the last day (inclusive) at UTC midnight.
+    expect(out[1]).toMatchObject({ uid: 'a2@acme', allDay: true, startAt: new Date('2027-01-20T00:00:00Z'), endAt: new Date('2027-01-21T00:00:00Z') });
+  });
+
+  it('places TZID times, Windows names, floating times (X-WR-TIMEZONE, else the default) and DURATION', () => {
+    const text = cal(
+      'X-WR-TIMEZONE:Europe/London',
+      ev('UID:t1', 'SUMMARY:Muscat', 'DTSTART;TZID=Asia/Muscat:20270210T090000', 'DTEND;TZID=Asia/Muscat:20270210T100000'),
+      ev('UID:t2', 'SUMMARY:Outlook', 'DTSTART;TZID=Arabian Standard Time:20270210T090000', 'DURATION:PT45M'),
+      ev('UID:t3', 'SUMMARY:Floating', 'DTSTART:20270610T090000', 'DTEND:20270610T100000'),
+    );
+    const out = parseIcal(text, WINDOW);
+    expect(out.map((e) => [e.uid, iso(e.startAt), iso(e.endAt)])).toEqual([
+      ['t1', '2027-02-10T05:00:00.000Z', '2027-02-10T06:00:00.000Z'],
+      ['t2', '2027-02-10T05:00:00.000Z', '2027-02-10T05:45:00.000Z'],
+      ['t3', '2027-06-10T08:00:00.000Z', '2027-06-10T09:00:00.000Z'],
+    ]);
+    const plain = parseIcal(cal(ev('UID:f', 'SUMMARY:F', 'DTSTART:20270610T090000')), WINDOW);
+    expect(iso(plain[0]!.startAt)).toBe('2027-06-10T05:00:00.000Z');
+  });
+
+  it('uses a VTIMEZONE offset for a zone name it does not know', () => {
+    const text = cal(
+      'BEGIN:VTIMEZONE', 'TZID:Acme Site Time', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'END:STANDARD', 'END:VTIMEZONE',
+      ev('UID:v1', 'SUMMARY:V', 'DTSTART;TZID=Acme Site Time:20270301T120000', 'DTEND;TZID=Acme Site Time:20270301T130000'),
+    );
+    expect(iso(parseIcal(text, WINDOW)[0]!.startAt)).toBe('2027-03-01T09:00:00.000Z');
+  });
+
+  it('drops cancelled events and events outside the window', () => {
+    const text = cal(
+      ev('UID:c1', 'SUMMARY:Off', 'STATUS:CANCELLED', 'DTSTART:20270115T060000Z'),
+      ev('UID:old', 'SUMMARY:Old', 'DTSTART:20260115T060000Z', 'DTEND:20260115T070000Z'),
+      ev('UID:late', 'SUMMARY:Late', 'DTSTART;VALUE=DATE:20270801'),
+      ev('UID:ok', 'SUMMARY:Ok', 'DTSTART;VALUE=DATE:20270101'),
+    );
+    expect(parseIcal(text, WINDOW).map((e) => e.uid)).toEqual(['ok']);
+  });
+
+  it('repeats: DAILY with COUNT, WEEKLY by days with INTERVAL and UNTIL, EXDATE removes one', () => {
+    const daily = parseIcal(cal(ev('UID:d', 'SUMMARY:D', 'DTSTART:20270105T060000Z', 'DTEND:20270105T063000Z', 'RRULE:FREQ=DAILY;COUNT=3')), WINDOW);
+    expect(daily.map((e) => iso(e.startAt))).toEqual(['2027-01-05T06:00:00.000Z', '2027-01-06T06:00:00.000Z', '2027-01-07T06:00:00.000Z']);
+    expect(new Set(daily.map((e) => e.uid)).size).toBe(3);
+
+    // Every other week on Sunday and Tuesday, 09:00 Muscat, until 31 Jan; 12 Jan (Tue) skipped (WKST Monday: the weeks of 28 Dec, 11 Jan, 25 Jan).
+    const weekly = parseIcal(
+      cal(ev('UID:w', 'SUMMARY:W', 'DTSTART;TZID=Asia/Muscat:20270103T090000', 'DTEND;TZID=Asia/Muscat:20270103T100000', 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;UNTIL=20270131T235959Z', 'EXDATE;TZID=Asia/Muscat:20270112T090000')),
+      WINDOW,
+    );
+    expect(weekly.map((e) => iso(e.startAt).slice(0, 10))).toEqual(['2027-01-03', '2027-01-17', '2027-01-26', '2027-01-31']);
+    expect(iso(weekly[0]!.startAt)).toBe('2027-01-03T05:00:00.000Z');
+  });
+
+  it('repeats: MONTHLY on the last Friday and on a month day, YEARLY; only inside the window', () => {
+    const lastFri = parseIcal(cal(ev('UID:m', 'SUMMARY:M', 'DTSTART;VALUE=DATE:20261127', 'RRULE:FREQ=MONTHLY;BYDAY=-1FR')), WINDOW);
+    expect(lastFri.map((e) => iso(e.startAt).slice(0, 10))).toEqual(['2027-01-29', '2027-02-26', '2027-03-26', '2027-04-30', '2027-05-28', '2027-06-25']);
+    const day15 = parseIcal(cal(ev('UID:m2', 'SUMMARY:M2', 'DTSTART:20270115T060000Z', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=15;COUNT=2')), WINDOW);
+    expect(day15.map((e) => iso(e.startAt).slice(0, 10))).toEqual(['2027-01-15', '2027-02-15']);
+    const yearly = parseIcal(cal(ev('UID:y', 'SUMMARY:Y', 'DTSTART;VALUE=DATE:20200301', 'RRULE:FREQ=YEARLY')), WINDOW);
+    expect(yearly.map((e) => iso(e.startAt).slice(0, 10))).toEqual(['2027-03-01']);
+  });
+
+  it('a changed occurrence (RECURRENCE-ID) replaces its day; a cancelled one removes it', () => {
+    const text = cal(
+      ev('UID:r', 'SUMMARY:Standup', 'DTSTART:20270104T060000Z', 'DTEND:20270104T061500Z', 'RRULE:FREQ=DAILY;COUNT=3'),
+      ev('UID:r', 'RECURRENCE-ID:20270105T060000Z', 'SUMMARY:Standup (moved)', 'DTSTART:20270105T080000Z', 'DTEND:20270105T081500Z'),
+      ev('UID:r', 'RECURRENCE-ID:20270106T060000Z', 'STATUS:CANCELLED', 'DTSTART:20270106T060000Z'),
+    );
+    const out = parseIcal(text, WINDOW);
+    expect(out.map((e) => [iso(e.startAt), e.title])).toEqual([
+      ['2027-01-04T06:00:00.000Z', 'Standup'],
+      ['2027-01-05T08:00:00.000Z', 'Standup (moved)'],
+    ]);
+  });
+
+  it('caps a series and the whole calendar, and refuses text that is not a calendar', () => {
+    const many = parseIcal(cal(ev('UID:x', 'SUMMARY:X', 'DTSTART:20270101T000000Z', 'RRULE:FREQ=DAILY')), { ...WINDOW, maxEvents: 50 });
+    expect(many).toHaveLength(50);
+    expect(() => parseIcal('<html>Sign in</html>', WINDOW)).toThrow(IcalError);
+    expect(() => parseIcal('', WINDOW)).toThrow(IcalError);
+    // A bad line or a broken date is skipped, never a crash.
+    const odd = parseIcal(cal(ev('UID:bad', 'SUMMARY:Bad', 'DTSTART:2027XX01'), 'garbage line without colon', ev('UID:good', 'SUMMARY:Good', 'DTSTART;VALUE=DATE:20270201')), WINDOW);
+    expect(odd.map((e) => e.uid)).toEqual(['good']);
+  });
+
+  it('keeps titles and places to their column sizes and names an untitled event', () => {
+    const out = parseIcal(cal(ev('UID:' + 'u'.repeat(300), 'SUMMARY:' + 'T'.repeat(400), 'LOCATION:' + 'L'.repeat(400), 'DTSTART;VALUE=DATE:20270201'), ev('UID:n', 'DTSTART;VALUE=DATE:20270202')), WINDOW);
+    expect(out[0]!.title).toHaveLength(300);
+    expect(out[0]!.location).toHaveLength(300);
+    expect(out[0]!.uid.length).toBeLessThanOrEqual(191);
+    expect(out[1]!.title).toBe('(No title)');
+  });
+});
