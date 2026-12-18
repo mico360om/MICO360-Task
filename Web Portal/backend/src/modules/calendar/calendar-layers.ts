@@ -87,16 +87,16 @@ export function createCalendarLayers(deps: CalendarLayersDeps) {
     const from = new Date(fromDay - DAY);
     const to = new Date(toDay + 2 * DAY);
     const scope = await deps.scope(viewer, pick);
-    const [events, milestones, projectDates, roomsOn, external, options] = await Promise.all([
+    const [events, milestones, projectDates, roomsOn, external, canAddEvents] = await Promise.all([
       deps.events.between(viewer, { from, to, ...scope }),
       deps.source.milestones({ from, to, projectIds: scope.projectIds }),
       deps.source.projectDates({ from, to, projectIds: scope.projectIds }),
       deps.roomsOn().catch(() => false),
       deps.external ? deps.external(viewer.id, from, to) : Promise.resolve([]),
-      deps.events.options(viewer, pick),
+      deps.events.canAdd(viewer, pick),
     ]);
     const bookings = roomsOn ? await deps.source.bookings(viewer.id, from, to) : [];
-    return { events, milestones, projectDates, bookings, external, canAddEvents: options.projects.length > 0 || options.companies.length > 0 };
+    return { events, milestones, projectDates, bookings, external, canAddEvents };
   };
 }
 

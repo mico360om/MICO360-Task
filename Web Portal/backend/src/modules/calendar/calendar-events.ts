@@ -58,8 +58,12 @@ export interface EventAccessDeps {
   inCompany(viewer: Viewer, companyId: string): Promise<boolean>;
   /** An administrator, or a company Manager of this ACTIVE company. */
   leadsCompany(viewer: Viewer, companyId: string): Promise<boolean>;
-  /** Live projects this person runs (in the pick), for New event. */
-  projectsRun(viewer: Viewer, pick: string | null): Promise<Array<{ id: string; name: string }>>;
+  /** Of these projects, the ones this person runs (live, seen) — one question for a whole list (review, 18 Dec 2026). */
+  runsProjects?(viewer: Viewer, projectIds: string[]): Promise<Set<string>>;
+  /** Of these companies, the ACTIVE ones this person leads. */
+  leadsCompanies?(viewer: Viewer, companyIds: string[]): Promise<Set<string>>;
+  /** Live projects this person runs (in the pick), for New event; `limit`: at most that many. */
+  projectsRun(viewer: Viewer, pick: string | null, limit?: number): Promise<Array<{ id: string; name: string }>>;
   /** Active companies this person leads (in the pick), for New event. */
   companiesLed(viewer: Viewer, pick: string | null): Promise<Array<{ id: string; name: string }>>;
   projectNames(ids: string[]): Promise<Map<string, string>>;
@@ -148,9 +152,15 @@ export function createCalendarEvents(deps: { store: CalendarEventStore; access: 
     const pIds = [...new Set(rows.map((r) => r.projectId).filter((x): x is string => !!x))];
     const cIds = [...new Set(rows.map((r) => r.companyId).filter((x): x is string => !!x))];
     const [pNames, cNames] = await Promise.all([pIds.length ? access.projectNames(pIds) : new Map<string, string>(), cIds.length ? access.companyNames(cIds) : new Map<string, string>()]);
-    // Edit rights asked once per scope (a list holds few of them).
+    // Edit rights: one question for all the list's projects and one for its companies (else once per scope).
+    const [runSet, leadSet] = await Promise.all([
+      access.runsProjects && pIds.length ? access.runsProjects(viewer, pIds).catch(() => new Set<string>()) : null,
+      access.leadsCompanies && cIds.length ? access.leadsCompanies(viewer, cIds).catch(() => new Set<string>()) : null,
+    ]);
     const edit = new Map<string, Promise<boolean>>();
     const editOf = (r: EventRow) => {
+      if (r.projectId && runSet) return Promise.resolve(runSet.has(r.projectId));
+      if (!r.projectId && r.companyId && leadSet) return Promise.resolve(leadSet.has(r.companyId));
       const key = r.projectId ? `p:${r.projectId}` : `c:${r.companyId}`;
       if (!edit.has(key)) edit.set(key, mayEdit(viewer, r).catch(() => false));
       return edit.get(key)!;
@@ -192,6 +202,12 @@ export function createCalendarEvents(deps: { store: CalendarEventStore; access: 
 
     async get(viewer: Viewer, id: string): Promise<EventView> {
       return (await views(viewer, [await visible(viewer, id)]))[0]!;
+    },
+
+    /** May this person add any event (in the pick)? One project or one company is enough. */
+    async canAdd(viewer: Viewer, pick: string | null): Promise<boolean> {
+      const [projects, companies] = await Promise.all([access.projectsRun(viewer, pick, 1), access.companiesLed(viewer, pick)]);
+      return projects.length > 0 || companies.length > 0;
     },
 
     async options(viewer: Viewer, pick: string | null) {

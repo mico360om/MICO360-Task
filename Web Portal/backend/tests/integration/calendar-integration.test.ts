@@ -16,7 +16,7 @@ const prisma = createPrismaClient(process.env.TEST_DATABASE_URL);
 const DOMAIN = '@pcd-calint.test';
 const companyAccess = createCompanyAccess(prisma);
 const projectAuthz = createProjectAuthz({ managers: createPrismaProjectManagerLookup(prisma) });
-const access = createPrismaEventAccess(prisma, { companyAccess, runsProject: (v, p) => projectAuthz.canManageProject(v.id, v.roles, p) });
+const access = createPrismaEventAccess(prisma, { companyAccess, runsProject: (v, p) => projectAuthz.canManageProject(v.id, v.roles, p), manageable: (v, ids) => projectAuthz.manageableProjectIds(v.id, v.roles, ids) });
 const events = createCalendarEvents({ store: createPrismaCalendarEventStore(prisma), access });
 const linkStore = createPrismaCalendarLinkStore(prisma);
 let roomsOn = true;
@@ -92,6 +92,25 @@ describe('important events on the database: who adds and sees them', () => {
     await expect(events.create(w.pm, audit(w.c1.id))).rejects.toMatchObject({ status: 403 });
     await expect(events.create(w.boss, audit(w.c2.id))).rejects.toMatchObject({ status: 404 });
     expect((await events.create(w.admin, audit(w.c2.id))).companyId).toBe(w.c2.id);
+    // Review, 18 Dec 2026: an archived company's events are read-only, for administrators too.
+    await prisma.company.update({ where: { id: w.c2.id }, data: { status: 'ARCHIVED' } });
+    await expect(events.create(w.admin, audit(w.c2.id))).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('edit rights for a whole list in one go match the one-by-one answers', async () => {
+    const w = await world();
+    const ids = [w.p1.id, w.p2.id, w.p3.id];
+    for (const v of [w.admin, w.boss, w.pm, w.emp, w.out]) {
+      const one = new Set<string>();
+      for (const id of ids) if (await access.runsProject(v, id)) one.add(id);
+      expect([...(await access.runsProjects!(v, ids))].sort(), v.id).toEqual([...one].sort());
+      const led = new Set<string>();
+      for (const c of [w.c1.id, w.c2.id]) if (await access.leadsCompany(v, c)) led.add(c);
+      expect([...(await access.leadsCompanies!(v, [w.c1.id, w.c2.id]))].sort(), v.id).toEqual([...led].sort());
+    }
+    await prisma.project.update({ where: { id: w.p1.id }, data: { status: 'ARCHIVED' } });
+    expect(await access.runsProjects!(w.pm, ids)).toEqual(new Set());
+    expect((await access.projectsRun(w.admin, null, 1)).length).toBe(1);
   });
 
   it('the Calendar’s layers: each person sees their projects’ and companies’ events only', async () => {

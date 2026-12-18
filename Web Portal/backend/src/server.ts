@@ -2820,7 +2820,11 @@ async function main(): Promise<void> {
   // and GET /calendar/layers (events, milestones, project dates, the person's own bookings and own pasted calendars).
   const calendarEvents = createCalendarEvents({
     store: createPrismaCalendarEventStore(prisma),
-    access: createPrismaEventAccess(prisma, { companyAccess, runsProject: (viewer, projectId) => projectAuthz.canManageProject(viewer.id, viewer.roles, projectId) }),
+    access: createPrismaEventAccess(prisma, {
+      companyAccess,
+      runsProject: (viewer, projectId) => projectAuthz.canManageProject(viewer.id, viewer.roles, projectId),
+      manageable: (viewer, projectIds) => projectAuthz.manageableProjectIds(viewer.id, viewer.roles, projectIds),
+    }),
     audit: auditService,
   });
   const calendarLayers = createCalendarLayers({

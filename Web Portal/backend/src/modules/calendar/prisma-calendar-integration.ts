@@ -43,7 +43,15 @@ export function createPrismaCalendarEventStore(prisma: PrismaClient): CalendarEv
   };
 }
 
-export function createPrismaEventAccess(prisma: PrismaClient, deps: { companyAccess: CompanyAccess; runsProject: (viewer: Viewer, projectId: string) => Promise<boolean> }): EventAccessDeps {
+export function createPrismaEventAccess(
+  prisma: PrismaClient,
+  deps: {
+    companyAccess: CompanyAccess;
+    runsProject: (viewer: Viewer, projectId: string) => Promise<boolean>;
+    /** Of these projects, the ones this person may manage (projectAuthz.manageableProjectIds: one query). */
+    manageable?: (viewer: Viewer, projectIds: string[]) => Promise<Set<string>>;
+  },
+): EventAccessDeps {
   const { companyAccess } = deps;
   return {
     canSeeProject: (viewer, projectId) => companyAccess.canSeeProject(viewer, projectId),
@@ -57,14 +65,33 @@ export function createPrismaEventAccess(prisma: PrismaClient, deps: { companyAcc
       return (await prisma.companyMember.count({ where: { userId: viewer.id, companyId, company: { status: 'ACTIVE' } } })) > 0;
     },
     async leadsCompany(viewer, companyId) {
-      if (isAdminRoles(viewer.roles)) return (await prisma.company.count({ where: { id: companyId } })) > 0;
+      // An archived company's events are read-only (review, 18 Dec 2026: administrators too).
+      if (isAdminRoles(viewer.roles)) return (await prisma.company.count({ where: { id: companyId, status: 'ACTIVE' } })) > 0;
       return canLeadCompany(prisma, viewer, companyId);
     },
-    async projectsRun(viewer, pick) {
+    async runsProjects(viewer, projectIds) {
+      const ids = [...new Set(projectIds)];
+      if (!ids.length) return new Set();
+      const live = (await prisma.project.findMany({ where: { AND: [{ id: { in: ids } }, { deletedAt: null }, LIVE_PROJECT_WHERE] }, select: { id: true } })).map((p) => p.id);
+      if (!live.length) return new Set();
+      if (isAdminRoles(viewer.roles)) return new Set(live);
+      // Running a project (managedVisibleWhere) already needs one of its active companies: it is seen.
+      if (deps.manageable) return deps.manageable(viewer, live);
+      const runs = await Promise.all(live.map((id) => deps.runsProject(viewer, id)));
+      return new Set(live.filter((_, i) => runs[i]));
+    },
+    async leadsCompanies(viewer, companyIds) {
+      const ids = [...new Set(companyIds)];
+      if (!ids.length) return new Set();
+      if (isAdminRoles(viewer.roles)) return new Set((await prisma.company.findMany({ where: { id: { in: ids }, status: 'ACTIVE' }, select: { id: true } })).map((c) => c.id));
+      const mine = new Set(await managerCompanyIds(prisma, viewer));
+      return new Set(ids.filter((id) => mine.has(id)));
+    },
+    async projectsRun(viewer, pick, limit) {
       const where: Prisma.ProjectWhereInput = {
         AND: [{ deletedAt: null }, LIVE_PROJECT_WHERE, ...(pick ? [inCompanyWhere(pick)] : []), ...(isAdminRoles(viewer.roles) ? [] : [managedVisibleWhere(viewer.id)])],
       };
-      return prisma.project.findMany({ where, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: 500 });
+      return prisma.project.findMany({ where, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take: Math.min(limit ?? 500, 500) });
     },
     async companiesLed(viewer, pick) {
       if (isAdminRoles(viewer.roles)) {

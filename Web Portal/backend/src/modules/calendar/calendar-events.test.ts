@@ -123,6 +123,37 @@ describe('important events: who sees, changes and deletes them', () => {
   });
 });
 
+describe('important events: edit rights in one go (review, 18 Dec 2026)', () => {
+  it('a list asks who may change its events once for all its projects and once for all its companies', async () => {
+    const runsProject = vi.fn(access.runsProject);
+    const leadsCompany = vi.fn(access.leadsCompany);
+    const runsProjects = vi.fn(async (v: Viewer, ids: string[]) => new Set(ids.filter((id) => admin(v) || (runs[v.id] ?? []).includes(id))));
+    const leadsCompanies = vi.fn(async (v: Viewer, ids: string[]) => new Set(ids.filter((id) => admin(v) || (v.roles.includes('MANAGER') && (companies[v.id] ?? []).includes(id)))));
+    const mem = createMemoryEventStore();
+    const events = createCalendarEvents({ store: mem.store, access: { ...access, runsProject, leadsCompany, runsProjects, leadsCompanies } });
+    for (const pr of ['P1', 'P2', 'P3']) await events.create(people.admin, siteVisit(pr));
+    for (const c of ['C1', 'C2']) await events.create(people.admin, audit(c));
+    runsProject.mockClear();
+    leadsCompany.mockClear();
+    runsProjects.mockClear();
+    leadsCompanies.mockClear();
+    const list = await events.between(people.boss, { from: new Date('2027-01-01T00:00:00Z'), to: new Date('2027-02-01T00:00:00Z'), projectIds: null, companyIds: null });
+    expect(list.map((e) => `${e.projectId ?? e.companyId}:${e.canEdit}`).sort()).toEqual(['C1:true', 'C2:false', 'P1:true', 'P2:true', 'P3:false']);
+    expect(runsProject).not.toHaveBeenCalled();
+    expect(leadsCompany).not.toHaveBeenCalled();
+    expect(runsProjects).toHaveBeenCalledTimes(1);
+    expect(leadsCompanies).toHaveBeenCalledTimes(1);
+  });
+
+  it('the Calendar asks only whether the person may add any event (one project is enough), not for the whole list', async () => {
+    const projectsRun = vi.fn(access.projectsRun);
+    const events = createCalendarEvents({ store: createMemoryEventStore().store, access: { ...access, projectsRun } });
+    expect(await events.canAdd(people.pm, null)).toBe(true);
+    expect(await events.canAdd(people.emp, null)).toBe(false);
+    expect(projectsRun).toHaveBeenCalledWith(people.pm, null, 1);
+  });
+});
+
 describe('calendar layers', () => {
   const source = {
     milestones: vi.fn(async () => [{ taskId: 't1', key: 'NW-1', title: 'Handover', projectId: 'P1', projectName: 'Northwind P1', due: '2027-01-20T00:00:00.000Z', done: false }]),
