@@ -69,6 +69,23 @@ export function TopBarWeather() {
     if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
     hoverTimer.current = window.setTimeout(fn, ms);
   };
+  // Phone fix (18 Dec 2026): a phone sends mouse-enter / mouse-leave with every tap. Those are not hovering: after a
+  // touch they are ignored, so a tap on the button is a plain toggle (before, a tap inside the open panel and then on
+  // the button closed it and the button's "hover" opened it again 150 ms later). A mouse still hovers as before.
+  const touched = useRef(0);
+  const touch = () => {
+    touched.current = Date.now();
+  };
+  const hover = (fn: () => void, ms: number) => {
+    if (Date.now() - touched.current < 1000) return;
+    later(fn, ms);
+  };
+  const toggle = () => {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+    if (open) hide();
+    else show();
+  };
   useEffect(() => () => void (hoverTimer.current && window.clearTimeout(hoverTimer.current)), []);
 
   useEffect(() => {
@@ -83,7 +100,11 @@ export function TopBarWeather() {
         button.current?.focus();
       }
     };
-    const onMove = () => setOpen(false);
+    // Scrolling the panel itself (it scrolls on a short phone screen) keeps it open; the page scrolling closes it.
+    const onMove = (e: Event) => {
+      if (e.target instanceof Node && panel.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown, { passive: true });
     document.addEventListener('keydown', onKey);
@@ -117,9 +138,10 @@ export function TopBarWeather() {
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => (open ? hide() : show())}
-        onMouseEnter={() => later(show, 150)}
-        onMouseLeave={() => later(hide, 250)}
+        onClick={toggle}
+        onTouchStart={touch}
+        onMouseEnter={() => hover(show, 150)}
+        onMouseLeave={() => hover(hide, 250)}
         className="inline-flex h-9 flex-none items-center gap-1.5 rounded-lg border border-line px-2 text-sm font-semibold text-ink transition-colors hover:bg-ground aria-expanded:bg-ground touch-wide:h-11"
       >
         <WeatherIcon code={w.code} isDay={w.isDay} size={20} colour />
@@ -134,8 +156,9 @@ export function TopBarWeather() {
               id={id}
               role="region"
               aria-label={t('Weather')}
-              onMouseEnter={() => later(show, 0)}
-              onMouseLeave={() => later(hide, 250)}
+              onTouchStart={touch}
+              onMouseEnter={() => hover(show, 0)}
+              onMouseLeave={() => hover(hide, 250)}
               style={{ top: place.top, right: place.right, left: place.left, maxHeight: `calc(100dvh - ${place.top + 8}px)` }}
               className="fixed z-50 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-3 text-ink shadow-lift animate-scale-in"
               data-weather-details

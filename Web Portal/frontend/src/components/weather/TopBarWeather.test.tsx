@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '../../stores/auth-store';
@@ -77,6 +77,65 @@ describe('the top bar’s weather', () => {
     expect(screen.queryByRole('region', { name: 'Weather' })).toBeNull();
     // Only the server is asked — never Open-Meteo from the browser.
     expect(asked.some((u) => u.includes('open-meteo'))).toBe(false);
+  });
+
+  // Phone fix (18 Dec 2026): a phone sends mouse-enter / mouse-leave with every tap; they must not re-open the panel.
+  const pause = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+  /** A finger's tap as a phone sends it: touch, then the copied mouse events, then the click. */
+  const tap = async (el: HTMLElement, from?: HTMLElement) => {
+    fireEvent.touchStart(el);
+    fireEvent.touchEnd(el);
+    if (from) fireEvent.mouseLeave(from);
+    fireEvent.mouseEnter(el);
+    fireEvent.mouseDown(el);
+    fireEvent.mouseUp(el);
+    fireEvent.click(el);
+  };
+  const region = () => screen.queryByRole('region', { name: 'Weather' });
+
+  it('on a phone the button is a toggle — also after a tap inside the open panel', async () => {
+    answer = { enabled: true, weather: FULL };
+    mount();
+    const button = await screen.findByRole('button', { name: /Weather in/ });
+    await tap(button);
+    await pause(400);
+    expect(region()).not.toBeNull();
+    const panel = region()!;
+    await tap(panel.querySelector('[data-weather-stat="wind"]') as HTMLElement, button);
+    fireEvent.mouseEnter(panel);
+    await pause(400);
+    expect(region()).not.toBeNull();
+    await tap(button, panel);
+    expect(region()).toBeNull();
+    await pause(400);
+    expect(region()).toBeNull();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    // And open again with the next tap.
+    await tap(button);
+    await pause(400);
+    expect(region()).not.toBeNull();
+  });
+
+  it('scrolling inside the open panel keeps it open; the page scrolling closes it', async () => {
+    answer = { enabled: true, weather: FULL };
+    mount();
+    const button = await screen.findByRole('button', { name: /Weather in/ });
+    await tap(button);
+    fireEvent.scroll(region()!);
+    expect(region()).not.toBeNull();
+    fireEvent.scroll(window);
+    expect(region()).toBeNull();
+  });
+
+  it('a mouse still opens it by hovering and closes it on leaving', async () => {
+    mount();
+    const button = await screen.findByRole('button', { name: /Weather in/ });
+    fireEvent.mouseEnter(button);
+    await pause(300);
+    expect(region()).not.toBeNull();
+    fireEvent.mouseLeave(button);
+    await pause(400);
+    expect(region()).toBeNull();
   });
 
   it('°F when the person chose it', async () => {
