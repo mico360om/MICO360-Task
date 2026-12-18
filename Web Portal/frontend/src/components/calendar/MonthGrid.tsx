@@ -10,6 +10,8 @@ import { ChecklistChip, MeetingChip, dayLabel, listJoin, weekdayNames } from './
 import { plural, t } from '../../lib/i18n';
 import { BlockChip, DayOffTag, ReminderBell, TaskBar, type KeyMove } from './schedule-chips';
 import { calendarOrder } from '../../lib/calendar-order';
+import type { LayerItem } from '../../lib/calendar-layers';
+import { LayerChip } from './LayerChip';
 
 
 /** A day's top: padding, its 24px header and the gap under it (see lib/calendar-fit.ts). */
@@ -23,7 +25,8 @@ type Entry =
   | { kind: 'task'; seg: WeekSegment; startCol: number; endCol: number; order: number }
   | { kind: 'meeting'; m: CalMeeting; startCol: number; endCol: number; order: number }
   | { kind: 'block'; b: CalBlock; startCol: number; endCol: number; order: number }
-  | { kind: 'step'; s: CalendarChecklistItem; startCol: number; endCol: number; order: number };
+  | { kind: 'step'; s: CalendarChecklistItem; startCol: number; endCol: number; order: number }
+  | { kind: 'layer'; l: LayerItem; startCol: number; endCol: number; order: number };
 
 export interface MonthGridProps {
   cursor: string;
@@ -51,6 +54,9 @@ export interface MonthGridProps {
   onDrop: (payload: DragPayload, day: string) => void;
   onKeyMoveTask: (item: SpanItem, move: KeyMove) => void;
   onKeyMoveBlock: (b: CalBlock, move: KeyMove) => void;
+  /** Calendar integration (18 Dec 2026): important events, milestones, project dates, own bookings, own other calendars — by day. */
+  layersByDay?: Map<string, LayerItem[]>;
+  onOpenLayer?: (item: LayerItem) => void;
 }
 
 /** An element's height as it changes (undefined where it can't be measured). */
@@ -74,6 +80,7 @@ function moreName(kinds: Set<string>, n: number, day: string): string {
   if (kinds.size !== 1) return plural(n, { one: '{count} more items on {day}', other: '{count} more items on {day}' }, { day });
   if (kinds.has('task')) return plural(n, { one: '{count} more task on {day}', other: '{count} more tasks on {day}' }, { day });
   if (kinds.has('meeting')) return plural(n, { one: '{count} more meeting on {day}', other: '{count} more meetings on {day}' }, { day });
+  if (kinds.has('layer')) return plural(n, { one: '{count} more event or date on {day}', other: '{count} more events and dates on {day}' }, { day });
   if (kinds.has('block')) return plural(n, { one: '{count} more planned blocks on {day}', other: '{count} more planned blocks on {day}' }, { day });
   return plural(n, { one: '{count} more checklist item on {day}', other: '{count} more checklist items on {day}' }, { day });
 }
@@ -146,6 +153,8 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
     (p.meetingsByDay.get(day) ?? []).forEach((m, i) => entries.push({ kind: 'meeting', m, startCol: col, endCol: col, order: i }));
     (p.blocksByDay.get(day) ?? []).forEach((b, i) => entries.push({ kind: 'block', b, startCol: col, endCol: col, order: 50_000 + i }));
     (p.checklistByDay.get(day) ?? []).forEach((s, i) => entries.push({ kind: 'step', s, startCol: col, endCol: col, order: 90_000 + i }));
+    // Important events and project dates first in a day; bookings and own calendars after the meetings.
+    (p.layersByDay?.get(day) ?? []).forEach((l, i) => entries.push({ kind: 'layer', l, startCol: col, endCol: col, order: l.kind === 'event' || l.kind === 'start' || l.kind === 'end' || l.kind === 'milestone' ? -1000 + i : 40_000 + i }));
   });
   const placed = packLanes(entries);
   // Closed: as many rows as the week's share of the height holds (4 before it is measured).
@@ -176,7 +185,8 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
     const meetings = (p.meetingsByDay.get(day) ?? []).length;
     const blocks = (p.blocksByDay.get(day) ?? []).length;
     const steps = (p.checklistByDay.get(day) ?? []).length;
-    return { tasks, meetings, blocks, steps, total: tasks + meetings + blocks + steps };
+    const layers = (p.layersByDay?.get(day) ?? []).length;
+    return { tasks, meetings, blocks, steps, layers, total: tasks + meetings + blocks + steps + layers };
   };
   const occupied = (col: number) => placed.some((e) => e.startCol <= col && e.endCol >= col);
   return (
@@ -214,6 +224,7 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
             c.tasks ? plural(c.tasks, { one: '{count} task', other: '{count} tasks' }) : '',
             c.blocks ? plural(c.blocks, { one: '{count} planned block', other: '{count} planned blocks' }) : '',
             c.steps ? plural(c.steps, { one: '{count} checklist item', other: '{count} checklist items' }) : '',
+            c.layers ? plural(c.layers, { one: '{count} event or date', other: '{count} events and dates' }) : '',
             off?.kind === 'holiday' ? t('{name} (a day off)', { name: off.name }) : off ? t('a day off') : '',
           ].filter(Boolean),
         );
@@ -286,6 +297,8 @@ function MonthWeek({ p, week, last, rowHeight, open, onToggle }: { p: MonthGridP
                         />
                       ) : e.kind === 'meeting' ? (
                         <MeetingChip meeting={e.m} color={e.m.projectId ? p.colorOf(e.m.projectId) : undefined} lines={lines === 1 ? 1 : 2} />
+                      ) : e.kind === 'layer' ? (
+                        <LayerChip item={e.l} timeZone={p.timeZone} onOpen={(x) => p.onOpenLayer?.(x)} />
                       ) : e.kind === 'block' ? (
                         <BlockChip block={e.b} timeZone={p.timeZone} onOpen={p.onOpenBlock} draggable={p.canDragBlock(e.b)} onKeyMove={p.onKeyMoveBlock} />
                       ) : (
@@ -320,5 +333,6 @@ function keyOf(e: Entry): string {
   if (e.kind === 'task') return `t:${e.seg.item.key}:${e.seg.role}:${e.startCol}`;
   if (e.kind === 'meeting') return e.m.key;
   if (e.kind === 'block') return `b:${e.b.id}:${e.startCol}`;
+  if (e.kind === 'layer') return `l:${e.l.key}:${e.startCol}`;
   return `cl:${e.s.id}`;
 }

@@ -10,6 +10,7 @@ import { MicrosoftTeamsSettings } from '../components/settings/MicrosoftTeamsSet
 import { TwoStepSettings } from '../components/settings/TwoStepSettings';
 import { YourDevices } from '../components/settings/YourDevices';
 import { CalendarFeedSettings } from '../components/settings/CalendarFeedSettings';
+import { CalendarLinksSettings } from '../components/settings/CalendarLinksSettings';
 import { WebPushSetting } from '../components/settings/WebPushSetting';
 import { WeatherSettings } from '../components/settings/WeatherSettings';
 import { SettingCardTitle } from '../components/settings-hub/SettingCardTitle';
@@ -64,6 +65,8 @@ export function SettingsPage() {
     ),
     // 1.28: a private calendar link for Outlook, Google Calendar or a phone.
     'calendar-feed': <CalendarFeedSettings />,
+    // Calendar integration (18 Dec 2026): my Google / Outlook calendars on my Calendar (only me).
+    'calendar-links': <CalendarLinksSettings />,
     appearance: <AppearanceSettings />,
     layout: <LayoutSettings />,
     shortcuts: <ShortcutSettings />,

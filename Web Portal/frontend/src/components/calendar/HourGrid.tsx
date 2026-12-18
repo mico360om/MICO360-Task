@@ -7,6 +7,8 @@ import { laneView, packLanes, weekSegments, type SpanItem } from '../../lib/cale
 import { HOUR_PX, clipToDay, layoutColumns, minutesAt, snapMinutes, timeLabel, workingBand } from '../../lib/calendar-hours';
 import { columnAt, endDrag, readDrag, startDrag, type DragPayload } from '../../lib/calendar-dnd';
 import { calendarOrder } from '../../lib/calendar-order';
+import type { LayerItem } from '../../lib/calendar-layers';
+import { LayerBlock, LayerChip } from './LayerChip';
 import { ChecklistChip, dayLabel, listJoin, meetingName } from './calendar-ui';
 import { plural, t } from '../../lib/i18n';
 import { BellIcon, DayOffTag, HATCH_STYLE, PeopleIcon, TaskBar, blockName, blockTimes, keyMoveOf, reminderName, type KeyMove } from './schedule-chips';
@@ -52,11 +54,15 @@ export interface HourGridProps {
   onKeyMoveMeeting: (m: CalMeeting, move: KeyMove) => void;
   /** Fill the height it is given (the hours scroll inside). */
   fit: boolean;
+  /** Calendar integration (18 Dec 2026): all-day ones in the All day row, timed ones in the hours. */
+  layers?: LayerItem[];
+  onOpenLayer?: (item: LayerItem) => void;
 }
 
 type Timed =
   | { id: string; kind: 'meeting'; m: CalMeeting; start: number; end: number }
-  | { id: string; kind: 'block'; b: CalBlock; start: number; end: number };
+  | { id: string; kind: 'block'; b: CalBlock; start: number; end: number }
+  | { id: string; kind: 'layer'; l: LayerItem; start: number; end: number };
 
 /**
  * Week and Day with hour slots (calendar scheduling): an All day row on top (tasks' bars and marks,
@@ -88,6 +94,15 @@ export function HourGrid(p: HourGridProps) {
   const entries = [
     ...weekSegments(p.days, allDayItems).map((seg) => ({ kind: 'task' as const, seg, startCol: seg.startCol, endCol: seg.endCol, order: 1000 + (ranked.get(seg.item.key) ?? 0) })),
     ...p.days.flatMap((day, col) => (p.checklistByDay.get(day) ?? []).map((s, i) => ({ kind: 'step' as const, s, startCol: col, endCol: col, order: 90_000 + i }))),
+    // All-day events, milestones and project dates: across their days (as a task's bar).
+    ...(p.layers ?? []).flatMap((l, i) => {
+      if (!l.allDay) return [];
+      const last = p.days[n - 1]!;
+      if (l.lastDay < p.days[0]! || l.firstDay > last) return [];
+      const startCol = Math.max(0, p.days.indexOf(l.firstDay < p.days[0]! ? p.days[0]! : l.firstDay));
+      const endCol = l.lastDay > last ? n - 1 : Math.max(startCol, p.days.indexOf(l.lastDay));
+      return [{ kind: 'layer' as const, l, startCol, endCol, order: -1000 + i }];
+    }),
   ];
   const placed = packLanes(entries);
   const shape = n > 1 ? ALL_DAY.week : ALL_DAY.day;
@@ -113,7 +128,7 @@ export function HourGrid(p: HourGridProps) {
   };
 
   // ── Timed, per day: worked out once per change of the data (not on every drag-over or minute tick) ──
-  const { meetingsByDay, meetingEnd, blocks, reminders, timeZone } = p;
+  const { meetingsByDay, meetingEnd, blocks, reminders, timeZone, layers } = p;
   const daysKey = p.days.join(',');
   const perDay = useMemo(() => {
     const days = daysKey.split(',');
@@ -136,9 +151,17 @@ export function HourGrid(p: HourGridProps) {
         if (c) timed.get(day)!.push({ id: `b:${b.id}`, kind: 'block', b, start: c.start, end: Math.max(c.end, c.start + 15) });
       }
     }
+    // Timed events, bookings and own calendars' events: in the hours of each day they cross.
+    for (const l of layers ?? []) {
+      if (l.allDay || !l.startAt || !l.endAt) continue;
+      for (const day of days) {
+        const c = clipToDay({ startAt: l.startAt, endAt: l.endAt }, day, timeZone);
+        if (c) timed.get(day)!.push({ id: `l:${l.key}`, kind: 'layer', l, start: c.start, end: Math.max(c.end, c.start + 20) });
+      }
+    }
     for (const r of reminders) bells.get(minutesAt(r.fireAt, timeZone).day)?.push(r);
     return { laid: new Map([...timed].map(([d, list]) => [d, layoutColumns(list)])), bells };
-  }, [daysKey, meetingsByDay, meetingEnd, blocks, reminders, timeZone]);
+  }, [daysKey, meetingsByDay, meetingEnd, blocks, reminders, timeZone, layers]);
   const remindersOf = (day: string) => perDay.bells.get(day) ?? [];
   const nowAt = minutesAt(p.now.toISOString(), p.timeZone);
 
@@ -218,7 +241,7 @@ export function HourGrid(p: HourGridProps) {
               const span = e.endCol - e.startCol + 1;
               const style = { top: 3 + e.lane * LANE_PITCH, insetInlineStart: `calc(${(e.startCol / n) * 100}% + 2px)`, width: `calc(${(span / n) * 100}% - 4px)` };
               return (
-                <div role="listitem" data-col={e.startCol} key={e.kind === 'task' ? `t:${e.seg.item.key}:${e.seg.role}` : `cl:${e.s.id}`} className="absolute z-10" style={style}>
+                <div role="listitem" data-col={e.startCol} key={e.kind === 'task' ? `t:${e.seg.item.key}:${e.seg.role}` : e.kind === 'layer' ? `l:${e.l.key}` : `cl:${e.s.id}`} className="absolute z-10" style={style}>
                   {e.kind === 'task' ? (
                     <TaskBar
                       item={e.seg.item}
@@ -234,6 +257,8 @@ export function HourGrid(p: HourGridProps) {
                       lines={shape.lines}
                       sub={p.projectName?.(e.seg.item.task.projectId)}
                     />
+                  ) : e.kind === 'layer' ? (
+                    <LayerChip item={e.l} timeZone={p.timeZone} onOpen={(x) => p.onOpenLayer?.(x)} />
                   ) : (
                     <ChecklistChip item={e.s} lines={1} late={!e.s.done && e.s.dueDate.slice(0, 10) < p.today} onOpen={p.onOpenStep} />
                   )}
@@ -337,6 +362,8 @@ export function HourGrid(p: HourGridProps) {
                     <div role="listitem" key={t.id} className="absolute z-10" style={style}>
                       {t.kind === 'meeting' ? (
                         <MeetingBlock m={t.m} end={p.meetingEnd(t.m.id)} color={t.m.projectId ? p.colorOf(t.m.projectId) : undefined} draggable={p.canDragMeeting(t.m)} grabOffset={grabOffset} onKeyMove={p.onKeyMoveMeeting} />
+                      ) : t.kind === 'layer' ? (
+                        <LayerBlock item={t.l} timeZone={p.timeZone} onOpen={(x) => p.onOpenLayer?.(x)} />
                       ) : (
                         <WorkBlock b={t.b} timeZone={p.timeZone} draggable={p.canDragBlock(t.b)} grabOffset={grabOffset} onOpen={p.onOpenBlock} onRemove={p.onRemoveBlock} onKeyMove={p.onKeyMoveBlock} />
                       )}

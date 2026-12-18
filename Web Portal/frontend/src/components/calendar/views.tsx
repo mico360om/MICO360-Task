@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import type { LayerItem } from '../../lib/calendar-layers';
 import type { CalItem } from '../../lib/calendar-model';
 import type { CalMeeting } from '../../lib/calendar-meetings';
 import type { CalendarChecklistItem } from '../../lib/calendar-checklist';
@@ -28,6 +29,9 @@ export interface ViewProps {
   /** 1.23.3: checklist items by their due day (shown after the day's tasks), each opening its task at it. */
   checklistByDay?: Map<string, CalendarChecklistItem[]>;
   onOpenChecklistItem?: (item: CalendarChecklistItem) => void;
+  /** Calendar integration (18 Dec 2026): events, milestones, project dates, own bookings and own calendars by day, and their chip. */
+  layersByDay?: Map<string, LayerItem[]>;
+  layerChip?: (item: LayerItem) => ReactNode;
 }
 
 /** A day's name with what it holds: "Mon 5 Oct, 1 meeting, 3 tasks". */
@@ -42,6 +46,7 @@ const dayName = (day: string, n: number, meetings = 0, steps = 0) =>
   );
 const meetingsOf = (p: ViewProps, day: string) => p.meetingsByDay?.get(day) ?? [];
 const stepsOf = (p: ViewProps, day: string) => p.checklistByDay?.get(day) ?? [];
+const layersOf = (p: ViewProps, day: string) => (p.layerChip ? p.layersByDay?.get(day) ?? [] : []);
 /** A checklist item's chip in a view (late: an open item before today). */
 function StepChip({ p, item, lines = 2 }: { p: ViewProps; item: CalendarChecklistItem; lines?: 1 | 2 }) {
   return <ChecklistChip item={item} lines={lines} late={!item.done && item.dueDate.slice(0, 10) < p.today} onOpen={(i) => p.onOpenChecklistItem?.(i)} />;
@@ -154,6 +159,7 @@ function WeekDay({ day, p, phone, meta, fit }: { day: string; p: ViewProps; phon
   const items = p.byDay.get(day) ?? [];
   const meetings = meetingsOf(p, day);
   const steps = stepsOf(p, day);
+  const layers = layersOf(p, day);
   const isToday = day === p.today;
   const drop = useDropTarget(day, p.onDrop);
   return (
@@ -173,10 +179,11 @@ function WeekDay({ day, p, phone, meta, fit }: { day: string; p: ViewProps; phon
         <span className="text-xs font-bold uppercase tracking-wide">{dayLabel(day, { weekday: 'short' })}{isToday ? ` · ${t('Today')}` : ''}</span>
         <span className="text-sm font-semibold tabular-nums">{dayLabel(day, { day: 'numeric', month: 'short' })}</span>
       </button>
-      {items.length === 0 && meetings.length === 0 && steps.length === 0 ? (
+      {items.length === 0 && meetings.length === 0 && steps.length === 0 && layers.length === 0 ? (
         <p className="px-1.5 text-xs text-ink-3">{t('Nothing due')}</p>
       ) : (
         <ul className={`flex flex-col gap-1 ${fit ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : ''}`}>
+          {layers.map((l) => (<li key={l.key}>{p.layerChip!(l)}</li>))}
           {meetings.map((m) => (
             <li key={m.key}>
               <MeetingChip meeting={m} color={m.projectId ? p.colorOf(m.projectId) : undefined} meta={meetingMeta(m)} />
@@ -223,7 +230,7 @@ export function AgendaView({
   const [showEarlier, setShowEarlier] = useState(false);
   const [allOverdue, setAllOverdue] = useState(false);
   const overdueShown = allOverdue ? overdue : overdue.slice(0, OVERDUE_PREVIEW);
-  const days = [...new Set([...p.byDay.keys(), ...(p.meetingsByDay?.keys() ?? []), ...(p.checklistByDay?.keys() ?? []), ...extraDays])].filter((d) => d >= from && d <= to).sort();
+  const days = [...new Set([...p.byDay.keys(), ...(p.meetingsByDay?.keys() ?? []), ...(p.checklistByDay?.keys() ?? []), ...(p.layerChip ? p.layersByDay?.keys() ?? [] : []), ...extraDays])].filter((d) => d >= from && d <= to).sort();
   const hasToday = p.today >= from && p.today <= to;
   const earlier = hasToday ? days.filter((d) => d < p.today) : [];
   const listed = hasToday && !showEarlier ? days.filter((d) => d >= p.today) : days;
@@ -262,6 +269,7 @@ export function AgendaView({
               {isToday ? <span className="ms-2 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold uppercase text-white">{t('Today')}</span> : null}
             </h3>
             <ul className="flex flex-col gap-1.5">
+              {layersOf(p, d).map((l) => (<li key={l.key}>{p.layerChip!(l)}</li>))}
               {meetings.map((m) => (
                 <li key={m.key}>
                   <MeetingChip meeting={m} color={m.projectId ? p.colorOf(m.projectId) : undefined} meta={meetingMeta(m)} lines={2} />

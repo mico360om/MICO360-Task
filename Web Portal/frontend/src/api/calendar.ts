@@ -67,11 +67,12 @@ export interface CalReminder {
 /** A person's own Calendar choices (remembered on the server). */
 export interface CalendarPrefs {
   layout: 'split' | 'full';
-  show: { tasks: boolean; meetings: boolean; blocks: boolean; reminders: boolean };
+  /** Calendar integration (18 Dec 2026): events, milestones, bookings and external — older answers leave them out (on). */
+  show: { tasks: boolean; meetings: boolean; blocks: boolean; reminders: boolean; events?: boolean; milestones?: boolean; bookings?: boolean; external?: boolean };
   team: boolean;
 }
 
-export const DEFAULT_CALENDAR_PREFS: CalendarPrefs = { layout: 'split', show: { tasks: true, meetings: true, blocks: true, reminders: true }, team: false };
+export const DEFAULT_CALENDAR_PREFS: CalendarPrefs = { layout: 'split', show: { tasks: true, meetings: true, blocks: true, reminders: true, events: true, milestones: true, bookings: true, external: true }, team: false };
 
 export function calendarApi(client: ApiClient) {
   return {

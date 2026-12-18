@@ -33,4 +33,19 @@ describe('the Show menu', () => {
     expect(screen.getByRole('checkbox', { name: 'My reminders' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: /^Show/ })).toHaveTextContent('Show (3 of 4)');
   });
+  it('calendar integration: events and milestones always; my bookings only while rooms are on; my other calendars once one is added', () => {
+    const onShow = vi.fn();
+    const { rerender } = render(<ShowMenu show={ALL} onShow={onShow} layers={{ bookings: false, external: false }} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Show/ }));
+    expect(screen.getByRole('checkbox', { name: 'Important events' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Milestones & project dates' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'My room bookings' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'My other calendars' })).toBeNull();
+    rerender(<ShowMenu show={{ ...ALL, external: false }} onShow={onShow} layers={{ bookings: true, external: true }} />);
+    expect(screen.getByRole('checkbox', { name: 'My room bookings' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'My other calendars' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Important events' }));
+    expect(onShow).toHaveBeenCalledWith({ events: false });
+    expect(screen.getByRole('button', { name: /^Show/ })).toHaveTextContent('Show (6 of 8)');
+  });
 });
