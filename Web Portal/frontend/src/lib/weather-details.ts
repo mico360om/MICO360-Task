@@ -73,6 +73,23 @@ export function dayLabel(date: string, index: number): string {
   return at === null ? date : formatDate(at, currentLang(), { weekday: 'short', timeZone: 'UTC' });
 }
 
+/**
+ * Review fix (18 Dec 2026): the reading as it stands on the city's ACTUAL today. A door screen keeps its last reading
+ * (and the server may serve one up to 3 hours old), so just after the city's midnight its first day is yesterday: that
+ * day is dropped, and today's high / low, rain chance, UV, sunrise and sunset are the city's today's. No day left for
+ * today → no days and no today's details. Without the city's offset (a reading from before) it is drawn as it was.
+ * The same rule as the server's (modules/weather/weather-today.ts).
+ */
+export function forCityToday<T extends Pick<WeatherNow, 'high' | 'low' | 'rainChance' | 'uv' | 'sunrise' | 'sunset' | 'days' | 'utcOffsetSeconds'>>(w: T, nowMs: number): T {
+  const days = Array.isArray(w.days) ? w.days : null;
+  if (typeof w.utcOffsetSeconds !== 'number' || !days?.length) return w;
+  const today = new Date(nowMs + w.utcOffsetSeconds * 1000).toISOString().slice(0, 10);
+  if (days[0]!.date === today) return w;
+  const left = days.filter((d) => d.date >= today);
+  const t = left[0]?.date === today ? left[0] : null;
+  return { ...w, days: t ? left : [], high: t?.high ?? null, low: t?.low ?? null, rainChance: t?.rainChance ?? null, uv: t?.uv ?? null, sunrise: t?.sunrise ?? null, sunset: t?.sunset ?? null };
+}
+
 /** The reading's days (none for a reading from before the 7-day forecast). */
 export function daysOf(w: Pick<WeatherNow, 'days'>): WeatherDay[] {
   return Array.isArray(w.days) ? w.days : [];

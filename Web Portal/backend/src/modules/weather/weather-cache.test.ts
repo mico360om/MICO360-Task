@@ -6,7 +6,7 @@ import { createWeatherCache, type Reading } from './weather-cache';
 // error. A failure is not asked again at once (a minute's pause), and calls for the same place at the same moment
 // share one request.
 
-const NO_EXTRAS = { feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [] };
+const NO_EXTRAS = { feelsLike: null, humidity: null, wind: null, rainChance: null, uv: null, sunrise: null, sunset: null, days: [], utcOffsetSeconds: null };
 const reading = (temperature: number): Reading => ({ temperature, code: 0, isDay: true, high: temperature + 2, low: temperature - 5, ...NO_EXTRAS });
 
 function world() {
@@ -34,7 +34,7 @@ describe('weather cache', () => {
 
   it('weather week: the new fields and the days pass through', async () => {
     const w = world();
-    const full: Reading = { ...reading(30), feelsLike: 33, humidity: 60, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 1, high: 32, low: 25, rainChance: 20 }] };
+    const full: Reading = { ...reading(30), feelsLike: 33, humidity: 60, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 1, high: 32, low: 25, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21' }], utcOffsetSeconds: 14400 };
     w.answer(async () => full);
     expect(await w.cache.get(23.58, 58.41)).toEqual({ ...full, observedAt: '2026-12-16T10:00:00.000Z', stale: false });
   });

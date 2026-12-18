@@ -30,6 +30,8 @@ export interface WeatherNow {
   sunrise?: string | null;
   sunset?: string | null;
   days?: WeatherDay[] | null;
+  /** The city's offset from UTC when read: which date is the city's today (lib/weather-details.ts forCityToday). */
+  utcOffsetSeconds?: number | null;
   /** When the server last read it from Open-Meteo (ISO). */
   observedAt: string;
   /** Open-Meteo failed just now: this is the last good reading. */
@@ -45,6 +47,10 @@ export interface WeatherDay {
   low: number | null;
   /** The day's highest chance of rain, 0–100 %. */
   rainChance: number | null;
+  /** Review fix (18 Dec 2026): the day's UV, sunrise and sunset (absent from a reading kept from before). */
+  uv?: number | null;
+  sunrise?: string | null;
+  sunset?: string | null;
 }
 
 /** enabled false: switched off (the site, or the door's design); weather null: nothing to show. */

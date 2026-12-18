@@ -21,7 +21,7 @@ const auth = async (id = 'u1', roles = ['EMPLOYEE']) => ({ authorization: `Beare
 const adminOnly = (v: { roles: string[] }) => {
   if (!v.roles.includes('ADMIN')) throw new ForbiddenError('Only administrators.');
 };
-const NOW = { place: 'Muscat, Oman', temperature: 31.4, code: 1, isDay: true, high: 33, low: 24, feelsLike: 26, humidity: 61, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 2, high: 33, low: 24, rainChance: 20 }], observedAt: '2026-12-16T10:00:00.000Z', stale: false };
+const NOW = { place: 'Muscat, Oman', temperature: 31.4, code: 1, isDay: true, high: 33, low: 24, feelsLike: 26, humidity: 61, wind: 14, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21', days: [{ date: '2026-12-16', code: 2, high: 33, low: 24, rainChance: 20, uv: 9, sunrise: '06:50', sunset: '17:21' }], utcOffsetSeconds: 14400, observedAt: '2026-12-16T10:00:00.000Z', stale: false };
 
 async function makeApp() {
   const authService = createAuthService({

@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { act } from '@testing-library/react';
 import { setLanguage } from './i18n';
-import { clockTime, dayLabel, dayName, daysOf, percentWords, uvLevel, uvWords, windWords } from './weather-details';
+import { clockTime, dayLabel, dayName, daysOf, forCityToday, percentWords, uvLevel, uvWords, windWords } from './weather-details';
+import type { WeatherNow } from '../api/weather';
 
 // Weather week (owner, 18 Dec 2026): today's details and the 7 days, said on the website — wind in km/h (°C people)
 // or mph (°F people), UV in words, sunrise / sunset as the city's own clock time, day names in the language.
@@ -48,6 +49,56 @@ describe('weather details', () => {
     expect(daysOf({ days: null })).toEqual([]);
     const d = [{ date: '2026-12-18', code: 1, high: 30, low: 20, rainChance: 10 }];
     expect(daysOf({ days: d })).toEqual(d);
+  });
+
+  // Review fix (18 Dec 2026): drawn for the city's actual today — door screens keep their last reading for hours.
+  describe('the city’s actual today', () => {
+    const DATES = ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
+    const w = (over: Partial<WeatherNow> = {}): WeatherNow => ({
+      place: 'Muscat, Oman',
+      temperature: 25,
+      code: 0,
+      isDay: false,
+      high: 30,
+      low: 20,
+      rainChance: 0,
+      uv: 0,
+      sunrise: '06:50',
+      sunset: '17:20',
+      days: DATES.map((date, i) => ({ date, code: i, high: 30 + i, low: 20 + i, rainChance: 10 * i, uv: i, sunrise: `06:5${i}`, sunset: `17:2${i}` })),
+      utcOffsetSeconds: 4 * 3600,
+      observedAt: '2026-12-18T19:55:00.000Z',
+      stale: false,
+      ...over,
+    });
+
+    it('taken 23:55 city time, drawn at 00:05: yesterday dropped, today’s details from the new day', () => {
+      const r = forCityToday(w(), Date.parse('2026-12-18T20:05:00Z'));
+      expect(daysOf(r).map((d) => d.date)).toEqual(DATES.slice(1));
+      expect([r.high, r.low, r.rainChance, r.uv, r.sunrise, r.sunset]).toEqual([31, 21, 10, 1, '06:51', '17:21']);
+      expect(r.temperature).toBe(25);
+    });
+
+    it('a stale reading 3 hours old across the city’s midnight', () => {
+      const r = forCityToday(w({ observedAt: '2026-12-18T18:30:00.000Z', stale: true }), Date.parse('2026-12-18T21:30:00Z'));
+      expect(daysOf(r)[0]?.date).toBe('2026-12-19');
+      expect(r.sunrise).toBe('06:51');
+    });
+
+    it('the same city day: unchanged; no offset (an older reading): as it was', () => {
+      const same = w();
+      expect(forCityToday(same, Date.parse('2026-12-18T19:58:00Z'))).toBe(same);
+      const old = w({ utcOffsetSeconds: undefined });
+      expect(forCityToday(old, Date.parse('2026-12-30T00:00:00Z'))).toBe(old);
+      const older = { place: 'Muscat, Oman', temperature: 25, code: 0, isDay: true, high: 30, low: 20, observedAt: '2026-12-16T08:00:00.000Z', stale: false };
+      expect(forCityToday(older, Date.now())).toBe(older);
+    });
+
+    it('no day left for the city’s today: no list and no today’s details', () => {
+      const r = forCityToday(w(), Date.parse('2026-12-30T08:00:00Z'));
+      expect(daysOf(r)).toEqual([]);
+      expect([r.high, r.low, r.rainChance, r.uv, r.sunrise, r.sunset]).toEqual([null, null, null, null, null, null]);
+    });
   });
 
   it('in Arabic', async () => {
