@@ -137,9 +137,27 @@ function renderPage(path = '/calendar') {
   );
 }
 
-const calendarRequests = () => requests.filter((r) => r.url.includes('/calendar?')).map((r) => new URL(r.url, "http://test.local").search);
+const calendarRequests = () => requests.filter((r) => r.url.includes('/calendar?')).map((r) => new URL(r.url, "http://test.local").search.replace('&view=slim', ''));
 const chip = (title: RegExp | string) => screen.findByRole('button', { name: typeof title === 'string' ? new RegExp(title) : title });
 const day = (key: string) => document.querySelector(`[data-day="${key}"]`) as HTMLElement;
+
+// Speed (Dec 2026, audit fix 3): the calendar's rows are slim, and the overdue list is a page (with its total) until
+// the person asks for all of it or filters the calendar.
+describe('CalendarPage — slim rows and a page of overdue work', () => {
+  it('asks for slim rows, and a first page of overdue tasks; Show all reads the rest', async () => {
+    const late = Array.from({ length: 9 }, (_, i) => task({ id: `late${i}`, key: `MICO-${50 + i}`, title: `Late job ${i}`, dueDate: '2026-10-02T00:00:00.000Z' }));
+    override = (u) => (u.includes('/tasks?') && u.includes('overdue=true') ? json({ data: late, meta: { total: 30, offset: 0, limit: 200 } }) : undefined);
+    renderPage('/calendar?view=agenda');
+    expect(await screen.findByText('Overdue · 30')).toBeInTheDocument();
+    const slim = requests.find((r) => r.url.includes('/calendar?'))!;
+    expect(new URL(slim.url, 'http://test.local').searchParams.get('view')).toBe('slim');
+    const overdue = () => requests.filter((r) => r.url.includes('overdue=true')).map((r) => new URL(r.url, 'http://test.local').searchParams);
+    expect(overdue()[0]!.get('view')).toBe('calendar');
+    expect(overdue()[0]!.get('limit')).toBe('200');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 30 overdue tasks' }));
+    await waitFor(() => expect(overdue().some((q) => !q.has('limit'))).toBe(true));
+  });
+});
 
 describe('CalendarPage — toolbar and views', () => {
   it('has the views, navigation, today and a date picker in one toolbar', async () => {

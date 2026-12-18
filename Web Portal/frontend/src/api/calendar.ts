@@ -74,16 +74,31 @@ export interface CalendarPrefs {
 
 export const DEFAULT_CALENDAR_PREFS: CalendarPrefs = { layout: 'split', show: { tasks: true, meetings: true, blocks: true, reminders: true, events: true, milestones: true, bookings: true, external: true }, team: false };
 
+/** The calendar's overdue list: its tasks (all, or the first page) and how many there are in all. */
+export interface OverdueList {
+  tasks: ApiTask[];
+  total: number;
+}
+
 export function calendarApi(client: ApiClient) {
   return {
     /** One visible range of days ('YYYY-MM-DD', at most 101); `team`: also the blocks of people on projects I run. */
     range: (from: string, to: string, opts: { team?: boolean } = {}) =>
-      client.get<{ data: CalendarRange }>(`/calendar?from=${from}&to=${to}${opts.team ? '&team=1' : ''}`).then((r) => r.data),
+      // Speed (Dec 2026, audit fix 3): slim task rows — only what the calendar reads.
+      client.get<{ data: CalendarRange }>(`/calendar?from=${from}&to=${to}${opts.team ? '&team=1' : ''}&view=slim`).then((r) => r.data),
     /** My Calendar choices (Split | Full, Show, Team). */
     prefs: () => client.get<{ data: CalendarPrefs }>('/calendar/preferences').then((r) => r.data),
     savePrefs: (patch: Partial<Omit<CalendarPrefs, 'show'>> & { show?: Partial<CalendarPrefs['show']> }) =>
       client.put<{ data: CalendarPrefs }>('/calendar/preferences', patch).then((r) => r.data),
-    /** Open tasks already past their due day (company time). */
-    overdue: () => client.get<{ data: ApiTask[] }>('/tasks?overdue=true').then((r) => r.data),
+    /**
+     * Open tasks already past their due day (company time). Speed (Dec 2026, audit fix 3): slim rows, judged by the
+     * database, highest priority first; `limit`: the first ones only — `total` says how many there are.
+     */
+    overdue: (opts: { limit?: number } = {}): Promise<OverdueList> =>
+      client
+        .get<{ data: ApiTask[]; meta?: { total?: number } }>(
+          `/tasks?${new URLSearchParams({ overdue: 'true', view: 'calendar', sort: 'priority', order: 'desc', ...(opts.limit ? { limit: String(opts.limit) } : {}) }).toString()}`,
+        )
+        .then((r) => ({ tasks: r.data, total: Math.max(r.meta?.total ?? r.data.length, r.data.length) })),
   };
 }

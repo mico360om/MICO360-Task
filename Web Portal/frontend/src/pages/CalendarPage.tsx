@@ -68,6 +68,8 @@ import { zoneName } from '../lib/time-zone-name';
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 const EMPTY: CalendarRange = { from: '', to: '', timeZone: '', tasks: [], occurrences: [], series: [] };
+/** Speed (Dec 2026): the overdue tasks read at first (highest priority first); the rest on "Show all" or a filter. */
+const OVERDUE_FIRST = 200;
 const PREFS_KEY = ['calendar', 'prefs'] as const;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
@@ -193,7 +195,27 @@ export function CalendarPage() {
   // Asked once the person's choices are known (their Team view changes the answer) — or as soon as reading
   // them has failed once: then with the defaults, while they are tried again (no waiting out their retries).
   const rangeQ = useQuery({ queryKey: rangeKey, queryFn: () => orFromCopy(() => calendarApi(apiClient).range(from, to, { team }), (copy) => calendarFromCopy(copy, from, to), qc), placeholderData: keepPreviousData, enabled: !prefsQ.isLoading || prefsQ.failureCount > 0 });
-  const overdueQ = useQuery({ queryKey: ['calendar', 'overdue'], queryFn: () => orFromCopy(() => calendarApi(apiClient).overdue(), (copy) => overdueFromCopy(copy, new Date(), timeZone), qc), enabled: view === 'agenda' || split || compactMonth });
+  // Speed (Dec 2026, audit fix 3): the first OVERDUE_FIRST overdue tasks (and how many there are); all of them once the
+  // person asks ("Show all") or filters the calendar (its filters run here, on every one).
+  const [allLate, setAllLate] = useState(false);
+  const fullOverdue = allLate || activeFilterCount(filters) > 0;
+  const overdueQ = useQuery({
+    queryKey: ['calendar', 'overdue', fullOverdue ? 'all' : OVERDUE_FIRST],
+    queryFn: () =>
+      orFromCopy(
+        () => calendarApi(apiClient).overdue(fullOverdue ? {} : { limit: OVERDUE_FIRST }),
+        (copy) => {
+          const tasks = overdueFromCopy(copy, new Date(), timeZone);
+          return tasks ? { tasks, total: tasks.length } : undefined;
+        },
+        qc,
+      ),
+    placeholderData: keepPreviousData,
+    enabled: view === 'agenda' || split || compactMonth,
+  });
+  const overdueRows = Array.isArray(overdueQ.data?.tasks) ? overdueQ.data.tasks : null;
+  // More overdue tasks than were read: the lists say how many in all and read the rest on "Show all".
+  const lateTotal = overdueQ.data && overdueRows && overdueQ.data.total > overdueRows.length ? overdueQ.data.total : undefined;
   const span = meetingRange(from, to, timeZone);
   const meetingsQ = useQuery({
     queryKey: ['meetings', 'range', span.from, span.to],
@@ -214,8 +236,8 @@ export function CalendarPage() {
   const range = rangeQ.data ?? EMPTY;
   // Names and colours: an administrator's own tasks show from projects off their "my projects" list too.
   const shownProjectIds = useMemo(
-    () => [...range.tasks, ...(range.spanning ?? []), ...(Array.isArray(overdueQ.data) ? overdueQ.data : [])].map((t) => t.projectId),
-    [range, overdueQ.data],
+    () => [...range.tasks, ...(range.spanning ?? []), ...(overdueRows ?? [])].map((t) => t.projectId),
+    [range, overdueRows],
   );
   const { projects: namedProjects } = useProjectsWithAll(shownProjectIds);
   const projectById = useMemo(() => new Map(namedProjects.map((p) => [p.id, p])), [namedProjects]);
@@ -231,8 +253,8 @@ export function CalendarPage() {
   const items = useMemo(() => buildSpanItems(range, { today, timeZone, projectStatus }), [range, today, timeZone, projectStatus]);
   // Overdue work from before the visible days (today's list shows it): found for opening and dragging too.
   const overdueSpan = useMemo(
-    () => (Array.isArray(overdueQ.data) ? buildSpanItems({ tasks: overdueQ.data, occurrences: [], series: [] }, { today, timeZone, projectStatus }) : []),
-    [overdueQ.data, today, timeZone, projectStatus],
+    () => (overdueRows ? buildSpanItems({ tasks: overdueRows, occurrences: [], series: [] }, { today, timeZone, projectStatus }) : []),
+    [overdueRows, today, timeZone, projectStatus],
   );
   const taskItem = useCallback((id: string) => items.find((i) => i.kind === 'task' && i.task.id === id) ?? overdueSpan.find((i) => i.task.id === id) ?? null, [items, overdueSpan]);
   const shown = useMemo(() => (show.tasks ? applyFilters(items, filters, { myId }) : []), [items, filters, myId, show.tasks]);
@@ -300,10 +322,10 @@ export function CalendarPage() {
   const layerByDay = useMemo(() => layersByDay(layerItems, timeZone, { from, to }), [layerItems, timeZone, from, to]);
   const canAddEvents = layersQ.data?.canAddEvents === true;
   const overdueItems = useMemo(() => {
-    if (!Array.isArray(overdueQ.data) || !show.tasks) return [];
-    const list = buildItems({ tasks: overdueQ.data, occurrences: [], series: [] }, { today, timeZone, projectStatus }).filter((i) => i.status === 'overdue');
+    if (!overdueRows || !show.tasks) return [];
+    const list = buildItems({ tasks: overdueRows, occurrences: [], series: [] }, { today, timeZone, projectStatus }).filter((i) => i.status === 'overdue');
     return applyFilters(list, filters, { myId });
-  }, [overdueQ.data, today, timeZone, projectStatus, filters, myId, show.tasks]);
+  }, [overdueRows, today, timeZone, projectStatus, filters, myId, show.tasks]);
 
   const projectOptions = useMemo(() => [{ value: '', label: t('All projects') }, ...projects.map(projectOption)], [projects, lang]);
   const assigneeOptions = useMemo(() => {
@@ -789,6 +811,8 @@ export function CalendarPage() {
       timeZone={timeZone}
       items={shown}
       overdueBefore={overdueItems}
+      lateTotal={show.tasks ? lateTotal : undefined}
+      onShowAllLate={() => setAllLate(true)}
       meetings={meetingsByDay.get(day) ?? []}
       meetingOf={(id) => meetingById.get(id)}
       blocks={blocksByDay.get(day) ?? []}
@@ -976,7 +1000,7 @@ export function CalendarPage() {
         </div>
       ) : (
         <div className={fit ? '-me-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pe-2' : ''}>
-          <AgendaView from={from} to={to} p={viewProps} overdue={overdueItems} meta={meta} empty={nothing} extraDays={[...blocksByDay.keys(), ...remindersByDay.keys()]} renderExtras={extrasFor} />
+          <AgendaView from={from} to={to} p={viewProps} overdue={overdueItems} overdueTotal={show.tasks ? lateTotal : undefined} onShowAllOverdue={() => setAllLate(true)} meta={meta} empty={nothing} extraDays={[...blocksByDay.keys(), ...remindersByDay.keys()]} renderExtras={extrasFor} />
         </div>
       )}
     </div>

@@ -211,6 +211,8 @@ export function AgendaView({
   to,
   p,
   overdue,
+  overdueTotal,
+  onShowAllOverdue,
   meta,
   empty,
   extraDays = [],
@@ -220,6 +222,9 @@ export function AgendaView({
   to: string;
   p: ViewProps;
   overdue: CalItem[];
+  /** Speed (Dec 2026): how many are overdue in all, when only the first ones were read (Show all reads the rest). */
+  overdueTotal?: number;
+  onShowAllOverdue?: () => void;
   meta: (item: CalItem) => ReactNode;
   empty: ReactNode;
   /** Calendar scheduling: days with only planned time or reminders are listed too. */
@@ -230,6 +235,7 @@ export function AgendaView({
   const [showEarlier, setShowEarlier] = useState(false);
   const [allOverdue, setAllOverdue] = useState(false);
   const overdueShown = allOverdue ? overdue : overdue.slice(0, OVERDUE_PREVIEW);
+  const overdueCount = overdue.length > 0 ? Math.max(overdue.length, overdueTotal ?? 0) : 0;
   const days = [...new Set([...p.byDay.keys(), ...(p.meetingsByDay?.keys() ?? []), ...(p.checklistByDay?.keys() ?? []), ...(p.layerChip ? p.layersByDay?.keys() ?? [] : []), ...extraDays])].filter((d) => d >= from && d <= to).sort();
   const hasToday = p.today >= from && p.today <= to;
   const earlier = hasToday ? days.filter((d) => d < p.today) : [];
@@ -242,12 +248,20 @@ export function AgendaView({
   return (
     <div className="flex flex-col gap-4">
       {overdue.length > 0 ? (
-        <section aria-label={t('Overdue ({count})', { count: overdue.length })} className="rounded-xl border border-overdue/30 bg-overdue-soft/40 p-3">
-          <h3 className={`mb-2 text-sm font-bold ${OVERDUE_CLASS.text}`}>{t('Overdue · {count}', { count: overdue.length })}</h3>
+        <section aria-label={t('Overdue ({count})', { count: overdueCount })} className="rounded-xl border border-overdue/30 bg-overdue-soft/40 p-3">
+          <h3 className={`mb-2 text-sm font-bold ${OVERDUE_CLASS.text}`}>{t('Overdue · {count}', { count: overdueCount })}</h3>
           <ul className="grid gap-1.5 sm:grid-cols-2">{overdueShown.map(chip)}</ul>
-          {overdue.length > OVERDUE_PREVIEW ? (
-            <button type="button" onClick={() => setAllOverdue((v) => !v)} aria-expanded={allOverdue} className={`mt-2 text-xs font-semibold ${OVERDUE_CLASS.text} underline-offset-2 hover:underline touch-wide:!min-h-11`}>
-              {allOverdue ? t('Show fewer') : plural(overdue.length, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
+          {overdueCount > OVERDUE_PREVIEW ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (!allOverdue) onShowAllOverdue?.();
+                setAllOverdue((v) => !v);
+              }}
+              aria-expanded={allOverdue}
+              className={`mt-2 text-xs font-semibold ${OVERDUE_CLASS.text} underline-offset-2 hover:underline touch-wide:!min-h-11`}
+            >
+              {allOverdue ? t('Show fewer') : plural(overdueCount, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
             </button>
           ) : null}
         </section>

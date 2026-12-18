@@ -22,3 +22,20 @@ export function summaryRows(rows: readonly TaskRecord[]): TaskSummaryRow[] {
     return out as TaskSummaryRow;
   });
 }
+
+/**
+ * Speed (Dec 2026, audit fix 3): the Calendar's rows — what its views, filters, drag-to-reschedule (the version) and
+ * repeat projection read. `GET /tasks?view=calendar` (the overdue list) and `GET /calendar?view=slim` answer these.
+ */
+export const CALENDAR_FIELDS = [...SUMMARY_FIELDS, 'version', 'recurrenceRule', 'recurrenceParentId', 'formerKeys'] as const;
+
+export type TaskCalendarRow = Partial<Pick<TaskRecord, (typeof CALENDAR_FIELDS)[number] & keyof TaskRecord>>;
+
+export function calendarRows(rows: readonly TaskRecord[]): TaskCalendarRow[] {
+  return rows.map((row) => {
+    const out: Record<string, unknown> = {};
+    const source = row as unknown as Record<string, unknown>;
+    for (const field of CALENDAR_FIELDS) if (field in source) out[field] = source[field];
+    return out as TaskCalendarRow;
+  });
+}

@@ -29,6 +29,9 @@ export interface DayPanelProps {
   items: SpanItem[];
   /** On today's panel: the open tasks already late from before today. */
   overdueBefore: CalItem[];
+  /** Speed (Dec 2026): how many are late in all, when only the first ones were read (Show all reads the rest). */
+  lateTotal?: number;
+  onShowAllLate?: () => void;
   meetings: CalMeeting[];
   meetingOf: (id: string) => PanelMeeting | undefined;
   blocks: CalBlock[];
@@ -115,6 +118,8 @@ export function DayPanel(p: DayPanelProps) {
   const repeats = p.items.filter((i) => i.kind === 'projected' && i.date === day);
   const dueToday = new Set(p.items.filter((x) => x.due === day).map((x) => x.key));
   const allLate = day === p.today ? p.overdueBefore.filter((i) => !dueToday.has(i.key)) : [];
+  // Speed (Dec 2026): only the first late tasks may have been read — the count is of them all.
+  const lateCount = day === p.today ? Math.max(allLate.length, p.lateTotal ?? 0) : 0;
   // Today's list shows the first few late tasks, the rest on request (as the Agenda).
   const [allLateShown, setAllLateShown] = useState(false);
   const lateBefore = allLateShown ? allLate : allLate.slice(0, LATE_PREVIEW);
@@ -244,12 +249,20 @@ export function DayPanel(p: DayPanelProps) {
           <Section id={`dp-${day}-s`} title={t('Starting')} icon={<StartIcon size={11} />} count={starting.length}>
             {starting.map((i) => taskRow(i, 'start', `s:${i.key}`))}
           </Section>
-          <Section id={`dp-${day}-d`} title={day === p.today && allLate.length ? t('Due today and overdue') : t('Due')} icon={<DueIcon size={12} />} count={due.length + allLate.length}>
+          <Section id={`dp-${day}-d`} title={day === p.today && allLate.length ? t('Due today and overdue') : t('Due')} icon={<DueIcon size={12} />} count={due.length + lateCount}>
             {[...due.filter((i) => i.status === 'overdue'), ...lateBefore, ...due.filter((i) => i.status !== 'overdue')].map((i) => taskRow(i, 'due', `d:${i.key}`))}
-            {allLate.length > LATE_PREVIEW ? (
+            {lateCount > LATE_PREVIEW ? (
               <li>
-                <button type="button" onClick={() => setAllLateShown((v) => !v)} aria-expanded={allLateShown} className="text-xs font-semibold text-overdue underline-offset-2 hover:underline touch-wide:!min-h-11">
-                  {allLateShown ? t('Show fewer') : plural(allLate.length, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!allLateShown) p.onShowAllLate?.();
+                    setAllLateShown((v) => !v);
+                  }}
+                  aria-expanded={allLateShown}
+                  className="text-xs font-semibold text-overdue underline-offset-2 hover:underline touch-wide:!min-h-11"
+                >
+                  {allLateShown ? t('Show fewer') : plural(lateCount, { one: 'Show all {count} overdue tasks', other: 'Show all {count} overdue tasks' })}
                 </button>
               </li>
             ) : null}
