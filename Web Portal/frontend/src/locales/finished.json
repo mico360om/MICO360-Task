@@ -738,6 +738,10 @@
     "components/settings/WeatherSettings.tsx",
     "components/rooms/door/DoorWeather.tsx",
     "lib/weather.ts",
-    "pages/WeatherSettingsPage.tsx"
+    "pages/WeatherSettingsPage.tsx",
+    "components/weather/WeatherDetails.tsx",
+    "components/weather/WeatherStatIcon.tsx",
+    "components/rooms/door/DoorWeatherDays.tsx",
+    "lib/weather-details.ts"
   ]
 }
