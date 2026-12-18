@@ -84,7 +84,9 @@ function formatUtc(d: Date): string {
 
 /** Escape a TEXT value per RFC 5545 §3.3.11 (backslash, semicolon, comma, newline). */
 function escapeText(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  // A lone carriage return is a line break too (final test, 19 Dec 2026): left raw, some calendar apps start a new
+  // line — and a property of its own — there.
+  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 }
 
 /** Fold a content line to <=75 octets, continuation lines start with a space (RFC 5545 §3.1). */

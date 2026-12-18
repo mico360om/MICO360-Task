@@ -92,4 +92,16 @@ describe('buildIcsFeed', () => {
     const ics = buildIcsFeed({ name: 'x', stamp: STAMP, events: [{ kind: 'all-day', uid: 'u', day: '2026-12-05', summary: 'ش'.repeat(80) }] });
     for (const line of ics.split('\r\n')) expect(Buffer.byteLength(line, 'utf8')).toBeLessThanOrEqual(75);
   });
+
+  it('a lone carriage return in a title or place cannot start a line of its own (final test, 19 Dec 2026)', () => {
+    const ics = buildIcsFeed({
+      name: 'x',
+      stamp: STAMP,
+      events: [{ kind: 'all-day', uid: 'event-e1@mico360', day: '2026-12-05', summary: 'Audit\rATTENDEE:mailto:x@acme.test', description: 'One\rTwo', location: 'Yard\rURL:https://acme.test' }],
+    });
+    const lines = ics.split('\r\n');
+    expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
+    expect(lines.some((l) => l.startsWith('ATTENDEE') || l.startsWith('URL:https://acme'))).toBe(false);
+    expect(unfold(ics)).toContain('SUMMARY:Audit\\nATTENDEE:mailto:x@acme.test');
+  });
 });
