@@ -5,6 +5,7 @@ import type { AuditService } from '../audit/audit-service';
 import type { Logger } from '../../lib/logger';
 import type { BulkMoveItem, MoveResult, TaskMovePreview, TaskMoveService } from './task-move-service';
 import { idString } from './validation';
+import { START_CHECK_HEADER, StartEarlyError, startCheckOf, visibleEarlier } from './start-early';
 
 /** At most this many tasks are moved (or previewed) in one request. */
 export const MAX_MOVE_TASKS = 500;
@@ -108,7 +109,16 @@ export async function registerTaskMoveRoutes(app: FastifyInstance, deps: TaskMov
     const body = moveSchema.parse(req.body);
     if (!(await visible(req, [id])).has(id)) return reply.status(404).send(notFound);
     if (await hiddenProject(req, body.projectId)) return reply.status(404).send(projectNotFound);
-    const move = await service.moveTask(actor(req), id, body);
+    // Task dependencies: the website's start check comes in a header, never the body. Refused, the list is the
+    // person's own view of it (earlier tasks they can't open counted, never named).
+    const startCheck = startCheckOf(req.headers[START_CHECK_HEADER]);
+    let move: MoveResult;
+    try {
+      move = await service.moveTask(actor(req), id, { ...body, ...(startCheck ? { startCheck } : {}) });
+    } catch (err) {
+      if (err instanceof StartEarlyError) throw new StartEarlyError(err.earlier, await visibleEarlier(err.earlier, async (taskId) => (await visible(req, [taskId])).has(taskId)));
+      throw err;
+    }
     await announce(req, move);
     return { data: move };
   });

@@ -119,11 +119,14 @@ describe('the rule guide follows the code (drift)', () => {
     expect(e).toContain(START_EARLY_MESSAGE);
     expect(e).toContain(READY_TITLE);
     expect(e).toMatch(/never refused/);
-    // "from Backlog or To Do into In Progress, Review or Done"; Blocked is not a start.
-    for (const from of ['BACKLOG', 'TODO']) for (const to of ['IN_PROGRESS', 'REVIEW', 'DONE']) expect(isStart(from, to)).toBe(true);
+    // Owner (18 Dec 2026): "from Backlog, To Do or Blocked into In Progress, Review or Done"; moving into Blocked is not a start.
+    for (const from of ['BACKLOG', 'TODO', 'BLOCKED']) for (const to of ['IN_PROGRESS', 'REVIEW', 'DONE']) expect(isStart(from, to)).toBe(true);
     expect(isStart('TODO', 'BLOCKED')).toBe(false);
-    expect(e).toMatch(/from Backlog or To Do into In Progress, Review or Done/);
-    expect(e).toMatch(/Blocked is not a start/);
+    expect(e).toMatch(/from Backlog, To Do or Blocked into In Progress, Review or Done/);
+    expect(e).toMatch(/Moving it into Blocked is not a start/);
+    // Review: by a move to another project too; and told each time it becomes ready.
+    expect(e).toMatch(/to another project/);
+    expect(e).toMatch(/each time it becomes ready/);
     expect(ruleById('task-dependencies')!.audience).toBe('everyone');
     expect(ar('task-dependencies')).toMatch(ARABIC);
   });

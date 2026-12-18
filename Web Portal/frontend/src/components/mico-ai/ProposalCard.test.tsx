@@ -550,3 +550,22 @@ describe('MICO AI review card', () => {
     expect(screen.queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
   });
 });
+
+// Review (18 Dec 2026): a change that starts a task whose earlier tasks aren't finished says so (warn only — Confirm still
+// does it). Earlier tasks the person can't open are counted, never named. Only while the new status is one that starts it.
+describe('ProposalCard: a change that starts a task still waiting on earlier tasks', () => {
+  it('says how many and which (the others counted), while the new status starts it', () => {
+    renderCard(card([update('u1', { waits: { keys: ['RIG-2'], hidden: 1, startColumnIds: ['col-doing', 'col-done'] } })]));
+    expect(screen.getByTestId('waits-warning').textContent).toBe(
+      'This task still waits on 2 earlier tasks that aren’t finished: RIG-2 and 1 you can’t open. Confirm starts it anyway, and its activity says so.',
+    );
+    expect(confirmButton()).toBeTruthy();
+  });
+
+  it('one earlier task, all hidden; and nothing said when the new status doesn’t start it', () => {
+    const { update: rerender } = renderCard(card([update('u1', { waits: { keys: [], hidden: 1, startColumnIds: ['col-done'] } })]));
+    expect(screen.getByTestId('waits-warning').textContent).toBe('This task still waits on 1 earlier task that isn’t finished (one you can’t open). Confirm starts it anyway, and its activity says so.');
+    rerender(card([update('u1', { fields: { priority: 'HIGH' }, waits: { keys: ['RIG-2'], hidden: 0, startColumnIds: ['col-done'] } })]));
+    expect(screen.queryByTestId('waits-warning')).toBeNull();
+  });
+});

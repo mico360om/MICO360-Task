@@ -47,6 +47,8 @@ export interface MicoAiActionsPortDeps {
   };
   /** SMS alerts: who may set or remove Super Urgent (the task service's own rule), so the card says it first. */
   superUrgent?: { maySet(userId: string, projectId: string): Promise<boolean> };
+  /** Task dependencies: a task's unfinished earlier tasks (the card warns before a change starts it). */
+  earlierTasks?: (taskId: string) => Promise<Array<{ id: string; key: string }>>;
   meetingService: Pick<MeetingService, 'createMeeting' | 'cancelMeeting' | 'deleteMeeting' | 'canEditMeeting' | 'canManageMeeting'>;
   attendeeService: Pick<AttendeeService, 'addAttendee'>;
   agendaService: Pick<AgendaService, 'addItem'>;
@@ -222,6 +224,16 @@ export function createMicoAiActionsPort(deps: MicoAiActionsPortDeps): MicoAiWrit
     },
     canViewTask: (viewer, taskId) => projectAccess.canViewTask(viewer.userId, viewer.roles, taskId),
     canUseProject,
+    ...(deps.earlierTasks
+      ? {
+          async earlierOf(viewer: Viewer, taskId: string) {
+            const list = await deps.earlierTasks!(taskId);
+            const seen = await Promise.all(list.map((t) => projectAccess.canViewTask(viewer.userId, viewer.roles, t.id).catch(() => false)));
+            const keys = list.filter((_, i) => seen[i]).map((t) => t.key);
+            return { keys, hidden: list.length - keys.length };
+          },
+        }
+      : {}),
     ...(deps.superUrgent ? { maySetSuperUrgent: (viewer: Viewer, projectId: string) => deps.superUrgent!.maySet(viewer.userId, projectId) } : {}),
     canEditMeeting: (viewer, meetingId) => meetingService.canEditMeeting(viewer.userId, viewer.roles, meetingId),
     meetingStamp,

@@ -7,7 +7,12 @@ export function createPrismaTaskArchiveStore(prisma: PrismaClient): Pick<TaskArc
   return {
     async find(ids) {
       if (ids.length === 0) return [];
-      return prisma.task.findMany({ where: { id: { in: ids }, ...liveTaskWhere }, select: { id: true, key: true, title: true, projectId: true, archivedAt: true } });
+      const rows = await prisma.task.findMany({
+        where: { id: { in: ids }, ...liveTaskWhere },
+        select: { id: true, key: true, title: true, projectId: true, archivedAt: true, completedAt: true, column: { select: { category: true } } },
+      });
+      // finished: Done (or completed) — the same test as an earlier task that no longer holds others back.
+      return rows.map(({ completedAt, column, ...t }) => ({ ...t, finished: completedAt !== null || column?.category === 'DONE' }));
     },
     async setArchived(taskId, value) {
       // Only from the state it was read in, in one statement: two archives at once write once.

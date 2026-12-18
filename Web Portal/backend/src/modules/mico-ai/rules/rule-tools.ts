@@ -5,6 +5,7 @@ import { isTaskLate, isTaskDone } from '../../tasks/task-status';
 import { DELETE_NOT_ALLOWED, DELETE_SERIES_NOT_ALLOWED, mayDeleteSeries, mayDeleteTask } from '../../tasks/task-delete-rule';
 import { APPROVAL_WORDS, SUPER_URGENT_WORDS } from '../../tasks/task-service';
 import { boardDateKey } from '../../tasks/board-date';
+import { NOT_STARTED_STAGES } from '../../tasks/start-early';
 import { PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { projectArchived } from '../../companies/project-archive';
 import { policyKindOfType, type PolicyKind } from '../../notify-policy/policy';
@@ -257,8 +258,8 @@ export function createRuleTools({ data, rules, timeZone, now = () => new Date() 
       const no = 'No';
       const rows: ResultRow[] = [];
       rows.push(row('Edit', blocked ? no : yes, blocked ?? 'Anyone who can open a task can edit it.'));
-      // Task dependencies (warn only): a task not started yet whose earlier tasks aren't all finished.
-      if (!done && !blocked && (t.column.category === 'BACKLOG' || t.column.category === 'TODO') && rules.earlierOf) {
+      // Task dependencies (warn only): a task not started yet (Backlog, To Do or Blocked) whose earlier tasks aren't all finished.
+      if (!done && !blocked && NOT_STARTED_STAGES.includes(t.column.category) && rules.earlierOf) {
         const e = await rules.earlierOf(s.viewer, t.id);
         if (e.keys.length || e.hidden) {
           const named = e.keys.join(', ');

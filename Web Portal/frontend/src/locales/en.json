@@ -25,6 +25,10 @@
   " — v{version} has since been deployed; reload to use it": " — v{version} has since been deployed; reload to use it",
   "! over the limit": "! over the limit",
   "(It starts as 1234 — change it on the Rooms page.)": "(It starts as 1234 — change it on the Rooms page.)",
+  "(all {count} you can’t open)": {
+    "one": "(one you can’t open)",
+    "other": "(all {count} you can’t open)"
+  },
   "(allowed {limits})": "(allowed {limits})",
   "(also ones added later)": "(also ones added later)",
   "(archived)": "(archived)",
@@ -1576,6 +1580,7 @@
   "Confirm delete": "Confirm delete",
   "Confirm deleting {name}": "Confirm deleting {name}",
   "Confirm new password": "Confirm new password",
+  "Confirm starts it anyway, and its activity says so.": "Confirm starts it anyway, and its activity says so.",
   "Confirm {count} changes": {
     "one": "Confirm {count} change",
     "other": "Confirm {count} changes"
@@ -7976,6 +7981,10 @@
   "This task is {days} days overdue.": "This task is {days} days overdue.",
   "This task repeats, so the next one was created: {key} · {title}, due {date}.": "This task repeats, so the next one was created: {key} · {title}, due {date}.",
   "This task repeats, so the next one was created: {key} · {title}.": "This task repeats, so the next one was created: {key} · {title}.",
+  "This task still waits on {count} earlier tasks that aren’t finished": {
+    "one": "This task still waits on {count} earlier task that isn’t finished",
+    "other": "This task still waits on {count} earlier tasks that aren’t finished"
+  },
   "This task waits on earlier tasks that aren’t finished:": "This task waits on earlier tasks that aren’t finished:",
   "This task was deleted.": "This task was deleted.",
   "This text is in English for now.": "This text is in English for now.",
@@ -11544,6 +11553,10 @@
     "other": "{late} of {count} open tasks with a due day"
   },
   "{link} to get a Teams link made for your meetings.": "{link} to get a Teams link made for your meetings.",
+  "{list} and {count} you can’t open": {
+    "one": "{list} and {count} you can’t open",
+    "other": "{list} and {count} you can’t open"
+  },
   "{list}.": "{list}.",
   "{merged}; left {people} off (not on the team)": "{merged}; left {people} off (not on the team)",
   "{message} The changes saved on this phone weren’t sent.": "{message} The changes saved on this phone weren’t sent.",

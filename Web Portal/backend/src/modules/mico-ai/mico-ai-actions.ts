@@ -6,6 +6,7 @@ import { normalizeFinalMinutes, type FinalMinutesContent } from '../meetings/fin
 import type { FinalMinutesRecord } from '../meetings/final-minutes-repository';
 import { AiCallStoppedError } from '../ai/ai-network';
 import { dayLabel, isCalendarDay, parseClock, resolveDay, zonedInstant } from './mico-ai-dates';
+import { isStart, NOT_STARTED_STAGES } from '../tasks/start-early';
 import { fullName, matchPerson, matchProject, personOption, projectOption, type Match } from './mico-ai-resolve';
 import type { AiMeetingRec, AiPersonRec, AiProjectRec, AiTaskRec, MicoAiDataPort, Viewer } from './mico-ai-data';
 import {
@@ -112,6 +113,8 @@ export interface MicoAiWritePort {
   canUseProject(viewer: Viewer, projectId: string): Promise<boolean>;
   /** SMS alerts: may set or remove Super Urgent in this project (administrators and whoever runs it). Left out: not checked here (the task service still is). */
   maySetSuperUrgent?(viewer: Viewer, projectId: string): Promise<boolean>;
+  /** Task dependencies: a task's unfinished earlier tasks as the viewer sees them (keys; the others counted). */
+  earlierOf?(viewer: Viewer, taskId: string): Promise<{ keys: string[]; hidden: number }>;
   canEditMeeting(viewer: Viewer, meetingId: string): Promise<boolean>;
   meetingStamp(meetingId: string): Promise<ActionMeetingStamp | null>;
   minutes(meetingId: string): Promise<FinalMinutesRecord | null>;
@@ -515,6 +518,15 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
     return withNeeds(item, [...read, ...checks]);
   }
 
+  /** Task dependencies: not started, with unfinished earlier tasks — what the card warns about, and the statuses that start it. */
+  async function waitsOf(s: Scope, current: ActionTaskState, cols: ActionColumn[]): Promise<UpdateTaskItem['waits'] | null> {
+    if (!port.earlierOf || !NOT_STARTED_STAGES.includes(current.category)) return null;
+    const e = await port.earlierOf(s.viewer, current.id);
+    if (!e.keys.length && !e.hidden) return null;
+    const startColumnIds = cols.filter((c) => c.enabled && isStart(current.category, c.category)).sort((a, b) => a.position - b.position).map((c) => c.id);
+    return { keys: e.keys, hidden: e.hidden, startColumnIds };
+  }
+
   async function buildUpdate(s: Scope, g: Gathered, r: UpdateRaw, t: AiTaskRec, ctx: DayCtx): Promise<UpdateTaskItem> {
     const set = r.assignees ? people(s, g, r.assignees) : null;
     const add = people(s, g, r.addAssignees);
@@ -557,7 +569,8 @@ export function createMicoAiActions({ data, port, timeZone, now = () => new Date
       },
     };
     if (Object.keys(changed).length === 0 && read.length === 0) return { ...item, problem: NOTHING, locked: true };
-    return withNeeds(item, [...read, ...(await checkUpdate(s, changed, current))]);
+    const waits = await waitsOf(s, current, cols);
+    return withNeeds(waits ? { ...item, waits } : item, [...read, ...(await checkUpdate(s, changed, current))]);
   }
 
   async function buildMinutes(s: Scope, m: AiMeetingRec, signal: AbortSignal | undefined): Promise<MinutesItem> {

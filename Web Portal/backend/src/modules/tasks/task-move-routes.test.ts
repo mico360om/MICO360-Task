@@ -32,15 +32,18 @@ const bearer = async (id: string, roles = ['EMPLOYEE']) => ({ authorization: `Be
 
 let events: { projectId: string; event: string; payload: unknown }[] = [];
 let audits: unknown[] = [];
+let started: [string, number][] = [];
 
 async function makeApp() {
   events = [];
   audits = [];
+  started = [];
   const repo = createMemoryTaskMoveRepository({
     projects: [project('rig', 'RIG', 'Rig Inspection'), project('ops', 'OPS', 'Operations'), project('adm', 'ADM', 'Admin')],
     columns: [
       { projectId: 'rig', id: 'r-todo', name: 'To do', category: 'TODO', position: 0, enabled: true },
       { projectId: 'ops', id: 'o-todo', name: 'Next', category: 'TODO', position: 0, enabled: true },
+      { projectId: 'ops', id: 'o-doing', name: 'Doing', category: 'IN_PROGRESS', position: 1, enabled: true },
       { projectId: 'adm', id: 'a-todo', name: 'To do', category: 'TODO', position: 0, enabled: true },
     ],
     tasks: [
@@ -55,7 +58,16 @@ async function makeApp() {
     admins: new Set(),
     activity: [],
   });
-  const taskMoveService = createTaskMoveService({ repo, timeZone: 'Asia/Muscat', now: () => NOW });
+  // Task dependencies: RIG-1 waits on an unfinished task the person can open and one they can't (ADM-1).
+  const earlier = {
+    async unfinished(taskId: string) {
+      return taskId === 't1' ? [
+        { id: 't2', key: 'RIG-2', title: 'Task RIG-2', projectId: 'rig', status: 'To do', category: 'TODO', dueDate: null, assignees: [] },
+        { id: 'secret', key: 'ADM-1', title: 'Pay rises', projectId: 'adm', status: 'To do', category: 'TODO', dueDate: null, assignees: [] },
+      ] : [];
+    },
+  };
+  const taskMoveService = createTaskMoveService({ repo, timeZone: 'Asia/Muscat', now: () => NOW, earlier, onStartedEarly: async (t, list) => { started.push([t.id, list.length]); } });
   // Aisha can't see the Admin project (or its tasks).
   const projectAccess = {
     async canViewTask(_u: string, _r: string[], taskId: string) { return taskId !== 'secret'; },
@@ -123,7 +135,10 @@ describe('POST /tasks/move-preview', () => {
     expect(res.statusCode).toBe(200);
     const data = res.json().data;
     expect(data.project).toMatchObject({ id: 'ops', name: 'Operations' });
-    expect(data.columns).toEqual([{ id: 'o-todo', name: 'Next', category: 'TODO', position: 0, enabled: true }]);
+    expect(data.columns).toEqual([
+      { id: 'o-todo', name: 'Next', category: 'TODO', position: 0, enabled: true },
+      { id: 'o-doing', name: 'Doing', category: 'IN_PROGRESS', position: 1, enabled: true },
+    ]);
     expect(data.tasks.map((t: { key: string; newKey: string }) => [t.key, t.newKey])).toEqual([['RIG-1', 'OPS-1'], ['RIG-2', 'OPS-2']]);
     expect(data.outsiders).toEqual([{ ...SARA, canJoin: true }]);
   });
@@ -274,5 +289,31 @@ describe('when the audit log can’t be written after a move', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data.moved).toBe(2);
     expect(events.filter((e) => e.event === 'task:created')).toHaveLength(2);
+  });
+});
+
+// Review (18 Dec 2026): a move to another project that starts the task asks first when the website says so (X-Start-Check),
+// with the list as the person may see it (hidden ones counted, never named); without the header it goes ahead, recorded.
+describe('POST /tasks/:id/move-to-project into a started column', () => {
+  it('asked: 409 with the earlier tasks the person can open, the others counted', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/move-to-project', headers: { ...(await bearer('aisha')), 'x-start-check': 'ask' }, payload: { projectId: 'ops', columnId: 'o-doing' } });
+    expect(res.statusCode).toBe(409);
+    const body = res.json();
+    expect(body.error.code).toBe('EARLIER_TASKS_NOT_FINISHED');
+    expect(body.error.details.tasks.map((t: { key: string }) => t.key)).toEqual(['RIG-2']);
+    expect(body.error.details.hidden).toBe(1);
+    expect(JSON.stringify(body)).not.toContain('Pay rises');
+    expect(started).toEqual([]);
+  });
+
+  it('confirmed, or no header: moved, and the early start recorded', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/move-to-project', headers: { ...(await bearer('aisha')), 'x-start-check': 'confirmed' }, payload: { projectId: 'ops', columnId: 'o-doing' } });
+    expect(res.statusCode).toBe(200);
+    expect(started).toEqual([['t1', 2]]);
+  });
+
+  it('a startCheck sent in the body is ignored (only the header counts)', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/tasks/t1/move-to-project', headers: await bearer('aisha'), payload: { projectId: 'ops', columnId: 'o-doing', startCheck: 'ask' } });
+    expect(res.statusCode).toBe(200);
   });
 });

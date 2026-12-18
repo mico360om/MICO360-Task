@@ -133,3 +133,21 @@ describe('review fix #12 + N12: one link at a time; the loop check sees binned t
     await expect(s.addDependency('c', 'a')).rejects.toMatchObject({ code: 'DEPENDENCY_CYCLE' });
   });
 });
+
+// Review (18 Dec 2026): a new earlier task linked may hold the task back again — its Ready to start mark is cleared
+// (onLinked decides: only when that earlier task is unfinished). After the link is saved; a failure never undoes it.
+describe('DependencyService: onLinked after a new link', () => {
+  it('is told the new link once it is saved; not for a refused one', async () => {
+    const linked: string[][] = [];
+    const s = createDependencyService({ ...inMemory(['a', 'b', 'c']), onLinked: async (taskId, dependsOnTaskId) => { linked.push([taskId, dependsOnTaskId]); } });
+    await s.addDependency('a', 'b');
+    await expect(s.addDependency('a', 'b')).rejects.toThrow();
+    await expect(s.addDependency('b', 'a')).rejects.toThrow();
+    expect(linked).toEqual([['a', 'b']]);
+  });
+
+  it('a failure there doesn’t fail the link', async () => {
+    const s = createDependencyService({ ...inMemory(['a', 'b']), onLinked: async () => { throw new Error('db'); } });
+    await expect(s.addDependency('a', 'b')).resolves.toMatchObject({ taskId: 'a', dependsOnTaskId: 'b' });
+  });
+});

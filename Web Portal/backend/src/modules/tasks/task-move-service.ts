@@ -8,6 +8,7 @@ import { matchingColumn, namesText, notOnTeamMessage } from './task-move';
 import { isAwaitingApproval, type ApprovalEvent } from './task-approval';
 import { projectArchived } from '../companies/project-archive';
 import { TASK_ARCHIVED_CODE, TASK_ARCHIVED_MESSAGE } from '../companies/archive-guard';
+import { isStart, StartEarlyError, type EarlierTask, type StartCheck } from './start-early';
 
 /** What happens to people assigned to a task who aren't on the new project's team. */
 export type AssigneeChoice = 'ADD_TO_TEAM' | 'UNASSIGN';
@@ -29,6 +30,12 @@ export interface MoveInput {
    * this task's own old key there (else the next free number, as always).
    */
   reclaimKey?: string;
+  /**
+   * Task dependencies (review, 18 Dec 2026): the website's X-Start-Check (never from a request body). A move into a
+   * started column (In progress, Review, Done) of a task not started yet starts it: `ask` refuses it (409, the list)
+   * while earlier tasks are unfinished; `confirmed` or none goes ahead, and the early start is recorded.
+   */
+  startCheck?: StartCheck;
 }
 
 export type MoveProjectSummary = Pick<MoveProject, 'id' | 'code' | 'name' | 'status' | 'color' | 'icon' | 'imageUrl'>;
@@ -139,6 +146,10 @@ export interface TaskMoveServiceDeps {
    * projects only", theirs. Only the list narrows — they may still move a task into any open project.
    */
   pickerProjectIds?: (actor: MoveActor) => Promise<string[] | null>;
+  /** Task dependencies: a task's unfinished earlier tasks (absent: never checked). */
+  earlier?: { unfinished(taskId: string): Promise<EarlierTask[]> };
+  /** A move started a task while earlier tasks were unfinished: its activity line (the same as a board move's). */
+  onStartedEarly?: (task: TaskRecord, earlier: EarlierTask[], actorId: string) => void | Promise<void>;
 }
 
 /** How many consecutive numbers to try when other tasks take them at the same moment. */
@@ -333,6 +344,10 @@ export function createTaskMoveService(deps: TaskMoveServiceDeps) {
       );
     }
 
+    // Task dependencies: into a started column, a task not started yet starts — the same check as a board move.
+    const early = deps.earlier && isStart(task.columnCategory, column.category) ? await deps.earlier.unfinished(task.id) : [];
+    if (early.length && input.startCheck === 'ask') throw new StartEarlyError(early);
+
     const at = now();
     const due = dueOnEntry(task, to);
     const dueDateSet = due ? dayOf(due) : null;
@@ -400,6 +415,13 @@ export function createTaskMoveService(deps: TaskMoveServiceDeps) {
       await deps.onMoved?.({ ...result, actorId: actor.id });
     } catch (err) {
       deps.onError?.(err, taskId);
+    }
+    if (early.length && deps.onStartedEarly) {
+      try {
+        await deps.onStartedEarly(moved, early, actor.id);
+      } catch (err) {
+        deps.onError?.(err, taskId);
+      }
     }
     return result;
   }

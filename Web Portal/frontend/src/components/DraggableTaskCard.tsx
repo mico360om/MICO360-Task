@@ -1,6 +1,6 @@
-import type { KeyboardEvent } from 'react';
+import { useId, type KeyboardEvent } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
-import { TaskCard, type TaskCardTask } from './TaskCard';
+import { TaskCard, waitingDescribedBy, type TaskCardTask } from './TaskCard';
 
 /**
  * A sortable Kanban card: draggable across columns AND reorderable within its column
@@ -35,7 +35,12 @@ export function DraggableTaskCard({
   const sortable = useSortable({ id: task.key, disabled });
   const { listeners, setNodeRef, transform, transition, isDragging } = sortable;
   // Still dragged: dnd-kit's own (role, tab stop, "sortable", how to pick it up). Read-only: a plain button.
-  const attributes = disabled ? { role: 'button', tabIndex: 0, ...(lockedHintId ? { 'aria-describedby': lockedHintId } : {}) } : sortable.attributes;
+  const base = disabled ? { role: 'button', tabIndex: 0, ...(lockedHintId ? { 'aria-describedby': lockedHintId } : {}) } : sortable.attributes;
+  // Task dependencies (review, 18 Dec): the card is described by its "Waiting on" badge and list too (no button inside it).
+  const waitingId = useId();
+  const waiting = waitingDescribedBy(task, waitingId);
+  const describedBy = [(base as { 'aria-describedby'?: string })['aria-describedby'], waiting].filter(Boolean).join(' ') || undefined;
+  const attributes = { ...base, 'aria-describedby': describedBy };
   const style: React.CSSProperties = {
     cursor: disabled ? 'pointer' : 'grab',
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
@@ -71,7 +76,7 @@ export function DraggableTaskCard({
         dndKeyDown?.(e);
       }}
     >
-      <TaskCard task={task} onClick={onClick} timeZone={timeZone} interactive={false} menuSpace={menuSpace} />
+      <TaskCard task={task} onClick={onClick} timeZone={timeZone} interactive={false} menuSpace={menuSpace} waitingId={waitingId} />
     </div>
   );
 }

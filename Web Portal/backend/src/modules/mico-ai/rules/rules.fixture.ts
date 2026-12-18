@@ -173,7 +173,7 @@ export function rulesPort(d: MemoryData = rulesData()): MicoAiRulesPort & { sett
     },
     // Task dependencies: RIG-1 waits on RIG-0 and on one task in a project nobody here can see.
     async earlierOf(_v, taskId) {
-      return taskId === 't1' ? { keys: ['RIG-0'], hidden: 1 } : { keys: [], hidden: 0 };
+      return taskId === 't1' ? { keys: ['RIG-0'], hidden: 1 } : taskId === 't3' ? { keys: ['RIG-1'], hidden: 0 } : { keys: [], hidden: 0 };
     },
     async projectManagers(projectId) {
       const p = d.projects.find((x) => x.id === projectId);

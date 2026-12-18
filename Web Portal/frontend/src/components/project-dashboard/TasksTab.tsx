@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ApiTask } from '../../api/tasks';
 import { PriorityBadge } from '../ui/PriorityBadge';
 import { Avatar } from '../ui/Avatar';
@@ -67,9 +67,12 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
   const detailed = density === 'detailed';
   const overdue = phase === 'overdue';
   const progress = phase === 'completed' ? 100 : Math.max(0, Math.min(100, task.progress ?? 0));
+  // Task dependencies (review, 18 Dec): the row is a button, so its "Waiting on" badge is text it is described by.
+  const waitingId = useId();
+  const waits = !!task.waitingOn && task.columnCategory !== 'DONE';
   const row = (
     // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-    <button type="button" onClick={onOpen} className={`flex w-full min-w-0 flex-col gap-1.5 py-2.5 text-start transition-colors compact:py-1.5 hover:bg-ground/60 sm:flex-row sm:items-center sm:gap-3 ${onToggleSelect ? 'pe-4 ps-1' : 'px-4'}`}>
+    <button type="button" onClick={onOpen} aria-describedby={waits ? `${waitingId} ${waitingId}-list` : undefined} className={`flex w-full min-w-0 flex-col gap-1.5 py-2.5 text-start transition-colors compact:py-1.5 hover:bg-ground/60 sm:flex-row sm:items-center sm:gap-3 ${onToggleSelect ? 'pe-4 ps-1' : 'px-4'}`}>
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {/* At least 4rem so the titles line up; a longer number (MICO360-10) widens it, never breaks. */}
         <span className="flex min-w-16 flex-none"><TaskKey value={task.key} dense="compact" /></span>
@@ -92,7 +95,7 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
         <StatusPill category={task.columnCategory} label={statusName} />
         {startsOn ? <span className="inline-flex flex-none items-center rounded-md bg-info-soft px-1.5 py-0.5 text-[11px] font-semibold text-info">{startsOn}</span> : null}
         {task.approvalRequestedAt ? <ApprovalChip /> : null}
-        {task.waitingOn && task.columnCategory !== 'DONE' ? <WaitingBadge taskId={task.id} count={task.waitingOn} /> : null}
+        {waits ? <WaitingBadge taskId={task.id} count={task.waitingOn!} describedId={waitingId} /> : null}
         <PriorityBadge priority={task.priority} />
         <span className="flex w-20 items-center gap-1.5" title={t('{pct}% done', { pct: progress })}>
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
