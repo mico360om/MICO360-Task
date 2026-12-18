@@ -7,6 +7,7 @@ import { momentText } from '../../lib/notify-kinds';
 import { shortDay } from '../../lib/useWorkingTime';
 import { Panel, inputClass, type TabProps } from './shared';
 import { t } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 function pushText(i: PreviewItem, zone: string): string {
   if (i.push === 'now') return t('Phone now');
@@ -52,8 +53,8 @@ export function PreviewTab({ companyId, data }: TabProps) {
             {'mode' in p.quietHours
               ? t('none')
               : p.quietHours.daysOff
-                ? t('{start}–{end} ({zone}), and days off', { start: p.quietHours.start, end: p.quietHours.end, zone: p.quietHours.zone })
-                : t('{start}–{end} ({zone})', { start: p.quietHours.start, end: p.quietHours.end, zone: p.quietHours.zone })}
+                ? t('{start}–{end} ({zone}), and days off', { start: p.quietHours.start, end: p.quietHours.end, zone: zoneName(p.quietHours.zone) })
+                : t('{start}–{end} ({zone})', { start: p.quietHours.start, end: p.quietHours.end, zone: zoneName(p.quietHours.zone) })}
             {p.paused ? t(' · Paused until {moment}', { moment: momentText(p.paused, zone) }) : ''}
           </p>
           <ol className="grid gap-3">

@@ -10,6 +10,7 @@ import { downloadBlob, fileNameOf } from '../../lib/download';
 import { NeedsModule, usePortalProjectContext } from './PortalProjectLayout';
 import { meetingWhen } from './PortalMeetingsTab';
 import { msg, plural, t } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 /**
  * 1.23 One meeting in the Client portal: for a meeting they were invited to, when and where it is,
@@ -107,7 +108,7 @@ function MeetingBody({ projectId, view }: { projectId: string; view: PortalMeeti
           <div>
             <dt className="text-xs text-ink-2">{t('When')}</dt>
             <dd className="font-semibold text-ink">{meetingWhen(m)}</dd>
-            <dd className="text-xs text-ink-2">{t('Times in {zone}', { zone: m.timeZone })}</dd>
+            <dd className="text-xs text-ink-2">{t('Times in {zone}', { zone: zoneName(m.timeZone) })}</dd>
           </div>
           {m.location ? (
             <div>

@@ -1,6 +1,7 @@
 import type { RoomOption } from '../api/rooms';
 import { msg, plural, t } from './i18n';
 import { clockLabel } from './room-slot';
+import { zoneName } from './time-zone-name';
 
 /**
  * 1.28 Rooms → the booking window (design pass, 4 Dec): the length chips, the clash check against the room's
@@ -97,5 +98,5 @@ export function zoneNote(timeZone: string, now = new Date()): string {
   } catch {
     offset = '';
   }
-  return offset ? t('Times are {place} time ({zone}, {offset}).', { place, zone: timeZone, offset }) : t('Times are {place} time ({zone}).', { place, zone: timeZone });
+  return offset ? t('Times are {place} time ({zone}, {offset}).', { place, zone: zoneName(timeZone), offset }) : t('Times are {place} time ({zone}).', { place, zone: zoneName(timeZone) });
 }

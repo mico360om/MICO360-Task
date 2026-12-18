@@ -63,6 +63,7 @@ import { buildLayerItems, layersByDay, type LayerItem } from '../lib/calendar-la
 import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { LayerChip } from '../components/calendar/LayerChip';
 import { EventDialog, ExternalEventDialog, type EventDialogMode } from '../components/calendar/EventDialog';
+import { zoneName } from '../lib/time-zone-name';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -1060,7 +1061,7 @@ export function CalendarPage() {
               <NeedsInternetArea>
               <ShowMenu show={show} layers={{ bookings: roomsOn, external: (Array.isArray(linksQ.data) ? linksQ.data.length : 0) > 0 }} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
               </NeedsInternetArea>
-              <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: ownTimeZone }) : t('Dates in {zone} (company time)', { zone: timeZone })} />
+              <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: zoneName(ownTimeZone) }) : t('Dates in {zone} (company time)', { zone: zoneName(timeZone) })} />
             </div>
           }
         />

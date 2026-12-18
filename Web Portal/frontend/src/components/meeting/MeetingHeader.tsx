@@ -12,6 +12,7 @@ import { meetingRepeatText } from '../../lib/meeting-repeat';
 import { RoomCover, RoomDetailsButton } from '../rooms/RoomDetailsDialog';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { msg, t } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 const PRIMARY_LABEL: Record<PrimaryAction, string> = {
   schedule: msg('Schedule & invite'),
@@ -95,8 +96,8 @@ export function MeetingHeader({
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-ink-2">
             <Fact icon={project ? <ProjectAvatar project={project} size="xs" /> : Icon.folder}>{project ? <bdi>{project.name}</bdi> : meeting.projectId ? t('Project') : t('Standalone meeting')}</Fact>
             <Fact icon={Icon.calendar}>{formatMeetingDay(meeting.startAt, zone)}</Fact>
-            <Fact icon={Icon.clock} title={t('Company time ({zone})', { zone })}>{formatMeetingTimes(meeting.startAt, meeting.endAt, zone)}</Fact>
-            <Fact icon={Icon.globe}><bdi>{zone}</bdi></Fact>
+            <Fact icon={Icon.clock} title={t('Company time ({zone})', { zone: zoneName(zone) })}>{formatMeetingTimes(meeting.startAt, meeting.endAt, zone)}</Fact>
+            <Fact icon={Icon.globe}><bdi>{zoneName(zone)}</bdi></Fact>
             {meeting.series ? (
               <Fact icon={Icon.repeat} title={t('A repeating meeting')}>
                 {meetingRepeatText(meeting.series.rule, meeting.recurrenceStart ?? meeting.startAt, meeting.series.timeZone)}

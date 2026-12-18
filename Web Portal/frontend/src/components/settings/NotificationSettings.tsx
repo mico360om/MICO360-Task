@@ -18,6 +18,7 @@ import { useAuthStore } from '../../stores/auth-store';
 import { pageWebPush, WEB_PUSH_DEVICE_KEY, WEB_PUSH_STATE_KEY } from './WebPushBanner';
 import { SMS_ME_KEY } from './SmsSettings';
 import { msg, plural, t as tx } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 export const PREFS_KEY = ['notification-prefs'] as const;
 
@@ -415,9 +416,9 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
       : !qs
         ? null
         : qs.now && qs.endsAt
-          ? tx('Quiet now — until {moment} ({zone}).', { moment: momentText(qs.endsAt, qs.zone), zone: qs.zone })
+          ? tx('Quiet now — until {moment} ({zone}).', { moment: momentText(qs.endsAt, qs.zone), zone: zoneName(qs.zone) })
           : qs.nextStart
-            ? tx('Next quiet hours start {moment} ({zone}).', { moment: momentText(qs.nextStart, qs.zone), zone: qs.zone })
+            ? tx('Next quiet hours start {moment} ({zone}).', { moment: momentText(qs.nextStart, qs.zone), zone: zoneName(qs.zone) })
             : null;
   const quietThrough = [
     ...(breakThrough.meetings ? [tx('Meeting reminders')] : []),
@@ -482,7 +483,7 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
             {paused ? (
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <p role="status" className="min-w-0 text-sm text-ink">
-                  <span className="font-semibold">{tx('Paused until {moment} ({zone}).', { moment: momentText(paused, zone), zone })}</span>
+                  <span className="font-semibold">{tx('Paused until {moment} ({zone}).', { moment: momentText(paused, zone), zone: zoneName(zone) })}</span>
                 </p>
                 <Button size="sm" variant="secondary" onClick={() => save.mutate({ pauseUntil: null })} className="touch-wide:!min-h-11">
                   {tx('Resume now')}</Button>

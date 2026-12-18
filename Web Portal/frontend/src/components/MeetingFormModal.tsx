@@ -47,6 +47,7 @@ import { NeedsInternet, NeedsInternetArea } from './offline/NeedsInternet';
 import { MeetingScheduleFinder, type SchedulePick } from './meeting-ai/lazy';
 import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { msg, t as tx } from '../lib/i18n';
+import { zoneName } from '../lib/time-zone-name';
 
 export interface MeetingFormModalProps {
   /** When provided, the modal edits this meeting; otherwise it creates a new one. */
@@ -519,7 +520,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                   />
                 </div>
                 {/* (Spanning two columns would make a second column in the stacked layout.) */}
-                <p id="mf-tz" className={`-mt-1 text-xs text-ink-2 ${twoColumns ? '' : 'sm:col-span-2'}`}>{tx('Times are in company time ({zone}).', { zone: timeZone.replace(/_/g, ' ') })}</p>
+                <p id="mf-tz" className={`-mt-1 text-xs text-ink-2 ${twoColumns ? '' : 'sm:col-span-2'}`}>{tx('Times are in company time ({zone}).', { zone: zoneName(timeZone).replace(/_/g, ' ') })}</p>
               </div>
   );
   const freeTimesField = (

@@ -1,6 +1,7 @@
 import { useCompanyClock } from '../lib/company-clock';
 import { currentLang, t } from '../lib/i18n';
 import { fmtDate } from '../lib/i18n/format';
+import { zoneName } from '../lib/time-zone-name';
 
 /**
  * Live system date & time in the company time zone (single source of truth),
@@ -17,7 +18,7 @@ export function SystemClock() {
   return (
     <div
       className="flex flex-none items-center gap-1.5 rounded-lg border border-line bg-surface/60 px-2.5 py-1.5 text-ink-2"
-      title={t('Company time — {timeZone}', { timeZone })}
+      title={t('Company time — {timeZone}', { timeZone: zoneName(timeZone) })}
       aria-label={t('Company date and time: {date} {time}', { date, time })}
     >
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-brand">

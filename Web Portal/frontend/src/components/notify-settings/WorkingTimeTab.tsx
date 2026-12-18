@@ -5,6 +5,7 @@ import { notificationSettingsApi, type CompanyNotificationSettings, type Working
 import { Button } from '../ui/Button';
 import { Panel, SaveRow, inputClass, problemOf, settingsKey, type TabProps } from './shared';
 import { msg, t } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 const DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
 const WEEK_STARTS: { value: 0 | 1 | 6; label: string }[] = [
@@ -63,7 +64,7 @@ export function WorkingTimeTab({ companyId, data, companyCount }: TabProps) {
         {t('Reminders and escalations count these working days; quiet hours are outside these hours (unless set otherwise); meeting free times stay inside them.')}</p>
       <p className="mb-4 text-sm text-ink">
         <span className="font-medium">{t('Time zone:')}</span>{' '}
-        {t('{zone} — the site’s time zone. Each person’s own time zone still sets when their emails arrive.', { zone: data.timeZone })}
+        {t('{zone} — the site’s time zone. Each person’s own time zone still sets when their emails arrive.', { zone: zoneName(data.timeZone) })}
       </p>
       {companyCount > 1 && !wt.own ? <p className="mb-3 text-xs text-ink-2">{t('This company follows the site’s working time; saving here gives it its own.')}</p> : null}
       <div role="group" aria-label={t('Working days')} className="mb-4 flex flex-wrap gap-1.5">

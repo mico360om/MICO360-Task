@@ -44,6 +44,7 @@ import {
   type Tone,
 } from './daily-email-words';
 import { msg, plural, t as tx } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 const OVERVIEW_KEY = 'daily-email-overview';
 /** The section's address on the page: the extension's "Daily email log" link opens it. */
@@ -591,7 +592,7 @@ function PersonCard({
     };
   }, []);
 
-  const zone = person.ownTimeZone ? tx('their own time zone ({zone})', { zone: person.timeZone }) : tx('company time ({zone})', { zone: person.timeZone });
+  const zone = person.ownTimeZone ? tx('their own time zone ({zone})', { zone: zoneName(person.timeZone) }) : tx('company time ({zone})', { zone: zoneName(person.timeZone) });
   const gone = person.account === 'inactive' || person.account === 'no-email' ? ACCOUNT_NOTE[person.account] : null;
   const asked = ask ? emailOf(person, ask.kind) : null;
 

@@ -6,6 +6,7 @@ import { PREFERENCES_SCOPE, preferencesApi, type DatePreferences as Prefs } from
 import { DATE_PREFS_KEY, useDateSettings } from '../lib/useDatePrefs';
 import { SearchableSelect } from './ui/SearchableSelect';
 import { msg, t } from '../lib/i18n';
+import { zoneName } from '../lib/time-zone-name';
 
 const WEEK_STARTS: { value: 0 | 1 | 6; label: string }[] = [
   { value: 6, label: msg('Saturday') },
@@ -82,7 +83,7 @@ export function DatePreferences() {
         <div className="min-w-0 max-w-md">
           <div className="text-sm font-medium text-ink">{t('Time zone for the calendar')}</div>
           <div className="text-xs text-ink-2">
-            {ownTimeZone ? t('Your own: {zone}.', { zone: ownTimeZone }) : t('Dates use the company time zone ({zone}).', { zone: companyTimeZone })}{' '}
+            {ownTimeZone ? t('Your own: {zone}.', { zone: zoneName(ownTimeZone) }) : t('Dates use the company time zone ({zone}).', { zone: zoneName(companyTimeZone) })}{' '}
             {t('Due dates without a time always stay on their day.')}</div>
         </div>
         <div className="flex w-full flex-col items-end gap-1.5 sm:w-72">

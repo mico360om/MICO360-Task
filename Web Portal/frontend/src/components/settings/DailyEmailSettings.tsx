@@ -11,6 +11,7 @@ import { Toggle } from '../ui/Toggle';
 import { DailyEmailPreviewDialog } from './DailyEmailPreviewDialog';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 import { msg, t as tx } from '../../lib/i18n';
+import { zoneName } from '../../lib/time-zone-name';
 
 const DEFAULTS: DailyEmailPrefs = { pending: true, completed: true, time: '06:00', schedule: true, urgent: true, managed: true, glance: true, week: true, priority: true, comingUp: true, projects: true };
 const PREFS_KEY = ['notification-prefs'];
@@ -119,7 +120,7 @@ export function DailyEmailSettings() {
           <div className="min-w-0">
             <label htmlFor="daily-email-time" className="text-sm font-medium text-ink">{tx('Send it at')}</label>
             <div className="text-xs text-ink-2">
-              {tx('In your time zone, {zone}.', { zone: timeZone })}{' '}
+              {tx('In your time zone, {zone}.', { zone: zoneName(timeZone) })}{' '}
               <a href="#time-zone" className={linkClass}>{tx('Change the time zone')}</a>
             </div>
           </div>
