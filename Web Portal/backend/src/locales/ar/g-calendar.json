@@ -26,5 +26,6 @@
   "That link doesn’t give a calendar file. Use the iCal (.ics) address.": "هذا الرابط لا يعطي ملف تقويم. استخدم عنوان iCal ‏(.ics).",
   "Give the event a title.": "أعطِ الحدث عنوانًا.",
   "This calendar is too big to read.": "هذا التقويم أكبر من أن يُقرأ.",
-  "A calendar is being read. Try again in a moment.": "يُقرأ تقويم الآن. حاول مرة أخرى بعد لحظة."
+  "A calendar is being read. Try again in a moment.": "يُقرأ تقويم الآن. حاول مرة أخرى بعد لحظة.",
+  "Wait a minute before reading another calendar.": "انتظر دقيقة قبل قراءة تقويم آخر."
 }

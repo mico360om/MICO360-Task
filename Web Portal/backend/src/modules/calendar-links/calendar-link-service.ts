@@ -53,6 +53,13 @@ export interface ExternalEventView {
   end: string;
 }
 
+type ParseReq = { from: Date; to: Date; now: Date; defaultTimeZone: string };
+/** Who a read is for: the background sweep, or a person's Test / Add / Refresh. */
+type Reader = { kind: 'sweep' } | { kind: 'person'; userId: string };
+const SWEEP: Reader = { kind: 'sweep' };
+/** After a calendar too big to read, the person waits this long before another read (third review, 18 Dec 2026). */
+export const TOO_BIG_COOL_DOWN_MS = 60_000;
+
 export interface CalendarLinkServiceDeps {
   store: CalendarLinkStore;
   box: Pick<SecretBox, 'encrypt' | 'decrypt'>;
@@ -61,8 +68,13 @@ export interface CalendarLinkServiceDeps {
   /** Zone for times written without one (the company's). */
   timeZone: string;
   allowPrivateHosts?: AllowPrivate;
-  /** Parse the text (the server: ical-run's parseIcalOffThread, a worker with a time limit); default here, in-thread. */
-  parse?: (text: string, req: { from: Date; to: Date; now: Date; defaultTimeZone: string }) => Promise<ParsedEvent[]>;
+  /** Parse the text (a stand-in for tests); default here, in-thread. The server gives `readers` instead. */
+  parse?: (text: string, req: ParseReq) => Promise<ParsedEvent[]>;
+  /**
+   * The server's calendar readers (ical-run's pool of worker threads, one kept for the sweep). The sweep takes a reader
+   * before it downloads; a person's read downloads first. No reader free → IcalBusy.
+   */
+  readers?: { acquire(kind: 'sweep' | 'person'): Promise<{ parse(text: string, req: ParseReq): Promise<ParsedEvent[]>; release(): void }> };
   now?: () => Date;
 }
 
@@ -92,12 +104,20 @@ export const LINK_PROBLEM_WORDS: Record<LinkProblemCode, string> = {
 /** "Try again shortly" (re-review, 18 Dec 2026): every reader is busy, or this person already has a read going. */
 const READING_NOW = 'A calendar is being read. Try again in a moment.';
 const busy = () => new HttpError(READING_NOW, 'CALENDAR_BUSY', 429);
+const WAIT_A_MINUTE = 'Wait a minute before reading another calendar.';
 
 export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
   const { store, box } = deps;
   /** People with a Test, Add or Refresh going: one at a time each. */
   const reading = new Set<string>();
+  /** People who just tried a calendar too big to read, and until when they wait. */
+  const cooling = new Map<string, number>();
   async function onePerPerson<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    const until = cooling.get(userId);
+    if (until !== undefined) {
+      if (until > now().getTime()) throw new HttpError(WAIT_A_MINUTE, 'CALENDAR_WAIT', 429);
+      cooling.delete(userId);
+    }
     if (reading.has(userId)) throw busy();
     reading.add(userId);
     try {
@@ -120,14 +140,43 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
   });
   const windowAt = (at: Date) => ({ from: new Date(at.getTime() - KEEP_BACK_DAYS * DAY), to: new Date(at.getTime() + KEEP_AHEAD_DAYS * DAY) });
 
-  /** Read and parse a link; throws LinkProblem. */
-  async function read(url: string, at: Date) {
-    const text = await deps.fetchText(url);
-    const req = { ...windowAt(at), now: at, defaultTimeZone: deps.timeZone };
+  /** Read and parse a link; throws LinkProblem (or IcalBusy when no reader is free). */
+  async function read(url: string, at: Date, who: Reader): Promise<ParsedEvent[]> {
+    const req: ParseReq = { ...windowAt(at), now: at, defaultTimeZone: deps.timeZone };
+    const parsed = async (run: () => Promise<ParsedEvent[]>) => {
+      try {
+        return await run();
+      } catch (err) {
+        if (err instanceof IcalError) throw new LinkProblem(err.code);
+        throw err;
+      }
+    };
     try {
-      return deps.parse ? await deps.parse(text, req) : parseIcal(text, req);
+      const readers = deps.readers;
+      if (!readers) {
+        const text = await deps.fetchText(url);
+        return await parsed(async () => (deps.parse ? deps.parse(text, req) : parseIcal(text, req)));
+      }
+      if (who.kind === 'sweep') {
+        // The sweep takes its reader first: with none free it downloads nothing.
+        const slot = await readers.acquire('sweep');
+        let text: string;
+        try {
+          text = await deps.fetchText(url);
+        } catch (err) {
+          slot.release();
+          throw err;
+        }
+        return await parsed(() => slot.parse(text, req));
+      }
+      const text = await deps.fetchText(url);
+      const slot = await readers.acquire('person');
+      return await parsed(() => slot.parse(text, req));
     } catch (err) {
-      if (err instanceof IcalError) throw new LinkProblem(err.code);
+      if (who.kind === 'person' && err instanceof LinkProblem && err.code === 'TOO_BIG') {
+        if (cooling.size > 10_000) for (const [id, t] of cooling) if (t <= at.getTime()) cooling.delete(id);
+        cooling.set(who.userId, now().getTime() + TOO_BIG_COOL_DOWN_MS);
+      }
       throw err;
     }
   }
@@ -143,12 +192,12 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
    * Refresh starts the waits again); a database error only lets the link go — it is never marked broken. When every
    * reader is busy the link is let go untouched and IcalBusy is thrown (the sweep tries it on its next turn).
    */
-  async function refreshRow(row: LinkRow, manual = false): Promise<boolean> {
+  async function refreshRow(row: LinkRow, who: Reader, manual = false): Promise<boolean> {
     const at = now();
     if (!(await store.claim(row.id, at, new Date(at.getTime() + READ_LEASE_MS)))) return false;
     let events;
     try {
-      events = await read(box.decrypt(row.urlEnc), at);
+      events = await read(box.decrypt(row.urlEnc), at, who);
     } catch (err) {
       if (err instanceof IcalBusy) {
         await store.release(row.id).catch(() => undefined);
@@ -190,7 +239,7 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
         if ((await store.count(userId)) >= MAX_LINKS_PER_PERSON) throw new ValidationError(`You can add up to ${MAX_LINKS_PER_PERSON} calendars.`);
         const row = await store.add({ userId, name, color, urlEnc: box.encrypt(url), urlHint: linkHint(url) });
         // Every reader busy: the link is kept and read by the sweep shortly.
-        await refreshRow(row).catch((err: unknown) => {
+        await refreshRow(row, { kind: 'person', userId }).catch((err: unknown) => {
           if (!(err instanceof IcalBusy)) throw err;
         });
         return view((await store.get(row.id))!);
@@ -213,7 +262,7 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
     async refresh(userId: string, id: string): Promise<LinkView> {
       const row = await mine(userId, id);
       return onePerPerson(userId, async () => {
-        await refreshRow(row, true).catch((err: unknown) => {
+        await refreshRow(row, { kind: 'person', userId }, true).catch((err: unknown) => {
           throw err instanceof IcalBusy ? busy() : err;
         });
         return view((await store.get(id))!);
@@ -225,7 +274,7 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
       return onePerPerson(userId, async () => {
         try {
           const url = normalizeCalendarUrl(typeof rawUrl === 'string' ? rawUrl : '', { allowPrivateHosts: deps.allowPrivateHosts });
-          const events = await read(url, now());
+          const events = await read(url, now(), { kind: 'person', userId });
           return { ok: true as const, count: events.length };
         } catch (err) {
           if (err instanceof IcalBusy) throw busy();
@@ -245,6 +294,8 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
       const seen = new Set<string>();
       const queue: LinkRow[] = [];
       let exhausted = false;
+      // No reader free: this turn ends (the links wait for the next one, untouched).
+      let busyNow = false;
       let count = 0;
       // One lane at a time asks for the next page (the lanes share one queue).
       let paging: Promise<void> | null = null;
@@ -262,11 +313,13 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
       };
       const lane = async (first: boolean) => {
         for (let i = 0; ; i++) {
-          if (!(first && i === 0) && Date.now() - started > budget) return;
+          if (busyNow || (!(first && i === 0) && Date.now() - started > budget)) return;
           const row = await next();
           if (!row) return;
           count++;
-          await refreshRow(row).catch(() => undefined);
+          await refreshRow(row, SWEEP).catch((err: unknown) => {
+            if (err instanceof IcalBusy) busyNow = true;
+          });
         }
       };
       await Promise.all(Array.from({ length: opts.concurrency ?? SWEEP_CONCURRENCY }, () => lane(true)));

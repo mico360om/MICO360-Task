@@ -27,7 +27,7 @@ describe('the reader pool (re-review, 18 Dec 2026)', () => {
 
   it('runs at most 2 readers at once; the rest wait their turn', async () => {
     const pool = createParsePool({ size: 2, queueWaitMs: 60_000, maxQueued: 10 });
-    const out = await Promise.all(Array.from({ length: 6 }, () => pool.parse(small, REQ)));
+    const out = await Promise.all(Array.from({ length: 6 }, (_, i) => pool.parse(small, REQ, undefined, i % 2 ? 'person' : 'sweep')));
     expect(out.every((e) => e.length === 1)).toBe(true);
     // A slot is free again once its worker has fully stopped.
     await vi.waitFor(() => expect(pool.stats()).toEqual({ running: 0, queued: 0, peak: 2 }));
@@ -54,5 +54,51 @@ describe('the reader pool (re-review, 18 Dec 2026)', () => {
 
   it('each reader is small: 96 MB old space, 16 MB young space, a set stack', () => {
     expect(PARSE_LIMITS).toEqual({ maxOldGenerationSizeMb: 96, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 });
+  });
+});
+
+describe('the reader pool — fair to the sweep, safe at start-up (third review, 18 Dec 2026)', () => {
+  it('one of the two readers is kept for the sweep: people can never take both', async () => {
+    const pool = createParsePool({ size: 2, queueWaitMs: 60_000, maxQueued: 10 });
+    const p1 = await pool.acquire('person');
+    let p2Got = false;
+    const p2 = pool.acquire('person').then((slot) => ((p2Got = true), slot));
+    const s1 = await pool.acquire('sweep'); // straight in, though a person is waiting
+    expect(pool.stats()).toMatchObject({ running: 2, queued: 1 });
+    const s2 = pool.acquire('sweep');
+    s1.release();
+    await s2; // the waiting sweep read goes first
+    expect(p2Got).toBe(false);
+    p1.release();
+    (await p2).release();
+    (await s2).release();
+    expect(pool.stats()).toMatchObject({ running: 0, queued: 0 });
+  });
+
+  it('people waiting fill the line; the sweep still gets a reader', async () => {
+    const pool = createParsePool({ size: 2, queueWaitMs: 60_000, maxQueued: 2 });
+    const held = await pool.acquire('person');
+    const line = [pool.acquire('person'), pool.acquire('person')];
+    await expect(pool.acquire('person')).rejects.toBeInstanceOf(IcalBusy);
+    const sweep = await pool.acquire('sweep');
+    sweep.release();
+    held.release();
+    for (const p of line) (await p).release();
+  });
+
+  it('a slot is let go once, however often release is called; an unused slot can be given back', async () => {
+    const pool = createParsePool({ size: 2 });
+    const a = await pool.acquire('sweep');
+    a.release();
+    a.release();
+    expect(pool.stats().running).toBe(0);
+  });
+
+  it('a reader that can’t even start frees its slot and answers busy', async () => {
+    const pool = createParsePool({ size: 1, startWorker: () => { throw new Error('ERR_WORKER_INIT_FAILED'); } });
+    await expect(pool.parse(cal('BEGIN:VEVENT', 'UID:a', 'DTSTART:20270115T060000Z', 'END:VEVENT'), REQ)).rejects.toBeInstanceOf(IcalBusy);
+    expect(pool.stats().running).toBe(0);
+    await expect(pool.parse('x', REQ)).rejects.toBeInstanceOf(IcalBusy); // the slot came back: not stuck waiting
+    expect(pool.stats().running).toBe(0);
   });
 });

@@ -6,7 +6,7 @@ import { createSecretBox } from '../settings/secret-box';
 import { createMemoryCalendarLinkStore } from './calendar-link-store';
 import { createCalendarLinkService } from './calendar-link-service';
 import { LinkProblem } from './ical-fetch';
-import { IcalBusy, IcalTooBig } from './ical-parse';
+import { IcalBusy, IcalTooBig, parseIcal } from './ical-parse';
 
 // Calendar integration: pasted calendar links — the person's own, encrypted, shown again only as a host.
 const NOW = new Date('2027-01-10T08:00:00Z');
@@ -225,6 +225,62 @@ describe('calendar link reads — busy readers (re-review, 18 Dec 2026)', () => 
     await Promise.all([first, other]);
     fetchText.mockImplementation(async () => ICS);
     expect(await service.test('u1', GOOD)).toEqual({ ok: true, count: 2 }); // free again afterwards
+  });
+});
+
+describe('calendar link reads — fair readers (third review, 18 Dec 2026)', () => {
+  const box = createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]);
+  type Kind = 'sweep' | 'person';
+  const readers = (busyFor: Kind[] = []) => {
+    const log: string[] = [];
+    return {
+      log,
+      acquire: vi.fn(async (kind: Kind) => {
+        log.push(`acquire:${kind}`);
+        if (busyFor.includes(kind)) throw new IcalBusy();
+        return { parse: async (text: string, req: { from: Date; to: Date; now: Date; defaultTimeZone: string }) => (log.push('parse'), parseIcal(text, req)), release: () => log.push('release') };
+      }),
+    };
+  };
+  const make = (reader: ReturnType<typeof readers>, fetchText = vi.fn(async (_url: string) => ICS)) => {
+    const mem = createMemoryCalendarLinkStore();
+    let clock = NOW;
+    const service = createCalendarLinkService({ store: mem.store, box, fetchText: async (u) => (reader.log.push('download'), fetchText(u)), timeZone: 'Asia/Muscat', now: () => clock, readers: reader });
+    return { mem, service, fetchText, setClock: (d: Date) => (clock = d) };
+  };
+
+  it('the sweep asks for a reader before it downloads; when none is free it stops this turn without downloading', async () => {
+    const ok = readers();
+    const a = make(ok);
+    await a.mem.store.add({ userId: 'u1', name: 'A', color: '#000000', urlEnc: box.encrypt(GOOD), urlHint: 'x' });
+    expect(await a.service.refreshDue({ concurrency: 1 })).toBe(1);
+    expect(ok.log).toEqual(['acquire:sweep', 'download', 'parse']);
+
+    const busy = readers(['sweep']);
+    const b = make(busy);
+    for (let i = 0; i < 5; i++) await b.mem.store.add({ userId: `u${i}`, name: 'A', color: '#000000', urlEnc: box.encrypt(GOOD), urlHint: 'x' });
+    await b.service.refreshDue({ concurrency: 1 });
+    expect(b.fetchText).not.toHaveBeenCalled();
+    expect(busy.acquire).toHaveBeenCalledTimes(1); // the turn ends at the first "busy"
+    expect([...b.mem.links.values()].every((l) => l.status === 'new' && l.readingUntil === null && l.failures === 0)).toBe(true);
+  });
+
+  it('a person’s read downloads first, then asks for a reader; a failed download gives the reader no work', async () => {
+    const r = readers();
+    const { service } = make(r);
+    expect(await service.test('u1', GOOD)).toEqual({ ok: true, count: 2 });
+    expect(r.log).toEqual(['download', 'acquire:person', 'parse']);
+  });
+
+  it('after a calendar too big to read, that person waits a minute before the next read', async () => {
+    const r = readers();
+    const { service, setClock } = make(r, vi.fn(async () => { throw new LinkProblem('TOO_BIG'); }));
+    expect(await service.test('u1', GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' });
+    await expect(service.test('u1', GOOD)).rejects.toMatchObject({ status: 429, code: 'CALENDAR_WAIT' });
+    await expect(service.add('u1', { name: 'A', color: '#000000', url: GOOD })).rejects.toMatchObject({ status: 429 });
+    expect(await service.test('u2', GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' }); // someone else isn't held up
+    setClock(new Date(NOW.getTime() + 61_000));
+    expect(await service.test('u1', GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' });
   });
 });
 
