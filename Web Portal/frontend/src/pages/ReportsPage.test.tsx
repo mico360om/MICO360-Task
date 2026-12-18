@@ -51,20 +51,29 @@ async function pick(label: RegExp, option: RegExp) {
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
 
-describe('ReportsPage: the pickers come from the project list and the people directory (speed, Dec 2026)', () => {
-  it('never asks for the unfiltered all-time reports just to fill the pickers', async () => {
+describe('ReportsPage: the pickers (speed, Dec 2026; review fix)', () => {
+  it('never asks for the unfiltered all-time reports just to fill the pickers; projects come from the project list', async () => {
     renderPage();
-    await waitFor(() => expect(urls.some((u) => u.includes('/users/directory'))).toBe(true));
     await waitFor(() => expect(urls.some((u) => /\/v1\/projects(\?|$)/.test(u))).toBe(true));
     await waitFor(() => expect(urls.some((u) => u.includes('/reports/workload'))).toBe(true));
     // Every report request carries the period: none is the old all-time read for the pickers.
     expect(urls.filter((u) => /\/reports\/(projects|workload)/.test(u) && !u.includes('from='))).toEqual([]);
-    // Projects and people with no work in the period are still offered.
+    // A project with no work in the period is still offered.
     await userEvent.click(screen.getByRole('button', { name: /filter by project/i }));
     expect(await screen.findByRole('option', { name: /Quiet project/ })).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
-    await pick(/filter by team member/i, /Lee Park/);
-    await waitFor(() => expect(urls.some((u) => u.includes('/reports/status') && u.includes('userId=u3'))).toBe(true));
+  });
+
+  it('the people are the scoped workload’s (whom the reports accept) — never someone only in the chat directory', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /filter by team member/i }));
+    expect(await screen.findByRole('option', { name: /Omar Ahmed/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Lee Park/ })).toBeNull();
+    await userEvent.click(screen.getByRole('option', { name: /Omar Ahmed/ }));
+    await waitFor(() => expect(urls.some((u) => u.includes('/reports/status') && u.includes('userId=u2'))).toBe(true));
+    // With a person picked, the list still offers everyone in scope: it is read without the person filter.
+    await userEvent.click(screen.getByRole('button', { name: /filter by team member/i }));
+    expect(await screen.findByRole('option', { name: /^ada/ })).toBeInTheDocument();
+    expect(urls.some((u) => u.includes('/reports/workload') && !u.includes('userId=') && u.includes('from='))).toBe(true);
   });
 });
 

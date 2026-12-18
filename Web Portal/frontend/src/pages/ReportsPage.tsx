@@ -10,7 +10,6 @@ import { apiClient } from '../api/client';
 import { filterParams, reportsApi, type ReportFilters, type ReportFormat, type ReportKind } from '../api/reports';
 import { TOUCH_TALL } from '../lib/touch';
 import { projectsApi } from '../api/projects';
-import { usersApi } from '../api/users';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
@@ -215,9 +214,12 @@ export function ReportsPage() {
   const statusQ = useQuery({ queryKey: ['report-status', filters], queryFn: () => reportsApi(apiClient).status(filters), ...keep });
   const workloadQ = useQuery({ queryKey: ['report-workload', filters], queryFn: () => reportsApi(apiClient).workload(filters), ...keep });
   const completionQ = useQuery({ queryKey: ['report-completion', filters], queryFn: () => reportsApi(apiClient).completion(filters), ...keep });
-  // Speed (Dec 2026, audit fix 5): the pickers list the projects and people the viewer can see (the project list and
-  // the people directory, usually cached already) — no longer two extra all-time reports over every task.
-  const peopleQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
+  // Speed (Dec 2026, audit fix 5): the project picker lists the projects the viewer can see (the project list). The people
+  // picker lists the scoped workload's people — exactly whom the reports accept (a company Manager's colleagues, a picked
+  // company's people) — read for the same period and project but without the person filter (no person filter: the
+  // same request as the workload card). Review fix: never the chat directory, whose strangers the reports refuse.
+  const peopleFilters: ReportFilters = { ...filters, userId: undefined };
+  const peopleQ = useQuery({ queryKey: ['report-workload', peopleFilters], queryFn: () => reportsApi(apiClient).workload(peopleFilters), ...keep });
 
   const trendsQ = useQuery({
     queryKey: ['report-timeseries', filters],
@@ -263,9 +265,8 @@ export function ReportsPage() {
     .sort((a, b) => b.value - a.value);
   const allWorkload = [...(Array.isArray(workloadQ.data) ? workloadQ.data : [])].sort((a, b) => b.assigned - a.assigned);
   const memberName = (w: { name?: string; username: string }) => w.name || w.username;
-  // The people the viewer knows (the directory: staff only), by full name, else username — as the workload names them.
-  const teamRows = (Array.isArray(peopleQ.data) ? peopleQ.data : [])
-    .map((u) => ({ userId: u.id, username: u.username, name: [u.firstName, u.lastName].filter(Boolean).join(' ').trim() }))
+  // The people in the reports' scope, by full name, else username.
+  const teamRows = [...(Array.isArray(peopleQ.data) ? peopleQ.data : [])]
     .sort((a, b) => memberName(a).localeCompare(memberName(b), 'en'));
   const teamOptions = [{ value: '', label: tx('All team') }, ...teamRows.map((w) => ({ value: w.userId, label: memberName(w) }))];
   const teamLabel = (id: string) => {
