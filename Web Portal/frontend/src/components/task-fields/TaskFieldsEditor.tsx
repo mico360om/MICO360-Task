@@ -200,6 +200,8 @@ export function TaskFieldsEditor({ projectId }: { projectId: string }) {
   const refresh = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: projectTaskFieldsKey(projectId) }),
+      // Lists across projects (My Tasks, All projects) read several projects' fields together.
+      qc.invalidateQueries({ queryKey: ['task-fields', 'of'] }),
       qc.invalidateQueries({ predicate: (q) => TASK_VIEWS.has(String(q.queryKey[0])) }),
     ]);
   async function change(run: () => Promise<unknown>, done?: string): Promise<boolean> {

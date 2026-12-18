@@ -723,6 +723,8 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /tasks/:id/categories/merge': 'object',
   // Custom task fields (15 Dec 2026): one project's fields (its managers change them) and a task's values.
   'GET /projects/:id/task-fields': 'object',
+  // Speed check (18 Dec 2026): several projects' fields at once — each project checked as the one above.
+  'GET /task-fields': 'object',
   'POST /projects/:id/task-fields': 'object',
   'PUT /projects/:id/task-fields/order': 'object',
   'POST /projects/:id/task-fields/copy': 'object',

@@ -39,6 +39,9 @@ export interface TaskFieldInput {
 export function taskFieldsApi(client: ApiClient) {
   return {
     forProject: (projectId: string) => client.get<{ data: ProjectTaskFields }>(`/projects/${projectId}/task-fields`).then((r) => r.data),
+    /** Several projects' fields in one request (speed check, 18 Dec 2026), by project id; a project the person can't see is left out. */
+    forProjects: (projectIds: readonly string[]) =>
+      client.get<{ data: Record<string, ApiTaskField[]> }>(`/task-fields?projectIds=${encodeURIComponent(projectIds.join(','))}`).then((r) => r.data),
     create: (projectId: string, input: TaskFieldInput) => client.post<{ data: ApiTaskField }>(`/projects/${projectId}/task-fields`, input).then((r) => r.data),
     update: (projectId: string, fieldId: string, patch: TaskFieldInput) => client.put<{ data: ApiTaskField }>(`/projects/${projectId}/task-fields/${fieldId}`, patch).then((r) => r.data),
     reorder: (projectId: string, orderedIds: string[]) => client.put<{ data: ApiTaskField[] }>(`/projects/${projectId}/task-fields/order`, { orderedIds }).then((r) => r.data),

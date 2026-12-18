@@ -27,6 +27,7 @@ const stub = new Proxy({} as TaskFieldService, {
   get: (_t, fn: string) => async (...args: unknown[]) => {
     calls.push({ fn, args });
     if (fn === 'list') return [{ id: 'f1', name: 'Site', type: 'TEXT', archived: false }];
+    if (fn === 'listMany') return new Map((args[0] as string[]).map((id) => [id, [{ id: 'f1', name: 'Site', type: 'TEXT', archived: false }]]));
     if (fn === 'setForTask') return { f1: 'Rig 3' };
     if (fn === 'remove') return { removedValues: 2 };
     if (fn === 'copyFrom') return { added: ['Site'], skipped: [], fields: [] };
@@ -58,6 +59,18 @@ beforeEach(async () => {
 afterEach(() => app.close());
 
 describe('task field routes', () => {
+  // Speed check (18 Dec 2026, item 7): My Tasks asked once per project (40 requests for an administrator) — now once.
+  it('several projects’ fields in one request: only the projects the caller sees (others left out, never named); none asked: none', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/v1/task-fields?projectIds=p1,p2', headers: await bearer('omar') });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().data).toEqual({ p1: [{ id: 'f1', name: 'Site', type: 'TEXT', archived: false }] });
+    expect(calls).toEqual([{ fn: 'listMany', args: [['p1']] }]);
+    const empty = await app.inject({ method: 'GET', url: '/api/v1/task-fields', headers: await bearer('omar') });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().data).toEqual({});
+    expect((await app.inject({ method: 'GET', url: '/api/v1/task-fields?projectIds=p1' })).statusCode).toBe(401);
+  });
+
   it('anyone who sees the project reads its fields (with whether they may change them); others get 404', async () => {
     const r = await app.inject({ method: 'GET', url: '/api/v1/projects/p1/task-fields', headers: await bearer('omar') });
     expect(r.statusCode).toBe(200);

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { taskFieldsApi, type ApiTaskField, type ProjectTaskFields } from '../api/task-fields';
 
@@ -16,20 +16,28 @@ export function useProjectTaskFields(projectId: string | undefined, enabled = tr
   return isData(q.data) ? q.data : null;
 }
 
-/** Several projects' live fields at once (lists across projects): by project id. */
+/** Several projects' lists, cached together under the task-fields prefix (a project's change refreshes every list). */
+export const manyTaskFieldsKey = (ids: readonly string[]) => ['task-fields', 'of', ids.join(',')] as const;
+
+/**
+ * Several projects' live fields at once (lists across projects): by project id. Speed check (18 Dec 2026, item 7):
+ * one request for them all (My Tasks made one per project — 40 for an administrator); one project reads its own
+ * list, shared with its form and its settings.
+ */
 export function useTaskFieldsOf(projectIds: readonly string[]): Map<string, ApiTaskField[]> {
   const ids = [...new Set(projectIds.filter(Boolean))].sort();
-  const results = useQueries({
-    queries: ids.map((id) => ({ queryKey: projectTaskFieldsKey(id), queryFn: () => taskFieldsApi(apiClient).forProject(id), staleTime: 60_000, retry: false })),
-  });
+  const single = ids.length === 1 ? ids[0] : undefined;
+  const one = useQuery({ queryKey: projectTaskFieldsKey(single), queryFn: () => taskFieldsApi(apiClient).forProject(single as string), enabled: !!single, staleTime: 60_000, retry: false });
+  const many = useQuery({ queryKey: manyTaskFieldsKey(ids), queryFn: () => taskFieldsApi(apiClient).forProjects(ids), enabled: ids.length > 1, staleTime: 60_000, retry: false });
   // The same map until a list changes (boards and tables memoise on it).
-  const stamp = ids.map((id, i) => `${id}:${results[i]?.dataUpdatedAt ?? 0}`).join(',');
+  const stamp = `${ids.join(',')}|${one.dataUpdatedAt}|${many.dataUpdatedAt}`;
   return useMemo(() => {
     const out = new Map<string, ApiTaskField[]>();
-    ids.forEach((id, i) => {
-      const d = results[i]?.data;
-      out.set(id, isData(d) ? d.fields.filter((f) => !f.archived) : []);
-    });
+    const byProject = many.data && typeof many.data === 'object' ? (many.data as Record<string, unknown>) : {};
+    for (const id of ids) {
+      const list = single ? (isData(one.data) ? one.data.fields : []) : Array.isArray(byProject[id]) ? (byProject[id] as ApiTaskField[]) : [];
+      out.set(id, list.filter((f) => !f.archived));
+    }
     return out;
   }, [stamp]);
 }
