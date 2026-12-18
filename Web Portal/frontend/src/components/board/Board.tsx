@@ -1,5 +1,5 @@
 import { useEffectiveAdmin } from '../../lib/manager-view';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
@@ -27,6 +27,7 @@ import { BoardPeople } from './BoardPeople';
 import type { KanbanColumnData } from '../KanbanColumn';
 import { KanbanBoard } from '../KanbanBoard';
 import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useIsPhone } from '../../lib/phone';
 import { useFrameOffset } from '../../lib/useFrameOffset';
 import { ColumnManager } from '../ColumnManager';
 import { ColumnWidthButton } from './ColumnWidthButton';
@@ -523,6 +524,12 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const [pickedFor, setPickedFor] = useState(projectId);
   // Bulk changes: the board's Select mode (another board starts out of it, its selection empty).
   const [selectMode, setSelectMode] = useState(false);
+  // Speed and ease-of-use check (18 Dec 2026): on a phone the less-used buttons (Board/Table, Select, column width,
+  // the filters, who can open it, Download PDF) wait behind one "More board options" button, so the first card is
+  // near the top. Tablets and computers keep the toolbar as it was.
+  const phone = useIsPhone();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = `board-more-${useId().replace(/:/g, '')}`;
   if (pickedFor !== projectId) {
     setPickedFor(projectId);
     setSelectMode(false);
@@ -785,13 +792,43 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     </>
   ) : null;
 
+  // Bulk changes: Select puts a box on every card (dragging waits meanwhile); again, or Escape, leaves.
+  const selectButton = view === 'board' && !locked ? (
+    <button
+      type="button"
+      aria-pressed={selecting}
+      onClick={() => (selecting ? leaveSelect() : setSelectMode(true))}
+      title={selecting ? tx('Leave Select mode (Esc)') : tx('Select tasks to change several at once')}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${TOUCH_TALL} ${
+        selecting ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink hover:border-brand/30 hover:bg-ground'
+      }`}
+    >
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <path d="m8 12 3 3 5-6" />
+      </svg>
+      {tx('Select')}
+    </button>
+  ) : null;
+  // Speed and ease-of-use check (18 Dec 2026): what a phone keeps behind "More board options".
+  const lessUsed = (
+    <>
+      <ViewSwitch label={tx('Show the board as')} value={view} onChange={setView} options={VIEWS.map((o) => ({ ...o, label: tx(o.label) }))} />
+      {selectButton}
+      {/* 1.23.8: how wide the columns are, the person's own (board view only). */}
+      {view === 'board' ? <ColumnWidthButton /> : null}
+      {/* 1.24: Guest, Guest company and Category — each only when the board has a choice for it. */}
+      <GuestCategoryFilterBoxes rows={filterRows} value={picked} onChange={setPicked} categories={categoryChoices} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-44" />
+      <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
+    </>
+  );
   return (
     <div
       ref={pageRef}
       className={fit ? 'page-fill flex flex-col' : undefined}
       style={fit && pageTop !== null ? ({ '--page-top': `${pageTop}px` } as CSSProperties) : undefined}
     >
-      {header?.(actions)}
+      {header?.(phone ? null : actions)}
 
       {listLoading ? (
         <div className="mb-4 flex h-9 items-center touch-wide:h-[2.875rem]" aria-hidden="true">
@@ -800,6 +837,21 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       ) : projectId ? (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <BoardSearchBox words={words.words} onWords={words.setWords} searching={search !== null} shown={searched.shown} total={searched.total} />
+          {phone ? (
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls={moreId}
+              aria-label={tx('More board options')}
+              title={tx('More board options')}
+              onClick={() => setMoreOpen((o) => !o)}
+              className={`relative grid h-11 w-11 flex-none place-items-center rounded-xl border transition-colors ${moreOpen ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink-2 hover:bg-ground'}`}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+              {/* A filter in force behind the button: a dot says so. */}
+              {filtering ? <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-brand" aria-hidden="true" /> : null}
+            </button>
+          ) : null}
           <ViewSwitch
             label={tx('Show the board for')}
             value={period}
@@ -845,7 +897,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M9 18l6-6-6-6" /></svg>
             </button>
           </div>
-          <span className="text-sm font-semibold text-ink">{formatKeyLabel(boardDate)}</span>
+          {phone ? null : <span className="text-sm font-semibold text-ink">{formatKeyLabel(boardDate)}</span>}
           {relativeKeyHint(boardDate, todayKey) ? (
             <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-semibold text-brand">{relativeKeyHint(boardDate, todayKey)}</span>
           ) : null}
@@ -859,30 +911,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           ) : null}
           </>
           )}
-          <ViewSwitch label={tx('Show the board as')} value={view} onChange={setView} options={VIEWS.map((o) => ({ ...o, label: tx(o.label) }))} />
-          {/* Bulk changes: Select puts a box on every card (dragging waits meanwhile); again, or Escape, leaves. */}
-          {view === 'board' && !locked ? (
-            <button
-              type="button"
-              aria-pressed={selecting}
-              onClick={() => (selecting ? leaveSelect() : setSelectMode(true))}
-              title={selecting ? tx('Leave Select mode (Esc)') : tx('Select tasks to change several at once')}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${TOUCH_TALL} ${
-                selecting ? 'border-brand bg-brand/10 text-brand' : 'border-line bg-surface text-ink hover:border-brand/30 hover:bg-ground'
-              }`}
-            >
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <path d="m8 12 3 3 5-6" />
-              </svg>
-              {tx('Select')}
-            </button>
-          ) : null}
-          {/* 1.23.8: how wide the columns are, the person's own (board view only). */}
-          {view === 'board' ? <ColumnWidthButton /> : null}
-          {/* 1.24: Guest, Guest company and Category — each only when the board has a choice for it. */}
-          <GuestCategoryFilterBoxes rows={filterRows} value={picked} onChange={setPicked} categories={categoryChoices} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-44" />
-          <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
+          {phone ? null : lessUsed}
+          {/* Select mode on a phone: its button stays out, to leave it. */}
+          {phone && selecting ? selectButton : null}
           {filtering ? (
             <button type="button" onClick={clearFilters} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
               {tx('Clear filters')}
@@ -891,8 +922,15 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           {isAll && myOnly ? <MyProjectsLine /> : null}
           {isAll ? <p className="ms-auto hidden text-sm text-ink-2 lg:block">{tx('All projects — drag a card to change its status in its own project.')}</p> : null}
           {/* 1.22: who can open this project's board (not on All projects). */}
-          {!isAll && project ? <div className="ms-auto"><BoardPeople project={project} /></div> : null}
-          {header || !actions ? null : <div className={`flex flex-wrap items-center gap-2 ${!isAll && project ? '' : 'ms-auto'}`}>{actions}</div>}
+          {!isAll && project && !phone ? <div className="ms-auto"><BoardPeople project={project} /></div> : null}
+          {header || !actions || phone ? null : <div className={`flex flex-wrap items-center gap-2 ${!isAll && project ? '' : 'ms-auto'}`}>{actions}</div>}
+          {phone && moreOpen ? (
+            <div id={moreId} className="flex w-full flex-wrap items-center gap-2">
+              {lessUsed}
+              {!isAll && project ? <BoardPeople project={project} /> : null}
+              {actions}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
