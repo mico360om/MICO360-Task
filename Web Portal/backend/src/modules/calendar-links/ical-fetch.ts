@@ -53,6 +53,8 @@ export function normalizeCalendarUrl(raw: string, opts: { allowPrivateHosts?: Al
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new LinkProblem('BAD_LINK');
   if (!privateOk && isPrivateHostname(url.hostname)) throw new LinkProblem('NOT_ALLOWED');
   if (url.protocol !== 'https:' && !privateOk) throw new LinkProblem('BAD_LINK');
+  // Only the https port (443, which the address then leaves out): no probing of other ports, by a link or a redirect.
+  if (url.port && !privateOk) throw new LinkProblem('NOT_ALLOWED');
   url.hash = '';
   return url.href;
 }

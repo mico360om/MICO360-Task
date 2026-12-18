@@ -54,6 +54,14 @@ describe('normalizeCalendarUrl', () => {
     }
   });
 
+  // Review, 18 Dec 2026: only the https port — a link can't be used to probe other ports (a redirect neither).
+  it('only port 443: any other port is refused, a webcal link too', () => {
+    expect(normalizeCalendarUrl('https://calendar.example.com:443/a.ics')).toBe('https://calendar.example.com/a.ics');
+    for (const bad of ['https://calendar.example.com:8443/a.ics', 'https://calendar.example.com:22/a', 'webcal://calendar.example.com:6379/a.ics', 'https://calendar.example.com:80/a.ics']) {
+      expect(() => normalizeCalendarUrl(bad), bad).toThrow(expect.objectContaining({ code: 'NOT_ALLOWED' }));
+    }
+  });
+
   it('refuses internal hosts by their form', () => {
     for (const bad of ['https://127.0.0.1/a.ics', 'https://[::1]/a.ics', 'https://localhost/a.ics', 'https://intranet/a.ics', 'https://169.254.169.254/latest', 'https://10.1.2.3/a', 'https://files.corp/a.ics', 'https://[::ffff:127.0.0.1]/a']) {
       expect(() => normalizeCalendarUrl(bad), bad).toThrow(expect.objectContaining({ code: 'NOT_ALLOWED' }));

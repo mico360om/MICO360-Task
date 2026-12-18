@@ -45,4 +45,22 @@ describe('calendar layers', () => {
     const day = layersByDay(buildLayerItems(layers, all, opts), 'UTC').get('2027-01-12')!;
     expect(day.map((i) => i.key)).toEqual(['ev:e1', 'ex:x1', 'ev:e2', 'bk:b1']);
   });
+
+  // Review, 18 Dec 2026: a long all-day item shows on every visible day, whatever day it began.
+  it('a three-month audit shows on each day of December (the visible range), not only its first 62 days', () => {
+    const long = buildLayerItems({ ...layers, events: [{ ...layers.events[0]!, id: 'long', start: '2026-10-01', end: '2026-12-31' }] }, all, opts).find((i) => i.key === 'ev:long')!;
+    const days = layerDays(long, 'UTC', { from: '2026-11-29', to: '2027-01-09' });
+    expect(days[0]).toBe('2026-11-29');
+    expect(days.at(-1)).toBe('2026-12-31');
+    expect(days).toHaveLength(33);
+    expect(layersByDay([long], 'UTC', { from: '2026-12-01', to: '2026-12-31' }).has('2026-12-15')).toBe(true);
+  });
+
+  it('a milestone due at a time lands on its day in the person’s time zone', () => {
+    const timed = { ...layers, milestones: [{ ...layers.milestones[0]!, due: '2027-01-20T21:30:00.000Z' }] };
+    const item = buildLayerItems(timed, all, { ...opts, timeZone: 'Asia/Muscat' }).find((i) => i.kind === 'milestone')!;
+    expect(item.firstDay).toBe('2027-01-21');
+    // A date-only due (midnight UTC) stays on its own day.
+    expect(buildLayerItems(layers, all, { ...opts, timeZone: 'America/New_York' }).find((i) => i.kind === 'milestone')!.firstDay).toBe('2027-01-20');
+  });
 });

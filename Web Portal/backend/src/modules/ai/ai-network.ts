@@ -37,19 +37,43 @@ function isPrivateV4(ip: string): boolean {
 }
 
 /** True for loopback, private, link-local, unique-local, multicast and other non-public addresses. */
+/** An IPv6 address as its eight 16-bit groups (a dotted IPv4 tail read too), or null. */
+function ipv6Groups(ip: string): number[] | null {
+  let text = ip;
+  const tail = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (tail) {
+    const [a, b, c, d] = tail.slice(1).map(Number) as [number, number, number, number];
+    text = text.slice(0, -tail[0].length) + ((a << 8) | b).toString(16) + ':' + ((c << 8) | d).toString(16);
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const part = (h: string) => (h ? h.split(':').map((x) => parseInt(x, 16)) : []);
+  const head = part(halves[0]!);
+  const rest = halves.length === 2 ? part(halves[1]!) : [];
+  const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
+  const all = [...head, ...Array.from({ length: Math.max(0, fill) }, () => 0), ...rest];
+  return all.length === 8 && all.every((x) => Number.isInteger(x) && x >= 0 && x <= 0xffff) ? all : null;
+}
+
 export function isPrivateAddress(address: string): boolean {
   const ip = address.replace(/^\[|\]$/g, '').toLowerCase();
   const kind = isIP(ip);
   if (kind === 4) return isPrivateV4(ip);
   if (kind !== 6) return false;
-  if (ip === '::' || ip === '::1') return true;
-  const mapped = ip.match(/^(?:0*:)*:?ffff:(\d+\.\d+\.\d+\.\d+)$/) ?? ip.match(/^64:ff9b::(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateV4(mapped[1]!);
-  if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(ip)) {
-    const [hi, lo] = ip.slice('::ffff:'.length).split(':').map((h) => parseInt(h, 16));
-    return isPrivateV4(`${hi! >> 8}.${hi! & 255}.${lo! >> 8}.${lo! & 255}`);
-  }
-  const first = parseInt(ip.split(':')[0] || '0', 16);
+  const g = ipv6Groups(ip);
+  if (!g) return true; // can't be read: refused
+  const v4 = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  const zeros = (n: number) => g.slice(0, n).every((x) => x === 0);
+  // ::/96 — unspecified, loopback and the old IPv4-compatible form (no public use): all refused.
+  if (zeros(6)) return true;
+  // ::ffff:0:0/96 — IPv4-mapped: the IPv4 address inside decides.
+  if (zeros(5) && g[5] === 0xffff) return isPrivateV4(v4(g[6]!, g[7]!));
+  // 64:ff9b::/96 — NAT64: the IPv4 address inside decides; 64:ff9b:1::/48 — local-use NAT64: refused.
+  if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isPrivateV4(v4(g[6]!, g[7]!));
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true;
+  // 2002::/16 — 6to4: the IPv4 address in the second and third groups decides.
+  if (g[0] === 0x2002) return isPrivateV4(v4(g[1]!, g[2]!));
+  const first = g[0]!;
   return (
     (first & 0xfe00) === 0xfc00 || // fc00::/7 unique local
     (first & 0xffc0) === 0xfe80 || // fe80::/10 link-local

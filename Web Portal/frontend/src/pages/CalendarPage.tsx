@@ -291,11 +291,12 @@ export function CalendarPage() {
   }, [reminders, timeZone]);
   const shownTaskIds = useMemo(() => new Set(shown.map((i) => i.task.id)), [shown]);
   const layerItems = useMemo(() => {
-    const list = buildLayerItems(layersQ.data, { events: show.events !== false, milestones: show.milestones !== false, bookings: show.bookings !== false && roomsOn, external: show.external !== false }, { taskShown: (id) => shownTaskIds.has(id), colorOf });
+    const list = buildLayerItems(layersQ.data, { events: show.events !== false, milestones: show.milestones !== false, bookings: show.bookings !== false && roomsOn, external: show.external !== false }, { taskShown: (id) => shownTaskIds.has(id), colorOf, timeZone });
     // The project filter: that project's events and dates (company-wide events, bookings and my calendars stay).
     return filters.projectId ? list.filter((l) => !l.projectId || l.projectId === filters.projectId) : list;
-  }, [layersQ.data, show, roomsOn, shownTaskIds, colorOf, filters.projectId]);
-  const layerByDay = useMemo(() => layersByDay(layerItems, timeZone), [layerItems, timeZone]);
+  }, [layersQ.data, show, roomsOn, shownTaskIds, colorOf, filters.projectId, timeZone]);
+  // Clamped to the days on screen: a long all-day item shows on each visible day, whatever day it began.
+  const layerByDay = useMemo(() => layersByDay(layerItems, timeZone, { from, to }), [layerItems, timeZone, from, to]);
   const canAddEvents = layersQ.data?.canAddEvents === true;
   const overdueItems = useMemo(() => {
     if (!Array.isArray(overdueQ.data) || !show.tasks) return [];

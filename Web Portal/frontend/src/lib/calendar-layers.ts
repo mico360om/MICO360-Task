@@ -49,8 +49,17 @@ const MAX_DAYS = 62;
 
 const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** The days an item covers in the person's time zone (an all-day one: each of its days; at most 62). */
-export function layerDays(item: LayerItem, timeZone: string): string[] {
+/** A visible range of days ('YYYY-MM-DD', inclusive). */
+export interface DayRange {
+  from: string;
+  to: string;
+}
+
+/**
+ * The days an item covers in the person's time zone (an all-day one: each of its days), within `range` (the days on
+ * screen) when given; at most 62 days either way.
+ */
+export function layerDays(item: LayerItem, timeZone: string, range?: DayRange): string[] {
   let first = item.firstDay;
   let last = item.lastDay;
   if (!item.allDay && item.startAt && item.endAt) {
@@ -58,16 +67,23 @@ export function layerDays(item: LayerItem, timeZone: string): string[] {
     // Ending at midnight: the day before is its last.
     last = minutesAt(new Date(Math.max(Date.parse(item.endAt) - 1, Date.parse(item.startAt))).toISOString(), timeZone).day;
   }
+  if (range) {
+    if (first < range.from) first = range.from;
+    if (last > range.to) last = range.to;
+  }
   const out: string[] = [];
   for (let d = first; d <= last && out.length < MAX_DAYS; d = dayAfter(d)) out.push(d);
   return out;
 }
 
+/** A due date's day: a date-only one (midnight UTC) is its own day; a timed one, its day in the person's zone. */
+const dueDay = (value: string, timeZone: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) || value.endsWith('T00:00:00.000Z') ? value.slice(0, 10) : minutesAt(value, timeZone).day);
+
 /**
  * The layers to show: each switched on or off in Show; a milestone already shown as a task isn't repeated.
  * `taskShown(id)`: is this task's chip already on the calendar?
  */
-export function buildLayerItems(layers: CalendarLayers | undefined, show: LayerShow, opts: { taskShown: (taskId: string) => boolean; colorOf: (projectId: string) => string | undefined }): LayerItem[] {
+export function buildLayerItems(layers: CalendarLayers | undefined, show: LayerShow, opts: { taskShown: (taskId: string) => boolean; colorOf: (projectId: string) => string | undefined; timeZone?: string }): LayerItem[] {
   if (!layers || typeof layers !== 'object') return [];
   // An unexpected answer (an older server, a cached copy): each list read only when it is one.
   const list = <T>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
@@ -94,7 +110,7 @@ export function buildLayerItems(layers: CalendarLayers | undefined, show: LayerS
   if (show.milestones) {
     for (const m of list(layers.milestones)) {
       if (opts.taskShown(m.taskId)) continue;
-      const day = m.due.slice(0, 10);
+      const day = dueDay(m.due, opts.timeZone ?? 'UTC');
       out.push({ key: `ms:${m.taskId}`, kind: 'milestone', title: m.title, sub: m.projectName, color: opts.colorOf(m.projectId) ?? '#334155', allDay: true, firstDay: day, lastDay: day, startAt: null, endAt: null, location: null, projectId: m.projectId, taskId: m.taskId, done: m.done });
     }
     for (const d of list(layers.projectDates)) {
@@ -130,9 +146,9 @@ export function buildLayerItems(layers: CalendarLayers | undefined, show: LayerS
 const KIND_ORDER: Record<LayerKind, number> = { event: 0, start: 1, end: 2, milestone: 3, booking: 4, external: 5 };
 
 /** Each day's items: all-day first, then by time, then by kind and title. */
-export function layersByDay(items: LayerItem[], timeZone: string): Map<string, LayerItem[]> {
+export function layersByDay(items: LayerItem[], timeZone: string, range?: DayRange): Map<string, LayerItem[]> {
   const days = new Map<string, LayerItem[]>();
-  for (const item of items) for (const d of layerDays(item, timeZone)) days.set(d, [...(days.get(d) ?? []), item]);
+  for (const item of items) for (const d of layerDays(item, timeZone, range)) days.set(d, [...(days.get(d) ?? []), item]);
   for (const list of days.values()) {
     list.sort(
       (a, b) =>

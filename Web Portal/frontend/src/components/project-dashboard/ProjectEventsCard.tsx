@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { calendarLayersApi, type CalEvent } from '../../api/calendar-layers';
 import { EVENT_COLORS } from '../../lib/calendar-layers';
+import { todayKey } from '../../lib/due-date';
 import { t } from '../../lib/i18n';
 import { TOUCH_TALL } from '../../lib/touch';
 import { EventDialog, eventWhen, type EventDialogMode } from '../calendar/EventDialog';
@@ -20,7 +21,7 @@ export function ProjectEventsCard({ projectId, timeZone }: { projectId: string; 
   const q = useQuery({ queryKey: key, queryFn: () => calendarLayersApi(apiClient).forProject(projectId) });
   const [dialog, setDialog] = useState<EventDialogMode | null>(null);
   const events: CalEvent[] = q.data?.events ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKey(timeZone);
   return (
     <SectionCard
       id="pd-events"

@@ -19,6 +19,17 @@ describe('isPrivateAddress', () => {
     }
     expect(isPrivateAddress('2606:4700:4700::1111')).toBe(false);
   });
+
+  // Review, 18 Dec 2026: IPv6 forms that carry an IPv4 address inside them.
+  it('flags NAT64 (hex too), IPv4-compatible and 6to4 forms around a private IPv4', () => {
+    for (const ip of ['64:ff9b::7f00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::127.0.0.1', '::7f00:1', '[::127.0.0.1]', '::a00:1', '::8.8.8.8', '2002:7f00:1::1', '2002:a9fe:a9fe::', '2002:c0a8:101::5', '64:ff9b:1::1']) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+  });
+
+  it('still allows public addresses inside NAT64 and 6to4, and ordinary public IPv6', () => {
+    for (const ip of ['64:ff9b::808:808', '64:ff9b::8.8.8.8', '2002:808:808::1', '2a00:1450:4001::200e']) expect(isPrivateAddress(ip), ip).toBe(false);
+  });
 });
 
 describe('isPrivateHostname', () => {
