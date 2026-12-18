@@ -50,6 +50,10 @@ installKeyboardAwareness(); // keep the field being typed in (and its buttons) a
 
 const queryClient = createAppQueryClient();
 
+// Speed pass (Dec 2026): the sign-in page is its own file (App.tsx). Nobody signed in on this device: start
+// fetching it now, beside the rest of the start-up, so the form doesn't wait for a second round trip.
+if (!readStoredSession()?.accessToken) void import('./pages/LoginPage').catch(() => {});
+
 // Signing out (or another person signing in) drops every cached query; tabs share one session.
 bindQueryCacheToSession(queryClient);
 initAuthSync();

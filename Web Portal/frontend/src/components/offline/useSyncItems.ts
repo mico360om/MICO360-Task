@@ -5,6 +5,7 @@ import { failedChanges } from '../../lib/offline-replay';
 import { localStorageQueueStore, pendingItems, type QueuedMutation } from '../../lib/offline-queue';
 import { outboxSize } from '../../lib/chat-outbox';
 import { inspectionsWaiting } from '../../lib/useSignOut';
+import { inspectionsWaitingNow, loadInspectionSync } from '../../lib/inspection-waiting';
 import { useAuthStore } from '../../stores/auth-store';
 
 /** The older queues kept in this browser's storage (design §1: they stay where they are; the panel reads them). */
@@ -59,13 +60,15 @@ export function useSyncItems() {
   const refreshLegacy = useCallback(() => setLegacy(readLegacy(userId)), [userId]);
   useEffect(() => {
     refreshLegacy();
+    // Inspection records kept here and the outbox not loaded yet (speed pass, Dec 2026): load it, then count.
+    if (inspectionsWaitingNow(userId) === null) void loadInspectionSync().then(refreshLegacy, () => {});
     const timer = setInterval(refreshLegacy, LEGACY_POLL_MS);
     window.addEventListener('storage', refreshLegacy);
     return () => {
       clearInterval(timer);
       window.removeEventListener('storage', refreshLegacy);
     };
-  }, [refreshLegacy]);
+  }, [refreshLegacy, userId]);
 
   const waiting = items.filter((i) => i.state === 'pending' || i.state === 'sending');
   const review = items.filter((i) => i.state === 'clash');

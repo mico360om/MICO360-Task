@@ -5,7 +5,6 @@ import { Sidebar, SidebarBody } from './Sidebar';
 import { useManagementLink } from '../lib/useManagementLink';
 import { ChatSoundNotifier } from './ChatSoundNotifier';
 import { MeetingReminderPopup } from './MeetingReminderPopup';
-import { AppreciationPopup } from './appreciation/AppreciationPopup';
 import { useMyAppreciations } from './appreciation/useMyAppreciations';
 import { APPRECIATIONS_ME_KEY } from '../api/appreciations';
 import { UpdateToast } from './UpdateToast';
@@ -26,7 +25,7 @@ import { OnlineOnlyGate } from './offline/NeedsInternet';
 import { ProfileMenu } from './ProfileMenu';
 import { flushOfflineQueue } from '../lib/offline-replay';
 import { onCreatedId } from '../lib/offline/created-ids';
-import { useInspectionOutboxSync } from '../lib/inspection-sync';
+import { LazyInspectionSync } from './inspections/LazyInspectionSync';
 import { invalidateTaskQueries } from '../lib/task-cache';
 import { useAuthStore } from '../stores/auth-store';
 import { MenuDrawer } from './MenuDrawer';
@@ -62,7 +61,7 @@ import { useThemeSync } from '../lib/theme';
 import { useTrainingAccess } from './training/training-queries';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
-import { SpecialDayChip, SpecialDayKeeper, SpecialDayRibbon } from './appreciation/SpecialDay';
+import { LazyAppreciationLayer, LazySpecialDayChip, LazySpecialDayRibbon } from './appreciation/LazyAppreciation';
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
@@ -224,8 +223,6 @@ export function AppShell() {
     );
   };
 
-  // Inspections carried out without signal: their answers, signatures and follow-ups go once back online.
-  useInspectionOutboxSync();
   // Dec 2026: Meeting rooms on/off (System Settings) — the menu follows /config, read again when an administrator changes it.
   useLiveConfig();
   const roomsEnabled = useRoomsEnabled();
@@ -298,7 +295,7 @@ export function AppShell() {
             </div>
             <div className="flex flex-none items-center gap-1.5 sm:gap-2">
               {/* 1.27.0: "Appreciated today" on the person's special day (only they see it). */}
-              <SpecialDayChip />
+              <LazySpecialDayChip />
               <ManagerViewBadge />
               {/* Offline app (Task 15): the installed app's offline chip (opens the Sync panel); a tab keeps SyncStatus. */}
               <SyncIndicator />
@@ -321,7 +318,7 @@ export function AppShell() {
               <ProfileMenu canLead={canLead} />
             </div>
           </div>
-          <SpecialDayRibbon />
+          <LazySpecialDayRibbon />
         </header>
 
         {/* Companies: "You no longer have access to Beta Co…" when the picked company was taken away. */}
@@ -377,8 +374,10 @@ export function AppShell() {
       {/* A meeting reminder pops up in the corner of every page (after the page in reading order, so
           "Skip to content" stays first); every new notification refreshes the bell. */}
       <MeetingReminderPopup />
-      <AppreciationPopup />
-      <SpecialDayKeeper />
+      {/* 1.24.0 / 1.27.0: today's appreciation pop-up and the special day (loaded only on such a day). */}
+      <LazyAppreciationLayer />
+      {/* Inspections carried out without signal: their answers, signatures and follow-ups go once back online. */}
+      <LazyInspectionSync />
       {/* 1.22.3: "Task MICO-143 created · Open" after the task form (or an offline task's sync). */}
       <TaskNoticeToast />
       {/* Training Center: the first-time tour (by itself once for a new account; again from My training). */}

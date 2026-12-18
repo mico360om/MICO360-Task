@@ -3,7 +3,7 @@ import { isCompanyManager } from '../lib/roles';
 import { create } from 'zustand';
 import { clearUserStorage } from '../lib/user-storage';
 import { localStorageQueueStore, removeOwnerItems } from '../lib/offline-queue';
-import { localDraftStorage, removeOwnerRecords } from '../lib/inspection-outbox';
+import { localDraftStorage, removeOwnerRecords } from '../lib/inspection-storage';
 import { removeOutbox } from '../lib/chat-outbox';
 import { offlineSignedOut } from '../lib/offline/lock';
 import { keepAdminSession } from '../lib/impersonation';

@@ -6,7 +6,6 @@ import { AdminRoute, AdminSettingsRoute, AutomaticRulesRoute, RoomApprovalsRoute
 import { ClientRoute, HomeRedirect, StaffRoute } from './features/auth/RoleRoutes';
 import { landingPathFor } from './features/auth/client-routes';
 import { AppShell } from './components/AppShell';
-import { LoginPage } from './pages/LoginPage';
 import { useAuthStore } from './stores/auth-store';
 import { usePageMeta } from './lib/page-meta';
 import { useManifestLink } from './lib/manifest-link';
@@ -28,6 +27,9 @@ const lazyPage = <T extends string>(load: () => Promise<Record<T, ComponentType>
 
 // 1.25.2: the Dashboard loads with its own code too (it was in the script every page loads first).
 // Arabic version (Dec 2026): following the account's language (the staff site; 1.41: anyone may choose Arabic).
+// Speed pass (Dec 2026): the sign-in page loads on its own (signed-in people never download it); main.tsx starts
+// fetching it at once when nobody is signed in on this device.
+const LoginPage = lazyPage(() => import('./pages/LoginPage'), 'LoginPage');
 const LanguageSync = lazyPage(() => import('./lib/i18n/language-sync'), 'LanguageSync');
 const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');

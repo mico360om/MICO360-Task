@@ -1,4 +1,5 @@
 import { ApiError } from './api-client';
+import { inspectionKeyOf, inspectionOwnerPrefix, type DraftStorage } from './inspection-storage';
 import { t } from './i18n';
 import { effectiveResult, INSPECTION_LIMITS, itemsOf, parseReading, summarize, type ItemResult } from './inspection-rules';
 import type { AnswerOutcome, AnswerView, AnswerWrite, FinishInput, FollowUpResult, InspectionCounts, InspectionDetail, InspectionListItem, SignatureInput } from '../api/inspections';
@@ -25,59 +26,15 @@ import type { AnswerOutcome, AnswerView, AnswerWrite, FinishInput, FollowUpResul
  * - Only the signed-in person's records are sent or shown; a record is the person's own.
  */
 
-export interface DraftStorage {
-  get(key: string): string | null;
-  /** Throws when the storage is full (or unavailable). */
-  set(key: string, value: string): void;
-  remove(key: string): void;
-  keys(): string[];
-}
+export { localDraftStorage, removeOwnerRecords, type DraftStorage } from './inspection-storage';
 
-const PREFIX = 'mico360.inspection.';
 /** Waits between tries after a failed send: 5 s, doubling each time, at most 5 minutes. */
 const FIRST_WAIT_MS = 5_000;
 const LONGEST_WAIT_MS = 5 * 60_000;
 /** A problem that holds every send back (the answers were refused). */
 const blocks = (d: { problem: OutboxProblem | null }) => d.problem?.stage === 'answers';
-const keyOf = (ownerId: string, inspectionId: string) => `${PREFIX}${ownerId}.${inspectionId}`;
-const ownerPrefix = (ownerId: string) => `${PREFIX}${ownerId}.`;
-
-export const localDraftStorage: DraftStorage = {
-  get(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    localStorage.setItem(key, value);
-  },
-  remove(key) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      /* unavailable */
-    }
-  },
-  keys() {
-    try {
-      return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter((k): k is string => !!k);
-    } catch {
-      return [];
-    }
-  },
-};
-
-/**
- * Removes every inspection record of this person on this device (signing out on purpose: nothing of
- * theirs stays behind for the next person). Returns how many there were.
- */
-export function removeOwnerRecords(storage: DraftStorage, ownerId: string): number {
-  const keys = storage.keys().filter((k) => k.startsWith(ownerPrefix(ownerId)));
-  for (const k of keys) storage.remove(k);
-  return keys.length;
-}
+const keyOf = inspectionKeyOf;
+const ownerPrefix = inspectionOwnerPrefix;
 
 /** In memory, for tests: `full` refuses every write, `limit` caps the characters stored in all. */
 export function memoryDraftStorage(): DraftStorage & { raw: Map<string, string>; full: boolean; limit: number | null } {

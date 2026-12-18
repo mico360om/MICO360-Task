@@ -4,6 +4,7 @@ import { apiClient } from '../api/client';
 import { inspectionsApi } from '../api/inspections';
 import { useAuthStore } from '../stores/auth-store';
 import { createInspectionOutbox, localDraftStorage, type DraftView, type FlushState, type InspectionOutbox } from './inspection-outbox';
+import { provideInspectionOutbox } from './inspection-waiting';
 
 /**
  * One outbox per person who signed in on this browser, over the one store of records (as the app's
@@ -55,6 +56,9 @@ export const inspectionOutbox: InspectionOutbox = {
   waiting: (ownerId) => outboxFor(ownerId).waiting(ownerId),
   flushAll: (ownerId, opts) => outboxFor(ownerId).flushAll(ownerId, opts),
 };
+
+// The sign-out warning and the Sync panel count with this outbox from now on (lib/inspection-waiting).
+provideInspectionOutbox(inspectionOutbox);
 
 // Another tab changed a record: tell this tab's pages.
 if (typeof window !== 'undefined') {
@@ -189,4 +193,10 @@ export function useInspectionOutboxSync(): void {
       clearInterval(every);
     };
   }, [ownerId, qc]);
+}
+
+/** The app shell's sender (components/inspections/LazyInspectionSync loads it after the first paint). */
+export function InspectionSyncRunner(): null {
+  useInspectionOutboxSync();
+  return null;
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useAuthStore } from '../stores/auth-store';
 import { failedChanges, pendingCount } from './offline-replay';
-import { inspectionOutbox } from './inspection-sync';
+import { inspectionsWaitingCount, inspectionsWaitingNow } from './inspection-waiting';
 import { outboxSize } from './chat-outbox';
 import { offlineMode } from './offline/mode';
 import type { OfflineStore } from './offline/db';
@@ -15,9 +15,13 @@ export function unsentChangeCount(userId: string | null | undefined): number {
   return pendingCount() + failedChanges().length + inspectionsWaiting(userId) + outboxSize(userId);
 }
 
-/** Inspection answers, signatures and follow-up requests still on this device (the Sync panel counts them too). */
+/**
+ * Inspection answers, signatures and follow-up requests still on this device (the Sync panel counts them too).
+ * Speed pass (Dec 2026): 0 while the inspection outbox hasn't loaded and so can't count — the sign-out below
+ * loads it then (lib/inspection-waiting).
+ */
 export function inspectionsWaiting(userId: string | null | undefined): number {
-  return userId ? inspectionOutbox.waiting(userId).reduce((n, w) => n + w.pending.answers + w.pending.followUps + (w.pending.finish ? 1 : 0), 0) : 0;
+  return inspectionsWaitingNow(userId) ?? 0;
 }
 
 interface OfflineCountDeps {
@@ -71,13 +75,15 @@ export function useSignOut(): { signOut: (opts?: { force?: boolean; before?: () 
     const waiting = unsentChangeCount(userId);
     // The old queues answer at once; the offline database (Task 14) a moment later — then the count is the sum.
     if (waiting > 0) setUnsent(waiting);
-    void offlineUnsentCount(userId).then((offline) => {
+    // Inspection records kept here while the inspection outbox hasn't loaded: it loads to count them.
+    const lateInspections = inspectionsWaitingNow(userId) === null ? inspectionsWaitingCount(userId).catch(() => null) : Promise.resolve(0);
+    void Promise.all([offlineUnsentCount(userId), lateInspections]).then(([offline, inspections]) => {
       if (ask.current !== mine) return;
-      // The offline count is unknown: ask anyway, without a number.
-      if (offline === null) return setUnsent('unknown');
-      const total = waiting + offline;
+      // The offline count (or the inspections') is unknown: ask anyway, without a number.
+      if (offline === null || inspections === null) return setUnsent('unknown');
+      const total = waiting + offline + inspections;
       if (total === 0) go();
-      else if (offline > 0) setUnsent(total);
+      else if (offline > 0 || inspections > 0) setUnsent(total);
     });
   };
   const cancel = () => {

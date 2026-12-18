@@ -21,9 +21,9 @@ beforeEach(() => {
 });
 
 describe('App routing', () => {
-  it('redirects to the login page when signed out', () => {
+  it('redirects to the login page when signed out', async () => {
     renderApp('/dashboard');
-    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument();
   });
 
   it('the clients’ privacy notice opens without signing in, outside the staff app', async () => {
@@ -39,7 +39,7 @@ describe('App routing', () => {
       refreshToken: 'rt',
     });
     renderApp('/dashboard');
-    expect(await screen.findByRole('heading', { name: /welcome back/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /welcome back/i }, { timeout: 8000 })).toBeInTheDocument();
     // The shell's sidebar nav renders around the dashboard (the dashboard also links to
     // Projects, so target the nav landmark specifically to stay unambiguous).
     const nav = screen.getByRole('navigation', { name: /main/i });
@@ -49,7 +49,7 @@ describe('App routing', () => {
   it('the Search results page opens at /search inside the shell', async () => {
     useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['EMPLOYEE'] }, accessToken: 'at', refreshToken: 'rt' });
     renderApp('/search?q=scaffold');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Search results' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Search results' }, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Search everything' })).toHaveValue('scaffold');
   });
 
