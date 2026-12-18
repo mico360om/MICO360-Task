@@ -33,7 +33,8 @@ import { FirstStepsActions, FirstStepsIcon, useNoProjectsYet } from '../componen
 import { ApprovalsCard } from '../components/approvals/ApprovalsCard';
 import { useApprovals } from '../components/approvals/ToApproveSection';
 import { PrioritiesWidget } from '../components/dashboard/PrioritiesWidget';
-import { CustomizeIcon, CustomizePanel, type LayoutTarget } from '../components/dashboard/CustomizePanel';
+import type { LayoutTarget } from '../components/dashboard/CustomizePanel';
+import { CustomizeIcon } from '../components/dashboard/CustomizeIcon';
 import { dashboardApi, LAYOUT_DEFAULTS_KEY, MY_LAYOUT_KEY, PRIORITIES_KEY, type DashboardLayout, type LayoutGroup, type MyLayoutAnswer, type WidgetId, type WidgetSize } from '../api/dashboard';
 import { builtInLayout, CUSTOMIZE_WORDS, layoutOrDefault, previewFor, sameLayout } from '../lib/dashboard-layout';
 import { ApprovalChip } from '../components/approvals/ApprovalChip';
@@ -42,6 +43,8 @@ import { loadWithRecovery } from '../lib/update-recovery';
 
 // Dec 2026 Morning brief: its own chunk, loaded when the card shows.
 const YourDayWidget = lazy(loadWithRecovery(() => import('../components/ai-daily/YourDayWidget')));
+// Speed pass (Dec 2026): the Customize panel (and drag-and-drop with it) loads when it is opened.
+const CustomizePanel = lazy(loadWithRecovery(() => import('../components/dashboard/CustomizePanel').then((m) => ({ default: m.CustomizePanel }))));
 import { myDueCounts } from '../lib/dashboard-tiles';
 import { useCompanyWeekStart } from '../lib/useDatePrefs';
 import { OVERDUE_CLASS, healthColour, statusColour } from '../lib/colour-classes';
@@ -584,6 +587,7 @@ export function DashboardPage() {
 
       {editing ? (
         <div id="customize-dashboard">
+          <Suspense fallback={<section className="card card-pad text-sm text-ink-3" aria-busy="true">{tx('Loading…')}</section>}>
           <CustomizePanel
             isAdmin={settingsAdmin}
             target={editing.target}
@@ -605,6 +609,7 @@ export function DashboardPage() {
             }}
             onDone={() => void finishEditing()}
           />
+          </Suspense>
         </div>
       ) : (
         <p role="status" aria-live="polite" className="sr-only">

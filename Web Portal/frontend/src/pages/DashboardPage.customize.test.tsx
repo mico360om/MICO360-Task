@@ -107,7 +107,7 @@ describe('Customize dashboard', () => {
     signIn(false);
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Customize dashboard' }));
-    const panel = screen.getByTestId('customize-panel');
+    const panel = await screen.findByTestId('customize-panel');
     expect(within(panel).queryByRole('group', { name: 'Arranging' })).toBeNull();
     await userEvent.click(within(panel).getByRole('button', { name: 'Move My Priorities Today down' }));
     expect(within(panel).getByText('My Priorities Today moved to position 2 of 5.')).toHaveAttribute('aria-live', 'polite');
@@ -139,7 +139,7 @@ describe('Customize dashboard', () => {
     mine = answerOf({ widgets: [...builtInLayout(false).widgets].reverse() }, { customized: true, defaultLayout: builtInLayout(false) });
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Customize dashboard' }));
-    await userEvent.click(screen.getByRole('button', { name: /Move Recent activity down/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Move Recent activity down/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(order()).toEqual(['activity', 'due-soon', 'open-tasks', 'stats', 'priorities', 'your-day']));
     await userEvent.click(screen.getByRole('button', { name: 'Customize dashboard' }));
@@ -155,7 +155,7 @@ describe('Customize dashboard', () => {
     mine = answerOf(builtInLayout(true), { group: 'admins' });
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Customize dashboard' }));
-    const panel = screen.getByTestId('customize-panel');
+    const panel = await screen.findByTestId('customize-panel');
     const arranging = within(panel).getByRole('group', { name: 'Arranging' });
     expect(within(arranging).getByRole('radio', { name: 'My dashboard' })).toBeChecked();
     await userEvent.click(within(arranging).getByRole('radio', { name: 'Default for everyone else' }));

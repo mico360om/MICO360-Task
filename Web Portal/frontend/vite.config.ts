@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { precompress } from './src/tooling/precompress';
 import { buildInfo } from './src/tooling/build-info';
+import { vendorChunk } from './src/tooling/vendor-chunks';
 
 // This build's version (package.json, set by tools/release/release.mjs) and the time it was made:
 // compiled into the app and published as build-info.json, never taken from a browser's clock.
@@ -44,18 +45,9 @@ export default defineConfig({
     // connection only re-downloads the app code that changed, not the whole framework.
     rollupOptions: {
       output: {
-        manualChunks(id: string) {
-          if (!id.includes('node_modules')) return undefined;
-          // The rich-text editor (meeting notes) and what it is built on: loaded with the meeting
-          // page only. First, so @tiptap/react doesn't land in vendor-react (its path has /react/).
-          if (/[/](@tiptap|prosemirror-[^/]+|orderedmap|rope-sequence|w3c-keyname|linkifyjs)[/]/.test(id)) return 'vendor-editor';
-          // Only the leaf framework (react/react-dom/scheduler) goes in its own chunk — putting
-          // react-router here creates a circular chunk with the rest of vendor.
-          if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
-          if (id.includes('@tanstack')) return 'vendor-query';
-          if (id.includes('socket.io') || id.includes('engine.io')) return 'vendor-realtime';
-          return 'vendor';
-        },
+        // Speed pass (Dec 2026): only what every page needs is shared; drag-and-drop, video lessons and QR codes
+        // travel with the pages that use them (src/tooling/vendor-chunks.ts).
+        manualChunks: vendorChunk,
       },
     },
     chunkSizeWarningLimit: 700,
