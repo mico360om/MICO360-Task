@@ -29,6 +29,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Your day on the Dashboard: task and meeting rows are taller, so they are easier to tap. The weather is read once for the whole page. The priorities list checks meetings all at once.
 - Arabic: the minutes steps’ arrows point the right way, and time zones show by name (for example توقيت الخليج) instead of “Asia/Muscat”.
 
+### Security
+- Meeting rooms lists (rooms, free rooms, a day’s bookings, right-size suggestions) and Import from previous MOM now check the company picked in the top bar: a company the person isn’t in is refused, as on every other list.
+- Calendar feed: a line break hidden in an event’s title, place or notes can no longer start a line of its own in the feed a calendar app reads.
+
+### Bug fixes
+- Automatic rules: “Insert field” in a rule’s message puts the cursor straight back after the inserted field, and the field menu opens with its first item ready for the arrow keys.
+
 ## [1.45.0] - 2026-12-18
 
 ### New features
