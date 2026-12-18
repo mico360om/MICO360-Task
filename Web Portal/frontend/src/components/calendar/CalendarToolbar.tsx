@@ -255,13 +255,18 @@ export interface ShowChoices {
   meetings: boolean;
   blocks: boolean;
   reminders: boolean;
+  /** Calendar integration (18 Dec 2026): important events, milestones & project dates, my room bookings, my other calendars. */
+  events?: boolean;
+  milestones?: boolean;
+  bookings?: boolean;
+  external?: boolean;
 }
 
 /**
  * Calendar scheduling: what the calendar shows — tasks, meetings, planned time (work blocks), reminders —
  * and, for whoever runs projects, the Team's planned time. Each person's own, remembered.
  */
-export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; onShow: (patch: Partial<ShowChoices>) => void; team?: { available: boolean; on: boolean }; onTeam?: (on: boolean) => void }) {
+export function ShowMenu({ show, onShow, team, onTeam, layers }: { show: ShowChoices; onShow: (patch: Partial<ShowChoices>) => void; team?: { available: boolean; on: boolean }; onTeam?: (on: boolean) => void; layers?: { bookings: boolean; external: boolean } }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -288,8 +293,18 @@ export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; on
     { key: 'meetings', label: msg('Meetings') },
     { key: 'blocks', label: msg('Planned time') },
     { key: 'reminders', label: msg('My reminders') },
+    // Calendar integration: the new layers (bookings only while meeting rooms are on; my other calendars once one is added).
+    ...(layers
+      ? [
+          { key: 'events' as const, label: msg('Important events') },
+          { key: 'milestones' as const, label: msg('Milestones & project dates') },
+          ...(layers.bookings ? [{ key: 'bookings' as const, label: msg('My room bookings') }] : []),
+          ...(layers.external ? [{ key: 'external' as const, label: msg('My other calendars') }] : []),
+        ]
+      : []),
   ];
-  const hidden = rows.filter((r) => !mine.show[r.key]).length;
+  const isOn = (key: keyof ShowChoices) => mine.show[key] !== false;
+  const hidden = rows.filter((r) => !isOn(r.key)).length;
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -300,16 +315,16 @@ export function ShowMenu({ show, onShow, team, onTeam }: { show: ShowChoices; on
         aria-controls="calendar-show"
         className={`${pill} ${open || hidden || mine.teamOn ? 'border-brand/60 text-brand' : 'border-line text-ink'} bg-surface hover:border-brand`}
       >
-        {hidden ? t('Show ({shown} of {total})', { shown: 4 - hidden, total: 4 }) : t('Show')}
+        {hidden ? t('Show ({shown} of {total})', { shown: rows.length - hidden, total: rows.length }) : t('Show')}
         {mine.teamOn ? ` · ${t('Team')}` : ''}
       </button>
       {open ? (
-        <div id="calendar-show" className="absolute end-0 top-full z-30 mt-2 w-60 rounded-xl border border-line bg-surface p-2 shadow-lift animate-scale-in">
+        <div id="calendar-show" className="absolute end-0 top-full z-30 mt-2 w-64 rounded-xl border border-line bg-surface p-2 shadow-lift animate-scale-in">
           <fieldset>
             <legend className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-ink-2">{t('Show')}</legend>
             <div className="flex flex-col">
               {rows.map((r) => (
-                <Check key={r.key} label={r.label} checked={mine.show[r.key]} onChange={(v) => pick({ [r.key]: v })} />
+                <Check key={r.key} label={r.label} checked={isOn(r.key)} onChange={(v) => pick({ [r.key]: v })} />
               ))}
             </div>
           </fieldset>

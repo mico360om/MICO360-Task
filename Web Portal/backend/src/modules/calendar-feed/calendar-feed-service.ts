@@ -83,7 +83,11 @@ export function createCalendarFeedService({ store, box, appUrl, now = () => new 
     const from = new Date(at.getTime() - BACK_DAYS * DAY_MS);
     const to = new Date(at);
     to.setUTCFullYear(to.getUTCFullYear() + 1);
-    const [tasks, meetings] = await Promise.all([store.tasks(row.userId, from, to), store.meetings(row.userId, from, to)]);
+    const [tasks, meetings, important] = await Promise.all([
+      store.tasks(row.userId, from, to),
+      store.meetings(row.userId, from, to),
+      store.importantEvents ? store.importantEvents(row.userId, from, to) : Promise.resolve([]),
+    ]);
     const events: IcsFeedEvent[] = [
       ...tasks.map(
         (t): IcsFeedEvent => ({
@@ -108,6 +112,13 @@ export function createCalendarFeedService({ store, box, appUrl, now = () => new 
           onlineMeetingProvider: m.onlineMeetingProvider === 'TEAMS' ? 'TEAMS' : null,
           url: `${base}/meetings/${encodeURIComponent(m.id)}`,
         }),
+      ),
+      // Calendar integration: important events (a project's or a company's) — never anyone's pasted calendars.
+      ...important.map(
+        (e): IcsFeedEvent =>
+          e.allDay
+            ? { kind: 'all-day', uid: `event-${e.id}@${UID_HOST}`, day: e.startAt.toISOString().slice(0, 10), endDay: e.endAt.toISOString().slice(0, 10), summary: e.title, description: e.scopeName, location: e.location, url: `${base}/calendar?event=${encodeURIComponent(e.id)}` }
+            : { kind: 'timed', uid: `event-${e.id}@${UID_HOST}`, start: e.startAt, end: e.endAt, summary: e.title, description: e.scopeName, location: e.location, url: `${base}/calendar?event=${encodeURIComponent(e.id)}` },
       ),
     ];
     const name = `${owner.firstName} ${owner.lastName}`.trim() || owner.username;

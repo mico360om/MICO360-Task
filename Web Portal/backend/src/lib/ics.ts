@@ -332,6 +332,9 @@ export type IcsFeedEvent =
       uid: string;
       /** 'YYYY-MM-DD' — the event takes that whole day. */
       day: string;
+      /** Calendar integration: the last day (inclusive) of an event of several days. Missing: just `day`. */
+      endDay?: string | null;
+      location?: string | null;
       summary: string;
       description?: string | null;
       url?: string | null;
@@ -359,9 +362,10 @@ function nextDay(day: string): string {
 function feedEvent(e: IcsFeedEvent, stamp: Date, lang?: Lang): string[] {
   const lines = ['BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${formatUtc(stamp)}`];
   if (e.kind === 'all-day') {
-    lines.push(`DTSTART;VALUE=DATE:${dateValue(e.day)}`, `DTEND;VALUE=DATE:${dateValue(nextDay(e.day))}`);
+    lines.push(`DTSTART;VALUE=DATE:${dateValue(e.day)}`, `DTEND;VALUE=DATE:${dateValue(nextDay(e.endDay && e.endDay > e.day ? e.endDay : e.day))}`);
     lines.push(`SUMMARY:${escapeText(e.summary)}`);
     if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
+    if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
     if (e.url) lines.push(`URL:${e.url}`);
     // A due date doesn't make the person busy all day.
     lines.push('TRANSP:TRANSPARENT');

@@ -108,6 +108,20 @@ describe('calendar feed service', () => {
     expect(store.rows.get('u1')!.lastUsedAt).toEqual(NOW);
   });
 
+  it('calendar integration: important events go in the feed (several days all day, or timed, with a place)', async () => {
+    const { svc, store } = make();
+    store.importantEvents = async (userId) => (userId === 'u1' ? [
+      { id: 'e1', title: 'Site visit', allDay: true, startAt: new Date('2026-12-10T00:00:00Z'), endAt: new Date('2026-12-12T00:00:00Z'), location: 'Block B', scopeName: 'Northwind tower' },
+      { id: 'e2', title: 'ISO audit', allDay: false, startAt: new Date('2026-12-14T06:00:00Z'), endAt: new Date('2026-12-14T09:00:00Z'), location: null, scopeName: 'Contoso' },
+    ] : []);
+    const ics = (await svc.render(`${secretOf((await svc.make('u1')).url)}.ics`))!;
+    expect(ics).toContain('UID:event-e1@mico360-tasks');
+    expect(ics).toContain('DTSTART;VALUE=DATE:20261210');
+    expect(ics).toContain('DTEND;VALUE=DATE:20261213');
+    expect(ics).toContain('LOCATION:Block B');
+    expect(ics).toContain('DTSTART:20261214T060000Z');
+    expect(ics).toContain('DESCRIPTION:Contoso');
+  });
   it('a sealed copy that can no longer be opened (the server key changed) shows no link; Reset makes a new one', async () => {
     const { svc, store } = make();
     await svc.make('u1');

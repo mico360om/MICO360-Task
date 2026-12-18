@@ -1016,4 +1016,20 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /admin/weather/companies/:id': 'admin',
   'PUT /admin/weather/buildings/:id': 'admin',
   'PUT /admin/door-templates/weather': 'admin',
+  // Calendar integration (owner, 18 Dec 2026): the Calendar's extra layers (important events, milestones and project
+  // dates in the person's list scope; their own room bookings and their own pasted calendars' events), important events
+  // (one project's — its managers; one company's — its administrators and Managers), and My settings → Calendar's links.
+  'GET /calendar/layers': 'list',
+  'GET /calendar/events/options': 'list',
+  'POST /calendar/events': 'object',
+  'GET /calendar/events/:id': 'object',
+  'PATCH /calendar/events/:id': 'object',
+  'DELETE /calendar/events/:id': 'object',
+  'GET /projects/:id/calendar-events': 'object',
+  'GET /users/me/calendar-links': 'own',
+  'POST /users/me/calendar-links': 'own',
+  'POST /users/me/calendar-links/test': 'own',
+  'PATCH /users/me/calendar-links/:id': 'own',
+  'POST /users/me/calendar-links/:id/refresh': 'own',
+  'DELETE /users/me/calendar-links/:id': 'own',
 };

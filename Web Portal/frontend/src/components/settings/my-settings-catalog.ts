@@ -40,6 +40,7 @@ export type MySettingId =
   | 'weekly-summary'
   | 'dates'
   | 'calendar-feed'
+  | 'calendar-links'
   | 'appearance'
   | 'layout'
   | 'shortcuts'
@@ -110,6 +111,12 @@ export const MY_SETTINGS: readonly MySettingEntry[] = [
     keywords: ['ical', 'ics', 'outlook', 'google calendar', 'subscribe', 'link', 'sync', 'phone'],
   },
   {
+    // Calendar integration (18 Dec 2026): Google / Outlook calendars shown on my Calendar (only to me).
+    id: 'calendar-links', category: 'calendar', title: 'Your other calendars',
+    description: 'Show your Google or Outlook calendar on the Calendar page. Only you see it.',
+    keywords: ['google calendar', 'outlook', 'ical', 'ics', 'import', 'personal', 'calendar link', 'external'],
+  },
+  {
     id: 'appearance', category: 'display', title: 'Look & language',
     description: 'Light, dark or automatic, and the website’s language.',
     keywords: ['theme', 'dark', 'light', 'auto', 'mode', 'look', 'display', 'language', 'arabic', 'english', 'العربية'],
@@ -163,6 +170,7 @@ export function mySettingsEntries(a: MySettingsAccess): MySettingEntry[] {
         return a.twoStep && !a.impersonating;
       case 'devices':
       case 'calendar-feed':
+      case 'calendar-links':
         return !a.impersonating;
       case 'weekly-summary':
         return a.management;

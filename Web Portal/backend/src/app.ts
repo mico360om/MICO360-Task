@@ -109,6 +109,10 @@ import { registerImportRoutes } from './modules/imports/import-routes';
 import { registerRoomRoutes } from './modules/rooms/room-routes';
 import { registerRoomAiRoutes } from './modules/rooms/room-ai-routes';
 import { registerWeatherRoutes } from './modules/weather/weather-routes';
+import { registerCalendarLinkRoutes, type CalendarLinkRouteDeps } from './modules/calendar-links/calendar-link-routes';
+import { registerCalendarEventRoutes } from './modules/calendar/calendar-event-routes';
+import { registerCalendarLayerRoutes, type createCalendarLayers } from './modules/calendar/calendar-layers';
+import type { CalendarEvents } from './modules/calendar/calendar-events';
 import type { SearchService } from './modules/search/search-service';
 import { registerMeetingRoutes, type MeetingListCounts } from './modules/meetings/meeting-routes';
 import type { MeetingHistory } from './modules/meetings/meeting-history';
@@ -477,6 +481,12 @@ export interface AppDeps extends AuthRouteDeps {
   roomAi?: import('./modules/rooms/room-ai').RoomAi;
   /** Weather (16 Dec 2026): the top bar's and the door screens' weather, and System Settings → Weather. */
   weather?: import('./modules/weather/weather-service').Weather;
+  /** Calendar integration (18 Dec 2026): My settings → Calendar's pasted Google / Outlook calendar links. */
+  calendarLinks?: Omit<CalendarLinkRouteDeps, 'guard' | 'audit'>;
+  /** Calendar integration: important events of a project or a company (modules/calendar/calendar-events). */
+  calendarEvents?: CalendarEvents;
+  /** Calendar integration: GET /calendar/layers — events, milestones, project dates, own bookings, own pasted calendars. */
+  calendarLayers?: ReturnType<typeof createCalendarLayers>;
   meetingService?: MeetingService;
   /** 1.25.3 Duplicate: how many tasks a meeting is linked to (asks what to do with them). */
   meetingLinkedTaskCount?: (meetingId: string) => Promise<number>;
@@ -1440,6 +1450,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.calendarScheduling) {
         await registerCalendarRoutes(api, { ...deps.calendarScheduling, guard });
       }
+      if (deps.calendarEvents) {
+        await registerCalendarEventRoutes(api, { events: deps.calendarEvents, guard, pickOf });
+      }
+      if (deps.calendarLayers) {
+        await registerCalendarLayerRoutes(api, { layers: deps.calendarLayers, guard, pickOf });
+      }
       if (deps.dailyEmails) {
         await registerDailyEmailRoutes(api, { ...deps.dailyEmails, guard, audit: deps.auditService });
       }
@@ -1451,6 +1467,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.webPush) {
         await registerWebPushRoutes(api, { webPush: deps.webPush, guard });
+      }
+      if (deps.calendarLinks) {
+        await registerCalendarLinkRoutes(api, { ...deps.calendarLinks, guard, audit: deps.auditService, userIdOf });
       }
       if (deps.calendarFeed) {
         await registerCalendarFeedRoutes(api, { ...deps.calendarFeed, guard, audit: deps.auditService });

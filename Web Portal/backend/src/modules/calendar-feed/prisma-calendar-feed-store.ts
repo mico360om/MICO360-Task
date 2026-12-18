@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { CLIENT_ROLE } from '../clients/client-kind';
-import { hasActiveCompany, visibleProjectWhere } from '../companies/company-access';
+import { LIVE_PROJECT_WHERE, hasActiveCompany, visibleProjectWhere } from '../companies/company-access';
 import { NOT_ARCHIVED } from '../tasks/task-archive-where';
 import type { CalendarFeedStore } from './calendar-feed-store';
 
@@ -90,6 +90,28 @@ export function createPrismaCalendarFeedStore(prisma: PrismaClient): CalendarFee
       const projects = projectIds.length ? await prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, name: true } }) : [];
       const nameOf = new Map(projects.map((p) => [p.id, p.name]));
       return rows.map(({ projectId, ...m }) => ({ ...m, projectName: projectId ? nameOf.get(projectId) ?? null : null }));
+    },
+
+    async importantEvents(userId, from, to) {
+      // Calendar integration: the events of projects they can open (an administrator: every live one) and of the
+      // active companies they belong to (an administrator: every one). All-day endAt is the last day: a day earlier covers it.
+      const admin = await isAdmin(userId);
+      const companies = admin ? null : (await prisma.companyMember.findMany({ where: { userId, company: { status: 'ACTIVE' } }, select: { companyId: true } })).map((m) => m.companyId);
+      if (!admin && !companies!.length) return [];
+      const rows = await prisma.calendarEvent.findMany({
+        where: {
+          startAt: { lt: to },
+          endAt: { gte: new Date(from.getTime() - 86_400_000) },
+          OR: [
+            { projectId: { not: null }, project: { is: admin ? { AND: [{ deletedAt: null }, LIVE_PROJECT_WHERE] } : { AND: [visibleProjectWhere(userId), LIVE_PROJECT_WHERE] } } },
+            { companyId: admin ? { not: null } : { in: companies! } },
+          ],
+        },
+        select: { id: true, title: true, allDay: true, startAt: true, endAt: true, location: true, project: { select: { name: true } }, company: { select: { name: true } } },
+        orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+        take: 1000,
+      });
+      return rows.map((e) => ({ id: e.id, title: e.title, allDay: e.allDay, startAt: e.startAt, endAt: e.endAt, location: e.location, scopeName: e.project?.name ?? e.company?.name ?? null }));
     },
   };
 }

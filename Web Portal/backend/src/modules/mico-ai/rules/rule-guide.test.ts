@@ -155,4 +155,12 @@ describe('the rule guide follows the code (drift)', () => {
     expect(source('modules/ai/ai-config-routes.ts')).toMatch(/requireRoles\('ADMIN'\)/);
     expect(source('modules/notify-policy/policy-routes.ts')).toMatch(/requireRoles\('ADMIN'\)/);
   });
+  it('calendar events: who adds them (as calendar-events says) and the number of own calendars', async () => {
+    const { MAX_LINKS_PER_PERSON } = await import('../../calendar-links/calendar-link-service');
+    const entry = ruleById('calendar-events')!;
+    expect(entry.text.en).toContain(`up to ${MAX_LINKS_PER_PERSON}`);
+    expect(entry.text.en).toContain('seen only by that person');
+    expect(source('modules/calendar/calendar-events.ts')).toContain('Only whoever runs this project adds its events.');
+    expect(source('modules/calendar/calendar-events.ts')).toContain('Only the company’s administrators and Managers add company-wide events.');
+  });
 });

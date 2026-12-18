@@ -17,6 +17,7 @@ import { dayWords as dayText, priorityWords, projectStatusWords, relativeDayWord
 import { plural, t } from '../../lib/i18n';
 import type { TaskFilter, TaskGroup } from './TasksTab';
 import { TaskKey } from '../TaskKey';
+import { ProjectEventsCard } from './ProjectEventsCard';
 import type { ProjectCompletion } from '../../api/projects';
 import { HealthCard, NextActionsCard, OwnersCard, RecentActivityCard, RisksCard } from './HealthCards';
 import { ByCategoryCard } from './ByCategoryCard';
@@ -249,6 +250,8 @@ export function OverviewTab(p: OverviewProps) {
 
       <div className="min-w-0 space-y-4">
         <OwnersCard projectId={project.id} onOpenTask={p.onOpenTask} />
+        {/* Calendar integration (18 Dec 2026): the project's important events coming up. */}
+        <ProjectEventsCard projectId={project.id} timeZone={timeZone} />
         <SectionCard id="pd-team" title={t('Team')} action={<LinkButton onClick={() => p.onShow('team')}>{t('Manage team')}</LinkButton>}>
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">{t('Project manager')}</p>
           {managers.length ? (

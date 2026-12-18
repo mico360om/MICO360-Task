@@ -104,6 +104,12 @@ const EnvSchema = z.object({
     .string()
     // Office files in their modern, macro-free formats (.docx/.xlsx/.pptx) — never the old .doc/.xls/.ppt.
     .default('image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain,text/csv,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation'),
+  // Calendar integration (18 Dec 2026): pasted calendar links on private / internal addresses (and plain http to them)
+  // are refused unless 'true' — for a test server's own stand-in calendar only. Ignored when NODE_ENV=production.
+  CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS: z
+    .string()
+    .default('false')
+    .transform((v) => ['true', '1', 'yes'].includes(v.trim().toLowerCase())),
   // AI providers on private / internal addresses (e.g. Ollama on localhost) are refused unless 'true'.
   AI_ALLOW_PRIVATE_HOSTS: z
     .string()

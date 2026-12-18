@@ -19,6 +19,7 @@ import sms from './e-sms.json';
 import sentences from './e-sentences.json';
 import values from './e-values.json';
 import weather from './g-weather.json';
+import calendar from './g-calendar.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -32,6 +33,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'e-sentences.json': sentences as Catalog,
   'e-values.json': values as Catalog,
   'g-weather.json': weather as Catalog,
+  'g-calendar.json': calendar as Catalog,
 };
 
 export const AR_CATALOG: Catalog = Object.assign({}, ...Object.values(AR_FILES)) as Catalog;

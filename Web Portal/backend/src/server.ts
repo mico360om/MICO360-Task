@@ -26,6 +26,13 @@ import { createPrismaDataExporter } from './modules/users/data-export';
 import { createAuthService } from './modules/auth/auth-service';
 import { createTokenService } from './modules/auth/token-service';
 import { secretBoxFromEnv } from './modules/settings/secret-box';
+import { createCalendarLinkService } from './modules/calendar-links/calendar-link-service';
+import { createPrismaCalendarLinkStore } from './modules/calendar-links/prisma-calendar-link-store';
+import { fetchCalendar } from './modules/calendar-links/ical-fetch';
+import { parseReaders } from './modules/calendar-links/ical-run';
+import { createCalendarEvents } from './modules/calendar/calendar-events';
+import { createCalendarLayers } from './modules/calendar/calendar-layers';
+import { createLayerScope, createPrismaCalendarEventStore, createPrismaEventAccess, createPrismaLayersSource } from './modules/calendar/prisma-calendar-integration';
 import { createPrismaUserRepository } from './modules/auth/prisma-user-repository';
 import { createPrismaRefreshTokenStore } from './modules/auth/prisma-refresh-token-store';
 import { createProjectService } from './modules/projects/project-service';
@@ -2834,6 +2841,45 @@ async function main(): Promise<void> {
     }).catch(sweepFailed('meeting-completion-sweep', 'meeting completion sweep'));
   jobs.every(5 * 60 * 1000, runMeetingCompletion);
 
+  // Calendar integration (18 Dec 2026): each person's pasted Google / Outlook calendar links, read safely (https only, no
+  // internal addresses, 5 MB, 15 s) about every 30 minutes — a few at a time, by one lease-locked instance.
+  // CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS lets a test server read its own stand-in calendar on this machine (loopback
+  // only: other internal addresses stay blocked); never in production.
+  const calendarLinksPrivate = env.CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS && env.NODE_ENV !== 'production';
+  if (env.CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS && !calendarLinksPrivate) logger.warn('CALENDAR_LINKS_ALLOW_PRIVATE_HOSTS is ignored in production');
+  const calendarLinksLoopback = calendarLinksPrivate ? (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]' || host === '::1' : false;
+  const calendarLinkService = createCalendarLinkService({
+    store: createPrismaCalendarLinkStore(prisma),
+    box: secretBoxFromEnv(env),
+    fetchText: (url) => fetchCalendar(url, { allowPrivateHosts: calendarLinksLoopback }),
+    readers: parseReaders,
+    timeZone: companyTz,
+    allowPrivateHosts: calendarLinksLoopback,
+  });
+  const runCalendarLinks = () =>
+    runExclusive(jobLock, 'calendar-links', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await calendarLinkService.refreshDue();
+    }).catch(sweepFailed('calendar-links', 'calendar links refresh'));
+  jobs.every(5 * 60 * 1000, runCalendarLinks, { firstAfterMs: 3 * 60 * 1000 });
+  // Calendar integration: important events (a project's: whoever runs it; a company's: its administrators and Managers),
+  // and GET /calendar/layers (events, milestones, project dates, the person's own bookings and own pasted calendars).
+  const calendarEvents = createCalendarEvents({
+    store: createPrismaCalendarEventStore(prisma),
+    access: createPrismaEventAccess(prisma, {
+      companyAccess,
+      runsProject: (viewer, projectId) => projectAuthz.canManageProject(viewer.id, viewer.roles, projectId),
+      manageable: (viewer, projectIds) => projectAuthz.manageableProjectIds(viewer.id, viewer.roles, projectIds),
+    }),
+    audit: auditService,
+  });
+  const calendarLayers = createCalendarLayers({
+    events: calendarEvents,
+    source: createPrismaLayersSource(prisma),
+    external: (userId, from, to) => calendarLinkService.eventsFor(userId, from, to),
+    roomsOn: () => roomsSwitch.enabled(),
+    scope: createLayerScope(companyAccess),
+  });
+
   // ── Engagement: daily digest + escalation sweeps ──────────────────────────
   // Company-local calendar day + hour, used to gate the once-a-day digest to the morning.
   const companyDayHour = (): { day: string; hour: number } => {
@@ -3914,6 +3960,9 @@ async function main(): Promise<void> {
     devices: deviceService,
     webPush: webPushService,
     // 1.28 Calendar feed: each person's private iCal link (its secret hashed for lookup, sealed for Settings).
+    calendarLinks: { service: calendarLinkService },
+    calendarEvents,
+    calendarLayers,
     calendarFeed: { service: createCalendarFeedService({ store: calendarFeedStore, box: secretBoxFromEnv(env), appUrl: env.APP_URL, langOf: userLang.byId }) },
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.

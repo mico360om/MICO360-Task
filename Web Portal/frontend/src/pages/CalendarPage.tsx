@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { calendarApi, DEFAULT_CALENDAR_PREFS, type CalBlock, type CalReminder, type CalendarPrefs, type CalendarRange } from '../api/calendar';
 import { meetingsApi, type Meeting } from '../api/meetings';
@@ -58,6 +58,11 @@ import type { ApiColumn } from '../api/columns';
 import { NeedsInternetArea } from '../components/offline/NeedsInternet';
 import { NEEDS_INTERNET_NOW, useNeedsInternet } from '../lib/offline/online-only';
 import { currentLang, msg, plural, t, t as tx, useLanguage } from '../lib/i18n';
+import { CALENDAR_LINKS_KEY, calendarLayersApi, calendarLinksApi, type CalExternal } from '../api/calendar-layers';
+import { buildLayerItems, layersByDay, type LayerItem } from '../lib/calendar-layers';
+import { useRoomsEnabled } from '../lib/rooms-enabled';
+import { LayerChip } from '../components/calendar/LayerChip';
+import { EventDialog, ExternalEventDialog, type EventDialogMode } from '../components/calendar/EventDialog';
 
 const VIEWS: CalendarView[] = ['month', 'week', 'day', 'agenda'];
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -194,6 +199,10 @@ export function CalendarPage() {
     queryFn: () => orFromCopy(() => meetingsApi(apiClient).list({ from: span.from, to: span.to }), (copy) => meetingsFromCopy<Meeting>(copy, span.from, span.to), qc),
     placeholderData: keepPreviousData,
   });
+  // Calendar integration (18 Dec 2026): important events, milestones, project dates, my bookings and my other calendars.
+  const layersQ = useQuery({ queryKey: ['calendar', 'layers', from, to], queryFn: () => calendarLayersApi(apiClient).layers(from, to), placeholderData: keepPreviousData });
+  const linksQ = useQuery({ queryKey: CALENDAR_LINKS_KEY, queryFn: () => calendarLinksApi(apiClient).list(), staleTime: 5 * 60_000 });
+  const roomsOn = useRoomsEnabled(false);
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   // Working days, hours and days off for the visible days (call 7): the filtered project's company, else the page's scope.
@@ -280,6 +289,15 @@ export function CalendarPage() {
     }
     return m;
   }, [reminders, timeZone]);
+  const shownTaskIds = useMemo(() => new Set(shown.map((i) => i.task.id)), [shown]);
+  const layerItems = useMemo(() => {
+    const list = buildLayerItems(layersQ.data, { events: show.events !== false, milestones: show.milestones !== false, bookings: show.bookings !== false && roomsOn, external: show.external !== false }, { taskShown: (id) => shownTaskIds.has(id), colorOf, timeZone });
+    // The project filter: that project's events and dates (company-wide events, bookings and my calendars stay).
+    return filters.projectId ? list.filter((l) => !l.projectId || l.projectId === filters.projectId) : list;
+  }, [layersQ.data, show, roomsOn, shownTaskIds, colorOf, filters.projectId, timeZone]);
+  // Clamped to the days on screen: a long all-day item shows on each visible day, whatever day it began.
+  const layerByDay = useMemo(() => layersByDay(layerItems, timeZone, { from, to }), [layerItems, timeZone, from, to]);
+  const canAddEvents = layersQ.data?.canAddEvents === true;
   const overdueItems = useMemo(() => {
     if (!Array.isArray(overdueQ.data) || !show.tasks) return [];
     const list = buildItems({ tasks: overdueQ.data, occurrences: [], series: [] }, { today, timeZone, projectStatus }).filter((i) => i.status === 'overdue');
@@ -307,6 +325,32 @@ export function CalendarPage() {
   const [blockOpen, setBlockOpen] = useState<CalBlock | null>(null);
   const [meetingMove, setMeetingMove] = useState<{ m: CalMeeting; startAt: string; endAt: string; hasEnd: boolean } | null>(null);
   const openTask = useOpenTask();
+  const goTo = useNavigate();
+  const [eventDialog, setEventDialog] = useState<EventDialogMode | null>(null);
+  const [externalOpen, setExternalOpen] = useState<CalExternal | null>(null);
+  // The calendar feed's link to an event (/calendar?event=…): opened once, if this person may see it.
+  const [askedEvent] = useState(() => params.get('event'));
+  useEffect(() => {
+    if (!askedEvent) return;
+    let live = true;
+    calendarLayersApi(apiClient)
+      .get(askedEvent)
+      .then((event) => {
+        if (live) setEventDialog({ kind: 'open', event });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [askedEvent]);
+  /** A layer item clicked: an event opens its dialog; a milestone its task; a project date its project; a booking My bookings. */
+  const openLayer = (item: LayerItem) => {
+    if (item.kind === 'event' && item.event) setEventDialog({ kind: 'open', event: item.event });
+    else if (item.kind === 'external' && item.external) setExternalOpen(item.external);
+    else if (item.kind === 'milestone' && item.taskId) openTask(item.taskId);
+    else if ((item.kind === 'start' || item.kind === 'end') && item.projectId) goTo(`/projects/${item.projectId}`);
+    else if (item.kind === 'booking') goTo('/rooms?tab=mine');
+  };
   const [choice, setChoice] = useState<{ item: SpanItem; to: string; run: (scope: MoveScope) => void } | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   useEffect(() => {
@@ -694,6 +738,8 @@ export function CalendarPage() {
     meetingsByDay,
     checklistByDay,
     onOpenChecklistItem: (s) => openTask(s.taskId, undefined, { item: s.id }),
+    layersByDay: layerByDay,
+    layerChip: (l) => <LayerChip item={l} timeZone={timeZone} onOpen={openLayer} tall />,
   };
   const meta = (item: CalItem) => {
     const p = projectById.get(item.task.projectId);
@@ -703,7 +749,7 @@ export function CalendarPage() {
 
   const label = periodLabel(view, cursor, weekStart);
   const filtered = activeFilterCount(filters) > 0;
-  const nothingShown = shown.length === 0 && shownMeetings.length === 0 && blocks.length === 0 && reminders.length === 0 && [...checklistByDay.values()].every((l) => l.length === 0);
+  const nothingShown = layerItems.length === 0 && shown.length === 0 && shownMeetings.length === 0 && blocks.length === 0 && reminders.length === 0 && [...checklistByDay.values()].every((l) => l.length === 0);
   const nothingText = filtered ? t('No tasks match these filters in {period}.', { period: label }) : t('Nothing is due in {period}.', { period: label });
   const clearButton = (
     <button type="button" onClick={() => navigate({ filters: DEFAULT_FILTERS })} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold text-brand hover:border-brand">
@@ -788,6 +834,15 @@ export function CalendarPage() {
       onRsvp={(m, r) => void rsvp(m, r)}
       filtered={filtered}
       bare={bare}
+      layers={layerByDay.get(day) ?? []}
+      onOpenLayer={(l) => {
+        closeDay();
+        openLayer(l);
+      }}
+      onNewEvent={canAddEvents ? (d) => {
+        closeDay();
+        setEventDialog({ kind: 'new', day: d, projectId: filters.projectId || null });
+      } : undefined}
     />
   );
   // Agenda: planned time and reminders after the day's tasks.
@@ -850,6 +905,8 @@ export function CalendarPage() {
     onKeyMoveBlock: keyMoveBlock,
     onKeyMoveMeeting: keyMoveMeeting,
     fit,
+    layers: layerItems,
+    onOpenLayer: openLayer,
   };
 
   // Pending: loading, or waiting for the person's choices (the Team view changes what is asked).
@@ -891,7 +948,10 @@ export function CalendarPage() {
               onOpenBlock={setBlockOpen}
               onOpenStep={(s) => openTask(s.taskId, undefined, { item: s.id })}
               onSelectDay={selectDay}
-              onEmptyDay={(day) => (canCreate ? setCreateOn(day) : selectDay(day))}
+              // Calendar integration: whoever may add an event gets the day's list (+ Task, + Event) on an empty day.
+              onEmptyDay={(day) => (canAddEvents ? selectDay(day) : canCreate ? setCreateOn(day) : selectDay(day))}
+              layersByDay={layerByDay}
+              onOpenLayer={openLayer}
               onDrop={dropOnDay}
               onKeyMoveTask={keyMoveTask}
               onKeyMoveBlock={keyMoveBlock}
@@ -980,6 +1040,11 @@ export function CalendarPage() {
           onLayout={(l) => savePrefs.mutate({ layout: l })}
         />
         {/* 1.24.3: the view and its days as shown (filters and Show applied), the filters in words. */}
+        {canAddEvents ? (
+          <Button variant="secondary" data-new-event onClick={() => setEventDialog({ kind: 'new', day: split ? selected : cursor, projectId: filters.projectId || null })} className={TOUCH_TALL}>
+            {t('New event')}
+          </Button>
+        ) : null}
         <DownloadPdfButton make={() => pagePdfApi(apiClient).calendar(calendarPdfAsk())} fallbackName="Calendar.pdf" disabled={!rangeQ.data} />
       </div>
       <div className="relative z-20 flex-none">
@@ -993,7 +1058,7 @@ export function CalendarPage() {
             <div className="flex items-center gap-2">
               {/* Offline app (fix round 1): Show and Team are remembered on the server — they need internet. */}
               <NeedsInternetArea>
-              <ShowMenu show={show} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
+              <ShowMenu show={show} layers={{ bookings: roomsOn, external: (Array.isArray(linksQ.data) ? linksQ.data.length : 0) > 0 }} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
               </NeedsInternetArea>
               <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: ownTimeZone }) : t('Dates in {zone} (company time)', { zone: timeZone })} />
             </div>
@@ -1078,6 +1143,8 @@ export function CalendarPage() {
           onClose={() => setChoice(null)}
         />
       ) : null}
+      {eventDialog ? <EventDialog mode={eventDialog} timeZone={timeZone} onClose={() => setEventDialog(null)} onChanged={() => void qc.invalidateQueries({ queryKey: ['calendar', 'layers'] })} /> : null}
+      {externalOpen ? <ExternalEventDialog event={externalOpen} timeZone={timeZone} onClose={() => setExternalOpen(null)} /> : null}
       {createOn ? <NewTaskModal defaultDueDate={createOn} onClose={() => setCreateOn(null)} onCreated={() => refresh()} /> : null}
       {meetingAt ? (
         <MeetingFormModal defaultStart={meetingAt} defaultProjectId={filters.projectId || undefined} onClose={() => setMeetingAt(null)} onSaved={() => void qc.invalidateQueries({ queryKey: ['meetings'] })} />
@@ -1096,6 +1163,10 @@ export function CalendarPage() {
             setPlan({ day: slot.day, minutes: slot.minutes, task: null });
             setSlot(null);
           }}
+          onEvent={canAddEvents ? () => {
+            setEventDialog({ kind: 'new', day: slot.day, projectId: filters.projectId || null });
+            setSlot(null);
+          } : undefined}
         />
       ) : null}
       {plan ? (

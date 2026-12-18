@@ -5,13 +5,17 @@
  */
 export interface CalendarPrefs {
   layout: 'split' | 'full';
-  show: { tasks: boolean; meetings: boolean; blocks: boolean; reminders: boolean };
+  /**
+   * Calendar integration (18 Dec 2026): important events, milestones & project dates, room bookings and the person's own
+   * Google / Outlook calendars too — each on by default (the last shows only once a calendar link is added).
+   */
+  show: { tasks: boolean; meetings: boolean; blocks: boolean; reminders: boolean; events: boolean; milestones: boolean; bookings: boolean; external: boolean };
   team: boolean;
 }
 
 export const DEFAULT_CALENDAR_PREFS: CalendarPrefs = Object.freeze({
   layout: 'split',
-  show: Object.freeze({ tasks: true, meetings: true, blocks: true, reminders: true }),
+  show: Object.freeze({ tasks: true, meetings: true, blocks: true, reminders: true, events: true, milestones: true, bookings: true, external: true }),
   team: false,
 }) as CalendarPrefs;
 
@@ -29,6 +33,10 @@ export function normalizeCalendarPrefs(input: unknown, base: CalendarPrefs = DEF
       meetings: bool(show.meetings, base.show.meetings),
       blocks: bool(show.blocks, base.show.blocks),
       reminders: bool(show.reminders, base.show.reminders),
+      events: bool(show.events, base.show.events),
+      milestones: bool(show.milestones, base.show.milestones),
+      bookings: bool(show.bookings, base.show.bookings),
+      external: bool(show.external, base.show.external),
     },
     team: bool(raw.team, base.team),
   };

@@ -284,7 +284,7 @@ export function MeetingMoveDialog({
 }
 
 /** An empty hour clicked: "New meeting at 10:00" or "Plan time for a task…". */
-export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at: { x: number; y: number }; day: string; minutes: number; onMeeting: () => void; onPlan: () => void; onClose: () => void }) {
+export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onEvent, onClose }: { at: { x: number; y: number }; day: string; minutes: number; onMeeting: () => void; onPlan: () => void; /** Calendar integration: those who may add an important event. */ onEvent?: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -306,7 +306,7 @@ export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at:
     };
   }, [onClose]);
   const left = Math.min(at.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 240);
-  const top = Math.min(at.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 130);
+  const top = Math.min(at.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - (onEvent ? 175 : 130));
   const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus:bg-ground focus:outline-none touch-wide:min-h-11';
   return (
     <div ref={ref} role="menu" aria-label={t('{day} {time}', { day: dayLabel(day), time: timeLabel(minutes) })} className="fixed z-50 w-56 rounded-xl border border-line bg-surface p-1 shadow-lift animate-scale-in" style={{ left: Math.max(8, left), top: Math.max(8, top) }}>
@@ -316,6 +316,11 @@ export function SlotMenu({ at, day, minutes, onMeeting, onPlan, onClose }: { at:
       <button type="button" role="menuitem" className={item} onClick={onPlan}>
         {t('Plan time for a task…')}
       </button>
+      {onEvent ? (
+        <button type="button" role="menuitem" className={item} onClick={onEvent}>
+          {t('New event at {time}', { time: timeLabel(minutes) })}
+        </button>
+      ) : null}
     </div>
   );
 }

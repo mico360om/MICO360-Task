@@ -14,6 +14,8 @@ import { TaskKey } from '../TaskKey';
 import { calendarOrder } from '../../lib/calendar-order';
 import { OVERDUE_CLASS } from '../../lib/colour-classes';
 import { NeedsInternet } from '../offline/NeedsInternet';
+import type { LayerItem } from '../../lib/calendar-layers';
+import { LayerChip } from './LayerChip';
 import { msg, plural, t, t as tx } from '../../lib/i18n';
 
 /** The meeting fields the panel reads beyond the calendar's item (the list sends your own row and answer). */
@@ -52,6 +54,11 @@ export interface DayPanelProps {
   filtered: boolean;
   /** Shown in a dialog (Full view): no outer card. */
   bare?: boolean;
+  /** Calendar integration (18 Dec 2026): the day's important events, milestones, project dates, own bookings and own other calendars. */
+  layers?: LayerItem[];
+  onOpenLayer?: (item: LayerItem) => void;
+  /** May add an important event (whoever runs a project, company Managers, administrators). */
+  onNewEvent?: (day: string) => void;
 }
 
 /** Late tasks from before today listed before "Show all". */
@@ -111,7 +118,8 @@ export function DayPanel(p: DayPanelProps) {
   // Today's list shows the first few late tasks, the rest on request (as the Agenda).
   const [allLateShown, setAllLateShown] = useState(false);
   const lateBefore = allLateShown ? allLate : allLate.slice(0, LATE_PREVIEW);
-  const total = p.meetings.length + starting.length + due.length + lateBefore.length + ongoing.length + p.blocks.length + p.reminders.length + repeats.length + p.steps.length;
+  const layers = p.layers ?? [];
+  const total = layers.length + p.meetings.length + starting.length + due.length + lateBefore.length + ongoing.length + p.blocks.length + p.reminders.length + repeats.length + p.steps.length;
   const heading = dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' });
 
   const taskRow = (item: SpanItem | CalItem, mark: 'start' | 'due' | 'none', key = item.key) => {
@@ -167,14 +175,23 @@ export function DayPanel(p: DayPanelProps) {
           <h3 id="day-panel-heading" className="text-sm font-bold text-ink">{heading}</h3>
           {p.dayOff ? <p className="text-xs text-ink-2">{p.dayOff.kind === 'holiday' ? t('{name} — a day off', { name: p.dayOff.name }) : t('A day off (weekend)')}</p> : null}
         </div>
-        {p.canCreate ? (
+        {p.canCreate || p.onNewEvent ? (
           <div className="flex flex-none flex-wrap gap-1.5">
-            <button type="button" onClick={() => p.onNewTask(day)} aria-label={t('Add a task on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
-              {t('+ Task')}
-            </button>
-            <button type="button" onClick={() => p.onPlanTime(day)} aria-label={t('Plan time on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand touch-wide:h-11">
-              {t('Plan time')}
-            </button>
+            {p.canCreate ? (
+              <button type="button" onClick={() => p.onNewTask(day)} aria-label={t('Add a task on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
+                {t('+ Task')}
+              </button>
+            ) : null}
+            {p.onNewEvent ? (
+              <button type="button" data-new-event onClick={() => p.onNewEvent?.(day)} aria-label={t('Add an event on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-brand hover:border-brand touch-wide:h-11">
+                {t('+ Event')}
+              </button>
+            ) : null}
+            {p.canCreate ? (
+              <button type="button" onClick={() => p.onPlanTime(day)} aria-label={t('Plan time on {day}', { day: dayLabel(day) })} className="h-8 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink hover:border-brand hover:text-brand touch-wide:h-11">
+                {t('Plan time')}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -182,6 +199,13 @@ export function DayPanel(p: DayPanelProps) {
         <p className="py-3 text-sm text-ink-2">{p.filtered ? t('Nothing on this day with these filters.') : t('Nothing on this day.')}</p>
       ) : (
         <div className="flex flex-col gap-2">
+          <Section id={`dp-${day}-e`} title={t('On the calendar')} count={layers.length}>
+            {layers.map((l) => (
+              <li key={l.key}>
+                <LayerChip item={l} timeZone={p.timeZone} onOpen={(x) => p.onOpenLayer?.(x)} tall />
+              </li>
+            ))}
+          </Section>
           <Section id={`dp-${day}-m`} title={t('Meetings')} count={p.meetings.length}>
             {p.meetings.map((m) => {
               const full = p.meetingOf(m.id);

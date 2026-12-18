@@ -191,10 +191,10 @@ describe('personal reminders on a task', () => {
 describe('a person’s own Calendar choices', () => {
   it('start as Split, everything shown, Team off — and are saved cleaned', async () => {
     expect((await call('ali', 'GET', '/calendar/preferences')).json().data).toEqual(DEFAULT_CALENDAR_PREFS);
-    expect(DEFAULT_CALENDAR_PREFS).toEqual({ layout: 'split', show: { tasks: true, meetings: true, blocks: true, reminders: true }, team: false });
+    expect(DEFAULT_CALENDAR_PREFS).toEqual({ layout: 'split', show: { tasks: true, meetings: true, blocks: true, reminders: true, events: true, milestones: true, bookings: true, external: true }, team: false });
     const saved = await call('ali', 'PUT', '/calendar/preferences', { layout: 'full', show: { blocks: false }, team: true, junk: 1 });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json().data).toEqual({ layout: 'full', show: { tasks: true, meetings: true, blocks: false, reminders: true }, team: true });
+    expect(saved.json().data).toEqual({ layout: 'full', show: { tasks: true, meetings: true, blocks: false, reminders: true, events: true, milestones: true, bookings: true, external: true }, team: true });
     expect((await call('ali', 'GET', '/calendar/preferences')).json().data.layout).toBe('full');
     expect((await call('mona', 'GET', '/calendar/preferences')).json().data.layout).toBe('split');
   });
