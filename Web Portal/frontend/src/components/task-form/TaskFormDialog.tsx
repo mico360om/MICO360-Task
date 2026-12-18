@@ -1167,10 +1167,10 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
         )}
       </div>
       <div className="min-w-0">
-        <Label>{tx('Column')}</Label>
+        <Label>{tx('Status')}</Label>
         <SearchableSelect
           size="lg"
-          ariaLabel={tx('Column')}
+          ariaLabel={tx('Status')}
           value={draft.columnId}
           onChange={(v) => { setPlaceChosen(true); set({ columnId: v }); }}
           disabled={columns.length === 0}

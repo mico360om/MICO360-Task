@@ -127,7 +127,7 @@ describe('Duplicate: the New task form, filled in from the task', () => {
     expect(screen.getByLabelText(/^description/i)).toHaveValue('Collect quotes');
     expect(screen.getByRole('button', { name: 'Project' })).toHaveTextContent('MICO360 Platform');
     // The first To-do column, not the original's Done column.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To do'));
     expect(screen.getByRole('button', { name: 'Priority' })).toHaveTextContent('High');
     expect(screen.getByLabelText(/^due date/i)).toHaveValue('2026-11-20');
     expect(screen.getByRole('checkbox', { name: /milestone/i })).toBeChecked();
@@ -206,7 +206,7 @@ describe('Duplicate: the New task form, filled in from the task', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Omar A' })).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Project' }));
     await userEvent.click(await screen.findByRole('option', { name: /Ops Board/ }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Inbox'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Inbox'));
     await waitFor(() => expect(screen.getByText('Omar A isn’t on Ops Board, so they were taken off this task.')).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(posts()).toHaveLength(1));

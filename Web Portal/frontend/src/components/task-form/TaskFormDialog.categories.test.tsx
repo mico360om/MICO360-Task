@@ -66,7 +66,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof TaskFormDialog>
   );
   return { onClose };
 }
-const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Backlog'));
+const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Backlog'));
 const field = () => screen.getByRole('group', { name: /^Categories/ });
 const created = () => calls.find((c) => c.method === 'POST' && c.url.endsWith('/tasks'));
 

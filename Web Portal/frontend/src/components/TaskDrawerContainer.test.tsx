@@ -121,7 +121,7 @@ describe('TaskDrawerContainer', () => {
     const form = await screen.findByRole('dialog', { name: 'Edit task' });
     expect(within(form).getByLabelText(/^task title/i)).toHaveValue('Prepare report');
     expect(within(form).getByLabelText(/^description/i)).toHaveValue('Do it');
-    await waitFor(() => expect(within(form).getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     expect(form).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Task MICO-1' })).toBeInTheDocument(); // the panel stays open

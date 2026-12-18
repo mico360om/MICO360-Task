@@ -76,7 +76,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof TaskFormDialog>
 }
 const posts = () => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/tasks'));
 const puts = () => calls.filter((c) => c.method === 'PUT' && /\/tasks\/t1$/.test(c.url));
-const ready = async (column = 'Backlog') => waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent(column));
+const ready = async (column = 'Backlog') => waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent(column));
 const startField = () => screen.getByLabelText(/^start date/i) as HTMLInputElement;
 const dueField = () => screen.getByLabelText(/^due date/i) as HTMLInputElement;
 const setDate = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });

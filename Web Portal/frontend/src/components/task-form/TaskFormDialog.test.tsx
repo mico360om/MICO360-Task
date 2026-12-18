@@ -122,7 +122,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof TaskFormDialog>
   return { onClose, onCreated, onSaved };
 }
 const posts = () => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/tasks'));
-const ready = async () => waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Backlog'));
+const ready = async () => waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Backlog'));
 async function pick(trigger: string, option: string | RegExp) {
   await userEvent.click(screen.getByRole('button', { name: trigger }));
   await userEvent.click(await screen.findByRole('option', { name: option }));
@@ -252,7 +252,7 @@ describe('New task form', () => {
   it('switching project updates its columns (keeping the kind of column) and drops people not on it', async () => {
     renderDialog();
     await ready();
-    await pick('Column', 'Doing');
+    await pick('Status', 'Doing');
     await addPerson('om', 'Omar A');
     await addPerson('sa', 'Sara K');
     await userEvent.click(screen.getByRole('button', { name: 'Project' }));
@@ -260,7 +260,7 @@ describe('New task form', () => {
     expect(screen.queryByRole('option', { name: /Gamma Plant/ })).not.toBeInTheDocument(); // its companies archived: neither
     expect(screen.getByRole('option', { name: /MICO360 Platform/ }).querySelector('[data-project-avatar="icon"]')).not.toBeNull();
     await userEvent.click(screen.getByRole('option', { name: /Ops Board/ }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('In progress'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('In progress'));
     expect(screen.getByRole('status')).toHaveTextContent('Omar A isn’t on Ops Board, so they were taken off this task.');
     expect(screen.queryByRole('button', { name: 'Remove Omar A' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Sara K' })).toBeInTheDocument();
@@ -366,7 +366,7 @@ describe('New task form', () => {
 
   it('on a board: the project is fixed and shown, the chosen column and board day are used', async () => {
     renderDialog({ projectId: 'p1', defaultColumnId: 'c2', boardDate: '2026-10-09' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Doing'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Doing'));
     expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
     expect(screen.getByText('MICO360 Platform')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/^task title/i), 'Board task');
@@ -378,7 +378,7 @@ describe('New task form', () => {
   it('from a status on the All projects board: starts in that kind of column, in whichever project is chosen', async () => {
     localStorage.setItem('mico360.newTask.project', 'p2');
     renderDialog({ defaultColumnCategory: 'IN_PROGRESS', boardDate: '2026-10-09' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('In progress'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('In progress'));
     expect(screen.getByRole('button', { name: 'Project' })).toBeInTheDocument(); // the project can be changed
     await userEvent.type(screen.getByLabelText(/^task title/i), 'Combined board task');
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
@@ -390,7 +390,7 @@ describe('New task form', () => {
     localStorage.setItem('mico360.newTask.project', 'p2');
     renderDialog();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Project' })).toHaveTextContent('Ops Board'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
   });
 
   it('starts in the project of the page it was opened from, over the one used last time — and it can still be changed', async () => {
@@ -399,7 +399,7 @@ describe('New task form', () => {
     const picker = () => screen.getByRole('button', { name: 'Project' });
     await waitFor(() => expect(picker()).toHaveTextContent('MICO360 Platform'));
     // Its own columns follow (MICO360 Platform starts with Backlog).
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Backlog'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Backlog'));
     // Not locked like a board's own "New task": another project can be picked.
     expect(picker()).toBeEnabled();
     await userEvent.click(picker());
@@ -527,7 +527,7 @@ describe('Describe it in plain English', () => {
     expect(screen.getByRole('button', { name: 'Repeat' })).toHaveTextContent('Weekly');
     expect(within(screen.getByRole('group', { name: 'Repeat schedule' })).getByRole('button', { name: 'Mon' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Project' })).toHaveTextContent('Ops Board');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]!.body).toMatchObject({
@@ -649,7 +649,7 @@ describe('Edit task form', () => {
     expect(screen.getByLabelText(/^task title/i)).toHaveValue('Prepare the vendor sheet');
     expect(screen.getByLabelText(/^description/i)).toHaveValue('Collect quotes');
     expect(screen.getByLabelText(/^due date/i)).toHaveValue('2026-10-20');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('Backlog'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('Backlog'));
     expect(await screen.findByRole('button', { name: 'Remove Omar A' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Project' })).not.toBeInTheDocument();
     expect(screen.getByText('MICO360 Platform')).toBeInTheDocument();
@@ -662,7 +662,7 @@ describe('Edit task form', () => {
     await screen.findByRole('button', { name: 'Remove Omar A' });
     await userEvent.clear(screen.getByLabelText(/^task title/i));
     await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
-    await pick('Column', 'Doing');
+    await pick('Status', 'Doing');
     await userEvent.click(screen.getByRole('button', { name: 'Remove Omar A' }));
     await addPerson('sa', 'Sara K');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -691,7 +691,7 @@ describe('Edit task form', () => {
     const { onSaved } = renderDialog({ task: TASK });
     await screen.findByRole('button', { name: 'Remove Omar A' });
     await userEvent.click(screen.getByRole('checkbox', { name: /needs approval/i }));
-    await pick('Column', 'Doing');
+    await pick('Status', 'Doing');
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ needsApproval: true, columnId: 'c2', expectedVersion: 7 });
@@ -826,7 +826,7 @@ describe('Edit task form', () => {
       await userEvent.clear(screen.getByLabelText(/^task title/i));
       await userEvent.type(screen.getByLabelText(/^task title/i), 'Prepare the vendor list');
       await pick('Priority', 'High');
-      await pick('Column', 'Doing');
+      await pick('Status', 'Doing');
       await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(onClose).toHaveBeenCalled());
       expect(edits()).toEqual([]);
@@ -1053,7 +1053,7 @@ describe('New task form — a project whose new tasks are due today', () => {
     await ready();
     expect(screen.getByText(NOTE)).toBeInTheDocument();
     await pick('Project', /Ops Board/);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^due date/i)).not.toHaveAccessibleDescription(NOTE);
   });
@@ -1114,7 +1114,7 @@ describe('New task form — the date a due-today project will give, from the boa
     renderDialog();
     await ready();
     await pick('Project', /Ops Board/);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
     await pick('Repeat', 'Weekly');
     expect(within(screen.getByRole('group', { name: 'Repeat schedule' })).getByText('Set a due date to see the next dates.')).toBeInTheDocument();
   });

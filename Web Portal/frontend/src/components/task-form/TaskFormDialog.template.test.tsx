@@ -76,7 +76,7 @@ function renderDialog(props: Partial<React.ComponentProps<typeof TaskFormDialog>
   );
   return { onClose };
 }
-const ready = async () => waitFor(() => expect(screen.getByRole('button', { name: 'Column' })).toHaveTextContent('To Do'));
+const ready = async () => waitFor(() => expect(screen.getByRole('button', { name: 'Status' })).toHaveTextContent('To Do'));
 const posts = () => calls.filter((c) => c.method === 'POST' && c.url.endsWith('/tasks'));
 const checklistItems = (dialog: HTMLElement) => within(dialog).queryAllByTestId('checklist-item').map((li) => li.querySelector('[data-edit-for]')?.textContent ?? '');
 const ADD = 'Add an item to “Checklist”';

@@ -186,7 +186,7 @@ describe('Kanban Board: All projects', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add a task to In Progress' }));
     const dialog = await screen.findByRole('dialog', { name: /new task/i });
     expect(within(dialog).getByRole('button', { name: 'Project' })).toBeInTheDocument();
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Column' })).toHaveTextContent('Doing'));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Status' })).toHaveTextContent('Doing'));
   });
 });
 
