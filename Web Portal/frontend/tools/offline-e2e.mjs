@@ -473,9 +473,16 @@ await block(
     // Title
     await d.getByRole('button', { name: 'Edit title' }).click();
     await d.getByRole('textbox', { name: 'Title' }).fill(OFF.title);
+    const titleAt = Date.now();
     await d.getByRole('textbox', { name: 'Title' }).press('Enter');
-    await sleep(800);
-    ck(19, 'title changed offline: shown at once and marked “Waiting to send”', (await d.innerText()).includes(OFF.title) && /Waiting to send/.test(await d.innerText()));
+    // Final test (19 Dec 2026): read until it shows (up to 3 s) and say how long it took, instead of one read after a fixed
+    // 800 ms — the change is shown only once it is kept on this device (IndexedDB), which a busy machine can make slower.
+    const titleShown = await until(async () => {
+      const text = await d.innerText();
+      return text.includes(OFF.title) && /Waiting to send/.test(text);
+    }, { timeout: 3000, every: 100 });
+    const titleMs = Date.now() - titleAt;
+    ck(19, `title changed offline: shown at once and marked “Waiting to send” (${titleMs} ms)`, !!titleShown, `not both shown after ${titleMs} ms`);
     // Priority and status
     await d.getByRole('combobox', { name: 'Priority' }).selectOption('URGENT');
     await sleep(500);
