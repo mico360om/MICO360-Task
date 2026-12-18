@@ -207,6 +207,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /tasks/:id/comments': 'object',
   'POST /tasks/:id/comments': 'object',
   'GET /tasks/:id/dependencies': 'object',
+  'GET /tasks/:id/earlier': 'object',
   'POST /tasks/:id/dependencies': 'object',
   'DELETE /tasks/:id/dependencies/:dependsOnTaskId': 'object',
   'GET /tasks/:id/external-contacts': 'object',

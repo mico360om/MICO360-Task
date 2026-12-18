@@ -61,7 +61,17 @@ export function createPrismaEarlierTasks(prisma: PrismaClient) {
     return out;
   }
 
-  return { unfinished, waitingCounts };
+  /** Of these tasks, the unfinished earlier tasks of each (id, key and project, by key) — one query (a bulk confirmation). */
+  async function unfinishedOfMany(taskIds: string[]): Promise<Map<string, { id: string; key: string; projectId: string }[]>> {
+    const out = new Map<string, { id: string; key: string; projectId: string }[]>();
+    if (!taskIds.length) return out;
+    const rows = await prisma.taskDependency.findMany({ where: { taskId: { in: taskIds }, ...unfinishedEarlierWhere }, select: { taskId: true, dependsOn: { select: { id: true, key: true, projectId: true } } } });
+    for (const r of rows) out.set(r.taskId, [...(out.get(r.taskId) ?? []), r.dependsOn]);
+    for (const list of out.values()) list.sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+    return out;
+  }
+
+  return { unfinished, waitingCounts, unfinishedOfMany };
 }
 
 export type PrismaEarlierTasks = ReturnType<typeof createPrismaEarlierTasks>;

@@ -1,6 +1,7 @@
 import { HttpError, NotFoundError, ValidationError } from '../../../lib/http-errors';
 import { PROJECT_ARCHIVED_CODE, PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_CODE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { pickColumn } from '../task-approval';
+import { isStart } from '../start-early';
 import { SUPER_URGENT_WORDS } from '../task-service';
 import type { CreateNotificationData } from '../../notifications/notification-repository';
 import type { ArchiveResult } from '../task-archive';
@@ -88,6 +89,8 @@ export interface BulkChanged {
   projectId: string;
   note?: BulkNote;
   copy?: { id: string; key: string };
+  /** Task dependencies (a dry run of a status change that starts it): its unfinished earlier tasks — keys the person may open, the others counted. */
+  earlier?: { keys: string[]; hidden: number };
 }
 
 export interface BulkSkipped {
@@ -163,6 +166,9 @@ export interface TaskBulkPorts {
   categoriesOf(projectId: string): Promise<{ requireCategory: boolean; categories: { id: string; name: string; retired: boolean }[] }>;
   /** The guests that may be put on the project's tasks (its company list, not retired): id → name. */
   guestsFor(actor: BulkActor, projectId: string, guestIds: string[]): Promise<Map<string, string>>;
+
+  /** Task dependencies: of these tasks, those with unfinished earlier tasks (the keys this person may open; the others counted). */
+  earlierOf?(actor: BulkActor, taskIds: string[]): Promise<Map<string, { keys: string[]; hidden: number }>>;
 
   // The single-task changes (each throws an HttpError to refuse, as its route would).
   moveToColumn(actor: BulkActor, taskId: string, columnId: string): Promise<{ columnId: string; waits: boolean }>;
@@ -631,6 +637,9 @@ export function createTaskBulkService(ports: TaskBulkPorts) {
       const people = action.type === 'assign' || action.type === 'reassign' || (action.type === 'unassign' && action.userIds) ? (action as { userIds: string[] }).userIds : [];
       const handler = handlerFor(action, await ports.namesOf(actor, people));
       let copies = action.type === 'duplicate' ? copiesLeft(actor.id) : Infinity;
+      // Task dependencies (warn only): the confirmation of a bulk start says which tasks' earlier tasks aren't finished.
+      const starting = dryRun && action.type === 'status' && ports.earlierOf ? ids.filter((id) => visible.has(id) && isStart(byId.get(id)!.columnCategory, action.status)) : [];
+      const earlier = starting.length ? await ports.earlierOf!(actor, starting) : new Map<string, { keys: string[]; hidden: number }>();
       for (const id of ids) {
         const first = byId.get(id);
         if (!visible.has(id)) {
@@ -648,7 +657,8 @@ export function createTaskBulkService(ports: TaskBulkPorts) {
             copies -= 1;
           }
           if (dryRun) {
-            changed.push({ ...named(t!), ...(plan.note ? { note: plan.note } : {}) });
+            const e = earlier.get(id);
+            changed.push({ ...named(t!), ...(plan.note ? { note: plan.note } : {}), ...(e && (e.keys.length || e.hidden) ? { earlier: e } : {}) });
             continue;
           }
           const done = await handler.apply(t!, plan, r, actor);

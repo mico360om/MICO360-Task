@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { dueDayKey } from '../../../lib/due-date';
 import { liveTaskWhere } from '../prisma-task-repository';
+import { createPrismaEarlierTasks } from '../prisma-earlier-tasks';
 import { isAwaitingApproval } from '../task-approval';
 import { mayDeleteTask, DELETE_NOT_ALLOWED } from '../task-delete-rule';
 import { binExpiryOf } from '../../recycle-bin/bin-rules';
@@ -94,6 +95,23 @@ export function createBulkPorts(deps: BulkWiringDeps): Omit<TaskBulkPorts, 'now'
       }));
     },
     canViewProject: (a, p) => deps.canViewProject(a.id, a.roles, p),
+    // Task dependencies: the earlier tasks not finished yet, named only in the projects this person may open.
+    async earlierOf(a, taskIds) {
+      const all = await createPrismaEarlierTasks(prisma).unfinishedOfMany(taskIds);
+      const seen = new Map<string, boolean>();
+      const out = new Map<string, { keys: string[]; hidden: number }>();
+      for (const [taskId, list] of all) {
+        const keys: string[] = [];
+        let hidden = 0;
+        for (const e of list) {
+          if (!seen.has(e.projectId)) seen.set(e.projectId, await deps.canViewProject(a.id, a.roles, e.projectId).catch(() => false));
+          if (seen.get(e.projectId)) keys.push(e.key);
+          else hidden += 1;
+        }
+        out.set(taskId, { keys, hidden });
+      }
+      return out;
+    },
     async projectName(p) {
       return (await prisma.project.findUnique({ where: { id: p }, select: { name: true } }))?.name ?? 'This project';
     },
