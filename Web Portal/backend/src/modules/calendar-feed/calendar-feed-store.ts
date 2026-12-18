@@ -29,6 +29,19 @@ export interface FeedMeeting {
   projectName: string | null;
 }
 
+/** Calendar integration (18 Dec 2026): an important event of a project or a company the person belongs to. */
+export interface FeedImportantEvent {
+  id: string;
+  title: string;
+  allDay: boolean;
+  /** All day: the first and last days' UTC midnights; otherwise instants. */
+  startAt: Date;
+  endAt: Date;
+  location: string | null;
+  /** The project's name, or the company's for a company-wide event. */
+  scopeName: string | null;
+}
+
 export interface CalendarFeedStore {
   get(userId: string): Promise<{ tokenHash: string; tokenEnc: string } | null>;
   /** Make or replace the person's link (Reset link replaces it: the old one stops at once). */
@@ -47,4 +60,9 @@ export interface CalendarFeedStore {
    * not a draft, not cancelled. None for someone with no active company (an administrator aside).
    */
   meetings(userId: string, from: Date, to: Date): Promise<FeedMeeting[]>;
+  /**
+   * Calendar integration: important events overlapping [from, to) of the projects the person can open and the active
+   * companies they belong to (an administrator: every one). Never anyone's pasted Google / Outlook events.
+   */
+  importantEvents?(userId: string, from: Date, to: Date): Promise<FeedImportantEvent[]>;
 }
