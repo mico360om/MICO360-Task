@@ -22,6 +22,7 @@ import { MAX_ACTIONS, MAX_RULES_PER_COMPANY } from '../../automation/rule-defini
 import { PROJECT_ARCHIVED_MESSAGE, TASK_ARCHIVED_MESSAGE } from '../../companies/archive-guard';
 import { COMPANY_MANAGER_WORDS } from '../../auth/company-manager';
 import { TASK_SMS_KINDS, EXTRA_SMS_KINDS } from '../../sms/sms-text';
+import { MAX_LINKS_PER_PERSON } from '../../calendar-links/calendar-link-service';
 import type { RuleLevel } from './rule-access';
 
 export interface Words {
@@ -361,6 +362,20 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
       ar: 'تُحجز القاعات من الاجتماع أو من صفحة القاعات. وقد تسمح القاعة لأدوار معينة فقط بحجزها، وقد يحتاج الحجز إلى اعتماد: يعتمد الحجوزاتِ المسؤولون ومديرو الشركة لمبنى القاعة. ويُعدّ المسؤولون القاعات وشاشات الأبواب.',
     },
     code: ['modules/rooms/room-routes.ts'],
+  },
+  {
+    // Calendar integration (18 Dec 2026).
+    id: 'calendar-events',
+    title: { en: 'Important events and other calendars on the Calendar', ar: 'الأحداث المهمة والتقويمات الأخرى في التقويم' },
+    keywords: ['calendar', 'event', 'important event', 'site visit', 'audit', 'deadline', 'google calendar', 'outlook', 'ical', 'تقويم', 'حدث', 'الأحداث المهمة', 'زيارة موقع', 'تدقيق'],
+    audience: 'everyone',
+    owner: 'project',
+    text: {
+      en: `A project's important events are added, changed and deleted by whoever runs that project, the company's Managers and administrators; a company-wide event by that company's administrators and Managers. Everyone in the project or company sees them. Each person may add up to ${MAX_LINKS_PER_PERSON} of their own Google or Outlook calendars in My settings; those events are seen only by that person.`,
+      ar: `يضيف أحداث المشروع المهمة ويعدّلها ويحذفها من يدير المشروع ومديرو الشركة والمسؤولون، ويضيف أحداث الشركة كلها مسؤولو تلك الشركة ومديروها. ويراها كل من في المشروع أو الشركة. ويمكن لكل شخص إضافة ${MAX_LINKS_PER_PERSON} من تقويمات Google أو Outlook الخاصة به في إعداداتي، ولا يرى أحداثها إلا هو.`,
+    },
+    code: ['modules/calendar/calendar-events.ts', 'modules/calendar-links/calendar-link-service.ts'],
+    where: { label: { en: 'My settings → Calendar & time', ar: 'إعداداتي ← التقويم والوقت' }, url: '/settings#calendar-links', level: 'everyone' },
   },
   {
     id: 'client-view',
