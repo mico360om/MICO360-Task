@@ -649,11 +649,20 @@ await block('Ctrl+S / Ctrl+Enter in forms (project, meeting, new task, custom fi
     const before = (must(await call(admin, 'GET', '/automation-rules'), 'rules') ?? []).length;
     await page.keyboard.press('Control+s');
     await settle(page, 1500);
+    // Final test (19 Dec 2026): a blank rule covers all the company's projects and is on, so Save — and Ctrl+S, which
+    // presses it — first asks "for the whole company?" (RuleReach ConfirmWholeCompany). The check used to read the
+    // rules while that question was still open (0→0). Answer it, then the rule must be saved.
+    const ask = page.getByRole('button', { name: /^Add and turn it on$/ });
+    const asked = (await ask.count()) > 0;
+    if (asked) {
+      await ask.click();
+      await settle(page, 1500);
+    }
     const after = must(await call(admin, 'GET', '/automation-rules'), 'rules') ?? [];
     const rule = after.find((r) => r.name === `Keys rule ${stamp}`);
     const problem = await page.locator('[role="alert"], [aria-invalid="true"]').count();
     if (rule) await call(admin, 'DELETE', `/automation-rules/${rule.id}`);
-    check('Automatic rules: Ctrl+S submits the rule form (saved, or it says what is missing)', !!rule || problem > 0, `rules ${before}→${after.length}, problems ${problem}`);
+    check('Automatic rules: Ctrl+S submits the rule form (saved — after the whole-company question when it is asked — or it says what is missing)', !!rule || problem > 0, `rules ${before}→${after.length}, problems ${problem}, asked ${asked}`);
   } else check('Automatic rules: an Add rule button', false);
 
   // WhatsApp: Ctrl+S in its details form submits it.
