@@ -24,5 +24,6 @@ describe('calendar messages in Arabic', () => {
   it('the event title message reads in Arabic', () => {
     expect(translateText('Give the event a title.', 'ar')).not.toBe('Give the event a title.');
     expect(translateText('This calendar is too big to read.', 'ar')).not.toBe('This calendar is too big to read.');
+    expect(translateText('A calendar is being read. Try again in a moment.', 'ar')).not.toBe('A calendar is being read. Try again in a moment.');
   });
 });

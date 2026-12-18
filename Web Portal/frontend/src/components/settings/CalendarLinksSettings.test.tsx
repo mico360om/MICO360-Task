@@ -23,6 +23,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       calls.push({ method, path, body });
       if (path === '/users/me/calendar-links/test') {
+        if (body.url.includes('busy')) return json({ error: { code: 'CALENDAR_BUSY', message: 'A calendar is being read. Try again in a moment.' } }, 429);
         return json({ data: body.url.includes('broken') ? { ok: false, problem: 'NOT_FOUND' } : { ok: true, count: 12 } });
       }
       if (path === '/users/me/calendar-links' && method === 'POST') {
@@ -46,6 +47,15 @@ afterEach(() => {
 const wrap = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CalendarLinksSettings /></QueryClientProvider>);
 
 describe('Your other calendars', () => {
+  it('a busy reader says to try again in a moment (not "wait a minute")', async () => {
+    const user = userEvent.setup();
+    wrap();
+    await user.click(await screen.findByRole('button', { name: 'Add a calendar' }));
+    await user.type(screen.getByLabelText(/^Private iCal address/), 'https://calendar.example.com/busy.ics');
+    await user.click(screen.getByRole('button', { name: 'Test' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A calendar is being read. Try again in a moment.');
+  });
+
   it('Test says whether a link works, in plain words; Add keeps it and shows only its host', async () => {
     const user = userEvent.setup();
     wrap();

@@ -1,6 +1,6 @@
-import { NotFoundError, ValidationError } from '../../lib/http-errors';
+import { HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { SecretBox } from '../settings/secret-box';
-import { IcalError, parseIcal, type ParsedEvent } from './ical-parse';
+import { IcalBusy, IcalError, parseIcal, type ParsedEvent } from './ical-parse';
 import { LinkProblem, linkHint, normalizeCalendarUrl, type AllowPrivate, type LinkProblemCode } from './ical-fetch';
 import type { CalendarLinkStore, LinkRow } from './calendar-link-store';
 
@@ -89,8 +89,23 @@ export const LINK_PROBLEM_WORDS: Record<LinkProblemCode, string> = {
   NOT_ICAL: 'That link doesn’t give a calendar file. Use the iCal (.ics) address.',
 };
 
+/** "Try again shortly" (re-review, 18 Dec 2026): every reader is busy, or this person already has a read going. */
+const READING_NOW = 'A calendar is being read. Try again in a moment.';
+const busy = () => new HttpError(READING_NOW, 'CALENDAR_BUSY', 429);
+
 export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
   const { store, box } = deps;
+  /** People with a Test, Add or Refresh going: one at a time each. */
+  const reading = new Set<string>();
+  async function onePerPerson<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    if (reading.has(userId)) throw busy();
+    reading.add(userId);
+    try {
+      return await work();
+    } finally {
+      reading.delete(userId);
+    }
+  }
   const now = deps.now ?? (() => new Date());
   const view = (l: LinkRow): LinkView => ({
     id: l.id,
@@ -125,7 +140,8 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
 
   /**
    * Read one link (unless another read holds it). A read that fails marks the link and sets its wait (`manual`:
-   * Refresh starts the waits again); a database error only lets the link go — it is never marked broken.
+   * Refresh starts the waits again); a database error only lets the link go — it is never marked broken. When every
+   * reader is busy the link is let go untouched and IcalBusy is thrown (the sweep tries it on its next turn).
    */
   async function refreshRow(row: LinkRow, manual = false): Promise<boolean> {
     const at = now();
@@ -134,6 +150,10 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
     try {
       events = await read(box.decrypt(row.urlEnc), at);
     } catch (err) {
+      if (err instanceof IcalBusy) {
+        await store.release(row.id).catch(() => undefined);
+        throw err;
+      }
       const failures = (manual ? 0 : row.failures) + 1;
       const wait = RETRY_AFTER_MS[Math.min(failures, RETRY_AFTER_MS.length) - 1]!;
       await store.markFailed(row.id, err instanceof LinkProblem ? err.code : 'UNREACHABLE', at, { failures, nextTryAt: new Date(at.getTime() + wait) }).catch(() => store.release(row.id).catch(() => undefined));
@@ -166,10 +186,15 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
       const name = nameSchema(input.name);
       const color = colorSchema(input.color);
       const url = checkedUrl(input.url);
-      if ((await store.count(userId)) >= MAX_LINKS_PER_PERSON) throw new ValidationError(`You can add up to ${MAX_LINKS_PER_PERSON} calendars.`);
-      const row = await store.add({ userId, name, color, urlEnc: box.encrypt(url), urlHint: linkHint(url) });
-      await refreshRow(row);
-      return view((await store.get(row.id))!);
+      return onePerPerson(userId, async () => {
+        if ((await store.count(userId)) >= MAX_LINKS_PER_PERSON) throw new ValidationError(`You can add up to ${MAX_LINKS_PER_PERSON} calendars.`);
+        const row = await store.add({ userId, name, color, urlEnc: box.encrypt(url), urlHint: linkHint(url) });
+        // Every reader busy: the link is kept and read by the sweep shortly.
+        await refreshRow(row).catch((err: unknown) => {
+          if (!(err instanceof IcalBusy)) throw err;
+        });
+        return view((await store.get(row.id))!);
+      });
     },
 
     async update(userId: string, id: string, input: { name?: unknown; color?: unknown }): Promise<LinkView> {
@@ -186,20 +211,27 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
     },
 
     async refresh(userId: string, id: string): Promise<LinkView> {
-      await refreshRow(await mine(userId, id), true);
-      return view((await store.get(id))!);
+      const row = await mine(userId, id);
+      return onePerPerson(userId, async () => {
+        await refreshRow(row, true).catch((err: unknown) => {
+          throw err instanceof IcalBusy ? busy() : err;
+        });
+        return view((await store.get(id))!);
+      });
     },
 
     /** Test a link before saving: how many events it has in the kept window, or what is wrong. Nothing is kept. */
-    async test(rawUrl: unknown): Promise<{ ok: true; count: number } | { ok: false; problem: LinkProblemCode }> {
-      let url: string;
-      try {
-        url = normalizeCalendarUrl(typeof rawUrl === 'string' ? rawUrl : '', { allowPrivateHosts: deps.allowPrivateHosts });
-        const events = await read(url, now());
-        return { ok: true, count: events.length };
-      } catch (err) {
-        return { ok: false, problem: err instanceof LinkProblem ? err.code : 'UNREACHABLE' };
-      }
+    async test(userId: string, rawUrl: unknown): Promise<{ ok: true; count: number } | { ok: false; problem: LinkProblemCode }> {
+      return onePerPerson(userId, async () => {
+        try {
+          const url = normalizeCalendarUrl(typeof rawUrl === 'string' ? rawUrl : '', { allowPrivateHosts: deps.allowPrivateHosts });
+          const events = await read(url, now());
+          return { ok: true as const, count: events.length };
+        } catch (err) {
+          if (err instanceof IcalBusy) throw busy();
+          return { ok: false as const, problem: err instanceof LinkProblem ? err.code : 'UNREACHABLE' };
+        }
+      });
     },
 
     /**

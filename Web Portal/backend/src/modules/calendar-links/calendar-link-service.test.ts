@@ -6,7 +6,7 @@ import { createSecretBox } from '../settings/secret-box';
 import { createMemoryCalendarLinkStore } from './calendar-link-store';
 import { createCalendarLinkService } from './calendar-link-service';
 import { LinkProblem } from './ical-fetch';
-import { IcalTooBig } from './ical-parse';
+import { IcalBusy, IcalTooBig } from './ical-parse';
 
 // Calendar integration: pasted calendar links — the person's own, encrypted, shown again only as a host.
 const NOW = new Date('2027-01-10T08:00:00Z');
@@ -85,10 +85,10 @@ describe('calendar link service', () => {
   it('test: a count, or what is wrong — nothing saved', async () => {
     const fetchText = vi.fn(async (_url: string) => ICS);
     const { service, mem } = setup(fetchText);
-    expect(await service.test(GOOD)).toEqual({ ok: true, count: 2 });
+    expect(await service.test('u1', GOOD)).toEqual({ ok: true, count: 2 });
     fetchText.mockRejectedValueOnce(new LinkProblem('TIMEOUT'));
-    expect(await service.test(GOOD)).toEqual({ ok: false, problem: 'TIMEOUT' });
-    expect(await service.test('https://localhost/a.ics')).toEqual({ ok: false, problem: 'NOT_ALLOWED' });
+    expect(await service.test('u1', GOOD)).toEqual({ ok: false, problem: 'TIMEOUT' });
+    expect(await service.test('u1', 'https://localhost/a.ics')).toEqual({ ok: false, problem: 'NOT_ALLOWED' });
     expect(mem.links.size).toBe(0);
   });
 
@@ -110,7 +110,7 @@ describe('calendar link reads (review, 18 Dec 2026)', () => {
     const mem = createMemoryCalendarLinkStore();
     const box = createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]);
     const service = createCalendarLinkService({ store: mem.store, box, fetchText: async () => ICS, timeZone: 'Asia/Muscat', now: () => NOW, parse: async () => { throw new IcalTooBig(); } });
-    expect(await service.test(GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' });
+    expect(await service.test('u1', GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' });
   });
 
   it('the sweep reads 4 links at a time and keeps taking more while it has time', async () => {
@@ -167,7 +167,8 @@ describe('calendar link reads (review, 18 Dec 2026)', () => {
     const row = await mem.store.add({ userId: 'u1', name: 'A', color: '#000000', urlEnc: createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]).encrypt(GOOD), urlHint: 'x' });
     const first = service.refresh('u1', row.id);
     await new Promise((r) => setTimeout(r, 5));
-    await service.refresh('u1', row.id); // the first read still holds the link: no second read
+    expect(await service.refreshDue()).toBe(0); // the first read still holds the link: the sweep leaves it
+    await expect(service.refresh('u1', row.id)).rejects.toMatchObject({ status: 429 }); // one read a person at a time
     expect(fetchText).toHaveBeenCalledTimes(1);
     release(ICS);
     await first;
@@ -177,6 +178,53 @@ describe('calendar link reads (review, 18 Dec 2026)', () => {
     await service.refresh('u1', row.id);
     expect(mem.links.get(row.id)).toMatchObject({ status: 'ok', problem: null });
     expect(mem.links.get(row.id)!.readingUntil).toBeNull();
+  });
+});
+
+describe('calendar link reads — busy readers (re-review, 18 Dec 2026)', () => {
+  const box = createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]);
+  const busySetup = () => {
+    const mem = createMemoryCalendarLinkStore();
+    const parse = vi.fn(async (): Promise<never> => { throw new IcalBusy(); });
+    let clock = NOW;
+    const service = createCalendarLinkService({ store: mem.store, box, fetchText: async () => ICS, timeZone: 'Asia/Muscat', now: () => clock, parse });
+    return { mem, parse, service, setClock: (d: Date) => (clock = d) };
+  };
+
+  it('the sweep leaves a link for its next turn when every reader is busy (never marked failed)', async () => {
+    const { mem, service, parse, setClock } = busySetup();
+    const row = await mem.store.add({ userId: 'u1', name: 'A', color: '#000000', urlEnc: box.encrypt(GOOD), urlHint: 'x' });
+    expect(await service.refreshDue()).toBe(1);
+    expect(mem.links.get(row.id)).toMatchObject({ status: 'new', problem: null, failures: 0, nextTryAt: null, readingUntil: null });
+    setClock(new Date(NOW.getTime() + 5 * 60_000));
+    expect(await service.refreshDue()).toBe(1); // tried again on the next turn
+    expect(parse).toHaveBeenCalledTimes(2);
+  });
+
+  it('Add keeps the link (read later); Test and Refresh answer "try again shortly" (429)', async () => {
+    const { mem, service } = busySetup();
+    const made = await service.add('u1', { name: 'A', color: '#000000', url: GOOD });
+    expect(made).toMatchObject({ status: 'new', problem: null });
+    expect(mem.links.get(made.id)).toMatchObject({ failures: 0, readingUntil: null });
+    await expect(service.test('u1', GOOD)).rejects.toMatchObject({ status: 429 });
+    await expect(service.refresh('u1', made.id)).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('one Test, Add or Refresh at a time for each person', async () => {
+    const waiting: Array<(v: string) => void> = [];
+    const fetchText = vi.fn(() => new Promise<string>((r) => waiting.push(r)));
+    const { service } = setup(fetchText as never);
+    const first = service.test('u1', GOOD);
+    await new Promise((r) => setTimeout(r, 5));
+    await expect(service.test('u1', GOOD)).rejects.toMatchObject({ status: 429 });
+    await expect(service.add('u1', { name: 'A', color: '#000000', url: GOOD })).rejects.toMatchObject({ status: 429 });
+    const other = service.test('u2', GOOD); // someone else is not held up
+    await new Promise((r) => setTimeout(r, 5));
+    expect(fetchText).toHaveBeenCalledTimes(2);
+    for (const r of waiting) r(ICS);
+    await Promise.all([first, other]);
+    fetchText.mockImplementation(async () => ICS);
+    expect(await service.test('u1', GOOD)).toEqual({ ok: true, count: 2 }); // free again afterwards
   });
 });
 

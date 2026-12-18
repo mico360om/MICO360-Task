@@ -90,5 +90,6 @@
   "Private iCal address": "عنوان iCal الخاص",
   "Kept encrypted. It is not shown again after you add it.": "يُحفظ مشفّرًا. لن يظهر مرة أخرى بعد إضافته.",
   "Colour {code}": "اللون {code}",
-  "Add calendar": "إضافة التقويم"
+  "Add calendar": "إضافة التقويم",
+  "A calendar is being read. Try again in a moment.": "يُقرأ تقويم الآن. حاول مرة أخرى بعد لحظة."
 }

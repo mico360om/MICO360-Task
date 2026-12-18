@@ -40,7 +40,12 @@ export function linkProblemWords(code: string | null): string {
   }
 }
 
-const problemOf = (e: unknown, fallback: string) => (e instanceof ApiError && e.status < 500 && e.message ? (e.status === 429 ? t('Too many tries. Wait a minute and try again.') : e.message) : fallback);
+const problemOf = (e: unknown, fallback: string) => {
+  if (!(e instanceof ApiError) || e.status >= 500 || !e.message) return fallback;
+  // Every calendar reader busy, or one of this person's reads still going: try again shortly.
+  if (e.code === 'CALENDAR_BUSY') return t('A calendar is being read. Try again in a moment.');
+  return e.status === 429 ? t('Too many tries. Wait a minute and try again.') : e.message;
+};
 
 export function CalendarLinksSettings() {
   const qc = useQueryClient();

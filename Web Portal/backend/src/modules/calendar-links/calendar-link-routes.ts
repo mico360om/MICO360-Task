@@ -11,7 +11,7 @@ import type { CalendarLinkService } from './calendar-link-service';
  *   own  POST          /users/me/calendar-links/test          test a link before saving it (nothing kept)
  *
  * Someone else's link answers 404. Reading a link reaches out to another server, so test and refresh are limited
- * (10 a minute per person). The audit log gets who and when, never the address.
+ * (10 a minute per person, and one read at a time each). The audit log gets who and when, never the address.
  */
 export interface CalendarLinkRouteDeps {
   service: CalendarLinkService;
@@ -45,7 +45,7 @@ export async function registerCalendarLinkRoutes(app: FastifyInstance, deps: Cal
     return reply.status(201).send({ data: made });
   });
 
-  app.post('/users/me/calendar-links/test', reads, async (req) => ({ data: await service.test(body(req).url) }));
+  app.post('/users/me/calendar-links/test', reads, async (req) => ({ data: await service.test(req.user!.id, body(req).url) }));
 
   app.patch('/users/me/calendar-links/:id', { preHandler: guard.authenticate }, async (req) => {
     const b = body(req);
