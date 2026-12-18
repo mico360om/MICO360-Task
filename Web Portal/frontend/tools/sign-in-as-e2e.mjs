@@ -174,7 +174,9 @@ await block('Acting as the person', async () => {
   check(12, 'their devices: 403', dev.status === 403);
   const again = await api(as, 'POST', `/admin/users/${sara.id}/impersonate`, { refreshToken: 'x' });
   check(13, 'Sign in as again from inside: 403', again.status === 403);
-  await page.goto(`${BASE}/settings`);
+  // Final test (19 Dec 2026): My settings shows one category at a time since 1.41 (My settings v2); the note and the
+  // password controls are under Security, so open that category (as a person does from the menu).
+  await page.goto(`${BASE}/settings#security`);
   await page.getByText('You’re signed in as someone else').waitFor({ timeout: 10000 });
   check(14, 'Settings: no Change password or two-step while signed in as them', (await page.getByRole('link', { name: 'Change password' }).count()) === 0);
 });
