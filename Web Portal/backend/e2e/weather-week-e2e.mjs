@@ -128,7 +128,7 @@ async function openDetails(page) {
   // A frame for the panel to settle (it opens with a short scale-in).
   await page.waitForTimeout(300);
 }
-const SHORT_DAY = (i) => new Date(Date.now() + i * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+const SHORT_DAY = (i) => new Date(Date.now() + 14400e3 + i * 86_400_000).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
 let company;
 let building;
@@ -158,6 +158,8 @@ await block('API: the reading carries today’s details and 7 days', async () =>
   check('feels like, humidity, wind', w?.feelsLike === 34.2 && w?.humidity === 58 && w?.wind === 12.4, JSON.stringify(w));
   check('rain chance, UV, sunrise, sunset (the city’s clock)', w?.rainChance === 10 && w?.uv === 8.35 && w?.sunrise === '06:50' && w?.sunset === '17:21');
   check('7 days, the first is today’s high and low', w?.days?.length === 7 && w.days[0].high === 33.2 && w.days[0].low === 24.6);
+  check('the city’s offset kept (which date is its today)', w?.utcOffsetSeconds === 14400, String(w?.utcOffsetSeconds));
+  check('the first day is the city’s today, with its own sunrise / sunset / UV', w?.days?.[0]?.date === new Date(Date.now() + 14400e3).toISOString().slice(0, 10) && w.days[0].sunrise === '06:50' && w.days[0].uv === 8.35);
   const d = (await call(null, 'GET', '/door/weather', undefined, { 'x-door-token': tokens.en })).body.data.weather;
   check('a door screen gets its building’s 7 days (Salalah)', d?.days?.length === 7 && d.days[0].high === 28.1, JSON.stringify(d?.days?.[0]));
 });

@@ -51,7 +51,9 @@ export function startWeatherStub(port) {
     if (url.pathname === '/v1/forecast') {
       if (failing) return send(res, 503, { error: true, reason: 'down for the test' });
       const w = WEATHER[Number(url.searchParams.get('latitude')).toFixed(2)] ?? { temperature_2m: 20, weather_code: 0, is_day: 1, max: 24, min: 15 };
-      const today = new Date().toISOString().slice(0, 10);
+      // The places are in Oman (UTC+4): "today" is the city's date, as Open-Meteo's timezone=auto gives it.
+      const OFFSET = 4 * 3600;
+      const today = new Date(Date.now() + OFFSET * 1000).toISOString().slice(0, 10);
       const base = {
         latitude: Number(url.searchParams.get('latitude')),
         longitude: Number(url.searchParams.get('longitude')),
@@ -64,6 +66,7 @@ export function startWeatherStub(port) {
       const pick = (list, i) => list[i % list.length];
       return send(res, 200, {
         ...base,
+        utc_offset_seconds: OFFSET,
         current: { ...base.current, apparent_temperature: Math.round((w.temperature_2m + 2.8) * 10) / 10, relative_humidity_2m: 58, wind_speed_10m: 12.4 },
         daily: {
           time: Array.from({ length: n }, (_, i) => day(i)),
