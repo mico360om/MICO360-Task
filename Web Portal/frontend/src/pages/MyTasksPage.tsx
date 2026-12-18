@@ -69,6 +69,11 @@ const CheckIcon = (
   </svg>
 );
 
+/** Where My Tasks' status choice is kept for the person (Open on a first visit). */
+const STATUS_PREF = 'mytasks.status';
+/** Speed check (18 Dec 2026, item 7): rows drawn at a time ("Show more" adds as many). */
+const PAGE = 50;
+
 const P_RANK: Record<Priority, number> = { SUPER_URGENT: -1, URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
 
 type View = 'grid' | 'list' | 'table';
@@ -158,7 +163,11 @@ export function MyTasksPage() {
   const [project, setProject] = useState('');
   // Filtered to one project: New task starts in it.
   useCurrentProject(project);
-  const [status, setStatus] = useState('');
+  // Speed and ease-of-use check (18 Dec 2026, item 6): a first visit opens on Open — what is still to do, the
+  // overdue first (the due-date sort) — not on everything with finished work at the top. The person's own choice
+  // (All, Completed, a status) is kept on this device and shown next time.
+  const [status, setStatus] = useState(() => readUserValue(useAuthStore.getState().user?.id, STATUS_PREF) ?? OPEN_STATUS);
+  useEffect(() => { writeUserValue(userId, STATUS_PREF, status); }, [status, userId]);
   const [priority, setPriority] = useState('');
   const [assignee, setAssignee] = useState('');
   const [due, setDue] = useState('');
@@ -288,14 +297,15 @@ export function MyTasksPage() {
   const today = companyTodayKey(timeZone);
 
   const counts = useMemo(() => {
-    let open = 0, overdue = 0, done = 0, upcoming = 0;
+    let open = 0, overdue = 0, done = 0, upcoming = 0, dueToday = 0;
     for (const e of enriched) {
       if (e.done) done += 1;
       else if (e.waits) upcoming += 1;
       else open += 1;
       if (e.overdue) overdue += 1;
+      if (e.dueToday && !e.done) dueToday += 1;
     }
-    return { total: enriched.length, open, overdue, upcoming, done };
+    return { total: enriched.length, open, overdue, upcoming, done, dueToday };
   }, [enriched]);
 
   const filtersActive = !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
@@ -314,6 +324,13 @@ export function MyTasksPage() {
 
   // As shown: today's, then Upcoming (the task panel's Previous / Next and a Shift-click's range follow it).
   const shownRows = useMemo(() => [...todayRows, ...upcomingRows], [todayRows, upcomingRows]);
+  // Speed check (18 Dec 2026, item 7): 50 rows drawn at a time (an administrator's list drew 81,000 screen elements);
+  // the count, Select all, the PDF and the panel's Previous / Next still use every task. A new filter or sort starts over.
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [project, status, priority, assignee, due, picked, fieldFilter, sort]);
+  const todayDrawn = useMemo(() => todayRows.slice(0, limit), [todayRows, limit]);
+  const upcomingDrawn = useMemo(() => upcomingRows.slice(0, Math.max(0, limit - todayRows.length)), [upcomingRows, limit, todayRows.length]);
+  const notDrawn = shownRows.length - todayDrawn.length - upcomingDrawn.length;
   const sortedIds = useMemo(() => shownRows.map((e) => e.task.id), [shownRows]);
   const shownRefs = useMemo<SelRef[]>(() => shownRows.map((e) => taskRef(e.task)), [shownRows]);
   const toggleSelect = (t: ApiTask, shift: boolean) => sel.toggle(taskRef(t), { shift, order: shownRefs });
@@ -457,6 +474,7 @@ export function MyTasksPage() {
           <Chip active={!filtersActive} onClick={clearFilters} label={tx('All')} value={counts.total} />
           <Chip active={status === OPEN_STATUS} onClick={() => setStatus(status === OPEN_STATUS ? '' : OPEN_STATUS)} label={tx('Open')} value={counts.open} tone="info" />
           <Chip active={due === 'overdue'} onClick={() => setDue(due === 'overdue' ? '' : 'overdue')} label={tx('Overdue')} value={counts.overdue} tone="overdue" />
+          <Chip active={due === 'today'} onClick={() => setDue(due === 'today' ? '' : 'today')} label={tx('Due today')} value={counts.dueToday} tone="info" />
           {counts.upcoming > 0 || due === 'upcoming' ? (
             <Chip active={due === 'upcoming'} onClick={() => setDue(due === 'upcoming' ? '' : 'upcoming')} label={tx('Upcoming')} value={counts.upcoming} tone="info" />
           ) : null}
@@ -557,17 +575,24 @@ export function MyTasksPage() {
               )}
             </p>
           </div>
-          {todayRows.length ? <section aria-label={tx('Your tasks')}>{rowsView(todayRows, msg('My tasks'))}</section> : null}
+          {todayDrawn.length ? <section aria-label={tx('Your tasks')}>{rowsView(todayDrawn, msg('My tasks'))}</section> : null}
           {/* Tasks scheduled for the future: the ones waiting for a later start day. */}
-          {upcomingRows.length ? (
+          {upcomingDrawn.length ? (
             <section aria-label={tx('Upcoming')} className={todayRows.length ? 'mt-6' : ''}>
               <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <h2 className="text-sm font-semibold text-ink">{tx('Upcoming')}</h2>
                 <span className="text-xs font-semibold tabular-nums text-ink-2">{upcomingRows.length}</span>
                 <p className="basis-full text-xs text-ink-2 sm:basis-auto">{tx('Scheduled to start later — each joins your list on its start day.')}</p>
               </div>
-              {rowsView(upcomingRows, msg('Upcoming tasks'))}
+              {rowsView(upcomingDrawn, msg('Upcoming tasks'))}
             </section>
+          ) : null}
+          {notDrawn > 0 ? (
+            <div className="mt-4 flex justify-center">
+              <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={() => setLimit((l) => l + PAGE)}>
+                {tx('Show {count} more', { count: Math.min(notDrawn, PAGE) })}
+              </Button>
+            </div>
           ) : null}
         </>
       )}

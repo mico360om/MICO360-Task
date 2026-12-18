@@ -22,6 +22,8 @@ const PROJECTS = [
 beforeEach(() => {
   localStorage.clear();
   useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+  // Someone who chose "All" (a first visit opens on Open — MyTasksPage.speed.test).
+  localStorage.setItem(userStorageKey('u1', 'mytasks.status'), '');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
@@ -132,7 +134,7 @@ describe('My Tasks: Grid | List | Table (1.23.0)', () => {
     expect(screen.getByRole('columnheader', { name: /Start date/ })).toBeInTheDocument();
   });
 
-  it('draws every task (as Grid and List do); "Select all 105" selects every one', async () => {
+  it('draws 50 rows at a time (as Grid and List do — speed check, 18 Dec 2026); "Select all 105" selects every one', async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 105 }, (_, i) => t(`m${i}`, `FIN-${i + 10}`, `Work ${i}`, 'NORMAL', null));
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -144,9 +146,12 @@ describe('My Tasks: Grid | List | Table (1.23.0)', () => {
     localStorage.setItem(userStorageKey('u1', 'mytasks.view'), 'table');
     show();
     await screen.findByRole('table');
-    await waitFor(() => expect(screen.getAllByRole('rowheader')).toHaveLength(105));
-    expect(screen.queryByRole('button', { name: /^Show \d+ more/ })).toBeNull();
+    await waitFor(() => expect(screen.getAllByRole('rowheader')).toHaveLength(50));
     await user.click(screen.getByRole('checkbox', { name: 'Select all 105' }));
+    expect(screen.getAllByRole('checkbox', { name: /^Select FIN-/, checked: true })).toHaveLength(50);
+    await user.click(screen.getByRole('button', { name: 'Show 50 more' }));
+    await user.click(screen.getByRole('button', { name: 'Show 5 more' }));
     expect(screen.getAllByRole('checkbox', { name: /^Select FIN-/, checked: true })).toHaveLength(105);
+    expect(screen.queryByRole('button', { name: /^Show \d+ more/ })).toBeNull();
   });
 });

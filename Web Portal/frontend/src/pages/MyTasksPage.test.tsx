@@ -6,11 +6,16 @@ import userEvent from '@testing-library/user-event';
 import { MyTasksPage } from './MyTasksPage';
 import { useTaskSteps } from '../lib/task-steps';
 import { useAuthStore } from '../stores/auth-store';
+import { userStorageKey } from '../lib/user-storage';
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 }
 beforeEach(() => {
+  // These checks read everything: someone who chose "All" (a first visit opens on Open — MyTasksPage.speed.test).
+  localStorage.clear();
+  useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+  localStorage.setItem(userStorageKey('u1', 'mytasks.status'), '');
   vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{ id: 't1', key: 'MICO-1', title: 'Prepare report', description: null, projectId: 'p1', columnId: 'c1', position: 0, priority: 'HIGH', startDate: null, dueDate: null, progress: 20, completedAt: null, createdAt: '', updatedAt: '' }] })));
 });
 afterEach(() => vi.restoreAllMocks());
@@ -159,7 +164,8 @@ describe('MyTasksPage', () => {
           </MemoryRouter>
         </QueryClientProvider>,
       );
-      expect(await screen.findByText('Due today')).toBeInTheDocument();
+      // On the task (the "Due today" chip says it too).
+      expect(within(await screen.findByRole('region', { name: 'Your tasks' })).getByText('Due today')).toBeInTheDocument();
       expect(screen.queryByText(/overdue ·/i)).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();

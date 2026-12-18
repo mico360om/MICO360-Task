@@ -25,6 +25,8 @@ beforeEach(() => {
   localStorage.clear();
   posts = [];
   useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: [] }, accessToken: 'at', refreshToken: 'rt' });
+  // Someone who chose "All" (a first visit opens on Open — MyTasksPage.speed.test).
+  localStorage.setItem(userStorageKey('u1', 'mytasks.status'), '');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
