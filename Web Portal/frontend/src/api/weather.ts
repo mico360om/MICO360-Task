@@ -12,10 +12,39 @@ export interface WeatherNow {
   isDay: boolean;
   high: number | null;
   low: number | null;
+  /**
+   * Weather week (18 Dec 2026): today's details and the 7 days. Optional: a reading kept from before (an older server,
+   * a cached page) has none of them — each missing one is simply not shown.
+   */
+  /** "Feels like", °C. */
+  feelsLike?: number | null;
+  /** 0–100 %. */
+  humidity?: number | null;
+  /** km/h. */
+  wind?: number | null;
+  /** Today's highest chance of rain, 0–100 %. */
+  rainChance?: number | null;
+  /** Today's highest UV index. */
+  uv?: number | null;
+  /** The city's own clock time, "06:50". */
+  sunrise?: string | null;
+  sunset?: string | null;
+  days?: WeatherDay[] | null;
   /** When the server last read it from Open-Meteo (ISO). */
   observedAt: string;
   /** Open-Meteo failed just now: this is the last good reading. */
   stale: boolean;
+}
+
+/** Weather week (18 Dec 2026): one day of the 7-day forecast, the place's own day (°C). */
+export interface WeatherDay {
+  /** YYYY-MM-DD: the first is the place's today. */
+  date: string;
+  code: number | null;
+  high: number | null;
+  low: number | null;
+  /** The day's highest chance of rain, 0–100 %. */
+  rainChance: number | null;
 }
 
 /** enabled false: switched off (the site, or the door's design); weather null: nothing to show. */

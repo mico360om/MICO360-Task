@@ -58,5 +58,14 @@
   "Off for the whole site": "متوقف للموقع كله",
   "Show the weather on {name}": "إظهار الطقس في {name}",
   "Open Weather": "فتح الطقس",
-  "The weather on the top bar and the door screens: on or off, and each company’s and building’s city.": "الطقس في الشريط العلوي وعلى شاشات الأبواب: تشغيله أو إيقافه، ومدينة كل شركة وكل مبنى."
+  "The weather on the top bar and the door screens: on or off, and each company’s and building’s city.": "الطقس في الشريط العلوي وعلى شاشات الأبواب: تشغيله أو إيقافه، ومدينة كل شركة وكل مبنى.",
+  "weather|{n} km/h": "{n} كم/س",
+  "weather|{n} mph": "{n} ميل/س",
+  "weather|Today": "اليوم",
+  "uv|Low": "منخفضة",
+  "uv|Moderate": "متوسطة",
+  "uv|High": "عالية",
+  "uv|Very high": "عالية جدًا",
+  "uv|Extreme": "شديدة جدًا",
+  "uv|{level} ({uv})": "{level} ({uv})"
 }
