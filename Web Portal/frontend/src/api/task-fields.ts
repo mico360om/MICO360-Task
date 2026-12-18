@@ -36,12 +36,25 @@ export interface TaskFieldInput {
   archived?: boolean;
 }
 
+/** At most this many project ids in one GET /task-fields (the server reads up to 300; this keeps the address short). */
+export const TASK_FIELDS_PER_REQUEST = 150;
+
 export function taskFieldsApi(client: ApiClient) {
   return {
     forProject: (projectId: string) => client.get<{ data: ProjectTaskFields }>(`/projects/${projectId}/task-fields`).then((r) => r.data),
-    /** Several projects' fields in one request (speed check, 18 Dec 2026), by project id; a project the person can't see is left out. */
-    forProjects: (projectIds: readonly string[]) =>
-      client.get<{ data: Record<string, ApiTaskField[]> }>(`/task-fields?projectIds=${encodeURIComponent(projectIds.join(','))}`).then((r) => r.data),
+    /**
+     * Several projects' fields at once (speed check, 18 Dec 2026), by project id; a project the person can't see is left
+     * out. Review fix: the server reads at most 300 ids a request, so very many go in requests of TASK_FIELDS_PER_REQUEST
+     * (side by side), the answers merged.
+     */
+    forProjects: async (projectIds: readonly string[]) => {
+      const chunks: string[][] = [];
+      for (let i = 0; i < projectIds.length; i += TASK_FIELDS_PER_REQUEST) chunks.push(projectIds.slice(i, i + TASK_FIELDS_PER_REQUEST));
+      const parts = await Promise.all(
+        chunks.map((ids) => client.get<{ data: Record<string, ApiTaskField[]> }>(`/task-fields?projectIds=${encodeURIComponent(ids.join(','))}`).then((r) => r.data)),
+      );
+      return Object.assign({}, ...parts) as Record<string, ApiTaskField[]>;
+    },
     create: (projectId: string, input: TaskFieldInput) => client.post<{ data: ApiTaskField }>(`/projects/${projectId}/task-fields`, input).then((r) => r.data),
     update: (projectId: string, fieldId: string, patch: TaskFieldInput) => client.put<{ data: ApiTaskField }>(`/projects/${projectId}/task-fields/${fieldId}`, patch).then((r) => r.data),
     reorder: (projectId: string, orderedIds: string[]) => client.put<{ data: ApiTaskField[] }>(`/projects/${projectId}/task-fields/order`, { orderedIds }).then((r) => r.data),

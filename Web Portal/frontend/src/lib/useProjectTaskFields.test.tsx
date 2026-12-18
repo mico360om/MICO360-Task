@@ -39,6 +39,31 @@ describe('useTaskFieldsOf', () => {
     expect(urls.filter((u) => u.includes('task-fields'))).toEqual(['/task-fields?projectIds=p1%2Cp2%2Cp3']);
   });
 
+  // Review fix (Dec 2026): the server reads at most 300 projects a request (and a very long address is refused), so an
+  // administrator with more projects lost the rest's columns. The ids go in requests of at most 300, answers merged.
+  it('very many projects: requests of at most 300 ids each, the answers merged', async () => {
+    const ids = Array.from({ length: 650 }, (_, i) => `proj${String(i).padStart(4, '0')}`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        urls.push(u.replace(/^.*\/api\/v1/, ''));
+        const asked = decodeURIComponent(new URL(u, 'http://test.local').searchParams.get('projectIds') ?? '').split(',');
+        const data = Object.fromEntries(asked.slice(0, 300).map((id) => [id, [field(`f-${id}`)]]));
+        return new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    const { result } = renderHook(() => useTaskFieldsOf(ids), { wrapper });
+    await waitFor(() => expect(result.current.get('proj0649')?.map((f) => f.id)).toEqual(['f-proj0649']));
+    expect(result.current.get('proj0000')?.map((f) => f.id)).toEqual(['f-proj0000']);
+    expect(result.current.get('proj0300')?.map((f) => f.id)).toEqual(['f-proj0300']);
+    const asks = urls.filter((u) => u.includes('task-fields'));
+    expect(asks.length).toBeGreaterThanOrEqual(3);
+    for (const u of asks) expect(decodeURIComponent(u.split('projectIds=')[1]!).split(',').length).toBeLessThanOrEqual(300);
+    // Every id asked for exactly once.
+    expect(asks.flatMap((u) => decodeURIComponent(u.split('projectIds=')[1]!).split(',')).sort()).toEqual(ids);
+  });
+
   it('one project: its own list, as before', async () => {
     const { result } = renderHook(() => useTaskFieldsOf(['p9']), { wrapper });
     await waitFor(() => expect(result.current.get('p9')?.map((f) => f.id)).toEqual(['f9']));
