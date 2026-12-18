@@ -265,9 +265,7 @@ export function FinalMinutesSection({
           approved={status === 'FINAL'}
           emailed={Array.isArray(sendsQ.data) && sendsQ.data.some((s) => s.final)}
           busy={busy || aiBusy}
-          drafting={aiBusy}
           approving={approveMut.isPending}
-          onDraft={() => startDraft('ai')}
           onApprove={canFinalize ? approve : undefined}
           onEmail={canFinalize ? onEmail : undefined}
         />
@@ -516,9 +514,7 @@ function NextSteps({
   approved,
   emailed,
   busy,
-  drafting,
   approving,
-  onDraft,
   onApprove,
   onEmail,
 }: {
@@ -527,9 +523,7 @@ function NextSteps({
   approved: boolean;
   emailed: boolean;
   busy: boolean;
-  drafting: boolean;
   approving: boolean;
-  onDraft: () => void;
   /** Absent: not theirs to approve (1.26: the people invited write the draft only). */
   onApprove?: () => void;
   onEmail?: () => void;
@@ -537,9 +531,8 @@ function NextSteps({
   const done = [notes || drafted, drafted, approved, approved && emailed];
   const current = done.indexOf(false);
   const next =
-    current === -1 ? null : current <= 1 ? (
-      <Button type="button" size="sm" loading={drafting} disabled={busy} onClick={onDraft} className={TOUCH_TALL}>{tx('Draft with AI')}</Button>
-    ) : current === 2 ? (
+    // Speed pass (Dec 2026, audit fix 9): no Draft with AI here — the card below has it, beside Start from the notes.
+    current === -1 || current <= 1 ? null : current === 2 ? (
       onApprove ? <Button type="button" size="sm" loading={approving} disabled={busy} onClick={onApprove} className={TOUCH_TALL}>{tx('Approve')}</Button> : null
     ) : onEmail ? (
       <Button type="button" size="sm" onClick={onEmail} className={TOUCH_TALL}>{tx('Email minutes…')}</Button>
@@ -556,7 +549,7 @@ function NextSteps({
             <span aria-hidden="true" className="tabular-nums">{done[i] ? '✓' : i + 1}</span>
             {tx(label)}
             {done[i] ? <span className="sr-only"> {' '}{tx('(done)')}</span> : null}
-            {i < STEPS.length - 1 ? <span aria-hidden="true" className="ms-1 text-ink-3">→</span> : null}
+            {i < STEPS.length - 1 ? <span aria-hidden="true" data-step-arrow className="ms-1 inline-block text-ink-3 rtl:-scale-x-100">→</span> : null}
           </li>
         ))}
       </ol>

@@ -401,13 +401,25 @@ describe('Final minutes: the next steps of a finished meeting', () => {
   const steps = () => screen.findByRole('navigation', { name: 'Next steps' });
   const stepTexts = (bar: HTMLElement) => within(bar).getAllByRole('listitem').map((li) => `${li.textContent}${li.getAttribute('aria-current') ? ' <' : ''}`);
 
-  it('notes taken, no Final MOM yet: the Final MOM is next — Draft with AI', async () => {
+  // Speed pass (Dec 2026, audit fix 9): one Draft with AI button — the card's, beside Start from the notes.
+  it('notes taken, no Final MOM yet: the Final MOM is next — one Draft with AI (the card’s), none in the steps', async () => {
     renderFinished();
     const bar = await steps();
     await waitFor(() => expect(stepTexts(bar)).toEqual([expect.stringMatching(/Notes.*done/), expect.stringMatching(/Final MOM.* <$/), expect.stringMatching(/^3?Approved/), expect.stringMatching(/Emailed/)]));
     answer['POST /meetings/m1/final-minutes/draft'] = () => json({ data: { source: 'ai', joined: false, aiDraft: running } }, 202);
-    await userEvent.click(within(bar).getByRole('button', { name: 'Draft with AI' }));
+    expect(within(bar).queryByRole('button', { name: 'Draft with AI' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Draft with AI' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/draft'))?.body).toEqual({ source: 'ai', background: true }));
+  });
+
+  // Speed pass (Dec 2026): in Arabic (right to left) the arrows between the steps point the way the steps read.
+  it('the arrows between the steps turn round in right-to-left pages', async () => {
+    renderFinished();
+    const bar = await steps();
+    const arrows = bar.querySelectorAll('[data-step-arrow]');
+    expect(arrows).toHaveLength(3);
+    for (const a of arrows) expect(a.className).toMatch(/(^|\s)rtl:-scale-x-100(\s|$)/);
   });
 
   it('a draft written: Approved is next — Approve marks it final', async () => {
