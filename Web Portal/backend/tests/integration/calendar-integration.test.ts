@@ -45,7 +45,10 @@ const giveRole = async (userId: string, name: string) => {
  * Fabrikam (C2): out (on P3's team). P2 is Contoso's, nobody's team but the boss leads it as a company Manager.
  */
 async function world() {
-  const [admin, boss, pm, emp, out] = await Promise.all(['admin', 'boss', 'pm', 'emp', 'out'].map(person));
+  // One at a time: five users made at once can deadlock on MySQL (seen under a loaded run).
+  const made = [];
+  for (const name of ['admin', 'boss', 'pm', 'emp', 'out']) made.push(await person(name));
+  const [admin, boss, pm, emp, out] = made;
   await giveRole(admin!.id, 'ADMIN');
   await giveRole(boss!.id, 'MANAGER');
   const c1 = await prisma.company.create({ data: { name: 'Contoso', code: 'PCDCI1', members: { create: [boss!, pm!, emp!].map((u) => ({ userId: u.id })) } } });
