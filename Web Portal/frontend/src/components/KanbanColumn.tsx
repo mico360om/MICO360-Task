@@ -7,6 +7,7 @@ import { CardMenu, type CardMenuItem } from './board/CardMenu';
 import { SelectAllBox, TaskSelectBox } from './bulk/select-boxes';
 import { t } from '../lib/i18n';
 import { columnName } from '../lib/column-words';
+import { shownCards } from '../lib/board-paging';
 
 /** Bulk changes' Select mode on the board: the cards' boxes and each column's "Select all" box. */
 export interface BoardSelect {
@@ -48,6 +49,13 @@ export interface KanbanColumnProps {
   lockedHintId?: string;
   /** A read-only board: Space was pressed on this card (the board says why it can't be moved). */
   onLockedKey?: (taskKey: string) => void;
+  /** Board speed (18 Dec 2026): how many cards to draw (the rest behind "Show more"); none: all of them. */
+  limit?: number;
+  /** The card just moved or reordered: drawn even past the limit (where it landed). */
+  pinnedKey?: string | null;
+  /** How many cards "Show more" adds (50). */
+  pageSize?: number;
+  onShowMore?: () => void;
 }
 
 const PLUS = <path d="M12 5v14M5 12h14" />;
@@ -89,13 +97,16 @@ function AddTaskButton({ name, onAddTask }: { name: string; onAddTask: () => voi
   );
 }
 
-export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, dragging = false, fit = false, canDrag = true, select, lockedHintId, onLockedKey }: KanbanColumnProps) {
+export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, dragging = false, fit = false, canDrag = true, select, lockedHintId, onLockedKey, limit, pinnedKey, pageSize = 50, onShowMore }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [collapsed, setCollapsed] = useState(false);
   // Board search (10 Nov): the cards found, of all the column's ("3 of 12"); a card fading out (no longer
   // found after a live change) isn't counted, dragged or opened.
   const searching = column.total !== undefined;
   const found = column.tasks.filter((t) => !t.leaving);
+  // Board speed (18 Dec 2026): a long column draws its first cards only; "Show more" draws the next ones.
+  const drawn = limit === undefined ? column.tasks : shownCards(column.tasks, limit, pinnedKey);
+  const hidden = column.tasks.length - drawn.length;
 
   // Collapsed: a slim vertical rail (still a drop target) that clicks open again.
   if (collapsed) {
@@ -163,8 +174,8 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
         className={fit ? '-mx-1 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-1 pb-1 pt-0.5 compact:gap-1.5' : 'flex min-h-[80px] flex-col gap-2.5 compact:gap-1.5'}
         {...(fit ? { 'data-column-scroll': '' } : {})}
       >
-        <SortableContext items={found.map((t) => t.key)} strategy={verticalListSortingStrategy}>
-          {column.tasks.map((task) => {
+        <SortableContext items={drawn.filter((t) => !t.leaving).map((t) => t.key)} strategy={verticalListSortingStrategy}>
+          {drawn.map((task) => {
             if (task.leaving) {
               // Fades out where it was, then the board drops it (Board: useLeavingCards).
               return (
@@ -194,6 +205,16 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
             );
           })}
         </SortableContext>
+        {hidden > 0 && onShowMore ? (
+          <button
+            type="button"
+            onClick={onShowMore}
+            data-show-more={column.id}
+            className="flex-none rounded-xl border border-dashed border-line px-3 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand/60 hover:bg-brand/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand touch-wide:min-h-11"
+          >
+            {t('Show {count} more', { count: Math.min(hidden, pageSize) })}
+          </button>
+        ) : null}
         {column.tasks.length === 0 ? (
           onAddTask ? (
             // The empty box is itself the way to start the column's first task.

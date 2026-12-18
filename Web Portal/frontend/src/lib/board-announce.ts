@@ -1,5 +1,5 @@
 import type { KanbanColumnData } from '../components/KanbanColumn';
-import { dropIndex } from './board';
+import { afterLastShown, dropIndex } from './board';
 import { msg, t } from './i18n';
 
 /**
@@ -24,7 +24,7 @@ const cardsOf = (c: KanbanColumnData) => c.tasks.filter((t) => !t.leaving);
  * Where the card `activeKey` would land over `overId` (a card's key or a column's id) — the same rule the board's
  * drop uses (dropIndex across columns; the place of the card it is over within its own). Null over nothing.
  */
-export function spotOf(columns: KanbanColumnData[], activeKey: string, overId: string | null, belowOver: boolean): BoardSpot | null {
+export function spotOf(columns: KanbanColumnData[], activeKey: string, overId: string | null, belowOver: boolean, isShown?: (key: string) => boolean): BoardSpot | null {
   if (overId === null) return null;
   const source = columns.find((c) => cardsOf(c).some((t) => t.key === activeKey));
   const dest = columns.find((c) => cardsOf(c).some((t) => t.key === overId)) ?? columns.find((c) => c.id === overId);
@@ -32,11 +32,12 @@ export function spotOf(columns: KanbanColumnData[], activeKey: string, overId: s
   const cards = cardsOf(dest);
   if (dest.id === source.id) {
     const keys = cards.map((t) => t.key);
-    const at = overId === dest.id ? keys.length - 1 : keys.indexOf(overId);
+    // Board speed: a long column's empty space is below its last drawn card (afterLastShown).
+    const at = overId === dest.id ? (isShown ? afterLastShown(keys, isShown) : keys.length) - 1 : keys.indexOf(overId);
     return { columnId: dest.id, column: dest.name, position: at + 1, total: keys.length };
   }
   const total = cards.filter((t) => t.key !== activeKey).length + 1;
-  return { columnId: dest.id, column: dest.name, position: dropIndex({ ...dest, tasks: cards }, overId, activeKey, belowOver) + 1, total };
+  return { columnId: dest.id, column: dest.name, position: dropIndex({ ...dest, tasks: cards }, overId, activeKey, belowOver, isShown) + 1, total };
 }
 
 export const pickedUpText = (task: { key: string; title: string }, spot: BoardSpot) =>

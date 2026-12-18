@@ -28,11 +28,20 @@ export function resolveDrop(
  * Index in `dest` where a card dropped on `overId` should land: the slot of the card it was dropped
  * on (after it when dropped on its lower half), or the end when dropped on the column's empty space.
  */
-export function dropIndex(dest: KanbanColumnData, overId: string, activeKey: string, belowOver: boolean): number {
+export function dropIndex(dest: KanbanColumnData, overId: string, activeKey: string, belowOver: boolean, isShown?: (key: string) => boolean): number {
   const keys = dest.tasks.map((t) => t.key).filter((k) => k !== activeKey);
   const at = keys.indexOf(overId);
-  if (at === -1) return keys.length;
+  if (at === -1) return isShown ? afterLastShown(keys, isShown) : keys.length;
   return belowOver ? at + 1 : at;
+}
+
+/**
+ * Board speed (18 Dec 2026): a long column draws its first 50 cards — its empty space is below the last one DRAWN,
+ * so a card dropped there lands after that one, not after the hidden ones (every card drawn: the end, as before).
+ */
+export function afterLastShown(keys: string[], isShown: (key: string) => boolean): number {
+  for (let i = keys.length - 1; i >= 0; i--) if (isShown(keys[i]!)) return i + 1;
+  return keys.length;
 }
 
 /**

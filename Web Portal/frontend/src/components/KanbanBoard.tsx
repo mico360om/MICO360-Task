@@ -18,7 +18,8 @@ import {
 import { KanbanColumn, type BoardSelect, type KanbanColumnData } from './KanbanColumn';
 import type { CardMenuItem } from './board/CardMenu';
 import { TaskCard } from './TaskCard';
-import { dropIndex } from '../lib/board';
+import { dropIndex, afterLastShown } from '../lib/board';
+import { BOARD_PAGE, nextShown, shownCards } from '../lib/board-paging';
 import { boardCollisionDetection, boardKeyboardCoordinates } from '../lib/board-collision';
 import { BOARD_INSTRUCTIONS, DEFAULT_LOCKED_REASON, cancelledText, cantMoveHint, cantMoveText, droppedText, keepsOrderText, movedText, pickedUpText, spotOf, type BoardSpot } from '../lib/board-announce';
 import { MoveToColumnDialog } from './board/MoveToColumnDialog';
@@ -50,6 +51,8 @@ export interface KanbanBoardProps {
    * card gets focus and when Space is pressed on it, instead of picking it up.
    */
   lockedReason?: string;
+  /** Board speed (18 Dec 2026): the cards a column draws before "Show more" (default 50). */
+  pageSize?: number;
 }
 
 /**
@@ -70,8 +73,18 @@ function isBelow(active: Active, over: Over): boolean {
  * in a body-level portal so it stays visible over the columns' `overflow-hidden` edges and the
  * board's horizontal scroll. The container persists the change via the API (broadcast over realtime).
  */
-export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone, onAddTask, cardMenu, fit = false, select, lockedReason }: KanbanBoardProps) {
+export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone, onAddTask, cardMenu, fit = false, select, lockedReason, pageSize = BOARD_PAGE }: KanbanBoardProps) {
   const canDrag = Boolean(onMove || onReorder);
+  // Board speed (18 Dec 2026): each column draws its first 50 cards ("Show more" adds 50); the card just moved
+  // or reordered always shows, wherever it landed. Moves, counts and search still use every card.
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  const limitOf = (columnId: string) => limits[columnId] ?? pageSize;
+  const isShownIn = (column: KanbanColumnData) => {
+    const shown = new Set(shownCards(column.tasks, limitOf(column.id), pinnedKey).map((t) => t.key));
+    return (key: string) => shown.has(key);
+  };
+  const columnAt = (overId: string) => columns.find((c) => c.tasks.some((t) => t.key === overId)) ?? columns.find((c) => c.id === overId);
   // 12 Dec 2026: every step of a move is said here, politely (dnd-kit's own region is assertive, so it says nothing).
   const [said, setSaid] = useState('');
   const flip = useRef(false);
@@ -114,7 +127,8 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
       return undefined;
     },
     onDragOver: ({ active, over }) => {
-      const spot = over ? spotOf(columns, String(active.id), String(over.id), isBelow(active, over)) : null;
+      const overColumn = over ? columnAt(String(over.id)) : undefined;
+      const spot = over ? spotOf(columns, String(active.id), String(over.id), isBelow(active, over), overColumn ? isShownIn(overColumn) : undefined) : null;
       const last = lastSpot.current;
       if (!spot || (last && last.columnId === spot.columnId && last.position === spot.position)) return undefined;
       lastSpot.current = spot;
@@ -182,17 +196,19 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
       }
       const keys = source.tasks.map((t) => t.key);
       const from = keys.indexOf(activeK);
-      // Dropped on the column's empty space (below the last card) → move to the end.
-      const to = overId === dest.id ? keys.length - 1 : keys.indexOf(overId);
+      // Dropped on the column's empty space (below its last drawn card) → after that card (the end when all are drawn).
+      const to = overId === dest.id ? afterLastShown(keys, isShownIn(dest)) - 1 : keys.indexOf(overId);
       if (from < 0 || to < 0 || from === to) return;
       const next = [...keys];
       next.splice(from, 1);
       next.splice(to, 0, activeK);
+      setPinnedKey(activeK);
       onReorder(source.id, next);
       say(droppedText(dest.name));
     } else if (onMove) {
       // Move to another column, at the slot it was dropped on.
-      onMove(activeK, dest.id, dropIndex(dest, overId, activeK, belowOver));
+      setPinnedKey(activeK);
+      onMove(activeK, dest.id, dropIndex(dest, overId, activeK, belowOver, isShownIn(dest)));
       if (keyboard) keepFocusOn(activeK, dest.id);
       say(droppedText(dest.name));
     } else {
@@ -235,6 +251,10 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
             column={column}
             onTaskClick={onTaskClick}
             onAddTask={onAddTask ? () => onAddTask(column.id) : undefined}
+            limit={limitOf(column.id)}
+            pinnedKey={pinnedKey}
+            pageSize={pageSize}
+            onShowMore={() => setLimits((was) => ({ ...was, [column.id]: nextShown(was[column.id] ?? pageSize, column.tasks.length, pageSize) }))}
             timeZone={timeZone}
             cardMenu={menuFor}
             dragging={activeKey !== null}
@@ -265,6 +285,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
           onChoose={(column) => {
             const key = movingKey;
             setMovingKey(null);
+            setPinnedKey(key);
             onMove?.(key, column.id, column.tasks.filter((t) => !t.leaving && t.key !== key).length);
             keepFocusOn(key, column.id);
             say(t('Moved {key} to {column}.', { key, column: columnName(column.name) }));
