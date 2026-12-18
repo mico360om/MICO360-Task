@@ -63,6 +63,30 @@ afterEach(async () => {
 });
 
 describe('the top bar’s weather', () => {
+  // Speed pass (Dec 2026): the weather is asked once per page — not first without the company, then again with it.
+  it('asks the server once, after the person’s company is known', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const url = String(input);
+        asked.push(url);
+        if (url.endsWith('/me/companies')) await new Promise((r) => setTimeout(r, 30));
+        const body = url.endsWith('/users/me/preferences')
+          ? { timeZone: null, weekStart: null, theme: 'system', locale: 'en' }
+          : url.endsWith('/me/companies')
+            ? { companies: [{ id: 'c1', name: 'Acme', role: 'MEMBER' }], primaryCompanyId: 'c1', siteCompanyCount: 1 }
+            : url.endsWith('/weather')
+              ? answer
+              : {};
+        return new Response(JSON.stringify({ data: body }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    mount();
+    await screen.findByRole('button', { name: /^Weather in Muscat/ });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(asked.filter((u) => u.endsWith('/weather'))).toHaveLength(1);
+  });
+
   it('shows an icon and the temperature; a tap shows the city, the words and today’s high and low', async () => {
     mount();
     const button = await screen.findByRole('button', { name: 'Weather in Muscat, Oman: 31°, Partly cloudy' });

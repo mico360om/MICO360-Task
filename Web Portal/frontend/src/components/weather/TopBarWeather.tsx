@@ -39,11 +39,14 @@ export function TopBarWeather() {
   useLanguage();
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const { shown, unit, known } = usePersonWeatherPrefs();
-  const companyId = useMyCompanies().effective?.id ?? null;
+  const companies = useMyCompanies();
+  const companyId = companies.effective?.id ?? null;
+  // Speed pass (Dec 2026): asked once the company is known — before, it was asked without it, then again with it.
+  const companiesKnown = companies.data !== undefined;
   const q = useQuery({
     queryKey: [...WEATHER_KEY, 'mine', companyId],
     queryFn: () => weatherApi(apiClient).mine(),
-    enabled: signedIn && known && shown,
+    enabled: signedIn && known && shown && companiesKnown,
     staleTime: 10 * 60_000,
     refetchInterval: WEATHER_REFRESH_MS,
     refetchOnWindowFocus: false,
