@@ -139,7 +139,7 @@ export function layersByDay(items: LayerItem[], timeZone: string): Map<string, L
         Number(!a.allDay) - Number(!b.allDay) ||
         (a.startAt && b.startAt ? Date.parse(a.startAt) - Date.parse(b.startAt) : 0) ||
         KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-        a.title.localeCompare(b.title),
+        a.title.localeCompare(b.title, 'en'),
     );
   }
   return days;

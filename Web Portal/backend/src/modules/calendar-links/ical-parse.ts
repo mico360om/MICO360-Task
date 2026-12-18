@@ -374,7 +374,7 @@ const props = (e: RawEvent, name: string) => e.props.filter((p) => p.name === na
  */
 export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTimeZone: string; maxEvents?: number }): ParsedEvent[] {
   const maxEvents = opts.maxEvents ?? MAX_ICAL_EVENTS;
-  const unfolded = text.replace(/^﻿/, '').replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '');
+  const unfolded = text.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '');
   if (!/^BEGIN:VCALENDAR\s*$/im.test(unfolded)) throw new IcalError();
 
   const events: RawEvent[] = [];

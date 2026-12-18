@@ -200,8 +200,8 @@ export function CalendarPage() {
     placeholderData: keepPreviousData,
   });
   // Calendar integration (18 Dec 2026): important events, milestones, project dates, my bookings and my other calendars.
-  const layersQ = useQuery({ queryKey: ['calendar', 'layers', from, to], queryFn: () => calendarLayersApi(apiClient).layers(from, to), placeholderData: keepPreviousData, retry: 1 });
-  const linksQ = useQuery({ queryKey: CALENDAR_LINKS_KEY, queryFn: () => calendarLinksApi(apiClient).list(), staleTime: 5 * 60_000, retry: 1 });
+  const layersQ = useQuery({ queryKey: ['calendar', 'layers', from, to], queryFn: () => calendarLayersApi(apiClient).layers(from, to), placeholderData: keepPreviousData });
+  const linksQ = useQuery({ queryKey: CALENDAR_LINKS_KEY, queryFn: () => calendarLinksApi(apiClient).list(), staleTime: 5 * 60_000 });
   const roomsOn = useRoomsEnabled(false);
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });

@@ -141,8 +141,7 @@ describe('the rule guide follows the code (drift)', () => {
     const entry = ruleById('calendar-events')!;
     expect(entry.text.en).toContain(`up to ${MAX_LINKS_PER_PERSON}`);
     expect(entry.text.en).toContain('seen only by that person');
-    const source = (await import('node:fs')).readFileSync(new URL('../../calendar/calendar-events.ts', import.meta.url), 'utf8');
-    expect(source).toContain('Only whoever runs this project adds its events.');
-    expect(source).toContain('Only the company’s administrators and Managers add company-wide events.');
+    expect(source('modules/calendar/calendar-events.ts')).toContain('Only whoever runs this project adds its events.');
+    expect(source('modules/calendar/calendar-events.ts')).toContain('Only the company’s administrators and Managers add company-wide events.');
   });
 });

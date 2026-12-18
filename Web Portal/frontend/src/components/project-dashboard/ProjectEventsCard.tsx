@@ -17,7 +17,7 @@ import { EmptyNote, LinkButton, SectionCard } from './parts';
 export function ProjectEventsCard({ projectId, timeZone }: { projectId: string; timeZone: string }) {
   const qc = useQueryClient();
   const key = ['calendar', 'project-events', projectId] as const;
-  const q = useQuery({ queryKey: key, queryFn: () => calendarLayersApi(apiClient).forProject(projectId), retry: 1 });
+  const q = useQuery({ queryKey: key, queryFn: () => calendarLayersApi(apiClient).forProject(projectId) });
   const [dialog, setDialog] = useState<EventDialogMode | null>(null);
   const events: CalEvent[] = q.data?.events ?? [];
   const today = new Date().toISOString().slice(0, 10);
