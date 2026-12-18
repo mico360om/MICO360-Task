@@ -10,6 +10,7 @@ import { createMeetingHistory } from './meeting-history';
 import type { MomImportStore } from './prisma-mom-import';
 import type { MeetingContents, TargetState } from './mom-import';
 import type { MeetingInvitees } from './meeting-invitees';
+import { CompanyNotAvailableError } from '../companies/company-pick';
 
 // Import from previous MOM (owner, 3 Dec 2026): anyone who may edit the meeting imports into it; people only
 // those who manage it (as inviting); the meeting imported from must be one they open in full; History keeps it.
@@ -39,7 +40,7 @@ function withMinutes(c: MeetingContents, status?: 'DRAFT' | 'APPROVED'): Meeting
   return { ...c, finalMinutes: { summary: '', discussion: [], decisions: ['Draft: switch to Fabrikam'], risks: [], nextSteps: [] }, finalMinutesStatus: status };
 }
 
-async function makeApp(opts: { invitable?: string[]; status?: string; minutes?: 'DRAFT' | 'APPROVED' } = {}) {
+async function makeApp(opts: { invitable?: string[]; status?: string; minutes?: 'DRAFT' | 'APPROVED'; companies?: Record<string, string[]> } = {}) {
   const authService = createAuthService({
     users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
     maxAttempts: 5,
@@ -77,7 +78,16 @@ async function makeApp(opts: { invitable?: string[]; status?: string; minutes?: 
     ? { candidates: async () => opts.invitable!.map((id) => ({ id, firstName: id, lastName: '', username: id, avatarUrl: null }) as never), assertInvitable: async () => {} }
     : undefined;
   const onMeetingImported = vi.fn();
-  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, meetingHistory, momImportStore: store, onMeetingImported, ...(invitees ? { meetingInvitees: invitees } : {}) });
+  // Final test (19 Dec 2026): the company picked in the top bar (X-Company-Id).
+  const companyAccess = opts.companies
+    ? ({
+        async checkPick(v: { id: string }, pick: string | null) {
+          if (pick && !(opts.companies![v.id] ?? []).includes(pick)) throw new CompanyNotAvailableError();
+          return pick;
+        },
+      } as unknown as NonNullable<Parameters<typeof buildApp>[0]['companyAccess']>)
+    : undefined;
+  const app = await buildApp({ authService, tokenService, meetingService, meetingAccess, meetingHistory, momImportStore: store, onMeetingImported, ...(invitees ? { meetingInvitees: invitees } : {}), ...(companyAccess ? { companyAccess } : {}) });
   return { app, store, audit, onMeetingImported, target: target.id, src: src.id, other: other.id };
 }
 
@@ -87,6 +97,17 @@ describe('Import from previous MOM routes', () => {
     const res = await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources?q=site`, headers: await as('inv') });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.map((r: { id: string }) => r.id)).toEqual([src]);
+  });
+
+  it('a company the person is not in, picked in the top bar, is refused first (403, like every list) — also for a meeting they can’t edit', async () => {
+    const { app, target, store } = await makeApp({ companies: { inv: ['A'], nobody: ['A'] } });
+    for (const who of ['inv', 'nobody']) {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources`, headers: { ...(await as(who)), 'x-company-id': 'B' } });
+      expect(res.statusCode, who).toBe(403);
+      expect(res.json().error.code, who).toBe('COMPANY_NOT_AVAILABLE');
+    }
+    expect(store.sources).not.toHaveBeenCalled();
+    expect((await app.inject({ method: 'GET', url: `/api/v1/meetings/${target}/import-sources`, headers: { ...(await as('inv')), 'x-company-id': 'A' } })).statusCode).toBe(200);
   });
 
   it('someone who can’t open the meeting gets 404', async () => {

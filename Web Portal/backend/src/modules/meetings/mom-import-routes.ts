@@ -102,11 +102,12 @@ export async function registerMomImportRoutes(app: FastifyInstance, deps: MomImp
 
   app.get('/meetings/:id/import-sources', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id: meetingId } = req.params as { id: string };
+    // The plain Meetings list's scope (GET /meetings): the picked company, "Show my projects only". The pick is
+    // checked first, like every list (final test, 19 Dec 2026): a company the person isn't in is 403, whoever asks.
+    const pick = await (deps.pickOf ?? NO_PICK)(req);
     if (!(await editable(req, reply, meetingId))) return reply;
     const q = sourcesQuery.parse(req.query);
     const { userId, roles } = who(req);
-    // The plain Meetings list's scope (GET /meetings): the picked company, "Show my projects only".
-    const pick = await (deps.pickOf ?? NO_PICK)(req);
     const projectIds = deps.accessibleProjectIds ? await deps.accessibleProjectIds(userId, roles, pick) : null;
     const admin = roles.includes('ADMIN');
     const mineOnly = admin && !!deps.myProjectsOnly && (await deps.myProjectsOnly({ id: userId, roles }));
