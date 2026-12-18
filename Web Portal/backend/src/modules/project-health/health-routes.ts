@@ -49,11 +49,15 @@ export async function registerHealthRoutes(app: FastifyInstance, deps: HealthRou
 
   app.get('/projects/:id/next-actions', { preHandler: guard.authenticate }, async (req) => {
     const id = await visibleProject(req);
-    const fresh = (req.query as Record<string, unknown> | undefined)?.fresh === '1';
+    const query = (req.query as Record<string, unknown> | undefined) ?? {};
+    const fresh = query.fresh === '1';
     // 1.23.3: the person's own checklist items of the project join its Next actions.
     const answer = await deps.health.nextActions(id, { fresh, viewer: viewer(req) });
     if (!answer) throw new NotFoundError('Project not found.');
-    return { data: answer };
+    // Speed (Dec 2026): the Overview shows the first few until "Show all" — `limit` answers those rows only (the
+    // totals and counts stay the whole list's). Without one (or a bad one), every row, as before.
+    const limit = typeof query.limit === 'string' && /^\d{1,4}$/.test(query.limit) ? Number(query.limit) : 0;
+    return { data: limit > 0 ? { ...answer, items: answer.items.slice(0, limit) } : answer };
   });
 
   if (deps.recentActivity) {

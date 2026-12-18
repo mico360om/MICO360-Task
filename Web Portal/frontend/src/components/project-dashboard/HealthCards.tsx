@@ -199,7 +199,9 @@ export function NextActionsCard({ projectId, onOpenTask }: { projectId: string; 
       onOpenTask={onOpenTask}
       list={{
         queryKey: nextActionsKey(projectId),
-        fetch: (fresh) => projectHealthApi(apiClient).nextActions(projectId, fresh),
+        fetch: (fresh, limit) => projectHealthApi(apiClient).nextActions(projectId, fresh, limit),
+        // Speed (Dec 2026): only the rows it shows are downloaded until "Show all".
+        limited: true,
         title: t('Next actions'),
         headingId: 'pd-next-actions-heading',
         empty: t('Nothing to do next — nothing late, due this week, blocked or waiting for someone.'),

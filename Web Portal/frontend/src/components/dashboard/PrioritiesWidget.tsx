@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { dashboardApi, PRIORITIES_KEY, type PrioritiesAnswer, type PriorityChip, type PriorityRow, type PriorityTask } from '../../api/dashboard';
 import { tasksApi } from '../../api/tasks';
@@ -70,8 +70,10 @@ const ROW_SQUARE = `h-11 w-11 [@container(min-width:44rem)]:h-8 [@container(min-
  */
 export interface PriorityListConfig {
   queryKey: readonly unknown[];
-  /** `fresh`: right after the person's own change. */
-  fetch: (fresh: boolean) => Promise<PrioritiesAnswer>;
+  /** `fresh`: right after the person's own change; `limit`: the first rows only (a `limited` list before "Show all"). */
+  fetch: (fresh: boolean, limit?: number) => Promise<PrioritiesAnswer>;
+  /** Speed (Dec 2026): a flat list reads only its first rows until "Show all" (the answer's total says how many there are). */
+  limited?: boolean;
   title: string;
   /** The heading's id (the section is named by it). */
   headingId: string;
@@ -132,15 +134,19 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
   const grouped = cfg.grouped === true;
   const qc = useQueryClient();
   const fresh = useRef(false);
+  const [showAll, setShowAll] = useState(false);
+  // A limited flat list: its first rows, then (after "Show all") every row — each its own copy under the list's key.
+  const limited = cfg.limited === true && !grouped;
   const q = useQuery({
-    queryKey: cfg.queryKey,
+    queryKey: limited ? [...cfg.queryKey, showAll ? 'all' : 'first'] : cfg.queryKey,
     queryFn: () => {
       const f = fresh.current;
       fresh.current = false;
-      return cfg.fetch(f);
+      return limited && !showAll ? cfg.fetch(f, first) : cfg.fetch(f);
     },
     staleTime: 15_000,
     refetchInterval: 60_000,
+    ...(limited ? { placeholderData: keepPreviousData } : {}),
   });
   // 1.25.3: the list's height from last time on this device, kept while it loads.
   const meId = useAuthStore((st) => st.user?.id);
@@ -151,7 +157,6 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
   const today = data?.today ?? todayKey(timeZone);
 
   const [chip, setChip] = useState<'all' | PriorityChip>('all');
-  const [showAll, setShowAll] = useState(false);
   /** How many rows each group shows (five until "Show more" / "Show all"). */
   const [groupShown, setGroupShown] = useState<Partial<Record<string, number>>>({});
   /** Rows an action just took off the list (until the list is read again). */
@@ -663,7 +668,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
       )}
       </div>
 
-      {!blocks && data && inChip > first ? (
+      {!blocks && data && (limited && !showAll ? data.total : inChip) > first ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => setShowAll((s) => !s)} className={`text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`} aria-expanded={showAll}>
             {showAll ? tx('Show fewer') : tx('Show all ({count})', { count: chip === 'all' ? total : inChip })}

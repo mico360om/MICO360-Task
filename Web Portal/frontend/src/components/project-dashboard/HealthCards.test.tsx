@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HealthCard, NextActionsCard, OwnersCard, RecentActivityCard, RisksCard } from './HealthCards';
 import { useAuthStore } from '../../stores/auth-store';
@@ -61,7 +61,8 @@ beforeEach(() => {
       calls.push(url);
       if (url.endsWith('/projects/p1/health')) return json({ data: detail });
       if (url.includes('/projects/p1/next-actions')) {
-        const items = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(actionRow);
+        const limit = Number(new URL(url, 'http://x').searchParams.get('limit') ?? 0);
+        const items = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(actionRow).slice(0, limit || undefined);
         return json({ data: { today: '2026-11-20', timeZone: 'Asia/Muscat', manager: false, items, total: 9, counts: { all: 9, overdue: 9, today: 0, approvals: 0, blocked: 0, upcoming: 0, team: 0 }, watch: ['p1'] } });
       }
       if (url.endsWith('/projects/p1/activity'))
@@ -142,6 +143,16 @@ describe('Next actions and Recent activity', () => {
     expect(within(card).queryByRole('group', { name: 'Show priorities by reason' })).toBeNull();
     expect(within(card).getByRole('button', { name: 'Show all (9)' })).toBeInTheDocument();
     expect(calls.some((u) => u.includes('/projects/p1/next-actions'))).toBe(true);
+  });
+
+  it('speed (Dec 2026): Next actions asks for its first seven rows; “Show all” reads the rest', async () => {
+    show(<NextActionsCard projectId="p1" onOpenTask={() => {}} />);
+    const card = await screen.findByRole('region', { name: /Next actions/ });
+    expect(await within(card).findAllByRole('listitem')).toHaveLength(7);
+    expect(calls.filter((u) => u.includes('/next-actions')).every((u) => u.includes('limit=7'))).toBe(true);
+    await userEvent.click(within(card).getByRole('button', { name: 'Show all (9)' }));
+    await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(9));
+    expect(calls.some((u) => u.includes('/next-actions') && !u.includes('limit='))).toBe(true);
   });
 
   it('Recent activity: the project’s lines as the Activity page words them', async () => {

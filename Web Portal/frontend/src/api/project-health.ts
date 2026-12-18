@@ -51,8 +51,11 @@ export function projectHealthApi(client: ApiClient) {
   return {
     health: (projectId: string) => client.get<{ data: ProjectHealthDetail }>(`/projects/${encodeURIComponent(projectId)}/health`).then((r) => r.data),
     /** `fresh`: right after the person's own change (the server's 60-second copy is skipped). */
-    nextActions: (projectId: string, fresh = false) =>
-      client.get<{ data: PrioritiesAnswer }>(`/projects/${encodeURIComponent(projectId)}/next-actions${fresh ? '?fresh=1' : ''}`).then((r) => r.data),
+    nextActions: (projectId: string, fresh = false, limit?: number) => {
+      // Speed (Dec 2026): `limit` = the first rows only (the Overview's seven until "Show all"); totals stay the list's.
+      const qs = new URLSearchParams({ ...(fresh ? { fresh: '1' } : {}), ...(limit ? { limit: String(limit) } : {}) }).toString();
+      return client.get<{ data: PrioritiesAnswer }>(`/projects/${encodeURIComponent(projectId)}/next-actions${qs ? `?${qs}` : ''}`).then((r) => r.data);
+    },
     activity: (projectId: string) => client.get<{ data: ApiActivity[] }>(`/projects/${encodeURIComponent(projectId)}/activity`).then((r) => r.data),
   };
 }

@@ -81,6 +81,21 @@ describe('GET /projects/:id/next-actions', () => {
   });
 });
 
+describe('GET /projects/:id/next-actions?limit= (speed, Dec 2026)', () => {
+  it('answers the first rows only, the totals unchanged; a bad limit is ignored', async () => {
+    const { app, as, health } = await setup();
+    const many = { ...ACTIONS, items: Array.from({ length: 12 }, (_, i) => ({ id: `task:t${i}` })), total: 40 };
+    (health.nextActions as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(many);
+    const res = await app.inject({ method: 'GET', url: '/api/v1/projects/p1/next-actions?limit=7', headers: await as('u1') });
+    expect(res.json().data.items.map((r: { id: string }) => r.id)).toEqual(many.items.slice(0, 7).map((r) => r.id));
+    expect(res.json().data.total).toBe(40);
+    for (const q of ['', '?limit=0', '?limit=abc']) {
+      const all = await app.inject({ method: 'GET', url: `/api/v1/projects/p1/next-actions${q}`, headers: await as('u1') });
+      expect(all.json().data.items).toHaveLength(12);
+    }
+  });
+});
+
 describe('GET /projects/:id/activity', () => {
   it('the project’s latest 10 entries; a blocker the reader can’t open isn’t named', async () => {
     const { app, as, listRecent } = await setup();
