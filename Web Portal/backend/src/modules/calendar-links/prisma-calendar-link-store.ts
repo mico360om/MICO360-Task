@@ -15,6 +15,9 @@ type Row = {
   lastTriedAt: Date | null;
   lastOkAt: Date | null;
   eventCount: number;
+  failures: number;
+  nextTryAt: Date | null;
+  readingUntil: Date | null;
   createdAt: Date;
 };
 const asLink = (r: Row): LinkRow => ({ ...r, status: (['new', 'ok', 'error'].includes(r.status) ? r.status : 'new') as LinkStatus });
@@ -42,6 +45,15 @@ export function createPrismaCalendarLinkStore(prisma: PrismaClient): CalendarLin
       // The events go with it (ON DELETE CASCADE); deleteMany: removing twice is harmless.
       await prisma.calendarLink.deleteMany({ where: { id } });
     },
+    async claim(linkId, now, until) {
+      // One read of a link at a time: overlapping reads (Add or Refresh while the sweep reads it) would fight over
+      // its events' rows.
+      const r = await prisma.calendarLink.updateMany({ where: { id: linkId, OR: [{ readingUntil: null }, { readingUntil: { lte: now } }] }, data: { readingUntil: until } });
+      return r.count === 1;
+    },
+    async release(linkId) {
+      await prisma.calendarLink.updateMany({ where: { id: linkId }, data: { readingUntil: null } });
+    },
     async replaceEvents(linkId, events, at) {
       const link = await prisma.calendarLink.findUnique({ where: { id: linkId }, select: { userId: true } });
       if (!link) return;
@@ -52,15 +64,22 @@ export function createPrismaCalendarLinkStore(prisma: PrismaClient): CalendarLin
             data: events.slice(i, i + 500).map((e) => ({ linkId, userId: link.userId, uid: e.uid, title: e.title, location: e.location, allDay: e.allDay, startAt: e.startAt, endAt: e.endAt })),
           });
         }
-        await tx.calendarLink.updateMany({ where: { id: linkId }, data: { status: 'ok', problem: null, lastTriedAt: at, lastOkAt: at, eventCount: events.length } });
+        await tx.calendarLink.updateMany({ where: { id: linkId }, data: { status: 'ok', problem: null, lastTriedAt: at, lastOkAt: at, eventCount: events.length, failures: 0, nextTryAt: null, readingUntil: null } });
       });
     },
-    async markFailed(linkId, problem, at) {
-      await prisma.calendarLink.updateMany({ where: { id: linkId }, data: { status: 'error', problem: problem.slice(0, 32), lastTriedAt: at } });
+    async markFailed(linkId, problem, at, retry) {
+      await prisma.calendarLink.updateMany({ where: { id: linkId }, data: { status: 'error', problem: problem.slice(0, 32), lastTriedAt: at, failures: retry.failures, nextTryAt: retry.nextTryAt, readingUntil: null } });
     },
-    async due(before, limit) {
+    async due(before, limit, now) {
       const rows = await prisma.calendarLink.findMany({
-        where: { OR: [{ lastTriedAt: null }, { lastTriedAt: { lt: before } }], user: { status: 'ACTIVE', deletedAt: null } },
+        where: {
+          AND: [
+            { OR: [{ lastTriedAt: null }, { lastTriedAt: { lt: before } }] },
+            { OR: [{ nextTryAt: null }, { nextTryAt: { lte: now } }] },
+            { OR: [{ readingUntil: null }, { readingUntil: { lte: now } }] },
+          ],
+          user: { status: 'ACTIVE', deletedAt: null },
+        },
         orderBy: [{ lastTriedAt: 'asc' }, { id: 'asc' }],
         take: limit,
       });

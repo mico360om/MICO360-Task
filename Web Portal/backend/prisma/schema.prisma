@@ -4134,6 +4134,11 @@ model CalendarLink {
   lastTriedAt DateTime?
   lastOkAt    DateTime?
   eventCount  Int                 @default(0)
+  /// Review, 18 Dec 2026: failed reads in a row (the wait grows: 1 h, 4 h, 24 h) and when to try again.
+  failures    Int                 @default(0)
+  nextTryAt   DateTime?
+  /// A read in progress holds the link until then (one read of a link at a time).
+  readingUntil DateTime?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -6,6 +6,7 @@ import { createSecretBox } from '../settings/secret-box';
 import { createMemoryCalendarLinkStore } from './calendar-link-store';
 import { createCalendarLinkService } from './calendar-link-service';
 import { LinkProblem } from './ical-fetch';
+import { IcalTooBig } from './ical-parse';
 
 // Calendar integration: pasted calendar links — the person's own, encrypted, shown again only as a host.
 const NOW = new Date('2027-01-10T08:00:00Z');
@@ -104,6 +105,81 @@ describe('calendar link service', () => {
   });
 });
 
+describe('calendar link reads (review, 18 Dec 2026)', () => {
+  it('a calendar too big to read says so (the parse runs with a budget, in a worker on the server)', async () => {
+    const mem = createMemoryCalendarLinkStore();
+    const box = createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]);
+    const service = createCalendarLinkService({ store: mem.store, box, fetchText: async () => ICS, timeZone: 'Asia/Muscat', now: () => NOW, parse: async () => { throw new IcalTooBig(); } });
+    expect(await service.test(GOOD)).toEqual({ ok: false, problem: 'TOO_BIG' });
+  });
+
+  it('the sweep reads 4 links at a time and keeps taking more while it has time', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const fetchText = vi.fn(async (_url: string) => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      return ICS;
+    });
+    const { service, mem, setClock } = setup(fetchText);
+    for (let i = 0; i < 30; i++) await mem.store.add({ userId: `u${i}`, name: 'A', color: '#000000', urlEnc: (await import('../settings/secret-box')).createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]).encrypt(GOOD), urlHint: 'x' });
+    setClock(new Date(NOW.getTime() + 31 * 60_000));
+    expect(await service.refreshDue({ pageSize: 10, timeBudgetMs: 60_000 })).toBe(30);
+    expect(most).toBe(4);
+    expect([...mem.links.values()].every((l) => l.status === 'ok')).toBe(true);
+    // Out of time: only the first four are started.
+    setClock(new Date(NOW.getTime() + 62 * 60_000));
+    expect(await service.refreshDue({ pageSize: 10, timeBudgetMs: 0 })).toBe(4);
+  });
+
+  it('a failing link waits longer each time (1 h, 4 h, 24 h); a good read or Refresh starts again', async () => {
+    const fetchText = vi.fn(async (_url: string): Promise<string> => { throw new LinkProblem('NOT_FOUND'); });
+    const { service, mem, setClock } = setup(fetchText);
+    const made = await service.add('u1', { name: 'A', color: '#000000', url: GOOD });
+    const at = (min: number) => setClock(new Date(NOW.getTime() + min * 60_000));
+    const nextTry = () => mem.links.get(made.id)!.nextTryAt?.getTime();
+    expect(nextTry()).toBe(NOW.getTime() + 60 * 60_000);
+    at(31);
+    expect(await service.refreshDue()).toBe(0);
+    at(61);
+    expect(await service.refreshDue()).toBe(1);
+    expect(nextTry()).toBe(NOW.getTime() + (61 + 240) * 60_000);
+    at(61 + 241);
+    expect(await service.refreshDue()).toBe(1);
+    expect(nextTry()).toBe(NOW.getTime() + (61 + 241 + 1440) * 60_000);
+    // Refresh: the wait starts again (a failure → 1 hour).
+    at(400);
+    await service.refresh('u1', made.id);
+    expect(nextTry()).toBe(NOW.getTime() + (400 + 60) * 60_000);
+    // A good read clears it: back to every 30 minutes.
+    fetchText.mockImplementation(async () => ICS);
+    at(461);
+    expect(await service.refreshDue()).toBe(1);
+    expect(mem.links.get(made.id)).toMatchObject({ status: 'ok', failures: 0, nextTryAt: null });
+  });
+
+  it('one link is read once at a time (a lease); a database error never marks the link broken', async () => {
+    let release: (v: string) => void = () => undefined;
+    const fetchText = vi.fn(() => new Promise<string>((r) => (release = r)));
+    const { service, mem } = setup(fetchText as never);
+    const row = await mem.store.add({ userId: 'u1', name: 'A', color: '#000000', urlEnc: createSecretBox([{ material: 'calint-test-key', info: 'mico360/secrets/v1' }]).encrypt(GOOD), urlHint: 'x' });
+    const first = service.refresh('u1', row.id);
+    await new Promise((r) => setTimeout(r, 5));
+    await service.refresh('u1', row.id); // the first read still holds the link: no second read
+    expect(fetchText).toHaveBeenCalledTimes(1);
+    release(ICS);
+    await first;
+    expect(mem.links.get(row.id)!.status).toBe('ok');
+    mem.store.replaceEvents = async () => { throw new Error('Deadlock found when trying to get lock'); };
+    fetchText.mockImplementation(async () => ICS);
+    await service.refresh('u1', row.id);
+    expect(mem.links.get(row.id)).toMatchObject({ status: 'ok', problem: null });
+    expect(mem.links.get(row.id)!.readingUntil).toBeNull();
+  });
+});
+
 describe('calendar link routes', () => {
   const tokenService = createTokenService({
     accessSecret: 'links-access',
@@ -139,5 +215,14 @@ describe('calendar link routes', () => {
     expect(JSON.stringify(audit.record.mock.calls)).not.toContain('secret-abc');
     expect(audit.record.mock.calls.map((c) => (c as unknown as [{ action: string }])[0].action)).toEqual(['calendar_link.added', 'calendar_link.removed']);
     expect((await app.inject({ method: 'GET', url: '/api/v1/users/me/calendar-links' })).statusCode).toBe(401);
+  });
+
+  it('Test is limited per person, not per address: two people behind one address each get their own 10 a minute', async () => {
+    const { service } = setup();
+    const app = await buildApp({ authService, tokenService, calendarLinks: { service } });
+    const test = (who: string) => app.inject({ method: 'POST', url: '/api/v1/users/me/calendar-links/test', headers: as(who), payload: { url: GOOD }, remoteAddress: '203.0.113.7' });
+    for (let i = 0; i < 10; i++) expect((await test('u1')).statusCode).toBe(200);
+    expect((await test('u1')).statusCode).toBe(429);
+    expect((await test('u2')).statusCode).toBe(200);
   });
 });

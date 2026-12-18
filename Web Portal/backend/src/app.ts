@@ -1466,7 +1466,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerWebPushRoutes(api, { webPush: deps.webPush, guard });
       }
       if (deps.calendarLinks) {
-        await registerCalendarLinkRoutes(api, { ...deps.calendarLinks, guard, audit: deps.auditService });
+        await registerCalendarLinkRoutes(api, { ...deps.calendarLinks, guard, audit: deps.auditService, userIdOf });
       }
       if (deps.calendarFeed) {
         await registerCalendarFeedRoutes(api, { ...deps.calendarFeed, guard, audit: deps.auditService });

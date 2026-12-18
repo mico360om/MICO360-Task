@@ -20,9 +20,17 @@ export interface ParsedEvent {
 }
 
 export class IcalError extends Error {
-  readonly code = 'NOT_ICAL' as const;
+  readonly code: 'NOT_ICAL' | 'TOO_BIG' = 'NOT_ICAL';
   constructor(message = 'This is not a calendar file.') {
     super(message);
+  }
+}
+
+/** A calendar that would take too long to read (review, 18 Dec 2026: a parse has a fixed budget of steps). */
+export class IcalTooBig extends IcalError {
+  override readonly code = 'TOO_BIG' as const;
+  constructor() {
+    super('This calendar is too big to read.');
   }
 }
 
@@ -38,8 +46,20 @@ export interface WallTime {
 
 const DAY = 86_400_000;
 const MAX_PER_SERIES = 1000;
-const MAX_PERIODS = 20_000;
+const MAX_PERIODS = 200_000;
 export const MAX_ICAL_EVENTS = 3000;
+/** Repeat steps for one whole calendar; past it the calendar is "too big" (a hostile file can't hold the server). */
+export const MAX_PARSE_STEPS = 200_000;
+/** Occurrences collected before the nearest-to-today cut (bounds memory). */
+const MAX_COLLECTED = 20_000;
+
+interface Budget {
+  steps: number;
+}
+const spend = (budget: Budget, n = 1) => {
+  budget.steps += n;
+  if (budget.steps > MAX_PARSE_STEPS) throw new IcalTooBig();
+};
 
 // ── Zones ────────────────────────────────────────────────────────────────────
 
@@ -318,12 +338,34 @@ function applySetPos(list: number[], pos: number[]): number[] {
   return [...new Set(pos.map((p) => (p > 0 ? list[p - 1] : list[list.length + p])).filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
 }
 
-/** The repeat's days (day numbers), first DTSTART's day, in order; stops at `limitDay`. */
-function* ruleDays(rule: Rule, start: { y: number; mo: number; d: number }, limitDay: number): Generator<number> {
+/** One occurrence in every period (no BY… parts): the occurrences jumped over can be counted. */
+const oneEachPeriod = (rule: Rule) =>
+  (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') && !rule.byDay.length && !rule.byMonth.length && !rule.byMonthDay.length && !rule.bySetPos.length;
+
+/** Whole periods (in the rule's unit, a multiple of INTERVAL) from DTSTART's period to the one holding `fromDay`. */
+function periodsBefore(rule: Rule, start: { y: number; mo: number; d: number }, fromDay: number): number {
   const startNum = dayNum(start.y, start.mo, start.d);
-  yield startNum;
+  if (fromDay <= startNum) return 0;
+  let units: number;
+  if (rule.freq === 'DAILY') units = fromDay - startNum;
+  else if (rule.freq === 'WEEKLY') units = Math.floor((fromDay - (startNum - ((weekdayOf(startNum) - rule.wkst + 7) % 7))) / 7);
+  else {
+    const f = fromDayNum(fromDay);
+    units = rule.freq === 'MONTHLY' ? (f.y - start.y) * 12 + (f.mo - start.mo) : f.y - start.y;
+  }
+  return Math.max(0, Math.floor(units / rule.interval) * rule.interval);
+}
+
+/**
+ * The repeat's days (day numbers), first DTSTART's day, in order; stops at `limitDay`. `skip` (periods, from
+ * periodsBefore) starts at a later period: the days before it are never produced.
+ */
+function* ruleDays(rule: Rule, start: { y: number; mo: number; d: number }, limitDay: number, budget: Budget, skip = 0): Generator<number> {
+  const startNum = dayNum(start.y, start.mo, start.d);
+  if (!skip) yield startNum;
   const sorted = (xs: number[]) => xs.filter((n) => n > startNum).sort((a, b) => a - b);
-  for (let k = 0, periods = 0; periods < MAX_PERIODS; k += rule.interval, periods++) {
+  for (let k = skip, periods = 0; periods < MAX_PERIODS; k += rule.interval, periods++) {
+    spend(budget);
     let candidates: number[] = [];
     if (rule.freq === 'DAILY') {
       const n = startNum + k;
@@ -372,8 +414,9 @@ const props = (e: RawEvent, name: string) => e.props.filter((p) => p.name === na
  * The events of an iCalendar text that overlap [from, to), at most `maxEvents` (3000), sorted by start. Text that isn't
  * a calendar (no BEGIN:VCALENDAR — a sign-in page, an error page) throws IcalError.
  */
-export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTimeZone: string; maxEvents?: number }): ParsedEvent[] {
+export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTimeZone: string; maxEvents?: number; now?: Date }): ParsedEvent[] {
   const maxEvents = opts.maxEvents ?? MAX_ICAL_EVENTS;
+  const budget: Budget = { steps: 0 };
   const unfolded = text.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n').replace(/\n[ \t]/g, '');
   if (!/^BEGIN:VCALENDAR\s*$/im.test(unfolded)) throw new IcalError();
 
@@ -484,7 +527,8 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
   });
 
   for (const e of events) {
-    if (out.length >= maxEvents) break;
+    if (out.length >= MAX_COLLECTED) break;
+    spend(budget);
     if (prop(e, 'RECURRENCE-ID')) continue; // handled with its series (or alone, below)
     if (cancelled(e)) continue;
     const s = span(e);
@@ -499,37 +543,49 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
       continue;
     }
     const excluded = new Set<number>();
+    // An EXDATE written as a date takes out that (local) day, on an all-day or a timed series.
+    const excludedDays = new Set<string>();
     for (const ex of props(e, 'EXDATE')) {
       for (const v of ex.value.split(',')) {
+        spend(budget);
         const w = readWhen(v, ex.params, zones, s.start.zone);
-        if (w) excluded.add(w.allDay && !s.start.allDay ? Date.UTC(w.wall.y, w.wall.mo - 1, w.wall.d) : instantOf(w).getTime());
+        if (!w) continue;
+        if (w.allDay) excludedDays.add(dayKey(w.wall));
+        else excluded.add(instantOf(w).getTime());
       }
     }
-    const excludedDays = new Set([...excluded].map((ms) => Math.floor(ms / DAY)));
     const changed = overrides.get(info.uid) ?? new Map<number, RawEvent>();
     const limitDay = Math.floor(toMs / DAY) + 1;
-    let n = 0;
+    // Days well before the window are only counted, never turned into instants: an occurrence there can't reach it.
+    const nearDay = Math.floor(fromMs / DAY) - Math.ceil(s.lengthMs / DAY) - 2;
+    const untilDay = rule.until ? Math.floor(rule.until.at.getTime() / DAY) + 1 : Infinity;
+    // Without COUNT (or with one occurrence a period) jump straight to the period holding the window.
+    const skip = rule.count === null || oneEachPeriod(rule) ? periodsBefore(rule, s.start.wall, nearDay) : 0;
+    let n = rule.count !== null && skip ? skip / rule.interval : 0;
     let made = 0;
-    for (const day of ruleDays(rule, s.start.wall, limitDay)) {
+    for (const day of ruleDays(rule, s.start.wall, limitDay, budget, skip)) {
       if (rule.count !== null && n >= rule.count) break;
       n++;
+      if (day > untilDay) break;
+      if (day < nearDay) continue;
       const { y, mo, d } = fromDayNum(day);
       const occ = s.start.allDay ? Date.UTC(y, mo - 1, d) : zonedToUtc({ ...s.start.wall, y, mo, d }, s.start.zone).getTime();
       if (rule.until && (s.start.allDay ? dayKey({ y, mo, d }) > rule.until.day : occ > rule.until.at.getTime())) break;
       if (occ >= toMs) break;
-      if (excluded.has(occ) || (s.start.allDay && excludedDays.has(Math.floor(occ / DAY)))) continue;
+      if (excluded.has(occ) || excludedDays.has(dayKey({ y, mo, d }))) continue;
       const replacement = changed.get(occ);
       if (replacement) continue; // added below, with its own times (or not at all when cancelled)
       const one = make(info, `${uid}/${new Date(occ).toISOString()}`, s.start.allDay, occ, s.lengthMs);
       if (overlaps(one)) {
         out.push(one);
-        if (++made >= MAX_PER_SERIES || out.length >= maxEvents) break;
+        if (++made >= MAX_PER_SERIES || out.length >= MAX_COLLECTED) break;
       }
     }
   }
   // Changed single occurrences (their series' original day replaced above), unless cancelled.
   for (const e of events) {
-    if (out.length >= maxEvents) break;
+    if (out.length >= MAX_COLLECTED) break;
+    spend(budget);
     const rid = prop(e, 'RECURRENCE-ID');
     if (!rid || cancelled(e)) continue;
     const s = span(e);
@@ -540,5 +596,12 @@ export function parseIcal(text: string, opts: { from: Date; to: Date; defaultTim
     const one = make(info, `${info.uid}/${key}`, s.start.allDay, s.startAt.getTime(), s.lengthMs);
     if (overlaps(one)) out.push(one);
   }
-  return out.sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.uid.localeCompare(b.uid, 'en')).slice(0, maxEvents);
+  // Over the limit, keep the events nearest today (not the first in the file), then put them in order.
+  const nowMs = (opts.now ?? new Date()).getTime();
+  const away = (e: ParsedEvent) => {
+    const end = e.allDay ? e.endAt.getTime() + DAY : e.endAt.getTime();
+    return e.startAt.getTime() > nowMs ? e.startAt.getTime() - nowMs : end < nowMs ? nowMs - end : 0;
+  };
+  const kept = out.length > maxEvents ? out.sort((a, b) => away(a) - away(b) || a.startAt.getTime() - b.startAt.getTime()).slice(0, maxEvents) : out;
+  return kept.sort((a, b) => a.startAt.getTime() - b.startAt.getTime() || a.uid.localeCompare(b.uid, 'en'));
 }

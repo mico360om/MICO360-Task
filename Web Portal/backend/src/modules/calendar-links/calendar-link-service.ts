@@ -1,6 +1,6 @@
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { SecretBox } from '../settings/secret-box';
-import { IcalError, parseIcal } from './ical-parse';
+import { IcalError, parseIcal, type ParsedEvent } from './ical-parse';
 import { LinkProblem, linkHint, normalizeCalendarUrl, type AllowPrivate, type LinkProblemCode } from './ical-fetch';
 import type { CalendarLinkStore, LinkRow } from './calendar-link-store';
 
@@ -19,6 +19,13 @@ export const REFRESH_EVERY_MS = 30 * 60 * 1000;
 const DAY = 86_400_000;
 export const KEEP_BACK_DAYS = 92;
 export const KEEP_AHEAD_DAYS = 183;
+/** After failed reads in a row the sweep waits 1 hour, then 4 hours, then a day (a good read or Refresh starts again). */
+export const RETRY_AFTER_MS = [60 * 60 * 1000, 4 * 60 * 60 * 1000, 24 * 60 * 60 * 1000] as const;
+/** Links read at once by the sweep, and how long one sweep keeps taking more (it runs every 5 minutes). */
+export const SWEEP_CONCURRENCY = 4;
+export const SWEEP_TIME_BUDGET_MS = 3 * 60 * 1000;
+/** How long a read holds its link (fetch 15 s + parse 5 s, with room to spare). */
+const READ_LEASE_MS = 2 * 60 * 1000;
 
 export interface LinkView {
   id: string;
@@ -54,6 +61,8 @@ export interface CalendarLinkServiceDeps {
   /** Zone for times written without one (the company's). */
   timeZone: string;
   allowPrivateHosts?: AllowPrivate;
+  /** Parse the text (the server: ical-run's parseIcalOffThread, a worker with a time limit); default here, in-thread. */
+  parse?: (text: string, req: { from: Date; to: Date; now: Date; defaultTimeZone: string }) => Promise<ParsedEvent[]>;
   now?: () => Date;
 }
 
@@ -99,10 +108,11 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
   /** Read and parse a link; throws LinkProblem. */
   async function read(url: string, at: Date) {
     const text = await deps.fetchText(url);
+    const req = { ...windowAt(at), now: at, defaultTimeZone: deps.timeZone };
     try {
-      return parseIcal(text, { ...windowAt(at), defaultTimeZone: deps.timeZone });
+      return deps.parse ? await deps.parse(text, req) : parseIcal(text, req);
     } catch (err) {
-      if (err instanceof IcalError) throw new LinkProblem('NOT_ICAL');
+      if (err instanceof IcalError) throw new LinkProblem(err.code);
       throw err;
     }
   }
@@ -113,15 +123,28 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
     return row;
   }
 
-  async function refreshRow(row: LinkRow): Promise<void> {
+  /**
+   * Read one link (unless another read holds it). A read that fails marks the link and sets its wait (`manual`:
+   * Refresh starts the waits again); a database error only lets the link go — it is never marked broken.
+   */
+  async function refreshRow(row: LinkRow, manual = false): Promise<boolean> {
     const at = now();
+    if (!(await store.claim(row.id, at, new Date(at.getTime() + READ_LEASE_MS)))) return false;
+    let events;
     try {
-      const url = box.decrypt(row.urlEnc);
-      const events = await read(url, at);
-      await store.replaceEvents(row.id, events, at);
+      events = await read(box.decrypt(row.urlEnc), at);
     } catch (err) {
-      await store.markFailed(row.id, err instanceof LinkProblem ? err.code : 'UNREACHABLE', at);
+      const failures = (manual ? 0 : row.failures) + 1;
+      const wait = RETRY_AFTER_MS[Math.min(failures, RETRY_AFTER_MS.length) - 1]!;
+      await store.markFailed(row.id, err instanceof LinkProblem ? err.code : 'UNREACHABLE', at, { failures, nextTryAt: new Date(at.getTime() + wait) }).catch(() => store.release(row.id).catch(() => undefined));
+      return true;
     }
+    try {
+      await store.replaceEvents(row.id, events, at);
+    } catch {
+      await store.release(row.id).catch(() => undefined);
+    }
+    return true;
   }
 
   const checkedUrl = (raw: unknown): string => {
@@ -163,7 +186,7 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
     },
 
     async refresh(userId: string, id: string): Promise<LinkView> {
-      await refreshRow(await mine(userId, id));
+      await refreshRow(await mine(userId, id), true);
       return view((await store.get(id))!);
     },
 
@@ -179,11 +202,43 @@ export function createCalendarLinkService(deps: CalendarLinkServiceDeps) {
       }
     },
 
-    /** The sweep: links not tried for 30 minutes, a few at a time, one after another. */
-    async refreshDue(limit = 20): Promise<number> {
-      const due = await store.due(new Date(now().getTime() - REFRESH_EVERY_MS), limit);
-      for (const row of due) await refreshRow(row);
-      return due.length;
+    /**
+     * The sweep: links not tried for 30 minutes (and not waiting after failures), 4 at a time, taking more while it has
+     * time (about 3 minutes of a 5-minute turn). How many it started.
+     */
+    async refreshDue(opts: { pageSize?: number; timeBudgetMs?: number; concurrency?: number } = {}): Promise<number> {
+      const pageSize = opts.pageSize ?? 40;
+      const budget = opts.timeBudgetMs ?? SWEEP_TIME_BUDGET_MS;
+      const started = Date.now();
+      const seen = new Set<string>();
+      const queue: LinkRow[] = [];
+      let exhausted = false;
+      let count = 0;
+      // One lane at a time asks for the next page (the lanes share one queue).
+      let paging: Promise<void> | null = null;
+      const next = async (): Promise<LinkRow | null> => {
+        while (!queue.length && !exhausted) {
+          paging ??= (async () => {
+            const page = (await store.due(new Date(now().getTime() - REFRESH_EVERY_MS), pageSize + seen.size, now())).filter((r) => !seen.has(r.id));
+            if (!page.length) exhausted = true;
+            for (const r of page) seen.add(r.id);
+            queue.push(...page);
+          })().finally(() => (paging = null));
+          await paging;
+        }
+        return queue.shift() ?? null;
+      };
+      const lane = async (first: boolean) => {
+        for (let i = 0; ; i++) {
+          if (!(first && i === 0) && Date.now() - started > budget) return;
+          const row = await next();
+          if (!row) return;
+          count++;
+          await refreshRow(row).catch(() => undefined);
+        }
+      };
+      await Promise.all(Array.from({ length: opts.concurrency ?? SWEEP_CONCURRENCY }, () => lane(true)));
+      return count;
     },
 
     /** The person's OWN copied events overlapping [from, to) — the Calendar's "My Google / Outlook" layer. */

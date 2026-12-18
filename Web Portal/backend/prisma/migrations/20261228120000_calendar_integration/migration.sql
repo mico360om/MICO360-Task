@@ -37,6 +37,9 @@ CREATE TABLE `calendar_links` (
     `lastTriedAt` DATETIME(3) NULL,
     `lastOkAt` DATETIME(3) NULL,
     `eventCount` INTEGER NOT NULL DEFAULT 0,
+    `failures` INTEGER NOT NULL DEFAULT 0,
+    `nextTryAt` DATETIME(3) NULL,
+    `readingUntil` DATETIME(3) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 

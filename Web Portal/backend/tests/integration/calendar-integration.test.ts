@@ -166,9 +166,20 @@ describe('pasted calendar links on the database', () => {
     expect(mine[0]).toMatchObject({ linkName: 'Personal', linkColor: '#2563eb' });
     await linkStore.replaceEvents(link.id, [ev('c', '2027-01-14T05:00:00Z')], at);
     expect((await linkStore.eventsBetween(w.emp.id, new Date('2027-01-01T00:00:00Z'), new Date('2027-02-01T00:00:00Z'))).map((e) => e.title)).toEqual(['Event c']);
-    await linkStore.markFailed(link.id, 'NOT_FOUND', at);
-    expect(await linkStore.get(link.id)).toMatchObject({ status: 'error', problem: 'NOT_FOUND' });
-    expect((await linkStore.due(new Date('2027-01-11T00:00:00Z'), 10)).map((l) => l.id).sort()).toEqual([link.id, other.id].sort());
+    // Review, 18 Dec 2026: one read of a link at a time (a lease), and a failing link waits before the next try.
+    const t = new Date('2027-01-10T01:00:00Z');
+    expect(await linkStore.claim(link.id, t, new Date(t.getTime() + 120_000))).toBe(true);
+    expect(await linkStore.claim(link.id, t, new Date(t.getTime() + 120_000))).toBe(false);
+    expect(await linkStore.claim(link.id, new Date(t.getTime() + 121_000), new Date(t.getTime() + 240_000))).toBe(true);
+    await linkStore.markFailed(link.id, 'NOT_FOUND', at, { failures: 1, nextTryAt: new Date('2027-01-11T01:00:00Z') });
+    expect(await linkStore.get(link.id)).toMatchObject({ status: 'error', problem: 'NOT_FOUND', failures: 1, readingUntil: null });
+    expect((await linkStore.due(new Date('2027-01-11T00:00:00Z'), 10, new Date('2027-01-11T00:00:00Z'))).map((l) => l.id)).toEqual([other.id]);
+    expect((await linkStore.due(new Date('2027-01-11T02:00:00Z'), 10, new Date('2027-01-11T02:00:00Z'))).map((l) => l.id).sort()).toEqual([link.id, other.id].sort());
+    expect(await linkStore.claim(other.id, t, new Date('2027-01-11T03:00:00Z'))).toBe(true);
+    expect((await linkStore.due(new Date('2027-01-11T02:00:00Z'), 10, new Date('2027-01-11T02:00:00Z'))).map((l) => l.id)).toEqual([link.id]);
+    await linkStore.release(other.id);
+    await linkStore.replaceEvents(link.id, [ev('d', '2027-01-15T05:00:00Z')], at);
+    expect(await linkStore.get(link.id)).toMatchObject({ status: 'ok', failures: 0, nextTryAt: null, readingUntil: null });
     await linkStore.remove(link.id);
     expect(await prisma.calendarLinkEvent.count({ where: { linkId: link.id } })).toBe(0);
     expect(await prisma.calendarLinkEvent.count({ where: { linkId: other.id } })).toBe(1);

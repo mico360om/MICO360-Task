@@ -29,6 +29,7 @@ import { secretBoxFromEnv } from './modules/settings/secret-box';
 import { createCalendarLinkService } from './modules/calendar-links/calendar-link-service';
 import { createPrismaCalendarLinkStore } from './modules/calendar-links/prisma-calendar-link-store';
 import { fetchCalendar } from './modules/calendar-links/ical-fetch';
+import { parseIcalOffThread } from './modules/calendar-links/ical-run';
 import { createCalendarEvents } from './modules/calendar/calendar-events';
 import { createCalendarLayers } from './modules/calendar/calendar-layers';
 import { createLayerScope, createPrismaCalendarEventStore, createPrismaEventAccess, createPrismaLayersSource } from './modules/calendar/prisma-calendar-integration';
@@ -2806,6 +2807,7 @@ async function main(): Promise<void> {
     store: createPrismaCalendarLinkStore(prisma),
     box: secretBoxFromEnv(env),
     fetchText: (url) => fetchCalendar(url, { allowPrivateHosts: calendarLinksLoopback }),
+    parse: (text, req) => parseIcalOffThread(text, req),
     timeZone: companyTz,
     allowPrivateHosts: calendarLinksLoopback,
   });

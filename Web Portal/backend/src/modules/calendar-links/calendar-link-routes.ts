@@ -18,6 +18,8 @@ export interface CalendarLinkRouteDeps {
   guard: AuthGuard;
   /** Tests and refreshes a minute per person (default 10). */
   readsPerMinute?: number;
+  /** The signed-in person behind a request, read from its token (the limit runs before sign-in is checked). */
+  userIdOf?: (req: FastifyRequest) => string | null;
   audit?: { record(entry: { userId: string | null; ip: string | null; module: string; action: string; entityId: string | null; newValue?: unknown }): Promise<unknown> };
 }
 
@@ -27,7 +29,7 @@ export async function registerCalendarLinkRoutes(app: FastifyInstance, deps: Cal
   const { service, guard } = deps;
   const reads = {
     preHandler: guard.authenticate,
-    config: { rateLimit: { max: deps.readsPerMinute ?? 10, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `calendar-links:${req.user?.id ?? req.ip}` } },
+    config: { rateLimit: { max: deps.readsPerMinute ?? 10, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `calendar-links:${deps.userIdOf?.(req) ?? `ip:${req.ip}`}` } },
   };
   const audited = async (req: FastifyRequest, action: string, entityId: string, newValue?: unknown) => {
     await deps.audit?.record({ userId: req.user!.id, ip: req.ip ?? null, module: 'calendar', action, entityId, newValue }).catch(() => undefined);
