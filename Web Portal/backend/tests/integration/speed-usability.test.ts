@@ -82,6 +82,20 @@ describe('Overdue: narrowed in the database, the exact rule unchanged', () => {
     expect(filterAndSortTasks(narrowed, criteria).map((x) => x.title).sort()).toEqual(before);
     expect(before).toEqual(['late day', 'late instant']);
   });
+
+  // Review fix (Dec 2026): the Calendar's capped overdue read leaves out archived projects, as the Calendar does.
+  it('notInArchivedProject leaves out the tasks of archived projects only', async () => {
+    const today = todayKey(TZ);
+    const B = await w.project(owner.id);
+    await prisma.project.update({ where: { id: B.p.id }, data: { status: 'ARCHIVED' } });
+    await w.task(A.p.id, A.p.code, A.todo.id, owner.id, { title: 'live late', dueDate: day(shiftDayKey(today, -2)) });
+    await w.task(B.p.id, B.p.code, B.todo.id, owner.id, { title: 'archived project late', dueDate: day(shiftDayKey(today, -2)) });
+    const filter = { projectIds: [A.p.id, B.p.id], open: true, notAwaitingApproval: true };
+    expect((await repo.list(filter)).map((x) => x.title).sort()).toEqual(['archived project late', 'live late']);
+    expect((await repo.list({ ...filter, notInArchivedProject: true })).map((x) => x.title)).toEqual(['live late']);
+    const page = await repo.listPage!({ ...filter, notInArchivedProject: true }, { sort: 'priority', order: 'desc', skip: 0, take: 5 });
+    expect(page.total).toBe(1);
+  });
 });
 
 describe('Task panel: linked tasks named by id', () => {

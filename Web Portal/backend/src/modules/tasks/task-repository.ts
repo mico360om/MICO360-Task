@@ -244,6 +244,8 @@ export interface TaskListFilter {
   dated?: boolean;
   /** Speed (Dec 2026): only tasks not waiting for approval. */
   notAwaitingApproval?: boolean;
+  /** Review fix (Dec 2026): only tasks whose project is not archived (the Calendar hides those by default). */
+  notInArchivedProject?: boolean;
   /** Speed (Dec 2026): not waiting for a later start day — no board day, or one before this instant (tomorrow's UTC midnight). */
   boardDayBefore?: Date;
   /**

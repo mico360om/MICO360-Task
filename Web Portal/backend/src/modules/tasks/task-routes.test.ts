@@ -588,6 +588,22 @@ describe('Task routes', () => {
     expect((seen[0]!.dueBefore as Date).toISOString().slice(0, 10)).toBe('2021-01-01');
   });
 
+  // Review fix (Dec 2026): the Calendar hides archived projects' tasks by default, so its capped overdue read leaves
+  // them out in the database — the count it shows and the rows "Show all" reaches then agree.
+  it('activeProjects=true leaves out tasks in archived projects (in the database); absent, they are read', async () => {
+    const mem = inMemory();
+    const seen: Record<string, unknown>[] = [];
+    const tasks: TaskRepository = { ...mem.tasks, async list(filter) { seen.push(filter as unknown as Record<string, unknown>); return mem.tasks.list(filter); } };
+    const app2 = await buildApp({ authService, tokenService, taskService: createTaskService({ ...mem, tasks }) });
+    const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
+    await app2.inject({ method: 'GET', url: '/api/v1/tasks?overdue=true&activeProjects=true&limit=5', headers });
+    expect(seen[0]!.notInArchivedProject).toBe(true);
+    seen.length = 0;
+    await app2.inject({ method: 'GET', url: '/api/v1/tasks?overdue=true&limit=5', headers });
+    expect(seen[0]!.notInArchivedProject).toBeUndefined();
+    expect((await app2.inject({ method: 'GET', url: '/api/v1/tasks?activeProjects=maybe', headers })).statusCode).toBe(400);
+  });
+
   it('filters by keyword across Arabic spelling variants', async () => {
     const headers = { authorization: `Bearer ${await token(['EMPLOYEE'])}` };
     await app.inject({ method: 'POST', url: '/api/v1/tasks', headers, payload: { title: 'إدارة المشروع', projectId: 'p1', columnId: 'c1' } });

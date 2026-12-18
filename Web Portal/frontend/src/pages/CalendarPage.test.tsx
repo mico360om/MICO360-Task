@@ -157,6 +157,29 @@ describe('CalendarPage — slim rows and a page of overdue work', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show all 30 overdue tasks' }));
     await waitFor(() => expect(overdue().some((q) => !q.has('limit'))).toBe(true));
   });
+
+  // Review fix (Dec 2026): the count shown and the rows "Show all" reaches agree — the capped read leaves out archived
+  // projects (hidden by default) in the database, and a row read but hidden here is not counted.
+  it('asks the server to leave out archived projects while they are hidden, and counts only what can show', async () => {
+    const late = Array.from({ length: 9 }, (_, i) => task({ id: `late${i}`, key: `MICO-${50 + i}`, title: `Late job ${i}`, dueDate: '2026-10-02T00:00:00.000Z' }));
+    // One row read is in an archived project (an older server ignoring the ask): it is hidden, and not counted.
+    const hidden = task({ id: 'gone', key: 'OLD-1', title: 'Old late job', projectId: 'old', dueDate: '2026-10-02T00:00:00.000Z' });
+    override = (u) => (u.includes('/tasks?') && u.includes('overdue=true') ? json({ data: [...late, hidden], meta: { total: 30, offset: 0, limit: 200 } }) : undefined);
+    renderPage('/calendar?view=agenda');
+    expect(await screen.findByText('Overdue · 29')).toBeInTheDocument();
+    const overdue = () => requests.filter((r) => r.url.includes('overdue=true')).map((r) => new URL(r.url, 'http://test.local').searchParams);
+    expect(overdue()[0]!.get('activeProjects')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Show all 29 overdue tasks' })).toBeInTheDocument();
+  });
+
+  it('keeps the overdue section (and its Show all) when every row read is hidden but more exist', async () => {
+    const hidden = Array.from({ length: 3 }, (_, i) => task({ id: `gone${i}`, key: `OLD-${i}`, title: `Old late job ${i}`, projectId: 'old', dueDate: '2026-10-02T00:00:00.000Z' }));
+    override = (u) => (u.includes('/tasks?') && u.includes('overdue=true') ? json({ data: hidden, meta: { total: 20, offset: 0, limit: 200 } }) : undefined);
+    renderPage('/calendar?view=agenda');
+    expect(await screen.findByText('Overdue · 17')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 17 overdue tasks' }));
+    await waitFor(() => expect(requests.some((r) => r.url.includes('overdue=true') && !r.url.includes('limit='))).toBe(true));
+  });
 });
 
 describe('CalendarPage — toolbar and views', () => {

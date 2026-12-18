@@ -249,9 +249,9 @@ export function DayPanel(p: DayPanelProps) {
           <Section id={`dp-${day}-s`} title={t('Starting')} icon={<StartIcon size={11} />} count={starting.length}>
             {starting.map((i) => taskRow(i, 'start', `s:${i.key}`))}
           </Section>
-          <Section id={`dp-${day}-d`} title={day === p.today && allLate.length ? t('Due today and overdue') : t('Due')} icon={<DueIcon size={12} />} count={due.length + lateCount}>
+          <Section id={`dp-${day}-d`} title={day === p.today && lateCount ? t('Due today and overdue') : t('Due')} icon={<DueIcon size={12} />} count={due.length + lateCount}>
             {[...due.filter((i) => i.status === 'overdue'), ...lateBefore, ...due.filter((i) => i.status !== 'overdue')].map((i) => taskRow(i, 'due', `d:${i.key}`))}
-            {lateCount > LATE_PREVIEW ? (
+            {lateCount > LATE_PREVIEW || lateCount > allLate.length ? (
               <li>
                 <button
                   type="button"

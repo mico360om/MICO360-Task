@@ -268,6 +268,7 @@ function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   if (filter.open) and.push({ completedAt: null, column: { category: { not: 'DONE' } } });
   if (filter.dated) and.push({ dueDate: { not: null } });
   if (filter.notAwaitingApproval) and.push({ approvalRequestedAt: null });
+  if (filter.notInArchivedProject) and.push({ project: { status: { not: 'ARCHIVED' } } });
   if (filter.boardDayBefore) and.push({ OR: [{ boardDate: null }, { boardDate: { lt: filter.boardDayBefore } }] });
   if (filter.month) and.push(monthWindowWhere(filter.month));
   if (filter.changedSince) and.push(changedSinceWhere(filter.changedSince));

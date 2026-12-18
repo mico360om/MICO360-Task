@@ -235,7 +235,7 @@ export function AgendaView({
   const [showEarlier, setShowEarlier] = useState(false);
   const [allOverdue, setAllOverdue] = useState(false);
   const overdueShown = allOverdue ? overdue : overdue.slice(0, OVERDUE_PREVIEW);
-  const overdueCount = overdue.length > 0 ? Math.max(overdue.length, overdueTotal ?? 0) : 0;
+  const overdueCount = Math.max(overdue.length, overdueTotal ?? 0);
   const days = [...new Set([...p.byDay.keys(), ...(p.meetingsByDay?.keys() ?? []), ...(p.checklistByDay?.keys() ?? []), ...(p.layerChip ? p.layersByDay?.keys() ?? [] : []), ...extraDays])].filter((d) => d >= from && d <= to).sort();
   const hasToday = p.today >= from && p.today <= to;
   const earlier = hasToday ? days.filter((d) => d < p.today) : [];
@@ -247,11 +247,11 @@ export function AgendaView({
   );
   return (
     <div className="flex flex-col gap-4">
-      {overdue.length > 0 ? (
+      {overdueCount > 0 ? (
         <section aria-label={t('Overdue ({count})', { count: overdueCount })} className="rounded-xl border border-overdue/30 bg-overdue-soft/40 p-3">
           <h3 className={`mb-2 text-sm font-bold ${OVERDUE_CLASS.text}`}>{t('Overdue · {count}', { count: overdueCount })}</h3>
           <ul className="grid gap-1.5 sm:grid-cols-2">{overdueShown.map(chip)}</ul>
-          {overdueCount > OVERDUE_PREVIEW ? (
+          {overdueCount > OVERDUE_PREVIEW || overdueCount > overdue.length ? (
             <button
               type="button"
               onClick={() => {

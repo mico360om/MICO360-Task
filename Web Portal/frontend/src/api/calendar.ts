@@ -94,10 +94,10 @@ export function calendarApi(client: ApiClient) {
      * Open tasks already past their due day (company time). Speed (Dec 2026, audit fix 3): slim rows, judged by the
      * database, highest priority first; `limit`: the first ones only — `total` says how many there are.
      */
-    overdue: (opts: { limit?: number } = {}): Promise<OverdueList> =>
+    overdue: (opts: { limit?: number; activeProjects?: boolean } = {}): Promise<OverdueList> =>
       client
         .get<{ data: ApiTask[]; meta?: { total?: number } }>(
-          `/tasks?${new URLSearchParams({ overdue: 'true', view: 'calendar', sort: 'priority', order: 'desc', ...(opts.limit ? { limit: String(opts.limit) } : {}) }).toString()}`,
+          `/tasks?${new URLSearchParams({ overdue: 'true', view: 'calendar', sort: 'priority', order: 'desc', ...(opts.limit ? { limit: String(opts.limit) } : {}), ...(opts.activeProjects ? { activeProjects: 'true' } : {}) }).toString()}`,
         )
         .then((r) => ({ tasks: r.data, total: Math.max(r.meta?.total ?? r.data.length, r.data.length) })),
   };

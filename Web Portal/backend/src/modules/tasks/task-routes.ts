@@ -76,6 +76,8 @@ const listQuerySchema = z.object({
   archived: z.enum(['exclude', 'only']).optional(),
   /** Speed (Dec 2026, audit fix 1): only unfinished tasks (the Dashboard's due-soon list). */
   open: queryBoolean.optional(),
+  /** Review fix (Dec 2026): leave out tasks in archived projects (the Calendar's overdue list, which hides them). */
+  activeProjects: queryBoolean.optional(),
   /** Only tasks with a due date. */
   dated: queryBoolean.optional(),
   /** Only tasks not waiting for a later start day (My Tasks' Upcoming ones are left out). */
@@ -393,6 +395,7 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       ...(params.month && monthClock ? { month: monthWindow(params.month, monthClock) } : {}),
       ...(archivedOnly ? { archived: 'only' as const } : {}),
       ...narrowing(params),
+      ...(params.activeProjects ? { notInArchivedProject: true } : {}),
     };
     // 1.34.1 (review 7 Dec 2026, row 18): a page asked for (limit/offset) with nothing only memory can judge —
     // keyword, overdue, guests, task categories, contacts' company, the month rule, a title sort — is sorted,

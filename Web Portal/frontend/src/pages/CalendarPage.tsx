@@ -199,11 +199,14 @@ export function CalendarPage() {
   // person asks ("Show all") or filters the calendar (its filters run here, on every one).
   const [allLate, setAllLate] = useState(false);
   const fullOverdue = allLate || activeFilterCount(filters) > 0;
+  // Review fix: while archived projects are hidden here, the server leaves them out too — the count is then of the rows
+  // this page can show (an older server that ignores the ask: the rows read but hidden are taken off, below).
+  const lateActiveOnly = !filters.showArchived;
   const overdueQ = useQuery({
-    queryKey: ['calendar', 'overdue', fullOverdue ? 'all' : OVERDUE_FIRST],
+    queryKey: ['calendar', 'overdue', fullOverdue ? 'all' : OVERDUE_FIRST, lateActiveOnly ? 'active' : 'any'],
     queryFn: () =>
       orFromCopy(
-        () => calendarApi(apiClient).overdue(fullOverdue ? {} : { limit: OVERDUE_FIRST }),
+        () => calendarApi(apiClient).overdue({ ...(fullOverdue ? {} : { limit: OVERDUE_FIRST }), ...(lateActiveOnly ? { activeProjects: true } : {}) }),
         (copy) => {
           const tasks = overdueFromCopy(copy, new Date(), timeZone);
           return tasks ? { tasks, total: tasks.length } : undefined;
@@ -214,8 +217,6 @@ export function CalendarPage() {
     enabled: view === 'agenda' || split || compactMonth,
   });
   const overdueRows = Array.isArray(overdueQ.data?.tasks) ? overdueQ.data.tasks : null;
-  // More overdue tasks than were read: the lists say how many in all and read the rest on "Show all".
-  const lateTotal = overdueQ.data && overdueRows && overdueQ.data.total > overdueRows.length ? overdueQ.data.total : undefined;
   const span = meetingRange(from, to, timeZone);
   const meetingsQ = useQuery({
     queryKey: ['meetings', 'range', span.from, span.to],
@@ -326,6 +327,10 @@ export function CalendarPage() {
     const list = buildItems({ tasks: overdueRows, occurrences: [], series: [] }, { today, timeZone, projectStatus }).filter((i) => i.status === 'overdue');
     return applyFilters(list, filters, { myId });
   }, [overdueRows, today, timeZone, projectStatus, filters, myId, show.tasks]);
+  // More overdue tasks than were read: the lists say how many in all and read the rest on "Show all". Review fix: the
+  // rows read but hidden here (this page's own overdue check) are not counted — the count is what "Show all" can show.
+  const lateTotal =
+    overdueQ.data && overdueRows && overdueQ.data.total > overdueRows.length ? overdueQ.data.total - (overdueRows.length - overdueItems.length) : undefined;
 
   const projectOptions = useMemo(() => [{ value: '', label: t('All projects') }, ...projects.map(projectOption)], [projects, lang]);
   const assigneeOptions = useMemo(() => {
