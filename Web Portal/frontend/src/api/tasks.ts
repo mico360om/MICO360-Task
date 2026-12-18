@@ -418,6 +418,14 @@ export function tasksApi(client: ApiClient) {
       if (projectId) qs.set('projectId', projectId);
       return client.get<{ data: ApiTask[] }>(`/tasks?${qs.toString()}`).then((r) => r.data);
     },
+    /**
+     * Speed (Dec 2026): a project's tasks with only what its Overview reads (status, dates, people, categories — no
+     * description, counts or fields); `archived`: its archived ones, the same way (their Done ones count in the figures).
+     */
+    listSummary: (projectId: string, opts: { archived?: boolean } = {}) =>
+      client
+        .get<{ data: ApiTask[] }>(`/tasks?${new URLSearchParams({ projectId, ...(opts.archived ? { archived: 'only' } : {}), view: 'summary' }).toString()}`)
+        .then((r) => r.data),
     /** Task archive: a project's archived tasks (its "Archived tasks" list), newest archived first. */
     listArchived: (projectId: string) => client.get<{ data: ApiTask[] }>(`/tasks?${new URLSearchParams({ projectId, archived: 'only' }).toString()}`).then((r) => r.data),
     /** Task archive: archive / unarchive one task (administrators and the people who run its project); answers the task. */

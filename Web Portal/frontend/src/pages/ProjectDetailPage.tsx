@@ -114,12 +114,17 @@ export function ProjectDetailPage() {
 
   const projectQ = useQuery({ queryKey: ['project', id], queryFn: () => projectsApi(apiClient).get(id), enabled: !!id });
   const columnsQ = useQuery({ queryKey: ['columns', id], queryFn: () => columnsApi(apiClient).list(id), enabled: !!id });
-  const tasksQ = useQuery({ queryKey: ['project-tasks', id], queryFn: () => tasksApi(apiClient).list(id), enabled: !!id });
+  // Speed (Dec 2026): the Overview's figures and lists read slim rows (no description, counts or fields — a third of
+  // the bytes); the full rows load only when the Tasks tab is opened (the Board tab reads its own).
+  const tasksQ = useQuery({ queryKey: ['project-tasks', id, 'summary'], queryFn: () => tasksApi(apiClient).listSummary(id), enabled: !!id });
+  const fullTasksQ = useQuery({ queryKey: ['project-tasks', id], queryFn: () => tasksApi(apiClient).list(id), enabled: !!id && tab === 'tasks' });
   // Task archive: the project's archived tasks — its archived Done ones still count in its figures (owner, 10 Nov).
-  const archivedQ = useQuery({ queryKey: archivedTasksKey(id), queryFn: () => tasksApi(apiClient).listArchived(id), enabled: !!id });
+  const archivedQ = useQuery({ queryKey: [...archivedTasksKey(id), 'summary'], queryFn: () => tasksApi(apiClient).listSummary(id, { archived: true }), enabled: !!id });
   const membersQ = useQuery({ queryKey: ['members', id], queryFn: () => membersApi(apiClient).list(id), enabled: !!id });
   // Under ['meetings'], so any meeting saved anywhere in the app refreshes it too.
-  const meetingsQ = useQuery({ queryKey: ['meetings', 'project', id], queryFn: () => meetingsApi(apiClient).projectOverview(id), enabled: !!id });
+  // Speed (Dec 2026): the Overview (and the tab's count) reads the meetings at a glance; the Meetings tab reads them in full.
+  const meetingsQ = useQuery({ queryKey: ['meetings', 'project', id, 'glance'], queryFn: () => meetingsApi(apiClient).projectOverview(id, { glance: true }), enabled: !!id });
+  const allMeetingsQ = useQuery({ queryKey: ['meetings', 'project', id], queryFn: () => meetingsApi(apiClient).projectOverview(id), enabled: !!id && tab === 'meetings' });
   // The people directory (any signed-in user may read it) — powers owner names and, for admins and this
   // project's managers, the "Add a member" picker (the admin-only /users list would fail for managers).
   const directoryQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
@@ -258,6 +263,11 @@ export function ProjectDetailPage() {
     () => (Array.isArray(tasksQ.data) ? tasksQ.data : []).map((t) => ({ ...t, columnCategory: columnById.get(t.columnId)?.category ?? t.columnCategory ?? 'TODO' })),
     [tasksQ.data, columnById],
   );
+  // The Tasks tab's rows in full (cards, the table and its fields).
+  const fullTasks = useMemo<ApiTask[]>(
+    () => (Array.isArray(fullTasksQ.data) ? fullTasksQ.data : []).map((t) => ({ ...t, columnCategory: columnById.get(t.columnId)?.category ?? t.columnCategory ?? 'TODO' })),
+    [fullTasksQ.data, columnById],
+  );
   // Task archive (owner, 10 Nov): an archived Done task still counts as done in the project's figures — the
   // tiles, Work done and completion (by weight too) — so archiving finished work never lowers a %. An archived
   // open task leaves them all. The lists (board, tasks, milestones, deadlines) show neither.
@@ -274,16 +284,20 @@ export function ProjectDetailPage() {
   const completion = projectCompletion(figureTasks, project);
 
   // Tasks grouped by their status column (in board order), plus any orphaned tasks.
-  const groups = useMemo<TaskGroup[]>(() => {
+  // Each list grouped the same way (it reads the columns only).
+  const groupsOf = (list: ApiTask[]): TaskGroup[] => {
     const known = new Set(columns.map((c) => c.id));
     // 1.23.8 one colour scheme: a column's colour is its status kind's.
-    const base: TaskGroup[] = columns.map((c) => ({ id: c.id, name: c.name, color: statusColour(c.category), tasks: tasks.filter((t) => t.columnId === c.id) }));
-    const orphans = tasks.filter((t) => !known.has(t.columnId));
+    const base: TaskGroup[] = columns.map((c) => ({ id: c.id, name: c.name, color: statusColour(c.category), tasks: list.filter((t) => t.columnId === c.id) }));
+    const orphans = list.filter((t) => !known.has(t.columnId));
     if (orphans.length) base.push({ id: '__orphan', name: t('Uncategorized'), color: 'rgb(var(--c-ink-3))', tasks: orphans });
     return base;
-  }, [columns, tasks]);
+  };
+  const groups = useMemo<TaskGroup[]>(() => groupsOf(tasks), [columns, tasks]);
+  const fullGroups = useMemo<TaskGroup[]>(() => groupsOf(fullTasks), [columns, fullTasks]);
 
   const overview = meetingsQ.data && Array.isArray(meetingsQ.data.meetings) ? meetingsQ.data : null;
+  const allMeetings = allMeetingsQ.data && Array.isArray(allMeetingsQ.data.meetings) ? allMeetingsQ.data : null;
   // Companies: a project whose companies are all archived counts as archived (read-only) too.
   const archived = !!project && isProjectArchived(project);
   // Archived or completed: no new tasks or meetings, and (1.22.3 review) its Board tab takes no changes.
@@ -542,10 +556,10 @@ export function ProjectDetailPage() {
 
         {tab === 'tasks' ? (
           <TasksTab
-            groups={groups}
+            groups={fullGroups}
             today={today}
             timeZone={timeZone}
-            loading={tasksQ.isLoading || columnsQ.isLoading}
+            loading={fullTasksQ.isLoading || columnsQ.isLoading}
             filter={taskFilter}
             onFilter={setTaskFilter}
             // Keyboard shortcuts (Dec 2026): opened as every list's task is (?task=, the app's panel), with the tab's
@@ -561,10 +575,10 @@ export function ProjectDetailPage() {
 
         {tab === 'meetings' ? (
           <MeetingsTab
-            data={overview}
-            loading={meetingsQ.isLoading}
-            failed={meetingsQ.isError}
-            onRetry={() => void meetingsQ.refetch()}
+            data={allMeetings}
+            loading={allMeetingsQ.isLoading}
+            failed={allMeetingsQ.isError}
+            onRetry={() => void allMeetingsQ.refetch()}
             timeZone={timeZone}
             onNew={canSchedule ? () => setNewMeeting(true) : undefined}
           />

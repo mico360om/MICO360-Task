@@ -104,3 +104,12 @@ describe('e2e fix 5: things added offline keep their mark through reapplyPending
     expect(qc.getQueryData(['comments', 't1'])).toEqual([{ id: 'cm1', body: 'As the server cleaned it', userId: 'me', offlinePending: true }]);
   });
 });
+
+describe('the project page’s slim Overview list (speed, Dec 2026)', () => {
+  it('a task made offline shows in the project’s Overview rows too', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['project-tasks', 'p1', 'summary'], [task('1')]);
+    applyChange(qc, { kind: 'task.create', target: { type: 'task', id: 'cl-9' }, clientId: 'cl-9', payload: { projectId: 'p1', columnId: 'c1', title: 'Order paint' } });
+    expect(qc.getQueryData<ApiTask[]>(['project-tasks', 'p1', 'summary'])!.map((t) => t.title)).toEqual(['Order paint', 'Task 1']);
+  });
+});

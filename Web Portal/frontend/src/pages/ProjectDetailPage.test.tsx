@@ -84,7 +84,7 @@ beforeEach(() => {
     ] });
     if (u.endsWith('/users')) return json({ error: { code: 'FORBIDDEN', message: 'Admins only' } }, 403);
     if (u.includes('/columns')) return json({ data: COLUMNS });
-    if (u.endsWith('/meetings-overview')) return json({ data: overview });
+    if (u.endsWith('/meetings-overview') || u.endsWith('/meetings-overview?view=glance')) return json({ data: overview });
     if (u.endsWith('/projects/p1/inspections')) return json({ data: { inspections: [], canStart: true } });
     if (u.endsWith('/projects')) return json({ data: [PROJECT] });
     if (u.includes('/tasks')) return json({ data: [
@@ -240,14 +240,14 @@ describe('ProjectDetailPage: the dashboard', () => {
     renderPage();
     await screen.findByRole('region', { name: 'Milestones' });
     act(() => socketHandlers['connect']!());
-    await waitFor(() => expect(calls.filter((u) => u.endsWith('/meetings-overview')).length).toBeGreaterThan(0));
-    const before = calls.filter((u) => u.endsWith('/meetings-overview')).length;
+    await waitFor(() => expect(calls.filter((u) => u.endsWith('/meetings-overview?view=glance')).length).toBeGreaterThan(0));
+    const before = calls.filter((u) => u.endsWith('/meetings-overview?view=glance')).length;
     act(() => {
       for (let i = 0; i < 26; i++) socketHandlers['meeting:updated']!({ id: `m${i}` });
     });
-    await waitFor(() => expect(calls.filter((u) => u.endsWith('/meetings-overview')).length).toBe(before + 1));
+    await waitFor(() => expect(calls.filter((u) => u.endsWith('/meetings-overview?view=glance')).length).toBe(before + 1));
     await new Promise((r) => setTimeout(r, 400));
-    expect(calls.filter((u) => u.endsWith('/meetings-overview')).length).toBe(before + 1);
+    expect(calls.filter((u) => u.endsWith('/meetings-overview?view=glance')).length).toBe(before + 1);
   });
 
   it('updates live when someone changes a task or a meeting of the project', async () => {
@@ -705,5 +705,29 @@ describe('ProjectDetailPage: archived tasks (task archive)', () => {
     // The Tasks tab counts what it lists (4), never an archived task.
     expect(screen.getByRole('tab', { name: /^Tasks/ })).toHaveTextContent(/4/);
     expect(screen.getByRole('tab', { name: /^Tasks/ })).not.toHaveTextContent(/5/);
+  });
+});
+
+describe('ProjectDetailPage: speed (Dec 2026)', () => {
+  it('the Overview reads its meetings at a glance; the Meetings tab reads them in full', async () => {
+    renderPage();
+    const next = await screen.findByRole('region', { name: 'Next meeting' });
+    expect(await within(next).findByRole('link', { name: 'Weekly sync' })).toBeInTheDocument();
+    expect(calls.some((u) => u.endsWith('/meetings-overview?view=glance'))).toBe(true);
+    expect(calls.some((u) => u.endsWith('/meetings-overview'))).toBe(false);
+    await userEvent.click(screen.getByRole('tab', { name: /^Meetings/ }));
+    await waitFor(() => expect(calls.some((u) => u.endsWith('/meetings-overview'))).toBe(true));
+  });
+
+  it('the Overview reads the slim task rows; the full list loads only when the Tasks tab opens', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Milestones' });
+    await waitFor(() => expect(calls.some((u) => u.includes('/tasks?') && u.includes('view=summary') && !u.includes('archived'))).toBe(true));
+    const fullList = () => calls.filter((u) => /\/tasks\?projectId=p1$/.test(u));
+    expect(fullList()).toHaveLength(0);
+    // The archived ones (figures only) come slim too.
+    expect(calls.some((u) => u.includes('archived=only') && u.includes('view=summary'))).toBe(true);
+    await userEvent.click(screen.getByRole('tab', { name: /^Tasks/ }));
+    await waitFor(() => expect(fullList()).toHaveLength(1));
   });
 });

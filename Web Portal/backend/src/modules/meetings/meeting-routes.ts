@@ -12,6 +12,7 @@ import { BUSY_ROWS_LIMIT, meetingListScope, type BusyMeetingsStore } from './mee
 import type { WorkingHours } from '../settings/settings-service';
 import { zonedDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { buildProjectMeetingsOverview, type MinutesState, type ProjectMeetingsData } from './project-meetings';
+import { meetingsGlance } from './project-meetings-glance';
 
 /** Where the project dashboard's meetings come from, and the company zone for "overdue". */
 export interface ProjectMeetingsDeps {
@@ -445,7 +446,9 @@ export async function registerMeetingRoutes(app: FastifyInstance, deps: MeetingR
       if (!(await canUseProject(req, id))) return reply.status(403).send(noProject);
       const now = new Date();
       const data = await source.load(id, new Date(now.getTime() - 183 * DAY_MS), new Date(now.getTime() + 122 * DAY_MS));
-      return { data: buildProjectMeetingsOverview(data, now, source.timeZone) };
+      const overview = buildProjectMeetingsOverview(data, now, source.timeZone);
+      // Speed (Dec 2026): the Overview tab asks for its one meeting and the figures only.
+      return { data: (req.query as { view?: unknown } | undefined)?.view === 'glance' ? meetingsGlance(overview) : overview };
     });
   }
 

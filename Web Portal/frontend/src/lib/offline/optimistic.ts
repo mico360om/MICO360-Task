@@ -95,7 +95,7 @@ function patchTask(qc: QueryClient, id: string, patch: (t: ApiTask) => ApiTask, 
 function insertTask(qc: QueryClient, row: ApiTask, ctx: ApplyContext): void {
   qc.setQueryData(['task', row.id], (old: ApiTask | undefined) => ({ ...(old ?? {}), ...row }));
   const mine = !!ctx.meId && (row.assignees ?? []).some((a) => a.id === ctx.meId);
-  const lists: QueryKey[] = [['tasks', 'all'], ['project-tasks', row.projectId], ['board', row.projectId], ...(mine ? [['my-tasks']] : [])];
+  const lists: QueryKey[] = [['tasks', 'all'], ['project-tasks', row.projectId], ['project-tasks', row.projectId, 'summary'], ['board', row.projectId], ...(mine ? [['my-tasks']] : [])];
   const add = (list: unknown) => {
     if (!Array.isArray(list)) return list;
     // e2e fix 5: already listed (put back after a sync): marked again, not added twice.

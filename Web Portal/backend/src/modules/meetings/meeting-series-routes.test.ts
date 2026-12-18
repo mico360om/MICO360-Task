@@ -161,6 +161,18 @@ describe('repeating meetings over the API', () => {
     expect((await t.call('GET', '/projects/p2/meetings-overview')).statusCode).toBe(403);
   });
 
+  it('speed (Dec 2026): view=glance answers the Overview’s one meeting and the same figures', async () => {
+    const t = await setup();
+    await t.weekly();
+    const full = (await t.call('GET', '/projects/p1/meetings-overview')).json().data;
+    const glance = (await t.call('GET', '/projects/p1/meetings-overview?view=glance')).json().data;
+    expect(glance.stats).toEqual(full.stats);
+    expect(glance.meetings.map((m: { id: string }) => m.id)).toContain(full.stats.nextMeetingId);
+    expect(glance.meetings.length).toBeLessThanOrEqual(3);
+    expect(full.meetings.length).toBeGreaterThan(glance.meetings.length);
+    expect(glance.series).toEqual([]);
+  });
+
   it('sends no invitations for a series change calendars don’t show', async () => {
     const t = await setup();
     await t.weekly();

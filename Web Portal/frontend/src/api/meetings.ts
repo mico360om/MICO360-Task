@@ -718,8 +718,9 @@ export function meetingsApi(client: ApiClient) {
       client.get<{ data: MeetingHistoryPage }>(`/meetings/${id}/history${before ? `?before=${encodeURIComponent(before)}` : ''}`).then((r) => r.data),
     remove: (id: string, scope: SeriesScope = 'one') => client.del<void>(`/meetings/${id}${scope === 'series' ? '?scope=series' : ''}`),
     /** A project's meetings, decisions and action items (its dashboard). */
-    projectOverview: (projectId: string) =>
-      client.get<{ data: ProjectMeetingsOverview }>(`/projects/${projectId}/meetings-overview`).then((r) => r.data),
+    projectOverview: (projectId: string, opts: { glance?: boolean } = {}) =>
+      // Speed (Dec 2026): `glance` = the Overview's one meeting (under way, next, latest held) and the figures only.
+      client.get<{ data: ProjectMeetingsOverview }>(`/projects/${projectId}/meetings-overview${opts.glance ? '?view=glance' : ''}`).then((r) => r.data),
 
     // Attendees (sub-resource)
     listAttendees: (meetingId: string) => client.get<{ data: Attendee[] }>(`/meetings/${meetingId}/attendees`).then((r) => r.data),
