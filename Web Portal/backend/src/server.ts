@@ -68,6 +68,8 @@ import { createMoveNotifier } from './modules/tasks/task-move-notices';
 import { createTaskMergeService, type MergeResult, type UndoResult } from './modules/task-merge/merge-service';
 import { mergedNoticeTitle } from './modules/task-merge/merge-rules';
 import { createStatusChangeEffects, type StatusChangeEffects } from './modules/tasks/task-status-effects';
+import { createPrismaEarlierTasks } from './modules/tasks/prisma-earlier-tasks';
+import { STARTED_EARLY, startedEarlyMeta } from './modules/tasks/start-early';
 import { createNextRepeatNotices, outsideNextOccurrences, toNextOccurrence, type NextOccurrence } from './modules/tasks/next-occurrence';
 import { currentRule } from './lib/rule-marks';
 import { createPrismaApprovalSource } from './modules/tasks/prisma-approval-source';
@@ -561,6 +563,9 @@ async function main(): Promise<void> {
   let onTaskUpdated: (before: TaskRec, after: TaskRec, actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
   /** SMS alerts: wake the SMS sweep soon (a task became Super Urgent, someone was assigned); set once it exists. */
   let smsKick: () => void = () => {};
+  /** Task dependencies (18 Dec 2026): started while earlier tasks were unfinished — its activity line (set below). */
+  let onStartedEarly: (task: TaskRec, earlier: import('./modules/tasks/start-early').EarlierTask[], actorId?: string, offline?: { madeAt: Date; sentAt: Date | null }) => Promise<void> = async () => {};
+  const earlierTasks = createPrismaEarlierTasks(prisma);
 
   const companyTz = resolveTimeZone(env.COMPANY_TIMEZONE);
   /** 16 Dec 2026: a repeating task's next copy as answers carry it (next-occurrence). */
@@ -620,6 +625,9 @@ async function main(): Promise<void> {
     onDeleting: (task) => onTaskDeleting(task),
     // A task can carry an inspection form (a scheduled check): only a form that is there.
     inspectionForms: { isLive: async (id) => (await prisma.inspectionForm.count({ where: { id, deletedAt: null } })) > 0 },
+    // Task dependencies (warn only): its unfinished earlier tasks; a start made anyway is recorded.
+    earlier: earlierTasks,
+    onStartedEarly: (task, earlier, actorId, offline) => onStartedEarly(task, earlier, actorId, offline),
   });
 
   // The next occurrence lands on today's board in the company time zone.
@@ -1316,6 +1324,12 @@ async function main(): Promise<void> {
     // KPIs (review I2): whether this releases them from the task — taking yourself off doesn't.
     const released = t?.projectId ? await releaseOf({ actorId, assigneeId: userId, projectId: t.projectId }, kpiStamps).catch(() => undefined) : undefined;
     await activityService.record({ taskId, projectId: t?.projectId ?? null, userId: actorId, action: 'UNASSIGNED', meta: { assigneeId: userId, assignee, ...(released !== undefined ? { released } : {}) }, ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
+  };
+
+  // Task dependencies: "started this task before MICO-12, MICO-14 were finished" (by whoever started it).
+  onStartedEarly = async (task, earlier, actorId, offline) => {
+    if (!actorId) return;
+    await activityService.record({ taskId: task.id, projectId: task.projectId, userId: actorId, action: STARTED_EARLY, meta: startedEarlyMeta(earlier), ...(offline ? { createdAt: offline.madeAt, ...(offline.sentAt ? { sentAt: offline.sentAt } : {}) } : {}) });
   };
 
   // An edit: one activity row listing what changed (old → new), so the timeline can say it.
@@ -3784,6 +3798,7 @@ async function main(): Promise<void> {
       logger,
     }),
     taskService,
+    earlierTasks: (taskId) => earlierTasks.unfinished(taskId),
     taskMoveService,
     taskMergeService,
     binService, // Recycle Bin

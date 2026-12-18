@@ -29,6 +29,7 @@ import { rowsFromTree } from './checklist-service';
 import { NOT_ARCHIVED, archivedWhere } from './task-archive-where';
 import { PERSON_SUMMARY_SELECT, personSummary } from '../../lib/person-summary';
 import { uniqueTarget } from '../../lib/driver-error';
+import { unfinishedEarlierWhere } from './prisma-earlier-tasks';
 
 type TagRelation = { tag: { id: string; name: string; color: string } };
 type AssigneeRelation = { user: { id: string; username: string; firstName: string | null; lastName: string | null; avatarUrl: string | null } };
@@ -45,7 +46,7 @@ type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' |
   tags?: TagRelation[];
   assignees?: AssigneeRelation[];
   checklist?: { id: string; parentId: string | null; done: boolean }[];
-  _count?: { comments: number; attachments: number };
+  _count?: { comments: number; attachments: number; dependencies?: number };
   /** Its external contacts, in order: names and companies on list rows, every field for a single task. */
   externalContacts?: { id?: string; name: string; company: string | null; guestId?: string | null }[];
   /** 1.24: its categories. */
@@ -112,6 +113,8 @@ function toRecord(t: EnrichedTask): TaskRecord {
           },
         }
       : {}),
+    // Task dependencies (18 Dec 2026): list rows' "Waiting on N" — its unfinished earlier tasks (none once it is done).
+    ...(t._count?.dependencies !== undefined ? { waitingOn: t.column?.category === 'DONE' || t.completedAt ? 0 : t._count.dependencies } : {}),
     ...(t.externalContacts
       ? {
           externalSummary: summarizeExternalContacts(t.externalContacts),
@@ -354,7 +357,7 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
     assignees: { select: { user: { select: PERSON_SUMMARY_SELECT } } },
     checklist: { where: { deletedAt: null }, select: { id: true, parentId: true, done: true } },
     // 1.34.1 (review 7 Dec 2026, row 48): a deleted comment is kept (deletedAt) — the card counts live ones only.
-    _count: { select: { comments: { where: { deletedAt: null } }, attachments: true } },
+    _count: { select: { comments: { where: { deletedAt: null } }, attachments: true, dependencies: { where: unfinishedEarlierWhere } } },
   } as const;
   const repo: TaskRepository = {
     async create(data: CreateTaskData) {
