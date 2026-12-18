@@ -14,6 +14,23 @@ export interface DependencyRouteDeps {
   canViewTask?: (userId: string, roles: string[], taskId: string) => Promise<boolean>;
   /** Write a line to the task's activity timeline (who did what). */
   recordActivity?: RecordTaskActivity;
+  /**
+   * Speed (Dec 2026, audit fix 2): the linked tasks' key, title and status, read for the ids asked (only ones the
+   * caller may open are ever asked). The task panel names its links from these, not from the project's whole list.
+   */
+  linkedTaskRefs?: (ids: string[]) => Promise<LinkedTaskRef[]>;
+}
+
+/** A linked task as the task panel shows it: its key, title and status (column name and stage). */
+export interface LinkedTaskRef {
+  id: string;
+  key: string;
+  title: string;
+  statusName: string | null;
+  statusCategory: string | null;
+  done: boolean;
+  /** Task archive: it no longer blocks (the panel marks it). */
+  archived: boolean;
 }
 
 export async function registerDependencyRoutes(app: FastifyInstance, deps: DependencyRouteDeps): Promise<void> {
@@ -33,7 +50,13 @@ export async function registerDependencyRoutes(app: FastifyInstance, deps: Depen
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(denied);
     const view = await dependencyService.listDependencies(id);
-    return { data: { blockedBy: await visibleOnly(req, view.blockedBy), blocks: await visibleOnly(req, view.blocks) } };
+    const blockedBy = await visibleOnly(req, view.blockedBy);
+    const blocks = await visibleOnly(req, view.blocks);
+    // Only the tasks the caller may open are named; the others are counted (as the start warning does).
+    const ids = [...new Set([...blockedBy, ...blocks])];
+    const refs = ids.length && deps.linkedTaskRefs ? await deps.linkedTaskRefs(ids) : [];
+    const hidden = { blockedBy: view.blockedBy.length - blockedBy.length, blocks: view.blocks.length - blocks.length };
+    return { data: { blockedBy, blocks, refs, hidden } };
   });
 
   app.post('/tasks/:id/dependencies', { preHandler: guard.authenticate }, async (req, reply) => {

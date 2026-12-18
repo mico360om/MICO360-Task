@@ -133,7 +133,7 @@ import { createPrismaMoveStore } from './modules/files/prisma-upload-move';
 import { removeStoredFile } from './lib/stored-files';
 import { createAccessionDayStep } from './modules/notify-policy/accession-day';
 import { createDependencyService } from './modules/tasks/dependency-service';
-import { createPrismaDependencyRepository } from './modules/tasks/prisma-dependency-repository';
+import { createPrismaDependencyRepository, createPrismaLinkedTaskRefs } from './modules/tasks/prisma-dependency-repository';
 import { createRecurrenceService } from './modules/tasks/recurrence-service';
 import { createPrismaRecurrencePort } from './modules/tasks/prisma-recurrence-port';
 import { createPrismaPreferences } from './modules/users/user-preferences';
@@ -3942,6 +3942,7 @@ async function main(): Promise<void> {
     // 1.34.1 (review 7 Dec 2026, row 59): /health asks the database (SELECT 1, cached 10 s, 2 s limit).
     databaseHealth: createDatabaseHealth({ ping: () => prisma.$queryRaw`SELECT 1` }),
     dependencyService,
+    linkedTaskRefs: createPrismaLinkedTaskRefs(prisma),
     userService,
     welcomeService,
     // Training Center (R16): User Management's Department field.

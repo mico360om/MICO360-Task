@@ -137,6 +137,8 @@ export interface TaskDrawerProps {
   dependencies?: DrawerDependencies;
   availableTasks?: DrawerTaskRef[];
   onAddDependency?: (dependsOnTaskId: string) => Promise<void> | void;
+  /** Speed (Dec 2026): the blocker picker is about to be used — its choices (the project's tasks) are read then. */
+  onSearchTasks?: () => void;
   onRemoveDependency?: (dependsOnTaskId: string) => Promise<void> | void;
   onSetRecurrence?: (rule: RecurrenceRule | null) => Promise<void> | void;
   /** The project's columns (Kanban stages) so status can be changed by moving the task. */
@@ -417,6 +419,7 @@ export function TaskDrawer({
   availableTasks = [],
   onAddDependency,
   onRemoveDependency,
+  onSearchTasks,
   onSetRecurrence,
   statusColumns = [],
   onChangeStatus,
@@ -604,7 +607,7 @@ export function TaskDrawer({
         taskShownToClient={!!task.clientVisible}
       />
       {dependencies ? (
-        <DependenciesSection taskId={task.id} dependencies={dependencies} availableTasks={availableTasks} onAdd={onAddDependency} onRemove={onRemoveDependency} />
+        <DependenciesSection taskId={task.id} dependencies={dependencies} availableTasks={availableTasks} onAdd={onAddDependency} onRemove={onRemoveDependency} onSearchTasks={onSearchTasks} />
       ) : null}
     </>
   );

@@ -79,7 +79,7 @@ import { registerChatRoutes } from './modules/chat/chat-routes';
 import type { MessageService } from './modules/chat/message-service';
 import { registerAttachmentRoutes } from './modules/tasks/attachment-routes';
 import type { AttachmentService } from './modules/tasks/attachment-service';
-import { registerDependencyRoutes } from './modules/tasks/dependency-routes';
+import { registerDependencyRoutes, type LinkedTaskRef } from './modules/tasks/dependency-routes';
 import type { DependencyService } from './modules/tasks/dependency-service';
 import { registerUserRoutes } from './modules/users/user-routes';
 import { registerPreferenceRoutes, type PreferencesRepository } from './modules/users/user-preferences';
@@ -394,6 +394,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** 1.34.1 (review 7 Dec 2026, row 59): whether the database answers (lib/database-health: cached 10 s, 2 s limit), on /health. */
   databaseHealth?: () => Promise<'ok' | 'busy' | 'down'>;
   dependencyService?: DependencyService;
+  /** Speed (Dec 2026): the linked tasks' key, title and status for the task panel (dependency-routes). */
+  linkedTaskRefs?: (ids: string[]) => Promise<LinkedTaskRef[]>;
   userService?: UserService;
   /** Welcome emails from User Management (a "Set your password" link); administrators only. */
   welcomeService?: WelcomeService;
@@ -1398,7 +1400,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         });
       }
       if (deps.dependencyService) {
-        await registerDependencyRoutes(api, { dependencyService: deps.dependencyService, guard, canViewTask, recordActivity: deps.recordTaskActivity });
+        await registerDependencyRoutes(api, { dependencyService: deps.dependencyService, guard, canViewTask, recordActivity: deps.recordTaskActivity, linkedTaskRefs: deps.linkedTaskRefs });
       }
       if (deps.userPreferences) {
         // A static path, so /users/me/preferences is never read as the admin route /users/:id.

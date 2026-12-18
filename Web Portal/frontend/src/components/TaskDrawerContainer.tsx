@@ -254,10 +254,15 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const attachmentsQ = useQuery({ queryKey: ['attachments', taskId], queryFn: () => attachmentsApi(apiClient).list(taskId) });
   const dependenciesQ = useQuery({ queryKey: ['dependencies', taskId], queryFn: () => dependenciesApi(apiClient).list(taskId) });
   const projectId = taskQ.data?.projectId;
+  // Speed (Dec 2026, audit fix 2): the project's tasks are read only when the blocker picker is used (and slim) —
+  // opening a task no longer downloads the whole project (2.9 MB on a big one). Linked tasks come named with
+  // their dependency answer.
+  const [blockerSearch, setBlockerSearch] = useState(false);
   const projectTasksQ = useQuery({
-    queryKey: ['project-tasks', projectId],
-    queryFn: () => tasksApi(apiClient).list(projectId),
-    enabled: !!projectId,
+    queryKey: ['project-tasks', projectId, 'summary'],
+    queryFn: () => tasksApi(apiClient).listSummary(projectId as string),
+    enabled: !!projectId && blockerSearch,
+    staleTime: 30_000,
   });
   const columnsQ = useQuery({
     queryKey: ['columns', projectId], // same key as the board/composer so one invalidation refreshes every view
@@ -559,16 +564,23 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     onSuccess: (r) => (r === 'queued' ? undefined : invalidateAssignees()),
   });
 
-  // Linked tasks with their current status, from the project's tasks and columns.
+  // The blocker picker's choices: the project's tasks with their current status (read when the picker is used).
   const columnById = new Map(columns.map((c) => [c.id, c]));
+  const candidates: DrawerTaskRef[] = (Array.isArray(projectTasksQ.data) ? projectTasksQ.data : []).map((t) => {
+    const col = columnById.get(t.columnId);
+    return { id: t.id, key: t.key, title: t.title, statusName: col?.name, statusCategory: col?.category, done: col ? col.category === 'DONE' : Boolean(t.completedAt) };
+  });
+  // Linked tasks with their current status, as the dependency answer names them (any project — a blocker stays
+  // linked when either task moves; an archived one is marked).
+  const linkedRefs = dependenciesQ.data?.refs;
   const taskRefs = new Map<string, DrawerTaskRef>(
-    (projectTasksQ.data ?? []).map((t) => {
-      const col = columnById.get(t.columnId);
-      return [t.id, { id: t.id, key: t.key, title: t.title, statusName: col?.name, statusCategory: col?.category, done: col ? col.category === 'DONE' : Boolean(t.completedAt) }];
-    }),
+    (linkedRefs ?? []).map((r) => [
+      r.id,
+      { id: r.id, key: r.key, title: r.title, statusName: r.statusName ?? undefined, statusCategory: r.statusCategory ?? undefined, done: r.done, ...(r.archived ? { archived: true } : {}) },
+    ]),
   );
-  // A linked task in another project (a blocker stays linked when either task moves) is read on its own.
-  const elsewhere = dependenciesQ.data ? [...dependenciesQ.data.blockedBy, ...dependenciesQ.data.blocks].filter((id) => projectTasksQ.isSuccess && !taskRefs.has(id)) : [];
+  // An answer without names (an older server): each linked task is read on its own, as before.
+  const elsewhere = dependenciesQ.data && !linkedRefs ? [...dependenciesQ.data.blockedBy, ...dependenciesQ.data.blocks] : [];
   const elsewhereQs = useQueries({
     queries: [...new Set(elsewhere)].map((id) => ({ queryKey: ['task', id], queryFn: () => tasksApi(apiClient).get(id), staleTime: 30_000 })),
   });
@@ -581,7 +593,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   }
   const toRef = (id: string): DrawerTaskRef => taskRefs.get(id) ?? { id, key: id, title: id };
   const dependencies = dependenciesQ.data
-    ? { blockedBy: dependenciesQ.data.blockedBy.map(toRef), blocks: dependenciesQ.data.blocks.map(toRef) }
+    ? { blockedBy: dependenciesQ.data.blockedBy.map(toRef), blocks: dependenciesQ.data.blocks.map(toRef), hidden: dependenciesQ.data.hidden }
     : undefined;
 
   const closeButton = (
@@ -733,7 +745,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onPreviewAttachment={(id) => attachmentsApi(apiClient).preview(id)}
             onDeleteAttachment={archived ? undefined : (id) => attempt(() => deleteM.mutateAsync(id), tx('Couldn’t remove the attachment.')).then(() => undefined)}
             dependencies={dependencies}
-            availableTasks={[...taskRefs.values()]}
+            availableTasks={candidates}
+            onSearchTasks={() => setBlockerSearch(true)}
             onAddDependency={archived ? undefined : (id) => attempt(() => addDepM.mutateAsync(id), tx('Couldn’t add the blocker.')).then(() => undefined)}
             onRemoveDependency={archived ? undefined : (id) => attempt(() => removeDepM.mutateAsync(id), tx('Couldn’t remove the blocker.')).then(() => undefined)}
             onSetRecurrence={archived ? undefined : (rule) => attempt(() => recurrenceM.mutateAsync(rule), tx('Couldn’t save the repeat rule.')).then(() => undefined)}

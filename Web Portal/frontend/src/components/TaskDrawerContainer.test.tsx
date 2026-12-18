@@ -42,7 +42,8 @@ beforeEach(() => {
         { id: 'a1', taskId: 't1', uploadedById: 'u1', filename: 'spec.pdf', mimeType: 'application/pdf', sizeBytes: 2048, url: '/uploads/a1.pdf', createdAt: '' },
         { id: 'a2', taskId: 't1', uploadedById: 'u2', filename: 'theirs.pdf', mimeType: 'application/pdf', sizeBytes: 10, url: '/uploads/a2.pdf', createdAt: '' },
       ] });
-      if (u.includes('/dependencies')) return json({ data: { blockedBy: ['t2'], blocks: [] } });
+      // Speed (Dec 2026): the dependency answer names its linked tasks (and counts the ones the reader can't open).
+      if (u.includes('/dependencies')) return json({ data: { blockedBy: ['t2'], blocks: [], refs: [{ id: 't2', key: 'MICO-2', title: 'Do first', statusName: 'To Do', statusCategory: 'TODO', done: false, archived: false }], hidden: { blockedBy: 1, blocks: 0 } } });
       if (u.endsWith('/projects/p1/columns')) return json({ data: [
         { id: 'c1', projectId: 'p1', name: 'To Do', category: 'TODO', position: 0 },
         { id: 'c9', projectId: 'p1', name: 'Done', category: 'DONE', position: 1 },
@@ -77,9 +78,27 @@ describe('TaskDrawerContainer', () => {
     expect(screen.getByText('Verify quotation')).toBeInTheDocument();
     expect(screen.getByText('Started on this.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('link', { name: /spec\.pdf/ })).toBeInTheDocument());
-    // dependency id t2 is resolved to its task key/title via the project task list
+    // dependency id t2 is named from the dependency answer itself — the project's whole task list isn't downloaded
     await waitFor(() => expect(screen.getByText('Do first')).toBeInTheDocument());
     expect(screen.getByText('MICO-2')).toBeInTheDocument();
+    // a blocker the reader can't open is counted, never named
+    expect(screen.getByText('1 more task you can’t open')).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/tasks?'))).toBe(false);
+  });
+
+  it('the blocker picker reads the project’s tasks (slim) only when it is used', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <TaskDrawerContainer taskId="t1" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByText('Do first')).toBeInTheDocument());
+    const listed = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/tasks?'));
+    expect(listed()).toHaveLength(0);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Add a blocking task' }));
+    await waitFor(() => expect(listed()).toHaveLength(1));
+    expect(String(listed()[0]![0])).toContain('view=summary');
   });
 
   it('Show to client: offered to whoever runs the project, and saved on the server', async () => {
@@ -478,6 +497,7 @@ describe('TaskDrawerContainer: moving the task to another project', () => {
         return json({ data: { task: MOVED, from: { projectId: 'p1', name: 'Rig Inspection', key: 'RIG-4' }, to: { projectId: 'p2', name: 'Operations', key: 'OPS-17' }, addedToTeam: [], unassigned: [], milestoneCleared: false, dueDateSet: null } });
       }
       if (u.endsWith('/tasks/t1') && method === 'GET') return json({ data: moved ? MOVED : TASK });
+      if (u.endsWith('/tasks/t2')) return json({ data: { ...TASK, id: 't2', key: 'MICO-2', title: 'Do first' } });
       if (u.endsWith('/tasks/x9')) return json({ data: { ...TASK, id: 'x9', key: 'OPS-3', title: 'Order the parts elsewhere', projectId: 'p2', columnCategory: 'DONE' } });
       return base(url, init);
     });
@@ -527,6 +547,7 @@ describe('TaskDrawerContainer: moving the task to another project', () => {
     const base = server();
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (String(url).includes('/dependencies') ? json({ data: { blockedBy: ['t2', 'x9'], blocks: [] } }) : base(url, init))));
     renderDrawer();
+    // (an answer without names — an older server — reads each linked task on its own)
     expect(await screen.findByText('Order the parts elsewhere')).toBeInTheDocument();
     expect(screen.getByText('OPS-3')).toBeInTheDocument();
     expect(screen.getByText('Do first')).toBeInTheDocument();

@@ -22,6 +22,14 @@ export interface DrawerTaskRef {
 export interface DrawerDependencies {
   blockedBy: DrawerTaskRef[];
   blocks: DrawerTaskRef[];
+  /** Speed (Dec 2026): linked tasks the reader may not open — counted, never named. */
+  hidden?: { blockedBy: number; blocks: number };
+}
+
+/** "1 more task you can’t open" under a list (nothing when none). */
+function HiddenLine({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <p className="mt-1 px-1.5 text-xs text-ink-3">{plural(count, { one: '{count} more task you can’t open', other: '{count} more tasks you can’t open' })}</p>;
 }
 
 function Status({ t }: { t: DrawerTaskRef }) {
@@ -78,12 +86,15 @@ export function DependenciesSection({
   availableTasks,
   onAdd,
   onRemove,
+  onSearchTasks,
 }: {
   taskId: string;
   dependencies: DrawerDependencies;
   availableTasks: DrawerTaskRef[];
   onAdd?: (dependsOnTaskId: string) => Promise<void> | void;
   onRemove?: (dependsOnTaskId: string) => Promise<void> | void;
+  /** The picker is about to be used: its choices are read then (not with every task opened). */
+  onSearchTasks?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -126,7 +137,7 @@ export function DependenciesSection({
           <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">{plural(open, { one: 'Waiting on {count} open task', other: 'Waiting on {count} open tasks' })}</span>
         ) : null}
       </div>
-      {dependencies.blockedBy.length === 0 ? (
+      {dependencies.blockedBy.length === 0 && !dependencies.hidden?.blockedBy ? (
         <p className="mt-1 text-sm text-ink-3">{tx('Nothing is blocking this task.')}</p>
       ) : (
         <ul className="mt-1 flex flex-col">
@@ -135,9 +146,10 @@ export function DependenciesSection({
           ))}
         </ul>
       )}
+      <HiddenLine count={dependencies.hidden?.blockedBy ?? 0} />
       {onAdd ? (
         // Offline app (fix round 1): adding a blocker needs the server.
-        <div className="mt-2">
+        <div className="mt-2" onFocusCapture={onSearchTasks} onPointerDownCapture={onSearchTasks}>
           <NeedsInternetArea>
           <ComboPicker
             label={tx('Add a blocking task')}
@@ -166,7 +178,7 @@ export function DependenciesSection({
           {problem}
         </p>
       ) : null}
-      {dependencies.blocks.length > 0 ? (
+      {dependencies.blocks.length > 0 || (dependencies.hidden?.blocks ?? 0) > 0 ? (
         <div className="mt-3">
           <p className="text-xs font-medium text-ink-2">{tx('Blocks')}</p>
           <ul className="mt-1 flex flex-col">
@@ -174,6 +186,7 @@ export function DependenciesSection({
               <TaskLine key={d.id} t={d} />
             ))}
           </ul>
+          <HiddenLine count={dependencies.hidden?.blocks ?? 0} />
         </div>
       ) : null}
     </section>

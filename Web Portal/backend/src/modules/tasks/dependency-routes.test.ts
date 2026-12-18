@@ -135,3 +135,67 @@ describe('Dependency routes — both ends must be visible', () => {
     expect(asAdmin.json().data.blockedBy.sort()).toEqual(['t2', 't3']);
   });
 });
+
+// Speed (Dec 2026, audit fix 2): the task panel named its linked tasks from the whole project's task list (2.9 MB on a
+// big project, every time a task was opened). The dependency answer now carries each linked task's key, title and
+// status itself — only the ones the caller may open; the others are counted, never named.
+describe('Dependency routes — linked tasks come with their key, title and status', () => {
+  const visible = new Set(['t1', 't2']);
+  const projectAccess = {
+    async canViewProject() { return true; },
+    async canViewTask(userId: string, roles: string[], taskId: string) { return roles.includes('ADMIN') || visible.has(taskId); },
+    async canViewColumn() { return true; },
+    async accessibleProjectIds() { return null; },
+  };
+  const REFS: Record<string, { id: string; key: string; title: string; statusName: string | null; statusCategory: string | null; done: boolean; archived: boolean }> = {
+    t2: { id: 't2', key: 'ACME-2', title: 'Pour the slab', statusName: 'Doing', statusCategory: 'IN_PROGRESS', done: false, archived: false },
+    t3: { id: 't3', key: 'HID-3', title: 'Secret', statusName: 'Done', statusCategory: 'DONE', done: true, archived: false },
+  };
+  const asked: string[][] = [];
+  async function build() {
+    const authService = createAuthService({
+      users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+      maxAttempts: 5,
+    });
+    return buildApp({
+      authService,
+      tokenService,
+      dependencyService: createDependencyService(inMemory()),
+      projectAccess,
+      linkedTaskRefs: async (ids: string[]) => { asked.push([...ids]); return ids.map((id) => REFS[id]).filter((r): r is NonNullable<typeof r> => !!r); },
+    });
+  }
+
+  it('names the visible linked tasks and only counts the hidden ones', async () => {
+    const a = await build();
+    const admin = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'admin', roles: ['ADMIN'] })).accessToken}` };
+    await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/dependencies', headers: admin, payload: { dependsOnTaskId: 't2' } });
+    await a.inject({ method: 'POST', url: '/api/v1/tasks/t1/dependencies', headers: admin, payload: { dependsOnTaskId: 't3' } });
+    asked.length = 0;
+    const res = await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/dependencies', headers: { authorization: `Bearer ${await token('u1')}` } });
+    const data = res.json().data;
+    expect(data.blockedBy).toEqual(['t2']);
+    expect(data.refs).toEqual([REFS.t2]);
+    expect(data.hidden).toEqual({ blockedBy: 1, blocks: 0 });
+    // The hidden task is never read for its name.
+    expect(asked).toEqual([['t2']]);
+    expect(JSON.stringify(data)).not.toContain('Secret');
+    const asAdmin = (await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/dependencies', headers: admin })).json().data;
+    expect(asAdmin.refs.map((r: { id: string }) => r.id).sort()).toEqual(['t2', 't3']);
+    expect(asAdmin.hidden).toEqual({ blockedBy: 0, blocks: 0 });
+    // The other way round: t2 is blocking t1, which u1 may open.
+    const t2 = (await a.inject({ method: 'GET', url: '/api/v1/tasks/t2/dependencies', headers: { authorization: `Bearer ${await token('u1')}` } })).json().data;
+    expect(t2.blocks).toEqual(['t1']);
+    expect(t2.hidden).toEqual({ blockedBy: 0, blocks: 0 });
+  });
+
+  it('without the reader (old wiring) the answer is as before plus empty refs', async () => {
+    const authService = createAuthService({
+      users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+      maxAttempts: 5,
+    });
+    const a = await buildApp({ authService, tokenService, dependencyService: createDependencyService(inMemory()), projectAccess });
+    const res = await a.inject({ method: 'GET', url: '/api/v1/tasks/t1/dependencies', headers: { authorization: `Bearer ${await token('u1')}` } });
+    expect(res.json().data).toEqual({ blockedBy: [], blocks: [], refs: [], hidden: { blockedBy: 0, blocks: 0 } });
+  });
+});
