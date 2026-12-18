@@ -31,6 +31,11 @@ let sara: RoomViewer; // Fabrikam
 let lina: RoomViewer; // Northwind
 
 async function clean() {
+  // Final test (19 Dec 2026): a booking writes its own History row ("room.booked", the room booking record) — removed
+  // with the booking, so the file leaves no rows behind (the people who booked are removed by w.clean()).
+  const bookings = await prisma.roomBooking.findMany({ where: { room: { company: { code: { startsWith: 'RBC' } } } }, select: { id: true } });
+  const people = await prisma.user.findMany({ where: { email: { endsWith: '@rbc.test' } }, select: { id: true } });
+  await prisma.auditLog.deleteMany({ where: { module: 'rooms', OR: [{ entityId: { in: bookings.map((b) => b.id) } }, { userId: { in: people.map((u) => u.id) } }] } });
   await prisma.roomBooking.deleteMany({ where: { room: { company: { code: { startsWith: 'RBC' } } } } });
   await prisma.room.deleteMany({ where: { company: { code: { startsWith: 'RBC' } } } });
   await prisma.building.deleteMany({ where: { company: { code: { startsWith: 'RBC' } } } });
