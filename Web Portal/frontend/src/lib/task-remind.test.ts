@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstChannels, noteLength, onTheTask, othersAssigned, reachedCount, recipientNote, resultLines } from './task-remind';
+import { cardMayRemind, firstChannels, noteLength, onTheTask, othersAssigned, reachedCount, recipientNote, resultLines } from './task-remind';
 
 const base = { myId: 'me', isClient: false, isAdmin: false, runsProject: false, createdById: 'x', assigneeIds: ['a'], watcherIds: [] as string[] };
 
@@ -19,6 +19,26 @@ describe('who is on the task (Send reminder)', () => {
     expect(othersAssigned(['me'], 'me')).toBe(false);
     expect(othersAssigned([], 'me')).toBe(false);
     expect(othersAssigned(['me', 'a'], 'me')).toBe(true);
+  });
+});
+
+describe('a board card’s ⋯ menu offers Send reminder… by the drawer’s rule', () => {
+  const task = { createdById: 'cara', assignees: [{ id: 'amir' }, { id: 'uma' }], archivedAt: null };
+  const who = (myId: string, over: Partial<{ isClient: boolean; isAdmin: boolean; runsProject: boolean }> = {}) => ({ myId, isClient: false, isAdmin: false, runsProject: false, ...over });
+  it('to the creator, an assignee, whoever runs the project and an admin', () => {
+    expect(cardMayRemind(who('cara'), task)).toBe(true);
+    expect(cardMayRemind(who('amir'), task)).toBe(true);
+    expect(cardMayRemind(who('pam', { runsProject: true }), task)).toBe(true);
+    expect(cardMayRemind(who('root', { isAdmin: true }), task)).toBe(true);
+  });
+  it('not to someone who only sees the card, nor a client', () => {
+    expect(cardMayRemind(who('vic'), task)).toBe(false);
+    expect(cardMayRemind(who('cara', { isClient: true }), task)).toBe(false);
+  });
+  it('not when nobody else is assigned, nor on an archived task', () => {
+    expect(cardMayRemind(who('amir'), { ...task, assignees: [{ id: 'amir' }] })).toBe(false);
+    expect(cardMayRemind(who('cara'), { ...task, archivedAt: '2026-12-01T00:00:00Z' })).toBe(false);
+    expect(cardMayRemind(who('cara'), { ...task, assignees: undefined })).toBe(false);
   });
 });
 

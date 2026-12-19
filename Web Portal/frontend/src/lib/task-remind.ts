@@ -16,6 +16,19 @@ export function onTheTask(p: { myId: string | null | undefined; isClient: boolea
 /** Someone else is assigned (a reminder is never sent to oneself). */
 export const othersAssigned = (assigneeIds: readonly string[], myId: string | null | undefined): boolean => assigneeIds.some((id) => id !== myId);
 
+/**
+ * A board card's ⋯ menu: the task panel's rule (on the task, not a client, not archived, someone else assigned). A
+ * card doesn't carry its watchers: a watcher who is none of the others sends it from the task panel.
+ */
+export function cardMayRemind(
+  who: { myId: string | null | undefined; isClient: boolean; isAdmin: boolean; runsProject: boolean },
+  task: { createdById?: string | null; assignees?: readonly { id: string }[]; archivedAt?: string | null },
+): boolean {
+  const assigneeIds = (task.assignees ?? []).map((a) => a.id);
+  if (task.archivedAt || !othersAssigned(assigneeIds, who.myId)) return false;
+  return onTheTask({ ...who, createdById: task.createdById, assigneeIds, watcherIds: [] });
+}
+
 export const REMIND_TEXT = {
   noOne: msg('No one else is assigned to this task.'),
   noEmail: msg('No email address'),

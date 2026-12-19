@@ -33,7 +33,7 @@ import { ColumnManager } from '../ColumnManager';
 import { ColumnWidthButton } from './ColumnWidthButton';
 import { TaskFormDialog } from '../task-form/TaskFormDialog';
 import { loadWithRecovery } from '../../lib/update-recovery';
-import { othersAssigned } from '../../lib/task-remind';
+import { cardMayRemind } from '../../lib/task-remind';
 
 import { Button } from '../ui/Button';
 import { GuestCategoryFilterBoxes, type GuestCategoryFilterState } from '../GuestCategoryFilters';
@@ -167,6 +167,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const [remindingTask, setRemindingTask] = useState<MoveTaskRef | null>(null);
   const myUserId = useAuthStore((s) => s.user?.id);
   const isClientUser = useAuthStore((s) => s.isClient());
+  const isAdminUser = useAuthStore((s) => s.isAdmin());
   const [movedToast, setMovedToast] = useState<string | null>(null);
   // Duplicate Task: a card's "Duplicate…" — the New task form, filled in from that task.
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
@@ -494,9 +495,10 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     const items: CardMenuItem[] = [{ label: tx('Duplicate…'), onSelect: () => setDuplicatingId(ref.id), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null }];
     const name = projects.find((p) => p.id === ref.projectId)?.name;
     if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: tx('Move to another project…'), onSelect: () => setMovingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
-    // Send reminder: when someone else is assigned (the dialog says so when the person isn't on the task; the server checks).
-    const people = (taskByKey.get(key)?.assignees ?? []).map((a) => a.id);
-    if (!isClientUser && othersAssigned(people, myUserId)) items.unshift({ label: tx('Send reminder…'), onSelect: () => setRemindingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
+    // Send reminder: the task panel's rule — on the task, not a client, not archived, someone else assigned (the server checks too).
+    const card = taskByKey.get(key);
+    const runsProject = projects.find((p) => p.id === ref.projectId)?.canManage === true;
+    if (card && cardMayRemind({ myId: myUserId, isClient: isClientUser, isAdmin: isAdminUser, runsProject }, card)) items.unshift({ label: tx('Send reminder…'), onSelect: () => setRemindingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
     return items;
   };
 
