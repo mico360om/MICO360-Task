@@ -50,7 +50,9 @@ export default function SendReminderDialog({ task, onClose, onSent }: SendRemind
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<RemindResult[] | null>(null);
-  const chosen = channels ?? (options ? firstChannels(options) : { email: false, sms: false });
+  // A channel counts only while it is available: one ticked before it went off (the choices are read again) is not sent.
+  const picked0 = channels ?? (options ? firstChannels(options) : { email: false, sms: false });
+  const chosen = { email: picked0.email && !!options?.channels.email.available, sms: picked0.sms && !!options?.channels.sms.available };
 
   const sendM = useMutation({
     mutationFn: () =>

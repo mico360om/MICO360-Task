@@ -53,12 +53,13 @@ afterEach(() => {
 function open() {
   const onClose = vi.fn();
   const onSent = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <SendReminderDialog task={{ id: 't1', key: 'ACME-12', title: 'Pour the slab' }} onClose={onClose} onSent={onSent} />
     </QueryClientProvider>,
   );
-  return { onClose, onSent };
+  return { onClose, onSent, client };
 }
 
 describe('Send reminder dialog', () => {
@@ -84,6 +85,22 @@ describe('Send reminder dialog', () => {
     expect(within(list).getByText('No email address')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ channels: ['email'], userIds: ['omar', 'hana'], note: 'Please send the photos.' });
     expect(onSent).toHaveBeenCalled();
+  });
+
+  it('a channel shown as off is never sent, though it was ticked before it went off', async () => {
+    options = { ...OPTIONS, channels: { email: { available: true, reason: null }, sms: { available: true, reason: null } } };
+    const { client } = open();
+    // Both ticked (both available); the person's own choice is made (Email off and on again).
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Email/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Email/ }));
+    expect(screen.getByRole('checkbox', { name: /SMS/ })).toBeChecked();
+    // SMS is switched off meanwhile: the dialog's choices are read again (as when the window comes back into focus).
+    options = OPTIONS;
+    await client.invalidateQueries({ queryKey: ['task-remind', 't1'] });
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /SMS/ })).toBeDisabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Send reminder' }));
+    await screen.findByText('Reminder sent to 1 person.');
+    expect((calls.find((c) => c.method === 'POST')!.body as { channels: string[] }).channels).toEqual(['email']);
   });
 
   it('unticking everyone, or every channel, disables Send and says why', async () => {
