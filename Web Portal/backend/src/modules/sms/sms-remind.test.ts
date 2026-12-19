@@ -146,6 +146,45 @@ describe('a reminder by SMS, sent by hand', () => {
     expect(w.store.rows[0]).toMatchObject({ status: 'CANCELLED', reason: 'The task was deleted.' });
   });
 
+  it('two at once (two senders, or SMS + email-and-SMS within milliseconds): one SMS, the other is the limit', async () => {
+    const w = world();
+    const both = await Promise.all([w.service.sendReminderNow(one), w.service.sendReminderNow({ ...one, text: 'another sender' })]);
+    expect(both.map((r) => r.status).sort()).toEqual(['limit', 'sent']);
+    expect(w.sent).toHaveLength(1);
+    expect(w.store.rows.filter((r) => r.status === 'CANCELLED')).toHaveLength(1);
+  });
+
+  it('a reminder waiting for its retry counts as this hour’s SMS: another one is the limit', async () => {
+    const w = world({ results: [{ ok: false, retry: true, status: 503, reason: 'busy' }] });
+    expect((await w.service.sendReminderNow(one)).status).toBe('retrying');
+    w.tick(MIN / 2);
+    expect((await w.service.sendReminderNow(one)).status).toBe('limit');
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it('a retry is not sent when another SMS for the task reached the person within the hour', async () => {
+    const w = world({ results: [{ ok: false, retry: true, status: 503, reason: 'busy' }] });
+    await w.service.sendReminderNow(one);
+    const other = await w.store.insert({ dedupeKey: 'x:1', taskId: 't1', userId: 'u1', kind: 'ASSIGNED', beforeMinutes: null, dueDay: null, phone: one.phone, text: 'assigned', status: 'SENT', nextAttemptAt: w.at() });
+    await w.store.update(other!.id, { acceptedAt: w.at() });
+    w.tick(2 * MIN);
+    await w.service.run();
+    expect(w.sent).toHaveLength(1);
+    expect(w.store.rows[0]).toMatchObject({ status: 'CANCELLED', reason: REMIND_SMS_WORDS.limit });
+  });
+
+  it('a retry stops when the person is no longer assigned, or the task was completed', async () => {
+    for (const [change, reason] of [[(t: SmsTaskFacts) => (t.assigneeIds = []), 'The person is no longer assigned.'], [(t: SmsTaskFacts) => (t.done = true), 'The task was completed.']] as const) {
+      const w = world({ results: [{ ok: false, retry: true, status: 503, reason: 'busy' }] });
+      await w.service.sendReminderNow(one);
+      change(w.state.task);
+      w.tick(2 * MIN);
+      await w.service.run();
+      expect(w.sent).toHaveLength(1);
+      expect(w.store.rows[0]).toMatchObject({ status: 'CANCELLED', reason });
+    }
+  });
+
   it('a refused message fails at once with the gateway’s reason', async () => {
     const w = world({ results: [{ ok: false, retry: false, status: 400, reason: 'Bad number.' }] });
     expect(await w.service.sendReminderNow(one)).toEqual({ status: 'failed', reason: 'Bad number.' });

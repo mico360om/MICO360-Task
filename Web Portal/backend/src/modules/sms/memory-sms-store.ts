@@ -84,8 +84,26 @@ export function createMemorySmsStore(now: () => Date = () => new Date()): SmsSto
       Object.assign(r, patch, { updatedAt: now() });
       return true;
     },
-    async otherSending(subject, userId, exceptId, since) {
-      return rows.some((r) => (r.taskId === subject || r.refId === subject) && r.userId === userId && r.id !== exceptId && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= since.getTime());
+    async otherSending(subject, userId, exceptId, since, opts) {
+      return rows.some((r) => (r.taskId === subject || r.refId === subject) && r.userId === userId && r.id !== exceptId && r.kind !== opts?.notKind && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= since.getTime());
+    },
+    async remindPending(taskId, userId, exceptId, since) {
+      return rows.some((r) => r.kind === 'REMIND' && r.taskId === taskId && r.userId === userId && r.id !== exceptId && ['SENDING', 'WAITING', 'HELD'].includes(r.status) && r.createdAt.getTime() >= since.getTime());
+    },
+    // No await between the look and the insert: one at a time, as the database's lock makes it.
+    async insertRemind(row, at, check) {
+      const mine = (r: SmsRow) => (r.taskId === row.taskId || r.refId === row.taskId) && r.userId === row.userId;
+      const busy = rows.some(
+        (r) =>
+          mine(r) &&
+          ((r.kind === 'REMIND' && ['SENDING', 'WAITING', 'HELD'].includes(r.status) && r.createdAt.getTime() >= check.hourAgo.getTime()) ||
+            (r.kind !== 'REMIND' && r.status === 'SENDING' && !!r.claimedAt && r.claimedAt.getTime() >= check.sendingSince.getTime()) ||
+            (!!r.acceptedAt && r.acceptedAt.getTime() > check.hourAgo.getTime())),
+      );
+      const made = await this.insert({ ...row, ...(busy ? { status: 'CANCELLED' } : { status: 'SENDING', claimedAt: at }) });
+      if (!made) throw new Error('could not record the reminder SMS');
+      if (busy) Object.assign(rows.find((r) => r.id === made.id)!, check.busyPatch);
+      return { row: { ...rows.find((r) => r.id === made.id)! }, busy };
     },
     async expireTests(before, at, reason) {
       let n = 0;

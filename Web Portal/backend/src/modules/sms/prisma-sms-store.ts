@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient, type SmsMessage } from '@prisma/client';
+import { withRowLock } from '../../lib/sentinel-lock';
 import { OPEN_STATUSES, type SmsLogFilter, type SmsRow, type SmsStore } from './sms-store';
 import { ONE_SHOT_KINDS, TASK_SMS_KINDS, type SmsKind } from './sms-text';
 
@@ -62,8 +63,39 @@ export function createPrismaSmsStore(prisma: PrismaClient): SmsStore {
       const { count } = await prisma.smsMessage.updateMany({ where: { id, status: 'SENDING', claimedAt }, data: patch });
       return count > 0;
     },
-    async otherSending(subject, userId, exceptId, since) {
-      return (await prisma.smsMessage.count({ where: { OR: [{ taskId: subject }, { refId: subject }], userId, id: { not: exceptId }, status: 'SENDING', claimedAt: { gte: since } } })) > 0;
+    async otherSending(subject, userId, exceptId, since, opts) {
+      return (await prisma.smsMessage.count({ where: { OR: [{ taskId: subject }, { refId: subject }], userId, id: { not: exceptId }, ...(opts?.notKind ? { kind: { not: opts.notKind } } : {}), status: 'SENDING', claimedAt: { gte: since } } })) > 0;
+    },
+    async remindPending(taskId, userId, exceptId, since) {
+      return (await prisma.smsMessage.count({ where: { kind: 'REMIND', taskId, userId, id: { not: exceptId }, status: { in: ['SENDING', 'WAITING', 'HELD'] }, createdAt: { gte: since } } })) > 0;
+    },
+    // The task's row is held (SELECT … FOR UPDATE) while the rule is looked at and the row made: two reminders for the
+    // same task at the same moment go one after the other, so the second sees the first.
+    async insertRemind(row, at, check) {
+      return withRowLock(
+        prisma,
+        (tx) => tx.$queryRaw`SELECT id FROM tasks WHERE id = ${row.taskId} FOR UPDATE`,
+        async (tx) => {
+          const busy =
+            (await tx.smsMessage.count({
+              where: {
+                userId: row.userId,
+                AND: [
+                  { OR: [{ taskId: row.taskId }, { refId: row.taskId }] },
+                  {
+                    OR: [
+                      { kind: 'REMIND', status: { in: ['SENDING', 'WAITING', 'HELD'] }, createdAt: { gte: check.hourAgo } },
+                      { kind: { not: 'REMIND' }, status: 'SENDING', claimedAt: { gte: check.sendingSince } },
+                      { acceptedAt: { gt: check.hourAgo } },
+                    ],
+                  },
+                ],
+              },
+            })) > 0;
+          const made = await tx.smsMessage.create({ data: { ...row, ...(busy ? { status: 'CANCELLED', ...check.busyPatch } : { status: 'SENDING', claimedAt: at }) } as Prisma.SmsMessageUncheckedCreateInput });
+          return { row: toRow(made), busy };
+        },
+      );
     },
     async expireTests(before, at, reason) {
       const { count } = await prisma.smsMessage.updateMany({ where: { kind: { in: [...ONE_SHOT_KINDS] }, status: { in: [...OPEN_STATUSES, 'SENDING'] }, createdAt: { lt: before } }, data: { status: 'CANCELLED', claimedAt: null, cancelledAt: at, reason } });

@@ -88,7 +88,16 @@ export interface SmsStore {
   /** Patch a row only while it is still this claim (SENDING, claimed at `claimedAt`). True when it changed. */
   settleClaim(id: string, claimedAt: Date, patch: SmsPatch): Promise<boolean>;
   /** Whether another row for this subject (a task id, or a row's refId) and person is being sent now (claimed at or after `since`). */
-  otherSending(subject: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
+  otherSending(subject: string, userId: string, exceptId: string, since: Date, opts?: { notKind?: SmsKind }): Promise<boolean>;
+  /** Send reminder: another reminder SMS for this task and person, made since `since`, being sent or waiting for a retry. */
+  remindPending(taskId: string, userId: string, exceptId: string, since: Date): Promise<boolean>;
+  /**
+   * Send reminder: the hourly rule looked at and the row made in one step, one at a time per task (of two at the same
+   * moment the second sees the first). Busy — another reminder being sent or waiting for a retry made since
+   * `hourAgo`, another SMS for the task being sent since `sendingSince`, or one accepted since `hourAgo` — makes it
+   * CANCELLED with `busyPatch`; otherwise SENDING, claimed at `at`.
+   */
+  insertRemind(row: Omit<NewSmsRow, 'status'> & { taskId: string; userId: string }, at: Date, check: { hourAgo: Date; sendingSince: Date; busyPatch: SmsPatch }): Promise<{ row: SmsRow; busy: boolean }>;
   /** Test messages still waiting or sending since before `before`: cancelled. */
   expireTests(before: Date, at: Date, reason: string): Promise<number>;
   /** Sent rows whose status check is due. */

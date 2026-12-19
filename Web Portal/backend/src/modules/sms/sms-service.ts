@@ -4,7 +4,7 @@ import type { DeliveryContext, PersonDeliveryPrefs } from '../notify-policy/deli
 import type { GatewayClient, GatewayConfig, SendResult } from './gateway-client';
 import { isValidE164, maskPhone, phoneAllowed, phoneCountry } from './phone';
 import type { SmsConfig } from './sms-config';
-import { afterFailure, capWait, holdUntil, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
+import { afterFailure, capWait, holdUntil, ONE_PER_MS, planSms, stopReason, STOP_WORDS, type PlanTask, type RowFacts } from './sms-plan';
 import { OPEN_STATUSES, type SmsRow, type SmsStatus, type SmsStore } from './sms-store';
 import type { RouteGateway } from './sms-gateways';
 import { buildSmsText, isExtraKind, isTaskKind, SIGNIN_HIDDEN_TEXT, testSmsText, type ExtraSmsKind, type SmsKind, type TaskSmsKind } from './sms-text';
@@ -247,6 +247,8 @@ export function createSmsService(deps: SmsServiceDeps) {
     if (t.merged) return STOP_WORDS.merged;
     if (t.archived) return STOP_WORDS.archived;
     if (t.projectArchived) return STOP_WORDS.projectArchived;
+    if (t.done) return STOP_WORDS.done;
+    if (!row.userId || !t.assigneeIds.includes(row.userId)) return STOP_WORDS.unassigned;
     return null;
   }
 
@@ -512,8 +514,10 @@ export function createSmsService(deps: SmsServiceDeps) {
 
   async function send(row: SmsRow, at: Date, task: SmsTaskFacts | undefined, person: SmsPersonFacts | undefined, only?: string, secretText?: string): Promise<'sent' | 'held' | 'waiting' | 'failed' | 'retry' | 'taken' | 'blocked'> {
     const kind = row.kind;
+    // A row the sweep picked up (waiting, held): not the first try of a row made already claimed.
+    const retry = row.status !== 'SENDING';
     // Claimed first: another sweep that has it (or changed it) sends it, not this one.
-    if (row.status !== 'SENDING' && !(await store.claim(row.id, at))) return 'taken';
+    if (retry && !(await store.claim(row.id, at))) return 'taken';
     // The number as it is now (a corrected number), checked against the allowed countries as they are now.
     const phone = kind !== 'TEST' && person?.phone ? person.phone : row.phone;
     const blocked = countryBlock(phone, await deps.config.allowedCountries());
@@ -524,6 +528,17 @@ export function createSmsService(deps: SmsServiceDeps) {
     }
     // Sign-in codes go at once: never held (quiet hours, Pause) nor limited per hour (owner, 12 Dec 2026).
     // A reminder sent by hand (20 Dec 2026): never held either, and its hourly limit was looked at when it was made.
+    // Its retry: one SMS per task per person per hour still — another one reached them since: not sent.
+    if (kind === 'REMIND' && retry && row.taskId && row.userId) {
+      if (await store.otherSending(row.taskId, row.userId, row.id, new Date(at.getTime() - CLAIM_STALE_MS))) {
+        await store.update(row.id, { status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: new Date(at.getTime() + 60_000), reason: SMS_WORDS.hourly }, CLAIMED);
+        return 'waiting';
+      }
+      if (capWait(await store.lastAccepted(row.taskId, row.userId), at)) {
+        await store.update(row.id, { status: 'CANCELLED', claimedAt: null, heldUntil: null, cancelledAt: at, reason: REMIND_SMS_WORDS.limit }, CLAIMED);
+        return 'failed';
+      }
+    }
     if (kind !== 'TEST' && kind !== 'SIGNIN' && kind !== 'REMIND' && row.userId) {
       const { prefs, ctx } = await deps.person(row.userId, at);
       const hold = holdUntil(kind, prefs, ctx);
@@ -536,7 +551,9 @@ export function createSmsService(deps: SmsServiceDeps) {
       if (subject) {
         // Another sweep sending to this person for this task right now: wait a minute, then the hourly rule decides.
         // (Both claim before they look, so of two at the same time at least one sees the other.)
-        if (await store.otherSending(subject, row.userId, row.id, new Date(at.getTime() - CLAIM_STALE_MS))) {
+        // A reminder sent by hand that waits for its retry counts as this hour's SMS too.
+        const remindPending = !!row.taskId && (await store.remindPending(row.taskId, row.userId, row.id, new Date(at.getTime() - ONE_PER_MS)));
+        if (remindPending || (await store.otherSending(subject, row.userId, row.id, new Date(at.getTime() - CLAIM_STALE_MS)))) {
           await store.update(row.id, { status: 'WAITING', claimedAt: null, heldUntil: null, nextAttemptAt: new Date(at.getTime() + 60_000), reason: SMS_WORDS.hourly }, CLAIMED);
           return 'waiting';
         }
@@ -858,15 +875,15 @@ export function createSmsService(deps: SmsServiceDeps) {
       if (row) await store.update(row.id, { reason: blocked });
       return { status: 'blocked', reason: blocked };
     }
-    const busy = (await store.otherSending(input.taskId, input.userId, '', new Date(at.getTime() - CLAIM_STALE_MS))) || capWait(await store.lastAccepted(input.taskId, input.userId), at) !== null;
-    if (busy) {
-      const row = await store.insert({ ...base, status: 'CANCELLED' });
-      if (row) await store.update(row.id, { reason: REMIND_SMS_WORDS.limit, cancelledAt: at });
-      return { status: 'limit', reason: REMIND_SMS_WORDS.limit };
-    }
-    // Made already claimed: no sweep sends it while this try runs.
-    const row = await store.insert({ ...base, status: 'SENDING', claimedAt: at });
-    if (!row) throw new Error('could not record the reminder SMS');
+    // The hourly rule looked at and the row made in one step, one at a time per task: of two at the same moment (two
+    // senders, or SMS and email-and-SMS within milliseconds) the second sees the first. A reminder waiting for its
+    // retry counts as the hour's SMS. Made already claimed: no sweep sends it while this try runs.
+    const { row, busy } = await store.insertRemind({ ...base, taskId: input.taskId, userId: input.userId }, at, {
+      hourAgo: new Date(at.getTime() - ONE_PER_MS),
+      sendingSince: new Date(at.getTime() - CLAIM_STALE_MS),
+      busyPatch: { reason: REMIND_SMS_WORDS.limit, cancelledAt: at },
+    });
+    if (busy) return { status: 'limit', reason: REMIND_SMS_WORDS.limit };
     const r = await send(row, at, undefined, undefined);
     const saved = await store.get(row.id);
     if (r === 'sent') return { status: 'sent', reason: null };

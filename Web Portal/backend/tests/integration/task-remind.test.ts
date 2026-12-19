@@ -139,4 +139,45 @@ describe('Send reminder (database)', () => {
     await svc.run();
     expect(sent).toHaveLength(1);
   });
+
+  it('two at once give one SMS; a reminder waiting for its retry counts as the hour’s SMS', async () => {
+    const w = await world();
+    const sent: string[] = [];
+    let failFirst = false;
+    const gateway: GatewayClient = {
+      health: async () => ({ ok: true, online: true, lastSeen: null, reason: null }),
+      send: async (_c, m) => {
+        sent.push(m.id);
+        if (failFirst) {
+          failFirst = false;
+          return { ok: false, retry: true, status: 503, reason: 'busy' };
+        }
+        return { ok: true, state: 'Pending' };
+      },
+      status: async () => ({ ok: true, state: 'Processed', error: null }),
+      listWebhooks: async () => ({ ok: true, hooks: [] }),
+      registerWebhook: async () => ({ ok: true, id: 'w' }),
+    };
+    const policy = { quietHours: { mode: 'off', meetings: true, mentions: true } } as unknown as NotificationPolicy;
+    const svc = createSmsService({
+      store,
+      facts: createPrismaSmsFacts({ prisma, timeZone: TZ, workdayEnd: async () => '17:00' }),
+      config: { isOn: async () => true, gatewayConfig: async () => ({ serverUrl: 'https://gw', username: 'u', password: 'p' }), reminders: async () => DEFAULT_SMS_REMINDERS, allowedCountries: async () => ['OM'] },
+      gateway,
+      person: async (_u, at) => ({ prefs: { muted: [] }, ctx: { now: at, policy, calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, hours: { start: '08:00', end: '17:00' }, companyZone: TZ, personZone: TZ } }),
+      timeZone: TZ,
+      appUrl: 'https://task.example.com',
+    });
+    const input = { taskId: w.t.id, userId: w.omar.id, phone: '+96891234567', text: 'MICO360 reminder: #RMDDB-1 Pour the slab.' };
+    const both = await Promise.all([svc.sendReminderNow(input), svc.sendReminderNow(input), svc.sendReminderNow(input)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['limit', 'limit', 'sent']);
+    expect(sent).toHaveLength(1);
+
+    // Another person on the same task: the first try fails and waits for its retry.
+    failFirst = true;
+    const again = { ...input, userId: w.watcher.id, phone: '+96891234568' };
+    expect((await svc.sendReminderNow(again)).status).toBe('retrying');
+    expect((await svc.sendReminderNow(again)).status).toBe('limit');
+    expect(sent).toHaveLength(2);
+  });
 });
