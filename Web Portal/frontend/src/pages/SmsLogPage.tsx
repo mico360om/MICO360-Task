@@ -58,6 +58,8 @@ export function smsKindWords(r: Pick<SmsLogRow, 'kind' | 'beforeMinutes'>): stri
     URGENT_OVERDUE: t('Urgent task overdue'),
     SYSTEM: t('System alert'),
     RULE: t('Automatic rule'),
+    // Send reminder (20 Dec 2026): a reminder someone on the task sent by hand.
+    REMIND: t('Task reminder'),
   };
   if (r.kind === 'BEFORE' && r.beforeMinutes) {
     const m = r.beforeMinutes;

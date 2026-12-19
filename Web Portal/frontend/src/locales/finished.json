@@ -742,6 +742,8 @@
     "components/weather/WeatherDetails.tsx",
     "components/weather/WeatherStatIcon.tsx",
     "components/rooms/door/DoorWeatherDays.tsx",
-    "lib/weather-details.ts"
+    "lib/weather-details.ts",
+    "components/task-remind/SendReminderDialog.tsx",
+    "lib/task-remind.ts"
   ]
 }

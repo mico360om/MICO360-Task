@@ -1,5 +1,5 @@
 import { useEffectiveAdmin } from '../../lib/manager-view';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
@@ -32,6 +32,9 @@ import { useFrameOffset } from '../../lib/useFrameOffset';
 import { ColumnManager } from '../ColumnManager';
 import { ColumnWidthButton } from './ColumnWidthButton';
 import { TaskFormDialog } from '../task-form/TaskFormDialog';
+import { loadWithRecovery } from '../../lib/update-recovery';
+import { othersAssigned } from '../../lib/task-remind';
+
 import { Button } from '../ui/Button';
 import { GuestCategoryFilterBoxes, type GuestCategoryFilterState } from '../GuestCategoryFilters';
 import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task-fields/FieldFilters';
@@ -72,6 +75,9 @@ import { NeedsInternet } from '../offline/NeedsInternet';
 import { announceNeedsInternet } from '../offline/NeedsInternetNotice';
 // `tx`: this file names its tasks `t` (lib/i18n's t()).
 import { msg, t as tx } from '../../lib/i18n';
+
+// Send reminder (20 Dec 2026): its own chunk, loaded when the dialog opens.
+const SendReminderDialog = lazy(loadWithRecovery(() => import('../task-remind/SendReminderDialog')));
 /** Fix round 1: the offline board's words. */
 const OFFLINE_BOARD_NOTE = msg('Offline — showing every synced task');
 const ORDER_NEEDS_INTERNET = msg('Order changes need internet.');
@@ -157,6 +163,10 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const [notice, setNotice] = useState<string | null>(null);
   // A card's "Move to another project…": the task being moved, then what happened.
   const [movingTask, setMovingTask] = useState<MoveTaskRef | null>(null);
+  // Send reminder (20 Dec 2026): the card whose assignees are being reminded.
+  const [remindingTask, setRemindingTask] = useState<MoveTaskRef | null>(null);
+  const myUserId = useAuthStore((s) => s.user?.id);
+  const isClientUser = useAuthStore((s) => s.isClient());
   const [movedToast, setMovedToast] = useState<string | null>(null);
   // Duplicate Task: a card's "Duplicate…" — the New task form, filled in from that task.
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
@@ -484,6 +494,9 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
     const items: CardMenuItem[] = [{ label: tx('Duplicate…'), onSelect: () => setDuplicatingId(ref.id), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null }];
     const name = projects.find((p) => p.id === ref.projectId)?.name;
     if (moveAvailability(ref.projectId, moveTargets, name).canMove) items.push({ label: tx('Move to another project…'), onSelect: () => setMovingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
+    // Send reminder: when someone else is assigned (the dialog says so when the person isn't on the task; the server checks).
+    const people = (taskByKey.get(key)?.assignees ?? []).map((a) => a.id);
+    if (!isClientUser && othersAssigned(people, myUserId)) items.unshift({ label: tx('Send reminder…'), onSelect: () => setRemindingTask(ref), unavailable: needsInternet ? tx(NEEDS_INTERNET) : null });
     return items;
   };
 
@@ -1112,6 +1125,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       {duplicatingId ? (
         // The copy's notice ("Task MSSP-40 created", with Open) comes from the app shell; every view refreshes.
         <TaskFormDialog duplicateOfId={duplicatingId} onClose={() => setDuplicatingId(null)} />
+      ) : null}
+      {remindingTask ? (
+        <Suspense fallback={null}>
+          <SendReminderDialog task={remindingTask} onClose={() => setRemindingTask(null)} />
+        </Suspense>
       ) : null}
       {movingTask ? (
         <MoveTaskDialog

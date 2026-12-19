@@ -105,6 +105,7 @@ export const SMS_WORDS: Record<string, string> = {
   URGENT_OVERDUE: 'an Urgent task of yours is overdue',
   SYSTEM: 'a system alert for administrators',
   RULE: 'an automatic rule’s text message',
+  REMIND: 'a reminder someone on the task sent you',
   TEST: 'a test message sent from the SMS settings',
 };
 const EMAIL_WORDS: Record<string, string> = {
@@ -112,6 +113,7 @@ const EMAIL_WORDS: Record<string, string> = {
   'daily-pending': 'your daily task email',
   otp: 'your sign-in code',
   welcome: 'your welcome email',
+  'task-reminder': 'a reminder someone on the task sent you',
 };
 
 

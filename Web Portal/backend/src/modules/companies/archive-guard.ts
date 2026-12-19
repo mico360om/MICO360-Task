@@ -189,6 +189,8 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   // Duplicate Task: a copy is a new task in the chosen project (`body.projectId`, and its column's). The
   // original may be in an archived project: copying from it changes nothing there.
   'POST /tasks/:id/duplicate': 'newTask',
+  // Send reminder (20 Dec 2026): not from an archived task or a task of an archived project.
+  'POST /tasks/:id/remind': 'task',
   // AI for meetings (16 Dec 2026): Create from a suggested action item makes the meeting's action item (and a task).
   'POST /meetings/:id/action-suggestions/create': 'meeting',
 };

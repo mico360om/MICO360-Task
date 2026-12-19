@@ -170,8 +170,8 @@ export function stopReason(row: { kind: SmsKind; userId: string | null; dueDay: 
  * holds both (my call: a held first message goes when the Pause ends, a held reminder after any quiet hours that follow).
  */
 export function holdUntil(kind: SmsKind, prefs: PersonDeliveryPrefs, ctx: DeliveryContext): { until: Date; why: 'quiet' | 'paused' } | null {
-  // Sign-in codes are never held (owner, 12 Dec 2026).
-  if (kind === 'TEST' || kind === 'SIGNIN') return null;
+  // Sign-in codes are never held (owner, 12 Dec 2026); nor a reminder someone sent by hand (owner, 20 Dec 2026).
+  if (kind === 'TEST' || kind === 'SIGNIN' || kind === 'REMIND') return null;
   const now = ctx.now;
   // Owner's ruling (12 Dec 2026): a meeting inside quiet hours still sends its "starting soon" SMS, because the person
   // chose to attend. Pause still holds it (it is cancelled if the meeting starts meanwhile), like a first message.

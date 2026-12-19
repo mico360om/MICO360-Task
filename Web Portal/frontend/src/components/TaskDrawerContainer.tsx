@@ -72,11 +72,14 @@ import { NEEDS_INTERNET, useNeedsInternet } from '../lib/offline/online-only';
 import { useTaskBookmarks } from './bookmarks/TaskBookmarks';
 import { taskFieldsApi } from '../api/task-fields';
 import { loadWithRecovery } from '../lib/update-recovery';
+import { onTheTask, othersAssigned } from '../lib/task-remind';
 import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
 import { aiDailyApi } from '../api/ai-daily';
 
 // Dec 2026 Catch me up: its own chunk, loaded when the task opens with the switch on.
 const CatchUpPanel = lazy(loadWithRecovery(() => import('./ai-daily/CatchUpPanel')));
+// Send reminder (20 Dec 2026): its own chunk, loaded when the dialog opens.
+const SendReminderDialog = lazy(loadWithRecovery(() => import('./task-remind/SendReminderDialog')));
 import { useProjectTaskFields } from '../lib/useProjectTaskFields';
 import { TaskFieldsBox } from './task-fields/TaskFieldsBox';
 import { t as tx } from '../lib/i18n';
@@ -181,6 +184,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const bookmarks = useTaskBookmarks(taskId);
   const timeZone = useCompanyTimeZone();
   const isAdmin = useAuthStore((s) => s.isAdmin());
+  const isClient = useAuthStore((s) => s.isClient());
   const myId = useAuthStore((s) => s.user?.id);
   // 1.34.1 (review 7 Dec 2026, row 7): one way to close for Escape, the dim area and the Close / X buttons.
   // Something typed and not saved (each box marks itself, as for Previous / Next) or a comment still sending or
@@ -200,6 +204,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const [moving, setMoving] = useState(false);
   // Duplicate Task: the New task form, filled in from this task.
   const [duplicating, setDuplicating] = useState(false);
+  // Send reminder (20 Dec 2026): the dialog.
+  const [reminding, setReminding] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   // 1.23.1: the merge dialog, the notice after a merge (with Undo), and the Undo question.
@@ -220,6 +226,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     setEditing(false);
     setMoving(false);
     setDuplicating(false);
+    setReminding(false);
     setSavingTemplate(false);
     setToast(null);
     setMerging(false);
@@ -543,6 +550,13 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const facts = { viewerId: myId ?? '', mayManage: runsProject, createdById: taskQ.data?.createdById ?? '' };
   const canDeleteTask = taskQ.data?.canDelete ?? mayDeleteTask({ ...facts, assigneeIds: (assigneesQ.data ?? []).map((a) => a.id) });
   const canDeleteSeries = taskQ.data?.canDeleteSeries ?? mayDeleteSeries({ ...facts, seriesCreatorId: facts.createdById });
+  // Send reminder (20 Dec 2026): someone on the task, someone else assigned, the task not archived.
+  const assigneeIds = (assigneesQ.data ?? []).map((a) => a.id);
+  const mayRemind =
+    !archived &&
+    !isClient &&
+    othersAssigned(assigneeIds, myId) &&
+    onTheTask({ myId, isClient, isAdmin, runsProject, createdById: taskQ.data?.createdById, assigneeIds, watcherIds: Array.isArray(watchersQ.data) ? watchersQ.data.map((w) => w.id) : [] });
   // Directory (non-admin accessible, with names + avatars) to attribute comment authors.
   const directoryQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
   const directory = Array.isArray(directoryQ.data) ? directoryQ.data : [];
@@ -804,6 +818,10 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onMoveToProject={canMove && !archived ? () => setMoving(true) : undefined}
             // Duplicate: anyone who can open the task (the form offers the projects they may add tasks to; the server checks).
             onDuplicate={() => setDuplicating(true)}
+            // Send reminder: anyone on the task (creator, assignee, watcher, whoever runs its project, admins), when
+            // someone else is assigned; not on an archived task. The server checks again.
+            onRemind={mayRemind ? () => setReminding(true) : undefined}
+            remindUnavailable={needsInternet ? tx(NEEDS_INTERNET) : null}
             moveUnavailable={needsInternet ? tx(NEEDS_INTERNET) : canMove?.reason}
             // Save as template: whoever runs the project (the server checks too).
             onSaveAsTemplate={runsProject ? () => setSavingTemplate(true) : undefined}
@@ -935,6 +953,13 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
         // Its own layer above the panel; the copy's notice (with Open) comes from the app shell.
         <div onClick={(e) => e.stopPropagation()}>
           <TaskFormDialog duplicateOfId={taskQ.data.id} onClose={() => setDuplicating(false)} onCreated={refreshTaskViews} />
+        </div>
+      ) : null}
+      {reminding && taskQ.data ? (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Suspense fallback={null}>
+            <SendReminderDialog task={{ id: taskQ.data.id, key: taskQ.data.key, title: taskQ.data.title }} onClose={() => setReminding(false)} />
+          </Suspense>
         </div>
       ) : null}
       {moving && taskQ.data ? (

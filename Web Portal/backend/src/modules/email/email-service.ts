@@ -17,6 +17,7 @@ import {
   approvalEmail,
   rejectionEmail,
   reminderEmail,
+  taskReminderEmail,
   workflowNotificationEmail,
   reportReadyEmail,
   alertEmail,
@@ -97,6 +98,8 @@ export interface MailLines {
 
 /** How a send went: it went, or the address is blocked (suppressed) and it was skipped. */
 export type DeliveryResult = 'sent' | 'suppressed';
+/** Send reminder (20 Dec 2026): also 'queued' — it failed for a temporary reason and the retry sweep tries again. */
+export type DeliveryOutcome = DeliveryResult | 'queued';
 
 interface DeliverOptions {
   attachments?: EmailAttachment[];
@@ -221,6 +224,12 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
 
   /** Sends one email: 'sent', or 'suppressed' when the address is blocked (and the email was skipped). */
   async function deliverResult(template: string, email: string, content: EmailContent, opts: DeliverOptions = {}): Promise<DeliveryResult> {
+    const r = await deliverOutcome(template, email, content, opts);
+    return r === 'queued' ? 'sent' : r;
+  }
+
+  /** As deliverResult, saying 'queued' when a temporary failure was queued for the retry sweep. */
+  async function deliverOutcome(template: string, email: string, content: EmailContent, opts: DeliverOptions = {}): Promise<DeliveryOutcome> {
     const base = { toAddress: email, template, subject: content.subject };
     if (!isConfigured()) {
       await record({ ...base, status: 'FAILED', error: 'Email sending is not configured.' });
@@ -248,7 +257,7 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       logger?.warn('email could not be sent', { template, to: email, error });
-      if (await queueOrRecord(base, classifyFailure({ thrown: err }), content, opts)) return 'sent';
+      if (await queueOrRecord(base, classifyFailure({ thrown: err }), content, opts)) return 'queued';
       if (err instanceof EmailDeliveryError) throw err;
       throw new EmailDeliveryError(email, undefined, `Email could not be delivered: ${error}`);
     }
@@ -256,7 +265,7 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
     if (!result.ok) {
       const error = result.error ?? `HTTP ${result.status}`;
       logger?.warn('email rejected by the provider', { template, to: email, status: result.status, error });
-      if (await queueOrRecord(base, classifyFailure({ status: result.status, error: result.error }), content, opts)) return 'sent';
+      if (await queueOrRecord(base, classifyFailure({ status: result.status, error: result.error }), content, opts)) return 'queued';
       throw new EmailDeliveryError(email, result.status, `Email could not be delivered (HTTP ${result.status}).`);
     }
     await record({ ...base, status: 'SENT', ...(result.messageId ? { providerMessageId: result.messageId } : {}) });
@@ -383,6 +392,13 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
       deliver('rejection', email, rejectionEmail(params, await forReader(email, opts)), sender(opts)),
     sendReminder: async (email: string, params: Parameters<typeof reminderEmail>[0], opts?: TemplateOptions) =>
       deliver('reminder', email, reminderEmail(params, await forReader(email, opts)), sender(opts)),
+    /**
+     * Send reminder (20 Dec 2026): 'sent', 'queued' (a temporary failure: the retry sweep tries again) or 'suppressed'
+     * (the address is blocked after a bounce); throws when it can't go at all. Goes whatever the person's own email
+     * switches say (owner): the sender chose to remind them.
+     */
+    sendTaskReminder: async (email: string, params: Parameters<typeof taskReminderEmail>[0], opts?: TemplateOptions): Promise<DeliveryOutcome> =>
+      deliverOutcome('task-reminder', email, taskReminderEmail(params, await forReader(email, opts)), sender(opts)),
     sendWorkflowNotification: async (email: string, params: Parameters<typeof workflowNotificationEmail>[0], opts?: TemplateOptions) =>
       deliver('workflow', email, workflowNotificationEmail(params, await forReader(email, opts)), sender(opts)),
 

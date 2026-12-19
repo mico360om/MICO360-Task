@@ -398,8 +398,35 @@ async function askingToStart<T>(send: (opts?: RequestOptions) => Promise<T>, opt
   }
 }
 
+/** Send reminder (20 Dec 2026): what the dialog offers (GET /tasks/:id/remind). */
+export interface RemindOptions {
+  canSend: boolean;
+  reason: string | null;
+  channels: Record<'email' | 'sms', { available: boolean; reason: string | null }>;
+  recipients: { id: string; name: string; avatarUrl: string | null; active: boolean; hasEmail: boolean; hasPhone: boolean; phoneAllowed: boolean }[];
+  noteMax: number;
+}
+export type RemindEmailStatus = 'sent' | 'queued' | 'noEmail' | 'blocked' | 'failed' | 'inactive';
+export type RemindSmsStatus = 'sent' | 'retrying' | 'noPhone' | 'country' | 'limit' | 'failed' | 'inactive';
+/** What each person got (POST /tasks/:id/remind). */
+export interface RemindResult {
+  userId: string;
+  name: string;
+  email?: { status: RemindEmailStatus; text: string };
+  sms?: { status: RemindSmsStatus; text: string };
+}
+export interface RemindInput {
+  channels: ('email' | 'sms')[];
+  userIds: string[];
+  note?: string;
+}
+
 export function tasksApi(client: ApiClient) {
   return {
+    /** Send reminder: who may be reminded, and how. */
+    remindOptions: (id: string) => client.get<{ data: RemindOptions }>(`/tasks/${id}/remind`).then((r) => r.data),
+    /** Send reminder: send it now; each person's result. 409 REMINDER_JUST_SENT for a double click. */
+    remind: (id: string, input: RemindInput) => client.post<{ data: { results: RemindResult[] } }>(`/tasks/${id}/remind`, input).then((r) => r.data.results),
     /** The task as a document: an Excel workbook or a PDF. */
     exportFile: (id: string, format: 'xlsx' | 'pdf') => client.getBlob(`/tasks/${id}/export.${format}`),
     list: (projectId?: string, boardDate?: string) => {

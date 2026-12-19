@@ -185,6 +185,10 @@ export interface TaskDrawerProps {
   onMoveToProject?: () => void;
   /** Duplicate Task: "Duplicate…" in the actions menu (a copy, reviewed in the New task form). */
   onDuplicate?: () => void;
+  /** Send reminder (20 Dec 2026): beside Assigned and in "More actions" — anyone on the task, when someone else is assigned. */
+  onRemind?: () => void;
+  /** Why a reminder can't be sent now ("Needs internet"): shown, unavailable. */
+  remindUnavailable?: string | null;
   /** Why it can't be moved now: the item is shown, unavailable, saying so. */
   moveUnavailable?: string | null;
   /** Save it as a task template (in “More actions”; whoever runs its project). */
@@ -439,6 +443,8 @@ export function TaskDrawer({
   project,
   onMoveToProject,
   onDuplicate,
+  onRemind,
+  remindUnavailable,
   moveUnavailable,
   onSaveAsTemplate,
   onSetClientVisible,
@@ -743,7 +749,9 @@ export function TaskDrawer({
               onMerge={onMerge}
               mergeUnavailable={mergeUnavailable}
               onArchive={task.archivedAt ? undefined : onArchive}
-              className={onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || (onArchive && !task.archivedAt) ? '' : 'sm:hidden'}
+              onRemind={onRemind}
+              remindUnavailable={remindUnavailable}
+              className={onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || onRemind || (onArchive && !task.archivedAt) ? '' : 'sm:hidden'}
             />
             <button
               type="button"
@@ -836,6 +844,8 @@ export function TaskDrawer({
               assignableUsers={assignableUsers}
               onAssignUser={onAssignUser}
               onUnassignUser={onUnassignUser}
+              onRemind={onRemind}
+              remindUnavailable={remindUnavailable}
               inSeries={inSeries}
               scope={scope}
               onScope={setScope}

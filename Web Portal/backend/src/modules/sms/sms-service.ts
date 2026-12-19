@@ -92,6 +92,18 @@ export const QUEUE_WORDS = {
   overLimit: (n: number) => `${n} texts from automatic rules today already.`,
 } as const;
 
+/** Send reminder (owner, 20 Dec 2026): why a reminder sent by hand didn't go by SMS. */
+export const REMIND_SMS_WORDS = {
+  off: 'SMS isn’t switched on for this site.',
+  limit: 'Not sent: one SMS per task per person per hour.',
+} as const;
+
+/** What sending a reminder by SMS did: sent, will be retried (the sweep), or why not. */
+export interface RemindSmsResult {
+  status: 'sent' | 'retrying' | 'failed' | 'blocked' | 'limit' | 'off';
+  reason: string | null;
+}
+
 /** What queueing texts now did: who got a waiting message, and why the others didn't. */
 export interface QueueResult {
   queued: string[];
@@ -219,6 +231,23 @@ export function createSmsService(deps: SmsServiceDeps) {
       user: u ? { active: u.active, smsUrgent: u.smsUrgent, phoneValid: isValidE164(u.phone) } : null,
       task: t ?? null,
     };
+  }
+
+  /**
+   * Why a waiting reminder sent by hand must not go any more (null: it may): SMS switched off, the person's account or
+   * number gone, the task deleted, merged or archived. The person's own SMS switch and Super Urgent don't apply.
+   */
+  function remindStop(row: SmsRow, on: boolean, tasks: Map<string, SmsTaskFacts>, people: Map<string, SmsPersonFacts>): string | null {
+    if (!on) return STOP_WORDS.smsOff;
+    const u = row.userId ? people.get(row.userId) : undefined;
+    if (!u || !u.active) return STOP_WORDS.account;
+    if (!isValidE164(u.phone)) return STOP_WORDS.number;
+    const t = row.taskId ? tasks.get(row.taskId) : undefined;
+    if (!t || (t.deleted && !t.merged)) return STOP_WORDS.deleted;
+    if (t.merged) return STOP_WORDS.merged;
+    if (t.archived) return STOP_WORDS.archived;
+    if (t.projectArchived) return STOP_WORDS.projectArchived;
+    return null;
   }
 
   const cancel = (row: SmsRow, reason: string, at: Date) => store.update(row.id, { status: 'CANCELLED', reason, cancelledAt: at, heldUntil: null }, OPEN_STATUSES);
@@ -494,7 +523,8 @@ export function createSmsService(deps: SmsServiceDeps) {
       return 'blocked';
     }
     // Sign-in codes go at once: never held (quiet hours, Pause) nor limited per hour (owner, 12 Dec 2026).
-    if (kind !== 'TEST' && kind !== 'SIGNIN' && row.userId) {
+    // A reminder sent by hand (20 Dec 2026): never held either, and its hourly limit was looked at when it was made.
+    if (kind !== 'TEST' && kind !== 'SIGNIN' && kind !== 'REMIND' && row.userId) {
       const { prefs, ctx } = await deps.person(row.userId, at);
       const hold = holdUntil(kind, prefs, ctx);
       if (hold) {
@@ -763,7 +793,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     const tasks = await facts.tasks([...new Set(open.map((r) => r.taskId).filter((x): x is string => !!x))]);
     const people = await facts.people([...new Set(open.map((r) => r.userId).filter((x): x is string => !!x))]);
     const extraWhy = await extraStops(open.filter((r) => isExtraKind(r.kind)), on, people, at);
-    const whyNot = (row: SmsRow) => (isExtraKind(row.kind) ? (extraWhy.get(row.id) ?? null) : stopReason(row, factsOf(row, on, tasks, people), at));
+    const whyNot = (row: SmsRow) => (isExtraKind(row.kind) ? (extraWhy.get(row.id) ?? null) : row.kind === 'REMIND' ? remindStop(row, on, tasks, people) : stopReason(row, factsOf(row, on, tasks, people), at));
     for (const row of open) {
       const why = whyNot(row);
       if (why && (await cancel(row, why, at))) out.cancelled++;
@@ -809,6 +839,40 @@ export function createSmsService(deps: SmsServiceDeps) {
         deps.logger?.warn?.('sms not-delivered alert failed', { id: row.id, err: String(err) });
       }
     }
+  }
+
+  /**
+   * Send reminder (owner, 20 Dec 2026): a reminder someone on the task sent its assignee by hand, by SMS now — one try
+   * now (the next gateway when one can't be reached), then the sweep's retries. Never held for quiet hours or Pause and
+   * whatever the person's own SMS switches say (owner, decision 3), but only while SMS is on, only to an allowed
+   * country (else logged Not sent), and one SMS per task per person per hour like every task SMS (else logged
+   * Cancelled — not counted, never given to the gateway). Always by SMS, never WhatsApp (out of scope).
+   */
+  async function sendReminderNow(input: { taskId: string; userId: string; phone: string; text: string }): Promise<RemindSmsResult> {
+    if (!(await deps.config.isOn())) return { status: 'off', reason: REMIND_SMS_WORDS.off };
+    const at = now();
+    const base = { dedupeKey: `r:${randomUUID()}`, taskId: input.taskId, userId: input.userId, kind: 'REMIND' as const, beforeMinutes: null, dueDay: null, phone: input.phone, text: input.text, nextAttemptAt: at, channel: 'SMS' as const };
+    const blocked = countryBlock(input.phone, await deps.config.allowedCountries());
+    if (blocked) {
+      const row = await store.insert({ ...base, status: 'BLOCKED' });
+      if (row) await store.update(row.id, { reason: blocked });
+      return { status: 'blocked', reason: blocked };
+    }
+    const busy = (await store.otherSending(input.taskId, input.userId, '', new Date(at.getTime() - CLAIM_STALE_MS))) || capWait(await store.lastAccepted(input.taskId, input.userId), at) !== null;
+    if (busy) {
+      const row = await store.insert({ ...base, status: 'CANCELLED' });
+      if (row) await store.update(row.id, { reason: REMIND_SMS_WORDS.limit, cancelledAt: at });
+      return { status: 'limit', reason: REMIND_SMS_WORDS.limit };
+    }
+    // Made already claimed: no sweep sends it while this try runs.
+    const row = await store.insert({ ...base, status: 'SENDING', claimedAt: at });
+    if (!row) throw new Error('could not record the reminder SMS');
+    const r = await send(row, at, undefined, undefined);
+    const saved = await store.get(row.id);
+    if (r === 'sent') return { status: 'sent', reason: null };
+    if (r === 'retry') return { status: 'retrying', reason: saved?.reason ?? null };
+    if (r === 'blocked') return { status: 'blocked', reason: saved?.reason ?? null };
+    return { status: 'failed', reason: saved?.reason ?? null };
   }
 
   /** System Settings → "Send test SMS": one try, now (works before SMS is switched on). */
@@ -858,7 +922,7 @@ export function createSmsService(deps: SmsServiceDeps) {
     return 'applied';
   }
 
-  return { run, sendTest, sendSignInCode, applyWebhook, sendWhatsAppTest, sendSignInCodeWhatsApp, applyWhatsAppStatus, textsOn, queueExtras };
+  return { run, sendTest, sendSignInCode, sendReminderNow, applyWebhook, sendWhatsAppTest, sendSignInCodeWhatsApp, applyWhatsAppStatus, textsOn, queueExtras };
 }
 
 export type SmsService = ReturnType<typeof createSmsService>;

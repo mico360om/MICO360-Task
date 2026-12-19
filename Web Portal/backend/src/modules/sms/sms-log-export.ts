@@ -36,6 +36,8 @@ export function smsKindWords(r: Pick<SmsRow, 'kind' | 'beforeMinutes'>, lang: La
     URGENT_OVERDUE: 'Urgent task overdue',
     SYSTEM: 'System alert',
     RULE: 'Automatic rule',
+    // Send reminder (20 Dec 2026): a reminder someone on the task sent by hand.
+    REMIND: 'Task reminder',
   };
   if (lang === 'ar') {
     const { t } = words(lang);

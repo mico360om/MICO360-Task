@@ -140,6 +140,13 @@ export const DuplicateIcon = () => (
   </svg>
 );
 
+/** Send reminder: a bell. */
+export const BellIcon = () => (
+  <svg viewBox="0 0 24 24" {...ICON} aria-hidden="true">
+    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
+  </svg>
+);
+
 export const TemplateIcon = () => (
   <svg viewBox="0 0 24 24" {...ICON} aria-hidden="true">
     <rect x="6" y="3" width="15" height="14" rx="2" />
@@ -166,6 +173,8 @@ export function MoreActionsMenu({
   onMerge,
   mergeUnavailable,
   onArchive,
+  onRemind,
+  remindUnavailable,
   className = '',
 }: {
   watching?: boolean;
@@ -185,6 +194,10 @@ export function MoreActionsMenu({
   mergeUnavailable?: string | null;
   /** Task archive: archive it ("Archive": administrators and the people who run its project; it can be undone). */
   onArchive?: () => void;
+  /** Send reminder (20 Dec 2026): remind its assignees now, by email and/or SMS ("Send reminder…": anyone on the task). */
+  onRemind?: () => void;
+  /** Why a reminder can't be sent now (the item is shown, unavailable, with this reason). */
+  remindUnavailable?: string | null;
   className?: string;
 }) {
   const { open, setOpen, wrap, trigger } = useMenu();
@@ -193,9 +206,9 @@ export function MoreActionsMenu({
   const offline = useNeedsInternet();
   // Shift+D duplicates (keyboard shortcuts, Dec 2026 update): shown beside the item.
   const duplicateHint = useShortcutHint('duplicate');
-  if (!onToggleWatch && !onExport && !onDuplicate && !onMoveToProject && !onSaveAsTemplate && !onMerge && !onArchive) return null;
+  if (!onToggleWatch && !onExport && !onDuplicate && !onMoveToProject && !onSaveAsTemplate && !onMerge && !onArchive && !onRemind) return null;
   // With the duplicate, the move, the template, the merge or the archive in it, the menu shows everywhere and these repeat header buttons on wider screens.
-  const headerToo = onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || onArchive ? 'sm:hidden' : '';
+  const headerToo = onDuplicate || onMoveToProject || onSaveAsTemplate || onMerge || onArchive || onRemind ? 'sm:hidden' : '';
   const choose = (act: () => void) => {
     setOpen(false);
     trigger.current?.focus();
@@ -244,6 +257,7 @@ export function MoreActionsMenu({
           {onToggleWatch ? item(watching ? t('Stop watching') : t('Watch this task'), onToggleWatch, <EyeIcon filled={watching} />, headerToo) : null}
           {onExport ? item(t('Export as Excel'), () => void onExport('xlsx').catch(() => {}), <DownloadIcon />, headerToo) : null}
           {onExport ? item(t('Export as PDF'), () => void onExport('pdf').catch(() => {}), <DownloadIcon />, headerToo) : null}
+          {onRemind ? (remindUnavailable ? unavailable(t('Send reminder…'), <BellIcon />, remindUnavailable) : item(t('Send reminder…'), onRemind, <BellIcon />)) : null}
           {onDuplicate ? item(t('Duplicate…'), onDuplicate, <DuplicateIcon />, '', 'duplicate') : null}
           {onMoveToProject ? (
             moveUnavailable ? (

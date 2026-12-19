@@ -123,6 +123,8 @@ import {
 import { createAttachmentService } from './modules/tasks/attachment-service';
 import { createTaskDuplicateService } from './modules/tasks/task-duplicate';
 import { createPrismaTaskDuplicateSource } from './modules/tasks/prisma-task-duplicate-source';
+import { createTaskRemindService } from './modules/tasks/task-remind-service';
+import { createPrismaRemindFacts } from './modules/tasks/task-remind-prisma';
 import { createImageShrinker } from './lib/image-shrink';
 import { createAvatarFaces, prismaIsAvatar, registerAvatarFaceRoute } from './modules/users/avatar-faces';
 import { createPrismaAttachmentRepository } from './modules/tasks/prisma-attachment-repository';
@@ -3404,6 +3406,32 @@ async function main(): Promise<void> {
     onError: (err, what) => logger.error(`duplicating a task: ${what} failed`, { err }),
   });
 
+  // Send reminder (owner, 20 Dec 2026): someone on a task reminds its assignees now, by email and/or SMS — the bell
+  // too, one activity line, the SMS in the SMS log as "Task reminder". The site's email and SMS setup decide what can go.
+  const remindFacts = createPrismaRemindFacts(prisma);
+  const taskRemindService = createTaskRemindService({
+    task: remindFacts.task,
+    people: remindFacts.people,
+    recentlySent: remindFacts.recentlySent,
+    canView: (v, taskId) => projectAccess.canViewTask(v.id, v.roles, taskId),
+    runsProject: (v, projectId) => projectAuthz.canManageProject(v.id, v.roles, projectId),
+    email: {
+      isConfigured: () => emailService.isConfigured(),
+      send: async (to, params, taskId) => emailService.sendTaskReminder(to, params, await documentBrands.email.task(taskId).catch(() => undefined)),
+    },
+    sms: {
+      isOn: () => smsConfig.isOn(),
+      allowedCountries: () => smsConfig.allowedCountries(),
+      send: (input) => smsService.sendReminderNow(input),
+    },
+    langOf: (userId) => userLang.byId(userId),
+    timeZone: async () => companyTz,
+    notify: (n) => notificationService.notify(n),
+    recordActivity: recordTaskActivity,
+    appUrl: env.APP_URL,
+    logger: { warn: (msg, meta) => logger.warn(msg, meta) },
+  });
+
   // Bulk task changes (bulk lane): one change to up to 500 tasks, each through its single-task service (so
   // each keeps its rules and history lines), a dry run for the confirmation, a short Undo, one combined
   // notice per person, one live update per project, one audit line.
@@ -3895,6 +3923,7 @@ async function main(): Promise<void> {
     seriesSize: (seriesId) => prisma.task.count({ where: { deletedAt: null, OR: [{ id: seriesId }, { recurrenceParentId: seriesId }] } }),
     // Duplicate Task: the review form's pre-fill, the copy, and each task's "Duplicated from" / "Copies".
     taskDuplicateService,
+    taskRemindService,
     duplicateLinks: (taskId) => duplicateSource.links(taskId),
     carryForwardService,
     assigneeService,

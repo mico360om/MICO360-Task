@@ -47,6 +47,8 @@ import { installMergedTaskRedirect, registerTaskMergeRoutes } from './modules/ta
 import { registerBinRoutes } from './modules/recycle-bin/bin-routes';
 import type { BinService } from './modules/recycle-bin/bin-service';
 import { registerTaskDuplicateRoutes } from './modules/tasks/task-duplicate-routes';
+import { registerTaskRemindRoutes } from './modules/tasks/task-remind-routes';
+import type { TaskRemindService } from './modules/tasks/task-remind-service';
 import { registerTaskArchiveRoutes } from './modules/tasks/task-archive-routes';
 import { registerTaskBulkRoutes } from './modules/tasks/bulk/task-bulk-routes';
 import type { NextOccurrence } from './modules/tasks/next-occurrence';
@@ -333,6 +335,10 @@ export interface AppDeps extends AuthRouteDeps {
   seriesSize?: (seriesId: string) => Promise<number>;
   /** Duplicate Task: the review form's pre-fill and the copy (GET/POST /tasks/:id/duplicate). */
   taskDuplicateService?: TaskDuplicateService;
+  /** Send reminder (20 Dec 2026): GET/POST /tasks/:id/remind. */
+  taskRemindService?: TaskRemindService;
+  /** Send reminder: reminders one person may send a minute (default 30). */
+  remindersPerMinute?: number;
   /** Task archive (bulk lane): archive / unarchive one task (many: POST /tasks/bulk). */
   taskArchiveService?: TaskArchiveService;
   /** Bulk task changes (bulk lane): one change to up to 500 tasks, its dry run and its Undo. */
@@ -1243,6 +1249,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.taskDuplicateService) {
         // Duplicate Task: staff only (client sessions are refused by the guard's route table).
         await registerTaskDuplicateRoutes(api, { service: deps.taskDuplicateService, guard, ...(deps.duplicatesPerMinute ? { perMinute: deps.duplicatesPerMinute } : {}) });
+      }
+      if (deps.taskRemindService) {
+        // Send reminder: staff only (client sessions are refused by the guard's route table).
+        await registerTaskRemindRoutes(api, { service: deps.taskRemindService, guard, ...(deps.remindersPerMinute ? { perMinute: deps.remindersPerMinute } : {}) });
       }
       if (deps.assigneeService) {
         await registerAssigneeRoutes(api, {

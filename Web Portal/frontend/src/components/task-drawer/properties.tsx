@@ -399,9 +399,14 @@ function AssigneesField({
   onAddGuest,
   onRemoveGuest,
   onSetGuestNote,
+  onRemind,
+  remindUnavailable,
 }: {
   assignees: DrawerAssignee[];
   assignable: DrawerAssignee[];
+  /** Send reminder (20 Dec 2026): opens the reminder dialog (absent: not on the task, or no one else assigned). */
+  onRemind?: () => void;
+  remindUnavailable?: string | null;
   onAssign?: (userId: string) => Promise<void> | void;
   onUnassign?: (userId: string) => Promise<void> | void;
   guests?: DrawerGuest[];
@@ -523,6 +528,22 @@ function AssigneesField({
           <span aria-hidden="true">+</span> {t('Add assignee')}
         </button>
       ) : null}
+      {onRemind ? (
+        <button
+          type="button"
+          data-send-reminder-button
+          onClick={remindUnavailable ? undefined : onRemind}
+          aria-disabled={remindUnavailable ? 'true' : undefined}
+          title={remindUnavailable ?? t('Remind the people assigned now, by email or SMS')}
+          data-needs-internet={remindUnavailable ? '' : undefined}
+          className={`mt-1.5 ms-1.5 inline-flex h-8 items-center gap-1 rounded-full border border-line px-2.5 text-xs font-medium transition-colors sm:h-7 touch-wide:h-11 ${remindUnavailable ? 'cursor-default text-ink-3' : 'text-ink-2 hover:border-brand hover:text-brand'}`}
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
+          </svg>
+          {t('Send reminder')}
+        </button>
+      ) : null}
       <SaveIndicator state={save.state} />
       {open ? (
         <GuestDetailsDialog
@@ -558,6 +579,8 @@ export function PropertiesPanel({
   onAddGuest,
   onRemoveGuest,
   onSetGuestNote,
+  onRemind,
+  remindUnavailable,
 }: {
   task: ApiTask;
   timeZone: string;
@@ -580,6 +603,9 @@ export function PropertiesPanel({
   onAddGuest?: (guestId: string) => Promise<void> | void;
   onRemoveGuest?: (guestId: string) => Promise<void> | void;
   onSetGuestNote?: (guestId: string, note: string | null) => Promise<void> | void;
+  /** Send reminder (20 Dec 2026): the button beside Assigned. */
+  onRemind?: () => void;
+  remindUnavailable?: string | null;
 }) {
   const maySetSuperUrgent = useMaySetSuperUrgent();
   return (
@@ -616,6 +642,8 @@ export function PropertiesPanel({
             onAddGuest={onAddGuest}
             onRemoveGuest={onRemoveGuest}
             onSetGuestNote={onSetGuestNote}
+            onRemind={onRemind}
+            remindUnavailable={remindUnavailable}
           />
         ) : null}
       </div>

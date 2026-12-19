@@ -26,6 +26,8 @@ const LOOKS: Record<string, KindLook> = {
   // Project KPIs: the monthly reminder to enter a project's own KPI values.
   KPI_VALUES_DUE: { id: 'kpi-values', name: msg('KPI values to enter'), tone: 'text-brand bg-brand/10', paths: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="M12 17l4-5" /></> },
   TASK_INACTIVE: { id: 'inactive', name: msg('No activity'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="12" r="9" /><path d="M9 9h.01M15 9h.01M8.5 15h7" /></> },
+  // Send reminder (20 Dec 2026): someone on the task reminded you of it.
+  TASK_REMINDER_MANUAL: { id: 'reminder', name: msg('Reminder from a teammate'), tone: DUE_SOON_CLASS.chip, paths: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" /> },
   TASK_COMMENT: { id: 'comment', name: msg('Comment'), tone: 'text-info bg-info-soft', paths: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /> },
   TASK_APPROVAL: { id: 'approval', name: msg('Approval'), tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="m9 12 2 2 4-4" /></> },
   TASK_APPROVAL_WAITING: { id: 'approval', name: msg('Approval waiting'), tone: 'text-success bg-success-soft', paths: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M12 8v4l2 1" /></> },

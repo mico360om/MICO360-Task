@@ -100,7 +100,7 @@ export const SMS_LOG_PAGE = 50;
 export const SMS_EXPORT_MAX = 50_000;
 const EXPORT_CHUNK = 1000;
 const STATUSES: SmsStatus[] = ['WAITING', 'HELD', 'SENDING', 'SENT', 'DELIVERED', 'FAILED', 'CANCELLED', 'BLOCKED'];
-const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST', 'MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE'];
+const KINDS: SmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE', 'TEST', 'MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE', 'REMIND'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const detailsBody = z

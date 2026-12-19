@@ -17,7 +17,13 @@ export type TaskSmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE';
 /** More SMS (owner, 12 Dec 2026): meeting starting soon, sign-in code, approval waiting, overdue Urgent task, system alert. */
 /** Automatic rules (16 Dec 2026): RULE, a text an automatic rule's "Send SMS / WhatsApp" action sends. */
 export type ExtraSmsKind = 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM' | 'RULE';
-export type SmsKind = TaskSmsKind | ExtraSmsKind | 'TEST';
+/**
+ * Send reminder (owner, 20 Dec 2026): REMIND, a reminder someone on a task sent its assignees by hand — sent at once
+ * (never held for quiet hours or Pause, whatever the person's own SMS switches say), retried by the sweep like the
+ * others, and only while SMS is on. It has no administrator switch of its own: the button is the choice.
+ */
+export type ManualSmsKind = 'REMIND';
+export type SmsKind = TaskSmsKind | ExtraSmsKind | ManualSmsKind | 'TEST';
 export const TASK_SMS_KINDS: readonly TaskSmsKind[] = ['ASSIGNED', 'BECAME', 'BEFORE', 'OVERDUE'];
 export const EXTRA_SMS_KINDS: readonly ExtraSmsKind[] = ['MEETING', 'SIGNIN', 'APPROVAL', 'URGENT_OVERDUE', 'SYSTEM', 'RULE'];
 /** Sent once, straight away, by the code that makes them (never by the sweep, never retried): tests and sign-in codes. */
@@ -230,3 +236,32 @@ export function ruleSmsText(message: string, link: string, lang: Lang = 'en'): s
 
 /** The most characters a rule's text message may have as typed (placeholders not yet filled). */
 export const RULE_TEXT_MAX = 300;
+
+// ---- Send reminder (owner, 20 Dec 2026) ----
+
+/** The most characters of the sender's name an SMS keeps. */
+const SENDER_MAX = 40;
+
+/**
+ * "MICO360 reminder from Sara Ali: #ACME-12 Pour the slab - due 22 Dec. Please send the photos. <link>" — in the
+ * recipient's language. Two SMS at most: the note is cut first (to nothing if need be), then the title.
+ */
+export function taskRemindSmsText(input: { sender: string; key: string; title: string; dueDay: string | null; note: string | null; now: Date; timeZone: string; link: string; lang?: Lang }): string {
+  const tr = translator(input.lang ?? 'en');
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const senderChars = [...clean(input.sender)];
+  const sender = senderChars.length > SENDER_MAX ? `${senderChars.slice(0, SENDER_MAX).join('').trimEnd()}...` : senderChars.join('');
+  const day = input.dueDay ? dueDayWords(input.dueDay, input.now, input.timeZone, tr.lang) : null;
+  const head = (t: string) =>
+    day ? tr.t('MICO360 reminder from {sender}: {task} - due {day}.', { sender, task: taskWords(input.key, t), day }) : tr.t('MICO360 reminder from {sender}: {task}.', { sender, task: taskWords(input.key, t) });
+  const title = clean(input.title);
+  const make = (t: string, note: string) => [head(t), note, input.link].filter(Boolean).join(' ');
+  const note = input.note ? clean(input.note) : '';
+  if (smsFits(make(title, note))) return make(title, note);
+  const chars = [...note];
+  for (let n = chars.length - 1; n >= 1; n--) {
+    const text = make(title, `${chars.slice(0, n).join('').trimEnd()}...`);
+    if (smsFits(text)) return text;
+  }
+  return fitTitle(title, (t) => make(t, ''));
+}

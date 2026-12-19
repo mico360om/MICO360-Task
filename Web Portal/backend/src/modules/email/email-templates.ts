@@ -447,6 +447,33 @@ export function reminderEmail(
   );
 }
 
+/**
+ * Send reminder (owner, 20 Dec 2026): someone on a task reminds its assignee, from the task — "Reminder from Sara Ali:
+ * Pour the slab", the task's details (its due date when it has one), the sender's note (plain text, as typed) and its
+ * link. In the recipient's language; the people's words (names, title, note) stay as written.
+ */
+export function taskReminderEmail(
+  params: { senderName: string; taskTitle: string; taskKey: string; projectName: string | null; dueDate: string | null; note: string | null; link: string },
+  opts?: TemplateOptions,
+): EmailContent {
+  const tr = wordsOf(opts);
+  const v = { name: params.senderName, title: params.taskTitle, key: params.taskKey, note: params.note ?? '' };
+  const rows: Array<[string, string]> = [
+    [tr.t('Task'), params.taskTitle],
+    [tr.t('Reference'), params.taskKey],
+  ];
+  if (params.projectName) rows.push([tr.t('Project'), params.projectName]);
+  if (params.dueDate) rows.push([tr.t('Due'), params.dueDate]);
+  const blocks: Block[] = [
+    { kind: 'text', text: tr.t('{name} sent you a reminder about a task assigned to you.', v, 'email') },
+    { kind: 'details', rows },
+  ];
+  if (params.note) blocks.push({ kind: 'callout', text: tr.t('Note from {name}: {note}', v, 'email'), tone: 'info' });
+  blocks.push({ kind: 'button', label: tr.t('Open task'), href: params.link });
+  blocks.push(linkFallback(params.link, tr));
+  return build(tr.t('Reminder from {name}: {title}', v, 'email'), tr.t('{key} {title}', v, 'email'), tr.t('Reminder from {name}', v, 'email'), blocks, opts);
+}
+
 /** Generic workflow-event notification (status change, comment, etc.). */
 export function workflowNotificationEmail(
   params: { title: string; message: string; details?: Array<[string, string]>; actionLabel?: string; actionLink?: string },

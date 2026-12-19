@@ -46,7 +46,7 @@ export interface SmsReminderSettings {
 
 /** BLOCKED: not sent — the number's country isn't in Allowed countries. */
 export type SmsStatus = 'WAITING' | 'HELD' | 'SENDING' | 'SENT' | 'DELIVERED' | 'FAILED' | 'CANCELLED' | 'BLOCKED';
-export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST' | 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM' | 'RULE';
+export type SmsKind = 'ASSIGNED' | 'BECAME' | 'BEFORE' | 'OVERDUE' | 'TEST' | 'MEETING' | 'SIGNIN' | 'APPROVAL' | 'URGENT_OVERDUE' | 'SYSTEM' | 'RULE' | 'REMIND';
 
 /** More SMS (owner, 12 Dec 2026): System Settings → SMS → "What sends an SMS". */
 export interface SmsKindSettings {

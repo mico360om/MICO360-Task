@@ -464,6 +464,8 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       if (newest.action === 'UNARCHIVED') return { ...base, text: tx('unarchived this task') };
       // Task dependencies (18 Dec 2026): started while earlier tasks were unfinished (those the reader can't open only counted).
       if (newest.action === 'STARTED_EARLY') return { ...base, text: startedEarlyText(newest) };
+      // Send reminder (20 Dec 2026): "sent a reminder by SMS and email to Omar Said and Hana Noor".
+      if (newest.action === 'REMINDER_SENT') return { ...base, text: reminderText(newest) };
       // Duplicate Task: on the copy, and on the original (a task the reader can't open isn't named: the server leaves its number out).
       if (newest.action === 'DUPLICATED_FROM') return { ...base, text: str(newest.meta?.fromKey) ? tx('duplicated this task from {key}', { key: str(newest.meta?.fromKey) }) : tx('duplicated this task from another task') };
       if (newest.action === 'DUPLICATED') return { ...base, text: str(newest.meta?.copyKey) ? tx('duplicated this task as {key}', { key: str(newest.meta?.copyKey) }) : tx('duplicated this task') };
@@ -579,6 +581,19 @@ function checklistLine(entries: FeedEntry[], chronological: FeedEntry[]): { text
     default:
       return { text: listText(chronological.map((e) => tx('renamed the step {from} to {to}', { from: quote(str(e.meta?.from) ?? ''), to: quote(str(e.meta?.to) ?? '') }))) };
   }
+}
+
+/** Send reminder (20 Dec 2026): who was reminded, and how. */
+function reminderText(e: FeedEntry): string {
+  const ch = Array.isArray(e.meta?.channels) ? (e.meta!.channels as unknown[]) : [];
+  const names = Array.isArray(e.meta?.recipients) ? (e.meta!.recipients as unknown[]).filter((n): n is string => typeof n === 'string' && n !== '') : [];
+  const email = ch.includes('email');
+  const sms = ch.includes('sms');
+  const vars = { names: someOf(names) };
+  if (names.length === 0) return email && sms ? tx('sent a reminder by SMS and email') : sms ? tx('sent a reminder by SMS') : tx('sent a reminder by email');
+  if (email && sms) return tx('sent a reminder by SMS and email to {names}', vars);
+  if (sms) return tx('sent a reminder by SMS to {names}', vars);
+  return tx('sent a reminder by email to {names}', vars);
 }
 
 const timeOf = (e: FeedEntry) => (e.createdAt ? new Date(e.createdAt).getTime() : NaN);

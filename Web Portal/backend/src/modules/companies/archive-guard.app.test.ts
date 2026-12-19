@@ -51,6 +51,7 @@ beforeAll(async () => {
     'guestService', 'categoryService', // 1.24 Guests on tasks, task categories
     'taskFieldService', // Custom task fields
     'taskDuplicateService', // Duplicate Task
+    'taskRemindService', // Send reminder
     'momImportStore', // Import from previous MOM
     'imports', // Excel/CSV import (importing tasks into a project)
     'noteFileService', // Files on meeting notes
