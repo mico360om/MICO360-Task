@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.46.0] - 2026-12-19
+
 ### New features
 - Calendar integration. Important events on the Calendar: an event, deadline, site visit, audit or other date for one project or for a whole company. A project’s events are added, changed and deleted by whoever runs the project, the company’s Managers and administrators; a company-wide event by that company’s administrators and Managers. Everyone in the project or company sees them on the Calendar (Month, Week, Day and Agenda), on the project’s dashboard and in their calendar feed. Every change is in the audit log, and Delete asks first. Milestones and each project’s start and target dates now show on the Calendar too (read-only; click to open), and so do your own room bookings that aren’t already a meeting (not while meeting rooms are switched off). New in My settings → Calendar: add up to 3 of your own Google or Outlook calendars by pasting their private iCal link, with a name and colour, Test and Remove. They are read about every 30 minutes (or with Refresh), about 3 months back and 6 ahead, and only you see them: never your team, the Team view, the calendar feed or MICO AI. Links are kept encrypted and never shown again in full; only https links to public addresses are read, with size and time limits. A link that stops working shows a plain reason in My settings. The Calendar’s Show menu turns each of these on or off for you. In English and Arabic.
 
