@@ -102,6 +102,12 @@ describe('what happens to one notice', () => {
     expect(decideDelivery('TASK_DIGEST', prefs(), ctx(SUN_2000))).toMatchObject({ kind: null, push: 'hold' });
   });
 
+  it('a reminder someone sent by hand (Send reminder) goes at once: quiet hours and Pause don’t hold its push; no email', () => {
+    const now = { kind: null, bell: true, push: 'now', email: 'off', releaseAt: null };
+    expect(decideDelivery('TASK_REMINDER_MANUAL', prefs(), ctx(SUN_2000))).toEqual(now);
+    expect(decideDelivery('TASK_REMINDER_MANUAL', prefs({ pauseUntil: '2026-11-20T00:00:00.000Z' }), ctx(SUN_0900))).toEqual(now);
+  });
+
   it('a calendar with no working morning never holds (nothing would ever go)', () => {
     expect(decideDelivery('TASK_OVERDUE', prefs(), ctx(SUN_2000, { calendar: { workingDays: [], holidays: [] } })).push).toBe('now');
   });

@@ -60,6 +60,11 @@ export interface DeliveryDecision {
 
 /** Answers to the person's own requests: never held. */
 const OWN_REQUEST_TYPES = new Set(['MICO_AI_ANSWER', 'MICO_AI_FAILED', 'AI_DRAFT_READY', 'AI_DRAFT_FAILED']);
+/**
+ * Send reminder (owner, 20 Dec 2026): a reminder someone on the task sent by hand goes straight away — its bell and
+ * phone push too, whatever quiet hours or a Pause say (its email and SMS are sent by the reminder itself).
+ */
+const SENT_BY_HAND_TYPES = new Set(['TASK_REMINDER_MANUAL']);
 /** Kindless types that come through quiet hours with @mentions (a direct message is addressed to the person). */
 const LIKE_MENTIONS = new Set(['CHAT_MESSAGE']);
 
@@ -143,7 +148,7 @@ export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: De
   const wantPush = ch ? ch.push : bell;
   const wantEmail = ch ? ch.email : false;
   const none: DeliveryDecision = { kind, bell, push: wantPush ? 'now' : 'off', email: wantEmail ? 'now' : 'off', releaseAt: null };
-  if (OWN_REQUEST_TYPES.has(type)) return none;
+  if (OWN_REQUEST_TYPES.has(type) || SENT_BY_HAND_TYPES.has(type)) return none;
 
   const now = ctx.now;
   const spec = quietSpecFor(prefs, ctx);
