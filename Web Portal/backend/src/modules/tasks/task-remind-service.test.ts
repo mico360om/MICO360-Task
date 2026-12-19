@@ -3,6 +3,7 @@ import { createTaskRemindService, type RemindPerson, type RemindTaskFacts, type 
 import { DOUBLE_CLICK_MS, REMIND_CODES, REMIND_WORDS, REMINDER_SENT, TASK_REMINDER_MANUAL } from './task-remind';
 import type { RemindSmsResult } from '../sms/sms-service';
 import { HttpError } from '../../lib/http-errors';
+import { dueDayWords } from '../sms/sms-text';
 
 /**
  * Send reminder (owner, 20 Dec 2026): the service — who may send, who is reminded, what each person got, and what is
@@ -94,6 +95,18 @@ async function refused(p: Promise<unknown>): Promise<HttpError> {
   }
   throw new Error('expected a refusal');
 }
+
+describe('the bell notice', () => {
+  it('its due day is in the recipient’s language (as the email and SMS)', async () => {
+    const w = world();
+    await w.service.send(sara, 't1', body({ channels: ['email'], userIds: ['hana', 'omar'] }));
+    const hana = w.log.notices.find((n) => n.userId === 'hana')!;
+    const omar = w.log.notices.find((n) => n.userId === 'omar')!;
+    expect(hana.body).toContain(dueDayWords('2026-12-22', T0, 'Asia/Muscat', 'ar'));
+    expect(hana.body).not.toContain(dueDayWords('2026-12-22', T0, 'Asia/Muscat', 'en'));
+    expect(omar.body).toContain(dueDayWords('2026-12-22', T0, 'Asia/Muscat', 'en'));
+  });
+});
 
 describe('who may send a reminder', () => {
   it('anyone on the task: creator, assignee, watcher, whoever runs the project (project or company Manager), admin', async () => {

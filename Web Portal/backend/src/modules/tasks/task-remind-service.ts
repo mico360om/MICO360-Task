@@ -238,7 +238,7 @@ export function createTaskRemindService(deps: TaskRemindDeps) {
         results.push(r);
         // The bell, as any notice (its own type: shown under Due on the Notifications page).
         const day = dueDayKey(task.dueDate, tz);
-        const notice = remindNotice({ senderName: sender, task, dueWords: day ? dueDayWords(day, now(), tz) : null, note: body.note });
+        const notice = remindNotice({ senderName: sender, task, dueWords: day ? dueDayWords(day, now(), tz, await langOf(id)) : null, note: body.note });
         await deps.notify({ userId: id, type: TASK_REMINDER_MANUAL, title: notice.title, body: notice.body, entityType: 'task', entityId: task.id }).catch((err) => deps.logger?.warn?.('send reminder: the bell failed', { taskId, userId: id, err: String(err) }));
       }
       await deps.recordActivity({ taskId, userId: viewer.id, action: REMINDER_SENT, meta: reminderActivityMeta({ channels: body.channels, results, note: body.note }) });
