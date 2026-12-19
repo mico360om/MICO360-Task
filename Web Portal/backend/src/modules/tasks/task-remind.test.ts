@@ -28,6 +28,20 @@ describe('the request', () => {
   });
 });
 
+describe('the note is plain text', () => {
+  it('C0 and C1 controls become spaces; direction marks, embeddings, overrides, isolates and other format characters go', () => {
+    expect(cleanNote('a\u0085b\u009Fc')).toBe('a b c');
+    expect(cleanNote('\u202EPay\u202C now\u200E\u200F')).toBe('Pay now');
+    expect(cleanNote('x\u2066y\u2067z\u2068w\u2069')).toBe('xyzw');
+    expect(cleanNote('\u202A\u202B\u202Dok\u061C\u200B\u2060\uFEFF\u00AD!')).toBe('ok!');
+  });
+  it('keeps what text needs: line breaks, Arabic, emoji joined with ZWJ, a Persian ZWNJ', () => {
+    expect(cleanNote('سطر\nline')).toBe('سطر\nline');
+    expect(cleanNote('👨\u200D👩\u200D👧')).toBe('👨\u200D👩\u200D👧');
+    expect(cleanNote('می\u200Cخواهم')).toBe('می\u200Cخواهم');
+  });
+});
+
 describe('the double-click guard', () => {
   it('the same sender, task and channels within 10 s; released on refusal', () => {
     let now = 0;

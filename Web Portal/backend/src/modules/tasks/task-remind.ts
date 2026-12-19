@@ -32,8 +32,13 @@ export function cleanNote(note: string | null | undefined): string | null {
   if (typeof note !== 'string') return null;
   const text = note
     .replace(/\r\n?/g, '\n')
+    // C0 and C1 controls (not the line break): a space.
     // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, ' ')
+    // Format characters — direction marks, embeddings, overrides and isolates (which could make the note read
+    // differently from what it says), zero-width spaces, the soft hyphen, BOM — go. Kept: ZWNJ/ZWJ (Persian words,
+    // joined emoji) and the tag characters of flag emoji.
+    .replace(/(?!\u200C|\u200D|[\u{E0020}-\u{E007F}])\p{Cf}/gu, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   return text === '' ? null : text;
