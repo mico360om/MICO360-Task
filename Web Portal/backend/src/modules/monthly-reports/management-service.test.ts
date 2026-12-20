@@ -87,6 +87,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
   const jobs: NewAiJob[] = [];
   const cancelled: string[] = [];
   const audits: Array<{ action: string; userId: string | null }> = [];
+  let aiReady = opts.aiReady ?? true;
   let answer = '{}';
   const chats: Array<{ userId: string; prompt: string }> = [];
   const deps: ManagementServiceDeps = {
@@ -99,7 +100,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
       ? {}
       : {
           ai: {
-            ready: async () => opts.aiReady ?? true,
+            ready: async () => aiReady,
             chat: async (call, who) => {
               chats.push({ userId: who.userId, prompt: call.prompt });
               return answer;
@@ -131,6 +132,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
     runJob,
     setNow: (d: string) => (now = at(d)),
     setAnswer: (a: unknown) => (answer = JSON.stringify(a)),
+    setAiReady: (on: boolean) => (aiReady = on),
     settings: (scopeKey: string, s: { consolidationDay?: number; autoBuild?: boolean; autoById?: string | null }, dist: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }> = []) =>
       mem.store.saveSettings({ scopeKey, consolidationDay: s.consolidationDay ?? 10, autoBuild: s.autoBuild ?? true, autoSend: false, autoById: s.autoById ?? null }, dist),
   };
@@ -298,6 +300,80 @@ describe('the AI summary job (Review Focus 5)', () => {
     expect((again.summary as ManagementSummary).highlights[0]!.text).toBe('Contoso HQ finished 5 tasks.');
     expect(w.jobs).toHaveLength(1);
     expect(w.chats).toHaveLength(1);
+  });
+});
+
+describe('review fixes (round 1)', () => {
+  const cacheIt = async (w: ReturnType<typeof world>) => {
+    await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    expect(await w.runJob(w.jobs[0]!)).toEqual({ outcome: 'SAVED' });
+    expect(w.mem.summaryCacheSize()).toBe(1);
+  };
+
+  it('a cached AI summary is not used when AI is off', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await cacheIt(w);
+    w.setAiReady(false);
+    const again = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    expect(again).toMatchObject({ version: 2, summarySource: 'plain', aiMarked: false });
+    expect(w.jobs).toHaveLength(1);
+    const r = await w.svc.regenerate(ADMIN, again.id, 'en');
+    expect(r).toMatchObject({ summarySource: 'plain', aiMarked: false });
+  });
+
+  it('a cached AI summary is not used for an automatic build with nobody who switched it on', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await cacheIt(w);
+    // The same facts (a reopen and approval again changes the inputs, not the words), autoById null.
+    w.mem.patchReport('hq', { reopenCount: 1 });
+    await w.svc.autoRun('2027-04-03');
+    const c = w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]!;
+    expect(c).toMatchObject({ version: 2, builtAuto: true, summarySource: 'plain' });
+    // autoById set to an active administrator: the cache may be used.
+    await w.settings('company:co-c', { autoById: 'admin1' });
+    w.mem.patchReport('hq', { reopenCount: 2 });
+    await w.svc.autoRun('2027-04-04');
+    const c3 = w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]!;
+    expect(c3).toMatchObject({ version: 3, summarySource: 'ai' });
+  });
+
+  it('a report reopened two months later: nothing while it waits, version 2 once approved again', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.svc.autoRun('2027-04-03');
+    expect(w.mem.management()).toHaveLength(3);
+    w.setNow('2027-05-15');
+    w.mem.patchReport('hq', { status: 'RETURNED', reopenCount: 1 });
+    expect(await w.svc.autoRun('2027-05-15')).toEqual([]);
+    w.mem.patchReport('hq', { status: 'UNDER_REVIEW' });
+    expect(await w.svc.autoRun('2027-05-16')).toEqual([]);
+    w.mem.patchReport('hq', { status: 'APPROVED', approvedAt: at('2027-05-17'), answers: { f_rev: 1500 } });
+    const built = await w.svc.autoRun('2027-05-17');
+    expect(built.map((b) => `${b.scopeKey}@${b.month}@${b.version}`).sort()).toEqual(['all@2027-03@2', 'company:co-c@2027-03@2', 'company:co-f@2027-03@2']);
+    expect(await w.svc.autoRun('2027-05-18')).toEqual([]);
+  });
+
+  it('an earlier month without a version is not built; one more than 12 months back is left alone', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    // Never consolidated (built neither in April nor since): not built late.
+    expect(await w.svc.autoRun('2027-06-01')).toEqual([]);
+    await w.svc.autoRun('2027-04-03');
+    w.mem.patchReport('hq', { status: 'APPROVED', reopenCount: 1, approvedAt: at('2028-04-01') });
+    // 2027-03 is 13 months before April 2028: untouched.
+    expect(await w.svc.autoRun('2028-04-10')).toEqual([]);
+    // 12 months before March 2028: looked at again.
+    expect((await w.svc.autoRun('2028-03-10')).map((b) => b.version)).toEqual([2, 2, 2]);
+  });
+
+  it('after the consolidation day a reopened report makes no in-between version listing it as missing', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('tw', 'project:p2', 'DRAFT')] });
+    expect((await w.svc.autoRun('2027-04-10')).map((b) => b.scopeKey)).toEqual(['company:co-c', 'company:co-f', 'all']);
+    w.mem.patchReport('hq', { status: 'RETURNED', reopenCount: 1 });
+    expect(await w.svc.autoRun('2027-04-11')).toEqual([]);
+    w.mem.patchReport('hq', { status: 'APPROVED', approvedAt: at('2027-04-12') });
+    expect((await w.svc.autoRun('2027-04-12')).map((b) => b.version)).toEqual([2, 2, 2]);
+    const f2 = w.mem.management().find((m) => m.scopeKey === 'company:co-f' && m.version === 2)!;
+    expect(contentOf(f2).missing.map((m) => m.target.name)).toEqual(['Fabrikam Tower']);
   });
 });
 

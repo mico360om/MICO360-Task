@@ -378,7 +378,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       return r ? reportOf(r) : null;
     },
     async reports(q) {
-      for (const list of [q.ids, q.assignmentIds, q.targetKeys]) if (list && list.length === 0) return [];
+      for (const list of [q.ids, q.assignmentIds, q.targetKeys, q.months]) if (list && list.length === 0) return [];
       const rows = await db.monthlyReport.findMany({
         where: {
           ...(q.ids ? { id: { in: q.ids } } : {}),
@@ -387,6 +387,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
           ...(q.month ? { month: q.month } : {}),
           ...(q.status ? { status: q.status } : {}),
           ...(q.statuses ? { status: { in: [...q.statuses] } } : {}),
+          ...(q.months ? { month: { in: [...q.months] } } : {}),
         },
         select: REPORT,
         orderBy: [{ month: 'desc' }, { targetKey: 'asc' }],
@@ -490,6 +491,10 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         orderBy: [{ month: 'desc' }, { scopeKey: 'asc' }, { version: 'desc' }],
       });
       return rows.map(managementOf);
+    },
+    async managementHeads(months) {
+      if (!months.length) return [];
+      return db.managementReport.findMany({ where: { month: { in: [...months] } }, select: { id: true, scopeKey: true, month: true, version: true, inputsHash: true, createdAt: true } });
     },
     async managementReport(id) {
       const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });

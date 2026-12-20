@@ -8,7 +8,7 @@ import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type ManagementContent } from './consolidate';
-import type { ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
+import type { ManagementHead, ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
@@ -34,6 +34,8 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
 const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** How far back the automatic build looks for a consolidated month whose report was reopened and approved again. */
+export const LOOK_BACK_MONTHS = 12;
 
 export interface ManagementAudit {
   userId: string | null;
@@ -174,11 +176,21 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   // ---------------------------------------------------------------- building
 
-  /** The summary to start with: the cached AI one for these facts and language, else the plain one. */
-  async function startingSummary(content: ManagementContent, lang: TemplateLang): Promise<{ facts: SummaryFacts; hash: string; summary: ManagementSummary; source: SummarySourceValue }> {
+  /** May the AI's wording be used for this build at all: someone to count it against, and AI switched on? */
+  async function aiAllowed(requester: string | null): Promise<boolean> {
+    if (!requester || !deps.ai) return false;
+    return deps.ai.ready().catch(() => false);
+  }
+
+  /**
+   * The summary to start with: the cached AI one for these facts and language — only when the AI's wording may be used
+   * now (a requester and AI on; otherwise a cached answer would be marked "Prepared with AI" with AI off) — else the
+   * plain one.
+   */
+  async function startingSummary(content: ManagementContent, lang: TemplateLang, requester: string | null): Promise<{ facts: SummaryFacts; hash: string; summary: ManagementSummary; source: SummarySourceValue }> {
     const facts = summaryFacts(content);
     const hash = summaryHash(facts, lang);
-    const cached = (await store.summaryCache(hash).catch(() => null)) as ManagementSummary | null;
+    const cached = (await aiAllowed(requester)) ? ((await store.summaryCache(hash).catch(() => null)) as ManagementSummary | null) : null;
     if (cached && typeof cached === 'object' && Array.isArray(cached.highlights)) return { facts, hash, summary: cached, source: 'ai' };
     return { facts, hash, summary: plainSummary(facts, lang), source: 'plain' };
   }
@@ -206,7 +218,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const lastMonth = (await reportsIn(scopeKey, prevMonth(month))).filter((r) => r.status === 'APPROVED');
     const targets = await store.targetCompanies([...new Set([...reports, ...lastMonth].map((r) => r.targetKey))]);
     const content = buildContent(scopeKey, month, reports, lastMonth, { scope: scope.name, targets: new Map([...targets].map(([k, t]) => [k, t.name])), today });
-    const start = await startingSummary(content, by.lang);
+    const start = await startingSummary(content, by.lang, by.requester);
     const row = await store.createManagement(
       {
         scopeKey,
@@ -240,33 +252,60 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return get(v, row!.id);
   }
 
+  /** A report that was approved, was reopened and isn't approved again yet (a consolidated version now would list it as missing). */
+  const awaitingReapproval = (r: ReportRow) => r.reopenCount > 0 && r.status !== 'APPROVED';
+
   /**
-   * The automatic build, run by the cycle sweep with today's day (site time zone): last month of every scope with
-   * automatic building on — once all its reports are approved, or from its consolidation day with whatever is
-   * approved — and only when what it is made from changed since its newest version.
+   * The automatic build, run by the cycle sweep with today's day (site time zone), for every scope with automatic
+   * building on:
+   * - last month: once all its reports are approved, or from its consolidation day with whatever is approved — but,
+   *   once it has a version, not while a reopened report waits to be approved again (no in-between version);
+   * - an earlier month (up to LOOK_BACK_MONTHS back) that already has a version: again once a report of it was
+   *   approved after that version and none waits to be approved again (a report reopened months later);
+   * each only when what it is made from changed since its newest version. Reads: the versions of those months (no
+   * content), then their reports, one query each.
    */
   async function autoRun(today: string): Promise<BuiltReport[]> {
-    const month = prevMonth(today.slice(0, 7));
-    const all = await scoped(await store.reports({ month }));
+    const last = prevMonth(today.slice(0, 7));
+    const earlier: string[] = [];
+    for (let m = prevMonth(last), i = 2; i <= LOOK_BACK_MONTHS; i++, m = prevMonth(m)) earlier.push(m);
+    const newest = new Map<string, ManagementHead>();
+    for (const h of await store.managementHeads([last, ...earlier])) {
+      const k = `${h.scopeKey}|${h.month}`;
+      if (!newest.has(k) || newest.get(k)!.version < h.version) newest.set(k, h);
+    }
+    const consolidated = new Set([...newest.values()].map((h) => h.month));
+    const months = [last, ...earlier.filter((m) => consolidated.has(m))];
+    const all = await scoped(await store.reports({ months }));
     if (!all.length) return [];
-    const scopeKeys = [...new Set(all.flatMap((x) => x.scopes))].sort((a, b) => (a === ALL_SCOPE ? 1 : b === ALL_SCOPE ? -1 : a.localeCompare(b)));
     const admins = new Set(await store.activeAdminIds());
+    const settingsOf = new Map<string, ScopeSettingsRow>();
+    const scopeOrder = (a: string, b: string) => (a === ALL_SCOPE ? 1 : b === ALL_SCOPE ? -1 : a.localeCompare(b));
     const built: BuiltReport[] = [];
-    for (const scopeKey of scopeKeys) {
-      try {
-        const settings: ScopeSettingsRow = (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS };
-        if (!settings.autoBuild) continue;
-        const reports = all.filter((x) => x.scopes.includes(scopeKey)).map((x) => x.r);
-        const day = `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`;
-        if (!reports.every((r) => r.status === 'APPROVED') && today < day) continue;
-        const newest = (await store.managementReports({ scopeKeys: [scopeKey], month }))[0];
-        if (newest && newest.inputsHash === inputsHash(reports)) continue;
-        // AI only for an administrator who switched automatic building on (it counts against their limits).
-        const requester = settings.autoById && admins.has(settings.autoById) ? settings.autoById : null;
-        const row = await make(scopeKey, month, reports, { userId: null, auto: true, requester, lang: await langOf(requester), today });
-        if (row) built.push({ id: row.id, scopeKey, month, version: row.version });
-      } catch (err) {
-        deps.logger?.error('Monthly reports: a consolidated report couldn’t be built', { err, scopeKey, month });
+    for (const month of months) {
+      const ofMonth = all.filter((x) => x.r.month === month);
+      for (const scopeKey of [...new Set(ofMonth.flatMap((x) => x.scopes))].sort(scopeOrder)) {
+        try {
+          const head = newest.get(`${scopeKey}|${month}`);
+          // An earlier month is looked at again only when it already has a version.
+          if (month !== last && !head) continue;
+          if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS });
+          const settings = settingsOf.get(scopeKey)!;
+          if (!settings.autoBuild) continue;
+          const reports = ofMonth.filter((x) => x.scopes.includes(scopeKey)).map((x) => x.r);
+          if (head && reports.some(awaitingReapproval)) continue;
+          if (month === last) {
+            const day = `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`;
+            if (!reports.every((r) => r.status === 'APPROVED') && today < day) continue;
+          } else if (!reports.some((r) => r.status === 'APPROVED' && !!r.approvedAt && r.approvedAt.getTime() > head!.createdAt.getTime())) continue;
+          if (head && head.inputsHash === inputsHash(reports)) continue;
+          // AI only for an administrator who switched automatic building on (it counts against their limits).
+          const requester = settings.autoById && admins.has(settings.autoById) ? settings.autoById : null;
+          const row = await make(scopeKey, month, reports, { userId: null, auto: true, requester, lang: await langOf(requester), today });
+          if (row) built.push({ id: row.id, scopeKey, month, version: row.version });
+        } catch (err) {
+          deps.logger?.error('Monthly reports: a consolidated report couldn’t be built', { err, scopeKey, month });
+        }
       }
     }
     return built;
@@ -356,7 +395,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function regenerate(v: ReportViewer, id: string, lang: TemplateLang) {
     const { m } = await openAsAdmin(v, id);
     await deps.jobs?.cancel?.(MONTHLY_SUMMARY_JOB, m.id)?.catch(() => undefined);
-    const start = await startingSummary(m.content as ManagementContent, lang);
+    const start = await startingSummary(m.content as ManagementContent, lang, v.id);
     const done = await store.updateManagementSummary(m.id, {}, { summary: start.summary, summarySource: start.source, summaryLang: lang });
     if (!done) throw notFound();
     if (start.source === 'plain') await queueSummary(done, start.facts, start.hash, lang, v.id);

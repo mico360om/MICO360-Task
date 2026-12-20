@@ -228,7 +228,7 @@ export function createMemoryReportStore(seed: {
     async reports(q) {
       return clone(
         reports
-          .filter((r) => (!q.ids || q.ids.includes(r.id)) && (!q.assignmentIds || q.assignmentIds.includes(r.assignmentId)) && (!q.targetKeys || q.targetKeys.includes(r.targetKey)) && (!q.month || r.month === q.month) && (!q.status || r.status === q.status) && (!q.statuses || q.statuses.includes(r.status)))
+          .filter((r) => (!q.ids || q.ids.includes(r.id)) && (!q.assignmentIds || q.assignmentIds.includes(r.assignmentId)) && (!q.targetKeys || q.targetKeys.includes(r.targetKey)) && (!q.month || r.month === q.month) && (!q.status || r.status === q.status) && (!q.statuses || q.statuses.includes(r.status)) && (!q.months || q.months.includes(r.month)))
           .sort((a, b) => b.month.localeCompare(a.month) || a.targetKey.localeCompare(b.targetKey)),
       );
     },
@@ -315,6 +315,9 @@ export function createMemoryReportStore(seed: {
           .filter((m) => (!q.ids || q.ids.includes(m.id)) && (!q.scopeKeys || q.scopeKeys.includes(m.scopeKey)) && (!q.month || m.month === q.month))
           .sort((a, b) => b.month.localeCompare(a.month) || a.scopeKey.localeCompare(b.scopeKey) || b.version - a.version),
       );
+    },
+    async managementHeads(months) {
+      return management.filter((m) => months.includes(m.month)).map((m) => ({ id: m.id, scopeKey: m.scopeKey, month: m.month, version: m.version, inputsHash: m.inputsHash, createdAt: m.createdAt }));
     },
     async managementReport(mid) {
       const m = management.find((x) => x.id === mid);

@@ -230,6 +230,8 @@ export interface ReportQuery {
   status?: ReportStatusValue;
   /** Any of these statuses (the cycle sweep reads every report still open or waiting). */
   statuses?: readonly ReportStatusValue[];
+  /** Any of these months (the automatic build reads last month and the earlier months already consolidated at once). */
+  months?: readonly string[];
 }
 
 /** What the cycle sweep opens a report with (its structure is the template's frozen copy). */
@@ -282,6 +284,9 @@ export interface ManagementRow {
 }
 
 export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt'>;
+
+/** A consolidated version without its content (what the automatic build compares with). */
+export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt'>;
 
 export interface ManagementQuery {
   ids?: string[];
@@ -382,6 +387,8 @@ export interface ReportStore {
   /** Newest month first, then scope, newest version first. */
   managementReports(q: ManagementQuery): Promise<ManagementRow[]>;
   managementReport(id: string): Promise<ManagementRow | null>;
+  /** Every version of these months, without content (one light read for the automatic build). */
+  managementHeads(months: readonly string[]): Promise<ManagementHead[]>;
   /**
    * Adds the next version of a scope's month (UNIQUE(scopeKey, month, version): two builds at once never share a
    * number). `onlyIfChanged`: not when the newest version was made from the same inputs (null then).

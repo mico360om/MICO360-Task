@@ -116,6 +116,17 @@ describe('the consolidated reports on the database', () => {
     expect((await store.managementReport(next!.id))!.id).toBe(next!.id);
   });
 
+  it('heads list the versions of some months without content; reports can be read for several months', async () => {
+    const heads = (await store.managementHeads(['2027-03', '1999-01'])).filter((h) => h.scopeKey === testScope);
+    expect(heads.map((h) => h.version).sort()).toEqual([1, 2, 3, 4]);
+    expect(heads[0]).not.toHaveProperty('content');
+    expect(heads[0]!.createdAt).toBeInstanceOf(Date);
+    expect(await store.managementHeads([])).toEqual([]);
+    expect((await store.reports({ months: ['2027-02', '2027-03'], ids: [reportId] })).map((r) => r.id)).toEqual([reportId]);
+    expect(await store.reports({ months: ['2027-02'], ids: [reportId] })).toEqual([]);
+    expect(await store.reports({ months: [] })).toEqual([]);
+  });
+
   it('the summary is written only while its source and language match', async () => {
     const m = (await store.createManagement(row({ month: '2027-02' })))!;
     expect(await store.updateManagementSummary(m.id, { sources: ['plain'], lang: 'ar' }, { summary: { highlights: [] }, summarySource: 'ai', summaryLang: 'ar' })).toBeNull();
