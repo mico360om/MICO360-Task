@@ -1,7 +1,7 @@
 import type { CreateUserData, TemporaryPasswordMark, UserRepository, UserSummary } from './user-repository';
 import type { MembershipStore } from '../companies/company-membership';
 import { cleanDepartmentName, type Departments } from './prisma-departments';
-import { ValidationError } from '../../lib/http-errors';
+import { ConflictError, ValidationError } from '../../lib/http-errors';
 
 interface Row {
   user: UserSummary;
@@ -220,7 +220,15 @@ export function createMemoryUserRepository() {
   };
 
   /** Training Center: departments by name, as prisma-departments.ts keeps them (names compared ignoring case). */
+  /** Department Management: names a company's own department has (a typed name may not take them: 409). */
+  const companyDepartmentNames = new Set<string>();
   const departments: Departments = {
+    async check(raw) {
+      const name = cleanDepartmentName(raw);
+      if (!name) throw new ValidationError('A department needs a name.', { field: 'departmentName' });
+      if ([...departmentRows.values()].some((n) => n.toLowerCase() === name.toLowerCase())) return;
+      if (companyDepartmentNames.has(name.toLowerCase())) throw new ConflictError('That name is taken by a company’s department. Choose another name.', 'NAME_TAKEN');
+    },
     async list() {
       return [...departmentRows.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
     },
@@ -228,6 +236,7 @@ export function createMemoryUserRepository() {
       const name = cleanDepartmentName(raw);
       if (!name) throw new ValidationError('A department needs a name.', { field: 'departmentName' });
       for (const [id, n] of departmentRows) if (n.toLowerCase() === name.toLowerCase()) return { id, name: n };
+      if (companyDepartmentNames.has(name.toLowerCase())) throw new ConflictError('That name is taken by a company’s department. Choose another name.', 'NAME_TAKEN');
       const id = `d${++departmentSeq}`;
       departmentRows.set(id, name);
       return { id, name };
@@ -238,6 +247,8 @@ export function createMemoryUserRepository() {
     repo,
     membershipStore,
     departments,
+    /** Department Management: a company's own department has this name. */
+    companyDepartment: (name: string) => void companyDepartmentNames.add(name.toLowerCase()),
     /** companies: a company on the site (again with the same id: its new name or status). */
     addCompany: (c: { id: string; name: string; code: string; status?: 'ACTIVE' | 'ARCHIVED' }) =>
       void companies.set(c.id, { ...c, status: c.status ?? 'ACTIVE', createdAt: companies.get(c.id)?.createdAt ?? ++companySeq }),

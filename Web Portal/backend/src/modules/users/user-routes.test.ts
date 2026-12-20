@@ -386,6 +386,18 @@ describe('Training Center: Reports to, Training manager and Department in User M
     expect((await put(id, { departmentName: 'x'.repeat(81) })).statusCode).toBe(400);
   });
 
+  it('final review: a typed name the server refuses (a company’s department) saves nothing at all — not even the other changes', async () => {
+    const { id } = await make('sara');
+    const { id: boss } = await make('omar');
+    mem.companyDepartment('Site Works');
+    const before = auditedValues.length;
+    const refused = await put(id, { reportsToId: boss, departmentName: 'Site Works' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.code).toBe('NAME_TAKEN');
+    expect(await row(id)).toMatchObject({ reportsToId: null, departmentName: null });
+    expect(auditedValues.length).toBe(before);
+  });
+
   it('M19: a refused save makes no department (every other check comes first)', async () => {
     const { id } = await make('rami');
     const refused = await put(id, { departmentName: 'Never Made', reportsToId: id });

@@ -515,6 +515,9 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     const companiesChange = companyIds !== undefined || primaryCompanyId !== undefined;
     if (membership && (companiesChange || body.roleNames !== undefined)) await membership.check(id, companyIds, primaryCompanyId, { roles: body.roleNames });
     const before = await userService.getUser(id);
+    // Final review (20 Dec 2026): a typed name the server would refuse (a company's department, an inactive one) is
+    // refused here, before anything is saved; the department itself is still made only after the save (M19).
+    if (newDepartment) await deps.departments!.check?.(newDepartment);
     // Department Management: checked only when the department actually changes, so a department that no longer fits
     // (they left its company) never blocks their other edits.
     if (deps.checkDepartment && body.departmentId !== undefined && (body.departmentId ?? null) !== (before.departmentId ?? null)) {

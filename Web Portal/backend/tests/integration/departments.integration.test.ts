@@ -96,6 +96,11 @@ describe('departments on the database', () => {
     expect(await prisma.department.findUnique({ where: { id: shared.id } })).toMatchObject({ scopeKey: 'shared', active: true });
     expect((await legacy.findOrCreate(`${TAG} Typed`)).id).toBe(shared.id);
     await expect(legacy.findOrCreate(`${TAG} Planning`)).rejects.toMatchObject({ status: 409 });
+    // Final review: the same answer from check(), which makes nothing (Edit user asks it before saving).
+    const count = await prisma.department.count();
+    await expect(legacy.check!(`${TAG} Planning`)).rejects.toMatchObject({ status: 409 });
+    await expect(legacy.check!(`${TAG} Brand New`)).resolves.toBeUndefined();
+    expect(await prisma.department.count()).toBe(count);
     await prisma.department.update({ where: { id: shared.id }, data: { active: false } });
     await expect(legacy.findOrCreate(`${TAG} Typed`)).rejects.toMatchObject({ status: 409 });
     expect((await legacy.list()).some((d) => d.id === shared.id)).toBe(false);
