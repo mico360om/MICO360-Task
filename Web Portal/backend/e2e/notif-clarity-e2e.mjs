@@ -200,7 +200,7 @@ await block('(10) Locked rows say why and who can change them; defaults say they
 await block('(11) Grouped rows; the column names stay in view while scrolling; 14px text', async () => {
   const { page, context } = await open('omar', { permission: 'granted' });
   const groups = await page.$$eval('[data-notice-group]', (els) => els.map((e) => [e.getAttribute('data-notice-group'), e.querySelector('h4')?.textContent?.trim()]));
-  check('groups in order: Tasks, Comments & @mentions, Approvals & escalations, Meetings, Training & appreciation', JSON.stringify(groups.map((g) => g[1]).slice(0, 5)) === JSON.stringify(['Tasks', 'Comments & @mentions', 'Approvals & escalations', 'Meetings', 'Training & appreciation']), JSON.stringify(groups));
+  check('groups in order: Tasks, Comments & @mentions, Approvals & escalations, Meetings, Training, appreciation & birthdays', JSON.stringify(groups.map((g) => g[1]).slice(0, 5)) === JSON.stringify(['Tasks', 'Comments & @mentions', 'Approvals & escalations', 'Meetings', 'Training, appreciation & birthdays']), JSON.stringify(groups));
   const inGroup = async (group, key) => (await page.locator(`[data-notice-group="${group}"] [data-notice-row="${key}"]`).count()) === 1;
   check('rows sit in their groups (overdue → Tasks, mentions → Comments, approvals → Approvals, meetings → Meetings)', (await inGroup('tasks', 'overdue')) && (await inGroup('talk', 'mentions')) && (await inGroup('approvals', 'approvals')) && (await inGroup('meetings', 'meetings')) && (await inGroup('people', 'training')));
   const head = page.locator('[data-notice-columns]');
