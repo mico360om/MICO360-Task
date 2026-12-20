@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Departments: a Departments page for every staff member, with departments shared by every company and a company's own. Each has a code, a description, heads (shown only, with no extra access), its people and its projects, and a page of its own with open and overdue tasks. Administrators manage shared ones, and a company's Managers manage their company's own. A project can be in several departments (Edit project). There is a Department filter on Projects, User Management, Reports, Workload and Management, a Departments section in Reports with Excel and PDF, and departments in search. A person's card shows their department to staff. The user Excel import can fill in an empty Department for people already here, and never changes one they have. Existing departments stay as they are and become shared.
+
 ## [1.47.1] - 2026-12-20
 
 ### Improvements
