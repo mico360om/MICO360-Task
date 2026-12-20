@@ -49,17 +49,17 @@ export function BirthdayDashboard({ appreciated }: { appreciated: boolean }) {
             <span aria-hidden="true">🎉</span>
             {t('Birthdays today')}
           </h2>
-          <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <ul className="order-last flex min-w-0 basis-full flex-wrap items-center gap-2 sm:order-none sm:basis-auto sm:flex-1">
             {people.slice(0, SHOWN).map((p) => (
-              <li key={p.id} className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-ground py-0.5 pe-2.5 ps-0.5 text-sm text-ink">
+              <li key={p.id} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-ground py-0.5 pe-2.5 ps-0.5 text-sm text-ink">
                 <Avatar name={p.name} src={p.avatarUrl} size="sm" />
                 <bdi className="truncate">{p.name}</bdi>
-                {p.mark ? <span className="text-xs text-ink-2">({t(MARK_WORDS[p.mark])})</span> : null}
+                {p.mark ? <span className="shrink-0 text-xs text-ink-2">({t(MARK_WORDS[p.mark])})</span> : null}
               </li>
             ))}
             {people.length > SHOWN ? <li className="text-sm text-ink-2">{t('+{count} more', { count: people.length - SHOWN })}</li> : null}
           </ul>
-          <Link to="/birthdays" className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-brand hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:min-h-11">
+          <Link to="/birthdays" className="ms-auto inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-brand hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:min-h-11">
             {t('Wish them well')}
           </Link>
         </section>

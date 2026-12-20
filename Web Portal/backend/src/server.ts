@@ -3837,7 +3837,8 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'birthday-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
       await birthdaySweep.run();
     }).catch(sweepFailed('birthday-sweep', 'birthday sweep'));
-  jobs.every(birthdayTestEnv('BIRTHDAY_SWEEP_MS') || 60 * 60_000, runBirthdays, { firstAfterMs: 2 * 60_000 });
+  const birthdaySweepMs = birthdayTestEnv('BIRTHDAY_SWEEP_MS');
+  jobs.every(birthdaySweepMs || 60 * 60_000, runBirthdays, { firstAfterMs: birthdaySweepMs || 2 * 60_000 });
 
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.

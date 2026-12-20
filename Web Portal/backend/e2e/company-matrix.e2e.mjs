@@ -14,6 +14,7 @@
 // (d) sockets: joins, live events, and a company removed while connected.
 // (e) emails: cat's grouped morning email preview; the MA invitation's company name.
 // (f) the meeting-invitation exception, over HTTP.
+// (g) departments; (h) birthdays (told only within shared companies, the Birthdays page with a pick).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -310,6 +311,34 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [] });
   await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: ownerBefore });
   for (const id of [betaDept, alphaDept, sharedDept]) await c.call(tokens.admin, 'DELETE', `/departments/${id}`);
+}
+
+// (h) Birthdays (owner, 20 Dec 2026): a birthday is told only inside the companies the person shares (or their close
+//     circle). amy (Alpha only) and gus (Gamma only) have one today: ben (Beta) is never told, can't read theirs or
+//     set anyone's, and has no Birthdays page; an administrator with Beta picked sees neither on it or in its Excel.
+{
+  const muscat = new Date(Date.now() + 4 * 3600_000);
+  const on = { month: muscat.getUTCMonth() + 1, day: muscat.getUTCDate() };
+  const set = async (who) => (await c.call(tokens.admin, 'PUT', `/users/${PE[who]}/birthday`, on)).status;
+  ck('(h) the admin sets amy’s and gus’s birthday to today', (await set('amy')) === 200 && (await set('gus')) === 200);
+  for (const who of ['ben', 'gus']) {
+    const t = await c.call(tokens[who], 'GET', '/birthdays/today');
+    const bad = who === 'ben' ? /Alphaonly|Gammaonly/ : /Alphaonly/;
+    ck(`(h) ${who}’s Today’s birthdays names no one from another company`, t.status === 200 && !bad.test(textOf(t)), textOf(t).slice(0, 300));
+  }
+  const ana = await c.call(tokens.ana, 'GET', '/birthdays/today');
+  ck('(h) ana (Alpha) is told about amy (Alpha) but not gus (Gamma)', ana.status === 200 && /Alphaonly/.test(textOf(ana)) && !/Gammaonly/.test(textOf(ana)), textOf(ana).slice(0, 300));
+  ck('(h) ben can’t read amy’s birthday', [403, 404].includes((await c.call(tokens.ben, 'GET', `/users/${PE.amy}/birthday`)).status));
+  ck('(h) ben can’t set amy’s birthday', [403, 404].includes((await c.call(tokens.ben, 'PUT', `/users/${PE.amy}/birthday`, { month: 1, day: 1 })).status));
+  const card = await c.call(tokens.ben, 'GET', `/people/${PE.amy}/card`);
+  ck('(h) ben’s view of amy’s card holds no birthday', card.status !== 200 || !/"birthday"/.test(textOf(card)), textOf(card).slice(0, 300));
+  ck('(h) ben (employee) has no Birthdays page', (await c.call(tokens.ben, 'GET', '/birthdays/manage')).status === 403);
+  const page = await c.call(tokens.admin, 'GET', '/birthdays/manage', undefined, { 'x-company-id': CO.B });
+  ck('(h) the admin with Beta picked: no Alpha-only or Gamma-only person on the Birthdays page', page.status === 200 && !/Alphaonly|Gammaonly/.test(textOf(page)), textOf(page).slice(0, 300));
+  const xlsx = await c.call(tokens.admin, 'GET', '/birthdays/manage/missing.xlsx', undefined, { 'x-company-id': CO.B });
+  ck('(h) …nor in its “no birthday yet” Excel', xlsx.status === 200 && !/Alphaonly|Gammaonly/.test(textOf(xlsx)), `${xlsx.status} ${textOf(xlsx).slice(0, 200)}`);
+  ck('(h) a foreign pick on the Birthdays page → 403', (await c.call(tokens.ben, 'GET', '/birthdays/manage', undefined, { 'x-company-id': CO.A })).status === 403);
+  for (const who of ['amy', 'gus']) await c.call(tokens.admin, 'PUT', `/users/${PE[who]}/birthday`, { month: null, day: null, year: null });
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);
