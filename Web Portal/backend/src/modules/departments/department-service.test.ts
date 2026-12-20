@@ -312,3 +312,26 @@ describe('Departments on a shared project, per viewer (company matrix (g))', () 
     expect(await ids()).toEqual(['c-site', 'eng', 'f-qa']); // server-side uses (no viewer) keep all
   });
 });
+
+describe('Departments: renamed or moved, its projects are re-indexed for search', () => {
+  it('names its projects to re-index after a rename or a move (not after a description change)', async () => {
+    const mem = createMemoryDepartmentStore({
+      companies: { 'co-c': 'Contoso' },
+      departments: [{ id: 'eng', name: 'Engineering' }],
+      people: [],
+      projects: [{ id: 'pc', code: 'PC', name: 'Contoso Tower', status: 'ACTIVE', archived: false, companyIds: ['co-c'] }],
+      links: [{ projectId: 'pc', departmentId: 'eng' }],
+    });
+    const reindexed: string[][] = [];
+    const svc = createDepartmentService({
+      store: mem.store,
+      access: { managerCompanyIds: async () => [], memberCompanyIds: async () => [], visibleProjectIds: async () => null, knownPeople: async () => 'everyone' },
+      projectsToReindex: (ids) => void reindexed.push(ids),
+    });
+    await svc.update(ADMIN, 'eng', { description: 'Design office' });
+    expect(reindexed).toEqual([]);
+    await svc.update(ADMIN, 'eng', { name: 'Engineering Office' });
+    await svc.update(ADMIN, 'eng', { companyId: 'co-c' });
+    expect(reindexed).toEqual([['pc'], ['pc']]);
+  });
+});

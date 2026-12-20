@@ -70,9 +70,10 @@ const KIND_SQL: Record<IndexKind, KindSql> = {
     id: Prisma.sql`x.id`,
     live: Prisma.sql`x.deletedAt IS NULL`,
     // Department Management (design §8): its departments' names join the stamp as NULL when it has none (CONCAT_WS skips a
-    // NULL), so the upgrade re-indexes no project — only one that gets a department later.
+    // NULL), so the upgrade re-indexes no project — only one that gets a department later. Each with its company (a move
+    // between shared and a company changes what is searchable).
     stamp: Prisma.sql`CONCAT_WS('|', CRC32(CONCAT_WS('/', x.code, x.name, COALESCE(x.number, ''), COALESCE(x.clientName, ''), COALESCE(x.description, ''), COALESCE(x.notes, ''), x.status)),
-      (SELECT GROUP_CONCAT(pdd.name ORDER BY pdd.name SEPARATOR '/') FROM project_departments pdx JOIN departments pdd ON pdd.id = pdx.departmentId WHERE pdx.projectId = x.id))`,
+      (SELECT GROUP_CONCAT(CONCAT(pdd.name, ':', COALESCE(pdd.companyId, '')) ORDER BY pdd.name SEPARATOR '/') FROM project_departments pdx JOIN departments pdd ON pdd.id = pdx.departmentId WHERE pdx.projectId = x.id))`,
     changedAt: Prisma.sql`x.updatedAt`,
   },
   meeting: {

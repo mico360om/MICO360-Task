@@ -127,6 +127,8 @@ export interface DepartmentServiceDeps {
   audit?: (e: AuditEntry) => Promise<unknown>;
   /** A project's departments changed: its history line (best effort) and its search entry. */
   projectDepartmentsChanged?: (e: { projectId: string; actorId: string; added: string[]; removed: string[] }) => Promise<void> | void;
+  /** A department renamed or moved: its projects' search entries are written again (best effort). */
+  projectsToReindex?: (projectIds: string[]) => void;
   now?: () => Date;
 }
 
@@ -429,6 +431,14 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     for (const k of Object.keys(patch) as Array<keyof DeptRow>) old[k] = before[k];
     const action = moving ? 'department.move' : patch.active === false ? 'department.deactivate' : patch.active === true ? 'department.activate' : 'department.update';
     await auditOf(v, action, id, patch, old);
+    if (patch.name !== undefined || moving) {
+      try {
+        const ids = [...new Set((await store.links({ departmentIds: [id] })).map((l) => l.projectId))];
+        if (ids.length) deps.projectsToReindex?.(ids);
+      } catch {
+        // saved; the search sweep heals it (the stamp holds names and companies)
+      }
+    }
     return after;
   }
 

@@ -3819,6 +3819,9 @@ async function main(): Promise<void> {
       },
     },
     audit: (e) => auditService.record(e),
+    projectsToReindex: (ids) => {
+      for (const id of ids) void searchIndex.projectChanged(id);
+    },
     projectDepartmentsChanged: async ({ projectId, actorId, added, removed }) => {
       void searchIndex.projectChanged(projectId);
       await activityService.record({ projectId, taskId: null, userId: actorId, action: 'PROJECT_DEPARTMENTS_CHANGED', meta: { added, removed } });
