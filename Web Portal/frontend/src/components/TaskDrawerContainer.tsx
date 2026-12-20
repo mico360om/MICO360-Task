@@ -905,7 +905,15 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             mergeNotice={mergeNotice}
             checklistFromKeys={labels?.checklist}
             activityFromKeys={labels?.activity}
-            scheduling={<TaskScheduling task={taskQ.data!} timeZone={timeZone} />}
+            scheduling={
+              <TaskScheduling
+                task={taskQ.data!}
+                timeZone={timeZone}
+                // Send reminder now (owner, 20 Dec 2026): the same dialog, from the Reminders box; same rule as the button.
+                onRemindNow={mayRemind ? () => setReminding(true) : undefined}
+                remindNowUnavailable={needsInternet ? tx(NEEDS_INTERNET) : null}
+              />
+            }
             // Task archive: Archive in More actions; an archived task's banner (who, when) with Unarchive.
             onArchive={mayArchive && !archived ? () => archiveM.mutate() : undefined}
             onUnarchive={mayArchive && archived ? unarchive : undefined}

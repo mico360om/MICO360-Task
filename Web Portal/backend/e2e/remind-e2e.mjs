@@ -468,6 +468,55 @@ await block('Offline (the installed app): the button is shown, unavailable, "Nee
   await ctx.close();
 });
 
+// Send reminder now (owner, 20 Dec 2026): the Reminders box offers sending one straight away — the same dialog.
+for (const [lang, viewport, label] of [
+  ['en', { width: 1440, height: 900 }, 'desktop'],
+  ['en', { width: 390, height: 844 }, 'phone'],
+  ['ar', { width: 390, height: 844 }, 'phone'],
+]) {
+  await block(`Reminders box: "Send reminder now" (${label}, ${lang === 'ar' ? 'Arabic' : 'English'})`, async () => {
+    const { ctx, page } = await pageFor(caraS, viewport);
+    if (lang === 'ar') {
+      await page.goto(`${BASE}/board?project=${project.id}`);
+      await setLang(page, 'ar');
+    }
+    await page.goto(`${BASE}/board?project=${project.id}&task=${task.id}`);
+    const panel = panelOf(page);
+    await panel.waitFor({ timeout: 30000 });
+    await panel.locator('#task-reminders-heading button').click();
+    const now = panel.locator('[data-send-reminder-now]');
+    check('the Reminders box has "Send reminder now"', !!(await until(async () => (await now.count()) === 1, 10000)));
+    check('…with its words', (await panel.locator('[data-remind-now]').innerText()).includes(lang === 'ar' ? 'إرسال تذكير الآن' : 'Send reminder now'));
+    await now.scrollIntoViewIfNeeded();
+    await shot(page, `${label}-${lang}-7-reminders-box`);
+    await now.click();
+    await dialogOf(page).locator('[data-recipient]').first().waitFor({ timeout: 15000 });
+    check('…and it opens the Send reminder dialog with the people assigned', (await dialogOf(page).locator('[data-recipient]').count()) === 4);
+    await shot(page, `${label}-${lang}-8-reminders-box-dialog`);
+    if (lang === 'ar') {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await setLang(page, 'en');
+    }
+    await ctx.close();
+  });
+}
+
+await block('Reminders box: someone not on the task gets no "Send reminder now"', async () => {
+  // Vic is in the project but not on the task (no creator, assignee or watcher, doesn't run it).
+  const vicS = await session(P.vic.email);
+  const { ctx, page } = await pageFor(vicS, { width: 1440, height: 900 });
+  await page.goto(`${BASE}/board?project=${project.id}&task=${task.id}`);
+  const panel = panelOf(page);
+  await panel.waitFor({ timeout: 30000 });
+  await panel.locator('#task-reminders-heading button').click();
+  await panel.getByRole('button', { name: 'Add reminder' }).or(panel.getByText('No one to remind')).first().waitFor({ timeout: 10000 }).catch(() => {});
+  await sleep(800);
+  check('no "Send reminder now" in the box', (await panel.locator('[data-send-reminder-now]').count()) === 0);
+  check('…and no Send reminder button in the panel either', (await panel.locator('[data-send-reminder-button]').count()) === 0);
+  await ctx.close();
+});
+
 check('no errors on the pages', errors.length === 0, errors.join(' | '));
 await browser.close();
 fake.close();

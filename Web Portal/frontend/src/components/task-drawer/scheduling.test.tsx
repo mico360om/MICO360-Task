@@ -56,3 +56,39 @@ describe('the task panel’s scheduling on an archived task', () => {
     expect(screen.queryByText(/This task is archived/)).toBeNull();
   });
 });
+
+// Send reminder now (owner, 20 Dec 2026): the Reminders box offers sending one straight away (opens the Send reminder dialog).
+describe('Send reminder now in the Reminders box', () => {
+  const renderWith = (props: { onRemindNow?: () => void; remindNowUnavailable?: string | null }) =>
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TaskScheduling task={task()} timeZone="Asia/Muscat" {...props} />
+      </QueryClientProvider>,
+    );
+
+  it('shows "Send reminder now" when the viewer may remind, and opens it on click', async () => {
+    const onRemindNow = vi.fn();
+    renderWith({ onRemindNow });
+    await userEvent.click(screen.getByRole('button', { name: /Reminders/ }));
+    expect(screen.getByText('Or remind them now')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send reminder now' }));
+    expect(onRemindNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('is absent when the viewer may not send one', async () => {
+    renderWith({});
+    await userEvent.click(screen.getByRole('button', { name: /Reminders/ }));
+    expect(screen.queryByRole('button', { name: 'Send reminder now' })).toBeNull();
+  });
+
+  it('offline: shown greyed with the reason and does nothing', async () => {
+    const onRemindNow = vi.fn();
+    renderWith({ onRemindNow, remindNowUnavailable: 'Needs internet' });
+    await userEvent.click(screen.getByRole('button', { name: /Reminders/ }));
+    const button = screen.getByRole('button', { name: 'Send reminder now' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button);
+    expect(onRemindNow).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Needs internet').length).toBeGreaterThan(0);
+  });
+});

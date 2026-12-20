@@ -15,7 +15,19 @@ import { t } from '../../lib/i18n';
  * ones I set for its people (Remind me) — and "Planned time": the time its people planned to work on it
  * (work blocks), with Plan time. Both fold; the Calendar shows the same.
  */
-export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: string }) {
+export function TaskScheduling({
+  task,
+  timeZone,
+  onRemindNow,
+  remindNowUnavailable,
+}: {
+  task: ApiTask;
+  timeZone: string;
+  /** Send reminder now (owner, 20 Dec 2026): opens the Send reminder dialog from the Reminders box (absent: the viewer may not send one). */
+  onRemindNow?: () => void;
+  /** Why it can't be sent right now (offline): shown instead of sending. */
+  remindNowUnavailable?: string | null;
+}) {
   const qc = useQueryClient();
   const api = schedulingApi(apiClient);
   const [openReminders, setOpenReminders] = useState(false);
@@ -64,6 +76,26 @@ export function TaskScheduling({ task, timeZone }: { task: ApiTask; timeZone: st
             ) : null}
             {said ? <p role="status" className="mb-2 text-xs text-ink-2">{said}</p> : null}
             <ReminderEditor task={task} timeZone={timeZone} people={people} compact onChanged={setSaid} />
+            {onRemindNow ? (
+              <div data-remind-now className="mt-3 flex flex-col items-start gap-1 border-t border-line pt-3">
+                <p className="m-0 text-sm font-semibold text-ink">{t('Or remind them now')}</p>
+                <p className="m-0 text-xs text-ink-2">{t('Email or SMS to the people assigned, straight away.')}</p>
+                <button
+                  type="button"
+                  data-send-reminder-now
+                  onClick={remindNowUnavailable ? undefined : onRemindNow}
+                  aria-disabled={remindNowUnavailable ? 'true' : undefined}
+                  title={remindNowUnavailable ?? undefined}
+                  className={`mt-1 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm font-semibold touch-wide:min-h-11 ${remindNowUnavailable ? 'cursor-default text-ink-3' : 'text-brand hover:border-brand'}`}
+                >
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
+                  </svg>
+                  {t('Send reminder now')}
+                </button>
+                {remindNowUnavailable ? <p className="m-0 text-xs text-ink-3">{remindNowUnavailable}</p> : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </section>

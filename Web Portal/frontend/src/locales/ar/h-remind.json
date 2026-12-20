@@ -38,5 +38,8 @@
   "sent a reminder by email to {names}": "أرسل تذكيرًا عبر البريد الإلكتروني إلى {names}",
   "{count} / {max}": "{count} / {max}",
   "Reminder from a teammate": "تذكير من زميل",
-  "Task reminder": "تذكير بمهمة"
+  "Task reminder": "تذكير بمهمة",
+  "Or remind them now": "أو ذكّرهم الآن",
+  "Email or SMS to the people assigned, straight away.": "بريد إلكتروني أو رسالة نصية إلى المُسندة إليهم، فورًا.",
+  "Send reminder now": "إرسال تذكير الآن"
 }
