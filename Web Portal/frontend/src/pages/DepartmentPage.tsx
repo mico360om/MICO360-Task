@@ -23,7 +23,7 @@ import { t } from '../lib/i18n';
 export function DepartmentPage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: [...DEPARTMENTS_KEY, 'one', id], queryFn: () => departmentsApi(apiClient).get(id), retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 2 });
+  const q = useQuery({ queryKey: [...DEPARTMENTS_KEY, 'one', id], queryFn: () => departmentsApi(apiClient).get(id) });
   const [editing, setEditing] = useState(false);
   const [headsOpen, setHeadsOpen] = useState(false);
   const d = q.data;
@@ -50,9 +50,9 @@ export function DepartmentPage() {
         <StatTile label={t('People')} value={d.figures.people} />
         <StatTile label={t('Projects')} value={d.figures.projects} />
         <StatTile label={t('Open tasks')} value={d.figures.open} />
-        <StatTile label={t('Overdue')} value={d.figures.overdue} tone={d.figures.overdue ? 'danger' : undefined} />
+        <StatTile label={t('Overdue')} value={d.figures.overdue} tone="overdue" />
       </div>
-      <section aria-labelledby="dept-heads" className="card mb-4 p-4">
+      <section aria-labelledby="dept-heads" className="card card-pad mb-4">
         <div className="mb-2 flex items-center gap-2">
           <h2 id="dept-heads" className="flex-1 font-semibold text-ink">{t('Heads')}</h2>
           {d.canManage ? <button type="button" onClick={() => setHeadsOpen((o) => !o)} className="rounded-lg border border-line px-2.5 py-1 text-xs font-medium hover:border-brand/40 touch-wide:!min-h-11">{headsOpen ? t('Close') : t('Change heads')}</button> : null}
@@ -60,7 +60,7 @@ export function DepartmentPage() {
         {d.heads.length ? (
           <ul className="flex flex-wrap gap-2">
             {d.heads.map((h) => (
-              <li key={h.id} className="inline-flex items-center gap-2 rounded-full border border-line px-2 py-1 text-sm"><Avatar name={h.name} size="sm" /><bdi>{h.name}</bdi></li>
+              <li key={h.id} className="inline-flex items-center rounded-full border border-line px-3 py-1 text-sm"><bdi>{h.name}</bdi></li>
             ))}
           </ul>
         ) : (
@@ -69,7 +69,7 @@ export function DepartmentPage() {
         {headsOpen ? <HeadsEditor departmentId={d.id} current={d.heads.map((h) => h.id)} onDone={() => { setHeadsOpen(false); void qc.invalidateQueries({ queryKey: DEPARTMENTS_KEY }); }} /> : null}
       </section>
       <div className="grid gap-4 lg:grid-cols-2">
-        <section aria-labelledby="dept-people" className="card p-4">
+        <section aria-labelledby="dept-people" className="card card-pad">
           <h2 id="dept-people" className="mb-2 font-semibold text-ink">{t('People')}</h2>
           {d.people.length ? (
             <ul className="flex flex-col divide-y divide-line">
@@ -87,7 +87,7 @@ export function DepartmentPage() {
             <p className="text-sm text-ink-2">{t('Nobody you can see is in this department.')}</p>
           )}
         </section>
-        <section aria-labelledby="dept-projects" className="card p-4">
+        <section aria-labelledby="dept-projects" className="card card-pad">
           <h2 id="dept-projects" className="mb-2 font-semibold text-ink">{t('Projects')}</h2>
           {d.projects.length ? (
             <ul className="flex flex-col divide-y divide-line">
@@ -123,9 +123,9 @@ function HeadsEditor({ departmentId, current, onDone }: { departmentId: string; 
     onError: (err) => setProblem(err instanceof ApiError && err.message ? err.message : t('Please try again.')),
   });
   const people = (Array.isArray(dirQ.data) ? dirQ.data : []).filter((p) => p.active !== false);
-  const text = find.trim().toLocaleLowerCase();
+  const text = find.trim().toLocaleLowerCase('en');
   const nameOf = (p: (typeof people)[number]) => `${p.firstName} ${p.lastName}`.trim() || p.username;
-  const shown = people.filter((p) => chosen.includes(p.id) || !text || nameOf(p).toLocaleLowerCase().includes(text)).slice(0, 60);
+  const shown = people.filter((p) => chosen.includes(p.id) || !text || nameOf(p).toLocaleLowerCase('en').includes(text)).slice(0, 60);
   return (
     <div data-heads-editor className="mt-3 rounded-xl border border-line p-3">
       <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('Find a person…')} aria-label={t('Find a person')} className="mb-2 min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm" />

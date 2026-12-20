@@ -74,8 +74,8 @@ export function DepartmentsPage() {
   });
 
   const all = Array.isArray(q.data) ? q.data : [];
-  const text = filter.trim().toLocaleLowerCase();
-  const shown = all.filter((d) => (showInactive || d.active) && (!text || d.name.toLocaleLowerCase().includes(text) || (d.code ?? '').toLocaleLowerCase().includes(text)));
+  const text = filter.trim().toLocaleLowerCase('en');
+  const shown = all.filter((d) => (showInactive || d.active) && (!text || d.name.toLocaleLowerCase('en').includes(text) || (d.code ?? '').toLocaleLowerCase('en').includes(text)));
   const inactiveCount = all.filter((d) => !d.active).length;
 
   return (
@@ -111,7 +111,7 @@ export function DepartmentsPage() {
       {shown.length ? (
         <ul data-departments-list className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((d) => (
-            <li key={d.id} data-department={d.name} className={`card flex flex-col gap-2 p-4 ${d.active ? '' : 'opacity-75'}`}>
+            <li key={d.id} data-department={d.name} className={`card card-pad flex flex-col gap-2 ${d.active ? '' : 'opacity-75'}`}>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <Link to={`/departments/${encodeURIComponent(d.id)}`} className="block truncate font-semibold text-ink hover:text-brand hover:underline">

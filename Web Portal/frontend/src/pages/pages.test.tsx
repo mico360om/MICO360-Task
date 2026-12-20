@@ -161,6 +161,8 @@ describe('ReportsPage exports', () => {
     const fetchMock = vi.fn(async (url: string) => {
       const u = String(url);
       if (/\.(csv|xlsx|pdf)(\?|$)/.test(u)) return new Response('export-bytes', { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+      // Department Management: no departments (the Department filter and report stay hidden).
+      if (/\/departments(\?|$)/.test(u)) return json({ data: [] });
       if (/\/reports\/status(\?|$)/.test(u)) return json({ data: { DONE: 6 } });
       if (/\/reports\/workload(\?|$)/.test(u)) return json({ data: [] });
       if (/\/reports\/completion(\?|$)/.test(u)) return json({ data: { total: 0, completed: 0, onTime: 0, late: 0, unclassified: 0, onTimeRate: 0 } });
