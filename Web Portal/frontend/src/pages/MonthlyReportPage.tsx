@@ -20,7 +20,7 @@ import { downloadBlob } from '../lib/download';
 import { dayText } from '../lib/i18n/day-words-l10n';
 import { fmtDate } from '../lib/i18n/format';
 import { t } from '../lib/i18n';
-import { AUTOSAVE_MS, approveState, clearDraft, draftToRestore, figuresNoteText, lockText, readDraft, sameAnswers, writeDraft } from '../lib/monthly-report-page';
+import { AUTOSAVE_MS, approveState, clearDraft, isPartMonth, draftToRestore, figuresNoteText, lockText, readDraft, sameAnswers, writeDraft } from '../lib/monthly-report-page';
 import { monthLabel, statusTone, statusWord } from '../lib/monthly-reports';
 import { useAuthStore } from '../stores/auth-store';
 
@@ -53,6 +53,12 @@ const WAITING = ['SUBMITTED', 'UNDER_REVIEW'];
  */
 export function MonthlyReportPage({ autosaveMs = AUTOSAVE_MS }: { autosaveMs?: number }) {
   const { id = '' } = useParams();
+  // One page per report: going from one report to another (a notice's link) starts afresh — the first one's
+  // waiting save goes out on its own way out, with its own id, answers and version.
+  return <ReportView key={id} id={id} autosaveMs={autosaveMs} />;
+}
+
+function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
   const api = monthlyReportsApi(apiClient);
   const qc = useQueryClient();
   const userId = useAuthStore((s) => s.user?.id ?? null);
@@ -82,6 +88,8 @@ export function MonthlyReportPage({ autosaveMs = AUTOSAVE_MS }: { autosaveMs?: n
   const seeded = useRef<number | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const inFlight = useRef<Promise<boolean> | null>(null);
+  /** A file being removed: saves wait for it, so they never list a file that is going (a 400). */
+  const removing = useRef<Promise<void> | null>(null);
 
   // The page's copy of the answers: the server's, or this browser's when it is newer (typed on the copy the server still has).
   useEffect(() => {
@@ -116,7 +124,8 @@ export function MonthlyReportPage({ autosaveMs = AUTOSAVE_MS }: { autosaveMs?: n
 
   const saveNow = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    if (inFlight.current) await inFlight.current;
+    // Wait for every save already on its way (and a file being removed), so two callers never send the same version.
+    while (inFlight.current || removing.current) await (inFlight.current ?? removing.current);
     if (!dirtyRef.current) return true;
     if (conflictRef.current) return false;
     const sent = answersRef.current;
@@ -282,16 +291,25 @@ export function MonthlyReportPage({ autosaveMs = AUTOSAVE_MS }: { autosaveMs?: n
   };
   const removeFile = async (f: ReportFile) => {
     setNotice(null);
-    try {
-      await api.removeFile(id, f.id);
-      const ids = Array.isArray(answersRef.current[f.fieldId]) ? (answersRef.current[f.fieldId] as string[]) : [];
-      change(f.fieldId, ids.filter((x) => x !== f.id));
-      await qc.invalidateQueries({ queryKey: key });
-    } catch (err) {
-      const c = lockedOf(err);
-      if (c?.kind === 'locked') setConflict(c);
-      else setNotice(problemOf(err));
-    }
+    window.clearTimeout(timer.current);
+    const run = (async () => {
+      try {
+        await api.removeFile(id, f.id);
+        const ids = Array.isArray(answersRef.current[f.fieldId]) ? (answersRef.current[f.fieldId] as string[]) : [];
+        change(f.fieldId, ids.filter((x) => x !== f.id));
+      } catch (err) {
+        const c = lockedOf(err);
+        if (c?.kind === 'locked') setConflict(c);
+        else setNotice(problemOf(err));
+        // Whatever waited goes out now (the file is still there, so listing it is fine).
+        if (dirtyRef.current && !conflictRef.current) timer.current = window.setTimeout(() => void saveRef.current(), autosaveMs);
+      } finally {
+        removing.current = null;
+      }
+    })();
+    removing.current = run;
+    await run;
+    await qc.invalidateQueries({ queryKey: key });
   };
   const download = async (f: ReportFile) => {
     try {
@@ -336,7 +354,7 @@ export function MonthlyReportPage({ autosaveMs = AUTOSAVE_MS }: { autosaveMs?: n
   const lockedBy = conflict?.kind === 'locked' ? { name: conflict.holder, until: conflict.until } : liveLock ? { name: liveLock.holder.name, until: liveLock.until } : null;
   const editable = d.can.edit && !lockedBy && conflict?.kind !== 'version';
   const running = d.figuresNote.kind === 'running';
-  const partMonth = running && WAITING.includes(r.status);
+  const partMonth = isPartMonth(d, timeZone);
   const fields = d.structure.flatMap((s) => s.fields);
   const canComment = d.can.comment;
   const hasActions = d.can.submit || d.can.recall || d.can.startReview || d.can.return || d.can.reopen || approveState(d).show;

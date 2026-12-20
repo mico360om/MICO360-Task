@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { MonthlyReportDetail, ReportCan } from '../api/monthly-reports';
-import { approveState, clearDraft, draftToRestore, figureValue, figuresNoteText, readDraft, writeDraft } from './monthly-report-page';
+import type { FiguresNote, MonthlyReportDetail, ReportCan } from '../api/monthly-reports';
+import { approveState, clearDraft, isPartMonth, draftToRestore, figureValue, figuresNoteText, readDraft, writeDraft } from './monthly-report-page';
 
 const can = (over: Partial<ReportCan> = {}): ReportCan => ({ edit: false, submit: false, recall: false, startReview: false, comment: true, return: false, approve: false, reopen: false, approvalOpensOn: null, ...over });
 const of = (status: MonthlyReportDetail['report']['status'], c: ReportCan) => ({ can: c, report: { status } as MonthlyReportDetail['report'] });
@@ -64,5 +64,23 @@ describe('figures', () => {
     expect(figureValue(f, 'tasks', 'finished')).toBe(3);
     expect(figureValue(f, 'tasks', 'onTimePct')).toBeNull();
     expect(figureValue(null, 'tasks', 'finished')).toBeNull();
+  });
+});
+
+describe('Part-month', () => {
+  const base = (status: string, submittedAt: string | null, note: FiguresNote = { kind: 'final', at: '2027-04-02T00:00:00.000Z' }) =>
+    ({ report: { month: '2027-03', status, submittedAt }, figuresNote: note }) as unknown as Pick<MonthlyReportDetail, 'report' | 'figuresNote'>;
+  it('submitted before the 1st of the next month: yes, after the month ends too', () => {
+    expect(isPartMonth(base('APPROVED', '2027-03-28T08:00:00.000Z'), 'Asia/Muscat')).toBe(true);
+    expect(isPartMonth(base('UNDER_REVIEW', '2027-03-31T19:00:00.000Z'), 'Asia/Muscat')).toBe(true);
+  });
+  it('on or after the 1st on the company calendar: no', () => {
+    expect(isPartMonth(base('APPROVED', '2027-03-31T21:00:00.000Z'), 'Asia/Muscat')).toBe(false);
+    expect(isPartMonth(base('APPROVED', '2027-03-31T21:00:00.000Z'), 'UTC')).toBe(true);
+  });
+  it('drafts and returned reports: no; a waiting report in the running month: yes', () => {
+    expect(isPartMonth(base('DRAFT', '2027-03-28T08:00:00.000Z'), 'UTC')).toBe(false);
+    expect(isPartMonth(base('RETURNED', '2027-03-28T08:00:00.000Z'), 'UTC')).toBe(false);
+    expect(isPartMonth(base('SUBMITTED', null, { kind: 'running', upTo: '2027-03-21' }), 'UTC')).toBe(true);
   });
 });

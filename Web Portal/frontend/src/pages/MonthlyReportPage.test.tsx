@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { MonthlyReportPage } from './MonthlyReportPage';
 import { useAuthStore } from '../stores/auth-store';
 import type { MonthlyReportDetail, ReportCan } from '../api/monthly-reports';
@@ -238,5 +238,145 @@ describe('MonthlyReportPage — reviewing', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).endsWith('/config') ? json({ data: { timeZone: 'Asia/Muscat' } }) : problem(404, 'NOT_FOUND', 'That report doesn’t exist.'))));
     renderPage();
     expect(await screen.findByRole('heading', { name: 'This report isn’t available' })).toBeInTheDocument();
+  });
+});
+
+describe('MonthlyReportPage — review fixes', () => {
+  it('going from report A to report B (a notice link) shows B’s own answers and sends A’s waiting save to A only', async () => {
+    const a = detail();
+    const b: MonthlyReportDetail = { ...detail({ answers: { f_summary: 'Fabrikam words', f_spend: 50 } }), report: { ...detail().report, id: 'r2', name: 'Fabrikam Depot' } };
+    calls = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = String(url);
+        const method = init?.method ?? 'GET';
+        const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+        calls.push({ url: u, method, body });
+        if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: new Date().toISOString() } });
+        if (u.endsWith('/answers') && method === 'PUT') return json({ data: { version: body.version + 1, status: 'DRAFT', savedAt: '2027-03-21T06:42:00.000Z', lock: { until: '2027-03-21T06:47:00.000Z' } } });
+        if (u.endsWith('/monthly-reports/r1') && method === 'GET') return json({ data: a });
+        if (u.endsWith('/monthly-reports/r2') && method === 'GET') return json({ data: b });
+        return json({ data: [] });
+      }),
+    );
+    function GoToB() {
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => navigate('/monthly-reports/r2')}>Open B</button>;
+    }
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/monthly-reports/r1']}>
+          <GoToB />
+          <Routes>
+            <Route path="/monthly-reports/:id" element={<MonthlyReportPage autosaveMs={60_000} />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.type(await screen.findByLabelText(/^Summary/), '!');
+    // Both copies are on version 3: the old page would have kept A's answers on B.
+    await userEvent.click(screen.getByRole('button', { name: 'Open B' }));
+    expect(await screen.findByDisplayValue('Fabrikam words')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Northwind handover done!')).toBeNull();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.url).toMatch(/\/monthly-reports\/r1\/answers$/);
+    expect(saves()[0]!.body).toEqual({ answers: { f_summary: 'Northwind handover done!', f_spend: 1200 }, version: 3 });
+    expect(calls.some((c) => c.url.includes('/monthly-reports/r2/answers'))).toBe(false);
+  });
+
+  it('a save on its way plus an autosave plus Submit: one save per change, no false “newer copy”', async () => {
+    server(detail());
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let serverVersion = 3;
+    onSave = (b) => {
+      if (b.version !== serverVersion) return problem(409, 'REPORT_VERSION', 'Someone saved a newer copy of this report.', { version: serverVersion });
+      serverVersion += 1;
+      return json({ data: { version: serverVersion, status: 'DRAFT', savedAt: '2027-03-21T06:42:00.000Z', lock: { until: '2027-03-21T06:47:00.000Z' } } });
+    };
+    const real = fetch;
+    let first = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith('/submit')) {
+          calls.push({ url: u, method: 'POST' });
+          return json({ data: detail({ status: 'SUBMITTED', version: serverVersion }) });
+        }
+        if (u.endsWith('/answers') && first) {
+          first = false;
+          const res = real(url, init);
+          await held;
+          return res;
+        }
+        return real(url, init);
+      }),
+    );
+    renderPage(20);
+    const box = await screen.findByLabelText(/^Summary/);
+    await userEvent.type(box, 'a');
+    await waitFor(() => expect(saves()).toHaveLength(1)); // on its way, held
+    await userEvent.type(box, 'b');
+    await new Promise((r) => setTimeout(r, 60)); // the autosave timer fires and waits
+    await userEvent.click(screen.getByRole('button', { name: 'Submit' })); // Submit waits too
+    release();
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/submit'))).toBe(true));
+    expect(saves()).toHaveLength(2);
+    expect(saves().map((s) => (s.body as { version: number }).version)).toEqual([3, 4]);
+    expect((saves()[1]!.body as { answers: Record<string, unknown> }).answers.f_summary).toBe('Northwind handover doneab');
+    expect(screen.queryByText(/Someone saved a newer copy/)).toBeNull();
+  });
+
+  it('no save goes out while a file is being removed; the next save leaves the file out', async () => {
+    const start = detail({ answers: { f_summary: 'Northwind handover done', f_spend: 1200, f_files: ['file1'] } });
+    start.structure[0]!.fields.push({ id: 'f_files', type: 'FILE', label: 'Photos', required: false });
+    start.files = [{ id: 'file1', fieldId: 'f_files', name: 'site.jpg', mime: 'image/jpeg', size: 10, uploadedBy: 'Acme Writer', createdAt: '2027-03-20T06:00:00.000Z' }];
+    server(start);
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const real = fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith('/files/file1') && init?.method === 'DELETE') {
+          calls.push({ url: u, method: 'DELETE' });
+          await held;
+          return new Response(null, { status: 204 });
+        }
+        return real(url, init);
+      }),
+    );
+    renderPage(300);
+    await userEvent.type(await screen.findByLabelText(/^Summary/), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove site.jpg' }));
+    await new Promise((r) => setTimeout(r, 450)); // past the autosave wait
+    expect(saves()).toHaveLength(0);
+    release();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0]!.body).toMatchObject({ answers: { f_summary: 'Northwind handover done!', f_files: [] }, version: 3 });
+  });
+
+  it('“Part-month” stays on after the month ends when the report went in before the 1st of the next month', async () => {
+    const d = detail({ status: 'APPROVED', can: { edit: false, submit: false } });
+    d.figuresNote = { kind: 'final', at: '2027-04-02T00:00:00.000Z' };
+    d.report.submittedAt = '2027-03-28T08:00:00.000Z';
+    server(d);
+    renderPage();
+    await screen.findByText('Northwind handover done');
+    expect(screen.getByText('Part-month')).toBeInTheDocument();
+  });
+
+  it('…and not when it went in on or after the 1st (company time zone)', async () => {
+    const d = detail({ status: 'APPROVED', can: { edit: false, submit: false } });
+    d.figuresNote = { kind: 'final', at: '2027-04-02T00:00:00.000Z' };
+    d.report.submittedAt = '2027-03-31T21:00:00.000Z'; // 01:00 on 1 April in Muscat
+    server(d);
+    renderPage();
+    await screen.findByText('Northwind handover done');
+    await waitFor(() => expect(screen.queryByText('Part-month')).toBeNull());
   });
 });

@@ -2,6 +2,8 @@ import type { FiguresNote, MonthlyReportDetail, ReportFigures, TemplateField } f
 import type { KpiUnit } from './kpi-format';
 import { msg, t } from './i18n';
 import { dateTimeText, dayText } from './i18n/day-words-l10n';
+import { dayKeyIn } from './day-words';
+import { addMonths } from './monthly-reports';
 import { readUserValue, writeUserValue } from './user-storage';
 
 /**
@@ -103,6 +105,23 @@ export function approveState(d: Pick<MonthlyReportDetail, 'can' | 'report'>): Ap
 }
 
 /** "Editing is locked: {name} is editing this report right now." with the time it frees up. */
+const SENT: readonly string[] = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'];
+
+/**
+ * "Part-month": the report went in before its month ended, so its figures stop short of the month's end.
+ * Shown while the month is still running and the report waits, and after the month ends too: whenever its
+ * latest submission (submittedAt) falls before the 1st of the next month, on the company's calendar.
+ */
+export function isPartMonth(d: Pick<MonthlyReportDetail, 'report' | 'figuresNote'>, timeZone?: string): boolean {
+  const r = d.report;
+  if (!SENT.includes(r.status)) return false;
+  if (d.figuresNote.kind === 'running' && r.status !== 'APPROVED') return true;
+  if (!r.submittedAt) return false;
+  const at = new Date(r.submittedAt);
+  if (Number.isNaN(at.getTime())) return false;
+  return dayKeyIn(at, timeZone) < `${addMonths(r.month, 1)}-01`;
+}
+
 export function lockText(holder: string, until: string | null | undefined, timeZone?: string): string {
   return until
     ? t('{name} is editing this report right now. It frees up at {time} unless they keep typing.', { name: holder, time: dateTimeText(until, timeZone) })
