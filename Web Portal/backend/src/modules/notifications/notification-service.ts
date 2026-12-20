@@ -58,6 +58,12 @@ export interface NotifyOptions {
   expiresAt?: Date | null;
   /** This notice's own email (an @mention quotes the comment); sent when the person's email channel says so. */
   email?: () => Promise<void>;
+  /**
+   * Monthly reports (21 Dec 2026): the notice's email was already sent elsewhere (a management report's distribution
+   * email), so no email goes from here — neither now nor held for after quiet hours. The bell and push are unchanged.
+   * Omitted: as before.
+   */
+  noEmail?: boolean;
 }
 
 /** A push or email held by quiet hours or Pause (Notification & Scheduling centre). */
@@ -163,7 +169,7 @@ export function createNotificationService({ notifications, preferences, push, lo
     }
     const record = await store(input, once);
     sendPush(input, record, opts);
-    if (opts?.email) await opts.email().catch((err) => logger?.error('notice email failed', { err, userId: input.userId, type: input.type }));
+    if (opts?.email && !opts.noEmail) await opts.email().catch((err) => logger?.error('notice email failed', { err, userId: input.userId, type: input.type }));
     live(input, record);
     return record;
   }
@@ -198,7 +204,9 @@ export function createNotificationService({ notifications, preferences, push, lo
     // The push is the bell's copy on the phone: only for a stored notice.
     if (record && d.push === 'now') sendPush(input, record, opts);
     else if (record && d.push === 'hold') await held('PUSH');
-    if (d.email === 'now') {
+    if (opts?.noEmail) {
+      // Already emailed elsewhere: nothing now, nothing held.
+    } else if (d.email === 'now') {
       await (opts?.email ? opts.email() : delivery!.email(input.userId, input)).catch((err) => logger?.error('notice email failed', { err, userId: input.userId, type: input.type }));
     } else if (d.email === 'hold') await held('EMAIL');
     if (record) live(input, record);

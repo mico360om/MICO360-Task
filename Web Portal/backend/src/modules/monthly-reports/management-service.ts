@@ -74,7 +74,7 @@ export interface ManagementServiceDeps {
   /** The email's brand: the company's (null: the site's). */
   emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
   /** The MANAGEMENT_REPORT_READY bell notice (the notification service: each person's rules). */
-  notify?: (n: DistributionNotice, opts?: { email?: () => Promise<void> }) => Promise<unknown>;
+  notify?: (n: DistributionNotice, opts?: { noEmail?: boolean }) => Promise<unknown>;
   /** Claims a key once (reminder_logs): the automatic sending of a scope's month happens once. None: never automatic. */
   claimKey?: (key: string) => Promise<boolean>;
   /** The private monthly-report files folder: the PDFs are cached there under pdf/ (none: made each time). */
@@ -114,6 +114,17 @@ const notFound = () => new NotFoundError('That management report doesn’t exist
 const summaryOf = (m: ManagementRow) => (m.summary ?? null) as (ManagementSummary & { aiOrigin?: boolean }) | null;
 /** "Prepared with AI": the AI's words, or an administrator's edit of them. */
 const aiMarked = (m: ManagementRow) => m.summarySource === 'ai' || (m.summarySource === 'edited' && summaryOf(m)?.aiOrigin === true);
+
+/**
+ * One sending of a version at a time, across servers: a send claims the minute it starts in and the next one
+ * (reminder_logs, atomic), so two Sends — a double-click, or an administrator's Send and the automatic one — less than
+ * a minute apart always share a key and only one of them goes.
+ */
+const SEND_WINDOW_MS = 60_000;
+export const SEND_CLAIM_KEYS = (id: string, at: Date): [string, string] => {
+  const w = Math.floor(at.getTime() / SEND_WINDOW_MS);
+  return [`np:mr:sendv:${id}:${w}`, `np:mr:sendv:${id}:${w + 1}`];
+};
 
 /** Bumped when the PDF's layout changes, so every cached PDF is made again. */
 const PDF_LAYOUT = 1;
@@ -368,6 +379,8 @@ export function createManagementService(deps: ManagementServiceDeps) {
         if (!(await deps.claimKey(AUTO_SEND_KEY(scopeKey, month)))) continue;
         // An administrator already sent this version: the automatic sending is done (no second email).
         if ((await store.sends(head.id)).length) continue;
+        // An administrator's Send of it is going out this very moment.
+        if (!(await claimSend(head.id))) continue;
         const m = await store.managementReport(head.id);
         if (!m) continue;
         const out = await distribution.deliver(m, scope, people, { userId: null, auto: true });
@@ -380,12 +393,20 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   // ---------------------------------------------------------------- sending and the PDF
 
+  /** The claim of one sending of a version (see SEND_CLAIM_KEYS). No claimKey wired (some tests): always free. */
+  async function claimSend(id: string): Promise<boolean> {
+    if (!deps.claimKey) return true;
+    for (const key of SEND_CLAIM_KEYS(id, now())) if (!(await deps.claimKey(key))) return false;
+    return true;
+  }
+
   /** An administrator's "Send to management": this version, to everyone on its scope's list (409 when nobody is). */
   async function send(v: ReportViewer, id: string): Promise<SendResult> {
     const { m } = await openAsAdmin(v, id);
     const scope = await scopeOf(m.scopeKey);
     const people = await distribution.recipients(m.scopeKey, scope.companyId);
     if (!people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
+    if (!(await claimSend(m.id))) throw new ConflictError('This version was sent a moment ago. Wait a minute before sending it again.', 'ALREADY_SENT');
     const out = await distribution.deliver(m, scope, people, { userId: v.id, auto: false });
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.send', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version, auto: false, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
     return out;

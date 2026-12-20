@@ -278,6 +278,31 @@ describe('Notification & Scheduling centre: delivery by the person’s rules', (
     expect(delivery.email).toHaveBeenCalledWith('u1', input);
   });
 
+  it('noEmail: neither an email now nor a held one (the notice’s email was already sent elsewhere); the bell and push are unchanged', async () => {
+    const releaseAt = new Date('2026-11-16T04:00:00Z');
+    const held = setup({ push: 'hold', email: 'hold', releaseAt });
+    const n = (await held.svc2.notify(input, { noEmail: true }))!;
+    expect(n).not.toBeNull();
+    expect(held.delivery.hold.mock.calls.map((c) => (c as unknown as [{ channel: string }])[0].channel)).toEqual(['PUSH']);
+    const now = setup({ email: 'now' });
+    const own = vi.fn(async () => {});
+    await now.svc2.notify(input, { noEmail: true, email: own });
+    expect(now.push.sendToUser).toHaveBeenCalledTimes(1);
+    expect(now.delivery.email).not.toHaveBeenCalled();
+    expect(own).not.toHaveBeenCalled();
+    // Without the flag, as before: the held email is stored.
+    const before = setup({ push: 'hold', email: 'hold', releaseAt });
+    await before.svc2.notify(input);
+    expect(before.delivery.hold.mock.calls.map((c) => (c as unknown as [{ channel: string }])[0].channel)).toEqual(['PUSH', 'EMAIL']);
+  });
+
+  it('noEmail without the centre (older wiring): the notice’s own email is not sent either', async () => {
+    const own = vi.fn(async () => {});
+    const legacy = createNotificationService({ notifications: inMemory() });
+    expect(await legacy.notify(input, { noEmail: true, email: own })).not.toBeNull();
+    expect(own).not.toHaveBeenCalled();
+  });
+
   it('a notice’s own email (an @mention) is used instead of the plain one', async () => {
     const own = vi.fn(async () => {});
     const { svc2, delivery } = setup({ email: 'now' });

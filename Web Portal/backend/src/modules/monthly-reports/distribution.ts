@@ -7,8 +7,8 @@
  *
  * What: one email each, through the mailer (the delivery itself, always sent), with a sign-in link to
  * /management-reports/:id — never the PDF attached, never a public link — and a MANAGEMENT_REPORT_READY bell notice,
- * which follows each person's notification rules (its own email is the one already sent, so the policy never emails it
- * twice). Every sending is logged (management_report_sends) and audited.
+ * which follows each person's notification rules for the bell and push but never emails (`noEmail`: the email already
+ * went, so neither the policy's email now nor one held for after quiet hours is sent). Every sending is logged (management_report_sends) and audited.
  */
 import { renderEmail, type Block } from '../email/email-layout';
 import type { EmailContent, TemplateOptions } from '../email/email-templates';
@@ -42,7 +42,7 @@ export interface DistributionDeps {
   mail?: (to: string, content: EmailContent, template: string, opts?: { fromName?: string }) => Promise<unknown>;
   /** The email's brand: the company's (null: the site's). */
   emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
-  notify?: (n: DistributionNotice, opts?: { email?: () => Promise<void> }) => Promise<unknown>;
+  notify?: (n: DistributionNotice, opts?: { noEmail?: boolean }) => Promise<unknown>;
   langOf: (userId: string) => Promise<TemplateLang>;
   logger?: Pick<Logger, 'error'>;
 }
@@ -123,8 +123,8 @@ export function createDistribution(deps: DistributionDeps) {
       }
       await deps.notify?.(
         { userId: p.id, type: MANAGEMENT_REPORT_READY, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null },
-        // The email was the delivery itself: the person's email rule doesn't send a second one.
-        { email: async () => undefined },
+        // The email was the delivery itself: no second one from the person's email rule, now or after quiet hours.
+        { noEmail: true },
       )?.catch((err) => deps.logger?.error('Monthly reports: a management report notice couldn’t be sent', { err, managementReportId: m.id, userId: p.id }));
     }
     const row = await store.recordSend({ reportId: m.id, sentById: by.userId, auto: by.auto, recipients: people.length, version: m.version });

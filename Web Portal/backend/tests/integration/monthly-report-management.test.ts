@@ -40,6 +40,7 @@ let reportId = '';
 let adminId = '';
 let readerId = '';
 const hashes: string[] = [];
+const claimedKeys: string[] = [];
 
 const row = (over: Partial<NewManagement> = {}): NewManagement => ({
   scopeKey: testScope,
@@ -92,6 +93,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.managementReport.deleteMany({ where: { scopeKey: { in: [testScope, scopeA(), scopeB(), 'all'] } } });
   await prisma.monthlySummaryCache.deleteMany({ where: { hash: { in: hashes } } });
+  await prisma.reminderLog.deleteMany({ where: { dedupeKey: { in: claimedKeys } } });
   await prisma.reportDistribution.deleteMany({ where: { scopeKey: scopeA() } });
   await prisma.reportScopeSettings.deleteMany({ where: { scopeKey: scopeA() } });
   await prisma.monthlyReport.deleteMany({ where: { assignmentId } });
@@ -208,5 +210,23 @@ describe('the consolidated reports on the database', () => {
     expect(sends[0]).toMatchObject({ reportId: m.id, sentById: adminId, auto: false, recipients: 1, version: m.version });
     expect(sends[0]!.sentAt.getTime()).toBeGreaterThanOrEqual(sends[1]!.sentAt.getTime());
     expect((await svc.get(admin, m.id)).sends).toHaveLength(2);
+  });
+
+  it('two Sends of a version at once, each with its own service (two servers): the reminder_logs claim lets one go', async () => {
+    const m = (await store.managementReports({ scopeKeys: [scopeA()] }))[0]!;
+    const before = (await store.sends(m.id)).length;
+    const mails: string[] = [];
+    const claimKey = async (key: string) => {
+      claimedKeys.push(key);
+      return (await prisma.reminderLog.createMany({ data: [{ dedupeKey: key }], skipDuplicates: true })).count === 1;
+    };
+    const server = () =>
+      createManagementService({ store, zone: 'Asia/Muscat', now: () => new Date('2027-04-10T06:00:30Z'), appUrl: 'https://tasks.contoso.test', mail: async (to) => void mails.push(to), notify: async () => undefined, claimKey });
+    const admin = { id: adminId, roles: ['ADMIN'] };
+    const both = await Promise.allSettled([server().send(admin, m.id), server().send(admin, m.id), server().send(admin, m.id)]);
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const r of both) if (r.status === 'rejected') expect(r.reason).toMatchObject({ status: 409, code: 'ALREADY_SENT' });
+    expect(mails).toHaveLength(1);
+    expect(await store.sends(m.id)).toHaveLength(before + 1);
   });
 });

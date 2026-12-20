@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { createNotificationService } from '../notifications/notification-service';
 import { readPdfText } from '../../lib/pdf-read-text';
 import type { EmailContent } from '../email/email-templates';
 import { createManagementService, type ManagementServiceDeps } from './management-service';
@@ -68,7 +69,7 @@ function world(opts: { reports?: MemoryReportSeed[] } = {}) {
   });
   const files = createMemoryReportFileStore();
   const mails: Array<{ to: string; content: EmailContent; template: string; opts?: { fromName?: string } }> = [];
-  const notices: Array<{ userId: string; type: string; entityType: string; entityId: string; title: string; email: boolean }> = [];
+  const notices: Array<{ userId: string; type: string; entityType: string; entityId: string; title: string; noEmail: boolean }> = [];
   const audits: Array<{ action: string; userId: string | null; newValue?: unknown }> = [];
   const claimed = new Set<string>();
   let failFor: string | null = null;
@@ -90,7 +91,7 @@ function world(opts: { reports?: MemoryReportSeed[] } = {}) {
       mails.push({ to, content, template, ...(o ? { opts: o } : {}) });
     },
     emailOptions: async (companyId) => (companyId === 'co-c' ? { fromName: 'Contoso' } : undefined),
-    notify: async (n, o) => void notices.push({ userId: n.userId, type: n.type, entityType: n.entityType, entityId: n.entityId, title: n.title, email: !!o?.email }),
+    notify: async (n, o) => void notices.push({ userId: n.userId, type: n.type, entityType: n.entityType, entityId: n.entityId, title: n.title, noEmail: o?.noEmail === true }),
     claimKey: async (key) => (claimed.has(key) ? false : (claimed.add(key), true)),
   };
   const svc = createManagementService(deps);
@@ -105,6 +106,7 @@ function world(opts: { reports?: MemoryReportSeed[] } = {}) {
     brandReads: () => renders,
     failFor: (to: string | null) => (failFor = to),
     setNow: (d: string) => (now = at(d)),
+    setNowAt: (d: Date) => (now = d),
     settings: (scopeKey: string, s: { consolidationDay?: number; autoSend?: boolean; autoBuild?: boolean }, dist: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }> = []) =>
       mem.store.saveSettings({ scopeKey, consolidationDay: s.consolidationDay ?? 10, autoBuild: s.autoBuild ?? true, autoSend: s.autoSend ?? false, autoById: null }, dist),
   };
@@ -143,7 +145,7 @@ describe('Send to management (design §4 "Distribution", §7)', () => {
     expect(w.mails.find((m) => m.to === 'admin2@contoso.test')!.content.subject).toMatch(/مارس 2027/);
     // The bell notice: once to each person (user1b too); the policy's own email is not sent again.
     expect(w.notices.map((n) => n.userId).sort()).toEqual(['admin1', 'admin2', 'mgrC', 'user1', 'user1b']);
-    for (const n of w.notices) expect(n).toMatchObject({ type: 'MANAGEMENT_REPORT_READY', entityType: 'management-report', entityId: built.id, email: true });
+    for (const n of w.notices) expect(n).toMatchObject({ type: 'MANAGEMENT_REPORT_READY', entityType: 'management-report', entityId: built.id, noEmail: true });
     expect(await w.mem.store.sends(built.id)).toEqual([expect.objectContaining({ reportId: built.id, sentById: 'admin1', auto: false, recipients: 5, version: 1 })]);
     expect(w.audits.filter((a) => a.action === 'management.send')).toEqual([expect.objectContaining({ userId: 'admin1', newValue: expect.objectContaining({ version: 1, recipients: 5, emailed: 4, auto: false }) })]);
     // The report says who it was sent to and when.
@@ -158,6 +160,59 @@ describe('Send to management (design §4 "Distribution", §7)', () => {
     expect(out.recipients).toBe(3);
     expect(w.mails.map((m) => m.to).sort()).toEqual(['admin1@contoso.test', 'admin2@contoso.test', 'member@contoso.test']);
     expect(w.mails.find((m) => m.to === 'member@contoso.test')!.content.subject).toBe('All companies management report — March 2027 (version 1)');
+  });
+
+  it('two Sends at once (a double-click): one goes — one email each — the other is a 409', async () => {
+    const w = world();
+    const built = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    await w.settings('company:co-c', {}, [{ kind: 'ADMINS', userId: null }, { kind: 'USER', userId: 'user1' }]);
+    const both = await Promise.allSettled([w.svc.send(ADMIN, built.id), w.svc.send(ADMIN, built.id)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: 'ALREADY_SENT' });
+    expect(w.mails.map((m) => m.to).sort()).toEqual(['admin1@contoso.test', 'admin2@contoso.test', 'user1@contoso.test']);
+    expect(await w.mem.store.sends(built.id)).toHaveLength(1);
+    // Half a minute later, still refused; once the minute after it is over, it can be sent again.
+    w.setNow('2027-04-03');
+    await expect(w.svc.send(ADMIN, built.id)).rejects.toMatchObject({ code: 'ALREADY_SENT' });
+    w.setNowAt(new Date(at('2027-04-03').getTime() + 2 * 60_000));
+    await expect(w.svc.send(ADMIN, built.id)).resolves.toMatchObject({ recipients: 3 });
+    expect(w.mails).toHaveLength(6);
+  });
+
+  it('an administrator\'s Send and the automatic sending of the same version at the same moment: only one goes', async () => {
+    const w = world();
+    await w.settings('company:co-c', { autoSend: true }, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.autoRun('2027-04-03');
+    const v1 = w.mem.management().find((m) => m.scopeKey === 'company:co-c')!;
+    w.setNow('2027-04-10');
+    const both = await Promise.allSettled([w.svc.send(ADMIN, v1.id), w.svc.autoRun('2027-04-10')]);
+    expect(w.mails).toHaveLength(1);
+    expect(await w.mem.store.sends(v1.id)).toHaveLength(1);
+    const manual = both[0]!;
+    if (manual.status === 'rejected') expect(manual.reason).toMatchObject({ code: 'ALREADY_SENT' });
+  });
+
+  it('a recipient who switched the email on and is in quiet hours: the bell, no held email (Ruling B)', async () => {
+    const w = world();
+    const built = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    const delivery = {
+      decide: async () => ({ kind: 'monthlyReports' as const, bell: true, push: 'hold' as const, email: 'hold' as const, releaseAt: new Date('2027-04-04T04:00:00Z') }),
+      hold: vi.fn(async () => {}),
+      email: vi.fn(async () => {}),
+    };
+    const stored: unknown[] = [];
+    const notifications = createNotificationService({
+      notifications: {
+        create: async (d: object) => { const r = { id: `n${stored.length}`, read: false, createdAt: new Date(), ...d }; stored.push(r); return r; },
+      } as unknown as Parameters<typeof createNotificationService>[0]['notifications'],
+      delivery: delivery as unknown as Parameters<typeof createNotificationService>[0]['delivery'],
+    });
+    const svc = createManagementService({ store: w.mem.store, zone: 'Asia/Muscat', now: () => at('2027-04-03'), appUrl: 'https://tasks.contoso.test', mail: async () => undefined, notify: (n, o) => notifications.notify(n, o) });
+    await svc.send(ADMIN, built.id);
+    expect(stored).toHaveLength(1);
+    expect(delivery.hold.mock.calls.map((c) => (c as unknown as [{ channel: string }])[0].channel)).toEqual(['PUSH']);
+    expect(delivery.email).not.toHaveBeenCalled();
   });
 
   it('an email that fails is counted; the others and every notice still go', async () => {
@@ -216,7 +271,7 @@ describe('automatic sending (autoRun)', () => {
     expect(w.mails.map((m) => m.content.subject)).toEqual(['Contoso management report — March 2027 (version 2)']);
     expect(w.notices).toEqual([expect.objectContaining({ userId: 'user1', entityId: v2.id })]);
     expect(await w.mem.store.sends(v2.id)).toEqual([expect.objectContaining({ auto: true, sentById: null, recipients: 1, version: 2 })]);
-    expect([...w.claimed]).toEqual([AUTO_SEND_KEY('company:co-c', '2027-03')]);
+    expect([...w.claimed]).toContain(AUTO_SEND_KEY('company:co-c', '2027-03'));
     // Never again for this month, even with a newer version.
     await w.svc.build(ADMIN, 'company:co-c', '2027-03');
     await w.svc.autoRun('2027-04-11');
