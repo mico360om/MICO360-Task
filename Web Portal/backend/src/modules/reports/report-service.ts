@@ -72,6 +72,24 @@ export interface TaskListRow {
 }
 
 /** The on-screen report filters; every report and export applies the same ones. */
+/** Department Management: one group's figures (Reports → Departments). */
+export interface GroupFigures {
+  total: number;
+  open: number;
+  overdue: number;
+  done: number;
+  onTimeRate: number;
+}
+
+/** Department Management: a set to keep (only) or to leave out (except). */
+export interface OnlyOrExcept {
+  only?: string[];
+  except?: string[];
+}
+
+/** Kept by a Department filter's set (no set: kept). */
+export const keptBy = (set: OnlyOrExcept | undefined, id: string): boolean => !set || ((!set.only || set.only.includes(id)) && (!set.except || !set.except.includes(id)));
+
 export interface ReportFilter {
   projectId?: string;
   /** A team member: only tasks assigned to them (and, for workload, only their row). */
@@ -83,6 +101,12 @@ export interface ReportFilter {
    * scope (null/absent = everyone).
    */
   peopleIds?: string[] | null;
+  /**
+   * Department Management: a Department filter — its projects (only these, or every one but these when "No department"
+   * is among the choices) and its people (the workload rows). Never widens the pick above: both apply on top of it.
+   */
+  departmentProjects?: OnlyOrExcept;
+  departmentPeople?: OnlyOrExcept;
   /**
    * Task archive (lead's ruling, 11 Nov): off (the default), the figures keep an archived Done task (archiving
    * finished work never lowers a %) and leave an archived open one, and no archived task is listed; on, the
@@ -110,7 +134,8 @@ export function applyReportFilter(tasks: ReportTask[], filter: ReportFilter = {}
       counted(t, filter) &&
       (!filter.projectId || t.projectId === filter.projectId) &&
       (!filter.userId || t.assigneeIds.includes(filter.userId)) &&
-      (!inPick || inPick.has(t.projectId)),
+      (!inPick || inPick.has(t.projectId)) &&
+      keptBy(filter.departmentProjects, t.projectId),
   );
 }
 
@@ -267,6 +292,9 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
     if (!filter) return undefined;
     const scope: ReportScope = {};
     if (filter.projectIds) scope.projectIds = [...filter.projectIds];
+    // Department Management: "only these projects" narrows the read too (intersected with a pick).
+    const only = filter.departmentProjects?.only;
+    if (only) scope.projectIds = scope.projectIds ? scope.projectIds.filter((id) => only.includes(id)) : [...only];
     if (filter.projectId) scope.projectId = filter.projectId;
     if (filter.userId) scope.userId = filter.userId;
     const period = periodOf(filter);
@@ -292,7 +320,7 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
     const [tasks, users] = await Promise.all([tasksFor(filter, rules), data.getUsers()]);
     // companies: with a picked company, its people and whoever has a task in its projects.
     const shown = filter?.peopleIds ? new Set([...filter.peopleIds, ...tasks.flatMap((t) => t.assigneeIds)]) : null;
-    const rows = shown ? users.filter((u) => shown.has(u.id)) : users;
+    const rows = (shown ? users.filter((u) => shown.has(u.id)) : users).filter((u) => keptBy(filter?.departmentPeople, u.id));
     return userWorkload(tasks, filter?.userId ? rows.filter((u) => u.id === filter.userId) : rows, timeZone, now(), rules);
   }
   async function completionReport(filter?: ReportFilter): Promise<CompletionStats> {
@@ -343,7 +371,22 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
     const [tasks, week] = await Promise.all([tasksFor(opts), weekStart ? weekStart() : Promise.resolve<WeekStart>(0)]);
     return buildTimeSeries(tasks, opts.from, opts.to, timeZone, week);
   }
-  return { taskStatusReport, projectPerformanceReport, workloadReport, completionReport, timeSeriesReport, taskListReport, timeZone };
+  /**
+   * Department Management (20 Dec 2026): figures for groups of projects (each department's), from ONE read of the
+   * filter's tasks — a project outside the filter's scope never counts. Same period rules as every other report.
+   */
+  async function groupFigures(filter: ReportFilter, groups: ReadonlyMap<string, ReadonlySet<string>>): Promise<Map<string, GroupFigures>> {
+    const rules = rulesFor(filter);
+    const all = await tasksFor(filter, rules);
+    const out = new Map<string, GroupFigures>();
+    for (const [key, projects] of groups) {
+      const ts = all.filter((t) => projects.has(t.projectId));
+      const c = completionStats(ts, timeZone, rules);
+      out.set(key, { total: ts.length, open: ts.length - c.completed, overdue: ts.filter(rules.overdue).length, done: c.completed, onTimeRate: c.onTimeRate });
+    }
+    return out;
+  }
+  return { taskStatusReport, projectPerformanceReport, workloadReport, completionReport, timeSeriesReport, taskListReport, groupFigures, timeZone };
 }
 
 export type ReportService = ReturnType<typeof createReportService>;

@@ -527,7 +527,40 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     return { projectMatches, personMatches, linkedProjectIds: [...new Set(links.filter((l) => picked.has(l.departmentId)).map((l) => l.projectId))] };
   }
 
-  return { list, options, get, search, create, update, remove, setHeads, projectDepartments, setProjectDepartments, checkPersonDepartment, personCard, filterTargets, visibleDepartment };
+  /**
+   * Reports, Management and Workload: a Department filter as sets of projects and people — "only" these (the chosen
+   * departments'), or with "No department" among the choices "every one except" those in the departments NOT chosen.
+   * Applied on top of the viewer's own scope, so it never reveals a hidden project or person.
+   */
+  async function reportTargets(filter: { ids: string[]; none: boolean }): Promise<{ projects: { only?: string[]; except?: string[] }; people: { only?: string[]; except?: string[] } }> {
+    const picked = new Set(filter.ids);
+    const [links, people] = await Promise.all([store.links({}), store.peopleIn(null)]);
+    const inPicked = [...new Set(links.filter((l) => picked.has(l.departmentId)).map((l) => l.projectId))];
+    if (!filter.none) return { projects: { only: inPicked }, people: { only: people.filter((p) => picked.has(p.departmentId!)).map((p) => p.id) } };
+    const keep = new Set(inPicked);
+    return {
+      projects: { except: [...new Set(links.map((l) => l.projectId))].filter((id) => !keep.has(id)) },
+      people: { except: people.filter((p) => !picked.has(p.departmentId!)).map((p) => p.id) },
+    };
+  }
+
+  /** Reports → Departments: the departments the viewer sees (with the pick), each with its visible projects and people. */
+  async function reportGroups(v: DeptViewer, pick: string | null, includeInactive = false) {
+    const rows = (await seen(v, pick)).filter((d) => includeInactive || d.active).sort(byName);
+    const ids = rows.map((d) => d.id);
+    if (ids.length === 0) return [];
+    const [names, vis, people, links, heads] = await Promise.all([store.companyNames(), visibleOf(v, pick), store.peopleIn(ids), store.links({ departmentIds: ids }), headsOf(ids)]);
+    return rows.map((d) => ({
+      ...chipOf(d),
+      code: d.code,
+      companyName: d.companyId ? (names.get(d.companyId) ?? null) : null,
+      heads: heads.get(d.id) ?? [],
+      projectIds: links.filter((l) => l.departmentId === d.id && vis.projectSeen(l.projectId)).map((l) => l.projectId),
+      people: people.filter((p) => p.departmentId === d.id && p.active && vis.personSeen(p)).length,
+    }));
+  }
+
+  return { list, options, get, search, create, update, remove, setHeads, projectDepartments, setProjectDepartments, checkPersonDepartment, personCard, filterTargets, visibleDepartment, reportTargets, reportGroups };
 }
 
 export type DepartmentService = ReturnType<typeof createDepartmentService>;

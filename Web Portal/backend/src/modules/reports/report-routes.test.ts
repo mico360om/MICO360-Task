@@ -299,3 +299,46 @@ describe('Reports date range: one period drives every report and export (owner, 
     expect(trend.headers['content-disposition']).toMatch(/filename="completion-trend-2000-01-01-to-2000-12-31\.csv"/);
   });
 });
+
+describe('Department Management: the Department filter and the Departments tab', () => {
+  const departments = {
+    service: {
+      async reportTargets(f: { ids: string[]; none: boolean }) {
+        // Engineering runs p1 and has u1; No department: everything but Engineering's.
+        return f.none ? { projects: { except: ['p1'] }, people: { except: ['u1'] } } : { projects: { only: f.ids.includes('eng') ? ['p1'] : [] }, people: { only: f.ids.includes('eng') ? ['u1'] : [] } };
+      },
+      async reportGroups() {
+        return [
+          { id: 'eng', name: 'Engineering', code: 'ENG', active: true, companyId: null, companyName: null, heads: [{ id: 'u1', name: 'Ada Lovelace' }], projectIds: ['p1'], people: 1 },
+          { id: 'ops', name: 'Operations', code: null, active: false, companyId: 'co-c', companyName: 'Contoso', heads: [], projectIds: [], people: 0 },
+        ];
+      },
+    },
+  };
+  const admin = async () => ({ authorization: `Bearer ${await token(['ADMIN'])}` });
+
+  it('?departmentIds= limits every report to the department’s projects and people; none = No department; junk = 400', async () => {
+    const a = await makeApp({ departments });
+    const projects = await a.inject({ method: 'GET', url: '/api/v1/reports/projects?departmentIds=eng', headers: await admin() });
+    expect(projects.json().data.map((r: { projectId: string }) => r.projectId)).toEqual(['p1']);
+    const workload = await a.inject({ method: 'GET', url: '/api/v1/reports/workload?departmentIds=none', headers: await admin() });
+    expect(workload.json().data.map((r: { userId: string }) => r.userId)).toEqual(['u2']);
+    const csv = await a.inject({ method: 'GET', url: '/api/v1/reports/projects.csv?departmentIds=none', headers: await admin() });
+    expect(csvLines(csv.body).filter(Boolean).slice(1)).toEqual(['p2,RIG,1,0,0,0']);
+    expect((await a.inject({ method: 'GET', url: '/api/v1/reports/projects?departmentIds=%3Cscript%3E', headers: await admin() })).statusCode).toBe(400);
+  });
+
+  it('the Departments tab: rows with figures, and its Excel and PDF', async () => {
+    const a = await makeApp({ departments });
+    const res = await a.inject({ method: 'GET', url: '/api/v1/reports/departments', headers: await admin() });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data[0]).toMatchObject({ name: 'Engineering', heads: ['Ada Lovelace'], people: 1, projects: 1, total: 2, open: 1, done: 1 });
+    expect(res.json().data[1]).toMatchObject({ name: 'Operations', companyName: 'Contoso', projects: 0, total: 0 });
+    const xlsx = await a.inject({ method: 'GET', url: '/api/v1/reports/departments.xlsx', headers: await admin() });
+    expect(xlsx.headers['content-disposition']).toMatch(/departments-report-\d{4}-\d{2}-\d{2}\.xlsx/);
+    expect(JSON.stringify(inspectXlsx(xlsx.rawPayload))).toContain('Engineering');
+    const pdf = await a.inject({ method: 'GET', url: '/api/v1/reports/departments.pdf', headers: await admin() });
+    expect(inspectPdf(pdf.rawPayload).pages.flat()).toEqual(expect.arrayContaining(['Engineering', 'Operations (inactive)']));
+    expect((await a.inject({ method: 'GET', url: '/api/v1/reports/departments', headers: { authorization: `Bearer ${await token(['EMPLOYEE'])}` } })).statusCode).toBe(403);
+  });
+});

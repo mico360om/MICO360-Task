@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ReportFilter, ReportService } from './report-service';
+import type { OnlyOrExcept, ReportFilter, ReportService } from './report-service';
+import { departmentReportPdf, departmentReportXlsx, type DepartmentReportRow } from './report-departments';
+import { parseDepartmentFilter } from '../departments/department-rules';
 import type { AuthGuard } from '../auth/auth-guard';
 import { toCsv } from '../../lib/csv';
 import { toSpreadsheetXml } from '../../lib/xlsx';
@@ -44,6 +46,18 @@ export interface ReportRouteDeps {
    * companies' people). Absent: a company Manager's ?userId= is refused.
    */
   isColleague?: (viewer: { id: string; roles: string[] }, otherId: string) => Promise<boolean>;
+  /**
+   * Department Management (20 Dec 2026): ?departmentIds= on every report (a list of ids, 'none' for No department) and
+   * the Departments tab. Absent: the parameter is ignored and the tab answers no rows.
+   */
+  departments?: {
+    targets(filter: { ids: string[]; none: boolean }): Promise<{ projects: OnlyOrExcept; people: OnlyOrExcept }>;
+    groups(
+      viewer: { id: string; roles: string[] },
+      pick: string | null,
+      includeInactive: boolean,
+    ): Promise<Array<{ id: string; name: string; code: string | null; active: boolean; companyName: string | null; heads: Array<{ name: string }>; projectIds: string[]; people: number }>>;
+  };
 }
 
 interface ReportDef {
@@ -200,8 +214,18 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     ]);
     return { projectIds: projectIds ?? [], peopleIds };
   }
-  const filterOf = async (req: FastifyRequest): Promise<ReportFilter> => ({ ...resolveFilter(req.query, timeZone), ...(await pickScopeOf(req)) });
-  const rangeOf = async (req: FastifyRequest) => ({ ...resolveRange(req.query, timeZone), ...(await pickScopeOf(req)) });
+  /** Department Management: the request's Department filter (?departmentIds=a,b or 'none'), on top of its scope. */
+  async function departmentOf(req: FastifyRequest): Promise<Pick<ReportFilter, 'departmentProjects' | 'departmentPeople'>> {
+    const raw = ((req.query ?? {}) as { departmentIds?: unknown }).departmentIds;
+    if (raw === undefined || raw === '') return {};
+    const parsed = typeof raw === 'string' ? parseDepartmentFilter(raw) : null;
+    if (!parsed) throw new ValidationError('Choose departments from the list.', { field: 'departmentIds' });
+    if (!deps.departments) return {};
+    const t = await deps.departments.targets(parsed);
+    return { departmentProjects: t.projects, departmentPeople: t.people };
+  }
+  const filterOf = async (req: FastifyRequest): Promise<ReportFilter> => ({ ...resolveFilter(req.query, timeZone), ...(await pickScopeOf(req)), ...(await departmentOf(req)) });
+  const rangeOf = async (req: FastifyRequest) => ({ ...resolveRange(req.query, timeZone), ...(await pickScopeOf(req)), ...(await departmentOf(req)) });
 
   /** What a branded export says about itself: the filters by name, the period, who and when. */
   async function metaFor(req: FastifyRequest, title: string, lang: Lang = 'en'): Promise<{ meta: ReportMeta; range: ReturnType<typeof resolveRange> }> {
@@ -241,6 +265,7 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
       // Reports date range: every section counts the period asked for (none asked: all time, the trend its 30 days).
       ...(range.asked ? { from: range.from, to: range.to } : {}),
       ...(await pickScopeOf(req)),
+      ...(await departmentOf(req)),
     };
     const bundle = await loadReportBundle(reportService, { filter, from: range.from, to: range.to });
     if (opts.format === 'xlsx') {
@@ -259,6 +284,44 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     app.get(`/reports/export.${format}`, adminOnly, async (req, reply) => {
       const { sections } = sectionsQuery.parse(req.query ?? {});
       return exportReport(req, reply, { title: 'Tasks report', file: 'tasks-report', sections, format });
+    });
+  }
+
+  /** Reports → Departments: one row per department the viewer sees (with the pick), figures over the report's filter. */
+  async function departmentRows(req: FastifyRequest): Promise<DepartmentReportRow[]> {
+    if (!deps.departments) return [];
+    const viewer = { id: req.user!.id, roles: req.user!.roles ?? [] };
+    const q = (req.query ?? {}) as { inactive?: unknown; departmentIds?: unknown };
+    const pick = await (deps.pickOf ?? NO_PICK)(req);
+    const chosen = typeof q.departmentIds === 'string' && q.departmentIds ? parseDepartmentFilter(q.departmentIds) : null;
+    const [groups, filter] = await Promise.all([
+      deps.departments.groups(viewer, pick, q.inactive === '1' || q.inactive === 'true'),
+      (async () => ({ ...resolveFilter(req.query, timeZone), ...(await pickScopeOf(req)) }))(),
+    ]);
+    const shown = chosen ? groups.filter((g) => chosen.ids.includes(g.id)) : groups;
+    const figures = await reportService.groupFigures(filter, new Map(shown.map((g) => [g.id, new Set(g.projectIds)])));
+    return shown.map((g) => ({
+      id: g.id,
+      name: g.name,
+      code: g.code,
+      active: g.active,
+      companyName: g.companyName,
+      heads: g.heads.map((h) => h.name),
+      people: g.people,
+      projects: g.projectIds.length,
+      ...figures.get(g.id)!,
+    }));
+  }
+  app.get('/reports/departments', adminOnly, async (req) => ({ data: await departmentRows(req) }));
+  for (const format of ['xlsx', 'pdf'] as const) {
+    app.get(`/reports/departments.${format}`, adminOnly, async (req, reply) => {
+      const lang = await requestLang(req);
+      const { meta, range } = await metaFor(req, words(lang).t('Departments report'), lang);
+      const rows = await departmentRows(req);
+      const m = { generatedAt: meta.generatedAt, timeZone, generatedBy: meta.generatedBy ?? null, from: range.asked ? range.from : null, to: range.asked ? range.to : null };
+      if (format === 'xlsx') return download(reply, XLSX_CONTENT_TYPE, reportFileName('departments-report', meta, 'xlsx'), departmentReportXlsx(rows, m, lang));
+      const company = deps.pdfBrand ? await deps.pdfBrand(req, null).catch(() => null) : null;
+      return download(reply, 'application/pdf', reportFileName('departments-report', meta, 'pdf'), departmentReportPdf(rows, m, company, lang));
     });
   }
 

@@ -94,6 +94,8 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'GET /reports/status': 'Reports (spec item 5): their companies’ projects only',
   'GET /reports/projects': 'Reports (spec item 5): their companies’ projects only',
   'GET /reports/workload': 'Reports (spec item 5): their companies’ projects only',
+  'GET /reports/departments': 'Reports → Departments: their companies’ departments, projects and people only',
+  'GET /reports/departments.${format}': 'Reports → Departments export: the same rows',
   'GET /reports/completion': 'Reports (spec item 5): their companies’ projects only',
   'GET /reports/timeseries': 'Reports (spec item 5): their companies’ projects only',
   'GET /reports/timeseries.csv': 'Reports export (spec item 5)',

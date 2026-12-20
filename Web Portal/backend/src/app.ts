@@ -1116,6 +1116,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.projectService && (deps.timelineSource || deps.workloadStore)) {
         await registerPlanningRoutes(api, {
           guard,
+          ...(deps.departments ? { departmentPeople: async (f: { ids: string[]; none: boolean }) => (await deps.departments!.service.reportTargets(f)).people } : {}),
           projectService: deps.projectService,
           timeline: deps.timelineSource,
           workload: deps.workloadStore,
@@ -1499,7 +1500,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.reportService) {
         // companies: every report and export follows the pick; its PDFs carry the scope's brand.
-        await registerReportRoutes(api, { reportService: deps.reportService, guard, names: deps.reportNames, pickOf, accessibleProjectIds, companyPeople, pdfBrand: scopeBrand, myProjectsOnly, ...(companies ? { isColleague: (v: { id: string; roles: string[] }, other: string) => companies.isColleague(v, other) } : {}) });
+        await registerReportRoutes(api, { reportService: deps.reportService, guard, names: deps.reportNames, pickOf, accessibleProjectIds, companyPeople, pdfBrand: scopeBrand, myProjectsOnly, ...(companies ? { isColleague: (v: { id: string; roles: string[] }, other: string) => companies.isColleague(v, other) } : {}), ...(deps.departments ? { departments: { targets: (f: { ids: string[]; none: boolean }) => deps.departments!.service.reportTargets(f), groups: (v: { id: string; roles: string[] }, pick: string | null, inactive: boolean) => deps.departments!.service.reportGroups(v, pick, inactive) } } : {}) });
       }
       if (deps.searchService) {
         // companies: both searches follow the pick; people are colleagues (with a pick, that company's).

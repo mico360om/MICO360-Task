@@ -13,9 +13,16 @@ import type { Holiday } from '../../lib/working-days';
 import { loadWorkload, type WorkloadStore } from './workload-service';
 import { projectArchived } from '../companies/project-archive';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
+import { parseDepartmentFilter } from '../departments/department-rules';
+import { keptBy, type OnlyOrExcept } from '../reports/report-service';
 
 export interface PlanningRouteDeps {
   guard: AuthGuard;
+  /**
+   * Department Management: ?departmentIds= on the Workload page shows only the department's people (suggestions still
+   * weigh everyone's load, as before). Absent: the parameter is ignored.
+   */
+  departmentPeople?: (filter: { ids: string[]; none: boolean }) => Promise<OnlyOrExcept>;
   projectService: Pick<ProjectService, 'listVisibleProjects' | 'getVisibleProject'>;
   /** Enables GET /timeline. */
   timeline?: TimelineSource;
@@ -159,9 +166,18 @@ export async function registerPlanningRoutes(app: FastifyInstance, deps: Plannin
       const days = deps.workingHoursFor ? (await deps.workingHoursFor(req, projectId)).days : hours.days;
       // 1.34.1 (review 7 Dec 2026, row 52): and its holidays, as KPIs and reminders count them.
       const holidays = deps.holidaysFor ? await deps.holidaysFor(req, projectId) : [];
-      return {
-        data: buildWorkload(rows, { week, timeZone, now: at, limit, workingDays: days, holidays, viewerId: viewer.id, scope, projectId, canChangeLimit: isEffectiveAdmin(req.user!) }),
-      };
+      const built = buildWorkload(rows, { week, timeZone, now: at, limit, workingDays: days, holidays, viewerId: viewer.id, scope, projectId, canChangeLimit: isEffectiveAdmin(req.user!) });
+      // Department Management: only the chosen departments' people (never adds anyone the page would not show).
+      const rawDept = typeof q.departmentIds === 'string' && q.departmentIds ? q.departmentIds : null;
+      if (rawDept) {
+        const parsed = parseDepartmentFilter(rawDept);
+        if (!parsed) throw new ValidationError('Choose departments from the list.', { field: 'departmentIds' });
+        if (deps.departmentPeople) {
+          const keep = await deps.departmentPeople(parsed);
+          return { data: { ...built, people: built.people.filter((p) => keptBy(keep, p.id)) } };
+        }
+      }
+      return { data: built };
     });
   }
 }

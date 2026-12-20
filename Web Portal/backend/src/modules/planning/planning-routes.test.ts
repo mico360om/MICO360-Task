@@ -321,6 +321,18 @@ describe('GET /workload', () => {
     await mv.close();
   });
 
+  it('Department Management: ?departmentIds= shows only the department’s people; a bad value is 400', async () => {
+    use(TEAM);
+    const departments = { service: { reportTargets: async (f: { ids: string[]; none: boolean }) => ({ projects: {}, people: f.none ? { except: ['omar'] } : { only: ['omar'] } }) } };
+    const d = await makeApp({ departments });
+    const only = await d.inject({ method: 'GET', url: `${url}&departmentIds=eng`, headers: await ADMIN() });
+    expect(only.json().data.people.map((p: { id: string }) => p.id)).toEqual(['omar']);
+    const none = await d.inject({ method: 'GET', url: `${url}&departmentIds=none`, headers: await ADMIN() });
+    expect(none.json().data.people.map((p: { id: string }) => p.id)).not.toContain('omar');
+    expect((await d.inject({ method: 'GET', url: `${url}&departmentIds=%3C%3E`, headers: await ADMIN() })).statusCode).toBe(400);
+    await d.close();
+  });
+
   it('lets an administrator see everyone, with the company limit and working days, and change the limit', async () => {
     use(TEAM);
     stored = { 'workload.dailyLimit': 6, 'meetings.workingHours': { days: [0, 1, 2, 3, 4], start: '08:00', end: '17:00' } };

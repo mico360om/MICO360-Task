@@ -205,3 +205,24 @@ describe('Departments on projects and people', () => {
     expect(f.personMatches('f-qa')).toBe(false);
   });
 });
+
+describe('Departments in reports (filter sets and the Departments tab)', () => {
+  it('a filter is "only" the chosen departments’ projects and people; with No department, "except" the others’', async () => {
+    const { svc } = setup();
+    const only = await svc.reportTargets({ ids: ['eng'], none: false });
+    expect(only.projects.only!.sort()).toEqual(['pc', 'pf']);
+    expect(only.people.only!.sort()).toEqual(['emp-c', 'gone']);
+    const none = await svc.reportTargets({ ids: [], none: true });
+    expect(none.projects.except!.sort()).toEqual(['pc', 'pf']);
+    expect(none.people.except!.sort()).toEqual(['emp-c', 'emp-f', 'gone', 'moved']);
+  });
+
+  it('the Departments tab: departments the viewer sees, with only the projects and people they see', async () => {
+    const { svc } = setup();
+    const mgr = await svc.reportGroups(MGR_C, null);
+    expect(mgr.map((d) => d.id).sort()).toEqual(['c-site', 'eng']);
+    expect(mgr.find((d) => d.id === 'eng')).toMatchObject({ projectIds: ['pc'], people: 1 });
+    const admin = await svc.reportGroups(ADMIN, 'co-f');
+    expect(admin.map((d) => d.id).sort()).toEqual(['eng', 'f-qa']);
+  });
+});

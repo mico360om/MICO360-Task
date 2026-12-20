@@ -360,6 +360,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /reports/completion': 'list',
   'GET /reports/projects': 'list',
   'GET /reports/workload': 'list',
+  // Department Management: the Reports page's Departments tab and its exports (the pick's departments).
+  'GET /reports/departments': 'list',
+  'GET /reports/departments.${format}': 'list',
   'GET /reports/timeseries': 'list',
   'GET /reports/timeseries.csv': 'list',
   'GET /reports/timeseries.pdf': 'list',
