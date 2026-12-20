@@ -133,6 +133,8 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
     async today(v: BirthdayViewer) {
       refuseClients(v);
       const { day } = companyDayAndHour(now(), deps.zone);
+      // Most days nobody celebrates: one indexed count instead of reading every staff member on each Dashboard.
+      if (store.anyBornOn && !(await store.anyBornOn(day))) return { day, people: [] };
       const people = await store.people();
       const born = people.filter((p) => p.id !== v.id && p.shared && p.month !== null && p.day !== null && isBirthdayOn({ month: p.month, day: p.day }, day));
       const teams = born.length ? await store.teammates(born.map((b) => b.id)) : new Map<string, Set<string>>();
@@ -168,7 +170,9 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
         .sort((a, b) => a.on.localeCompare(b.on) || nameOf(a.p).localeCompare(nameOf(b.p)))
         .map(({ p, on }) => ({ id: p.id, name: nameOf(p), jobTitle: profiles.get(p.id)?.jobTitle ?? null, avatarUrl: profiles.get(p.id)?.avatarUrl ?? null, month: p.month!, day: p.day!, on, today: on === day }));
       const names = new Map(people.map((p) => [p.id, nameOf(p)]));
-      const sent = (await data.greetings(year)).filter((g) => ids.has(g.userId)).map((g) => ({ id: g.userId, name: names.get(g.userId)!, day: g.day, sentAt: g.sentAt.toISOString(), toldCount: g.toldCount }));
+      // A private birthday's greeting is listed for administrators only: a Manager would otherwise learn its day.
+      const sharing = new Set(people.filter((p) => p.shared).map((p) => p.id));
+      const sent = (await data.greetings(year)).filter((g) => ids.has(g.userId) && (admin || sharing.has(g.userId))).map((g) => ({ id: g.userId, name: names.get(g.userId)!, day: g.day, sentAt: g.sentAt.toISOString(), toldCount: g.toldCount }));
       const missing = people
         .filter((p) => p.month === null || p.day === null)
         .map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, name: nameOf(p), email: profiles.get(p.id)?.email ?? '', jobTitle: profiles.get(p.id)?.jobTitle ?? null }))
@@ -182,7 +186,7 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
       const b = await data.own(userId).catch(() => null);
       if (!b || b.client || b.month === null || b.day === null) return {};
       const self = v.id === userId;
-      const admin = v.roles.includes('ADMIN');
+      const admin = isEffectiveAdmin(v); // an administrator in Manager View sees what a Manager sees
       if (!b.shared && !self && !admin) return {};
       return { birthday: { month: b.month, day: b.day, ...(self || admin ? { year: b.year } : {}), shared: b.shared } };
     },

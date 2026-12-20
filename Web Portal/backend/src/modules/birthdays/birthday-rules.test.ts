@@ -79,3 +79,15 @@ describe('close circle and words', () => {
     expect(birthdayText({ month: 3, day: 15, year: null }, 'ar')).toBe('15 مارس');
   });
 });
+
+describe('review fixes (20 Dec)', () => {
+  it('an Excel date in the current year keeps no year; 29 Feb joins 28 Feb in other years', async () => {
+    const { parseBirthdayCell, birthdaysOn } = await import('./birthday-rules');
+    const now = new Date('2026-12-20T10:00:00Z');
+    const r = parseBirthdayCell('2026-03-15', now);
+    expect(r).toEqual({ ok: true, value: { month: 3, day: 15, year: null } });
+    expect(parseBirthdayCell('15/03/1990', now)).toEqual({ ok: true, value: { month: 3, day: 15, year: 1990 } });
+    expect(birthdaysOn('2027-02-28')).toEqual([{ month: 2, day: 28 }, { month: 2, day: 29 }]);
+    expect(birthdaysOn('2028-02-28')).toEqual([{ month: 2, day: 28 }]);
+  });
+});

@@ -107,3 +107,28 @@ describe('birthdays: who sees what', () => {
     await expect(s.service.manage({ ...ADMIN, managerView: true }, null)).rejects.toMatchObject({ status: 403 });
   });
 });
+
+describe('birthdays: review fixes (20 Dec)', () => {
+  it('a private birthday’s greeting is listed for administrators only; Manager View sees no private card', async () => {
+    const ppl = [person('amal', { month: 12, day: 20 }), person('omar', { month: 12, day: 20, shared: false }), person('boss'), person('hana', { companyIds: ['fabrikam'], month: 12, day: 20 })];
+    const s = setup(ppl, { years: { omar: 1985 } });
+    const store = createMemoryBirthdayStore({ people: ppl });
+    for (const id of ['amal', 'omar', 'hana']) await store.store.claimGreeting(id, 2026, '2026-12-20');
+    const s2 = createBirthdayService({
+      store: store.store,
+      data: {
+        own: async () => null,
+        save: async () => undefined,
+        profiles: async (ids) => new Map(ids.map((id) => [id, { email: '', jobTitle: null, avatarUrl: null }])),
+        greetings: async () => [...store.greetings].map(([k, v]) => ({ userId: k.split(':')[0]!, day: v.day, sentAt: NOW, toldCount: v.told })),
+        managerCompanyIds: async (v) => (v.id === 'boss' ? ['contoso', 'fabrikam'] : []),
+      },
+      zone: 'Asia/Muscat',
+      now: () => NOW,
+      audit: async () => undefined,
+    });
+    expect((await s2.manage(ADMIN, null)).sent.map((x) => x.id).sort()).toEqual(['amal', 'hana', 'omar']);
+    expect((await s2.manage(EMP('boss'), null)).sent.map((x) => x.id)).not.toContain('omar');
+    expect(await s.service.cardExtra({ ...ADMIN, managerView: true }, 'omar')).toEqual({});
+  });
+});

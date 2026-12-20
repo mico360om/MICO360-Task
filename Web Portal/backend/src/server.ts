@@ -3809,7 +3809,7 @@ async function main(): Promise<void> {
   // Arabic version, stage F: PDFs and Excel files are made in the language of the person who downloads them.
   setExportLangSource((userId) => userExportLang(prisma, userId));
   // Birthdays (owner, 20 Dec 2026): from 08:00 company time, once a year, the person is greeted and everyone told
-  // gets ONE list a day (their close circle first). Checked every hour on one instance (lock `birthday-sweep`), so a
+  // gets ONE list a day (their close circle first). Checked every 15 minutes on one instance (lock `birthday-sweep`), so a
   // birthday entered late is still told today; a day the server was down is skipped. BIRTHDAY_CLOCK_OFFSET_MS,
   // BIRTHDAY_SWEEP_MS and BIRTHDAY_SPREAD_MS are for a TEST server only (ignored in production).
   const birthdayTestEnv = (name: string) => (env.NODE_ENV !== 'production' ? Number(process.env[name] ?? 0) || 0 : 0);
@@ -3838,7 +3838,8 @@ async function main(): Promise<void> {
       await birthdaySweep.run();
     }).catch(sweepFailed('birthday-sweep', 'birthday sweep'));
   const birthdaySweepMs = birthdayTestEnv('BIRTHDAY_SWEEP_MS');
-  jobs.every(birthdaySweepMs || 60 * 60_000, runBirthdays, { firstAfterMs: birthdaySweepMs || 2 * 60_000 });
+  // Every 15 minutes (the claims make repeats harmless; most days one indexed count): greeted soon after 08:00.
+  jobs.every(birthdaySweepMs || 15 * 60_000, runBirthdays, { firstAfterMs: birthdaySweepMs || 2 * 60_000 });
 
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.

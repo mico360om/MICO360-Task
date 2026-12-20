@@ -44,6 +44,9 @@ export interface SweepPerson {
 export interface BirthdayStore {
   /** Every active staff member (not deactivated, not removed, no client account). */
   people(): Promise<SweepPerson[]>;
+  /** Whether any active staff member has a birthday on this company day (a cheap indexed check, so the hourly
+   *  check and every Dashboard skip reading everyone on the ~364 days nobody celebrates). Optional: absent → read all. */
+  anyBornOn?(day: string): Promise<boolean>;
   /** For each of these people: who shares a live project with them (its team). */
   teammates(personIds: string[]): Promise<Map<string, Set<string>>>;
   /** Claim this year's greeting (false: already greeted this year). */
@@ -98,6 +101,7 @@ export function createBirthdaySweep(d: BirthdaySweepDeps) {
   async function run(): Promise<{ greeted: number; told: number }> {
     const { day, year, hour } = companyDayAndHour(d.now(), d.zone);
     if (hour < BIRTHDAY_HOUR) return { greeted: 0, told: 0 };
+    if (d.store.anyBornOn && !(await d.store.anyBornOn(day))) return { greeted: 0, told: 0 };
     const people = await d.store.people();
     const today = people.filter((p) => p.month !== null && p.day !== null && isBirthdayOn({ month: p.month, day: p.day }, day));
     if (today.length === 0) return { greeted: 0, told: 0 };

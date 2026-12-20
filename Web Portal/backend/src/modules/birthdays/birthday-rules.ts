@@ -49,8 +49,15 @@ const monthOf = (word: string): number => {
 const SERIAL_MIN = 1000;
 const SERIAL_MAX = 80000;
 
-/** An import cell → a birthday (day first: 15/03, 15 March, March 15, 1990-03-15, an Excel date number). */
+/** An import cell → a birthday (day first: 15/03, 15 March, March 15, 1990-03-15, an Excel date number).
+ *  A year equal to this year is dropped: Excel turns a typed "15/03" into a full date in the current year, and nobody
+ *  on the staff was born this year. */
 export function parseBirthdayCell(cell: string, now: Date): BirthdayResult {
+  const r = parseCell(cell, now);
+  return r.ok && r.value.year === now.getUTCFullYear() ? { ok: true, value: { ...r.value, year: null } } : r;
+}
+
+function parseCell(cell: string, now: Date): BirthdayResult {
   const raw = cell.trim();
   const notOne: BirthdayResult = { ok: false, problem: `“${raw}” isn’t a birthday. Use a day and month such as 15 March or 15/03.` };
   const num = (s: string | undefined) => (s === undefined ? null : Number(s));
@@ -71,6 +78,14 @@ export function parseBirthdayCell(cell: string, now: Date): BirthdayResult {
     return checkBirthday({ year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate() }, now);
   }
   return notOne;
+}
+
+/** The (month, day) pairs celebrated on a company day: 29 February joins 28 February in other years. */
+export function birthdaysOn(ymd: string): { month: number; day: number }[] {
+  const y = Number(ymd.slice(0, 4));
+  const mo = Number(ymd.slice(5, 7));
+  const d = Number(ymd.slice(8, 10));
+  return mo === 2 && d === 28 && !isLeap(y) ? [{ month: 2, day: 28 }, { month: 2, day: 29 }] : [{ month: mo, day: d }];
 }
 
 /** Is a birthday celebrated on this company day ('YYYY-MM-DD')? 29 February: on 28 February in a year without one. */

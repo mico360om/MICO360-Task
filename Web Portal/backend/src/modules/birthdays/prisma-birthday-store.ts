@@ -8,6 +8,7 @@ import { liveProjectWhere } from '../companies/project-archive';
 import { managerCompanyIds } from '../auth/company-manager';
 import type { Lang } from '../../lib/i18n-core';
 import type { BirthdayStore, SweepPerson } from './birthday-sweep';
+import { birthdaysOn } from './birthday-rules';
 import type { BirthdayData } from './birthday-service';
 
 /** Projects whose team counts as a close circle: live (not archived by either rule), not deleted, not finished. */
@@ -17,6 +18,12 @@ const langOf = (locale: string | null | undefined): Lang => (locale === 'ar' ? '
 
 export function createPrismaBirthdayStore(prisma: PrismaClient): BirthdayStore & BirthdayData {
   return {
+    async anyBornOn(day: string): Promise<boolean> {
+      const n = await prisma.user.count({
+        where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE, OR: birthdaysOn(day).map((b) => ({ birthMonth: b.month, birthDay: b.day })) },
+      });
+      return n > 0;
+    },
     async people(): Promise<SweepPerson[]> {
       const rows = await prisma.user.findMany({
         where: { deletedAt: null, status: 'ACTIVE', ...STAFF_ONLY_WHERE },
