@@ -1,3 +1,4 @@
+import { isEffectiveAdmin } from '../auth/manager-view';
 import { Prisma } from '@prisma/client';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isClientRoles } from '../clients/client-kind';
@@ -32,6 +33,8 @@ export interface DeptChip {
   name: string;
   active: boolean;
   companyId: string | null;
+  /** On a project: a company department of a company the project is no longer in (kept, and flagged). */
+  misfit?: true;
 }
 
 export interface DeptPerson {
@@ -92,6 +95,8 @@ export interface DepartmentStore {
 export interface DeptViewer {
   id: string;
   roles: string[];
+  /** Manager View (users.managerView): an administrator then manages no departments — they are settings. */
+  managerView?: boolean;
   ip?: string | null;
 }
 
@@ -175,6 +180,9 @@ export interface UpdateInput {
   companyId?: string | null;
 }
 
+/** People listed under each department the Search page finds (its page lists them all). */
+const SEARCH_PEOPLE_MAX = 12;
+
 export function createDepartmentService(deps: DepartmentServiceDeps) {
   const { store, access } = deps;
   const now = deps.now ?? (() => new Date());
@@ -184,8 +192,11 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     if (isClientRoles(v.roles)) throw new NotFoundError('Not found.');
   }
 
+  // Managing departments is a setting: an administrator in Manager View is a non-administrator here (as everywhere
+  // else on the site); seeing them stays the administrator's (the work).
   async function manager(v: DeptViewer) {
-    return { admin: isAdmin(v), managerCompanyIds: isAdmin(v) ? [] : await access.managerCompanyIds(v) };
+    const admin = isEffectiveAdmin(v);
+    return { admin, managerCompanyIds: admin ? [] : await access.managerCompanyIds(v) };
   }
 
   /** The departments a viewer sees: administrators all; anyone else shared + their companies' (∩ the pick). */
@@ -325,11 +336,24 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     const text = q.trim().toLowerCase();
     if (text.length < 1) return [];
     const names = await store.companyNames();
-    return (await seen(v, pick))
+    const found = (await seen(v, pick))
       .filter((d) => d.name.toLowerCase().includes(text) || (d.code ?? '').toLowerCase().includes(text))
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
-      .slice(0, 10)
-      .map((d) => ({ ...chipOf(d), code: d.code, companyName: d.companyId ? (names.get(d.companyId) ?? null) : null }));
+      .slice(0, 10);
+    if (found.length === 0) return [];
+    // Design: people are searchable by their department — each found department brings its active people, only the
+    // ones the viewer already knows (the department page's rule), A–Z, a few each (the department page has them all).
+    const [vis, people] = await Promise.all([visibleOf(v, pick), store.peopleIn(found.map((d) => d.id))]);
+    return found.map((d) => {
+      const mine = people.filter((p) => p.departmentId === d.id && p.active && vis.personSeen(p)).sort(byName);
+      return {
+        ...chipOf(d),
+        code: d.code,
+        companyName: d.companyId ? (names.get(d.companyId) ?? null) : null,
+        people: mine.slice(0, SEARCH_PEOPLE_MAX).map((p) => ({ id: p.id, name: p.name, jobTitle: p.jobTitle, avatarUrl: p.avatarUrl })),
+        peopleCount: mine.length,
+      };
+    });
   }
 
   async function create(v: DeptViewer, input: CreateInput): Promise<DeptRow> {
@@ -378,9 +402,12 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
       if (input.companyId !== null && !(await store.companyNames()).has(input.companyId)) throw new ValidationError('Choose a company.', { field: 'companyId' });
       if (input.companyId !== null) {
         const target = { companyId: input.companyId };
-        const [people, links] = await Promise.all([store.peopleIn([id]), store.links({ departmentIds: [id] })]);
+        const [people, links, headRows] = await Promise.all([store.peopleIn([id]), store.links({ departmentIds: [id] }), store.heads([id])]);
         const projects = await store.projects(links.map((l) => l.projectId));
-        const misfits = [...people.filter((p) => !fits(target, p.companyIds)).map((p) => p.name), ...projects.filter((p) => !fits(target, p.companyIds)).map((p) => `${p.name} (${p.code})`)];
+        // Design §4: only when every current use fits — its people, its projects and its Heads.
+        const inIt = new Set(people.map((p) => p.id));
+        const heads = (await store.people(headRows.map((h) => h.userId).filter((u) => !inIt.has(u)))).filter((p) => !fits(target, p.companyIds));
+        const misfits = [...people.filter((p) => !fits(target, p.companyIds)).map((p) => p.name), ...heads.map((p) => p.name), ...projects.filter((p) => !fits(target, p.companyIds)).map((p) => `${p.name} (${p.code})`)];
         if (misfits.length) throw new HttpError(DEPT_WORDS.moveRefused, 'MOVE_REFUSED', 409, { misfits: misfits.slice(0, 50) });
       }
       patch.companyId = input.companyId;
@@ -450,10 +477,15 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     if (projectIds.length === 0) return out;
     const links = await store.links({ projectIds });
     if (links.length === 0) return out;
-    const rows = new Map((await store.all()).map((d) => [d.id, d]));
+    const [all, projects] = await Promise.all([store.all(), store.projects([...new Set(links.map((l) => l.projectId))])]);
+    const rows = new Map(all.map((d) => [d.id, d]));
+    const companiesOf = new Map(projects.map((p) => [p.id, p.companyIds]));
     for (const l of links) {
       const d = rows.get(l.departmentId);
-      if (d) out.set(l.projectId, [...(out.get(l.projectId) ?? []), chipOf(d)].sort(byName));
+      if (!d) continue;
+      const theirs = companiesOf.get(l.projectId);
+      const chip = theirs && !fits(d, theirs) ? { ...chipOf(d), misfit: true as const } : chipOf(d);
+      out.set(l.projectId, [...(out.get(l.projectId) ?? []), chip].sort(byName));
     }
     return out;
   }
@@ -468,9 +500,13 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     if (wanted.length > MAX_PROJECT_DEPTS) throw new ValidationError(`At most ${MAX_PROJECT_DEPTS} departments.`, { field: 'departmentIds' });
     const before = (await store.links({ projectIds: [project.id] })).map((l) => l.departmentId);
     const rows = new Map((await store.all()).map((d) => [d.id, d]));
+    // A company-only department is attached only by someone who sees it: an administrator, or a member of its company
+    // (a project shared by two companies never lets one company's people use the other's departments).
+    const mine = isAdmin(v) ? null : new Set(await access.memberCompanyIds(v.id));
     for (const id of wanted) {
       if (before.includes(id)) continue;
       const d = rows.get(id);
+      if (d && d.companyId !== null && mine && !mine.has(d.companyId)) throw new ForbiddenError(DEPT_WORDS.refused);
       if (!d || !usableIn(d, project.companyIds)) throw new ValidationError(DEPT_WORDS.notUsableProject, { field: 'departmentIds' });
     }
     const added = wanted.filter((id) => !before.includes(id));

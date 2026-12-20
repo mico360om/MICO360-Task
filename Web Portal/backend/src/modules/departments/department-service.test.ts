@@ -245,3 +245,57 @@ describe('Departments: heads and deleted projects (final review)', () => {
     expect((await svc.get(ADMIN, 'eng')).projects.map((p) => p.id).sort()).toEqual(['pc', 'pf']);
   });
 });
+
+describe('Departments: no unauthorised access (follow-up review)', () => {
+  it('a non-admin can’t attach another company’s department to a project, even one that project shares (403)', async () => {
+    const { svc, mem } = setup();
+    const both = { id: 'pc', companyIds: ['co-c', 'co-f'] }; // a project in both companies, changed by a Contoso-only employee
+    await expect(svc.setProjectDepartments(EMP_C, both, ['eng', 'f-qa'])).rejects.toMatchObject({ status: 403 });
+    expect((await mem.store.links({ projectIds: ['pc'] })).map((l) => l.departmentId)).toEqual(['eng']); // unchanged
+    // Their own company's and shared departments still attach; a Fabrikam member may attach Fabrikam's; admins any.
+    expect((await svc.setProjectDepartments(EMP_C, both, ['eng', 'c-site'])).map((d) => d.id).sort()).toEqual(['c-site', 'eng']);
+    expect((await svc.setProjectDepartments(EMP_F, both, ['eng', 'c-site', 'f-qa'])).map((d) => d.id).sort()).toEqual(['c-site', 'eng', 'f-qa']);
+    expect((await svc.setProjectDepartments(ADMIN, both, ['f-qa'])).map((d) => d.id)).toEqual(['f-qa']);
+  });
+
+  it('an administrator in Manager View can’t manage departments (they are settings); off again, they can', async () => {
+    const { svc } = setup();
+    const MV: DeptViewer = { id: 'admin', roles: ['ADMIN'], managerView: true };
+    await expect(svc.create(MV, { name: 'Logistics', companyId: null })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.update(MV, 'eng', { name: 'Engineering Office' })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.update(MV, 'c-site', { active: false })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.setHeads(MV, 'eng', ['emp-c'])).rejects.toMatchObject({ status: 403 });
+    await expect(svc.remove(MV, 'eng')).rejects.toMatchObject({ status: 403 });
+    expect((await svc.list(MV, { pick: null })).every((d) => d.canManage === false)).toBe(true);
+    expect((await svc.list(MV, { pick: null })).map((d) => d.id).sort()).toEqual(['c-site', 'eng', 'f-qa']); // still sees the work
+    expect((await svc.update(ADMIN, 'eng', { name: 'Engineering Office' })).name).toBe('Engineering Office');
+  });
+
+  it('moving into a company checks its Heads too: a Head outside that company is named and the move refused', async () => {
+    const { svc, mem } = setup({ links: [], people: [person('emp-c', 'Amal Contoso', null, ['co-c']), person('emp-f', 'Omar Fabrikam', null, ['co-f'])], heads: [{ departmentId: 'eng', userId: 'emp-f' }] });
+    await expect(svc.update(ADMIN, 'eng', { companyId: 'co-c' })).rejects.toMatchObject({ status: 409, code: 'MOVE_REFUSED', details: { misfits: ['Omar Fabrikam'] } });
+    expect(mem.rows.find((r) => r.id === 'eng')!.companyId).toBeNull();
+    await mem.store.setHeads('eng', ['emp-c']);
+    expect((await svc.update(ADMIN, 'eng', { companyId: 'co-c' })).companyId).toBe('co-c');
+  });
+});
+
+describe('Departments on a project that no longer fit (keep it, and flag it)', () => {
+  it('a project’s company department outside its companies comes back flagged; shared and fitting ones never', async () => {
+    const { svc } = setup({ links: [{ projectId: 'pc', departmentId: 'eng' }, { projectId: 'pc', departmentId: 'c-site' }, { projectId: 'pc', departmentId: 'f-qa' }] });
+    const chips = (await svc.projectDepartments(['pc'])).get('pc')!;
+    expect(chips.map((c) => [c.id, c.misfit === true])).toEqual([['eng', false], ['f-qa', true], ['c-site', false]]);
+    expect(chips.find((c) => c.id === 'eng')).not.toHaveProperty('misfit');
+  });
+});
+
+describe('Departments: people found by their department’s name (Search page)', () => {
+  it('a department found by name lists its active people — only the ones the viewer already knows', async () => {
+    const { svc } = setup();
+    const mine = await svc.search(EMP_C, 'engin', null);
+    expect(mine.map((d) => [d.id, d.people.map((p) => p.name)])).toEqual([['eng', ['Amal Contoso']]]); // not the inactive Old Person
+    expect((await svc.search(EMP_F, 'engin', null))[0]!.people).toEqual([]); // nobody Fabrikam’s employee doesn’t know
+    expect((await svc.search(ADMIN, 'site', null))[0]!.people.map((p) => p.name)).toEqual(['Moved Person']);
+    expect(Object.keys((await svc.search(ADMIN, 'engin', null))[0]!.people[0]!).sort()).toEqual(['avatarUrl', 'id', 'jobTitle', 'name']);
+  });
+});

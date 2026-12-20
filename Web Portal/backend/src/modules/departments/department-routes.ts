@@ -46,7 +46,7 @@ export async function registerDepartmentRoutes(app: FastifyInstance, deps: Depar
   const viewer = (req: FastifyRequest): DeptViewer => {
     const roles = req.user!.roles ?? [];
     if (isClientRoles(roles)) throw new NotFoundError('Not found.');
-    return { id: req.user!.id, roles, ip: req.ip ?? null };
+    return { id: req.user!.id, roles, ...(req.user!.managerView ? { managerView: true } : {}), ip: req.ip ?? null };
   };
   const pick = async (req: FastifyRequest) => (deps.pickOf ? await deps.pickOf(req) : null);
   const auth = { preHandler: guard.authenticate };
