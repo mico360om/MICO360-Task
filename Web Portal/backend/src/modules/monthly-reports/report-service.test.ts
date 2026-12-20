@@ -209,6 +209,69 @@ describe('writing a report', () => {
     expect(audits).toEqual([]); // autosaves are not audited
   });
 
+  it('a submitter taken off the assignment gets 404 everywhere', async () => {
+    const s = service();
+    await s.save(sub2, 'mar', { answers: ANSWERS, version: 0 });
+    const a = (await mem.store.assignments()).find((x) => x.submitterIds.includes('sub2'))!;
+    await mem.store.updateAssignment(a.id, { ...a, submitterIds: ['sub'] });
+    await expect(s.get(sub2, 'mar')).rejects.toMatchObject({ status: 404 });
+    await expect(s.save(sub2, 'mar', { answers: ANSWERS, version: 1 })).rejects.toMatchObject({ status: 404 });
+    await expect(s.history(sub2, 'mar')).rejects.toMatchObject({ status: 404 });
+    await expect(s.uploadFile(sub2, 'mar', 'f_files', { filename: 'a.pdf', mimeType: 'application/pdf', content: PDF })).rejects.toMatchObject({ status: 404 });
+    expect((await s.list(sub2)).length).toBe(0);
+  });
+
+  it('a take-over is kept as a SAVED event at once (not only in memory)', async () => {
+    await service().save(sub, 'mar', { answers: ANSWERS, version: 0 });
+    clock = new Date(clock.getTime() + 60_000);
+    await service().lock(sub2, 'mar', true); // a fresh service: nothing carried in memory
+    expect(mem.events().filter((e) => e.type === 'SAVED').map((e) => [e.actorId, e.meta])).toEqual([
+      ['sub', null],
+      ['sub2', { tookOverFrom: 'sub' }],
+    ]);
+  });
+
+  it('reading reuses figures under 5 minutes old and writes only when they changed', async () => {
+    const s = service();
+    let calls = 0;
+    const counting = createReportService({ store: mem.store, figures: { ...source, async projectMonth(...args) { calls += 1; return source.projectMonth(...args); } }, files, zone: 'Asia/Muscat', now: () => clock, notify: async () => undefined });
+    await s.save(sub, 'mar', { answers: ANSWERS, version: 0 });
+    const at = mem.reports()[0]!.figuresAt;
+    await counting.get(sub, 'mar');
+    expect(calls).toBe(0); // under 5 minutes: reused
+    clock = new Date(clock.getTime() + 6 * 60_000);
+    await counting.get(sub, 'mar');
+    expect(calls).toBe(1);
+    expect(mem.reports()[0]!.figuresAt).toEqual(at); // unchanged: nothing written
+    finished = 5;
+    clock = new Date(clock.getTime() + 6 * 60_000);
+    expect((await counting.get(sub, 'mar')).figures!.tasks.finished).toBe(5);
+    expect(mem.reports()[0]!.figuresAt).toEqual(clock);
+    await counting.comment(rev, 'mar', { body: 'Looks fine' });
+    expect(calls).toBe(2); // the comment's reply reused them
+  });
+
+  it('files follow the edit lock: refused while someone else holds it, and the lease is refreshed', async () => {
+    const s = service();
+    await s.save(sub, 'mar', { answers: ANSWERS, version: 0 });
+    await expect(s.uploadFile(sub2, 'mar', 'f_files', { filename: 'a.pdf', mimeType: 'application/pdf', content: PDF })).rejects.toMatchObject({ status: 409, code: 'REPORT_LOCKED', details: { holder: { id: 'sub', name: 'Amal Haddad' } } });
+    expect(files.files.size).toBe(0);
+    clock = new Date(clock.getTime() + 4 * 60_000);
+    const up = await s.uploadFile(sub, 'mar', 'f_files', { filename: 'a.pdf', mimeType: 'application/pdf', content: PDF });
+    expect(mem.reports()[0]!.lockedUntil).toEqual(new Date(clock.getTime() + 5 * 60_000));
+    await expect(s.removeFile(sub2, 'mar', up.id)).rejects.toMatchObject({ status: 409, code: 'REPORT_LOCKED' });
+    expect(files.files.size).toBe(1);
+  });
+
+  it('the 10-file limit holds when uploads race', async () => {
+    const s = service();
+    for (let i = 0; i < 9; i++) await s.uploadFile(sub, 'mar', 'f_files', { filename: `p${i}.pdf`, mimeType: 'application/pdf', content: PDF });
+    const both = await Promise.allSettled([0, 1].map((i) => s.uploadFile(sub, 'mar', 'f_files', { filename: `r${i}.pdf`, mimeType: 'application/pdf', content: PDF })));
+    expect(both.some((x) => x.status === 'rejected')).toBe(true);
+    expect((await mem.store.files('mar')).length).toBeLessThanOrEqual(10);
+    expect(files.files.size).toBe((await mem.store.files('mar')).length);
+  });
+
   it('the figures are stored with each save', async () => {
     await service().save(sub, 'mar', { answers: ANSWERS, version: 0 });
     expect(mem.reports()[0]).toMatchObject({ figures: { tasks: { finished: 4 } }, figuresAt: clock, figuresFinal: false });
@@ -284,12 +347,31 @@ describe('moving a report', () => {
     ]);
   });
 
-  it('whoever submitted cannot approve it (unless an administrator)', async () => {
+  it('whoever submitted cannot approve it, administrators included (separation of duties)', async () => {
     await setup([report('mar', { status: 'SUBMITTED', submittedById: 'rev', answers: ANSWERS })]);
     clock = new Date('2027-04-03T08:00:00Z');
     await expect(service().act(rev, 'mar', 'approve')).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
     await setup([report('mar', { status: 'SUBMITTED', submittedById: 'admin', answers: ANSWERS })]);
-    expect((await service().act(admin, 'mar', 'approve')).report.status).toBe('APPROVED');
+    await expect(service().act(admin, 'mar', 'approve')).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
+    expect((await service().act(rev, 'mar', 'approve')).report.status).toBe('APPROVED');
+  });
+
+  it('the page is told when approval is blocked as their own, and when no one else could approve', async () => {
+    await setup([report('mar', { status: 'SUBMITTED', submittedById: 'admin', answers: ANSWERS })]);
+    clock = new Date('2027-04-03T08:00:00Z');
+    let can = (await service().get(admin, 'mar')).can;
+    expect(can).toMatchObject({ approve: false, approveBlockedOwn: true });
+    expect(can).not.toHaveProperty('noOtherReviewer'); // the named reviewer "rev" can
+    const a = (await mem.store.assignments()).find((x) => x.reviewerIds.includes('rev') && x.targets[0]!.kind === 'PROJECT')!;
+    await mem.store.updateAssignment(a.id, { ...a, reviewerIds: [] });
+    can = (await service().get(admin, 'mar')).can;
+    expect(can).toMatchObject({ approve: false, approveBlockedOwn: true, noOtherReviewer: true });
+    expect((await service().get(rev, 'mar').catch(() => null))).toBeNull(); // no longer a reviewer
+    // Someone else's submission: no flags.
+    await setup([report('mar', { status: 'SUBMITTED', submittedById: 'sub', answers: ANSWERS })]);
+    can = (await service().get(admin, 'mar')).can;
+    expect(can.approve).toBe(true);
+    expect(can).not.toHaveProperty('approveBlockedOwn');
   });
 
   it('reopen is for administrators only, needs a reason and counts', async () => {

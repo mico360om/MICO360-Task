@@ -8,7 +8,8 @@ import type { KpiSource } from '../kpis/kpi-source';
 import type { SnapshotStore, TargetStore } from '../kpis/kpi-stores';
 import { KPI_OPEN_TASK_WHERE, KPI_TASK_WHERE } from '../kpis/kpi-task-scope';
 import type { ProjectHealthDetail } from '../project-health/health-service';
-import { createFiguresSource, type FigureParts, type FiguresSource, type HealthRag, type KpiSpan, type MonthActivity, type ProjectHealthNow } from './report-figures';
+import { createFiguresSource, type FigureParts, type FiguresSource, type KpiSpan, type MonthActivity, type ProjectHealthNow } from './report-figures';
+import { neutralHealth } from './neutral-health';
 
 /**
  * Monthly reports: the figures' database side (read-only). The KPI counters come from the KPI engine (live) and the
@@ -28,7 +29,8 @@ const COUNTER_KEYS: (keyof Counters)[] = ['completed', 'dueDone', 'onTime', 'lat
 const pickCounters = (c: Counters): Counters => Object.fromEntries(COUNTER_KEYS.map((k) => [k, c[k]])) as unknown as Counters;
 const OPEN_ACTION = ['OPEN', 'IN_PROGRESS', 'PENDING'] as const;
 const HELD = ['IN_PROGRESS', 'COMPLETED'] as const;
-const RAGS: readonly HealthRag[] = ['GREEN', 'AMBER', 'RED'];
+/** How many projects' health is read at once (a department's projects). */
+const HEALTH_BATCH = 5;
 
 export function createPrismaFigureParts(d: PrismaFiguresDeps): FigureParts {
   const { prisma, timeZone: tz } = d;
@@ -95,14 +97,14 @@ export function createPrismaFigureParts(d: PrismaFiguresDeps): FigureParts {
     },
 
     async health(projectIds) {
+      // Neutral, count-only words (no task or milestone titles, no names); a few projects at a time.
       const out = new Map<string, ProjectHealthNow>();
-      for (const id of projectIds) {
-        const h = await d.health(id).catch(() => null);
-        if (!h || !RAGS.includes(h.rag as HealthRag)) continue;
-        out.set(id, {
-          rag: h.rag as HealthRag,
-          reasons: h.reasons.map((r) => ({ code: r.code, text: r.text })),
-          risks: h.risks.map((r) => ({ code: r.code, text: r.title })),
+      for (let i = 0; i < projectIds.length; i += HEALTH_BATCH) {
+        const batch = projectIds.slice(i, i + HEALTH_BATCH);
+        const got = await Promise.all(batch.map((id) => d.health(id).catch(() => null)));
+        batch.forEach((id, j) => {
+          const h = neutralHealth(got[j] ?? null);
+          if (h) out.set(id, h);
         });
       }
       return out;

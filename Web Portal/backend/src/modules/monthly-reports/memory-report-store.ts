@@ -65,6 +65,8 @@ export function createMemoryReportStore(seed: {
   /** companyId → its company Managers (active staff with the Manager role). */
   managers?: Record<string, string[]>;
   trainingManagers?: string[];
+  /** Active administrators. */
+  admins?: string[];
   /** The clock events and files are stamped with (default: a fixed day). */
   clock?: () => Date;
 } = {}) {
@@ -79,7 +81,7 @@ export function createMemoryReportStore(seed: {
   const events: Array<ReportEventRow & { at: Date }> = [];
   const files: ReportFileRow[] = [];
   const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
-    const when = clock();
+    const when = e.at ?? clock();
     return { id: id('e'), reportId: e.reportId, actorId: e.actorId, type: e.type, fieldId: e.fieldId ?? null, body: e.body ?? null, meta: e.meta === undefined ? null : clone(e.meta), version: e.version ?? 0, createdAt: when, at: when };
   };
   const rowOfEvent = (e: ReportEventRow & { at: Date }): ReportEventRow => {
@@ -289,6 +291,9 @@ export function createMemoryReportStore(seed: {
     },
     async companyManagers(companyId) {
       return [...(seed.managers?.[companyId] ?? [])];
+    },
+    async activeAdminIds() {
+      return [...(seed.admins ?? [])];
     },
     async allDistribution() {
       return [...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey })));

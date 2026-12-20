@@ -37,9 +37,10 @@ describe('who may', () => {
       expect(allowed(a, who({ submitter: true }))).toBe(false);
     }
   });
-  it('own submission cannot be approved by a non-admin, but by an admin', () => {
+  it('own submission cannot be approved by anyone, administrators included', () => {
     expect(allowed('approve', who({ reviewer: true, submitter: true, isOwnSubmission: true }))).toBe(false);
-    expect(allowed('approve', who({ admin: true, isOwnSubmission: true }))).toBe(true);
+    expect(allowed('approve', who({ admin: true, isOwnSubmission: true }))).toBe(false);
+    expect(allowed('approve', who({ admin: true }))).toBe(true);
   });
   it('reopen is admin only; anyone involved may comment; outsiders may not', () => {
     expect(allowed('reopen', who({ reviewer: true }))).toBe(false);

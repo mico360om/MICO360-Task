@@ -137,6 +137,8 @@ export interface ReportEventData {
   body?: string | null;
   meta?: unknown;
   version?: number;
+  /** When it happened (default: the database's clock); SAVED lines use the service's clock so they merge by it. */
+  at?: Date;
 }
 
 export type ReportStatusValue = 'PENDING' | 'DRAFT' | 'SUBMITTED' | 'UNDER_REVIEW' | 'RETURNED' | 'APPROVED';
@@ -311,4 +313,6 @@ export interface ReportStore {
   companyManagers(companyId: string): Promise<string[]>;
   /** Every distribution row (all scopes): who is on which consolidated report's list. */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
+  /** Active staff administrators (who may approve when no reviewer other than the submitter is left). */
+  activeAdminIds(): Promise<string[]>;
 }

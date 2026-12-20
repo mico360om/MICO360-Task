@@ -123,7 +123,9 @@ export async function registerMonthlyReportRoutes(app: FastifyInstance, deps: Mo
     const reportId = rid(req);
     await service.checkUpload(v, reportId); // 404 / 403 before the file is read
     const { file, fields } = await readUpload(req);
-    const fieldId = (fields.fieldId ?? '').trim();
+    const query = (req.query ?? {}) as Record<string, unknown>;
+    const fromQuery = typeof query.fieldId === 'string' ? query.fieldId : '';
+    const fieldId = (fields.fieldId ?? fromQuery).trim();
     if (!fieldId) throw new ValidationError('Choose a file field of this report.');
     return reply.status(201).send({ data: await service.uploadFile(v, reportId, fieldId, file) });
   });

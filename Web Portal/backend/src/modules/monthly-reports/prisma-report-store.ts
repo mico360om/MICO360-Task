@@ -96,6 +96,7 @@ const eventRow = (e: ReportEventData) => ({
   body: e.body ?? null,
   ...(e.meta !== undefined ? { meta: json(e.meta) } : {}),
   version: e.version ?? 0,
+  ...(e.at ? { createdAt: e.at } : {}),
 });
 
 const OPEN = { id: true, status: true, templateVersion: true, structure: true, answers: true, version: true } as const;
@@ -428,6 +429,10 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         select: { userId: true },
       });
       return rows.map((r) => r.userId);
+    },
+    async activeAdminIds() {
+      const rows = await db.user.findMany({ where: { deletedAt: null, status: 'ACTIVE', roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } });
+      return rows.map((r) => r.id);
     },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });

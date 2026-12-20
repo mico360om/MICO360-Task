@@ -113,6 +113,11 @@ describe('monthly report routes', () => {
     const del = await app.inject({ method: 'DELETE', url: url(`/mar/files/${fileId}`), headers: h });
     expect(del.statusCode).toBe(204);
     expect(files.files.size).toBe(0);
+
+    // The field may also come in the query string.
+    const byQuery = await app.inject({ method: 'POST', url: url('/mar/files?fieldId=f_files'), headers: { ...h, ...multipart(null).headers }, payload: multipart(null).payload });
+    expect(byQuery.statusCode).toBe(201);
+    expect(byQuery.json().data.fieldId).toBe('f_files');
   });
 
   it('a second writer gets 409 with the holder, and can take the lock over', async () => {

@@ -117,6 +117,16 @@ interface Opened {
   ctx: Ctx;
 }
 
+/** Figures worked out less than this long ago are reused (reading and autosave). */
+export const FIGURES_REUSE_MS = 5 * 60 * 1000;
+
+/** JSON with keys in a fixed order (the database may store an object's keys in another order). */
+function stableJson(x: unknown): string {
+  return JSON.stringify(x, (_k, val: unknown) =>
+    val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : val,
+  );
+}
+
 const notFound = () => new NotFoundError('That report doesn’t exist.');
 const fileFields = (s: TemplateSection[]) => s.flatMap((x) => x.fields).filter((f) => f.type === 'FILE');
 const fieldIds = (s: TemplateSection[]) => new Set(s.flatMap((x) => x.fields.map((f) => f.id)));
@@ -125,8 +135,6 @@ export function createReportService(deps: ReportServiceDeps) {
   const { store } = deps;
   const now = deps.now ?? (() => new Date());
   const today = (at: Date) => todayKey(deps.zone, at);
-  /** Who took the lock from whom (shown in that person's next SAVED event). */
-  const tookOver = new Map<string, string>();
 
   // ---------------------------------------------------------------- access
 
@@ -162,7 +170,7 @@ export function createReportService(deps: ReportServiceDeps) {
 
   function mayDo(o: Opened, action: Action): ReportStatusValue {
     if (!allowed(action, whoOf(o))) {
-      if (action === 'approve' && o.access.reviewer && whoOf(o).isOwnSubmission) throw new ForbiddenError('You submitted this report, so someone else must approve it.');
+      if (action === 'approve' && (o.access.reviewer || o.access.admin) && whoOf(o).isOwnSubmission) throw new ForbiddenError('You submitted this report, so someone else must approve it.');
       throw new ForbiddenError(FORBIDDEN_WORDS[action]);
     }
     const next = nextStatus(o.r.status, action);
@@ -198,6 +206,21 @@ export function createReportService(deps: ReportServiceDeps) {
   }
 
   const figuresChange = (f: ReportFigures | null, at: Date): ReportChange => (f ? { figures: f, figuresAt: at } : {});
+
+  /**
+   * The figures to show or store now, without working them out twice: final figures stay; figures worked out less
+   * than 5 minutes ago are reused; otherwise they are worked out again, and `change` is empty when nothing moved.
+   */
+  async function currentFigures(r: ReportRow, at: Date): Promise<{ figures: ReportFigures | null; figuresAt: Date | null; change: ReportChange }> {
+    const stored = (r.figures as ReportFigures | null) ?? null;
+    if (r.figuresFinal) return { figures: stored, figuresAt: r.figuresAt, change: {} };
+    if (stored && r.figuresAt && at.getTime() - r.figuresAt.getTime() < FIGURES_REUSE_MS) return { figures: stored, figuresAt: r.figuresAt, change: {} };
+    const fresh = await freshFigures(r, at);
+    if (!fresh) return { figures: stored, figuresAt: r.figuresAt, change: {} };
+    // Unchanged: shown as worked out now, nothing written.
+    if (stored && stableJson(fresh) === stableJson(stored)) return { figures: stored, figuresAt: at, change: {} };
+    return { figures: fresh, figuresAt: at, change: { figures: fresh, figuresAt: at } };
+  }
 
   async function lockError(r: ReportRow): Promise<ConflictError> {
     const names = await nameOf([r.lockedById]);
@@ -300,15 +323,10 @@ export function createReportService(deps: ReportServiceDeps) {
     const { r } = o;
     const at = now();
     const day = today(at);
-    let figures = r.figures as ReportFigures | null;
-    if (!r.figuresFinal) {
-      const fresh = await freshFigures(r, at);
-      if (fresh) {
-        figures = fresh;
-        await store.updateReport(r.id, { notFinal: true }, { figures: fresh, figuresAt: at }).catch(() => null);
-      }
-    }
-    const note: FiguresNote = figuresNote({ month: r.month, figuresFinal: r.figuresFinal, figuresAt: r.figuresAt }, figuresMode(r.month, day), day, at);
+    const cur = await currentFigures(r, at);
+    const figures = cur.figures;
+    if (Object.keys(cur.change).length) await store.updateReport(r.id, { notFinal: true }, cur.change).catch(() => null);
+    const note: FiguresNote = figuresNote({ month: r.month, figuresFinal: r.figuresFinal, figuresAt: cur.figuresAt }, figuresMode(r.month, day), day, at);
     const files = await store.files(r.id);
     const events = await store.events(r.id);
     const names = await nameOf([r.lockedById, ...events.map((e) => e.actorId), ...files.map((f) => f.uploadedById)]);
@@ -331,6 +349,14 @@ export function createReportService(deps: ReportServiceDeps) {
     const who = whoOf(o);
     const can = (a: Action) => allowed(a, who) && nextStatus(r.status, a) !== null;
     const gate = approvalGate(r.month, day);
+    // Separation of duties: nobody approves what they submitted (administrators included).
+    const approvable = r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW';
+    const approveBlockedOwn = approvable && who.isOwnSubmission && (who.admin || who.reviewer);
+    let noOtherReviewer = false;
+    if (approveBlockedOwn) {
+      const others = [...(await reviewersOf(o)), ...(await store.activeAdminIds())].filter((x) => x !== v.id);
+      noOtherReviewer = others.length === 0;
+    }
     const locked = r.lockedById && r.lockedUntil && r.lockedUntil.getTime() > at.getTime() ? { holder: { id: r.lockedById, name: names.get(r.lockedById) ?? REMOVED_PERSON }, until: r.lockedUntil.toISOString(), mine: r.lockedById === v.id } : null;
     const actor = (e: ReportEventRow) => (e.actorId && names.has(e.actorId) ? { id: e.actorId, name: names.get(e.actorId)! } : null);
 
@@ -376,6 +402,8 @@ export function createReportService(deps: ReportServiceDeps) {
         approve: can('approve') && gate.ok,
         reopen: can('reopen'),
         approvalOpensOn: gate.ok ? null : gate.opensOn,
+        ...(approveBlockedOwn ? { approveBlockedOwn: true } : {}),
+        ...(noOtherReviewer ? { noOtherReviewer: true } : {}),
       },
       role: { submitter: o.access.submitter, reviewer: o.access.reviewer, admin: o.access.admin },
       lock: locked,
@@ -430,17 +458,15 @@ export function createReportService(deps: ReportServiceDeps) {
 
   // ---------------------------------------------------------------- writing
 
-  async function recordSaved(r: ReportRow, v: ReportViewer, at: Date): Promise<void> {
-    const key = `${r.id}:${v.id}`;
-    const from = tookOver.get(key);
-    tookOver.delete(key);
+  /** One SAVED line per person per 30 minutes; a take-over is kept in its meta ({ tookOverFrom }). */
+  async function recordSaved(r: ReportRow, v: ReportViewer, at: Date, from?: string): Promise<void> {
     const last = await store.lastEventOf(r.id, v.id, 'SAVED');
     if (last && at.getTime() - last.createdAt.getTime() < SAVED_EVENT_MERGE_MS) {
       const meta = from ? { ...((last.meta as Record<string, unknown> | null) ?? {}), tookOverFrom: from } : undefined;
       await store.updateEvent(last.id, { version: r.version, ...(meta ? { meta } : {}) });
       return;
     }
-    await store.addEvent({ reportId: r.id, actorId: v.id, type: 'SAVED', version: r.version, ...(from ? { meta: { tookOverFrom: from } } : {}) });
+    await store.addEvent({ reportId: r.id, actorId: v.id, type: 'SAVED', version: r.version, at, ...(from ? { meta: { tookOverFrom: from } } : {}) });
   }
 
   async function save(v: ReportViewer, id: string, input: { answers: Record<string, unknown>; version: number }) {
@@ -452,12 +478,12 @@ export function createReportService(deps: ReportServiceDeps) {
     const at = now();
     if (heldByOther(o.r, v.id, at)) throw await lockError(o.r);
     if (o.r.version !== input.version) await missed(id, v.id, at, 'save', input.version);
-    const figures = await freshFigures(o.r, at);
+    const { change } = await currentFigures(o.r, at);
     const until = new Date(at.getTime() + LOCK_MS);
     const saved = await store.updateReport(
       id,
       { version: input.version, status: OWED, lockFree: { by: v.id, now: at } },
-      { answers: checked.clean, status: next, lockedById: v.id, lockedUntil: until, bumpVersion: true, ...figuresChange(figures, at) },
+      { answers: checked.clean, status: next, lockedById: v.id, lockedUntil: until, bumpVersion: true, ...change },
     );
     if (!saved) return missed(id, v.id, at, 'save', input.version);
     await recordSaved(saved, v, at);
@@ -478,7 +504,7 @@ export function createReportService(deps: ReportServiceDeps) {
     if (!takeOver) throw await lockError(cur);
     const forced = await store.updateReport(id, { status: OWED }, { lockedById: v.id, lockedUntil: until });
     if (!forced) throw new ConflictError(STATUS_WORDS.save, 'REPORT_STATUS');
-    if (cur.lockedById && cur.lockedById !== v.id) tookOver.set(`${id}:${v.id}`, cur.lockedById);
+    if (cur.lockedById && cur.lockedById !== v.id) await recordSaved(forced, v, at, cur.lockedById);
     return { holder: me, until: until.toISOString(), mine: true };
   }
 
@@ -605,22 +631,45 @@ export function createReportService(deps: ReportServiceDeps) {
     mayDo(await open(v, id), 'save');
   }
 
+  /** Files follow the edit lock like answers do: refused while someone else holds it, and the lease is refreshed. */
+  async function holdLock(o: Opened, v: ReportViewer): Promise<void> {
+    const at = now();
+    if (heldByOther(o.r, v.id, at)) throw await lockError(o.r);
+    const held = await store.updateReport(o.r.id, { status: OWED, lockFree: { by: v.id, now: at } }, { lockedById: v.id, lockedUntil: new Date(at.getTime() + LOCK_MS) });
+    if (held) return;
+    const cur = await store.report(o.r.id);
+    if (!cur) throw notFound();
+    if (heldByOther(cur, v.id, at)) throw await lockError(cur);
+    throw new ConflictError(STATUS_WORDS.save, 'REPORT_STATUS');
+  }
+
+  const tooMany = () => new ValidationError(`A field can have at most ${LIMITS.files} files.`);
+
   async function uploadFile(v: ReportViewer, id: string, fieldId: string, upload: TrainingUpload) {
     const o = await open(v, id);
     mayDo(o, 'save');
     const field = fileFields(o.r.structure).find((f) => f.id === fieldId);
     if (!field) throw new ValidationError('Choose a file field of this report.');
     const existing = (await store.files(o.r.id)).filter((f) => f.fieldId === fieldId);
-    if (existing.length >= LIMITS.files) throw new ValidationError(`A field can have at most ${LIMITS.files} files.`);
+    if (existing.length >= LIMITS.files) throw tooMany();
     const checked = checkTrainingUpload(upload, 'DOCUMENT');
+    await holdLock(o, v);
     const key = await deps.files.save(upload.content, checked.mimeType);
+    let row: ReportFileRow;
     try {
-      const row = await store.addFile({ reportId: o.r.id, fieldId, fileKey: key, name: checked.name, mime: checked.mimeType, size: upload.content.length, uploadedById: v.id });
-      return { id: row.id, fieldId: row.fieldId, name: row.name, mime: row.mime, size: row.size, createdAt: row.createdAt };
+      row = await store.addFile({ reportId: o.r.id, fieldId, fileKey: key, name: checked.name, mime: checked.mimeType, size: upload.content.length, uploadedById: v.id });
     } catch (err) {
       await deps.files.remove(key).catch(() => undefined);
       throw err;
     }
+    // Two uploads at once can both pass the first count: re-check, and take this one back if it went over.
+    const after = (await store.files(o.r.id)).filter((f) => f.fieldId === fieldId);
+    if (after.length > LIMITS.files) {
+      await store.removeFile(row.id).catch(() => undefined);
+      await deps.files.remove(key).catch(() => undefined);
+      throw tooMany();
+    }
+    return { id: row.id, fieldId: row.fieldId, name: row.name, mime: row.mime, size: row.size, createdAt: row.createdAt };
   }
 
   async function fileOf(o: Opened, fileId: string): Promise<ReportFileRow> {
@@ -645,6 +694,7 @@ export function createReportService(deps: ReportServiceDeps) {
     const o = await open(v, id);
     mayDo(o, 'save');
     const f = await fileOf(o, fileId);
+    await holdLock(o, v);
     await store.removeFile(f.id);
     await deps.files.remove(f.fileKey).catch(() => undefined);
   }

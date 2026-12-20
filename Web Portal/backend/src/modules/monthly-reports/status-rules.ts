@@ -57,7 +57,8 @@ export function allowed(action: Action, who: Who): boolean {
     case 'return':
       return who.admin || who.reviewer;
     case 'approve':
-      return who.admin || (who.reviewer && !who.isOwnSubmission);
+      // Separation of duties (coordinator ruling): nobody approves a submission they made, administrators included.
+      return !who.isOwnSubmission && (who.admin || who.reviewer);
     case 'comment':
       return who.admin || who.reviewer || who.submitter;
     case 'reopen':
