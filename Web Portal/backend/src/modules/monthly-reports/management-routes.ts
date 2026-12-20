@@ -19,6 +19,8 @@ import type { ReportViewer } from './report-service';
  *   POST /management-reports/build                    admin   { scopeKey, month } a new version (409 with no report)
  *   PUT  /management-reports/:id/summary              admin   { summary } an administrator's edit
  *   POST /management-reports/:id/summary/regenerate   admin   { lang } written again in English or Arabic
+ *   GET  /management-reports/:id/pdf                  object  the PDF (cached in the private folder; never under /uploads)
+ *   POST /management-reports/:id/send                 admin   "Send to management": an email with a sign-in link + a notice each
  */
 export interface ManagementRouteDeps {
   service: ManagementService;
@@ -54,4 +56,9 @@ export async function registerManagementReportRoutes(app: FastifyInstance, deps:
   });
   app.put('/management-reports/:id/summary', admin, async (req) => ({ data: await service.editSummary(await viewer(req), rid(req), summaryBody.parse(req.body ?? {}).summary) }));
   app.post('/management-reports/:id/summary/regenerate', admin, async (req) => ({ data: await service.regenerate(await viewer(req), rid(req), regenerateBody.parse(req.body ?? {}).lang) }));
+  app.get('/management-reports/:id/pdf', auth, async (req, reply) => {
+    const { pdf, fileName } = await service.pdf(await viewer(req), rid(req));
+    return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${fileName}"`).header('Cache-Control', 'no-store').send(pdf);
+  });
+  app.post('/management-reports/:id/send', admin, async (req) => ({ data: await service.send(await viewer(req), rid(req)) }));
 }

@@ -1,9 +1,12 @@
+import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { Logger } from '../../lib/logger';
 import { todayKey } from '../../lib/due-date';
 import type { AiJobHandler } from '../ai-jobs/ai-job-runner';
 import type { AiJobError, AiJobKind, AiJobRecord, NewAiJob } from '../ai-jobs/ai-job-store';
 import { parseJsonObject, type ChatCall } from '../ai/ai-feature-service';
+import type { EmailContent, TemplateOptions } from '../email/email-templates';
+import { pagePdfFileName } from '../page-pdfs/page-pdf-kit';
 import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
@@ -11,6 +14,9 @@ import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type Man
 import type { ManagementHead, ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
+import { AUTO_SEND_KEY, createDistribution, type DistributionNotice, type SendResult } from './distribution';
+import { managementReportPdf } from './management-report-pdf';
+import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
 
 /**
@@ -59,6 +65,22 @@ export interface ManagementServiceDeps {
   langOf?: (userId: string) => Promise<TemplateLang>;
   audit?: (e: ManagementAudit) => Promise<unknown>;
   logger?: Pick<Logger, 'error'>;
+
+  // Distribution and the PDF (Task 8)
+  /** The website's address (APP_URL): the distribution email's sign-in link. */
+  appUrl?: string;
+  /** Sends one prepared email (the mailer; a test outbox in tests). Throws when it couldn't go. */
+  mail?: (to: string, content: EmailContent, template: string, opts?: { fromName?: string }) => Promise<unknown>;
+  /** The email's brand: the company's (null: the site's). */
+  emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
+  /** The MANAGEMENT_REPORT_READY bell notice (the notification service: each person's rules). */
+  notify?: (n: DistributionNotice, opts?: { email?: () => Promise<void> }) => Promise<unknown>;
+  /** Claims a key once (reminder_logs): the automatic sending of a scope's month happens once. None: never automatic. */
+  claimKey?: (key: string) => Promise<boolean>;
+  /** The private monthly-report files folder: the PDFs are cached there under pdf/ (none: made each time). */
+  files?: ReportFileStore;
+  /** The PDF's company name and logo (null company: the site's). */
+  pdfBrand?: (companyId: string | null) => Promise<{ companyName: string | null; logo: Buffer | null }>;
 }
 
 export interface SummaryJobInput {
@@ -93,10 +115,22 @@ const summaryOf = (m: ManagementRow) => (m.summary ?? null) as (ManagementSummar
 /** "Prepared with AI": the AI's words, or an administrator's edit of them. */
 const aiMarked = (m: ManagementRow) => m.summarySource === 'ai' || (m.summarySource === 'edited' && summaryOf(m)?.aiOrigin === true);
 
+/** Bumped when the PDF's layout changes, so every cached PDF is made again. */
+const PDF_LAYOUT = 1;
+
 export function createManagementService(deps: ManagementServiceDeps) {
   const { store } = deps;
   const now = deps.now ?? (() => new Date());
   const langOf = async (userId: string | null): Promise<TemplateLang> => (userId && deps.langOf ? deps.langOf(userId).catch(() => 'en' as const) : 'en');
+  const distribution = createDistribution({
+    store,
+    langOf: (id) => langOf(id),
+    ...(deps.appUrl !== undefined ? { appUrl: deps.appUrl } : {}),
+    ...(deps.mail ? { mail: deps.mail } : {}),
+    ...(deps.emailOptions ? { emailOptions: deps.emailOptions } : {}),
+    ...(deps.notify ? { notify: deps.notify } : {}),
+    ...(deps.logger ? { logger: deps.logger } : {}),
+  });
 
   // ---------------------------------------------------------------- access
 
@@ -308,7 +342,98 @@ export function createManagementService(deps: ManagementServiceDeps) {
         }
       }
     }
+    await autoSend(today, last, settingsOf);
     return built;
+  }
+
+  /**
+   * Automatic sending (off by default for each scope): last month's newest version, once per scope and month (claimed
+   * in reminder_logs), on or after the scope's consolidation day. A later version is sent only by an administrator's
+   * Send, and nothing goes when an administrator already sent the newest version. Not claimed while nobody is on the
+   * list, so it goes once someone is added.
+   */
+  async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
+    if (!deps.claimKey) return;
+    const newest = new Map<string, ManagementHead>();
+    for (const h of await store.managementHeads([month])) if (!newest.has(h.scopeKey) || newest.get(h.scopeKey)!.version < h.version) newest.set(h.scopeKey, h);
+    for (const [scopeKey, head] of newest) {
+      try {
+        if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS });
+        const settings = settingsOf.get(scopeKey)!;
+        if (!settings.autoSend) continue;
+        if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;
+        const scope = await scopeOf(scopeKey);
+        const people = await distribution.recipients(scopeKey, scope.companyId);
+        if (!people.length) continue;
+        if (!(await deps.claimKey(AUTO_SEND_KEY(scopeKey, month)))) continue;
+        // An administrator already sent this version: the automatic sending is done (no second email).
+        if ((await store.sends(head.id)).length) continue;
+        const m = await store.managementReport(head.id);
+        if (!m) continue;
+        const out = await distribution.deliver(m, scope, people, { userId: null, auto: true });
+        await audit({ userId: null, ip: null, action: 'management.send', entityId: m.id, newValue: { scopeKey, month, version: m.version, auto: true, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
+      } catch (err) {
+        deps.logger?.error('Monthly reports: a consolidated report couldn’t be sent automatically', { err, scopeKey, month });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- sending and the PDF
+
+  /** An administrator's "Send to management": this version, to everyone on its scope's list (409 when nobody is). */
+  async function send(v: ReportViewer, id: string): Promise<SendResult> {
+    const { m } = await openAsAdmin(v, id);
+    const scope = await scopeOf(m.scopeKey);
+    const people = await distribution.recipients(m.scopeKey, scope.companyId);
+    if (!people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
+    const out = await distribution.deliver(m, scope, people, { userId: v.id, auto: false });
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.send', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version, auto: false, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
+    return out;
+  }
+
+  /**
+   * The PDF, for whoever may see the report (404 otherwise). Cached in the private folder as
+   * pdf/<id>-<fingerprint>.pdf: the fingerprint covers what can change (the summary, its language, the brand, the
+   * layout), so an edited or regenerated summary makes a new file and the old one is removed — a stale PDF is never
+   * served. The content of a version never changes.
+   */
+  async function pdf(v: ReportViewer, id: string): Promise<{ pdf: Buffer; fileName: string }> {
+    const { m } = await openRow(v, id);
+    const content = m.content as ManagementContent;
+    const brand = deps.pdfBrand ? await deps.pdfBrand(m.companyId).catch(() => null) : null;
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify({ layout: PDF_LAYOUT, summary: m.summary, source: m.summarySource, ai: aiMarked(m), lang: m.summaryLang, company: brand?.companyName ?? null, logo: brand?.logo ? createHash('sha256').update(brand.logo).digest('hex') : null }))
+      .digest('hex')
+      .slice(0, 16);
+    const key = pdfCacheKey(m.id, fingerprint);
+    const fileName = pagePdfFileName(`Management report ${content.cover.scopeName} v${m.version}`, m.month);
+    if (deps.files && m.pdfKey === key) {
+      try {
+        return { pdf: await deps.files.read(key), fileName };
+      } catch {
+        // Gone from the folder: made again below.
+      }
+    }
+    const file = managementReportPdf(content, summaryOf(m), {
+      lang: m.summaryLang,
+      companyName: brand?.companyName ?? null,
+      logo: brand?.logo ?? null,
+      builtAt: m.createdAt,
+      version: m.version,
+      figuresAt: content.cover.builtOn,
+      aiMarked: aiMarked(m),
+      timeZone: deps.zone,
+    });
+    if (deps.files) {
+      try {
+        await deps.files.put(key, file);
+        await store.setManagementPdfKey(m.id, key);
+        if (m.pdfKey && m.pdfKey !== key) await deps.files.remove(m.pdfKey);
+      } catch (err) {
+        deps.logger?.error('Monthly reports: a management report PDF couldn’t be cached', { err, managementReportId: m.id });
+      }
+    }
+    return { pdf: file, fileName };
   }
 
   // ---------------------------------------------------------------- reading
@@ -342,14 +467,16 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function get(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
     const all = await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month });
-    const by = await names([m.builtById]);
+    const sends = await store.sends(m.id);
+    const by = await names([m.builtById, ...sends.map((s) => s.sentById)]);
     return {
       ...meta(m),
       builtBy: m.builtById ? (by.get(m.builtById) ?? 'Removed person') : null,
       newestVersion: all[0]?.version ?? m.version,
       content: m.content as ManagementContent,
       summary: m.summary,
-      can: { edit: ctx.admin, build: ctx.admin },
+      sends: sends.map((s) => ({ sentAt: s.sentAt.toISOString(), by: s.sentById ? (by.get(s.sentById) ?? 'Removed person') : null, auto: s.auto, recipients: s.recipients, version: s.version })),
+      can: { edit: ctx.admin, build: ctx.admin, send: ctx.admin },
     };
   }
 
@@ -430,7 +557,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     },
   };
 
-  return { build, autoRun, list, get, versions, editSummary, regenerate, summaryJob };
+  return { build, autoRun, list, get, versions, editSummary, regenerate, send, pdf, summaryJob };
 }
 
 export type ManagementService = ReturnType<typeof createManagementService>;

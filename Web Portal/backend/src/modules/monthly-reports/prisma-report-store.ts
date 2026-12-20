@@ -534,6 +534,34 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     async saveSummaryCache(hash, lang, summary) {
       await db.monthlySummaryCache.createMany({ data: [{ hash, lang, summary: json(summary) }], skipDuplicates: true });
     },
+    async mailContacts(ids) {
+      if (!ids.length) return [];
+      const rows = await db.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, firstName: true, lastName: true, username: true, email: true, status: true, deletedAt: true, roles: { select: { role: { select: { name: true } } } } },
+      });
+      return rows.map((u) => ({
+        id: u.id,
+        name: `${u.firstName} ${u.lastName}`.trim() || u.username,
+        email: u.email?.trim() || null,
+        active: u.status === 'ACTIVE' && u.deletedAt === null,
+        client: isClientRoles(u.roles.map((r) => r.role.name)),
+      }));
+    },
+    async recordSend(row) {
+      return db.managementReportSend.create({ data: row, select: { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } });
+    },
+    async sends(reportId) {
+      return db.managementReportSend.findMany({
+        where: { reportId },
+        select: { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true },
+        orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+      });
+    },
+    async setManagementPdfKey(id, pdfKey) {
+      // updateMany: a version deleted meanwhile is not an error (its PDF is simply not remembered).
+      await db.managementReport.updateMany({ where: { id }, data: { pdfKey } });
+    },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
       return rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId }));

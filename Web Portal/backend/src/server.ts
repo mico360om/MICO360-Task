@@ -3857,6 +3857,10 @@ async function main(): Promise<void> {
   const monthlyReportClockOffset = monthlyReportTestEnv('MONTHLY_REPORTS_CLOCK_OFFSET_MS');
   const monthlyReportNow = () => new Date(Date.now() + monthlyReportClockOffset);
   const monthlyReportStore = createPrismaReportStore(prisma);
+  // The private folder for report files and the consolidated reports' cached PDFs (never under /uploads).
+  const monthlyReportFiles = createMonthlyReportFileStore(monthlyReportFilesDirFor(env, process.cwd()));
+  // Each reminder and each automatic sending is claimed once in reminder_logs (np: keys are kept a year).
+  const monthlyReportClaim = async (key: string) => (await prisma.reminderLog.createMany({ data: [{ dedupeKey: key }], skipDuplicates: true })).count === 1;
   const monthlyReportSetup = createMonthlyReportSetupService({
     store: monthlyReportStore,
     zone: companyTz,
@@ -3875,7 +3879,7 @@ async function main(): Promise<void> {
       targets: createKpiTargetStore(prisma),
       health: async (projectId) => (projectHealth ? projectHealth.detail(projectId) : null),
     }),
-    files: createMonthlyReportFileStore(monthlyReportFilesDirFor(env, process.cwd())),
+    files: monthlyReportFiles,
     zone: companyTz,
     now: monthlyReportNow,
     notify: (n) => notificationService.notify(n),
@@ -3895,6 +3899,19 @@ async function main(): Promise<void> {
     langOf: (userId) => userLang.byId(userId),
     audit: (e) => auditService.record(e),
     logger,
+    // Sending (design §4 "Distribution"): an email with a sign-in link to each account holder on the list — the delivery
+    // itself, never an attachment — and a MANAGEMENT_REPORT_READY bell notice; automatic sending (off by default) once
+    // per scope and month from its consolidation day. The PDF is cached in the private folder under pdf/.
+    appUrl: env.APP_URL,
+    mail: (to, content, template, opts) => emailService.sendPrepared(template, to, content, opts),
+    emailOptions: async (companyId) => {
+      const o = companyBranding.emailOptions(await companyBranding.forCompany(companyId));
+      return Object.keys(o.brand).length || o.fromName ? o : undefined;
+    },
+    notify: (n, opts) => notificationService.notify(n, opts),
+    claimKey: monthlyReportClaim,
+    files: monthlyReportFiles,
+    pdfBrand: async (companyId) => companyBranding.pdf(await companyBranding.forCompany(companyId)),
   });
   aiJobs.register(MONTHLY_SUMMARY_JOB, monthlyManagement.summaryJob);
   // The monthly cycle: every 15 minutes (first run after 3), one lease-locked instance opens the current month's report of
@@ -3912,8 +3929,8 @@ async function main(): Promise<void> {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     spreadMs: env.NODE_ENV !== 'production' && process.env.MONTHLY_REPORTS_SPREAD_MS !== undefined ? monthlyReportTestEnv('MONTHLY_REPORTS_SPREAD_MS') : 120_000,
     stopping: () => jobs.stopping,
-    claimKey: async (key) => (await prisma.reminderLog.createMany({ data: [{ dedupeKey: key }], skipDuplicates: true })).count === 1,
-    // Then the automatic consolidation of last month (today in the site's time zone).
+    claimKey: monthlyReportClaim,
+    // Then the automatic consolidation of last month (today in the site's time zone), and its automatic sending.
     consolidate: async () => void (await monthlyManagement.autoRun(monthlyReportDay(companyTz, monthlyReportNow()))),
     logger,
   });

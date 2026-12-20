@@ -174,7 +174,7 @@ export function summaryHash(f: SummaryFacts, lang: TemplateLang): string {
   return createHash('sha256').update(`${summaryFactsText(f)}\nlang:${lang}`).digest('hex');
 }
 
-const STATUS_WORD: Record<ReportStatusValue, string> = {
+export const STATUS_WORD: Record<ReportStatusValue, string> = {
   PENDING: 'not started',
   DRAFT: 'being written',
   SUBMITTED: 'submitted',

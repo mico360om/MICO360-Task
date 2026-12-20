@@ -7,6 +7,7 @@ import { createSetupService } from './setup-service';
 import { createMemoryReportStore } from './memory-report-store';
 import { createManagementService } from './management-service';
 import type { TemplateSection } from './template-rules';
+import { createMemoryReportFileStore } from './report-files';
 
 const tokenService = createTokenService({
   accessSecret: 'mr7-access',
@@ -23,7 +24,10 @@ const bearer = async (id: string, roles: string[] = ['EMPLOYEE']) => ({ authoriz
 const SECTIONS: TemplateSection[] = [{ id: 's1', title: 'Progress', fields: [{ id: 'f_done', type: 'LONG_TEXT', label: 'What was achieved', required: true }] }];
 
 let app: Awaited<ReturnType<typeof buildApp>>;
+let mails: string[];
+let saveList: (rows: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }>) => Promise<void>;
 beforeEach(async () => {
+  mails = [];
   const mem = createMemoryReportStore({
     companies: [{ id: 'co-c', name: 'Contoso', active: true }],
     projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c'], managerIds: [] }],
@@ -51,7 +55,16 @@ beforeEach(async () => {
   await mem.store.saveSettings({ scopeKey: 'company:co-c', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null }, [{ kind: 'USER', userId: 'reader' }]);
   const now = () => new Date('2027-04-03T06:00:00Z');
   const setup = createSetupService({ store: mem.store, zone: 'Asia/Muscat', now });
-  const management = createManagementService({ store: mem.store, zone: 'Asia/Muscat', now });
+  saveList = (rows) => mem.store.saveSettings({ scopeKey: 'company:co-c', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null }, rows);
+  const management = createManagementService({
+    store: mem.store,
+    zone: 'Asia/Muscat',
+    now,
+    appUrl: 'https://tasks.contoso.test',
+    mail: async (to) => void mails.push(to),
+    notify: async () => undefined,
+    files: createMemoryReportFileStore(),
+  });
   app = await buildApp({ authService, tokenService, monthlyReports: { setup, management } } as unknown as AppDeps);
 });
 afterEach(() => app.close());
@@ -105,5 +118,41 @@ describe('management report routes', () => {
     expect(none.statusCode).toBe(409);
     expect(translateText(none.json().error.message, 'ar')).not.toMatch(/[A-Za-z]/);
     expect((await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:nope', month: '2027-03' } })).statusCode).toBe(404);
+  });
+
+  it('the PDF: a person on the list downloads it; everyone else gets 404', async () => {
+    const admin = await bearer('admin', ['ADMIN']);
+    const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
+    for (const h of [admin, await bearer('reader')]) {
+      const res = await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: h });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(res.headers['content-disposition']).toMatch(/^attachment; filename=".+\.pdf"$/);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    }
+    for (const [who, roles] of [
+      ['member', ['EMPLOYEE']],
+      ['mgr', ['MANAGER']],
+    ] as const)
+      expect((await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: await bearer(who, [...roles]) })).statusCode, who).toBe(404);
+    expect([403, 404]).toContain((await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: await bearer('cl', ['CLIENT']) })).statusCode);
+    expect((await app.inject({ method: 'GET', url: url('/nope/pdf'), headers: admin })).statusCode).toBe(404);
+  });
+
+  it('Send to management: administrators only; nobody on the list is a 409 with words', async () => {
+    const admin = await bearer('admin', ['ADMIN']);
+    const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
+    expect((await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: await bearer('reader') })).statusCode).toBe(403);
+    const sent = await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: admin });
+    expect(sent.statusCode).toBe(200);
+    expect(sent.json().data).toMatchObject({ version: 1, recipients: 1, emailed: 1, failed: 0 });
+    expect(mails).toEqual(['reader@contoso.test']);
+    await saveList([]);
+    const none = await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: admin });
+    expect(none.statusCode).toBe(409);
+    expect(none.json().error.code).toBe('NO_RECIPIENTS');
+    expect(translateText(none.json().error.message, 'ar')).not.toMatch(/[A-Za-z]/);
+    expect(mails).toHaveLength(1);
   });
 });

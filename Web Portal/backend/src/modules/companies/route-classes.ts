@@ -1112,4 +1112,6 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /management-reports/build': 'admin',
   'PUT /management-reports/:id/summary': 'admin',
   'POST /management-reports/:id/summary/regenerate': 'admin',
+  'GET /management-reports/:id/pdf': 'object',
+  'POST /management-reports/:id/send': 'admin',
 };

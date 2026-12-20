@@ -455,7 +455,7 @@ describe('who sees a consolidated report', () => {
     expect(list.map((r) => [r.id, r.version, r.versions])).toEqual([[v2.id, 2, 2]]);
     expect((await w.svc.versions(staff('user1'), c)).map((r) => r.version)).toEqual([2, 1]);
     const one = await w.svc.get(staff('user1'), c);
-    expect(one.can).toEqual({ edit: false, build: false });
+    expect(one.can).toEqual({ edit: false, build: false, send: false });
     expect(one.newestVersion).toBe(2);
     expect(JSON.stringify(one.content)).not.toContain('workload');
   });

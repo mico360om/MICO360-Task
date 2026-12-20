@@ -171,4 +171,42 @@ describe('the consolidated reports on the database', () => {
     expect((await svc.get(reader, list[0]!.id)).content.projects[0]!.numbers[0]!.value).toBe(1500);
     await expect(svc.get(reader, (await store.managementReports({ scopeKeys: [scopeB()] }))[0]!.id)).rejects.toMatchObject({ status: 404 });
   });
+
+  it('distribution: contacts with their address, sends logged newest first, the PDF key; a real send reaches the list', async () => {
+    const contacts = await store.mailContacts([adminId, readerId, 'nobody-there']);
+    expect(contacts.map((c) => c.id).sort()).toEqual([adminId, readerId].sort());
+    for (const c of contacts) expect(c).toMatchObject({ active: true, client: false, email: expect.stringContaining('@') });
+    expect(await store.mailContacts([])).toEqual([]);
+
+    const m = (await store.managementReports({ scopeKeys: [scopeA()] }))[0]!;
+    const before = m.updatedAt;
+    await store.setManagementPdfKey(m.id, `pdf/${m.id}-0123456789abcdef.pdf`);
+    const keyed = (await store.managementReport(m.id))!;
+    expect(keyed.pdfKey).toBe(`pdf/${m.id}-0123456789abcdef.pdf`);
+    expect(keyed.summary).toEqual(m.summary);
+    expect(keyed.updatedAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+    await store.setManagementPdfKey('no-such-report', null);
+
+    const mails: string[] = [];
+    const notices: string[] = [];
+    const svc = createManagementService({
+      store,
+      zone: 'Asia/Muscat',
+      now: () => new Date('2027-04-10T06:00:00Z'),
+      appUrl: 'https://tasks.contoso.test',
+      mail: async (to) => void mails.push(to),
+      notify: async (n) => void notices.push(n.userId),
+    });
+    const admin = { id: adminId, roles: ['ADMIN'] };
+    const out = await svc.send(admin, m.id);
+    expect(out).toMatchObject({ version: m.version, recipients: 1, emailed: 1, failed: 0 });
+    expect(notices).toEqual([readerId]);
+    expect(mails).toHaveLength(1);
+    await svc.send(admin, m.id);
+    const sends = await store.sends(m.id);
+    expect(sends).toHaveLength(2);
+    expect(sends[0]).toMatchObject({ reportId: m.id, sentById: adminId, auto: false, recipients: 1, version: m.version });
+    expect(sends[0]!.sentAt.getTime()).toBeGreaterThanOrEqual(sends[1]!.sentAt.getTime());
+    expect((await svc.get(admin, m.id)).sends).toHaveLength(2);
+  });
 });

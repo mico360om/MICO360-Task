@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createReportFileStore, isReportFileKey, monthlyReportFilesDirFor } from './report-files';
+import { createReportFileStore, isPdfCacheKey, isReportFileKey, monthlyReportFilesDirFor, pdfCacheKey } from './report-files';
 import { backupExtraDirs } from '../backups/backup-wiring';
 
 describe('monthly report files folder', () => {
@@ -48,5 +48,30 @@ describe('monthly report file store', () => {
       expect(isReportFileKey(bad)).toBe(false);
       await expect(store.read(bad)).rejects.toThrow(/key/);
     }
+  });
+});
+
+describe('the cached PDFs of consolidated reports (pdf/<id>-<fingerprint>.pdf)', () => {
+  it('writes, reads and removes a PDF under pdf/ in the private folder only', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mr-files-'));
+    const store = createReportFileStore(dir);
+    const key = pdfCacheKey('cm1abc', '0123456789abcdef');
+    expect(key).toBe('pdf/cm1abc-0123456789abcdef.pdf');
+    expect(isPdfCacheKey(key)).toBe(true);
+    await store.put(key, Buffer.from('%PDF-1.7\n'));
+    expect(readdirSync(join(dir, 'pdf'))).toEqual(['cm1abc-0123456789abcdef.pdf']);
+    expect((await store.read(key)).toString()).toBe('%PDF-1.7\n');
+    await store.remove(key);
+    expect(existsSync(join(dir, 'pdf', 'cm1abc-0123456789abcdef.pdf'))).toBe(false);
+  });
+
+  it('never takes a PDF key that could leave the folder', async () => {
+    const store = createReportFileStore(mkdtempSync(join(tmpdir(), 'mr-files-')));
+    for (const bad of ['pdf/../x.pdf', 'pdf/a/b-0123456789abcdef.pdf', 'pdf/cm1-xyz.pdf', 'pdf/cm1-0123456789abcdef.txt', '/pdf/cm1-0123456789abcdef.pdf']) {
+      expect(isPdfCacheKey(bad), bad).toBe(false);
+      await expect(store.put(bad, Buffer.from('x'))).rejects.toThrow(/key/);
+      await expect(store.read(bad)).rejects.toThrow(/key/);
+    }
+    expect(() => pdfCacheKey('../x', '0123456789abcdef')).toThrow(/key/);
   });
 });

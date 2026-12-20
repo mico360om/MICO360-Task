@@ -400,4 +400,36 @@ export interface ReportStore {
   summaryCache(hash: string): Promise<unknown | null>;
   /** Keeps it (the first one written for a hash stays). */
   saveSummaryCache(hash: string, lang: TemplateLang, summary: unknown): Promise<void>;
+
+  // Distribution (Task 8)
+  /** People with their email address, for the distribution email (whoever of `ids` exists). */
+  mailContacts(ids: string[]): Promise<MailContact[]>;
+  /** Logs one sending of a version (management_report_sends). */
+  recordSend(row: Omit<ManagementSendRow, 'id' | 'sentAt'>): Promise<ManagementSendRow>;
+  /** The sendings of one version, newest first. */
+  sends(reportId: string): Promise<ManagementSendRow[]>;
+  /** Where its PDF is cached in the private folder (null: none). Never changes anything else. */
+  setManagementPdfKey(id: string, pdfKey: string | null): Promise<void>;
+}
+
+/** A person as the distribution email needs them. */
+export interface MailContact {
+  id: string;
+  name: string;
+  email: string | null;
+  /** ACTIVE and not deleted. */
+  active: boolean;
+  client: boolean;
+}
+
+/** One sending of a consolidated report's version. */
+export interface ManagementSendRow {
+  id: string;
+  reportId: string;
+  sentById: string | null;
+  auto: boolean;
+  /** How many people it went to. */
+  recipients: number;
+  version: number;
+  sentAt: Date;
 }

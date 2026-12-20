@@ -3,6 +3,7 @@ import type {
   AssignmentRow,
   DistributionRow,
   ManagementRow,
+  ManagementSendRow,
   OpenReport,
   ReportEventData,
   ReportEventRow,
@@ -59,7 +60,8 @@ const openOf = (r: MemoryReport): OpenReport => ({ id: r.id, status: r.status as
 export function createMemoryReportStore(seed: {
   projects?: SetupProject[];
   departments?: SetupDepartment[];
-  people?: SetupPerson[];
+  /** People; `email` defaults to <id>@contoso.test (null: none). */
+  people?: Array<SetupPerson & { email?: string | null }>;
   companies?: SetupCompany[];
   templates?: Array<Partial<TemplateRow> & { id: string; name: string; sections: TemplateSection[] }>;
   reports?: MemoryReportSeed[];
@@ -83,6 +85,7 @@ export function createMemoryReportStore(seed: {
   const files: ReportFileRow[] = [];
   const management: ManagementRow[] = [];
   const summaryCache = new Map<string, unknown>();
+  const sends: ManagementSendRow[] = [];
   /** Test hook: runs inside createManagement after the newest version was read (a build racing this one). */
   let beforeCreateManagement: (() => void) | undefined;
   const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
@@ -191,7 +194,7 @@ export function createMemoryReportStore(seed: {
       return clone((seed.departments ?? []).filter((d) => !ids || ids.includes(d.id)));
     },
     async people(ids) {
-      return clone((seed.people ?? []).filter((p) => !ids || ids.includes(p.id)));
+      return clone((seed.people ?? []).filter((p) => !ids || ids.includes(p.id))).map(({ email: _email, ...p }) => p);
     },
     async companies() {
       return clone(seed.companies ?? []);
@@ -351,6 +354,21 @@ export function createMemoryReportStore(seed: {
     },
     async saveSummaryCache(hash, _lang, summary) {
       if (!summaryCache.has(hash)) summaryCache.set(hash, clone(summary));
+    },
+    async mailContacts(ids) {
+      return (seed.people ?? []).filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name, email: p.email === undefined ? `${p.id}@contoso.test` : p.email, active: p.active, client: p.client }));
+    },
+    async recordSend(row) {
+      const s: ManagementSendRow = { ...row, id: id('s'), sentAt: clock() };
+      sends.push(s);
+      return clone(s);
+    },
+    async sends(rid) {
+      return clone(sends.filter((s) => s.reportId === rid).reverse());
+    },
+    async setManagementPdfKey(mid, pdfKey) {
+      const m = management.find((x) => x.id === mid);
+      if (m) m.pdfKey = pdfKey;
     },
     async allDistribution() {
       return [...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey })));
