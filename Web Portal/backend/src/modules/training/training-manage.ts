@@ -995,7 +995,8 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
     const scope = scopeOf(actor);
     const people = [...(await ctx.people()).values()].filter((p) => p.active && inScope(scope, p)).sort((a, b) => a.name.localeCompare(b.name));
     const [departments, companies, projects] = await Promise.all([
-      prisma.department.findMany({ select: { id: true, name: true }, orderBy: [{ name: 'asc' }] }),
+      // Department Management (design §8): active departments — shared ones, and a company's own only inside her companies.
+      prisma.department.findMany({ where: { active: true, ...(scope ? { OR: [{ companyId: null }, { companyId: { in: scope } }] } : {}) }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       prisma.company.findMany({ where: { status: 'ACTIVE', ...(scope ? { id: { in: scope } } : {}) }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       prisma.project.findMany({
         where: { deletedAt: null, AND: [LIVE_PROJECT_WHERE, ...(scope ? [{ companies: { some: { companyId: { in: scope } } } }] : [])] },
@@ -1030,8 +1031,10 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
         if (!(GROUP_KEYS as readonly string[]).includes(targetId)) throw new ValidationError('Choose a group.', { field: 'targetId' });
         return GROUP_LABELS[targetId as keyof typeof GROUP_LABELS];
       case 'DEPARTMENT': {
-        const d = await prisma.department.findUnique({ where: { id: targetId }, select: { name: true } });
+        const d = await prisma.department.findUnique({ where: { id: targetId }, select: { name: true, companyId: true } });
         if (!d) throw new ValidationError('Choose a department.', { field: 'targetId' });
+        // Department Management: a company's own department only inside her companies (a shared one covers every company).
+        if (scope && d.companyId && !scope.includes(d.companyId)) throw forbidden('You can assign training only to people in your companies.');
         return d.name;
       }
       case 'COMPANY': {
@@ -1217,7 +1220,7 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
     const scope = scopeOf(actor);
     const ids = (kind: string) => [...new Set(rows.filter((r) => r.targetKind === kind).map((r) => r.targetId))];
     const [deps, cos, projs] = await Promise.all([
-      ids('DEPARTMENT').length ? prisma.department.findMany({ where: { id: { in: ids('DEPARTMENT') } }, select: { id: true, name: true } }) : [],
+      ids('DEPARTMENT').length ? prisma.department.findMany({ where: { id: { in: ids('DEPARTMENT') } }, select: { id: true, name: true, companyId: true } }) : [],
       ids('COMPANY').length ? prisma.company.findMany({ where: { id: { in: ids('COMPANY') } }, select: { id: true, name: true } }) : [],
       ids('PROJECT').length ? prisma.project.findMany({ where: { id: { in: ids('PROJECT') } }, select: { id: true, name: true, companies: { select: { companyId: true } } } }) : [],
     ]);
@@ -1230,7 +1233,7 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
       }
       if (r.targetKind === 'GROUP') out.set(k, GROUP_LABELS[r.targetId as keyof typeof GROUP_LABELS] ?? r.targetId);
     }
-    for (const d of deps) out.set(`DEPARTMENT|${d.id}`, d.name);
+    for (const d of deps) out.set(`DEPARTMENT|${d.id}`, !scope || !d.companyId || scope.includes(d.companyId) ? d.name : 'A department in another company');
     for (const c of cos) out.set(`COMPANY|${c.id}`, !scope || scope.includes(c.id) ? c.name : 'Another company');
     for (const p of projs) out.set(`PROJECT|${p.id}`, !scope || p.companies.some((c) => scope.includes(c.companyId)) ? p.name : 'A project in another company');
     return out;
@@ -1245,10 +1248,14 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
     if (!scope) return [...rows];
     const userIds = [...new Set(rows.filter((r) => r.targetKind === 'USER').map((r) => r.targetId))];
     const projectIds = [...new Set(rows.filter((r) => r.targetKind === 'PROJECT').map((r) => r.targetId))];
-    const [people, projects] = await Promise.all([
+    const departmentIds = [...new Set(rows.filter((r) => r.targetKind === 'DEPARTMENT').map((r) => r.targetId))];
+    const [people, projects, departments] = await Promise.all([
       ctx.people(userIds),
       projectIds.length ? prisma.project.findMany({ where: { id: { in: projectIds } }, select: { id: true, companies: { select: { companyId: true } } } }) : [],
+      departmentIds.length ? prisma.department.findMany({ where: { id: { in: departmentIds } }, select: { id: true, companyId: true } }) : [],
     ]);
+    // Department Management: a company's own department is inside her companies only when it is one of hers.
+    const departmentCompany = new Map(departments.map((d) => [d.id, d.companyId]));
     const projectCompanies = new Map(projects.map((p) => [p.id, p.companies.map((c) => c.companyId)]));
     const targetInScope = (r: T) => {
       switch (r.targetKind) {
@@ -1258,6 +1265,10 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
           return scope.includes(r.targetId);
         case 'PROJECT':
           return (projectCompanies.get(r.targetId) ?? []).some((c) => scope.includes(c));
+        case 'DEPARTMENT': {
+          const companyId = departmentCompany.get(r.targetId);
+          return !companyId || scope.includes(companyId);
+        }
         default:
           return true;
       }

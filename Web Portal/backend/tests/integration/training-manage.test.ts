@@ -529,6 +529,25 @@ describe('feedback, certificates and settings', () => {
     expect(o.departments.map((d) => d.id)).toContain(deptId);
   });
 
+  it('Department Management: a company’s own department — offered and assignable only inside her companies; inactive ones not offered', async () => {
+    const mineA = await prisma.department.create({ data: { name: `Site ${w.tag}`, scopeKey: w.companies.A, companyId: w.companies.A } });
+    const theirsB = await prisma.department.create({ data: { name: `Depot ${w.tag}`, scopeKey: w.companies.B, companyId: w.companies.B } });
+    const asleep = await prisma.department.create({ data: { name: `Asleep ${w.tag}`, active: false } });
+    try {
+      const o = await data<{ departments: { id: string }[] }>(call('amy', 'GET', '/training/manage/options'));
+      const ids = o.departments.map((d) => d.id);
+      expect(ids).toEqual(expect.arrayContaining([deptId, mineA.id]));
+      expect(ids).not.toContain(theirsB.id);
+      expect(ids).not.toContain(asleep.id);
+      const all = await data<{ departments: { id: string }[] }>(call('admin', 'GET', '/training/manage/options'));
+      expect(all.departments.map((d) => d.id)).toEqual(expect.arrayContaining([mineA.id, theirsB.id]));
+      const course = courseIds[0]!;
+      expect((await call('amy', 'POST', '/training/manage/assignments', { courseIds: [course], mandatory: true, targetKind: 'DEPARTMENT', targetId: theirsB.id })).status).toBe(403);
+    } finally {
+      await prisma.department.deleteMany({ where: { id: { in: [mineA.id, theirsB.id, asleep.id] } } });
+    }
+  });
+
   it('settings: the tour switched off per company (administrators; unknown companies refused)', async () => {
     const s = await data<{ tourOff: string[]; companies: { id: string }[] }>(call('admin', 'PUT', '/training/settings', { tourOff: [w.companies.A, w.companies.A] }));
     expect(s.tourOff).toEqual([w.companies.A]);
