@@ -192,5 +192,17 @@
   "{name} can have at most {n} columns.": "يمكن أن يحتوي {name} على {n} أعمدة على الأكثر.",
   "Every column in {name} needs a label.": "يحتاج كل عمود في {name} إلى عنوان.",
   "{name} needs a figures block.": "يحتاج {name} إلى مجموعة أرقام.",
-  "{name} moved to position {n} of {count}.": "نُقل {name} إلى الموضع {n} من {count}."
+  "{name} moved to position {n} of {count}.": "نُقل {name} إلى الموضع {n} من {count}.",
+  "A report to write opens, is due or overdue, is submitted for your review, is returned, approved or reopened, and the management report is ready": "يُفتح تقرير عليك كتابته، أو يقترب موعده أو يتأخر، أو يُسلَّم لمراجعتك، أو يُعاد أو يُعتمد أو يُعاد فتحه، أو يصبح تقرير الإدارة جاهزًا",
+  "Management report ready": "تقرير الإدارة جاهز",
+  "Monthly report approved": "اعتُمد التقرير الشهري",
+  "Monthly report due": "موعد التقرير الشهري",
+  "Monthly report open": "التقرير الشهري مفتوح",
+  "Monthly report overdue": "التقرير الشهري متأخر",
+  "Monthly report reopened": "أُعيد فتح التقرير الشهري",
+  "Monthly report returned": "أُعيد التقرير الشهري للتعديل",
+  "Monthly report submitted": "تم تسليم التقرير الشهري",
+  "Monthly report waiting for review": "تقرير شهري بانتظار المراجعة",
+  "No monthly report notices": "لا توجد إشعارات تقارير شهرية",
+  "No unread monthly report notices": "لا توجد إشعارات تقارير شهرية غير مقروءة"
 }

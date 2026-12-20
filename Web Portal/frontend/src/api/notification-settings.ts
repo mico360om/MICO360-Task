@@ -32,6 +32,9 @@ export const POLICY_KINDS = [
   // when it names someone close to you; never email).
   'birthdayGreeting',
   'birthdays',
+  // Monthly reports (20 Dec 2026): a report opened, due, overdue, submitted, waiting, returned, approved or reopened, and
+  // the management report ready (bell and push on, email off by default).
+  'monthlyReports',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 

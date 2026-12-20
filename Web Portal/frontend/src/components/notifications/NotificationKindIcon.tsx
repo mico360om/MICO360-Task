@@ -16,6 +16,10 @@ const SPARKLE = <><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l
 
 const CAKE = <><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" /><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" /><path d="M2 21h20M7 8v3M12 8v3M17 8v3" /><path d="M7 4h.01M12 4h.01M17 4h.01" /></>;
 
+// Monthly reports (20 Dec 2026): a report sheet; with a clock (due, waiting), a mark (overdue), a tick (approved) or an arrow back (returned, reopened).
+const SHEET = <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></>;
+const report = (extra: ReactNode) => <>{SHEET}{extra}</>;
+
 const LOOKS: Record<string, KindLook> = {
   MENTION: { id: 'mention', name: msg('Mention'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
   CHAT_MENTION: { id: 'mention', name: msg('Mention in chat'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
@@ -65,6 +69,15 @@ const LOOKS: Record<string, KindLook> = {
   BIRTHDAY_GREETING: { id: 'birthday', name: msg('Happy birthday'), tone: 'text-brand bg-brand/10', paths: CAKE },
   BIRTHDAYS: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
   BIRTHDAYS_TEAM: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
+  MONTHLY_REPORT_OPEN: { id: 'monthly-report', name: msg('Monthly report open'), tone: 'text-info bg-info-soft', paths: report(<path d="M8 13h8M8 17h5" />) },
+  MONTHLY_REPORT_DUE: { id: 'monthly-report-due', name: msg('Monthly report due'), tone: DUE_SOON_CLASS.chip, paths: report(<path d="M12 12v3l2 1" />) },
+  MONTHLY_REPORT_OVERDUE: { id: 'monthly-report-overdue', name: msg('Monthly report overdue'), tone: OVERDUE_CLASS.chip, paths: report(<path d="M12 11v4M12 18h.01" />) },
+  MONTHLY_REPORT_SUBMITTED: { id: 'monthly-report-submitted', name: msg('Monthly report submitted'), tone: 'text-brand bg-brand/10', paths: report(<path d="M12 18v-6M9 15l3-3 3 3" />) },
+  MONTHLY_REPORT_REVIEW_WAITING: { id: 'monthly-report-waiting', name: msg('Monthly report waiting for review'), tone: DUE_SOON_CLASS.chip, paths: report(<><circle cx="12" cy="15" r="3" /><path d="M12 14v1.2l.8.6" /></>) },
+  MONTHLY_REPORT_RETURNED: { id: 'monthly-report-returned', name: msg('Monthly report returned'), tone: 'text-warning bg-warning-soft', paths: report(<path d="M15 17h-4a2 2 0 0 1 0-4h4M11 11l-2 2 2 2" />) },
+  MONTHLY_REPORT_APPROVED: { id: 'monthly-report-approved', name: msg('Monthly report approved'), tone: 'text-success bg-success-soft', paths: report(<path d="m9 15 2 2 4-4" />) },
+  MONTHLY_REPORT_REOPENED: { id: 'monthly-report-reopened', name: msg('Monthly report reopened'), tone: 'text-warning bg-warning-soft', paths: report(<path d="M9 15a3 3 0 1 0 1-2.2M9 12v1.5h1.5" />) },
+  MANAGEMENT_REPORT_READY: { id: 'management-report', name: msg('Management report ready'), tone: 'text-brand bg-brand/10', paths: <><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></> },
 };
 const OTHER: KindLook = { id: 'other', name: msg('Notification'), tone: 'text-ink-2 bg-ground', paths: <><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 7.5-2.5 7.5h17S18 15 18 8.5" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></> };
 

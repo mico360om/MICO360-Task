@@ -90,3 +90,12 @@ describe('Room AI notices (16 Dec 2026)', () => {
     expect(notificationTarget({ entityType: 'room-insights', entityId: null })).toEqual({ kind: 'path', to: '/rooms?tab=insights' });
   });
 });
+
+describe('Monthly reports (20 Dec 2026)', () => {
+  it('a report notice opens the report; the management report notice, the management report', () => {
+    expect(notificationTarget({ entityType: 'monthly-report', entityId: 'r 1' })).toEqual({ kind: 'path', to: '/monthly-reports/r%201' });
+    expect(notificationTarget({ entityType: 'management-report', entityId: 'm1' })).toEqual({ kind: 'path', to: '/management-reports/m1' });
+    expect(notificationTarget({ entityType: 'monthly-report', entityId: null })).toEqual({ kind: 'path', to: '/monthly-reports' });
+    expect(notificationTarget({ entityType: 'management-report', entityId: null })).toEqual({ kind: 'path', to: '/management-reports' });
+  });
+});
