@@ -31,3 +31,13 @@ describe('1.34.1 (review 7 Dec 2026, row 67 item 1): the Activity list’s day h
     expect(activityDayHeader('2026-12-09T21:30:00Z', 'America/New_York', now)).toBe('Yesterday');
   });
 });
+
+// Department Management (20 Dec 2026, final review): a project's departments changed — a line on the project.
+describe('Activity page lines: a project’s departments', () => {
+  it('reads "changed the departments of <project>: added …; removed …" and names the project, not a task', async () => {
+    const { PROJECT_LINES } = await import('./activity-lines');
+    expect(ACTION_VERB.PROJECT_DEPARTMENTS_CHANGED).toBe('changed the departments of');
+    expect(PROJECT_LINES.has('PROJECT_DEPARTMENTS_CHANGED')).toBe(true);
+    expect(detailOf(line('PROJECT_DEPARTMENTS_CHANGED', { added: ['Engineering', 'Finance'], removed: ['Sales'] }))).toBe('added Engineering and Finance; removed Sales');
+  });
+});

@@ -281,6 +281,14 @@ const companyNames = (v: unknown): string[] => (Array.isArray(v) ? v.filter((n):
  * A project's companies changed (its history): "changed this project’s companies — added Beta Co;
  * removed Gamma Co; main company now Alpha Co". Parts with nothing in them are left out.
  */
+/** Department Management (20 Dec 2026): "changed this project's departments — added Engineering; removed Sales". */
+function departmentsChangedText(e: FeedEntry): string {
+  const added = companyNames(e.meta?.added);
+  const removed = companyNames(e.meta?.removed);
+  const parts = [added.length ? tx('added {names}', { names: listText(added) }) : null, removed.length ? tx('removed {names}', { names: listText(removed) }) : null].filter((p): p is string => p !== null);
+  return parts.length ? tx('changed this project’s departments — {changes}', { changes: parts.join(tx('; ', undefined, 'list')) }) : tx('changed this project’s departments');
+}
+
 function companiesChangedText(e: FeedEntry): string {
   const added = companyNames(e.meta?.added);
   const removed = companyNames(e.meta?.removed);
@@ -449,6 +457,7 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       if (newest.action === 'PROJECT_CHANGED') return { ...base, text: projectMoveText(newest) };
       if (newest.action === 'PROJECT_MOVED_OUT') return { ...base, text: movedOutText(newest) };
       if (newest.action === 'PROJECT_COMPANIES_CHANGED') return { ...base, text: companiesChangedText(newest) };
+      if (newest.action === 'PROJECT_DEPARTMENTS_CHANGED') return { ...base, text: departmentsChangedText(newest) };
       // 1.23.1 Merge tasks: on the main task, on each merged one, and an undo on both.
       if (newest.action === 'TASKS_MERGED') return { ...base, text: mergedText(newest) };
       if (newest.action === 'MERGED_INTO') return { ...base, text: str(newest.meta?.intoKey) ? tx('merged this task into {key}', { key: str(newest.meta?.intoKey) }) : tx('merged this task into another task') };

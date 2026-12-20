@@ -106,6 +106,7 @@ const ACTION_LABEL: Record<string, () => string> = {
   APPROVAL_WITHDRAWN: () => tx('withdrew the approval request on', undefined, 'activity'),
   // Companies: a project's companies changed (a line on the project, no task).
   PROJECT_COMPANIES_CHANGED: () => tx('changed the companies of', undefined, 'activity'),
+  PROJECT_DEPARTMENTS_CHANGED: () => tx('changed the departments of', undefined, 'activity'),
   COMMENTED: () => tx('commented', undefined, 'activity'),
   UPDATED: () => tx('updated', undefined, 'activity'),
   ATTACHED: () => tx('attached', undefined, 'activity'),

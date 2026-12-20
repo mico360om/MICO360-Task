@@ -72,6 +72,11 @@ describe('buildTimeline: one readable line per event', () => {
     expect(line({ added: [], removed: ['Gamma Co'], main: null }).text).toBe('changed this project’s companies — removed Gamma Co');
     expect(line().text).toBe('changed this project’s companies');
   });
+  it('says what changed in a project’s departments', () => {
+    const line = (meta?: Record<string, unknown>) => buildTimeline([e('a1', 'PROJECT_DEPARTMENTS_CHANGED', 'Aisha Khan', 1, meta)])[0]!;
+    expect(line({ added: ['Engineering', 'Finance'], removed: ['Sales'] })).toMatchObject({ kind: 'other', text: 'changed this project’s departments — added Engineering and Finance; removed Sales' });
+    expect(line().text).toBe('changed this project’s departments');
+  });
   it('a milestone set or cleared', () => {
     const one = (change: Record<string, unknown>) => buildTimeline([e('a1', 'UPDATED', 'A', 1, { changes: [change] })])[0]!.text;
     expect(one({ field: 'milestone', from: true, to: false })).toBe('cleared its milestone');

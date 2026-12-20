@@ -115,5 +115,9 @@
   "{name} (inactive)": "{name} (غير نشط)",
   "{name} deleted.": "تم حذف {name}.",
   "{name} is active again.": "{name} نشط مجددًا.",
-  "{name} is now inactive: it stays on people and projects that have it, but isn’t offered for new ones.": "{name} الآن غير نشط: يبقى لدى الأشخاص والمشاريع المرتبطة به، لكنه لا يُعرض للجديدة."
+  "{name} is now inactive: it stays on people and projects that have it, but isn’t offered for new ones.": "{name} الآن غير نشط: يبقى لدى الأشخاص والمشاريع المرتبطة به، لكنه لا يُعرض للجديدة.",
+  "activity|changed the departments of": "غيّر أقسام",
+  "changed this project’s departments — {changes}": "غيّر أقسام هذا المشروع — {changes}",
+  "changed this project’s departments": "غيّر أقسام هذا المشروع",
+  "changed the departments of": "غيّر أقسام"
 }

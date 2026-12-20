@@ -9194,6 +9194,7 @@
   "activity|attached": "attached",
   "activity|changed": "changed",
   "activity|changed the companies of": "changed the companies of",
+  "activity|changed the departments of": "changed the departments of",
   "activity|commented": "commented",
   "activity|completed": "completed",
   "activity|created": "created",
@@ -9492,6 +9493,7 @@
   "changed the action “{title}”": "changed the action “{title}”",
   "changed the agenda topic “{title}”": "changed the agenda topic “{title}”",
   "changed the companies of": "changed the companies of",
+  "changed the departments of": "changed the departments of",
   "changed the place to {place}": "changed the place to {place}",
   "changed the priority": "changed the priority",
   "changed the repeat to {rule}": "changed the repeat to {rule}",
@@ -9499,6 +9501,8 @@
   "changed the {fields} for the whole series": "changed the {fields} for the whole series",
   "changed this project’s companies": "changed this project’s companies",
   "changed this project’s companies — {changes}": "changed this project’s companies — {changes}",
+  "changed this project’s departments": "changed this project’s departments",
+  "changed this project’s departments — {changes}": "changed this project’s departments — {changes}",
   "changed {count} external contacts: {names}": {
     "one": "changed {count} external contact: {names}",
     "other": "changed {count} external contacts: {names}"

@@ -25,6 +25,8 @@ export const ACTION_VERB: Record<string, string> = {
   APPROVAL_WITHDRAWN: msg('withdrew the approval request on'),
   // Companies: a line on the project itself (no task).
   PROJECT_COMPANIES_CHANGED: msg('changed the companies of'),
+  // Department Management (20 Dec 2026): a project's departments, a line on the project too.
+  PROJECT_DEPARTMENTS_CHANGED: msg('changed the departments of'),
   // Recycle Bin.
   DELETED: msg('deleted'),
   RESTORED: msg('restored'),
@@ -34,7 +36,7 @@ export const ACTION_VERB: Record<string, string> = {
   NEXT_REPEAT_CREATED: msg('made the next repeat of'),
 };
 /** Lines about a project itself: they name the project, not "a task". */
-export const PROJECT_LINES = new Set(['PROJECT_COMPANIES_CHANGED']);
+export const PROJECT_LINES = new Set(['PROJECT_COMPANIES_CHANGED', 'PROJECT_DEPARTMENTS_CHANGED']);
 export const ACTION_TONE: Record<string, string> = {
   CREATED: 'text-info',
   NEXT_REPEAT_CREATED: 'text-info',
@@ -116,8 +118,9 @@ export function detailOf(a: ApiActivity): string {
       const where = toProject ? (toKey ? t('to {project} ({key})', { project: toProject, key: toKey }) : t('to {project}', { project: toProject })) : t('to another project');
       return key ? `${key} ${where}` : where;
     }
+    case 'PROJECT_DEPARTMENTS_CHANGED':
     case 'PROJECT_COMPANIES_CHANGED': {
-      // "added Alpha Co; removed Prolens Projects LLC; main company now Alpha Co"
+      // "added Alpha Co; removed Prolens Projects LLC; main company now Alpha Co" (departments: no main one)
       const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
       const list = (n: string[]) => (currentLang() !== 'en' ? fmtList(n) : n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`);
       const added = names(m.added);
