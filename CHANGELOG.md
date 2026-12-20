@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.47.0] - 2026-12-20
+
 ### New features
 - Send reminder. Anyone on a task (its creator, assignees, watchers, whoever runs its project, the company’s Managers and administrators) can remind the people assigned to it straight away, by email, SMS or both: “Send reminder” beside Assigned in the task panel, in its ⋯ menu and in a board card’s ⋯ menu. Choose who (everyone else assigned is ticked) and add a short note (up to 300 characters). The reminder says who sent it, the task, its due date, the note and its link, in each person’s language, and also shows in their notifications. After sending you see what each person got (sent, no email address, no mobile number, number not in allowed countries, SMS limit reached, or failed — will retry). It goes even in quiet hours or when the person has switched those messages off; one SMS per task per person per hour still applies, and a channel that isn’t set up is greyed out with the reason. The task’s activity records it (“sent a reminder by SMS and email to …”) and the SMS log lists it as “Task reminder”. Not for clients or guests, archived tasks or tasks in the Recycle Bin; it needs a connection. In English and Arabic.
 
