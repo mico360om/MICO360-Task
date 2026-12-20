@@ -39,6 +39,7 @@ const importBody = z.object({
   matches: z.array(z.string().max(40).nullable()).max(MAX_IMPORT_COLUMNS),
   rows: z.array(rowSchema).max(MAX_IMPORT_ROWS),
   sendWelcome: z.boolean().optional(),
+  fillMissing: z.boolean().optional(),
   companyId: id.optional(),
 });
 const problemsBody = z.object({
@@ -84,6 +85,7 @@ export async function registerImportRoutes(app: FastifyInstance, deps: ImportRou
       matches: b.matches,
       rows: b.rows,
       ...(b.sendWelcome !== undefined ? { sendWelcome: b.sendWelcome } : {}),
+      ...(b.fillMissing ? { fillMissing: true } : {}),
       ...(b.companyId ? { companyId: b.companyId } : {}),
       ...extra,
     };

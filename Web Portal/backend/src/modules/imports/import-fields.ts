@@ -42,6 +42,8 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'jobTitle', label: 'Job title', aliases: ['title', 'position', 'designation', 'role title'], hint: 'Optional.', example: 'Site Engineer' },
     { key: 'company', label: 'Company', aliases: ['companies', 'organisation', 'organization'], hint: 'A company on this site, by name or code. Several: separate with semicolons. Empty: the usual company.', example: 'Contoso' },
     { key: 'role', label: 'Role', aliases: ['access', 'user role', 'type'], hint: 'Administrator, Manager or Employee. Empty: Employee.', example: 'Employee' },
+    // Department Management: a department by name or code (shared, or one of their companies').
+    { key: 'department', label: 'Department', aliases: ['dept', 'department name', 'section', 'division'], hint: 'A department on this site, by name or code. Optional.', example: 'Engineering' },
     { key: 'name', label: 'Full name', aliases: ['full name', 'person', 'employee', 'employee name', 'user'], hint: 'Instead of First name and Last name.', example: '' },
   ],
   guests: [
@@ -58,6 +60,8 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'manager', label: 'Manager', aliases: ['project manager', 'pm', 'owner', 'project owner', 'lead'], hint: 'Name, email or username of an active person. They own and run the project.', example: '' },
     { key: 'startDate', label: 'Start date', aliases: ['start', 'starts', 'begin', 'from'], hint: 'A date such as 2026-12-31 or 31/12/2026.', example: '2027-01-10' },
     { key: 'targetDate', label: 'Target date', aliases: ['target', 'end', 'end date', 'finish', 'finish date', 'due date', 'deadline', 'to'], hint: 'On or after the start date.', example: '2027-06-30' },
+    // Department Management: departments by name or code, separated by semicolons.
+    { key: 'departments', label: 'Departments', aliases: ['department', 'dept', 'depts'], hint: 'Departments on this site, by name or code, separated by semicolons. Optional.', example: 'Engineering' },
   ],
 };
 

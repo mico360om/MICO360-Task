@@ -95,12 +95,16 @@ async function cleanAll() {
   await prisma.checklistItem.deleteMany({ where: { task: { projectId: { in: projects } } } });
   await prisma.checklistList.deleteMany({ where: { task: { projectId: { in: projects } } } });
   await prisma.projectCompany.deleteMany({ where: { projectId: { in: projects } } });
+  await prisma.projectDepartment.deleteMany({ where: { projectId: { in: projects } } });
   await w.clean();
   const users = (await prisma.user.findMany({ where: { OR: [{ email: { contains: '@imp' } }, { email: { contains: 'imp.test~deleted' } }] }, select: { id: true } })).map((u) => u.id);
   await prisma.companyMember.deleteMany({ where: { userId: { in: users } } });
   await prisma.userRole.deleteMany({ where: { userId: { in: users } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });
   await prisma.companyMember.deleteMany({ where: { companyId: { in: companies } } });
+  await prisma.user.updateMany({ where: { department: { name: { startsWith: 'IMP Dept' } } }, data: { departmentId: null } });
+  await prisma.projectDepartment.deleteMany({ where: { department: { name: { startsWith: 'IMP Dept' } } } });
+  await prisma.department.deleteMany({ where: { name: { startsWith: 'IMP Dept' } } });
   await prisma.company.deleteMany({ where: { id: { in: companies } } });
 }
 
@@ -368,6 +372,78 @@ describe('users import (administrators)', () => {
     expect(await prisma.user.count({ where: { id: omar.id, deletedAt: null } })).toBe(1);
     // The same email can be imported again after an undo.
     expect((await svc.run(admin, usersInput([['Amal Haddad', `amal.${tag}@imp.test`, '', `IMP Contoso ${tag}`, '']], false))).batch.added).toBe(1);
+  });
+});
+
+describe('users import — Department column and “Fill in missing details” (Department Management)', () => {
+  const input = (lines: string[][], fillMissing = false): ImportInput => ({
+    kind: 'users',
+    fileName: 'imp-dept.csv',
+    headers: ['Full name', 'Email', 'Company', 'Department', 'Job title'],
+    matches: ['name', 'email', 'company', 'department', 'jobTitle'],
+    rows: rowsOf(lines),
+    sendWelcome: false,
+    ...(fillMissing ? { fillMissing } : {}),
+  });
+
+  it('new people get a department by name or code; unknown or another company’s is the row’s problem', async () => {
+    const eng = await prisma.department.create({ data: { name: `IMP Dept Eng ${tag}`, code: `IE${tag}`.slice(0, 12) } });
+    const theirs = await prisma.department.create({ data: { name: `IMP Dept Depot ${tag}`, scopeKey: fabrikam.id, companyId: fabrikam.id } });
+    const out = await svc.run(admin, input([
+      ['Amal Haddad', `amal.${tag}@imp.test`, `IMP Contoso ${tag}`, `ie${tag}`.slice(0, 12), ''],
+      ['Omar Saleh', `omar.${tag}@imp.test`, `IMP Contoso ${tag}`, theirs.name, ''],
+      ['Sara Ali', `sara.${tag}@imp.test`, `IMP Contoso ${tag}`, 'Nowhere', ''],
+    ]));
+    expect(out.counts).toMatchObject({ added: 1, problems: 2 });
+    expect(out.rows[1]!.problems).toEqual([`The department “${theirs.name}” belongs to another company.`]);
+    expect(out.rows[2]!.problems).toEqual(['No department named “Nowhere”.']);
+    expect((await prisma.user.findFirstOrThrow({ where: { email: `amal.${tag}@imp.test` } })).departmentId).toBe(eng.id);
+  });
+
+  it('fill-in mode fills only an EMPTY Department of people already here; never overwrites; Undo never touches them', async () => {
+    const eng = await prisma.department.create({ data: { name: `IMP Dept Eng ${tag}` } });
+    const ops = await prisma.department.create({ data: { name: `IMP Dept Ops ${tag}` } });
+    await prisma.user.update({ where: { id: outsider.id }, data: { departmentId: ops.id, jobTitle: 'Keeper' } });
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: memberUser.id } });
+    const preview = await svc.preview(admin, input([
+      ['Mariam T', memberUser.email, '', eng.name, 'Should not change'],
+      ['Someone', outsider.email, '', eng.name, ''],
+      ['Bilal Noor', `bilal.${tag}@imp.test`, `IMP Contoso ${tag}`, eng.name, ''],
+    ], true));
+    expect(preview.counts).toEqual({ ready: 2, skipped: 1, problems: 0, fill: 1 });
+    expect(preview.rows[0]).toMatchObject({ status: 'ready', reason: 'Fills in: Department' });
+    expect(preview.rows[1]).toMatchObject({ status: 'skipped', reason: 'Nothing to fill in — skipped' });
+    const res = await svc.run(admin, input([
+      ['Mariam T', memberUser.email, '', eng.name, 'Should not change'],
+      ['Someone', outsider.email, '', eng.name, ''],
+      ['Bilal Noor', `bilal.${tag}@imp.test`, `IMP Contoso ${tag}`, eng.name, ''],
+    ], true));
+    expect(res.counts).toEqual({ added: 1, skipped: 1, problems: 0, filled: 1 });
+    expect(res.rows[0]).toMatchObject({ status: 'filled' });
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: memberUser.id } });
+    expect(after.departmentId).toBe(eng.id);
+    expect({ ...after, departmentId: null, updatedAt: null }).toEqual({ ...before, departmentId: null, updatedAt: null });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: outsider.id } })).departmentId).toBe(ops.id);
+    expect(audits.find((a) => a.action === 'user.update')).toMatchObject({ newValue: { department: eng.name, imported: true } });
+    const undo = await svc.undo(admin, res.batch.id);
+    expect(undo.removed).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: memberUser.id } })).deletedAt).toBeNull();
+    await prisma.user.updateMany({ where: { id: { in: [memberUser.id, outsider.id] } }, data: { departmentId: null } });
+  });
+
+  it('projects import links its departments (semicolons; checked against its company)', async () => {
+    const eng = await prisma.department.create({ data: { name: `IMP Dept Eng ${tag}` } });
+    const ops = await prisma.department.create({ data: { name: `IMP Dept Ops ${tag}`, scopeKey: contoso.id, companyId: contoso.id } });
+    const res = await svc.run(admin, {
+      kind: 'projects',
+      fileName: 'imp-dept-projects.csv',
+      headers: ['Name', 'Code', 'Company', 'Departments'],
+      matches: ['name', 'code', 'company', 'departments'],
+      rows: rowsOf([['Northwind Depot', `IMPD${tag}`.slice(0, 10), `IMP Contoso ${tag}`, `${eng.name}; ${ops.name}`]]),
+    });
+    expect(res.counts.added).toBe(1);
+    const p = await prisma.project.findFirstOrThrow({ where: { code: `IMPD${tag}`.slice(0, 10) }, include: { departments: true } });
+    expect(p.departments.map((d) => d.departmentId).sort()).toEqual([eng.id, ops.id].sort());
   });
 });
 

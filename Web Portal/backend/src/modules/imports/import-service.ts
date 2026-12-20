@@ -17,6 +17,7 @@ import type { NewUser } from '../users/user-repository';
 import type { NewProjectRequest, ProjectActor } from '../projects/project-service';
 import { IMPORT_KINDS, KIND_WORDS, checkMatches, type ImportKind } from './import-fields';
 import { MAX_IMPORT_ROWS, type ImportRow } from './import-read';
+import { findDepartment, NOTHING_TO_FILL, planFill, type FillContext, type FillPerson, type FillPlan } from './import-fill';
 import { parseDay, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
 
 /**
@@ -62,9 +63,14 @@ export interface ImportInput {
   rows: ImportRow[];
   /** Users: send each new person a welcome email now (on by default on the page). */
   sendWelcome?: boolean;
+  /**
+   * Users (Department Management, shared with Birthdays): "Fill in missing details for people already here" — a person
+   * already here (same email) gets each EMPTY detail the row has (import-fill.ts); nothing is ever overwritten.
+   */
+  fillMissing?: boolean;
 }
 
-export type RowStatus = 'ready' | 'added' | 'skipped' | 'problem';
+export type RowStatus = 'ready' | 'added' | 'filled' | 'skipped' | 'problem';
 
 export interface ImportRowResult {
   rowNumber: number;
@@ -82,7 +88,8 @@ export interface ImportTarget {
 }
 
 export interface ImportPreview {
-  counts: { ready: number; skipped: number; problems: number };
+  /** fill: of the ready rows, people already here whose empty details are filled in (fill-in mode). */
+  counts: { ready: number; skipped: number; problems: number; fill?: number };
   rows: ImportRowResult[];
   target: ImportTarget | null;
   /** Users: can welcome emails be sent from this server? */
@@ -112,7 +119,8 @@ export interface BatchView {
 
 export interface ImportOutcome {
   batch: BatchView;
-  counts: { added: number; skipped: number; problems: number };
+  /** filled: people already here whose empty details were filled in (not part of the batch: undo never touches them). */
+  counts: { added: number; skipped: number; problems: number; filled?: number };
   rows: ImportRowResult[];
   /** Users: welcome emails being sent (after the answer). */
   welcome?: { sending: number };
@@ -124,6 +132,7 @@ export interface ImportAuditEntry {
   action: string;
   entityId: string | null;
   newValue?: unknown;
+  oldValue?: unknown;
   ip?: string | null;
 }
 
@@ -157,12 +166,18 @@ interface Planned<T> {
   reason?: string;
   problems?: string[];
   value?: T;
+  /** Fill-in mode: a person already here and the empty details this row fills (instead of `value`). */
+  fill?: { userId: string; fills: FillPlan['fills'] };
 }
 
 interface Plan<T> {
   target: ImportTarget | null;
   rows: Planned<T>[];
+  /** Users: the departments the rows were checked against (the fill-in mode's audit names them). */
+  fillCtx?: FillContext;
 }
+
+const fillCtxOf = (p: Plan<unknown>): FillContext => p.fillCtx ?? { departments: [] };
 
 const ALREADY_HERE = 'Already here — skipped';
 const sameAs = (rowNumber: number) => `Same as row ${rowNumber} in this file — skipped`;
@@ -416,6 +431,50 @@ export function createImportService(deps: ImportServiceDeps) {
 
   // ---- users ------------------------------------------------------------------------------------------
 
+  /** Fill-in mode: the people already here (not deleted), by email, with what the fill fields look at. */
+  async function fillPeople(): Promise<Map<string, FillPerson>> {
+    const users = await prisma.user.findMany({
+      where: { deletedAt: null },
+      select: { id: true, email: true, departmentId: true, companies: { select: { companyId: true } }, roles: { select: { role: { select: { name: true } } } } },
+    });
+    return new Map(users.map((u) => [emailKey(u.email), { id: u.id, departmentId: u.departmentId, companyIds: u.companies.map((c) => c.companyId), client: u.roles.some((r) => r.role.name === 'CLIENT') }]));
+  }
+
+  /** Fill-in mode: one row for a person already here — fills their empty details, else skipped (never overwrites). */
+  function planFillRow<T>(rows: Planned<T>[], row: ImportRow, person: FillPerson, key: string, seen: Map<string, number>, cellOf: (k: string) => string, ctx: FillContext): void {
+    const label = cellOf('email');
+    if (seen.has(key)) {
+      rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: sameAs(seen.get(key)!) });
+      return;
+    }
+    seen.set(key, row.rowNumber);
+    const p = planFill(person, cellOf, ctx);
+    if (p.problems.length) rows.push({ rowNumber: row.rowNumber, label, status: 'problem', problems: p.problems });
+    else if (p.fills.length === 0) rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: NOTHING_TO_FILL });
+    else rows.push({ rowNumber: row.rowNumber, label, status: 'ready', reason: `Fills in: ${p.fills.map((x) => x.field.label).join(', ')}`, fill: { userId: person.id, fills: p.fills } });
+  }
+
+  /** Fill-in mode: writes the empty details (each only while still empty) and audits it as a user change. */
+  async function applyFill(actor: ImportActor, fill: NonNullable<Planned<unknown>['fill']>, ctx: FillContext): Promise<boolean> {
+    let changed = false;
+    const oldValue: Record<string, unknown> = {};
+    const newValue: Record<string, unknown> = {};
+    for (const { field, value } of fill.fills) {
+      const done = await prisma.user.updateMany({ where: { id: fill.userId, deletedAt: null, ...field.emptyWhere }, data: field.data(value) });
+      if (done.count === 0) continue;
+      changed = true;
+      const a = field.audit(value, ctx);
+      oldValue[a.key] = null;
+      newValue[a.key] = a.value;
+    }
+    if (changed) {
+      await deps
+        .audit?.({ userId: actor.id, module: 'users', action: 'user.update', entityId: fill.userId, newValue: { ...newValue, imported: true }, oldValue, ip: actor.ip ?? null })
+        .catch(fail('audit line'));
+    }
+    return changed;
+  }
+
   async function planUsers(actor: ImportActor, input: ImportInput): Promise<Plan<NewUser>> {
     requireAdmin(actor);
     const f = fieldReader(input.matches);
@@ -424,11 +483,20 @@ export function createImportService(deps: ImportServiceDeps) {
     const usernames = new Set(existing.map((u) => u.username.toLowerCase()));
     const companies = await companyIndex();
     const pick = actor.pick && companies.byId.get(actor.pick)?.status === 'ACTIVE' ? actor.pick : null;
+    // Department Management: the Department column (new people) and the fill-in mode (people already here).
+    const fillCtx: FillContext = { departments: f.has('department') ? await prisma.department.findMany({ select: { id: true, name: true, code: true, companyId: true, active: true } }) : [] };
+    const here = input.fillMissing ? await fillPeople() : null;
 
     const rows: Planned<NewUser>[] = [];
     const seen = new Map<string, number>();
     for (const row of input.rows) {
       const problems: string[] = [];
+      const hereKey = here ? emailKey(f.get(row, 'email')) : null;
+      const person = hereKey ? here!.get(hereKey) : undefined;
+      if (person && hereKey) {
+        planFillRow(rows, row, person, hereKey, seen, (k) => f.get(row, k), fillCtx);
+        continue;
+      }
       let firstName = f.get(row, 'firstName');
       let lastName = f.get(row, 'lastName');
       const full = f.get(row, 'name');
@@ -460,6 +528,13 @@ export function createImportService(deps: ImportServiceDeps) {
         else if (companies.active.length === 1) companyIds = [companies.active[0]!.id];
         else if (role !== 'ADMIN' && companies.active.length > 1) problems.push('Name the company: this site has more than one.');
       }
+      let departmentId: string | null = null;
+      const departmentCell = f.get(row, 'department');
+      if (departmentCell) {
+        const hit = findDepartment(departmentCell, companyIds, fillCtx.departments);
+        if ('problem' in hit) problems.push(hit.problem);
+        else departmentId = hit.department.id;
+      }
       const label = `${`${firstName} ${lastName}`.trim() || email || `Row ${row.rowNumber}`}${email && (firstName || lastName) ? ` (${email})` : ''}`;
       const key = badEmail ? null : emailKey(email);
       // A username from the email's first part, made unique (the person can change it later).
@@ -471,10 +546,10 @@ export function createImportService(deps: ImportServiceDeps) {
         for (let n = 2; usernames.has(username.toLowerCase()); n++) username = `${base.slice(0, 32 - String(n).length)}${n}`;
         usernames.add(username.toLowerCase());
       }
-      const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}) };
+      const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}), ...(departmentId ? { departmentId } : {}) };
       settle(rows, row, label, key, (k) => emails.has(k), seen, problems, value);
     }
-    return { target: null, rows };
+    return { target: null, rows, fillCtx };
   }
 
   // ---- guests -----------------------------------------------------------------------------------------
@@ -532,7 +607,8 @@ export function createImportService(deps: ImportServiceDeps) {
 
   // ---- projects ---------------------------------------------------------------------------------------
 
-  type ProjectValue = NewProjectRequest;
+  /** Department Management: and its departments (linked after it is made). */
+  type ProjectValue = NewProjectRequest & { departmentIds?: string[] };
 
   async function planProjects(actor: ImportActor, input: ImportInput): Promise<Plan<ProjectValue>> {
     requireAdmin(actor);
@@ -545,6 +621,7 @@ export function createImportService(deps: ImportServiceDeps) {
     const pick = actor.pick && companies.byId.get(actor.pick)?.status === 'ACTIVE' ? actor.pick : null;
     const primary = await prisma.user.findUnique({ where: { id: actor.id }, select: { primaryCompanyId: true } });
     const ownDefault = primary?.primaryCompanyId && companies.byId.get(primary.primaryCompanyId)?.status === 'ACTIVE' ? primary.primaryCompanyId : null;
+    const departments = f.has('departments') ? await prisma.department.findMany({ select: { id: true, name: true, code: true, companyId: true, active: true } }) : [];
 
     const rows: Planned<ProjectValue>[] = [];
     const seen = new Map<string, number>();
@@ -585,6 +662,12 @@ export function createImportService(deps: ImportServiceDeps) {
       const target = parseDay(f.get(row, 'targetDate'));
       if (!target.ok) problems.push(target.problem);
       if (start.ok && target.ok && start.day && target.day && start.day > target.day) problems.push('The start date is after the target date.');
+      const departmentIds: string[] = [];
+      for (const token of f.get(row, 'departments').split(';').map((x) => x.trim()).filter(Boolean)) {
+        const hit = findDepartment(token, companyIds, departments);
+        if ('problem' in hit) problems.push(hit.problem);
+        else if (!departmentIds.includes(hit.department.id)) departmentIds.push(hit.department.id);
+      }
       const label = name && code ? `${name} (${code})` : name || code || `Row ${row.rowNumber}`;
       const value: ProjectValue = {
         code,
@@ -594,6 +677,7 @@ export function createImportService(deps: ImportServiceDeps) {
         ...(start.ok && start.day ? { startDate: dayDate(start.day) } : {}),
         ...(target.ok && target.day ? { targetDate: dayDate(target.day) } : {}),
         companyIds,
+        ...(departmentIds.length ? { departmentIds } : {}),
       };
       settle(rows, row, label, goodCode ? code : null, (k) => live.has(k), seen, problems, value);
     }
@@ -623,7 +707,7 @@ export function createImportService(deps: ImportServiceDeps) {
     const p = await plan(actor, input);
     const rows = p.rows.map(strip);
     return {
-      counts: { ready: count(rows, 'ready'), skipped: count(rows, 'skipped'), problems: count(rows, 'problem') },
+      counts: { ready: count(rows, 'ready'), skipped: count(rows, 'skipped'), problems: count(rows, 'problem'), ...(input.fillMissing ? { fill: p.rows.filter((r) => r.status === 'ready' && r.fill).length } : {}) },
       rows,
       target: p.target,
       ...(input.kind === 'users' ? { welcome: { available: Boolean(deps.welcome?.isConfigured()) } } : {}),
@@ -651,7 +735,10 @@ export function createImportService(deps: ImportServiceDeps) {
       const made = await prisma.guestContact.create({ data: { companyId: target!.id, ...g, nameKey: storedNameKey(g.name), createdById: actor.id } });
       return made.id;
     }
-    const p = await deps.createProject(value as ProjectValue, { id: actor.id, roles: actor.roles }, actor.pick ?? null);
+    const { departmentIds, ...project } = value as ProjectValue;
+    const p = await deps.createProject(project, { id: actor.id, roles: actor.roles }, actor.pick ?? null);
+    // Department Management: its departments (checked against its companies above).
+    if (departmentIds?.length) await prisma.projectDepartment.createMany({ data: departmentIds.map((departmentId) => ({ projectId: p.id, departmentId })), skipDuplicates: true });
     await deps
       .audit?.({ userId: actor.id, module: 'projects', action: 'project.create', entityId: p.id, newValue: { code: p.code, name: p.name, createdById: actor.id, team: p.team, imported: true }, ip: actor.ip ?? null })
       .catch(fail('audit line'));
@@ -680,6 +767,12 @@ export function createImportService(deps: ImportServiceDeps) {
           results.push(strip(r));
           continue;
         }
+        if (r.fill) {
+          // Fill-in mode: never part of the batch (undo removes only people this import added).
+          const filled = await applyFill(actor, r.fill, fillCtxOf(p));
+          results.push(filled ? { rowNumber: r.rowNumber, status: 'filled', label: r.label, ...(r.reason ? { reason: r.reason } : {}) } : { rowNumber: r.rowNumber, status: 'skipped', label: r.label, reason: NOTHING_TO_FILL });
+          continue;
+        }
         try {
           const id = await create(actor, input.kind, r.value, p.target);
           await prisma.importBatchItem.create({ data: { batchId: batch.id, entityId: id, rowNumber: r.rowNumber, label: r.label.slice(0, 255) } });
@@ -696,7 +789,8 @@ export function createImportService(deps: ImportServiceDeps) {
       await prisma.importBatch.update({ where: { id: batch.id }, data: counts });
       if (input.kind === 'tasks' && addedIds.length && p.target) deps.onTasksChanged?.(p.target.id, 'task:created', addedIds);
     }
-    const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem') };
+    const filledRows = count(results, 'filled');
+    const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem'), ...(input.fillMissing ? { filled: filledRows } : {}) };
     let welcome: ImportOutcome['welcome'];
     if (input.kind === 'users' && input.sendWelcome && addedIds.length && deps.welcome) {
       // After the answer: an import of hundreds of people would otherwise wait on every email.
