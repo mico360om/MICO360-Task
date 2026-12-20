@@ -34,6 +34,8 @@ export interface ReportViewer {
   id: string;
   roles: readonly string[];
   managerView?: boolean;
+  /** The company picked in the top bar (already checked): it narrows the lists only, never opening one report. */
+  pick?: string;
   ip?: string | null;
 }
 
@@ -297,6 +299,8 @@ export function createReportService(deps: ReportServiceDeps) {
       const target = targets.get(r.targetKey);
       const access = accessOf(ctx, byId.get(r.assignmentId), target);
       if (!access) continue;
+      // A picked company: only its own targets (a shared department belongs to no one company, so it stays).
+      if (v.pick && target && !target.shared && target.companyId !== v.pick) continue;
       if (scope === 'mine' && !access.submitter) continue;
       if (scope === 'review' && !(access.reviewer || (access.admin && WAITING.includes(r.status)))) continue;
       out.push({

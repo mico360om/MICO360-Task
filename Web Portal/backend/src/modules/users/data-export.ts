@@ -24,6 +24,8 @@ export interface UserDataExport {
   accountEvents: unknown[];
   /** The person's own MICO AI chats: titles, questions and the answers' words. */
   micoAiChats: unknown[];
+  /** Monthly reports this person submitted or approved: month, target and status only. */
+  monthlyReports: unknown[];
 }
 
 export type DataExporter = (userId: string) => Promise<UserDataExport | null>;
@@ -74,7 +76,7 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
     });
     if (!user) return null;
 
-    const [projects, assigned, created, comments, attachments, chatMessages, meetingNotes, actionItems, activity, accountEvents, micoAiChats] = await Promise.all([
+    const [projects, assigned, created, comments, attachments, chatMessages, meetingNotes, actionItems, activity, accountEvents, micoAiChats, monthlyReports] = await Promise.all([
       prisma.projectMember.findMany({
         where: { userId, project: { deletedAt: null } },
         select: { role: true, addedAt: true, project: { select: { code: true, name: true, status: true } } },
@@ -139,7 +141,18 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         take: MAX_ROWS,
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.monthlyReport.findMany({
+        where: { OR: [{ submittedById: userId }, { approvedById: userId }] },
+        select: { month: true, kind: true, status: true, projectId: true, departmentId: true, submittedById: true, approvedById: true },
+        take: MAX_ROWS,
+        orderBy: [{ month: 'desc' }, { id: 'desc' }],
+      }),
     ]);
+    const [projectNames, departmentNames] = await Promise.all([
+      prisma.project.findMany({ where: { id: { in: monthlyReports.map((r) => r.projectId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
+      prisma.department.findMany({ where: { id: { in: monthlyReports.map((r) => r.departmentId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
+    ]);
+    const targetName = new Map([...projectNames, ...departmentNames].map((x) => [x.id, x.name]));
 
     const { roles, ...profile } = user;
     return {
@@ -156,6 +169,14 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
       activity,
       accountEvents,
       micoAiChats,
+      monthlyReports: monthlyReports.map((r) => ({
+        month: r.month,
+        target: targetName.get(r.projectId ?? r.departmentId ?? '') ?? null,
+        kind: r.kind,
+        status: r.status,
+        iSubmitted: r.submittedById === userId,
+        iApproved: r.approvedById === userId,
+      })),
     };
   };
 }

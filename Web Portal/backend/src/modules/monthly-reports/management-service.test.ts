@@ -446,6 +446,10 @@ describe('who sees a consolidated report', () => {
     expect((await w.svc.list(manager('mgrC'))).map((r) => r.scopeKey)).toEqual([]);
     expect((await w.svc.list(ADMIN)).map((r) => r.scopeKey).sort()).toEqual(['all', 'company:co-c', 'company:co-f']);
     await expect(w.svc.versions(manager('mgrC'), f)).rejects.toMatchObject({ status: 404 });
+    // A picked company narrows the list to its own consolidated report ('All companies' waits for no pick).
+    expect((await w.svc.list({ ...ADMIN, pick: 'co-f' })).map((r) => r.scopeKey)).toEqual(['company:co-f']);
+    expect(await w.svc.list({ ...staff('user1'), pick: 'co-f' })).toEqual([]);
+    expect((await w.svc.list({ ...staff('user1'), pick: 'co-c' })).map((r) => r.scopeKey)).toEqual(['company:co-c']);
   });
 
   it('the list shows the newest version per scope and month; versions lists them all', async () => {

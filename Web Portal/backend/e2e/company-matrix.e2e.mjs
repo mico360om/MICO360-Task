@@ -15,6 +15,10 @@
 // (e) emails: cat's grouped morning email preview; the MA invitation's company name.
 // (f) the meeting-invitation exception, over HTTP.
 // (g) departments; (h) birthdays (told only within shared companies, the Birthdays page with a pick).
+// (i) monthly reports: the admin makes a template and an assignment (Alpha project PA, ana submits); the cycle sweep opens the
+//     month (a test server with MONTHLY_REPORTS_SWEEP_MS=1500 MONTHLY_REPORTS_SPREAD_MS=0); people not on the assignment
+//     (ben, bob, cat, gus) get 403/404 on every report and management-report route, a foreign pick 403, and Beta sees no
+//     Alpha marker in the lists, reports or PDFs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -345,6 +349,114 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   ck('(h) an administrator switches Beta’s off and back on', flip.status === 200 && flip.json?.data?.circlePush === false && back.status === 200 && back.json?.data?.circlePush === true, `${flip.status} ${back.status}`);
   ck('(h) a foreign pick on the Birthdays page → 403', (await c.call(tokens.ben, 'GET', '/birthdays/manage', undefined, { 'x-company-id': CO.A })).status === 403);
   for (const who of ['amy', 'gus']) await c.call(tokens.admin, 'PUT', `/users/${PE[who]}/birthday`, { month: null, day: null, year: null });
+}
+
+// (i) Monthly reports (owner, 20 Dec 2026): who sees a report is the people on its assignment (and the administrators). A project
+//     member who is not on it, another company, and a foreign pick all get nothing. Needs a test server that sweeps often.
+{
+  const muscat = new Date(Date.now() + 4 * 3600_000);
+  const day = Math.min(muscat.getUTCDate(), 28);
+  const month = muscat.toISOString().slice(0, 7);
+  const MARK = `ZZALPHA Monthly ${world.tag}`;
+  const adminCall = (m, u, b, h) => c.call(tokens.admin, m, u, b, h);
+  const refused = (r) => [403, 404].includes(r.status);
+  const template = await adminCall('POST', '/monthly-reports/templates', { name: MARK, sections: [{ id: 's_main', title: `${MARK} progress`, fields: [{ id: 'f_done', type: 'LONG_TEXT', label: `${MARK} what was achieved`, required: true }] }] });
+  const tplId = template.json?.data?.id;
+  ck('(i) the admin makes a template', template.status === 201 && !!tplId, `${template.status} ${textOf(template).slice(0, 200)}`);
+  const assignBody = { templateId: tplId, targets: [{ kind: 'PROJECT', id: PR.PA }], submitterIds: [PE.ana], reviewerIds: [], openDay: day, dueDay: 5, startMonth: month };
+  const asg = await adminCall('POST', '/monthly-reports/assignments', assignBody);
+  ck('(i) the admin assigns it to PA with ana as submitter', asg.status === 201, `${asg.status} ${textOf(asg).slice(0, 300)}`);
+  // The sweep opens this month's report (a test server: MONTHLY_REPORTS_SWEEP_MS=1500 MONTHLY_REPORTS_SPREAD_MS=0).
+  let rid = null;
+  for (let i = 0; i < 25 && !rid; i++) {
+    const l = await c.call(tokens.ana, 'GET', '/monthly-reports');
+    rid = (l.json?.data ?? []).find((r) => r.targetKey === `project:${PR.PA}`)?.id ?? null;
+    if (!rid) await sleep(1000);
+  }
+  ck('(i) the cycle sweep opens PA’s report and ana (submitter) lists it', !!rid, 'no report after 25 s: start the server with MONTHLY_REPORTS_SWEEP_MS=1500 MONTHLY_REPORTS_SPREAD_MS=0');
+  if (rid) {
+    const R = `/monthly-reports/${rid}`;
+    ck('(i) ana opens it', (await c.call(tokens.ana, 'GET', R)).status === 200);
+    ck('(i) the admin opens it', (await adminCall('GET', R)).status === 200);
+    // Not on the assignment: ben (Beta), bob (invited to an Alpha meeting only), gus (Gamma), cat (an Alpha project member).
+    for (const who of ['ben', 'bob', 'gus', 'cat']) {
+      const probes = [
+        ['GET', R],
+        ['GET', `${R}/history`],
+        ['GET', `${R}/files/x`],
+        ['PUT', `${R}/answers`, { version: 0, answers: { f_done: `ZZALPHA leak ${who}` } }],
+        ['POST', `${R}/lock`, {}],
+        ['POST', `${R}/submit`, {}],
+        ['POST', `${R}/recall`, {}],
+        ['POST', `${R}/start-review`, {}],
+        ['POST', `${R}/return`, { reason: 'not yours to return' }],
+        ['POST', `${R}/approve`, {}],
+        ['POST', `${R}/reopen`, { reason: 'not yours to reopen' }],
+        ['POST', `${R}/comments`, { fieldId: null, body: 'not mine' }],
+        ['DELETE', `${R}/files/x`],
+      ];
+      const bad = [];
+      for (const [m, u, b] of probes) {
+        const r = await c.call(tokens[who], m, u, b);
+        if (!refused(r)) bad.push(`${m} ${u} → ${r.status}`);
+      }
+      const tr = await c.call(tokens[who], 'GET', `/monthly-reports/trends?targetKey=project:${PR.PA}&key=f_done`);
+      if (!refused(tr) && tr.status !== 400 && /ZZALPHA|f_done/.test(textOf(tr))) bad.push(`GET trends → ${tr.status} naming the report`);
+      ck(`(i) ${who} (not on the assignment) is refused on every report route`, bad.length === 0, bad.join('; '));
+      const l = await c.call(tokens[who], 'GET', '/monthly-reports');
+      ck(`(i) ${who}’s report list holds nothing of PA`, l.status === 200 && !(l.json?.data ?? []).some((r) => r.id === rid) && !textOf(l).includes('ZZALPHA'), textOf(l).slice(0, 200));
+      const a = await c.call(tokens[who], 'GET', '/monthly-reports/access');
+      ck(`(i) ${who}’s access answer names no Alpha marker`, a.status === 200 && !textOf(a).includes('ZZALPHA'), textOf(a).slice(0, 200));
+    }
+    const setupUrls = ['/monthly-reports/templates', '/monthly-reports/assignments', '/monthly-reports/options', `/monthly-reports/settings/company:${CO.A}`];
+    ck('(i) the setup (templates, assignments, options, settings) is admin-only: ben → 403', (await Promise.all(setupUrls.map((u) => c.call(tokens.ben, 'GET', u)))).every((r) => r.status === 403));
+    ck('(i) ben can’t make a template or an assignment', (await c.call(tokens.ben, 'POST', '/monthly-reports/templates', { name: 'x' })).status === 403 && (await c.call(tokens.ben, 'POST', '/monthly-reports/assignments', {})).status === 403);
+    // A foreign pick: 403 on the list, the report and the management reports.
+    for (const [who, pick] of [['ana', CO.B], ['ben', CO.A], ['gus', CO.A]]) {
+      const h = { 'x-company-id': pick };
+      const codes = [(await c.call(tokens[who], 'GET', '/monthly-reports', undefined, h)).status, (await c.call(tokens[who], 'GET', R, undefined, h)).status, (await c.call(tokens[who], 'GET', '/management-reports', undefined, h)).status];
+      ck(`(i) ${who} with a foreign pick: report list, report, management list → 403`, codes.every((x) => x === 403), codes.join(','));
+    }
+    // The administrator with Beta picked sees nothing of Alpha's report.
+    const bl = await adminCall('GET', '/monthly-reports', undefined, { 'x-company-id': CO.B });
+    ck('(i) the admin with Beta picked: PA’s report is not in the list', bl.status === 200 && !(bl.json?.data ?? []).some((r) => r.id === rid) && !textOf(bl).includes('ZZALPHA'), textOf(bl).slice(0, 200));
+    // Alpha's consolidated report: built by the admin, read by the people its list names, never by Beta.
+    const set = await adminCall('PUT', `/monthly-reports/settings/company:${CO.A}`, { consolidationDay: 10, autoBuild: false, autoSend: false, distribution: { admins: true, managers: false, userIds: [PE.ana] } });
+    ck('(i) the admin names ana on Alpha’s distribution list', set.status === 200, `${set.status} ${textOf(set).slice(0, 200)}`);
+    const built = await adminCall('POST', '/management-reports/build', { scopeKey: `company:${CO.A}`, month });
+    const mid = built.json?.data?.id;
+    ck('(i) the admin builds Alpha’s management report', built.status === 201 && !!mid, `${built.status} ${textOf(built).slice(0, 300)}`);
+    if (mid) {
+      const M = `/management-reports/${mid}`;
+      ck('(i) ana (on the list) opens it and its PDF', (await c.call(tokens.ana, 'GET', M)).status === 200 && (await c.call(tokens.ana, 'GET', `${M}/pdf`)).status === 200);
+      for (const who of ['ben', 'bob', 'gus', 'cat']) {
+        const bad = [];
+        const probes = [
+          ['GET', M],
+          ['GET', `${M}/versions`],
+          ['GET', `${M}/pdf`],
+          ['PUT', `${M}/summary`, { summary: {} }],
+          ['POST', `${M}/summary/regenerate`, { lang: 'en' }],
+          ['POST', `${M}/send`, {}],
+          ['POST', '/management-reports/build', { scopeKey: `company:${CO.A}`, month }],
+        ];
+        for (const [m, u, b] of probes) {
+          const r = await c.call(tokens[who], m, u, b);
+          if (!refused(r)) bad.push(`${m} ${u} → ${r.status}`);
+        }
+        ck(`(i) ${who} (not on the list) is refused on every management-report route`, bad.length === 0, bad.join('; '));
+        const l = await c.call(tokens[who], 'GET', '/management-reports');
+        ck(`(i) ${who}’s management list holds nothing of Alpha`, l.status === 200 && !(l.json?.data ?? []).some((r) => r.id === mid) && !textOf(l).includes('ZZALPHA'), textOf(l).slice(0, 200));
+      }
+      const bm = await adminCall('GET', '/management-reports', undefined, { 'x-company-id': CO.B });
+      ck('(i) the admin with Beta picked: Alpha’s management report is not listed', bm.status === 200 && !(bm.json?.data ?? []).some((r) => r.id === mid), textOf(bm).slice(0, 200));
+      const bp = await adminCall('GET', `${M}/pdf`, undefined, { 'x-company-id': CO.B });
+      ck('(i) the admin opening its PDF with Beta picked: refused, or no Alpha marker (a pick narrows lists only)', refused(bp) || !textOf(bp).includes('ZZALPHA'), `${bp.status}`);
+    }
+    await adminCall('PUT', `/monthly-reports/settings/company:${CO.A}`, { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: [] } });
+  }
+  const aid = asg.json?.data?.id;
+  if (aid) await adminCall('PUT', `/monthly-reports/assignments/${aid}`, { ...assignBody, active: false });
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

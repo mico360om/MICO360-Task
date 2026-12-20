@@ -507,7 +507,11 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const dist = ctx.admin ? [] : await store.allDistribution();
     const scopeKeys = ctx.admin ? undefined : [...new Set(dist.filter((d) => sees(ctx, d.scopeKey, dist)).map((d) => d.scopeKey))];
     if (scopeKeys && !scopeKeys.length) return [];
-    const rows = await store.managementReports({ ...(scopeKeys ? { scopeKeys } : {}), ...(q.month && MONTH.test(q.month) ? { month: q.month } : {}) });
+    // A picked company: its own consolidated report only ('All companies' mixes them, so it waits for 'All my companies').
+    const picked = v.pick ? [`company:${v.pick}`] : null;
+    const wanted = picked ? (scopeKeys ? scopeKeys.filter((k) => picked.includes(k)) : picked) : scopeKeys;
+    if (wanted && !wanted.length) return [];
+    const rows = await store.managementReports({ ...(wanted ? { scopeKeys: wanted } : {}), ...(q.month && MONTH.test(q.month) ? { month: q.month } : {}) });
     const newest = new Map<string, { row: ManagementRow; versions: number }>();
     for (const r of rows) {
       const k = `${r.scopeKey}|${r.month}`;

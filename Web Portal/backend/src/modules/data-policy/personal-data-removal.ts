@@ -121,6 +121,18 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.departmentHead.deleteMany({ where: mine });
       // Birthdays: the record of their greetings.
       await tx.birthdayGreeting.deleteMany({ where: mine });
+      // Monthly reports: they stop being a submitter or reviewer and drop off every distribution list. Their past entries
+      // stay, shown as "Removed person" (a report left with no active submitter is kept as it is).
+      await tx.reportAssignmentPerson.deleteMany({ where: mine });
+      await tx.reportDistribution.deleteMany({ where: mine });
+      await tx.monthlyReport.updateMany({ where: { lockedById: userId }, data: { lockedById: null, lockedUntil: null } });
+      await tx.monthlyReport.updateMany({ where: { submittedById: userId }, data: { submittedById: null } });
+      await tx.monthlyReport.updateMany({ where: { approvedById: userId }, data: { approvedById: null } });
+      await tx.monthlyReportEvent.updateMany({ where: { actorId: userId }, data: { actorId: null } });
+      await tx.monthlyReportFile.updateMany({ where: { uploadedById: userId }, data: { uploadedById: null } });
+      await tx.managementReport.updateMany({ where: { builtById: userId }, data: { builtById: null } });
+      await tx.managementReportSend.updateMany({ where: { sentById: userId }, data: { sentById: null } });
+      await tx.reportScopeSettings.updateMany({ where: { autoById: userId }, data: { autoById: null } });
       await tx.roomPin.deleteMany({ where: mine });
       await tx.microsoftConnection.deleteMany({ where: mine });
       await tx.micoAiChat.deleteMany({ where: mine });

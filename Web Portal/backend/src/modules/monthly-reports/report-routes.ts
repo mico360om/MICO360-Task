@@ -82,8 +82,8 @@ export async function registerMonthlyReportRoutes(app: FastifyInstance, deps: Mo
   const viewer = async (req: FastifyRequest): Promise<ReportViewer> => {
     const roles = req.user!.roles ?? [];
     if (isClientRoles(roles)) throw new NotFoundError('Not found.');
-    if (deps.pickOf) await deps.pickOf(req);
-    return { id: req.user!.id, roles, ...(req.user!.managerView ? { managerView: true } : {}), ip: req.ip ?? null };
+    const pick = deps.pickOf ? await deps.pickOf(req) : null;
+    return { id: req.user!.id, roles, ...(req.user!.managerView ? { managerView: true } : {}), ...(pick ? { pick } : {}), ip: req.ip ?? null };
   };
   const rid = (req: FastifyRequest) => idParam.parse(req.params).id;
 

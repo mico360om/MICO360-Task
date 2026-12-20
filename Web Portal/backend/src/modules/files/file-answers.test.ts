@@ -241,7 +241,7 @@ describe('"Download my data": the files listed are signed for the person', () =>
       fileLinks: links,
       exportData: async () => ({
         exportedAt: new Date().toISOString(), profile: { avatarUrl: '/uploads/me.png' }, projects: [], tasksAssignedToMe: [], tasksICreated: [], comments: [],
-        attachments: [{ filename: 'plan.pdf', url: '/uploads/k-plan.pdf' }], chatMessages: [], meetingNotes: [], actionItems: [], activity: [], accountEvents: [], micoAiChats: [],
+        attachments: [{ filename: 'plan.pdf', url: '/uploads/k-plan.pdf' }], chatMessages: [], meetingNotes: [], actionItems: [], activity: [], accountEvents: [], micoAiChats: [], monthlyReports: [],
       }),
     });
     await app.ready();

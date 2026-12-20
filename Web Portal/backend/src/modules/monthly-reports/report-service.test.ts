@@ -463,4 +463,13 @@ describe('what a report shows', () => {
     expect((await s.list(admin, { scope: 'review' })).map((r) => r.id)).toEqual(['mar']);
     expect((await s.list(admin, { month: '2027-02' })).map((r) => r.name)).toEqual(['Contoso HQ']);
   });
+
+  it('list: a picked company narrows an administrator to that company\'s targets', async () => {
+    await setup([report('mar', { status: 'SUBMITTED' })]);
+    const s = service();
+    expect((await s.list({ ...admin, pick: 'co-c' })).map((r) => r.id)).toEqual(['mar']);
+    expect(await s.list({ ...admin, pick: 'co-f' })).toEqual([]);
+    // Opening the one report ignores the pick.
+    expect((await s.get({ ...admin, pick: 'co-f' }, 'mar')).report.id).toBe('mar');
+  });
 });
