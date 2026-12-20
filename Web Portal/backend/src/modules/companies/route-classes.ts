@@ -1104,4 +1104,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /monthly-reports/:id/files': 'object',
   'GET /monthly-reports/:id/files/:fileId': 'object',
   'DELETE /monthly-reports/:id/files/:fileId': 'object',
+  // Monthly reports: the consolidated management reports (the service answers 404 to anyone its distribution list
+  // doesn't name); building and the summary are administrators' only.
+  'GET /management-reports': 'list',
+  'GET /management-reports/:id': 'object',
+  'GET /management-reports/:id/versions': 'object',
+  'POST /management-reports/build': 'admin',
+  'PUT /management-reports/:id/summary': 'admin',
+  'POST /management-reports/:id/summary/regenerate': 'admin',
 };

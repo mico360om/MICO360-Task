@@ -1,0 +1,386 @@
+import { describe, it, expect } from 'vitest';
+import type { AiJobRecord, NewAiJob } from '../ai-jobs/ai-job-store';
+import { createManagementService, type ManagementServiceDeps } from './management-service';
+import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
+import type { ReportFigures } from './report-figures';
+import type { ReportViewer } from './report-service';
+import type { ManagementContent } from './consolidate';
+import type { ManagementSummary } from './summary-ai';
+import type { TemplateSection } from './template-rules';
+
+const ZONE = 'Asia/Muscat';
+const SECTIONS: TemplateSection[] = [
+  {
+    id: 's1',
+    title: 'Progress',
+    fields: [
+      { id: 'f_rev', type: 'MONEY', label: 'Revenue', required: false, better: 'HIGHER' },
+      { id: 'f_done', type: 'LONG_TEXT', label: 'What was achieved', required: true },
+    ],
+  },
+];
+const figures = (over: Partial<ReportFigures> = {}): ReportFigures => ({
+  tasks: { opened: 4, finished: 5, overdue: 1, onTimePct: 80 },
+  milestones: { due: 2, finished: 1 },
+  health: { rag: 'GREEN', reasons: [] },
+  risks: [],
+  meetings: { held: 3, openActions: 2 },
+  inspections: { done: 2, failedItems: 1 },
+  kpis: [],
+  projectKpis: [],
+  ...over,
+});
+
+const ADMIN: ReportViewer = { id: 'admin1', roles: ['ADMIN'] };
+const staff = (id: string): ReportViewer => ({ id, roles: ['EMPLOYEE'] });
+const manager = (id: string): ReportViewer => ({ id, roles: ['MANAGER'] });
+
+const rep = (id: string, target: string, status: MemoryReportSeed['status'], over: Partial<MemoryReportSeed> = {}): MemoryReportSeed => {
+  const [kind, tid] = target.split(':') as [string, string];
+  return {
+    id,
+    templateId: 'tpl',
+    structure: SECTIONS,
+    assignmentId: 'a1',
+    targetKey: target,
+    kind: kind === 'project' ? 'PROJECT' : 'DEPARTMENT',
+    projectId: kind === 'project' ? tid : null,
+    departmentId: kind === 'department' ? tid : null,
+    month: '2027-03',
+    status,
+    dueOn: '2027-04-05',
+    figures: figures(),
+    figuresFinal: status === 'APPROVED',
+    answers: { f_rev: 1200, f_done: '<p>Level 3 handed over.</p>' },
+    version: 2,
+    ...over,
+  };
+};
+
+/** Muscat 08:00 on a day. */
+const at = (day: string) => new Date(`${day}T04:00:00Z`);
+
+function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?: boolean } = {}) {
+  let now = at('2027-04-03');
+  const mem = createMemoryReportStore({
+    companies: [
+      { id: 'co-c', name: 'Contoso', active: true },
+      { id: 'co-f', name: 'Fabrikam', active: true },
+      { id: 'co-x', name: 'Northwind', active: false },
+    ],
+    projects: [
+      { id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c', 'co-f'], managerIds: [] },
+      { id: 'p2', code: 'FTW', name: 'Fabrikam Tower', live: true, companyIds: ['co-f'], managerIds: [] },
+      { id: 'p3', code: 'NWD', name: 'Northwind Depot', live: true, companyIds: ['co-x'], managerIds: [] },
+    ],
+    departments: [
+      { id: 'eng', name: 'Engineering', active: true, companyId: 'co-c', headIds: [] },
+      { id: 'hr', name: 'Shared Services', active: true, companyId: null, headIds: [] },
+    ],
+    people: ['admin1', 'admin2', 'mgrC', 'mgrF', 'user1', 'user2', 'member'].map((id) => ({ id, name: `Acme ${id}`, active: true, client: false })),
+    managers: { 'co-c': ['mgrC'], 'co-f': ['mgrF'] },
+    admins: ['admin1', 'admin2'],
+    templates: [{ id: 'tpl', name: 'Monthly', sections: SECTIONS }],
+    reports: opts.reports ?? [],
+    clock: () => now,
+  });
+  const jobs: NewAiJob[] = [];
+  const cancelled: string[] = [];
+  const audits: Array<{ action: string; userId: string | null }> = [];
+  let answer = '{}';
+  const chats: Array<{ userId: string; prompt: string }> = [];
+  const deps: ManagementServiceDeps = {
+    store: mem.store,
+    zone: ZONE,
+    now: () => now,
+    langOf: async (id) => (id === 'admin2' ? 'ar' : 'en'),
+    audit: async (e) => void audits.push({ action: e.action, userId: e.userId }),
+    ...(opts.withAi === false
+      ? {}
+      : {
+          ai: {
+            ready: async () => opts.aiReady ?? true,
+            chat: async (call, who) => {
+              chats.push({ userId: who.userId, prompt: call.prompt });
+              return answer;
+            },
+          },
+          jobs: {
+            enqueue: async (job) => {
+              jobs.push(job);
+              return { job: { id: `job${jobs.length}` } };
+            },
+            cancel: async (_kind, subjectId) => void cancelled.push(subjectId),
+          },
+        }),
+  };
+  const svc = createManagementService(deps);
+  /** Runs the queued AI job the way the job runner would. */
+  async function runJob(job: NewAiJob) {
+    const record = { id: 'job-x', kind: job.kind, subjectId: job.subjectId, requestedById: job.requestedById, input: job.input } as unknown as AiJobRecord;
+    const result = await svc.summaryJob.run(record, new AbortController().signal);
+    return svc.summaryJob.save(record, result);
+  }
+  return {
+    mem,
+    svc,
+    jobs,
+    cancelled,
+    audits,
+    chats,
+    runJob,
+    setNow: (d: string) => (now = at(d)),
+    setAnswer: (a: unknown) => (answer = JSON.stringify(a)),
+    settings: (scopeKey: string, s: { consolidationDay?: number; autoBuild?: boolean; autoById?: string | null }, dist: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }> = []) =>
+      mem.store.saveSettings({ scopeKey, consolidationDay: s.consolidationDay ?? 10, autoBuild: s.autoBuild ?? true, autoSend: false, autoById: s.autoById ?? null }, dist),
+  };
+}
+
+const contentOf = (m: { content: unknown }) => m.content as ManagementContent;
+
+describe('automatic building (autoRun)', () => {
+  it('no reports: nothing is built and no AI job is queued', async () => {
+    const w = world();
+    expect(await w.svc.autoRun('2027-04-10')).toEqual([]);
+    expect(w.mem.management()).toEqual([]);
+    expect(w.jobs).toEqual([]);
+    await expect(w.svc.build(ADMIN, 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('once every report of a scope is approved: version 1, and a second sweep makes no version 2', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('tw', 'project:p2', 'DRAFT')] });
+    const built = await w.svc.autoRun('2027-04-03');
+    // Contoso has only Contoso HQ (approved); Fabrikam and All companies still wait for Fabrikam Tower.
+    expect(built.map((b) => `${b.scopeKey}@${b.version}`)).toEqual(['company:co-c@1']);
+    expect(await w.svc.autoRun('2027-04-03')).toEqual([]);
+    expect(w.mem.management()).toHaveLength(1);
+    const m = w.mem.management()[0]!;
+    expect(m).toMatchObject({ builtAuto: true, builtById: null, summarySource: 'plain', companyId: 'co-c' });
+    // Plain only: nobody switched automatic building on.
+    expect(w.jobs).toEqual([]);
+  });
+
+  it('a reopened and re-approved report makes version 2; version 1 is kept', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.svc.autoRun('2027-04-03');
+    w.mem.patchReport('hq', { status: 'RETURNED', reopenCount: 1 });
+    expect(await w.svc.autoRun('2027-04-04')).toEqual([]);
+    w.mem.patchReport('hq', { status: 'APPROVED', answers: { f_rev: 1500 } });
+    const built = await w.svc.autoRun('2027-04-05');
+    expect(built.map((b) => `${b.scopeKey}@${b.version}`).sort()).toEqual(['all@2', 'company:co-c@2', 'company:co-f@2']);
+    const both = w.mem.management().filter((m) => m.scopeKey === 'company:co-c');
+    expect(both.map((m) => m.version).sort()).toEqual([1, 2]);
+    expect(contentOf(both.find((m) => m.version === 2)!).projects[0]!.numbers[0]!.value).toBe(1500);
+    expect(contentOf(both.find((m) => m.version === 1)!).projects[0]!.numbers[0]!.value).toBe(1200);
+  });
+
+  it('on the consolidation day it builds with whatever is approved and lists what is missing', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('tw', 'project:p2', 'DRAFT')] });
+    await w.settings('company:co-f', { consolidationDay: 12 });
+    await w.svc.autoRun('2027-04-09');
+    expect(w.mem.management().map((m) => m.scopeKey)).toEqual(['company:co-c']);
+    const on10 = await w.svc.autoRun('2027-04-10');
+    expect(on10.map((b) => b.scopeKey)).toEqual(['all']);
+    const on12 = await w.svc.autoRun('2027-04-12');
+    expect(on12.map((b) => b.scopeKey)).toEqual(['company:co-f']);
+    const f = contentOf(w.mem.management().find((m) => m.scopeKey === 'company:co-f')!);
+    expect(f.missing).toEqual([expect.objectContaining({ target: expect.objectContaining({ key: 'project:p2', name: 'Fabrikam Tower' }), status: 'DRAFT', overdue: true })]);
+    expect(f.projects.map((p) => p.name)).toEqual(['Contoso HQ']);
+    // Nothing changed since: no new versions.
+    expect(await w.svc.autoRun('2027-04-13')).toEqual([]);
+  });
+
+  it('automatic building switched off: nothing for that scope', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.settings('company:co-c', { autoBuild: false });
+    const built = await w.svc.autoRun('2027-04-10');
+    expect(built.map((b) => b.scopeKey).sort()).toEqual(['all', 'company:co-f']);
+  });
+
+  it('a project in two companies is in both, and once in All companies; a shared department only in All companies; an inactive company has none', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('hr', 'department:hr', 'APPROVED'), rep('eng', 'department:eng', 'APPROVED'), rep('nw', 'project:p3', 'APPROVED')] });
+    await w.svc.autoRun('2027-04-03');
+    const by = (k: string) => contentOf(w.mem.management().find((m) => m.scopeKey === k)!);
+    expect(w.mem.management().map((m) => m.scopeKey).sort()).toEqual(['all', 'company:co-c', 'company:co-f']);
+    expect(by('company:co-c').projects.map((p) => p.name)).toEqual(['Contoso HQ']);
+    expect(by('company:co-c').departments.map((d) => d.name)).toEqual(['Engineering']);
+    expect(by('company:co-f').projects.map((p) => p.name)).toEqual(['Contoso HQ']);
+    expect(by('company:co-f').departments).toEqual([]);
+    expect(by('all').projects.map((p) => p.name)).toEqual(['Contoso HQ', 'Northwind Depot']);
+    expect(by('all').departments.map((d) => d.name)).toEqual(['Engineering', 'Shared Services']);
+    expect(by('all').kpis.find((t) => t.key === 'projects')!.value).toBe(2);
+    expect(by('all').kpis.find((t) => t.key === 'tasksFinished')!.value).toBe(10);
+  });
+
+  it('with automatic building switched on by an administrator, the AI job is theirs (in their language)', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.settings('company:co-c', { autoById: 'admin2' });
+    await w.settings('company:co-f', { autoById: 'user1' }); // not an administrator (any more): plain only
+    await w.svc.autoRun('2027-04-03');
+    expect(w.jobs.map((j) => [j.kind, j.requestedById, (j.input as { lang: string }).lang])).toEqual([['monthly-summary', 'admin2', 'ar']]);
+    const m = w.mem.management().find((x) => x.scopeKey === 'company:co-c')!;
+    expect(w.jobs[0]!.subjectId).toBe(m.id);
+    expect(m.summaryLang).toBe('ar');
+  });
+});
+
+describe('building by an administrator', () => {
+  it('always a new version, a plain summary at once, the AI job for the builder, audited', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('tw', 'project:p2', 'SUBMITTED')] });
+    const v1 = await w.svc.build(ADMIN, 'company:co-f', '2027-03');
+    const v2 = await w.svc.build(ADMIN, 'company:co-f', '2027-03');
+    expect([v1.version, v2.version]).toEqual([1, 2]);
+    expect(v1).toMatchObject({ summarySource: 'plain', builtAuto: false, aiMarked: false });
+    expect((v1.summary as ManagementSummary).highlights.length).toBeGreaterThan(0);
+    expect(w.jobs.map((j) => [j.kind, j.subjectId, j.requestedById])).toEqual([
+      ['monthly-summary', v1.id, 'admin1'],
+      ['monthly-summary', v2.id, 'admin1'],
+    ]);
+    expect(w.audits.filter((a) => a.action === 'management.build')).toHaveLength(2);
+    expect(v1.content.missing.map((m) => m.target.name)).toEqual(['Fabrikam Tower']);
+  });
+
+  it('refused to anyone but an administrator, and for a scope that isn’t an active company', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await expect(w.svc.build(manager('mgrC'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.build({ id: 'admin1', roles: ['ADMIN'], managerView: true }, 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.build(ADMIN, 'company:co-x', '2027-03')).rejects.toMatchObject({ status: 404 });
+    await expect(w.svc.build(ADMIN, 'company:co-c', '2027-13')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('AI off: the plain summary, no job', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')], aiReady: false });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    expect(m.summarySource).toBe('plain');
+    expect(w.jobs).toEqual([]);
+    const w2 = world({ reports: [rep('hq', 'project:p1', 'APPROVED')], withAi: false });
+    expect((await w2.svc.build(ADMIN, 'company:co-c', '2027-03')).summarySource).toBe('plain');
+  });
+});
+
+describe('the AI summary job (Review Focus 5)', () => {
+  it('an invented number or an unknown source is replaced by the plain item; the rest is kept and cached', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    const plain = m.summary as ManagementSummary;
+    w.setAnswer({
+      highlights: [{ text: 'Revenue rose 42%.', kind: 'project', id: 'p1' }, { text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }],
+      risks: [{ text: 'Acme Plaza is behind.', kind: 'project', id: 'p-acme' }],
+    });
+    expect(await w.runJob(w.jobs[0]!)).toEqual({ outcome: 'SAVED' });
+    expect(w.chats[0]!.userId).toBe('admin1');
+    const after = await w.svc.get(ADMIN, m.id);
+    const s = after.summary as ManagementSummary;
+    expect(after.summarySource).toBe('ai');
+    expect(after.aiMarked).toBe(true);
+    expect(s.highlights[0]).toEqual(plain.highlights[0]);
+    expect(s.highlights[1]).toEqual({ text: 'Contoso HQ finished 5 tasks.', source: { kind: 'project', id: 'p1', name: 'Contoso HQ' } });
+    expect(s.risks[0]).toEqual(plain.risks[0]);
+    expect(w.mem.summaryCacheSize()).toBe(1);
+  });
+
+  it('an answer with nothing usable fails the job; the plain summary stays', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    w.setAnswer({ highlights: [{ text: 'Revenue rose 42%.', kind: 'project', id: 'p1' }] });
+    await expect(w.runJob(w.jobs[0]!)).rejects.toMatchObject({ status: 422 });
+    expect((await w.svc.get(ADMIN, m.id)).summarySource).toBe('plain');
+  });
+
+  it('a rebuild with the same figures uses the cache: no AI job', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    await w.runJob(w.jobs[0]!);
+    const again = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    expect(again.version).toBe(2);
+    expect(again.summarySource).toBe('ai');
+    expect((again.summary as ManagementSummary).highlights[0]!.text).toBe('Contoso HQ finished 5 tasks.');
+    expect(w.jobs).toHaveLength(1);
+    expect(w.chats).toHaveLength(1);
+  });
+});
+
+describe('editing and regenerating the summary', () => {
+  it('an edit is kept as edited (from AI when it was), and a late AI answer never overwrites it', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    const edited = { highlights: [{ text: 'A strong month for Contoso HQ.', source: { kind: 'project', id: 'p1' } }], challenges: [], risks: [], delays: [], recommendations: [] };
+    const e = await w.svc.editSummary(ADMIN, m.id, edited);
+    expect(e).toMatchObject({ summarySource: 'edited', aiMarked: false });
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    expect(await w.runJob(w.jobs[0]!)).toEqual({ outcome: 'DISCARDED' });
+    expect(((await w.svc.get(ADMIN, m.id)).summary as ManagementSummary).highlights[0]!.text).toBe('A strong month for Contoso HQ.');
+    await expect(w.svc.editSummary(staff('user1'), m.id, edited)).rejects.toMatchObject({ status: 404 });
+    await expect(w.svc.editSummary(ADMIN, m.id, { highlights: [{ text: 'x', source: { kind: 'project', id: 'p-acme' } }] })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('editing an AI summary keeps "Prepared with AI"', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    await w.runJob(w.jobs[0]!);
+    const e = await w.svc.editSummary(ADMIN, m.id, { highlights: [{ text: 'Contoso HQ finished 5 tasks on time.', source: { kind: 'project', id: 'p1' } }] });
+    expect(e).toMatchObject({ summarySource: 'edited', aiMarked: true });
+  });
+
+  it('regenerate in Arabic: the plain Arabic summary at once, the old job cancelled, a new one in Arabic', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    const r = await w.svc.regenerate(ADMIN, m.id, 'ar');
+    expect(r).toMatchObject({ summarySource: 'plain', summaryLang: 'ar', version: 1 });
+    expect(JSON.stringify(r.summary)).toMatch(/[؀-ۿ]/);
+    expect(w.cancelled).toEqual([m.id]);
+    expect(w.jobs.map((j) => (j.input as { lang: string }).lang)).toEqual(['en', 'ar']);
+    // The English job finishing late is not kept over the Arabic summary.
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    expect(await w.runJob(w.jobs[0]!)).toEqual({ outcome: 'DISCARDED' });
+    await expect(w.svc.regenerate(staff('member'), m.id, 'en')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('who sees a consolidated report', () => {
+  async function seen() {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED'), rep('hr', 'department:hr', 'APPROVED')] });
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    await w.settings('company:co-f', {}, [{ kind: 'MANAGERS', userId: null }, { kind: 'ADMINS', userId: null }]);
+    await w.settings('all', {}, [{ kind: 'USER', userId: 'user2' }]);
+    await w.svc.autoRun('2027-04-03');
+    const id = (k: string) => w.mem.management().find((m) => m.scopeKey === k)!.id;
+    return { w, c: id('company:co-c'), f: id('company:co-f'), all: id('all') };
+  }
+
+  it('the distribution table', async () => {
+    const { w, c, f, all } = await seen();
+    const sees = async (v: ReportViewer, id: string) => w.svc.get(v, id).then(() => true, (err: { status?: number }) => (err.status === 404 ? false : Promise.reject(err)));
+    const table: Array<[string, ReportViewer, boolean, boolean, boolean]> = [
+      ['administrator', ADMIN, true, true, true],
+      ['named person on Contoso', staff('user1'), true, false, false],
+      ['named person on All companies', staff('user2'), false, false, true],
+      ['Fabrikam Manager (MANAGERS on Fabrikam)', manager('mgrF'), false, true, false],
+      ['Contoso Manager not on any list', manager('mgrC'), false, false, false],
+      ['project member', staff('member'), false, false, false],
+      ['client', { id: 'user1', roles: ['CLIENT'] }, false, false, false],
+      ['administrator in Manager View', { id: 'admin2', roles: ['ADMIN'], managerView: true }, false, false, false],
+    ];
+    for (const [who, v, sc, sf, sa] of table) {
+      expect([await sees(v, c), await sees(v, f), await sees(v, all)], who).toEqual([sc, sf, sa]);
+    }
+    expect((await w.svc.list(staff('user1'))).map((r) => r.scopeKey)).toEqual(['company:co-c']);
+    expect((await w.svc.list(manager('mgrC'))).map((r) => r.scopeKey)).toEqual([]);
+    expect((await w.svc.list(ADMIN)).map((r) => r.scopeKey).sort()).toEqual(['all', 'company:co-c', 'company:co-f']);
+    await expect(w.svc.versions(manager('mgrC'), f)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('the list shows the newest version per scope and month; versions lists them all', async () => {
+    const { w, c } = await seen();
+    const v2 = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    const list = await w.svc.list(staff('user1'));
+    expect(list.map((r) => [r.id, r.version, r.versions])).toEqual([[v2.id, 2, 2]]);
+    expect((await w.svc.versions(staff('user1'), c)).map((r) => r.version)).toEqual([2, 1]);
+    const one = await w.svc.get(staff('user1'), c);
+    expect(one.can).toEqual({ edit: false, build: false });
+    expect(one.newestVersion).toBe(2);
+    expect(JSON.stringify(one.content)).not.toContain('workload');
+  });
+});

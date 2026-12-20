@@ -1,0 +1,397 @@
+import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import type { Logger } from '../../lib/logger';
+import { todayKey } from '../../lib/due-date';
+import type { AiJobHandler } from '../ai-jobs/ai-job-runner';
+import type { AiJobError, AiJobKind, AiJobRecord, NewAiJob } from '../ai-jobs/ai-job-store';
+import { parseJsonObject, type ChatCall } from '../ai/ai-feature-service';
+import { isEffectiveAdmin } from '../auth/manager-view';
+import { isClientRoles } from '../clients/client-kind';
+import { nextMonth, prevMonth } from '../kpis/kpi-defs';
+import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type ManagementContent } from './consolidate';
+import type { ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
+import type { ReportViewer } from './report-service';
+import { MODULE } from './setup-service';
+import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
+
+/**
+ * Monthly reports (design §4 "Consolidated monthly management report", "AI summary", "History and access"; §7): the
+ * consolidated reports — one per active company per month, plus "All companies" — built from the month's monthly
+ * reports, each build a new version (old ones are kept).
+ *
+ * Building: an administrator presses Build (always a new version), or the cycle sweep's `autoRun` builds a scope's
+ * last month once all its reports are approved, or on its consolidation day with whatever is approved — and again only
+ * when what it was made from changed (a report approved, reopened and approved again). A scope with no monthly
+ * report that month is never built. The summary is the plain one at once; the AI's wording follows as a background
+ * job (`monthly-summary`) for the administrator who pressed Build — for an automatic build, the administrator who
+ * switched automatic building on (none: plain only) — unless the cache already has it for the same facts and
+ * language, or AI is off.
+ *
+ * Who sees one: administrators (Manager View off) all; otherwise only the people its scope's distribution list
+ * names — a named person, or that company's Managers when the list says so (never on "All companies"). Everyone
+ * else gets 404. Clients never see anything.
+ */
+
+export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
+const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null } as const;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export interface ManagementAudit {
+  userId: string | null;
+  ip: string | null;
+  module: string;
+  action: string;
+  entityId: string | null;
+  newValue?: unknown;
+  oldValue?: unknown;
+}
+
+export interface ManagementServiceDeps {
+  store: ReportStore;
+  /** The site's time zone (COMPANY_TIMEZONE). */
+  zone: string;
+  now?: () => Date;
+  /** The site's AI (none: plain summaries only). `chat` counts against the requester's AI limits. */
+  ai?: { ready(): Promise<boolean>; chat(call: ChatCall, requester: { userId: string }): Promise<string> };
+  jobs?: { enqueue(job: NewAiJob): Promise<unknown>; cancel?(kind: AiJobKind, subjectId: string): Promise<unknown> };
+  /** A person's language (the building administrator's: the summary's). */
+  langOf?: (userId: string) => Promise<TemplateLang>;
+  audit?: (e: ManagementAudit) => Promise<unknown>;
+  logger?: Pick<Logger, 'error'>;
+}
+
+export interface SummaryJobInput {
+  facts: SummaryFacts;
+  lang: TemplateLang;
+  hash: string;
+}
+
+export interface BuiltReport {
+  id: string;
+  scopeKey: string;
+  month: string;
+  version: number;
+}
+
+interface Ctx {
+  viewer: ReportViewer;
+  admin: boolean;
+  managerCompanyIds: string[];
+}
+
+type Distribution = Array<{ scopeKey: string; kind: string; userId: string | null }>;
+
+class UnusableSummaryError extends HttpError {
+  constructor() {
+    super('The AI’s summary couldn’t be used. The plain summary is shown.', 'AI_ANSWER_UNUSABLE', 422);
+  }
+}
+
+const notFound = () => new NotFoundError('That management report doesn’t exist.');
+const summaryOf = (m: ManagementRow) => (m.summary ?? null) as (ManagementSummary & { aiOrigin?: boolean }) | null;
+/** "Prepared with AI": the AI's words, or an administrator's edit of them. */
+const aiMarked = (m: ManagementRow) => m.summarySource === 'ai' || (m.summarySource === 'edited' && summaryOf(m)?.aiOrigin === true);
+
+export function createManagementService(deps: ManagementServiceDeps) {
+  const { store } = deps;
+  const now = deps.now ?? (() => new Date());
+  const langOf = async (userId: string | null): Promise<TemplateLang> => (userId && deps.langOf ? deps.langOf(userId).catch(() => 'en' as const) : 'en');
+
+  // ---------------------------------------------------------------- access
+
+  async function context(v: ReportViewer): Promise<Ctx> {
+    if (isClientRoles(v.roles)) throw notFound();
+    const facts = await store.viewerFacts(v.id);
+    return { viewer: v, admin: isEffectiveAdmin(v), managerCompanyIds: facts.managerCompanyIds };
+  }
+
+  function sees(ctx: Ctx, scopeKey: string, dist: Distribution): boolean {
+    if (ctx.admin) return true;
+    const company = companyOfScope(scopeKey);
+    return dist.some(
+      (d) =>
+        d.scopeKey === scopeKey &&
+        ((d.kind === 'USER' && d.userId === ctx.viewer.id) ||
+          // A company's Managers, when its list says so (never on "All companies").
+          (d.kind === 'MANAGERS' && !!company && ctx.managerCompanyIds.includes(company))),
+    );
+  }
+
+  async function openRow(v: ReportViewer, id: string): Promise<{ ctx: Ctx; m: ManagementRow }> {
+    const ctx = await context(v);
+    const m = await store.managementReport(id);
+    if (!m) throw notFound();
+    if (!ctx.admin && !sees(ctx, m.scopeKey, (await store.distribution(m.scopeKey)).map((d) => ({ ...d, scopeKey: m.scopeKey })))) throw notFound();
+    return { ctx, m };
+  }
+
+  /** Administrators only (403); a client or someone who can't see it gets 404 first. */
+  async function openAsAdmin(v: ReportViewer, id: string) {
+    const o = await openRow(v, id);
+    if (!o.ctx.admin) throw new ForbiddenError();
+    return o;
+  }
+
+  function assertAdmin(v: ReportViewer) {
+    if (isClientRoles(v.roles)) throw notFound();
+    if (!isEffectiveAdmin(v)) throw new ForbiddenError();
+  }
+
+  async function audit(e: Omit<ManagementAudit, 'module'>) {
+    try {
+      await deps.audit?.({ ...e, module: MODULE });
+    } catch {
+      // The build is kept; a missing audit line is logged by the audit service itself.
+    }
+  }
+
+  // ---------------------------------------------------------------- scopes
+
+  /** `all`, or `company:<id>` of an active company: its name and company (404 otherwise). */
+  async function scopeOf(scopeKey: string): Promise<{ name: string; companyId: string | null }> {
+    if (scopeKey === ALL_SCOPE) return { name: 'All companies', companyId: null };
+    const id = companyOfScope(scopeKey);
+    const c = id ? (await store.companies()).find((x) => x.id === id && x.active) : undefined;
+    if (!c) throw new NotFoundError('That company doesn’t exist or isn’t active.');
+    return { name: c.name, companyId: c.id };
+  }
+
+  /** Each report of a month with the scopes it belongs to (only active companies' scopes). */
+  async function scoped(rows: ReportRow[]): Promise<Array<{ r: ReportRow; scopes: string[] }>> {
+    if (!rows.length) return [];
+    const projectIds = [...new Set(rows.map((r) => r.projectId).filter((x): x is string => !!x))];
+    const departmentIds = [...new Set(rows.map((r) => r.departmentId).filter((x): x is string => !!x))];
+    const [companies, projects, departments] = await Promise.all([store.companies(), store.projects(projectIds), store.departments(departmentIds)]);
+    const active = new Set(companies.filter((c) => c.active).map((c) => c.id));
+    const projectCompanies = new Map(projects.map((p) => [p.id, p.companyIds.filter((c) => active.has(c))]));
+    const departmentScope = new Map(departments.map((d) => [d.id, d.companyId && active.has(d.companyId) ? d.companyId : null]));
+    // A company-only department of an inactive company is not shared: it is in "All companies" only, like a shared one.
+    return rows.map((r) => ({ r, scopes: scopesOf(r, projectCompanies, departmentScope) }));
+  }
+
+  async function reportsIn(scopeKey: string, month: string): Promise<ReportRow[]> {
+    return (await scoped(await store.reports({ month }))).filter((x) => x.scopes.includes(scopeKey)).map((x) => x.r);
+  }
+
+  // ---------------------------------------------------------------- building
+
+  /** The summary to start with: the cached AI one for these facts and language, else the plain one. */
+  async function startingSummary(content: ManagementContent, lang: TemplateLang): Promise<{ facts: SummaryFacts; hash: string; summary: ManagementSummary; source: SummarySourceValue }> {
+    const facts = summaryFacts(content);
+    const hash = summaryHash(facts, lang);
+    const cached = (await store.summaryCache(hash).catch(() => null)) as ManagementSummary | null;
+    if (cached && typeof cached === 'object' && Array.isArray(cached.highlights)) return { facts, hash, summary: cached, source: 'ai' };
+    return { facts, hash, summary: plainSummary(facts, lang), source: 'plain' };
+  }
+
+  /** Ask for the AI's wording (never fails the build: AI off, no requester or a refused job leave the plain summary). */
+  async function queueSummary(m: ManagementRow, facts: SummaryFacts, hash: string, lang: TemplateLang, requester: string | null): Promise<void> {
+    if (!requester || !deps.ai || !deps.jobs) return;
+    try {
+      if (!(await deps.ai.ready())) return;
+      const input: SummaryJobInput = { facts, lang, hash };
+      await deps.jobs.enqueue({ kind: MONTHLY_SUMMARY_JOB, subjectId: m.id, requestedById: requester, input: input as unknown as Record<string, unknown> });
+    } catch (err) {
+      deps.logger?.error('Monthly reports: the AI summary couldn’t be asked for; the plain summary is kept', { err, managementReportId: m.id });
+    }
+  }
+
+  async function make(
+    scopeKey: string,
+    month: string,
+    reports: ReportRow[],
+    by: { userId: string | null; auto: boolean; requester: string | null; lang: TemplateLang; today: string; ip?: string | null },
+  ): Promise<ManagementRow | null> {
+    const scope = await scopeOf(scopeKey);
+    const today = by.today;
+    const lastMonth = (await reportsIn(scopeKey, prevMonth(month))).filter((r) => r.status === 'APPROVED');
+    const targets = await store.targetCompanies([...new Set([...reports, ...lastMonth].map((r) => r.targetKey))]);
+    const content = buildContent(scopeKey, month, reports, lastMonth, { scope: scope.name, targets: new Map([...targets].map(([k, t]) => [k, t.name])), today });
+    const start = await startingSummary(content, by.lang);
+    const row = await store.createManagement(
+      {
+        scopeKey,
+        companyId: scope.companyId,
+        month,
+        content,
+        summary: start.summary,
+        summarySource: start.source,
+        summaryLang: by.lang,
+        inputsHash: inputsHash(reports),
+        builtById: by.userId,
+        builtAuto: by.auto,
+      },
+      { onlyIfChanged: by.auto },
+    );
+    if (!row) return null;
+    if (start.source === 'plain') await queueSummary(row, start.facts, start.hash, by.lang, by.requester);
+    await audit({ userId: by.userId, ip: by.ip ?? null, action: 'management.build', entityId: row.id, newValue: { scopeKey, month, version: row.version, auto: by.auto, approved: content.cover.approved, missing: content.cover.missing } });
+    return row;
+  }
+
+  /** An administrator's Build: always a new version, in their language (409 when the scope has no report that month). */
+  async function build(v: ReportViewer, scopeKey: string, month: string, lang?: TemplateLang) {
+    assertAdmin(v);
+    if (!MONTH.test(month)) throw new ValidationError('Choose a month.');
+    await scopeOf(scopeKey);
+    const reports = await reportsIn(scopeKey, month);
+    if (!reports.length) throw new ConflictError('There are no monthly reports for this month to put together.', 'NOTHING_TO_CONSOLIDATE');
+    const l = lang ?? (await langOf(v.id));
+    const row = await make(scopeKey, month, reports, { userId: v.id, auto: false, requester: v.id, lang: l, today: todayKey(deps.zone, now()), ip: v.ip ?? null });
+    return get(v, row!.id);
+  }
+
+  /**
+   * The automatic build, run by the cycle sweep with today's day (site time zone): last month of every scope with
+   * automatic building on — once all its reports are approved, or from its consolidation day with whatever is
+   * approved — and only when what it is made from changed since its newest version.
+   */
+  async function autoRun(today: string): Promise<BuiltReport[]> {
+    const month = prevMonth(today.slice(0, 7));
+    const all = await scoped(await store.reports({ month }));
+    if (!all.length) return [];
+    const scopeKeys = [...new Set(all.flatMap((x) => x.scopes))].sort((a, b) => (a === ALL_SCOPE ? 1 : b === ALL_SCOPE ? -1 : a.localeCompare(b)));
+    const admins = new Set(await store.activeAdminIds());
+    const built: BuiltReport[] = [];
+    for (const scopeKey of scopeKeys) {
+      try {
+        const settings: ScopeSettingsRow = (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS };
+        if (!settings.autoBuild) continue;
+        const reports = all.filter((x) => x.scopes.includes(scopeKey)).map((x) => x.r);
+        const day = `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`;
+        if (!reports.every((r) => r.status === 'APPROVED') && today < day) continue;
+        const newest = (await store.managementReports({ scopeKeys: [scopeKey], month }))[0];
+        if (newest && newest.inputsHash === inputsHash(reports)) continue;
+        // AI only for an administrator who switched automatic building on (it counts against their limits).
+        const requester = settings.autoById && admins.has(settings.autoById) ? settings.autoById : null;
+        const row = await make(scopeKey, month, reports, { userId: null, auto: true, requester, lang: await langOf(requester), today });
+        if (row) built.push({ id: row.id, scopeKey, month, version: row.version });
+      } catch (err) {
+        deps.logger?.error('Monthly reports: a consolidated report couldn’t be built', { err, scopeKey, month });
+      }
+    }
+    return built;
+  }
+
+  // ---------------------------------------------------------------- reading
+
+  async function names(ids: (string | null)[]): Promise<Map<string, string>> {
+    const list = [...new Set(ids.filter((x): x is string => !!x))];
+    return new Map((list.length ? await store.people(list) : []).map((p) => [p.id, p.name]));
+  }
+
+  function meta(m: ManagementRow) {
+    const c = (m.content as ManagementContent | null)?.cover;
+    return {
+      id: m.id,
+      scopeKey: m.scopeKey,
+      scopeName: c?.scopeName ?? '',
+      companyId: m.companyId,
+      month: m.month,
+      version: m.version,
+      builtAt: m.createdAt.toISOString(),
+      builtAuto: m.builtAuto,
+      builtById: m.builtById,
+      summarySource: m.summarySource,
+      summaryLang: m.summaryLang,
+      aiMarked: aiMarked(m),
+      reports: c?.reports ?? 0,
+      approved: c?.approved ?? 0,
+      missing: c?.missing ?? 0,
+    };
+  }
+
+  async function get(v: ReportViewer, id: string) {
+    const { ctx, m } = await openRow(v, id);
+    const all = await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month });
+    const by = await names([m.builtById]);
+    return {
+      ...meta(m),
+      builtBy: m.builtById ? (by.get(m.builtById) ?? 'Removed person') : null,
+      newestVersion: all[0]?.version ?? m.version,
+      content: m.content as ManagementContent,
+      summary: m.summary,
+      can: { edit: ctx.admin, build: ctx.admin },
+    };
+  }
+
+  /** The newest version of each scope and month this person may see. */
+  async function list(v: ReportViewer, q: { month?: string } = {}) {
+    const ctx = await context(v);
+    const dist = ctx.admin ? [] : await store.allDistribution();
+    const scopeKeys = ctx.admin ? undefined : [...new Set(dist.filter((d) => sees(ctx, d.scopeKey, dist)).map((d) => d.scopeKey))];
+    if (scopeKeys && !scopeKeys.length) return [];
+    const rows = await store.managementReports({ ...(scopeKeys ? { scopeKeys } : {}), ...(q.month && MONTH.test(q.month) ? { month: q.month } : {}) });
+    const newest = new Map<string, { row: ManagementRow; versions: number }>();
+    for (const r of rows) {
+      const k = `${r.scopeKey}|${r.month}`;
+      const cur = newest.get(k);
+      if (!cur) newest.set(k, { row: r, versions: 1 });
+      else {
+        cur.versions += 1;
+        if (r.version > cur.row.version) cur.row = r;
+      }
+    }
+    return [...newest.values()].map(({ row, versions }) => ({ ...meta(row), versions }));
+  }
+
+  async function versions(v: ReportViewer, id: string) {
+    const { m } = await openRow(v, id);
+    return (await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month })).map(meta);
+  }
+
+  // ---------------------------------------------------------------- the summary
+
+  async function editSummary(v: ReportViewer, id: string, input: unknown) {
+    const { m } = await openAsAdmin(v, id);
+    const facts = summaryFacts(m.content as ManagementContent);
+    const summary = checkEditedSummary(input, facts);
+    const aiOrigin = aiMarked(m);
+    const done = await store.updateManagementSummary(m.id, {}, { summary: { ...summary, aiOrigin }, summarySource: 'edited', summaryLang: m.summaryLang });
+    if (!done) throw notFound();
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.summary.edit', entityId: m.id, newValue: { summarySource: 'edited', aiOrigin }, oldValue: { summarySource: m.summarySource } });
+    return get(v, id);
+  }
+
+  /** Written again in a language: the plain (or cached) summary at once, the AI's wording as a new job. */
+  async function regenerate(v: ReportViewer, id: string, lang: TemplateLang) {
+    const { m } = await openAsAdmin(v, id);
+    await deps.jobs?.cancel?.(MONTHLY_SUMMARY_JOB, m.id)?.catch(() => undefined);
+    const start = await startingSummary(m.content as ManagementContent, lang);
+    const done = await store.updateManagementSummary(m.id, {}, { summary: start.summary, summarySource: start.source, summaryLang: lang });
+    if (!done) throw notFound();
+    if (start.source === 'plain') await queueSummary(done, start.facts, start.hash, lang, v.id);
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.summary.regenerate', entityId: m.id, newValue: { lang } });
+    return get(v, id);
+  }
+
+  /** The `monthly-summary` AI job: the AI's wording, checked item by item; kept only over the plain summary of its language. */
+  const summaryJob: AiJobHandler = {
+    async run(job: AiJobRecord, signal) {
+      if (!deps.ai) throw new UnusableSummaryError();
+      const input = job.input as unknown as SummaryJobInput;
+      const text = await deps.ai.chat(
+        { system: summarySystem(input.lang), prompt: summaryFactsText(input.facts), maxTokens: 2500, json: true, schema: SUMMARY_SCHEMA, signal, idempotencyKey: `tasks-monthly-summary-${job.id}`, background: true, feature: 'Monthly reports' },
+        { userId: job.requestedById },
+      );
+      const { summary, aiParts } = acceptSummary(parseJsonObject(text), input.facts, input.lang);
+      if (aiParts === 0) throw new UnusableSummaryError();
+      return { summary, aiParts };
+    },
+    async save(job: AiJobRecord, result: unknown) {
+      const input = job.input as unknown as SummaryJobInput;
+      const { summary } = result as { summary: ManagementSummary };
+      await store.saveSummaryCache(input.hash, input.lang, summary).catch((err) => deps.logger?.error('Monthly reports: the AI summary couldn’t be cached', { err }));
+      // Never over an administrator's edit, a newer regeneration in another language, or an AI summary already there.
+      const done = await store.updateManagementSummary(job.subjectId, { sources: ['plain'], lang: input.lang }, { summary, summarySource: 'ai', summaryLang: input.lang });
+      return { outcome: done ? 'SAVED' : 'DISCARDED' };
+    },
+    describe(err: unknown): AiJobError {
+      if (err instanceof HttpError) return { message: err.message, code: err.code, status: err.status };
+      return { message: 'The AI couldn’t write the summary this time. The plain summary is shown.', code: null, status: 500 };
+    },
+  };
+
+  return { build, autoRun, list, get, versions, editSummary, regenerate, summaryJob };
+}
+
+export type ManagementService = ReturnType<typeof createManagementService>;

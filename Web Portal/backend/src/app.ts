@@ -95,6 +95,8 @@ import { registerMonthlyReportSetupRoutes } from './modules/monthly-reports/setu
 import type { SetupService as MonthlyReportSetupService } from './modules/monthly-reports/setup-service';
 import { registerMonthlyReportRoutes } from './modules/monthly-reports/report-routes';
 import type { ReportService as MonthlyReportService } from './modules/monthly-reports/report-service';
+import { registerManagementReportRoutes } from './modules/monthly-reports/management-routes';
+import type { ManagementService as MonthlyManagementService } from './modules/monthly-reports/management-service';
 import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
@@ -423,7 +425,7 @@ export interface AppDeps extends AuthRouteDeps {
   /** Birthdays (20 Dec 2026): My settings, Edit user, Today's birthdays and the Birthdays page. */
   birthdays?: BirthdayService;
   /** Monthly reports (20 Dec 2026): the administrators' setup — templates, assignments, consolidated report settings. */
-  monthlyReports?: { setup: MonthlyReportSetupService; reports?: MonthlyReportService };
+  monthlyReports?: { setup: MonthlyReportSetupService; reports?: MonthlyReportService; management?: MonthlyManagementService };
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
   /** Onboarding: the New / Manage account forms' duplicate check while typing. */
@@ -1491,6 +1493,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.monthlyReports) {
         await registerMonthlyReportSetupRoutes(api, { service: deps.monthlyReports.setup, guard });
         if (deps.monthlyReports.reports) await registerMonthlyReportRoutes(api, { service: deps.monthlyReports.reports, guard, pickOf });
+        if (deps.monthlyReports.management) await registerManagementReportRoutes(api, { service: deps.monthlyReports.management, guard, pickOf });
       }
       if (deps.calendarEvents) {
         await registerCalendarEventRoutes(api, { events: deps.calendarEvents, guard, pickOf });

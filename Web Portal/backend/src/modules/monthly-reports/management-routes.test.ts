@@ -1,0 +1,109 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { buildApp, type AppDeps } from '../../app';
+import { createTokenService } from '../auth/token-service';
+import { createAuthService } from '../auth/auth-service';
+import { translateText } from '../../lib/server-i18n';
+import { createSetupService } from './setup-service';
+import { createMemoryReportStore } from './memory-report-store';
+import { createManagementService } from './management-service';
+import type { TemplateSection } from './template-rules';
+
+const tokenService = createTokenService({
+  accessSecret: 'mr7-access',
+  refreshSecret: 'mr7-refresh',
+  accessTtl: 900,
+  refreshTtl: 1000,
+  refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} },
+});
+const authService = createAuthService({
+  users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+  maxAttempts: 5,
+});
+const bearer = async (id: string, roles: string[] = ['EMPLOYEE']) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
+const SECTIONS: TemplateSection[] = [{ id: 's1', title: 'Progress', fields: [{ id: 'f_done', type: 'LONG_TEXT', label: 'What was achieved', required: true }] }];
+
+let app: Awaited<ReturnType<typeof buildApp>>;
+beforeEach(async () => {
+  const mem = createMemoryReportStore({
+    companies: [{ id: 'co-c', name: 'Contoso', active: true }],
+    projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c'], managerIds: [] }],
+    people: ['admin', 'reader', 'member'].map((id) => ({ id, name: `Acme ${id}`, active: true, client: false })),
+    managers: { 'co-c': ['mgr'] },
+    admins: ['admin'],
+    templates: [{ id: 'tpl', name: 'Monthly', sections: SECTIONS }],
+    reports: [
+      {
+        id: 'mar',
+        templateId: 'tpl',
+        structure: SECTIONS,
+        assignmentId: 'a1',
+        targetKey: 'project:p1',
+        kind: 'PROJECT',
+        projectId: 'p1',
+        month: '2027-03',
+        status: 'APPROVED',
+        dueOn: '2027-04-05',
+        answers: { f_done: '<p>Level 3 handed over.</p>' },
+        figures: { tasks: { opened: 1, finished: 2, overdue: 0, onTimePct: 100 }, milestones: { due: 0, finished: 0 }, health: { rag: 'GREEN', reasons: [] }, risks: [], meetings: { held: 0, openActions: 0 }, inspections: { done: 0, failedItems: 0 }, kpis: [], projectKpis: [] },
+      },
+    ],
+  });
+  await mem.store.saveSettings({ scopeKey: 'company:co-c', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null }, [{ kind: 'USER', userId: 'reader' }]);
+  const now = () => new Date('2027-04-03T06:00:00Z');
+  const setup = createSetupService({ store: mem.store, zone: 'Asia/Muscat', now });
+  const management = createManagementService({ store: mem.store, zone: 'Asia/Muscat', now });
+  app = await buildApp({ authService, tokenService, monthlyReports: { setup, management } } as unknown as AppDeps);
+});
+afterEach(() => app.close());
+
+const url = (path: string) => `/api/v1/management-reports${path}`;
+
+describe('management report routes', () => {
+  it('an administrator builds; a person on the list reads it; everyone else gets 404', async () => {
+    const admin = await bearer('admin', ['ADMIN']);
+    const built = await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } });
+    expect(built.statusCode).toBe(201);
+    const id = built.json().data.id as string;
+    expect(built.json().data).toMatchObject({ version: 1, summarySource: 'plain', can: { edit: true } });
+
+    const reader = await bearer('reader');
+    expect((await app.inject({ method: 'GET', url: url(''), headers: reader })).json().data.map((r: { id: string }) => r.id)).toEqual([id]);
+    expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: reader })).json().data.content.projects[0].name).toBe('Contoso HQ');
+    expect((await app.inject({ method: 'GET', url: url(`/${id}/versions`), headers: reader })).json().data).toHaveLength(1);
+
+    for (const [who, roles] of [
+      ['member', ['EMPLOYEE']],
+      ['mgr', ['MANAGER']],
+    ] as const) {
+      const h = await bearer(who, [...roles]);
+      for (const path of [`/${id}`, `/${id}/versions`]) expect((await app.inject({ method: 'GET', url: url(path), headers: h })).statusCode, `${who} ${path}`).toBe(404);
+      expect((await app.inject({ method: 'GET', url: url(''), headers: h })).json().data).toEqual([]);
+      // Administrators' writes: refused (the admin class) before anything is read.
+      expect((await app.inject({ method: 'POST', url: url('/build'), headers: h, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'PUT', url: url(`/${id}/summary`), headers: h, payload: { summary: {} } })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'POST', url: url(`/${id}/summary/regenerate`), headers: h, payload: { lang: 'ar' } })).statusCode).toBe(403);
+    }
+    const client = await bearer('cl', ['CLIENT']);
+    for (const path of ['', `/${id}`]) expect([403, 404]).toContain((await app.inject({ method: 'GET', url: url(path), headers: client })).statusCode);
+  });
+
+  it('the summary is edited and regenerated by an administrator', async () => {
+    const admin = await bearer('admin', ['ADMIN']);
+    const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
+    const edit = await app.inject({ method: 'PUT', url: url(`/${id}/summary`), headers: admin, payload: { summary: { highlights: [{ text: 'A good month.', source: { kind: 'project', id: 'p1' } }] } } });
+    expect(edit.statusCode).toBe(200);
+    expect(edit.json().data.summarySource).toBe('edited');
+    const regen = await app.inject({ method: 'POST', url: url(`/${id}/summary/regenerate`), headers: admin, payload: { lang: 'ar' } });
+    expect(regen.statusCode).toBe(200);
+    expect(regen.json().data).toMatchObject({ summarySource: 'plain', summaryLang: 'ar' });
+    expect((await app.inject({ method: 'POST', url: url(`/${id}/summary/regenerate`), headers: admin, payload: { lang: 'fr' } })).statusCode).toBe(400);
+  });
+
+  it('nothing to put together is a 409 with words; a foreign company is 404', async () => {
+    const admin = await bearer('admin', ['ADMIN']);
+    const none = await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-02' } });
+    expect(none.statusCode).toBe(409);
+    expect(translateText(none.json().error.message, 'ar')).not.toMatch(/[A-Za-z]/);
+    expect((await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:nope', month: '2027-03' } })).statusCode).toBe(404);
+  });
+});

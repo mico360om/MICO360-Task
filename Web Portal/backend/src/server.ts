@@ -437,6 +437,8 @@ import { createCycleSweep as createMonthlyReportSweep } from './modules/monthly-
 import { createReportService as createMonthlyReportService } from './modules/monthly-reports/report-service';
 import { createPrismaFiguresSource as createMonthlyReportFigures } from './modules/monthly-reports/prisma-report-figures-source';
 import { createReportFileStore as createMonthlyReportFileStore, monthlyReportFilesDirFor } from './modules/monthly-reports/report-files';
+import { createManagementService as createMonthlyManagementService, MONTHLY_SUMMARY_JOB } from './modules/monthly-reports/management-service';
+import { todayKey as monthlyReportDay } from './lib/due-date';
 import { createPrismaTargetStore as createKpiTargetStore } from './modules/kpis/kpi-stores';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
@@ -3879,7 +3881,23 @@ async function main(): Promise<void> {
     notify: (n) => notificationService.notify(n),
     audit: (e) => auditService.record(e),
   });
-  // The monthly cycle: every 15 minutes (first run after 3), one lease-locked instance opens the current month's report of
+  // The consolidated monthly management reports: one per active company per month plus "All companies", each build a
+  // new version. Built by an administrator, or by the cycle sweep below (all approved, or the consolidation day; only
+  // when what it is made from changed). The summary is plain at once; the AI's wording is a `monthly-summary` job for
+  // the administrator who pressed Build (automatic: the one who switched automatic building on; none: plain only),
+  // cached by its facts so a rebuild with the same figures costs nothing.
+  const monthlyManagement = createMonthlyManagementService({
+    store: monthlyReportStore,
+    zone: companyTz,
+    now: monthlyReportNow,
+    ai: { ready: () => aiFeatureService.chatReady(), chat: (call, who) => aiFeatureService.chat(call, who) },
+    jobs: { enqueue: (job) => aiJobs.enqueue(job), cancel: (kind, subjectId) => aiJobs.cancel(kind, subjectId) },
+    langOf: (userId) => userLang.byId(userId),
+    audit: (e) => auditService.record(e),
+    logger,
+  });
+  aiJobs.register(MONTHLY_SUMMARY_JOB, monthlyManagement.summaryJob);
+  // The monthly cycle: every 15 minutes (first run after 3), one lease-locked instance opens the current month's report of
   // each assigned target and sends the reminders (each key claimed in reminder_logs first, so each goes once). With no
   // assignment it does nothing. MONTHLY_REPORTS_SWEEP_MS and MONTHLY_REPORTS_SPREAD_MS are for a TEST server only.
   const monthlyReportSweep = createMonthlyReportSweep({
@@ -3895,6 +3913,8 @@ async function main(): Promise<void> {
     spreadMs: env.NODE_ENV !== 'production' && process.env.MONTHLY_REPORTS_SPREAD_MS !== undefined ? monthlyReportTestEnv('MONTHLY_REPORTS_SPREAD_MS') : 120_000,
     stopping: () => jobs.stopping,
     claimKey: async (key) => (await prisma.reminderLog.createMany({ data: [{ dedupeKey: key }], skipDuplicates: true })).count === 1,
+    // Then the automatic consolidation of last month (today in the site's time zone).
+    consolidate: async () => void (await monthlyManagement.autoRun(monthlyReportDay(companyTz, monthlyReportNow()))),
     logger,
   });
   const runMonthlyReportSweep = () =>
@@ -4124,7 +4144,7 @@ async function main(): Promise<void> {
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     birthdays: birthdayService,
-    monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports },
+    monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports, management: monthlyManagement },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,
