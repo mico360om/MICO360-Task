@@ -1,3 +1,4 @@
+import type { DepartmentChip } from './departments';
 import type { ApiClient } from '../lib/api-client';
 import type { Rag, RagReason } from './management';
 import type { Priority } from './tasks';
@@ -47,6 +48,8 @@ export interface ApiProject {
   updatedAt: string;
   /** Companies: the project's companies, its main company first (its logo and week). Missing from an older server. */
   companies?: ApiProjectCompany[];
+  /** Department Management: its departments, A–Z (missing from an older server). */
+  departments?: DepartmentChip[];
   /** The main company's id (null: none yet). Missing from an older server. */
   mainCompanyId?: string | null;
   /** It counts as archived: its own status is archived, or all of its companies are. Missing from an older server. */
@@ -100,6 +103,8 @@ export interface ProjectOverview
   mine: boolean;
   /** You may change it (see ApiProject.canManage). */
   canManage?: boolean;
+  /** Department Management: its departments, A–Z (missing from an older server). */
+  departments?: DepartmentChip[];
 }
 
 /**

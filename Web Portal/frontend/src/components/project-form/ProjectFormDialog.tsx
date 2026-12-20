@@ -23,6 +23,7 @@ import { ProjectAvatar } from '../ProjectAvatar';
 import { AssigneeSelect } from '../task-form/AssigneeSelect';
 import { IdentityEditor, type ImageChoice } from './IdentityEditor';
 import { CategoriesEditor } from './CategoriesEditor';
+import { ProjectDepartmentsEditor } from '../departments/ProjectDepartmentsEditor';
 import { activePeople, ownerChoices, personName } from './owner-options';
 import { priorityOptions } from '../priority-option';
 import { templatesApi } from '../../api/templates';
@@ -783,6 +784,8 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
     <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-xs text-ink-2">{t('Categories are added once the project is saved.')}</p>
   );
 
+  // Department Management (20 Dec 2026): its departments, saved on their own like categories (so only once it exists).
+  const departmentsField = editing ? <ProjectDepartmentsEditor project={saved!} /> : null;
   // Custom task fields (15 Dec 2026): the project's extra task fields, saved one change at a time like categories.
   const taskFieldsField = editing ? (
     <NeedsInternetArea>
@@ -826,6 +829,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                     {ownerField}
                     {teamField}
                     {tasksField}
+                    {departmentsField}
                     {categoriesField}
                     {taskFieldsField}
                   </div>
@@ -842,6 +846,7 @@ export function ProjectFormDialog({ project, onClose, onSaved, templateId }: { p
                   {ownerField}
                   {teamField}
                   {tasksField}
+                  {departmentsField}
                   {categoriesField}
                   {taskFieldsField}
                 </>
