@@ -27,6 +27,9 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'mico-ai', label: 'MICO AI', to: '/mico-ai', keywords: ['ai', 'ask', 'assistant', 'question', 'chatbot'] },
   { id: 'activity', label: 'Activity', to: '/activity', keywords: ['feed', 'history'] },
   { id: 'notifications', label: 'Notifications', to: '/notifications', keywords: ['alerts', 'bell'] },
+  // Birthdays (20 Dec 2026): today's birthdays (everyone) and the Birthdays page (administrators, company Managers).
+  { id: 'birthdays-today', label: 'Today’s birthdays', to: '/birthdays', keywords: ['birthday', 'birthdays', 'celebrate', 'cake'] },
+  { id: 'admin-birthdays', label: 'Birthdays', to: '/admin/birthdays', keywords: ['birthday', 'birthdays', 'upcoming', 'missing', 'date of birth'], admin: true, managers: true },
   { id: 'management', label: 'Management', to: '/management', keywords: ['health', 'red amber green', 'leadership', 'overview', 'inspections', 'overloaded'], leads: true },
   { id: 'reports', label: 'Reports', to: '/reports', keywords: ['analytics', 'stats', 'charts', 'trends'], admin: true, managers: true },
   { id: 'settings', label: 'Settings', to: '/settings', keywords: ['preferences'] },

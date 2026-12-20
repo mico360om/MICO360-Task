@@ -47,6 +47,9 @@ const CompaniesPage = lazyPage(() => import('./pages/CompaniesPage'), 'Companies
 // Department Management (20 Dec 2026): every staff member sees departments (the server decides which).
 const DepartmentsPage = lazyPage(() => import('./pages/DepartmentsPage'), 'DepartmentsPage');
 const DepartmentPage = lazyPage(() => import('./pages/DepartmentPage'), 'DepartmentPage');
+// Birthdays (20 Dec 2026): today's birthdays (every staff member) and the Birthdays page (administrators, company Managers).
+const BirthdaysTodayPage = lazyPage(() => import('./pages/BirthdaysTodayPage'), 'BirthdaysTodayPage');
+const BirthdaysAdminPage = lazyPage(() => import('./pages/BirthdaysAdminPage'), 'BirthdaysAdminPage');
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
 const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage'), 'AdminRoomsPage');
@@ -285,6 +288,7 @@ export function App() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/departments" element={<DepartmentsPage />} />
             <Route path="/departments/:id" element={<DepartmentPage />} />
+            <Route path="/birthdays" element={<BirthdaysTodayPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
@@ -306,6 +310,10 @@ export function App() {
               <Route path="/reports" element={<ReportsPage />} />
             </Route>
             {/* Manager role (10 Dec 2026): administrators and company Managers (their companies' rooms). */}
+            {/* Birthdays: administrators (closed in Manager View) and company Managers (their own companies). */}
+            <Route element={<RoomApprovalsRoute />}>
+              <Route path="/admin/birthdays" element={<BirthdaysAdminPage />} />
+            </Route>
             <Route element={<RoomApprovalsRoute />}>
               <Route path="/admin/room-approvals" element={<RoomsGate><RoomApprovalsPage /></RoomsGate>} />
             </Route>

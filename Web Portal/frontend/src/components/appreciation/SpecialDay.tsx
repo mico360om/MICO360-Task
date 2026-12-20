@@ -44,14 +44,14 @@ export function SpecialDayRibbon() {
 }
 
 /** "★ Appreciated today" in the top bar (the star alone on a phone), to My appreciations. */
-export function SpecialDayChip() {
+export function SpecialDayChip({ birthday = false }: { birthday?: boolean }) {
   const day = useSpecialDayStore((s) => s.day);
   if (!day) return null;
   const band = bandOf(day.theme);
   return (
     <Link
       to="/appreciations/mine"
-      aria-label={t('Appreciated today by {name} — open My appreciations', { name: day.from })}
+      aria-label={birthday ? t('Appreciated today by {name}, and happy birthday! Open My appreciations', { name: day.from }) : t('Appreciated today by {name} — open My appreciations', { name: day.from })}
       title={t('Appreciated today by {name}', { name: day.from })}
       className="inline-flex min-h-9 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold shadow-sm transition-opacity hover:opacity-90 touch-wide:min-h-11"
       style={{ backgroundImage: `linear-gradient(135deg, ${band.from}, ${band.to})`, color: band.ink }}
@@ -60,6 +60,12 @@ export function SpecialDayChip() {
         <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
       </svg>
       <span className="hidden sm:inline">{t('Appreciated today')}</span>
+      {/* Birthdays (20 Dec 2026): their birthday too — a small cake beside the star (the appreciation's look wins). */}
+      {birthday ? (
+        <span data-birthday-cake className="text-sm leading-none" aria-hidden="true">
+          🎂
+        </span>
+      ) : null}
     </Link>
   );
 }

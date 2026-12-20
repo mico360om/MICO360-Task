@@ -60,6 +60,7 @@ import { useInstallApp } from '../lib/install-app';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSlot';
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
+import { BirthdayDashboard } from '../components/birthdays/BirthdayDashboard';
 import { useMyAppreciations } from '../components/appreciation/useMyAppreciations';
 import { themeStyle } from '../lib/appreciation';
 import { currentLang, plural, t as tx } from '../lib/i18n';
@@ -602,6 +603,9 @@ export function DashboardPage() {
       </div>
 
       {appreciation ? <AppreciationBanner a={appreciation} more={appreciations.live.length - 1} onAccept={appreciations.accept} problem={appreciations.problem} /> : null}
+
+      {/* Birthdays (20 Dec 2026): the person's own (a greeting) and colleagues' today (nothing on an ordinary day). */}
+      <BirthdayDashboard appreciated={!!appreciation} />
 
       {/* 15 Dec 2026 (live Error log: "The page jumped around"): these notes come with their own answers after the widgets
           show; while they are on their way they keep the room they took last time on this device (none: no room, and

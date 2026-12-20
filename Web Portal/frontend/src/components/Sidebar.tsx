@@ -234,6 +234,15 @@ const ROOMS_ADMIN_ICON = (
 );
 
 /** 1.28 stage 1b Room approvals: a door with a tick. */
+/** Birthdays (20 Dec 2026): a cake — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
+const BIRTHDAYS_ICON = (
+  <>
+    <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+    <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
+    <path d="M2 21h20M7 8v3M12 8v3M17 8v3" />
+  </>
+);
+
 const ROOM_APPROVALS_ICON = (
   <>
     <path d="M4 21h9M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v8" />
@@ -283,6 +292,8 @@ const WORKSPACE: NavItem[] = [
   { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
   // Owner, 15 Dec 2026: a company Manager manages their companies' automatic rules (administrators: System Settings).
   { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
+  // Birthdays (20 Dec 2026): administrators (every company) and company Managers (their companies'), as Reports.
+  { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, companyLeads: true },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [

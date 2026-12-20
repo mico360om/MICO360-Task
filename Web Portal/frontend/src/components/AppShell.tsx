@@ -61,7 +61,7 @@ import { useThemeSync } from '../lib/theme';
 import { useTrainingAccess } from './training/training-queries';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
-import { LazyAppreciationLayer, LazySpecialDayChip, LazySpecialDayRibbon } from './appreciation/LazyAppreciation';
+import { LazyAppreciationLayer, LazyBirthdayLayer, LazySpecialDayChip, LazySpecialDayRibbon } from './appreciation/LazyAppreciation';
 import { useEffectiveAdmin, useManagerViewSync } from '../lib/manager-view';
 import { useLiveConfig, useRoomsEnabled } from '../lib/rooms-enabled';
 import { NeedsInternetNotice } from './offline/NeedsInternetNotice';
@@ -376,6 +376,8 @@ export function AppShell() {
       <MeetingReminderPopup />
       {/* 1.24.0 / 1.27.0: today's appreciation pop-up and the special day (loaded only on such a day). */}
       <LazyAppreciationLayer />
+      {/* Birthdays (20 Dec 2026): the person's own birthday — the cake chip's store and the day's confetti. */}
+      <LazyBirthdayLayer />
       {/* Inspections carried out without signal: their answers, signatures and follow-ups go once back online. */}
       <LazyInspectionSync />
       {/* 1.22.3: "Task MICO-143 created · Open" after the task form (or an offline task's sync). */}

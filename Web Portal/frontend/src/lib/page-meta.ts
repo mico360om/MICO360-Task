@@ -39,6 +39,9 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   // Department Management (20 Dec 2026).
   [/^\/departments$/, 'Departments'],
   [/^\/departments\/[^/]+$/, 'Department'],
+  // Birthdays (20 Dec 2026).
+  [/^\/birthdays$/, 'Today’s birthdays'],
+  [/^\/admin\/birthdays$/, 'Birthdays'],
   // Excel/CSV import (3 Dec 2026).
   [/^\/import$/, 'Import'],
   [/^\/notifications$/, 'Notifications'],

@@ -753,6 +753,11 @@
     "components/departments/PersonCard.tsx",
     "components/departments/ProjectDepartmentsEditor.tsx",
     "pages/DepartmentPage.tsx",
-    "pages/DepartmentsPage.tsx"
+    "pages/DepartmentsPage.tsx",
+    "components/birthdays/BirthdayFields.tsx",
+    "components/birthdays/BirthdayDashboard.tsx",
+    "components/birthdays/BirthdayDay.tsx",
+    "pages/BirthdaysTodayPage.tsx",
+    "pages/BirthdaysAdminPage.tsx"
   ]
 }

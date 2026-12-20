@@ -1,5 +1,6 @@
 import { departmentMisfit } from '../lib/department-filter';
 import { PersonSmsSettings } from './settings/SmsSettings';
+import { PersonBirthday } from './birthdays/BirthdayFields';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MANAGER_HINT, ROLE_LABELS } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
@@ -575,6 +576,15 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     </section>
   );
 
+  // Birthdays (20 Dec 2026): day and month, the year optional (its own Save; telling colleagues is the person's choice).
+  const birthdaySection = (
+    <section aria-labelledby="eu-birthday-title" className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 id="eu-birthday-title" className={SECTION}>{t('Birthday')}</h3>
+      <p className="text-xs text-ink-2">{t('Saved by its own Save button, not by Save changes.')}</p>
+      <PersonBirthday userId={user.id} />
+    </section>
+  );
+
   // Data policy (12 Dec 2026): "Remove personal data…" for a deactivated former member of staff (never your own).
   // Sign in as: never while signed in as someone (the server refuses it too).
   const dangerSection = isSelf || isImpersonating() ? null : (
@@ -592,7 +602,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   // projects; password, SMS and training), two on a tablet, one on a phone; the danger zone last, set apart; Close
   // and Save in a footer that stays in view, saying when something is unsaved.
   const card = (node: ReactNode) => (node ? <SectionCard>{node}</SectionCard> : null);
-  const [cProfile, cSignIn, cDevices, cAccess, cCompanies, cProjects, cPassword, cSms, cTraining] = [profileFields, signIn, devicesSection, accessFields, companiesField, projectsField, password.section, smsSection, training.section].map(card);
+  const [cProfile, cSignIn, cDevices, cAccess, cCompanies, cProjects, cPassword, cSms, cTraining, cBirthday] = [profileFields, signIn, devicesSection, accessFields, companiesField, projectsField, password.section, smsSection, training.section, birthdaySection].map(card);
   const savedRoles = new Set(user.roles);
   const dirty =
     (Object.keys(savedNames) as (keyof NameValues)[]).some((k) => names[k] !== savedNames[k]) ||
@@ -606,13 +616,13 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
           <StaffColumns
-            three={[<>{cProfile}{cSignIn}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}</>, <>{cPassword}{cSms}{cTraining}</>]}
-            two={[<>{cProfile}{cSignIn}{cPassword}{cSms}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}{cTraining}</>]}
-            single={<>{cProfile}{cAccess}{cCompanies}{cProjects}{cSignIn}{cPassword}{cSms}{cTraining}{cDevices}</>}
+            three={[<>{cProfile}{cSignIn}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}{cBirthday}</>, <>{cPassword}{cSms}{cTraining}</>]}
+            two={[<>{cProfile}{cSignIn}{cPassword}{cSms}{cDevices}</>, <>{cAccess}{cCompanies}{cProjects}{cTraining}{cBirthday}</>]}
+            single={<>{cProfile}{cAccess}{cCompanies}{cProjects}{cSignIn}{cPassword}{cSms}{cTraining}{cBirthday}{cDevices}</>}
             below={dangerSection}
           />
         </div>
-        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS (it has its own Save).')} />
+        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS and Birthday (each has its own Save).')} />
       </form>
       {password.form}
     </AccountDialog>

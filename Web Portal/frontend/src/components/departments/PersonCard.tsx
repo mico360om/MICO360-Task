@@ -5,6 +5,13 @@ import { apiClient } from '../../api/client';
 import { departmentsApi, type PersonCard as Card } from '../../api/departments';
 import { Avatar } from '../ui/Avatar';
 import { t } from '../../lib/i18n';
+import { birthdayText } from '../../lib/birthday';
+
+/** Birthdays (20 Dec 2026): the day and month the server adds (the year only for the person and administrators). */
+function birthdayOf(card: Card): { month: number; day: number; year?: number | null } | null {
+  const b = (card.extra as { birthday?: { month?: unknown; day?: unknown; year?: unknown } } | undefined)?.birthday;
+  return b && typeof b.month === 'number' && typeof b.day === 'number' ? { month: b.month, day: b.day, year: typeof b.year === 'number' ? b.year : null } : null;
+}
 
 /**
  * The read-only person card (Department Management, shared with Birthdays): name, job title and department, as every
@@ -34,6 +41,15 @@ export function PersonCard({ userId, extra }: { userId: string; extra?: (card: C
             t('No department')
           )}
         </dd>
+        {birthdayOf(card) ? (
+          <>
+            <dt className="sr-only">{t('Birthday')}</dt>
+            <dd data-card-birthday className="truncate text-ink-2">
+              <span aria-hidden="true">🎂 </span>
+              {birthdayText(birthdayOf(card), true)}
+            </dd>
+          </>
+        ) : null}
         {extra ? extra(card) : null}
       </dl>
     </section>

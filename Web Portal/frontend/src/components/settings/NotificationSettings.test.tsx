@@ -251,14 +251,14 @@ describe('notification clarity (10): required, turned off, company default and y
 });
 
 describe('notification clarity (11): grouped, with the channels named above them', () => {
-  it('groups the notices under Tasks, Comments & @mentions, Approvals & escalations, Meetings, Training & appreciation', async () => {
+  it('groups the notices under Tasks, Comments & @mentions, Approvals & escalations, Meetings, Training, appreciation & birthdays', async () => {
     renderCard();
     const tasks = await screen.findByRole('region', { name: 'Tasks' });
     expect(within(tasks).getByRole('switch', { name: 'Overdue tasks: in the app' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Comments & @mentions' })).getByRole('switch', { name: '@mentions: in the app' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Approvals & escalations' })).getByRole('switch', { name: 'Approvals and client sign-off: in the app' })).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Meetings' })).getByRole('switch', { name: 'Meeting reminders: in the app' })).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Training & appreciation' })).getByRole('switch', { name: 'Training: in the app' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Training, appreciation & birthdays' })).getByRole('switch', { name: 'Training: in the app' })).toBeInTheDocument();
     // The column names stay at the top while the list scrolls.
     expect(document.querySelector('[data-notice-columns]')!.className).toContain('sticky');
   });

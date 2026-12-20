@@ -35,6 +35,13 @@ export function updateOwnUser(patch: Partial<AuthUser> & { id: string }): void {
 }
 
 /** On every load: read GET /users/me and take their current name and photo. */
+/** Birthdays (20 Dec 2026): is today the signed-in person's own birthday (read with their name and photo). */
+export function useBirthdayToday(): boolean {
+  const signedIn = useAuthStore((s) => s.isAuthenticated);
+  const q = useQuery({ queryKey: ME_KEY, queryFn: () => usersApi(apiClient).me(), enabled: signedIn, staleTime: 60_000 });
+  return q.data?.birthdayToday === true;
+}
+
 export function useOwnUserRefresh(): void {
   const signedIn = useAuthStore((s) => s.isAuthenticated);
   const q = useQuery({ queryKey: ME_KEY, queryFn: () => usersApi(apiClient).me(), enabled: signedIn, staleTime: 60_000 });

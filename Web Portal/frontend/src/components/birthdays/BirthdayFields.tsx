@@ -1,0 +1,237 @@
+import { useEffect, useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayInput, type OwnBirthday } from '../../api/birthdays';
+import { BIRTHDAY_MONTHS, birthdayProblem, daysInBirthdayMonth } from '../../lib/birthday';
+import { ME_KEY } from '../../lib/own-user';
+import { msg, t } from '../../lib/i18n';
+import { ApiError } from '../../lib/api-client';
+import { Button } from '../ui/Button';
+import { FieldError, fieldClass } from '../ui/Field';
+import { LoadError } from '../ui/LoadError';
+import { Toggle } from '../ui/Toggle';
+
+export const BIRTHDAY_WORDS = {
+  heading: msg('Birthday'),
+  month: msg('Month'),
+  day: msg('Day'),
+  year: msg('Year (optional)'),
+  yearHint: msg('Only you and administrators see the year. Colleagues see the day and month.'),
+  share: msg('Let colleagues know about my birthday'),
+  shareHint: msg('On your birthday your colleagues get a short notice so they can wish you well. Off: only you get a greeting.'),
+  shareTheirs: msg('Colleagues are told on their birthday'),
+  shareTheirsOff: msg('They chose to keep their birthday to themselves (only they get a greeting).'),
+  none: msg('No birthday yet'),
+  save: msg('Save birthday'),
+  clear: msg('Clear'),
+  saved: msg('Saved'),
+  today: msg('Today is your birthday — happy birthday!'),
+  todayTheirs: msg('Today is their birthday'),
+} as const;
+
+/** The server's reason for a refused change (in the reader's language), else our fallback. */
+function reason(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return err.message;
+  return fallback;
+}
+
+interface Draft {
+  month: number | null;
+  day: number | null;
+  year: string;
+}
+const draftOf = (b: Pick<OwnBirthday, 'month' | 'day' | 'year'> | undefined): Draft => ({ month: b?.month ?? null, day: b?.day ?? null, year: b?.year ? String(b.year) : '' });
+const sameDraft = (a: Draft, b: Draft) => a.month === b.month && a.day === b.day && a.year.trim() === b.year.trim();
+
+/** Month, day and the optional year: three plain controls side by side (one column on a narrow phone). */
+export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled }: { value: Draft; onChange: (d: Draft) => void; error?: string | null; idPrefix: string; disabled?: boolean }) {
+  const days = daysInBirthdayMonth(value.month);
+  const errId = `${idPrefix}-error`;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.month)}</span>
+          <select
+            id={`${idPrefix}-month`}
+            value={value.month ?? ''}
+            disabled={disabled}
+            aria-invalid={!!error || undefined}
+            aria-describedby={error ? errId : undefined}
+            onChange={(e) => {
+              const month = e.target.value ? Number(e.target.value) : null;
+              const day = value.day && value.day > daysInBirthdayMonth(month) ? null : value.day;
+              onChange({ ...value, month, day });
+            }}
+            className={fieldClass(!!error, 'w-full')}
+          >
+            <option value="">{t('—')}</option>
+            {BIRTHDAY_MONTHS.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {t(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.day)}</span>
+          <select
+            id={`${idPrefix}-day`}
+            value={value.day ?? ''}
+            disabled={disabled}
+            aria-invalid={!!error || undefined}
+            aria-describedby={error ? errId : undefined}
+            onChange={(e) => onChange({ ...value, day: e.target.value ? Number(e.target.value) : null })}
+            className={fieldClass(!!error, 'w-full')}
+          >
+            <option value="">{t('—')}</option>
+            {Array.from({ length: days }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.year)}</span>
+          <input
+            id={`${idPrefix}-year`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            dir="ltr"
+            value={value.year}
+            disabled={disabled}
+            aria-describedby={`${idPrefix}-year-hint${error ? ` ${errId}` : ''}`}
+            onChange={(e) => onChange({ ...value, year: e.target.value.replace(/[^0-9]/g, '') })}
+            className={fieldClass(!!error, 'w-full')}
+          />
+        </label>
+      </div>
+      <p id={`${idPrefix}-year-hint`} className="text-xs text-ink-2">
+        {t(BIRTHDAY_WORDS.yearHint)}
+      </p>
+      <FieldError id={errId}>{error}</FieldError>
+    </div>
+  );
+}
+
+/** Save and Clear for a birthday draft (their own button; the server's words on a refusal). */
+function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput) => Promise<OwnBirthday>, onSaved: (b: OwnBirthday) => void) {
+  const [draft, setDraft] = useState<Draft>(draftOf(saved));
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    setDraft(draftOf(saved));
+  }, [saved?.month, saved?.day, saved?.year]);
+  const mut = useMutation({
+    mutationFn: save,
+    onSuccess: (b) => {
+      setError(null);
+      setDone(true);
+      onSaved(b);
+    },
+    onError: (e) => setError(reason(e, t('Couldn’t save the birthday. Try again.'))),
+  });
+  const dirty = !sameDraft(draft, draftOf(saved));
+  const submit = (clear = false) => {
+    setDone(false);
+    if (clear) {
+      setDraft({ month: null, day: null, year: '' });
+      mut.mutate({ month: null, day: null, year: null });
+      return;
+    }
+    const year = draft.year.trim() ? Number(draft.year.trim()) : null;
+    const problem = birthdayProblem(draft.month, draft.day, year, new Date().getFullYear());
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    mut.mutate({ month: draft.month, day: draft.day, year });
+  };
+  return { draft, setDraft: (d: Draft) => (setDone(false), setError(null), setDraft(d)), error, done, dirty, submit, pending: mut.isPending };
+}
+
+function FormButtons({ f, hasOne, labelledBy }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean; labelledBy: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-labelledby={labelledBy}>
+      <span role="status" aria-live="polite" className="me-auto text-xs font-medium text-success">
+        {f.done && !f.dirty ? t(BIRTHDAY_WORDS.saved) : ''}
+      </span>
+      {hasOne ? (
+        <Button type="button" variant="secondary" className="touch-wide:min-h-11" disabled={f.pending} onClick={() => f.submit(true)}>
+          {t(BIRTHDAY_WORDS.clear)}
+        </Button>
+      ) : null}
+      <Button type="button" className="touch-wide:min-h-11" loading={f.pending} disabled={!f.dirty} onClick={() => f.submit()}>
+        {t(BIRTHDAY_WORDS.save)}
+      </Button>
+    </div>
+  );
+}
+
+/** My settings → Profile → Birthday: the person's own date and the share switch. */
+export function MyBirthdaySettings() {
+  const qc = useQueryClient();
+  const api = birthdaysApi(apiClient);
+  const q = useQuery({ queryKey: BIRTHDAY_KEYS.mine, queryFn: () => api.mine() });
+  const onSaved = (b: OwnBirthday) => {
+    qc.setQueryData(BIRTHDAY_KEYS.mine, b);
+    void qc.invalidateQueries({ queryKey: ME_KEY });
+    void qc.invalidateQueries({ queryKey: ['birthday', 'manage'] });
+  };
+  const f = useBirthdayForm(q.data, (b) => api.setMine(b), onSaved);
+  const share = useMutation({ mutationFn: (shared: boolean) => api.setMine({ shared }), onSuccess: onSaved });
+  const sharedNow = share.isPending && share.variables !== undefined ? share.variables : (q.data?.shared ?? true);
+  const id = useId();
+  if (q.isError) return <LoadError what={t('your birthday')} onRetry={() => void q.refetch()} />;
+  if (!q.data) return <div className="h-40 animate-pulse rounded-lg bg-ground motion-reduce:animate-none" aria-busy="true" aria-label={t('Loading…')} />;
+  return (
+    <div className="flex flex-col gap-4" data-birthday-settings>
+      {q.data.today ? (
+        <p className="flex items-center gap-2 rounded-lg bg-brand/10 px-3 py-2 text-sm font-medium text-brand" data-birthday-today>
+          <span aria-hidden="true">🎂</span>
+          {t(BIRTHDAY_WORDS.today)}
+        </p>
+      ) : null}
+      <BirthdayDateFields value={f.draft} onChange={f.setDraft} error={f.error} idPrefix={`${id}-bd`} disabled={f.pending} />
+      <FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} labelledBy={`${id}-bd-month`} />
+      <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.share)}</div>
+          <div id={`${id}-share-hint`} className="text-xs text-ink-2">
+            {t(BIRTHDAY_WORDS.shareHint)}
+          </div>
+        </div>
+        <Toggle on={sharedNow} onChange={() => share.mutate(!sharedNow)} label={t(BIRTHDAY_WORDS.share)} describedBy={`${id}-share-hint`} disabled={share.isPending} />
+      </div>
+      {share.isError ? <FieldError>{reason(share.error, t('Couldn’t save. Try again.'))}</FieldError> : null}
+    </div>
+  );
+}
+
+/** Edit user → Birthday (administrators): the date only; whether colleagues are told stays the person's own choice. */
+export function PersonBirthday({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const api = birthdaysApi(apiClient);
+  const q = useQuery({ queryKey: BIRTHDAY_KEYS.user(userId), queryFn: () => api.ofUser(userId) });
+  const f = useBirthdayForm(q.data, (b) => api.setForUser(userId, b), (b) => {
+    qc.setQueryData(BIRTHDAY_KEYS.user(userId), b);
+    void qc.invalidateQueries({ queryKey: ['birthday', 'manage'] });
+    void qc.invalidateQueries({ queryKey: ME_KEY });
+  });
+  const id = useId();
+  if (q.isError) return <LoadError what={t('their birthday')} onRetry={() => void q.refetch()} />;
+  if (!q.data) return <div className="h-32 animate-pulse rounded-lg bg-ground motion-reduce:animate-none" aria-busy="true" aria-label={t('Loading…')} />;
+  return (
+    <div className="flex flex-col gap-3" data-person-birthday>
+      <BirthdayDateFields value={f.draft} onChange={f.setDraft} error={f.error} idPrefix={`${id}-pbd`} disabled={f.pending} />
+      <p className="text-xs text-ink-2">
+        {q.data.shared ? t(BIRTHDAY_WORDS.shareTheirs) : t(BIRTHDAY_WORDS.shareTheirsOff)}
+        {q.data.today ? ` · ${t(BIRTHDAY_WORDS.todayTheirs)}` : ''}
+      </p>
+      <FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} labelledBy={`${id}-pbd-month`} />
+    </div>
+  );
+}
+

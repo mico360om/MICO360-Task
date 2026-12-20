@@ -13,6 +13,7 @@ import { CalendarFeedSettings } from '../components/settings/CalendarFeedSetting
 import { CalendarLinksSettings } from '../components/settings/CalendarLinksSettings';
 import { WebPushSetting } from '../components/settings/WebPushSetting';
 import { WeatherSettings } from '../components/settings/WeatherSettings';
+import { MyBirthdaySettings } from '../components/birthdays/BirthdayFields';
 import { SettingCardTitle } from '../components/settings-hub/SettingCardTitle';
 import { mySettingsEntries, type MySettingId } from '../components/settings/my-settings-catalog';
 import { MySettingsShell } from '../components/my-settings/MySettingsShell';
@@ -72,6 +73,17 @@ export function SettingsPage() {
     shortcuts: <ShortcutSettings />,
     // Weather (16 Dec 2026): the top bar's weather shown or hidden, °C or °F.
     weather: <WeatherSettings />,
+    // Birthdays (20 Dec 2026): my birthday and whether colleagues are told.
+    birthday: (
+      <section id="birthday" className="card card-pad scroll-mt-36 lg:scroll-mt-20" aria-labelledby="birthday-heading">
+        <SettingCardTitle id="birthday-heading" icon="cake">
+          {t('Birthday')}
+        </SettingCardTitle>
+        <div className="border-t border-line pt-4">
+          <MyBirthdaySettings />
+        </div>
+      </section>
+    ),
     // Projects: "Show my projects only" (administrators).
     'my-projects': <MyProjectsSettings />,
     // 1.23: Microsoft Teams — my own Microsoft account makes my meetings' Teams links (when the site has them).

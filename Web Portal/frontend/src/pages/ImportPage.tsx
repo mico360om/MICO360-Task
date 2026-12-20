@@ -525,7 +525,7 @@ export function ImportPage() {
               <input id="imp-fill" type="checkbox" aria-labelledby="imp-fill-title" aria-describedby="imp-fill-hint" className="mt-0.5 h-4 w-4 flex-none accent-brand touch-wide:h-6 touch-wide:w-6" checked={fillMissing} onChange={(e) => setFillMissing(e.target.checked)} />
               <span className="min-w-0">
                 <span id="imp-fill-title" className="block font-medium">{t('Fill in missing details for people already here')}</span>
-                <span id="imp-fill-hint" className="block text-xs text-ink-2">{t('For someone already here (same email), an empty detail such as Department is filled in from the file. Nothing they already have is changed, and undo never removes them.')}</span>
+                <span id="imp-fill-hint" className="block text-xs text-ink-2">{t('For someone already here (same email), an empty detail such as Department or Birthday is filled in from the file. Nothing they already have is changed, and undo never removes them.')}</span>
               </span>
             </label>
           ) : null}

@@ -5,7 +5,7 @@ import { ACCOUNT_MENU_PAGES, APPRECIATIONS_PAGE, LEARNING_HUB_ICON, NAV_ICONS, R
 export type SettingIconName =
   | 'companies' | 'users' | 'invite' | 'import' | 'carry' | 'week' | 'kpi' | 'appreciation' | 'rooms' | 'door' | 'clock' | 'bell'
   | 'schedule' | 'sms' | 'mail' | 'lock' | 'ai' | 'backup' | 'phone' | 'keep' | 'list' | 'error' | 'audit' | 'learn'
-  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse' | 'whatsapp' | 'language' | 'weather';
+  | 'user' | 'key' | 'devices' | 'link' | 'palette' | 'projects' | 'video' | 'rules' | 'pulse' | 'whatsapp' | 'language' | 'weather' | 'cake';
 type IconName = SettingIconName;
 
 /**
@@ -127,6 +127,15 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M8.5 3.5v1M3.8 8.5h1M5.2 5.2l.7.7M11.8 5.2l-.7.7" />
       <path d="M5.6 11.3A3.5 3.5 0 1 1 11.6 7.9" />
       <path d="M9 20h8.5a3.5 3.5 0 0 0 .4-6.98A5.2 5.2 0 0 0 8.2 14a3.1 3.1 0 0 0 .8 6z" />
+    </>
+  ),
+  // Birthdays (20 Dec 2026): a cake with three candles.
+  cake: (
+    <>
+      <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+      <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
+      <path d="M2 21h20M7 8v3M12 8v3M17 8v3" />
+      <path d="M7 4h.01M12 4h.01M17 4h.01" />
     </>
   ),
   // A round chat bubble with a tail (WhatsApp messages; no brand logo).

@@ -17,6 +17,8 @@ export interface OwnUser {
   jobTitle?: string | null;
   companyName?: string | null;
   departmentName?: string | null;
+  /** Birthdays (20 Dec 2026): today is their own birthday (company time). */
+  birthdayToday?: boolean;
 }
 
 export interface ApiUser {
