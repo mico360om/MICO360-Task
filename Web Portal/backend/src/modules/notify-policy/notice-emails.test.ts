@@ -56,3 +56,12 @@ describe('notice emails in the reader’s language', () => {
     expect(none.sent[0]!.params.heading).toBe('A');
   });
 });
+
+describe('monthly report notice emails link to the report (20 Dec 2026)', () => {
+  it('monthly-report and management-report open their own pages', async () => {
+    const t = setup('en');
+    await t.emails.sendNotice('u1', { userId: 'u1', type: 'MONTHLY_REPORT_OPEN', title: 'Monthly report open', body: null, entityType: 'monthly-report', entityId: 'r1' });
+    await t.emails.sendNotice('u1', { userId: 'u1', type: 'MANAGEMENT_REPORT_READY', title: 'Management report ready', body: null, entityType: 'management-report', entityId: 'm1' });
+    expect(t.sent.map((s) => s.params.actionLink)).toEqual(['https://task.example/monthly-reports/r1', 'https://task.example/management-reports/m1']);
+  });
+});

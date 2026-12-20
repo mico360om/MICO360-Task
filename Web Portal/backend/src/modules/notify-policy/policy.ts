@@ -41,6 +41,8 @@ export const POLICY_KINDS = [
   // list of colleagues (bell on; push off for the company's list, on when it names someone of the person's close circle).
   'birthdayGreeting',
   'birthdays',
+  // Monthly management reporting (20 Dec 2026): the report notices — opening, reminders, review and the management report.
+  'monthlyReports',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
@@ -70,6 +72,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   birthdayGreeting: ['BIRTHDAY_GREETING'],
   // BIRTHDAYS_TEAM: the same list when it names someone of the reader's close circle (push on unless they turned it off).
   birthdays: ['BIRTHDAYS', 'BIRTHDAYS_TEAM'],
+  monthlyReports: ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY'],
 };
 
 /**

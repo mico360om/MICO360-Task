@@ -3,6 +3,7 @@ import {
   BUILT_IN_SCHEDULES,
   DEFAULT_POLICY,
   KIND_TYPES,
+  NO_EMAIL_CHANNEL,
   POLICY_KINDS,
   REMINDER_KINDS,
   channelsFor,
@@ -32,7 +33,7 @@ describe('policy kinds', () => {
 
   it('Training Center (R13): one "training" row holds every training notice — bell and push on, email off, not required', () => {
     // Release B: with the Calendar's 'reminders' row (My reminders) after Due soon.
-    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart', 'birthdayGreeting', 'birthdays']);
+    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart', 'birthdayGreeting', 'birthdays', 'monthlyReports']);
     expect(KIND_TYPES.training).toEqual(['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION']);
     for (const t of KIND_TYPES.training) expect(policyKindOfType(t)).toBe('training');
     expect(DEFAULT_POLICY.channels.training).toEqual({ bell: true, push: true, email: false });
@@ -62,6 +63,17 @@ describe('policy kinds', () => {
     expect(channelsForType({ muted: [], channels: { birthdays: { bell: false } } }, 'BIRTHDAYS_TEAM', p)).toMatchObject({ bell: false, push: false });
     // No email for the list even if a stored choice says so.
     expect(channelsForType({ muted: [], channels: { birthdays: { email: true } } }, 'BIRTHDAYS', p)!.email).toBe(false);
+  });
+
+  it('monthly reports (20 Dec 2026): one kind of nine types, bell and push on, email off (and not barred), not required', () => {
+    expect(KIND_TYPES.monthlyReports).toEqual(['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY']);
+    for (const t of KIND_TYPES.monthlyReports) expect(policyKindOfType(t)).toBe('monthlyReports');
+    expect(DEFAULT_POLICY.channels.monthlyReports).toEqual({ bell: true, push: true, email: false });
+    expect(DEFAULT_POLICY.required).not.toContain('monthlyReports');
+    expect(NO_EMAIL_CHANNEL).not.toContain('monthlyReports');
+    // The person can turn email on.
+    expect(channelsForType({ muted: [], channels: { monthlyReports: { email: true } } }, 'MONTHLY_REPORT_OPEN', DEFAULT_POLICY)!.email).toBe(true);
+    expect(channelsForType({ muted: [] }, 'MANAGEMENT_REPORT_READY', DEFAULT_POLICY)).toMatchObject({ bell: true, push: true, email: false });
   });
 
   it('the reminder kinds are the planner’s own', () => {

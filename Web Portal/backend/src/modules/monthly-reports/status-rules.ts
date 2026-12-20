@@ -4,6 +4,7 @@
  */
 import { daysBetween, shiftDay, workingDaysBetween, type WorkCalendar } from '../../lib/working-days';
 import { approvalOpensOn } from './cycle-rules';
+import { MONTHLY_REPORT_DUE, MONTHLY_REPORT_OPEN, MONTHLY_REPORT_OVERDUE, MONTHLY_REPORT_REVIEW_WAITING } from './report-words';
 
 export const REPORT_STATUSES = ['PENDING', 'DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED'] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
@@ -75,7 +76,7 @@ export function approvalGate(month: string, today: string): { ok: true } | { ok:
   return today >= opensOn ? { ok: true } : { ok: false, opensOn };
 }
 
-export type ReminderType = 'MONTHLY_REPORT_OPEN' | 'MONTHLY_REPORT_DUE' | 'MONTHLY_REPORT_OVERDUE' | 'MONTHLY_REPORT_REVIEW_WAITING';
+export type ReminderType = typeof MONTHLY_REPORT_OPEN | typeof MONTHLY_REPORT_DUE | typeof MONTHLY_REPORT_OVERDUE | typeof MONTHLY_REPORT_REVIEW_WAITING;
 
 export interface ReminderReport {
   id: string;
@@ -117,21 +118,21 @@ export function reminderKeys(
   const owed = OWED.includes(r.status);
 
   if (owed) {
-    if (today === r.openedOn) add('open', people.submitters, 'MONTHLY_REPORT_OPEN');
-    if (today === r.dueOn) add('due0', people.submitters, 'MONTHLY_REPORT_DUE');
+    if (today === r.openedOn) add('open', people.submitters, MONTHLY_REPORT_OPEN);
+    if (today === r.dueOn) add('due0', people.submitters, MONTHLY_REPORT_DUE);
     if (!r.openedLate) {
-      if (today === shiftDay(r.dueOn, -3)) add('due3', people.submitters, 'MONTHLY_REPORT_DUE');
-      if (today === shiftDay(r.dueOn, -1)) add('due1', people.submitters, 'MONTHLY_REPORT_DUE');
+      if (today === shiftDay(r.dueOn, -3)) add('due3', people.submitters, MONTHLY_REPORT_DUE);
+      if (today === shiftDay(r.dueOn, -1)) add('due1', people.submitters, MONTHLY_REPORT_DUE);
       const late = daysBetween(r.dueOn, today);
-      if (late === 1) add('over', [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], 'MONTHLY_REPORT_OVERDUE');
+      if (late === 1) add('over', [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], MONTHLY_REPORT_OVERDUE);
       else if (late > 1 && (late - 1) % 7 === 0) {
-        add(`overw${(late - 1) / 7}`, [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], 'MONTHLY_REPORT_OVERDUE');
+        add(`overw${(late - 1) / 7}`, [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], MONTHLY_REPORT_OVERDUE);
       }
     }
   } else if (WAITING.includes(r.status) && !r.openedLate && r.submittedAt) {
     // openedLate silences everything but open/due0 — those only matter while the report is owed.
     if (workingDaysBetween(dayOf(r.submittedAt), today, cal) > REVIEW_WAIT_WORKING_DAYS) {
-      add('wait', people.reviewers, 'MONTHLY_REPORT_REVIEW_WAITING', `${r.submissionNo}:`);
+      add('wait', people.reviewers, MONTHLY_REPORT_REVIEW_WAITING, `${r.submissionNo}:`);
     }
   }
   return out;

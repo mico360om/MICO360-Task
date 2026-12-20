@@ -336,6 +336,9 @@ export function createNoticeEmails(deps: {
     // Birthdays (20 Dec 2026): the person's greeting opens their Dashboard (the cake); the daily list, Today's birthdays.
     if (entityType === 'birthday') return `${base}/dashboard`;
     if (entityType === 'birthdays') return `${base}/birthdays`;
+    // Monthly reports (20 Dec 2026): the report itself; the management report for its readers.
+    if (entityType === 'monthly-report' && entityId) return `${base}/monthly-reports/${encodeURIComponent(entityId)}`;
+    if (entityType === 'management-report' && entityId) return `${base}/management-reports/${encodeURIComponent(entityId)}`;
     if (entityType === 'conversation' && entityId) return `${base}/chat?conversation=${encodeURIComponent(entityId)}`;
     return `${base}/notifications`;
   };
