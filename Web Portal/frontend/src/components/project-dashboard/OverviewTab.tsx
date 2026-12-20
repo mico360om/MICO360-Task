@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { useWorkingTime } from '../../lib/useWorkingTime';
 import { Link } from 'react-router-dom';
 import type { ApiProject } from '../../api/projects';
+import { DepartmentChips } from '../departments/DepartmentChips';
 import type { ApiTask } from '../../api/tasks';
 import type { ProjectMeetingsOverview } from '../../api/meetings';
 import { Badge, type BadgeTone } from '../ui/Badge';
@@ -126,6 +127,8 @@ export function OverviewTab(p: OverviewProps) {
             <Detail label={t('Start date')}>{dayText(project.startDate)}</Detail>
             <Detail label={t('Target date')}>{dayText(project.targetDate)}</Detail>
             <Detail label={t('Project number')}>{project.number ? <span dir="ltr" className="font-mono">{project.number}</span> : '—'}</Detail>
+            {/* Department Management: the project's departments (each opens its page). */}
+            <Detail label={t('Departments')}>{project.departments?.length ? <DepartmentChips departments={project.departments} /> : '—'}</Detail>
             {p.createdByName ? <Detail label={t('Created by')}><bdi>{p.createdByName}</bdi></Detail> : null}
           </dl>
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">

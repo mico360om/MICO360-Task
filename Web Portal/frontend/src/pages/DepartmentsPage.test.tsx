@@ -118,6 +118,20 @@ describe('DepartmentPage', () => {
     expect(screen.getByRole('button', { name: 'Change heads' })).toBeInTheDocument();
   });
 
+  it('a person opens their read-only card (name, job title, department)', async () => {
+    server([], (u) =>
+      u.endsWith('/departments/d1')
+        ? json({ data: detail })
+        : u.endsWith('/people/u1/card')
+          ? json({ data: { id: 'u1', name: 'Ada Lovelace', jobTitle: 'Engineer', avatarUrl: null, department: { id: 'd1', name: 'Engineering', active: true }, extra: {} } })
+          : null,
+    );
+    renderAt('/departments/d1');
+    await userEvent.click(await screen.findByRole('button', { name: /Ada Lovelace/ }));
+    const card = await screen.findByRole('region', { name: 'About Ada Lovelace' });
+    expect(within(card).getByRole('link', { name: 'Engineering' })).toHaveAttribute('href', '/departments/d1');
+  });
+
   it('says plainly when the department is not there', async () => {
     server([], (u) => (u.endsWith('/departments/zz') ? json({ error: { code: 'NOT_FOUND', message: 'Department not found' } }, 404) : null));
     renderAt('/departments/zz');

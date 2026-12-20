@@ -5,6 +5,7 @@ import { apiClient } from '../api/client';
 import { departmentsApi, DEPARTMENTS_KEY, type DepartmentListItem } from '../api/departments';
 import { usersApi } from '../api/users';
 import { DepartmentFormDialog } from '../components/departments/DepartmentFormDialog';
+import { PersonCard } from '../components/departments/PersonCard';
 import { Avatar } from '../components/ui/Avatar';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { Button } from '../components/ui/Button';
@@ -26,6 +27,7 @@ export function DepartmentPage() {
   const q = useQuery({ queryKey: [...DEPARTMENTS_KEY, 'one', id], queryFn: () => departmentsApi(apiClient).get(id) });
   const [editing, setEditing] = useState(false);
   const [headsOpen, setHeadsOpen] = useState(false);
+  const [card, setCard] = useState<string | null>(null);
   const d = q.data;
   if (q.isError) {
     const gone = q.error instanceof ApiError && q.error.status === 404;
@@ -74,12 +76,16 @@ export function DepartmentPage() {
           {d.people.length ? (
             <ul className="flex flex-col divide-y divide-line">
               {d.people.map((p) => (
-                <li key={p.id} className="flex min-h-11 items-center gap-2.5 py-1.5">
-                  <Avatar name={p.name} src={p.avatarUrl} size="md" />
-                  <div className="min-w-0 flex-1">
-                    <bdi className="block truncate text-sm font-medium text-ink">{p.name}</bdi>
-                    <span className="block truncate text-xs text-ink-2">{[p.jobTitle, p.active ? null : t('Inactive'), p.fits ? null : t('No longer in its company')].filter(Boolean).join(' · ') || ' '}</span>
-                  </div>
+                <li key={p.id} className="py-1.5">
+                  {/* The person card (shared with Birthdays): opens under the name. */}
+                  <button type="button" aria-expanded={card === p.id} onClick={() => setCard((c) => (c === p.id ? null : p.id))} className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start hover:bg-ground">
+                    <Avatar name={p.name} src={p.avatarUrl} size="md" />
+                    <span className="min-w-0 flex-1">
+                      <bdi className="block truncate text-sm font-medium text-ink">{p.name}</bdi>
+                      <span className="block truncate text-xs text-ink-2">{[p.jobTitle, p.active ? null : t('Inactive'), p.fits ? null : t('No longer in its company')].filter(Boolean).join(' · ') || ' '}</span>
+                    </span>
+                  </button>
+                  {card === p.id ? <div className="mt-1.5"><PersonCard userId={p.id} /></div> : null}
                 </li>
               ))}
             </ul>
