@@ -60,6 +60,9 @@ export const MANAGER_VIEW_ALLOWED: Readonly<Record<string, string>> = {
   'GET /reports/rooms/${kind}': 'Reports (owner: they still see Reports)',
   'GET /reports/rooms/${kind}.${format}': 'Reports export (owner: they still see Reports)',
   'GET /reports/rooms/bookings/:id/history': 'Reports (owner: they still see Reports)',
+  // Department Management (20 Dec 2026): Reports › Departments — the same Reports page.
+  'GET /reports/departments': 'Reports (owner: they still see Reports)',
+  'GET /reports/departments.${format}': 'Reports export (owner: they still see Reports)',
   // The Recycle Bin is work, not a setting (owner: an administrator in Manager View keeps it): its other
   // routes are open to them as to anyone who runs a project; Delete forever is administrators' alone.
   'POST /recycle-bin/erase': 'Recycle Bin: Delete forever (owner: an administrator in Manager View keeps the Recycle Bin)',

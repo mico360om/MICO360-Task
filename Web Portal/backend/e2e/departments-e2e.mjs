@@ -121,6 +121,11 @@ await block('Rules on the server', async () => {
   const xlsx = await api(admin, 'GET', `/reports/departments.xlsx?departmentIds=${field.id}`);
   const pdf = await api(admin, 'GET', `/reports/departments.pdf?departmentIds=${field.id}`);
   check('the Departments report downloads as Excel and PDF', xlsx.status === 200 && xlsx.size > 1000 && pdf.status === 200 && pdf.type.includes('pdf'), `${xlsx.status} ${xlsx.size} ${pdf.status} ${pdf.type}`);
+  must(await api(admin, 'PUT', '/users/me/manager-view', { on: true }), 'Manager View on');
+  const mv = await api(admin, 'GET', '/reports/departments');
+  const mvPdf = await api(admin, 'GET', '/reports/departments.pdf');
+  must(await api(admin, 'PUT', '/users/me/manager-view', { on: false }), 'Manager View off');
+  check('an administrator in Manager View still has the Departments report (like every report)', mv.status === 200 && mvPdf.status === 200, `${mv.status} ${mvPdf.status}`);
   check('a department filter of garbage is refused plainly', (await api(admin, 'GET', '/reports/status?departmentIds=%3Cscript%3E')).status === 400);
 });
 
