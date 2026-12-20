@@ -217,6 +217,17 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'POST /monthly-reports/assignments': 'a monthly report, not a project’s tasks',
   'PUT /monthly-reports/assignments/:id': 'a monthly report, not a project’s tasks',
   'PUT /monthly-reports/settings/:scopeKey': 'a monthly report, not a project’s tasks',
+  'PUT /monthly-reports/:id/answers': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/lock': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/submit': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/recall': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/start-review': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/return': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/approve': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/reopen': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/comments': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/:id/files': 'a monthly report, not a project’s tasks',
+  'DELETE /monthly-reports/:id/files/:fileId': 'a monthly report, not a project’s tasks',
   'POST /projects': 'a new project',
   // Calendar integration (18 Dec 2026): an archived project's important events are refused by calendar-events itself
   // (prisma-calendar-integration runsProject: live projects only — 403); a company-wide event has no project.

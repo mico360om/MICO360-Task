@@ -600,6 +600,11 @@ export function createReportService(deps: ReportServiceDeps) {
 
   // ---------------------------------------------------------------- files
 
+  /** May this person attach files to the report now (asked before an upload is read)? */
+  async function checkUpload(v: ReportViewer, id: string): Promise<void> {
+    mayDo(await open(v, id), 'save');
+  }
+
   async function uploadFile(v: ReportViewer, id: string, fieldId: string, upload: TrainingUpload) {
     const o = await open(v, id);
     mayDo(o, 'save');
@@ -644,7 +649,7 @@ export function createReportService(deps: ReportServiceDeps) {
     await deps.files.remove(f.fileKey).catch(() => undefined);
   }
 
-  return { list, get, save, lock, comment, act, history, trends, access, uploadFile, readFile, removeFile };
+  return { list, get, save, lock, comment, act, history, trends, access, checkUpload, uploadFile, readFile, removeFile };
 }
 
 export type ReportService = ReturnType<typeof createReportService>;

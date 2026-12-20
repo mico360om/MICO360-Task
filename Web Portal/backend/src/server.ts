@@ -433,6 +433,10 @@ import { createBirthdayService } from './modules/birthdays/birthday-service';
 import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
 import { createPrismaReportStore } from './modules/monthly-reports/prisma-report-store';
 import { createSetupService as createMonthlyReportSetupService } from './modules/monthly-reports/setup-service';
+import { createReportService as createMonthlyReportService } from './modules/monthly-reports/report-service';
+import { createPrismaFiguresSource as createMonthlyReportFigures } from './modules/monthly-reports/prisma-report-figures-source';
+import { createReportFileStore as createMonthlyReportFileStore, monthlyReportFilesDirFor } from './modules/monthly-reports/report-files';
+import { createPrismaTargetStore as createKpiTargetStore } from './modules/kpis/kpi-stores';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
@@ -3856,6 +3860,24 @@ async function main(): Promise<void> {
     now: monthlyReportNow,
     audit: (e) => auditService.record(e),
   });
+  // One report: who sees it, its 5-minute lock and versioned saves, its statuses and notices, and its figures —
+  // live from the KPI engine while the month runs, then the stored snapshots (read only), frozen at approval.
+  // Attached files live in a private folder beside the uploads (MONTHLY_REPORT_FILES_DIR), never under /uploads.
+  const monthlyReports = createMonthlyReportService({
+    store: monthlyReportStore,
+    figures: createMonthlyReportFigures({
+      prisma,
+      timeZone: companyTz,
+      kpi: { source: kpis.source, engine: kpis.engine, snapshots: kpis.snapshots },
+      targets: createKpiTargetStore(prisma),
+      health: async (projectId) => (projectHealth ? projectHealth.detail(projectId) : null),
+    }),
+    files: createMonthlyReportFileStore(monthlyReportFilesDirFor(env, process.cwd())),
+    zone: companyTz,
+    now: monthlyReportNow,
+    notify: (n) => notificationService.notify(n),
+    audit: (e) => auditService.record(e),
+  });
 
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.
@@ -4077,7 +4099,7 @@ async function main(): Promise<void> {
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     birthdays: birthdayService,
-    monthlyReports: { setup: monthlyReportSetup },
+    monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,

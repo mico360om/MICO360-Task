@@ -93,6 +93,8 @@ import { registerBirthdayRoutes } from './modules/birthdays/birthday-routes';
 import type { BirthdayService } from './modules/birthdays/birthday-service';
 import { registerMonthlyReportSetupRoutes } from './modules/monthly-reports/setup-routes';
 import type { SetupService as MonthlyReportSetupService } from './modules/monthly-reports/setup-service';
+import { registerMonthlyReportRoutes } from './modules/monthly-reports/report-routes';
+import type { ReportService as MonthlyReportService } from './modules/monthly-reports/report-service';
 import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
@@ -421,7 +423,7 @@ export interface AppDeps extends AuthRouteDeps {
   /** Birthdays (20 Dec 2026): My settings, Edit user, Today's birthdays and the Birthdays page. */
   birthdays?: BirthdayService;
   /** Monthly reports (20 Dec 2026): the administrators' setup — templates, assignments, consolidated report settings. */
-  monthlyReports?: { setup: MonthlyReportSetupService };
+  monthlyReports?: { setup: MonthlyReportSetupService; reports?: MonthlyReportService };
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
   /** Onboarding: the New / Manage account forms' duplicate check while typing. */
@@ -991,7 +993,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.twoStep && deps.signInChallenges) await registerTwoStepRoutes(api, { twoStep: deps.twoStep, guard, audit: deps.auditService, secureCookies: deps.secureCookies, codeBy: deps.codeBy });
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
-      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */ || deps.aiDailyService /* Inbox to tasks photos */) {
+      if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */ || deps.aiDailyService /* Inbox to tasks photos */ || deps.monthlyReports?.reports /* monthly report files */) {
         await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
@@ -1488,6 +1490,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.monthlyReports) {
         await registerMonthlyReportSetupRoutes(api, { service: deps.monthlyReports.setup, guard });
+        if (deps.monthlyReports.reports) await registerMonthlyReportRoutes(api, { service: deps.monthlyReports.reports, guard, pickOf });
       }
       if (deps.calendarEvents) {
         await registerCalendarEventRoutes(api, { events: deps.calendarEvents, guard, pickOf });
