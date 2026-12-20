@@ -26,7 +26,7 @@ beforeAll(async () => {
   departmentId = (await prisma.department.create({ data: { name: `Contoso Survey${L}` } })).id;
   projectId = (await prisma.project.create({ data: { code: `SV${L.toUpperCase()}`, name: `Northwind depot ${L}`, createdById: owner, ownerId: owner, status: 'ACTIVE' } })).id;
   companyId = (await prisma.company.create({ data: { name: `Fabrikam ${L}`, code: `FB${L.toUpperCase()}`.slice(0, 12) } })).id;
-  companyDeptId = (await prisma.department.create({ data: { name: `Fabrikam Survey${L}`, companyId, scopeKey: companyId } })).id;
+  companyDeptId = (await prisma.department.create({ data: { name: `Fabrikam Survey${L} Kiln${L}`, companyId, scopeKey: companyId } })).id;
   await prisma.projectDepartment.createMany({ data: [{ projectId, departmentId }, { projectId, departmentId: companyDeptId }] });
   await index.refresh('project', [projectId]);
 });
@@ -56,5 +56,22 @@ describe('Search page: projects by their departments’ names (database)', () =>
     expect(JSON.stringify(hit)).not.toContain('Fabrikam Survey');
     const member = await engine.search({ q: `survey${L}`, scope: { ...everyone, departmentCompanyIds: [companyId] }, viewerId: owner, limit: 20 });
     expect(JSON.stringify(member.hits.find((h) => h.id === projectId))).toContain('Fabrikam Survey');
+  });
+
+  it('a project in two companies: one company’s own department is not searchable there at all (not even counted)', async () => {
+    const other = (await prisma.company.create({ data: { name: `Northwind ${L}`, code: `NW${L.toUpperCase()}`.slice(0, 10) } })).id;
+    await prisma.projectCompany.createMany({ data: [{ projectId, companyId }, { projectId, companyId: other }] });
+    await index.refresh('project', [projectId]);
+    try {
+      const r = await engine.search({ q: `kiln${L}`, scope: { ...everyone, departmentCompanyIds: [other] }, viewerId: owner, limit: 20, withCounts: true });
+      expect(r.hits.some((h) => h.id === projectId)).toBe(false);
+      expect(r.counts?.project).toBe(0);
+      // The shared department still finds it.
+      expect((await engine.search({ q: `contoso survey${L}`, scope: everyone, viewerId: owner, limit: 20 })).hits.some((h) => h.id === projectId)).toBe(true);
+    } finally {
+      await prisma.projectCompany.deleteMany({ where: { projectId } });
+      await prisma.company.delete({ where: { id: other } });
+      await index.refresh('project', [projectId]);
+    }
   });
 });

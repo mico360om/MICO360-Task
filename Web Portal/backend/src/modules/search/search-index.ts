@@ -191,8 +191,12 @@ export function createSearchIndex({
     const meta = (m: Partial<Meta>): Meta => ({ projectId: null, meetingId: null, taskId: null, personId: null, status: null, at: null, ...m });
     switch (kind) {
       case 'project': {
-        const rows = await prisma.project.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, departments: { select: { department: { select: { name: true } } } } } });
-        for (const p of rows) out.set(p.id, { doc: projectDoc({ ...p, departments: p.departments.map((d) => d.department.name).sort((a, b) => a.localeCompare(b)) }), meta: meta({ projectId: p.id, status: p.status, at: p.createdAt }) });
+        const rows = await prisma.project.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, departments: { select: { department: { select: { name: true, companyId: true } } } }, companies: { select: { companyId: true } } } });
+        // Department Management: shared departments' names, and a company's own only on a project of that company alone — the
+        // index is one for everyone who sees the project, so a project shared with another company never lets that company's
+        // people find (or count) it by a department they may not see.
+        const searchable = (p: (typeof rows)[number]) => p.departments.filter((d) => d.department.companyId === null || p.companies.every((c) => c.companyId === d.department.companyId)).map((d) => d.department.name).sort((a, b) => a.localeCompare(b));
+        for (const p of rows) out.set(p.id, { doc: projectDoc({ ...p, departments: searchable(p) }), meta: meta({ projectId: p.id, status: p.status, at: p.createdAt }) });
         break;
       }
       case 'meeting': {
