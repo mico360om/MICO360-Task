@@ -125,7 +125,8 @@ const must = (r, what) => {
 const BDAY_TYPES = ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM'];
 const notices = async (s) => (must(await api(s, 'GET', '/notifications?limit=100'), 'notices') ?? []).filter((x) => BDAY_TYPES.includes(x.type));
 const mails = () => (fs.existsSync(MAIL) ? fs.readdirSync(MAIL).filter((f) => f.endsWith('.txt')).map((f) => fs.readFileSync(path.join(MAIL, f), 'utf8')) : []);
-const birthdayMails = () => mails().filter((m) => /birthday/i.test(/^Subject: (.*)$/m.exec(m)?.[1] ?? ''));
+// The greeting's subject rotates ("Happy birthday, …", "Many happy returns, …"): match every variant.
+const birthdayMails = () => mails().filter((m) => /birthday|happy returns/i.test(/^Subject: (.*)$/m.exec(m)?.[1] ?? ''));
 
 // ─────────────────────────────────────────── A. 07:00 ───────────────────────────────────────────
 startServer(7);
