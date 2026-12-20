@@ -226,3 +226,22 @@ describe('Departments in reports (filter sets and the Departments tab)', () => {
     expect(admin.map((d) => d.id).sort()).toEqual(['eng', 'f-qa']);
   });
 });
+
+// Final review (20 Dec 2026): Important 4 and 5.
+describe('Departments: heads and deleted projects (final review)', () => {
+  it('heads are only the people the viewer may see — unless they manage the department (Change heads replaces the list)', async () => {
+    const { svc } = setup({ heads: [{ departmentId: 'eng', userId: 'emp-c' }, { departmentId: 'eng', userId: 'emp-f' }] });
+    const names = (h: Array<{ name: string }>) => h.map((x) => x.name).sort();
+    expect(names((await svc.list(EMP_C, { pick: null })).find((d) => d.id === 'eng')!.heads)).toEqual(['Amal Contoso']);
+    expect(names((await svc.get(EMP_C, 'eng')).heads)).toEqual(['Amal Contoso']);
+    expect(names((await svc.reportGroups(EMP_C, null)).find((d) => d.id === 'eng')!.heads)).toEqual(['Amal Contoso']);
+    expect(names((await svc.get(ADMIN, 'eng')).heads)).toEqual(['Amal Contoso', 'Omar Fabrikam']);
+  });
+
+  it('Reports › Departments never counts a project in the Recycle Bin', async () => {
+    // 'binned' is linked but no longer a live project (the store returns live projects only).
+    const { svc } = setup({ links: [{ projectId: 'pc', departmentId: 'eng' }, { projectId: 'pf', departmentId: 'eng' }, { projectId: 'binned', departmentId: 'eng' }] });
+    expect((await svc.reportGroups(ADMIN, null)).find((d) => d.id === 'eng')!.projectIds.sort()).toEqual(['pc', 'pf']);
+    expect((await svc.get(ADMIN, 'eng')).projects.map((p) => p.id).sort()).toEqual(['pc', 'pf']);
+  });
+});

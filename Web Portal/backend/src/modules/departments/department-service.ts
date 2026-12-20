@@ -232,13 +232,17 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     throw err;
   }
 
-  async function headsOf(ids: string[]): Promise<Map<string, Array<{ id: string; name: string }>>> {
+  /**
+   * Each department's heads (final review, 20 Dec 2026): only the people this viewer may see — someone in another
+   * company stays hidden — except for those who manage the department, who see them all (Change heads replaces the list).
+   */
+  async function headsOf(ids: string[], keep: (departmentId: string, p: DeptPerson) => boolean): Promise<Map<string, Array<{ id: string; name: string }>>> {
     const rows = await store.heads(ids);
     const people = new Map((await store.people([...new Set(rows.map((r) => r.userId))])).map((p) => [p.id, p]));
     const out = new Map<string, Array<{ id: string; name: string }>>();
     for (const r of rows) {
       const p = people.get(r.userId);
-      if (!p) continue;
+      if (!p || !keep(r.departmentId, p)) continue;
       out.set(r.departmentId, [...(out.get(r.departmentId) ?? []), { id: p.id, name: p.name }].sort(byName));
     }
     return out;
@@ -249,7 +253,9 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     const rows = (await seen(v, opts.pick)).filter((d) => opts.includeInactive !== false || d.active);
     if (rows.length === 0) return [];
     const ids = rows.map((d) => d.id);
-    const [names, mgr, vis, people, links, heads] = await Promise.all([store.companyNames(), manager(v), visibleOf(v, opts.pick), store.peopleIn(ids), store.links({ departmentIds: ids }), headsOf(ids)]);
+    const [names, mgr, vis, people, links] = await Promise.all([store.companyNames(), manager(v), visibleOf(v, opts.pick), store.peopleIn(ids), store.links({ departmentIds: ids })]);
+    const byId = new Map(rows.map((d) => [d.id, d]));
+    const heads = await headsOf(ids, (id, p) => mayManage(mgr, byId.get(id)!) || vis.personSeen(p));
     const projects = new Map((await store.projects([...new Set(links.map((l) => l.projectId))].filter(vis.projectSeen))).map((p) => [p.id, p]));
     return rows
       .map((d): DepartmentListItem => {
@@ -294,7 +300,8 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
 
   async function get(v: DeptViewer, id: string, pick: string | null = null) {
     const d = await visibleDepartment(v, id);
-    const [names, mgr, vis, people, links, heads] = await Promise.all([store.companyNames(), manager(v), visibleOf(v, pick), store.peopleIn([d.id]), store.links({ departmentIds: [d.id] }), headsOf([d.id])]);
+    const [names, mgr, vis, people, links] = await Promise.all([store.companyNames(), manager(v), visibleOf(v, pick), store.peopleIn([d.id]), store.links({ departmentIds: [d.id] })]);
+    const heads = await headsOf([d.id], (_, p) => mayManage(mgr, d) || vis.personSeen(p));
     const projects = (await store.projects(links.map((l) => l.projectId).filter(vis.projectSeen))).sort(byName);
     const shownPeople = people.filter(vis.personSeen).sort(byName);
     const live = projects.filter((p) => !p.archived).map((p) => p.id);
@@ -434,7 +441,7 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     await store.setHeads(id, wanted);
     const nameOf = (uid: string) => people.get(uid)?.name ?? uid;
     if (JSON.stringify([...before].sort()) !== JSON.stringify([...wanted].sort())) await auditOf(v, 'department.heads', id, { heads: wanted.map(nameOf) }, { heads: before.map(nameOf) });
-    return (await headsOf([id])).get(id) ?? [];
+    return (await headsOf([id], () => true)).get(id) ?? [];
   }
 
   /** Each project's departments, A–Z, for the project payloads. */
@@ -549,13 +556,16 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     const rows = (await seen(v, pick)).filter((d) => includeInactive || d.active).sort(byName);
     const ids = rows.map((d) => d.id);
     if (ids.length === 0) return [];
-    const [names, vis, people, links, heads] = await Promise.all([store.companyNames(), visibleOf(v, pick), store.peopleIn(ids), store.links({ departmentIds: ids }), headsOf(ids)]);
+    const [names, vis, people, links] = await Promise.all([store.companyNames(), visibleOf(v, pick), store.peopleIn(ids), store.links({ departmentIds: ids })]);
+    // A report names only the heads the viewer may see; a project in the Recycle Bin is not counted (live projects only).
+    const heads = await headsOf(ids, (_, p) => vis.personSeen(p));
+    const live = new Set((await store.projects([...new Set(links.map((l) => l.projectId))].filter(vis.projectSeen))).map((p) => p.id));
     return rows.map((d) => ({
       ...chipOf(d),
       code: d.code,
       companyName: d.companyId ? (names.get(d.companyId) ?? null) : null,
       heads: heads.get(d.id) ?? [],
-      projectIds: links.filter((l) => l.departmentId === d.id && vis.projectSeen(l.projectId)).map((l) => l.projectId),
+      projectIds: links.filter((l) => l.departmentId === d.id && live.has(l.projectId)).map((l) => l.projectId),
       people: people.filter((p) => p.departmentId === d.id && p.active && vis.personSeen(p)).length,
     }));
   }
