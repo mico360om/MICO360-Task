@@ -18,6 +18,7 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'my-tasks', label: 'My Tasks', to: '/my-tasks', keywords: ['tasks', 'mine', 'todo'] },
   { id: 'board', label: 'Kanban Board', to: '/board', keywords: ['kanban', 'board'] },
   { id: 'projects', label: 'Projects', to: '/projects', keywords: ['project'] },
+  { id: 'departments', label: 'Departments', to: '/departments', keywords: ['department', 'dept', 'teams', 'heads'] },
   { id: 'calendar', label: 'Calendar', to: '/calendar', keywords: ['schedule', 'due dates'] },
   { id: 'timeline', label: 'Timeline', to: '/timeline', keywords: ['gantt', 'roadmap', 'milestones', 'targets', 'late projects'] },
   { id: 'workload', label: 'Workload', to: '/workload', keywords: ['capacity', 'load', 'busy', 'daily limit', 'rebalance'] },

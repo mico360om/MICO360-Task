@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/api-client';
+import type { DepartmentReportRow } from './departments';
 
 export interface ProjectPerformanceRow {
   projectId: string;
@@ -63,17 +64,19 @@ export interface ReportFilters {
    */
   from?: string;
   to?: string;
+  /** Department Management (20 Dec 2026): `a,b` or `a,none` — the chosen departments' projects and people only. */
+  departmentIds?: string;
 }
 
 /** The filters as query args (every report, chart and export takes the same). */
 export function filterParams(f: ReportFilters = {}): Record<string, string | undefined> {
-  return { projectId: f.projectId, userId: f.userId, includeArchived: f.includeArchived ? 'true' : undefined, from: f.from, to: f.to };
+  return { projectId: f.projectId, userId: f.userId, includeArchived: f.includeArchived ? 'true' : undefined, from: f.from, to: f.to, departmentIds: f.departmentIds || undefined };
 }
 
 export type TimeSeriesParams = ReportFilters;
 
 /** 'export' is the full report: every section in one workbook / PDF. */
-export type ReportKind = 'export' | 'status' | 'projects' | 'workload' | 'timeseries';
+export type ReportKind = 'export' | 'status' | 'projects' | 'workload' | 'timeseries' | 'departments';
 export type ReportFormat = 'csv' | 'xlsx' | 'pdf';
 
 function queryString(params: Record<string, string | undefined>): string {
@@ -85,6 +88,9 @@ function queryString(params: Record<string, string | undefined>): string {
 
 export function reportsApi(client: ApiClient) {
   return {
+    /** Department Management: one row per department I may report on, for the same filters and period. */
+    departments: (f: ReportFilters = {}) =>
+      client.get<{ data: DepartmentReportRow[] }>(`/reports/departments${queryString(filterParams(f))}`).then((r) => r.data),
     projectPerformance: (f: ReportFilters = {}) =>
       client.get<{ data: ProjectPerformanceRow[] }>(`/reports/projects${queryString(filterParams(f))}`).then((r) => r.data),
     status: (f: ReportFilters = {}) =>

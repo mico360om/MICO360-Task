@@ -174,7 +174,7 @@ export const timelineKey = (from: string, to: string, weekStart: WeekStart, toda
 /** A project's task rows, under the timeline's root so task and project changes refresh them. */
 export const timelineTasksKey = (projectId: string, from: string, to: string, today: string) => [...TIMELINE_ROOT, 'tasks', projectId, from, to, today] as const;
 /** The Workload's data (refreshed by task changes and by the daily limit or working hours changing), with the company day. */
-export const workloadKey = (week: string, projectId: string, today: string) => ['workload', week, projectId, today] as const;
+export const workloadKey = (week: string, projectId: string, today: string, departmentIds = '') => ['workload', week, projectId, today, departmentIds] as const;
 
 export function planningApi(client: ApiClient) {
   return {
@@ -182,7 +182,10 @@ export function planningApi(client: ApiClient) {
       client.get<{ data: TimelineData }>(`/timeline?from=${q.from}&to=${q.to}&weekStart=${q.weekStart}`).then((r) => r.data),
     timelineTasks: (projectId: string, q: { from: string; to: string }) =>
       client.get<{ data: TimelineTasksData }>(`/timeline/projects/${encodeURIComponent(projectId)}/tasks?from=${q.from}&to=${q.to}`).then((r) => r.data),
-    workload: (q: { week: string; projectId?: string }) =>
-      client.get<{ data: WorkloadData }>(`/workload?week=${q.week}${q.projectId ? `&projectId=${encodeURIComponent(q.projectId)}` : ''}`).then((r) => r.data),
+    /** Department Management: `departmentIds` (`a,b` or `a,none`) keeps only those departments' people. */
+    workload: (q: { week: string; projectId?: string; departmentIds?: string }) =>
+      client
+        .get<{ data: WorkloadData }>(`/workload?week=${q.week}${q.projectId ? `&projectId=${encodeURIComponent(q.projectId)}` : ''}${q.departmentIds ? `&departmentIds=${encodeURIComponent(q.departmentIds)}` : ''}`)
+        .then((r) => r.data),
   };
 }

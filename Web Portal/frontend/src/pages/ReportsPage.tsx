@@ -12,6 +12,9 @@ import { TOUCH_TALL } from '../lib/touch';
 import { projectsApi } from '../api/projects';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { RoomReportsSection } from '../components/rooms/RoomReportsSection';
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { DepartmentReport } from '../components/departments/DepartmentReport';
+import { departmentQuery } from '../lib/department-filter';
 import { useRoomsEnabled } from '../lib/rooms-enabled';
 import { useAuthStore } from '../stores/auth-store';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -208,7 +211,10 @@ export function ReportsPage() {
   }, [choice, from, to]);
 
   // One filter object drives every chart, tile, table and export on the page — the period included.
-  const filters: ReportFilters = { projectId: projectFilter || undefined, userId: teamFilter || undefined, ...(includeArchived ? { includeArchived: true } : {}), from, to };
+  // Department Management: the chosen departments narrow every report and export to their projects and people.
+  const dept = useDepartmentFilter('reports');
+  const departmentIds = departmentQuery(dept.value) || undefined;
+  const filters: ReportFilters = { projectId: projectFilter || undefined, userId: teamFilter || undefined, ...(includeArchived ? { includeArchived: true } : {}), from, to, ...(departmentIds ? { departmentIds } : {}) };
   const keep = { placeholderData: keepPreviousData };
   const projectsQ = useQuery({ queryKey: ['report-projects', filters], queryFn: () => reportsApi(apiClient).projectPerformance(filters), ...keep });
   const statusQ = useQuery({ queryKey: ['report-status', filters], queryFn: () => reportsApi(apiClient).status(filters), ...keep });
@@ -396,6 +402,7 @@ export function ReportsPage() {
             <span className="col-span-2 px-1 text-xs font-semibold uppercase tracking-wide text-ink-2">{tx('Filter')}</span>
             <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by project')} value={projectFilter} onChange={setProjectFilter} options={projectOptions} /></div>
             <div className="min-w-0 sm:w-44"><SearchableSelect ariaLabel={tx('Filter by team member')} value={teamFilter} onChange={setTeamFilter} options={teamOptions} /></div>
+            {dept.departments.length ? <div className="min-w-0"><DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} /></div> : null}
             {filtersActive ? (
               <button type="button" onClick={() => { setProjectFilter(''); setTeamFilter(''); }} className="justify-self-start rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink">{tx('Clear')}</button>
             ) : null}
@@ -601,6 +608,9 @@ export function ReportsPage() {
               </>
             )}
           </section>
+
+          {/* Department Management: a row per department, with the same filters and period. */}
+          <DepartmentReport filters={filters} />
         </div>
       )}
       {/* 1.28 Meeting rooms: usage, no-shows, bookings, door screens. */}

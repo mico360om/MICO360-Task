@@ -189,6 +189,26 @@ describe('ImportPage', () => {
     expect(calls.find((c) => c.url.endsWith('/imports/users'))!.body).toMatchObject({ sendWelcome: false });
   });
 
+  it('users: “Fill in missing details for people already here” is off by default; ticked, it is sent with the preview and the import', async () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+    renderPage('/import?kind=users');
+    await userEvent.upload(await screen.findByLabelText('Choose a file'), new File(['Email\n'], 'users.csv'));
+    const tick = await screen.findByRole('checkbox', { name: 'Fill in missing details for people already here' });
+    expect(tick).not.toBeChecked();
+    await userEvent.click(tick);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Preview' });
+    expect(calls.find((c) => c.url.endsWith('/imports/users/preview'))!.body).toMatchObject({ fillMissing: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Import 1 user' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/imports/users'))?.body).toMatchObject({ fillMissing: true }));
+  });
+
+  it('tasks never send fillMissing', async () => {
+    await toPreview();
+    expect(screen.queryByRole('checkbox', { name: /Fill in missing details/ })).toBeNull();
+    expect(calls.find((c) => c.url.endsWith('/preview'))!.body).not.toHaveProperty('fillMissing');
+  });
+
   it('someone who isn’t an administrator gets the “for administrators” page for users, guests and projects', async () => {
     for (const kind of ['users', 'guests', 'projects']) {
       const view = renderPage(`/import?kind=${kind}`);

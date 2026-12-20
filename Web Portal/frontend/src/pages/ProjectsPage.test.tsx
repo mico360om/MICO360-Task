@@ -163,7 +163,8 @@ describe('ProjectsPage', () => {
     renderPage();
     await loaded();
     // (Training Center: the header's "Learn this feature" asks once whether a Projects course exists — not the list.)
-    const api = calls.filter((c) => !c.url.endsWith('/config') && !c.url.includes('/training/learn'));
+    // Department Management: the Department filter's list of departments is its own small request.
+    const api = calls.filter((c) => !c.url.endsWith('/config') && !c.url.includes('/training/learn') && !c.url.endsWith('/departments'));
     expect(api.map((c) => c.url.replace(/^.*\/api\/v1/, ''))).toEqual(['/projects/overview']);
   });
 

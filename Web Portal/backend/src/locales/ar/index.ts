@@ -21,6 +21,7 @@ import values from './e-values.json';
 import weather from './g-weather.json';
 import calendar from './g-calendar.json';
 import remind from './g-remind.json';
+import departments from './g-departments.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -36,6 +37,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'g-weather.json': weather as Catalog,
   'g-calendar.json': calendar as Catalog,
   'g-remind.json': remind as Catalog,
+  'g-departments.json': departments as Catalog,
 };
 
 export const AR_CATALOG: Catalog = Object.assign({}, ...Object.values(AR_FILES)) as Catalog;

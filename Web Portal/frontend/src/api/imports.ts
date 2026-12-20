@@ -27,7 +27,8 @@ export interface ReadFile {
   fields: ImportField[];
 }
 
-export type RowStatus = 'ready' | 'added' | 'skipped' | 'problem';
+/** filled (Department Management): a person already here whose empty details were filled in (fill-in mode). */
+export type RowStatus = 'ready' | 'added' | 'filled' | 'skipped' | 'problem';
 
 export interface RowResult {
   rowNumber: number;
@@ -44,7 +45,8 @@ export interface ImportTarget {
 }
 
 export interface ImportPreview {
-  counts: { ready: number; skipped: number; problems: number };
+  /** fill: of the ready rows, people already here whose empty details will be filled in (fill-in mode). */
+  counts: { ready: number; skipped: number; problems: number; fill?: number };
   rows: RowResult[];
   target: ImportTarget | null;
   welcome?: { available: boolean };
@@ -72,7 +74,7 @@ export interface ImportBatch {
 
 export interface ImportOutcome {
   batch: ImportBatch;
-  counts: { added: number; skipped: number; problems: number };
+  counts: { added: number; skipped: number; problems: number; filled?: number };
   rows: RowResult[];
   welcome?: { sending: number };
 }
@@ -86,6 +88,8 @@ export interface ImportRequest {
   matches: Array<string | null>;
   rows: ImportRow[];
   sendWelcome?: boolean;
+  /** People: "Fill in missing details for people already here" (only empty details; nothing is overwritten). */
+  fillMissing?: boolean;
 }
 
 export const IMPORT_BATCHES_KEY = ['imports', 'batches'] as const;
@@ -99,6 +103,7 @@ export function importsApi(client: ApiClient) {
     matches: r.matches,
     rows: r.rows,
     ...(r.kind === 'users' && r.sendWelcome !== undefined ? { sendWelcome: r.sendWelcome } : {}),
+    ...(r.kind === 'users' && r.fillMissing ? { fillMissing: true } : {}),
     ...(r.kind === 'guests' && r.companyId ? { companyId: r.companyId } : {}),
   });
   return {

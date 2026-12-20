@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { personMatches } from '../lib/department-filter';
 import { ROLE_LABELS } from '../lib/roles';
 import { kpiLinkState } from '../lib/kpi-from';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -185,6 +187,8 @@ export function UsersPage() {
   const archivedIds = new Set(companyChoices.companies.filter((c) => c.status === 'ARCHIVED').map((c) => c.id));
   const [companyChoice, setCompanyChoice] = useState<{ pick: string | null; value: string }>({ pick, value: pick ?? '' });
   // Only with the filter on screen (two or more companies): a pick from before can't narrow the list unseen.
+  // Department Management: the Department filter (remembered on this device).
+  const dept = useDepartmentFilter('users');
   const companyFilter = !multi ? '' : companyChoice.pick === pick ? companyChoice.value : (pick ?? '');
   const [bulk, setBulk] = useState<'add' | 'remove' | null>(null);
   const q = useQuery({
@@ -245,7 +249,7 @@ export function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('');
   // Onboarding: the status filter (Invited / Invite expired / Active / Locked / Deactivated).
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
-  const withRole = (roleFilter ? users.filter((u) => u.roles.includes(roleFilter)) : users).filter((u) => matchesStatusFilter(u, statusFilter));
+  const withRole = (roleFilter ? users.filter((u) => u.roles.includes(roleFilter)) : users).filter((u) => matchesStatusFilter(u, statusFilter) && personMatches(dept.value, u.departmentId));
   const shown = sortBySignIn(show === 'never' ? withRole.filter((u) => !u.lastLoginAt) : withRole, sort);
 
   // People picked for "Send welcome emails" (kept in the list's own order when sent).
@@ -612,6 +616,12 @@ export function UsersPage() {
             ))}
           </select>
         </div>
+        {dept.departments.length ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-ink-2" aria-hidden="true">{t('Department')}</span>
+            <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
+          </div>
+        ) : null}
         <div className="flex flex-col gap-1">
           <label htmlFor="users-sort" className="text-xs font-medium text-ink-2">{t('Sort')}</label>
           <select id="users-sort" value={sort} onChange={(e) => setSort(e.target.value as SignInSort)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
@@ -689,6 +699,7 @@ export function UsersPage() {
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink [overflow-wrap:anywhere] [&_bdi]:whitespace-normal">{who(u)}</div>
                       <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email} dir="auto">{u.email}</p>
+                      {u.departmentName ? <p data-user-department className="truncate text-xs text-ink-2"><bdi>{u.departmentName}</bdi></p> : null}
                     </div>
                     <div className="flex-none">{statusBadges(u)}</div>
                   </div>
@@ -743,7 +754,10 @@ export function UsersPage() {
                   <td className={`p-3 font-medium text-ink ${nameCell}`}>
                     {who(u)}
                   </td>
-                  <td className="p-3 text-ink-2" dir="auto">{u.email}</td>
+                  <td className="p-3 text-ink-2">
+                    <span dir="auto">{u.email}</span>
+                    {u.departmentName ? <span data-user-department className="block truncate text-xs"><bdi>{u.departmentName}</bdi></span> : null}
+                  </td>
                   <td className="p-3 text-ink-2">{roleWords(u)}</td>
                   {multi ? <td className="min-w-[10rem] p-3"><CompanyNames user={u} archived={archivedIds} /></td> : null}
                   <td className="p-3">{statusBadges(u)}</td>

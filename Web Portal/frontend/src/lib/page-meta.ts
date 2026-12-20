@@ -36,6 +36,9 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/mico-ai$/, 'MICO AI'],
   [/^\/activity$/, 'Activity'],
   [/^\/search$/, 'Search results'],
+  // Department Management (20 Dec 2026).
+  [/^\/departments$/, 'Departments'],
+  [/^\/departments\/[^/]+$/, 'Department'],
   // Excel/CSV import (3 Dec 2026).
   [/^\/import$/, 'Import'],
   [/^\/notifications$/, 'Notifications'],

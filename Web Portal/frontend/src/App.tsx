@@ -44,6 +44,9 @@ const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage'), 'N
 const ReportsPage = lazyPage(() => import('./pages/ReportsPage'), 'ReportsPage');
 const UsersPage = lazyPage(() => import('./pages/UsersPage'), 'UsersPage');
 const CompaniesPage = lazyPage(() => import('./pages/CompaniesPage'), 'CompaniesPage');
+// Department Management (20 Dec 2026): every staff member sees departments (the server decides which).
+const DepartmentsPage = lazyPage(() => import('./pages/DepartmentsPage'), 'DepartmentsPage');
+const DepartmentPage = lazyPage(() => import('./pages/DepartmentPage'), 'DepartmentPage');
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
 const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage'), 'AdminRoomsPage');
@@ -280,6 +283,8 @@ export function App() {
             {/* 1.28: a door screen's QR code, confirmed on the signed-in phone. */}
             <Route path="/door/confirm/:token" element={<RoomsGate><DoorConfirmPage /></RoomsGate>} />
             <Route path="/search" element={<SearchPage />} />
+            <Route path="/departments" element={<DepartmentsPage />} />
+            <Route path="/departments/:id" element={<DepartmentPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/profile" element={<ProfilePage />} />

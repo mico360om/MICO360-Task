@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DepartmentSearchHits } from '../components/departments/DepartmentSearchHits';
 import { useSearchParams } from 'react-router-dom';
 import { useOpenTask } from '../lib/useOpenTask';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -373,6 +374,8 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
 
       <SavedSearchesPanel filters={filters} searching={searching} />
 
+      {/* Department Management: departments holding the words. */}
+      {searching && words.length >= 2 ? <DepartmentSearchHits words={words} /> : null}
       {words.length >= MIN_LETTERS ? <AiPanel filters={filters} asked={Boolean(filters.ai)} onAsk={() => update({ ai: true })} onOpen={open} timeZone={timeZone} /> : null}
 
       {/* 1.23.1: the server couldn't search the tasks this time; what else it found is below. */}

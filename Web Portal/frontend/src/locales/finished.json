@@ -744,6 +744,15 @@
     "components/rooms/door/DoorWeatherDays.tsx",
     "lib/weather-details.ts",
     "components/task-remind/SendReminderDialog.tsx",
-    "lib/task-remind.ts"
+    "lib/task-remind.ts",
+    "components/departments/DepartmentChips.tsx",
+    "components/departments/DepartmentFilter.tsx",
+    "components/departments/DepartmentFormDialog.tsx",
+    "components/departments/DepartmentReport.tsx",
+    "components/departments/DepartmentSearchHits.tsx",
+    "components/departments/PersonCard.tsx",
+    "components/departments/ProjectDepartmentsEditor.tsx",
+    "pages/DepartmentPage.tsx",
+    "pages/DepartmentsPage.tsx"
   ]
 }

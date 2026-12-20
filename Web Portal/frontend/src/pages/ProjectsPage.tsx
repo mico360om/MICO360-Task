@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 import { PROJECTS_OVERVIEW_KEY, projectsApi, type ApiProject, type ProjectOverview, type ProjectStatus } from '../api/projects';
 import { apiClient } from '../api/client';
 import { ProjectCard } from '../components/projects/ProjectCard';
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { EMPTY_DEPARTMENT_FILTER, isFiltering, projectMatches } from '../lib/department-filter';
 import { ProjectFormDialog } from '../components/project-form/ProjectFormDialog';
 import { PageTitle } from '../components/ui/PageHeader';
 import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
@@ -111,12 +113,17 @@ export function ProjectsPage() {
   const unknownOwner = query.isSuccess && state.owner !== '' && !owners.some((o) => o.id === state.owner);
   const owner = unknownOwner ? '' : state.owner;
   const { q, client } = state;
-  const filtered = useMemo(() => filterProjects(all, { ...DEFAULT_LIST_STATE, q, owner, client }), [all, q, owner, client]);
+  // Department Management: the Department filter (remembered on this device), on top of the others.
+  const dept = useDepartmentFilter('projects');
+  const filtered = useMemo(
+    () => filterProjects(all, { ...DEFAULT_LIST_STATE, q, owner, client }).filter((p) => projectMatches(dept.value, (p.departments ?? []).map((d) => d.id))),
+    [all, q, owner, client, dept.value],
+  );
   const counts = tabCounts(filtered);
   const visible = sortProjects(filtered.filter((p) => inTab(p, state.status)), state.sort, today, timeZone);
   // The order as shown, handed on to the project opened (its Previous / Next project, 1.22).
   const order = visible.map((p) => p.id);
-  const filtersOn = Boolean(q.trim() || owner || client);
+  const filtersOn = Boolean(q.trim() || owner || client || isFiltering(dept.value));
 
   // …and taken out of the address, in place.
   useEffect(() => {
@@ -208,6 +215,7 @@ export function ProjectsPage() {
 
   function clearFilters() {
     update({ q: '', owner: '', mine: false, client: '' });
+    dept.change(EMPTY_DEPARTMENT_FILTER);
     searchRef.current?.focus();
   }
 
@@ -248,6 +256,7 @@ export function ProjectsPage() {
                 q.trim() ? t('Search: “{words}”', { words: q.trim() }) : '',
                 owner ? t('Owner: {name}', { name: owners.find((o) => o.id === owner)?.name ?? t('the chosen owner') }) : '',
                 client ? t('Client: {name}', { name: client }) : '',
+                isFiltering(dept.value) ? t('Departments: {names}', { names: [...dept.value.ids.map((id) => dept.departments.find((d) => d.id === id)?.name ?? ''), ...(dept.value.none ? [t('No department')] : [])].filter(Boolean).join(', ') }) : '',
                 mineTicked ? t('Only my projects') : '',
                 t('Sort: {order}', { order: t(PROJECT_SORTS.find((x) => x.value === state.sort)?.label ?? 'Needs attention') }),
               ].filter(Boolean),
@@ -340,6 +349,7 @@ export function ProjectsPage() {
             ))}
           </select>
         </div>
+        <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
         {admin ? (
           <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-sm text-ink-2 hover:text-ink touch-wide:h-11">
             <input

@@ -18,6 +18,8 @@ beforeEach(() => {
     urls.push(u);
     if (/\.(csv|xlsx|pdf)(\?|$)/.test(u)) return new Response('bytes', { status: 200 });
     if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: new Date().toISOString() } });
+    // Department Management: no departments yet (the Department filter and report stay hidden).
+    if (/\/departments(\?|$)/.test(u)) return json({ data: [] });
     if (u.includes('/reports/status')) return json({ data: { TODO: 4, DONE: 6 } });
     if (u.includes('/reports/workload')) return json({ data: [{ userId: 'u1', username: 'ada', assigned: 5, completed: 3, overdue: 1 }, { userId: 'u2', username: 'omar', name: 'Omar Ahmed', assigned: 2, completed: 2, overdue: 0 }] });
     if (u.includes('/reports/completion')) return json({ data: { total: 10, completed: 6, onTime: 4, late: 2, unclassified: 0, onTimeRate: 67 } });
@@ -468,6 +470,8 @@ describe('ReportsPage with little or no data', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = String(url);
       if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: new Date().toISOString() } });
+      // Department Management: no departments yet (the Department filter and report stay hidden).
+      if (/\/departments(\?|$)/.test(u)) return json({ data: [] });
       if (u.includes('/reports/status')) return json({ data: {} });
       if (u.includes('/reports/workload')) return json({ data: [] });
       if (u.includes('/reports/completion')) return json({ data: completion });

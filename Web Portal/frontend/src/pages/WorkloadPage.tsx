@@ -4,6 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../stores/auth-store';
 import { apiClient } from '../api/client';
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { departmentQuery } from '../lib/department-filter';
 import { planningApi, workloadKey, type WorkloadCell, type WorkloadPerson, type WorkloadTask } from '../api/planning';
 import { assigneesApi } from '../api/assignees';
 import { tasksApi } from '../api/tasks';
@@ -115,9 +117,12 @@ export function WorkloadPage() {
     setParam('week', w === thisWeek ? '' : w);
   };
 
+  // Department Management: the Department filter (remembered on this device) keeps those departments' people.
+  const dept = useDepartmentFilter('workload');
+  const departmentIds = departmentQuery(dept.value);
   const query = useQuery({
-    queryKey: workloadKey(week, projectId, today),
-    queryFn: () => planningApi(apiClient).workload({ week, projectId: projectId || undefined }),
+    queryKey: workloadKey(week, projectId, today, departmentIds),
+    queryFn: () => planningApi(apiClient).workload({ week, projectId: projectId || undefined, departmentIds: departmentIds || undefined }),
     placeholderData: keepPreviousData,
     // Read again whenever the page is opened: the limit and working hours are changed elsewhere too.
     staleTime: 0,
@@ -226,6 +231,7 @@ export function WorkloadPage() {
             ))}
           </select>
         </div>
+        <DepartmentFilter value={dept.value} onChange={(v) => { setOpen(null); dept.change(v); }} departments={dept.departments} />
         <div className="relative min-w-0 flex-[1_1_12rem] sm:max-w-[16rem]">
           <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-ink-2">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>

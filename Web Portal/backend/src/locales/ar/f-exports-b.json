@@ -291,5 +291,15 @@
   "Required: 2–10 letters or numbers. Projects already here (same code) are skipped.": "مطلوب: من 2 إلى 10 أحرف أو أرقام. يتم تخطي المشاريع الموجودة مسبقًا (الرمز نفسه).",
   "A company on this site, by name or code. Empty: the usual company.": "شركة في هذا الموقع، باسمها أو رمزها. إذا تُرك فارغًا: الشركة المعتادة.",
   "Name, email or username of an active person. They own and run the project.": "اسم شخص نشط أو بريده الإلكتروني أو اسم المستخدم. هو المسؤول عن المشروع ويديره.",
-  "On or after the start date.": "في تاريخ البدء أو بعده."
+  "On or after the start date.": "في تاريخ البدء أو بعده.",
+  "Heads": "الرؤساء",
+  "Shared": "مشترك",
+  "Period: {from} to {to}": "الفترة: من {from} إلى {to}",
+  "Period: all time": "الفترة: كل الأوقات",
+  "Departments": "الأقسام",
+  "Departments report": "تقرير الأقسام",
+  "No departments yet.": "لا توجد أقسام بعد.",
+  "{name} (inactive)": "{name} (غير نشط)",
+  "A department on this site, by name or code. Optional.": "قسم في هذا الموقع، بالاسم أو الرمز. اختياري.",
+  "Departments on this site, by name or code, separated by semicolons. Optional.": "أقسام في هذا الموقع، بالاسم أو الرمز، مفصولة بفواصل منقوطة. اختياري."
 }

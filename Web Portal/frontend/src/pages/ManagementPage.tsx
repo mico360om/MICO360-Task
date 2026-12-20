@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { DepartmentFilter, useDepartmentList } from '../components/departments/DepartmentFilter';
+import { projectsApi } from '../api/projects';
+import { EMPTY_DEPARTMENT_FILTER, isFiltering, projectMatches, type DepartmentFilterValue } from '../lib/department-filter';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -182,6 +185,7 @@ export function ManagementPage() {
       ) : null}
 
       <ManagementFilters filters={filters} projects={data?.options.projects ?? []} owners={data?.options.owners ?? []} onChange={setFilters} />
+      {data ? <ManagementDepartments options={data.options.projects.map((p) => p.id)} onPick={(projectIds) => setFilters({ ...filters, projectIds })} /> : null}
 
       {refused ? (
         <NoLongerRuns />
@@ -287,4 +291,33 @@ export function ManagementRoute() {
     );
   }
   return <Navigate to="/dashboard" replace />;
+}
+
+/**
+ * Department Management (20 Dec 2026): a Department choice on Management picks the projects for the figures — the
+ * chosen departments' projects (or those without any), among the ones offered here — through the Projects filter, so
+ * the figures, PDF and lists follow it as they follow any chosen projects.
+ */
+function ManagementDepartments({ options, onPick }: { options: string[]; onPick: (projectIds: string[]) => void }) {
+  const [value, setValue] = useState<DepartmentFilterValue>(EMPTY_DEPARTMENT_FILTER);
+  const [notice, setNotice] = useState<string | null>(null);
+  const list = useDepartmentList();
+  const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
+  const departments = Array.isArray(list.data) ? list.data : [];
+  if (!departments.length) return null;
+  const change = (v: DepartmentFilterValue) => {
+    setValue(v);
+    setNotice(null);
+    if (!isFiltering(v)) return onPick([]);
+    const offered = new Set(options);
+    const ids = (Array.isArray(projectsQ.data) ? projectsQ.data : []).filter((p) => offered.has(p.id) && projectMatches(v, (p.departments ?? []).map((d) => d.id))).map((p) => p.id);
+    if (ids.length) onPick(ids);
+    else setNotice(tx('No project here is in those departments.'));
+  };
+  return (
+    <div className="-mt-2 mb-4 flex flex-wrap items-center gap-2" data-management-departments>
+      <DepartmentFilter value={value} onChange={change} departments={departments} />
+      {notice ? <p role="status" className="text-sm text-ink-2">{notice}</p> : null}
+    </div>
+  );
 }

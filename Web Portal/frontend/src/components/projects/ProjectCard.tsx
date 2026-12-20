@@ -1,3 +1,4 @@
+import { DepartmentChips } from '../departments/DepartmentChips';
 import { Fragment, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { projectOrderState } from '../../lib/project-steps';
@@ -121,6 +122,8 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
                 </Fragment>
               ))}
             </p>
+            {/* Department Management: its departments (each opens its page, above the card's link). */}
+            <DepartmentChips departments={p.departments} className="relative z-10 w-full" />
           </div>
         </div>
         <div className="relative z-10 -me-1 flex flex-none items-center">

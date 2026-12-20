@@ -254,6 +254,9 @@ export const ROOMS_ICON = (
 
 const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />;
 
+/** Department Management (20 Dec 2026): a building — kept out of `I`, the icon set the Android app copies. */
+const DEPARTMENTS_ICON = <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" />;
+
 // Grouped so the rail reads as a few short sections rather than one long list.
 const WORKSPACE: NavItem[] = [
   { label: msg('Dashboard'), to: '/dashboard', icon: I.dashboard },
@@ -262,6 +265,7 @@ const WORKSPACE: NavItem[] = [
   { label: msg('Bookmarks'), to: '/bookmarks', icon: BOOKMARK_ICON },
   { label: msg('Kanban Board'), to: '/board', icon: I.board, tour: 'board' },
   { label: msg('Projects'), to: '/projects', icon: I.projects },
+  { label: msg('Departments'), to: '/departments', icon: DEPARTMENTS_ICON },
   { label: msg('Calendar'), to: '/calendar', icon: I.calendar },
   { label: msg('Timeline'), to: '/timeline', icon: I.timeline },
   { label: msg('Workload'), to: '/workload', icon: I.workload },

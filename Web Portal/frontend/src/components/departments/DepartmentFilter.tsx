@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { departmentsApi, DEPARTMENTS_KEY, type DepartmentListItem } from '../../api/departments';
 import { AnchoredPopover } from '../ui/AnchoredPopover';
-import { t } from '../../lib/i18n';
+import { plural, t } from '../../lib/i18n';
 import { EMPTY_DEPARTMENT_FILTER, isFiltering, keepKnown, loadDepartmentFilter, saveDepartmentFilter, type DepartmentFilterValue } from '../../lib/department-filter';
 
 /** The departments I see (shared and my companies'; administrators all), shared by every filter on the page. */
@@ -43,7 +43,7 @@ export function DepartmentFilter({ value, onChange, departments }: { value: Depa
   const titleId = useId();
   if (departments.length === 0 && !isFiltering(value)) return null;
   const count = value.ids.length + (value.none ? 1 : 0);
-  const label = count === 0 ? t('All departments') : count === 1 ? (value.none ? t('No department') : nameOf(departments.find((d) => d.id === value.ids[0]) ?? ({ name: '…', active: true } as DepartmentListItem))) : t('{count} departments', { count });
+  const label = count === 0 ? t('All departments') : count === 1 ? (value.none ? t('No department') : nameOf(departments.find((d) => d.id === value.ids[0]) ?? ({ name: '…', active: true } as DepartmentListItem))) : plural(count, { one: '{count} department', other: '{count} departments' });
   const toggle = (id: string) => onChange({ ...value, ids: value.ids.includes(id) ? value.ids.filter((x) => x !== id) : [...value.ids, id] });
   return (
     <>

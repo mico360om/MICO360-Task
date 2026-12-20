@@ -195,7 +195,7 @@ function UploadStep(props: {
 }
 
 /** Step 2: each column of the file and what it imports as. */
-function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, extraFields = [] }: { file: ReadFile; matches: Array<string | null>; onChange: (i: number, key: string | null) => void; onBack: () => void; onPreview: () => void; busy: boolean; error: string | null; extraFields?: ReadFile['fields'] }) {
+function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, extraFields = [], children }: { file: ReadFile; matches: Array<string | null>; onChange: (i: number, key: string | null) => void; onBack: () => void; onPreview: () => void; busy: boolean; error: string | null; extraFields?: ReadFile['fields']; children?: ReactNode }) {
   const missing = file.fields.filter((f) => f.required && !matches.includes(f.key));
   return (
     <Card className="flex flex-col gap-4 p-4 sm:p-5">
@@ -249,6 +249,7 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, ex
         </table>
       </div>
       {missing.length ? <Notice tone="info">{t('Match a column to {fields}.', { fields: fmtList(missing.map((f) => f.label)) })}</Notice> : null}
+      {children}
       {error ? <Notice>{error}</Notice> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" onClick={onBack} className="touch-wide:!min-h-11">{t('Choose another file')}</Button>
@@ -261,7 +262,7 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, ex
 type Filter = 'all' | 'ready' | 'skipped' | 'problem';
 
 function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
-  const shown = filter === 'all' ? rows : rows.filter((r) => (filter === 'ready' ? r.status === 'ready' || r.status === 'added' : r.status === filter));
+  const shown = filter === 'all' ? rows : rows.filter((r) => (filter === 'ready' ? r.status === 'ready' || r.status === 'added' || r.status === 'filled' : r.status === filter));
   if (shown.length === 0) return <p className="px-3 py-4 text-sm text-ink-2">{t('No rows here.')}</p>;
   return (
     <div className="max-h-[28rem] overflow-auto rounded-lg border border-line">
@@ -281,6 +282,9 @@ function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
               <td className="px-3 py-2 text-ink [overflow-wrap:anywhere]" dir="auto">{r.label}</td>
               <td className="px-3 py-2">
                 {r.status === 'ready' ? <span className="font-medium text-success">{t('Ready')}</span> : null}
+                {r.status === 'ready' && r.reason ? <span className="block text-xs text-ink-2" dir="auto">{r.reason}</span> : null}
+                {r.status === 'filled' ? <span className="font-medium text-success">{t('Filled in')}</span> : null}
+                {r.status === 'filled' && r.reason ? <span className="block text-xs text-ink-2" dir="auto">{r.reason}</span> : null}
                 {r.status === 'added' ? <span className="font-medium text-success">{t('Added')}</span> : null}
                 {r.status === 'skipped' ? <span className="text-ink-2" dir="auto">{r.reason}</span> : null}
                 {r.status === 'problem' ? (
@@ -406,6 +410,8 @@ export function ImportPage() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
   const [sendWelcome, setSendWelcome] = useState(true);
+  // Department Management (shared with Birthdays): fill in only empty details of people already here.
+  const [fillMissing, setFillMissing] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   // Custom task fields (15 Dec 2026): the project's fields are columns to match too; one named like a field is matched to it.
   const projectFields = useProjectTaskFields(kind === 'tasks' && target ? target : undefined, kind === 'tasks');
@@ -430,10 +436,10 @@ export function ImportPage() {
             headers: file.headers,
             matches,
             rows: file.rows,
-            ...(kind === 'users' ? { sendWelcome } : {}),
+            ...(kind === 'users' ? { sendWelcome, ...(fillMissing ? { fillMissing } : {}) } : {}),
           }
         : null,
-    [file, kind, target, matches, sendWelcome],
+    [file, kind, target, matches, sendWelcome, fillMissing],
   );
 
   const reset = () => {
@@ -512,7 +518,17 @@ export function ImportPage() {
           onPreview={() => previewMut.mutate()}
           busy={previewMut.isPending}
           error={previewMut.isError ? errorText(previewMut.error) : null}
-        />
+        >
+          {kind === 'users' ? (
+            <div className="flex items-start gap-2 text-sm text-ink" data-fill-missing>
+              <input id="imp-fill" type="checkbox" aria-describedby="imp-fill-hint" className="mt-0.5 h-4 w-4 touch-wide:h-6 touch-wide:w-6" checked={fillMissing} onChange={(e) => setFillMissing(e.target.checked)} />
+              <div>
+                <label htmlFor="imp-fill" className="font-medium">{t('Fill in missing details for people already here')}</label>
+                <p id="imp-fill-hint" className="text-xs text-ink-2">{t('For someone already here (same email), an empty detail such as Department is filled in from the file. Nothing they already have is changed, and undo never removes them.')}</p>
+              </div>
+            </div>
+          ) : null}
+        </MatchStep>
       ) : null}
       {step === 'preview' && preview ? (
         <Card className="flex flex-col gap-4 p-4 sm:p-5">
@@ -521,6 +537,7 @@ export function ImportPage() {
             <p className="text-sm text-ink-2">{preview.target ? <><NameInText text={t('Into {name}.')} name={preview.target.name} />{' '}</> : ''}{t('Nothing is saved until you choose Import.')}</p>
           </div>
           <Counts ready={preview.counts.ready} skipped={preview.counts.skipped} problems={preview.counts.problems} />
+          {preview.counts.fill ? <p data-fill-count className="text-sm text-ink-2">{plural(preview.counts.fill, { one: 'Of these, {count} person already here gets missing details filled in.', other: 'Of these, {count} people already here get missing details filled in.' }, { count: num(preview.counts.fill) })}</p> : null}
           <FilterChips value={filter} onChange={setFilter} />
           <RowsTable rows={preview.rows} filter={filter} />
           {kind === 'users' ? (
@@ -556,6 +573,7 @@ export function ImportPage() {
             <p className="text-sm text-ink">
               {t('{added} added. {skipped} already here (skipped). {problems} with problems (not imported).', { added: countOf(outcome.counts.added, kind), skipped: num(outcome.counts.skipped), problems: num(outcome.counts.problems) })}
             </p>
+            {outcome.counts.filled ? <p data-filled-count className="text-sm text-ink">{plural(outcome.counts.filled, { one: 'Missing details filled in for {count} person already here.', other: 'Missing details filled in for {count} people already here.' }, { count: num(outcome.counts.filled) })}</p> : null}
             {outcome.welcome ? <p className="text-sm text-ink-2">{plural(outcome.welcome.sending, { one: 'Welcome emails are being sent to {count} person.', other: 'Welcome emails are being sent to {count} people.' }, { count: num(outcome.welcome.sending) })}</p> : null}
             {outcome.counts.added ? <p className="text-sm text-ink-2">{t('Changed your mind? “Undo this import” below works for 24 hours.')}</p> : null}
           </div>
