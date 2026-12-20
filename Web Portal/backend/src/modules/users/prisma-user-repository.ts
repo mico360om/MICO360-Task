@@ -188,6 +188,7 @@ export function createPrismaUserRepository(prisma: PrismaClient): UserRepository
           ...(data.companyIds?.length ? { companies: { create: [...new Set(data.companyIds)].map((companyId) => ({ companyId })) } } : {}),
           primaryCompanyId: data.primaryCompanyId ?? null,
           jobTitle: data.jobTitle ?? null,
+          ...(data.birthday ? { birthMonth: data.birthday.month, birthDay: data.birthday.day, birthYear: data.birthday.year } : {}),
           ...temporaryFields(data.temporary),
         },
         include: include(),

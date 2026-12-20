@@ -178,6 +178,7 @@ export function createUserService({ users, revokeSessions, onSessionsRevoked, is
       lastName: input.lastName,
       departmentId: input.departmentId,
       ...(input.jobTitle ? { jobTitle: input.jobTitle } : {}),
+      ...(input.birthday ? { birthday: input.birthday } : {}),
       roleNames,
       ...(input.companyIds !== undefined ? { companyIds: input.companyIds, primaryCompanyId: input.primaryCompanyId ?? null } : {}),
       // 1.23.6: a password given now is a temporary one (only with a password: none means a link).

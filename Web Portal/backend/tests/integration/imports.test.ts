@@ -431,6 +431,34 @@ describe('users import — Department column and “Fill in missing details” (
     await prisma.user.updateMany({ where: { id: { in: [memberUser.id, outsider.id] } }, data: { departmentId: null } });
   });
 
+  it('Birthdays (20 Dec 2026): new people get a Birthday; fill-in fills only an EMPTY one; a bad cell is the row’s problem', async () => {
+    const bday = (lines: string[][], fillMissing = false): ImportInput => ({
+      kind: 'users',
+      fileName: 'imp-bday.xlsx',
+      headers: ['First name', 'Last name', 'Email', 'Company', 'Birthday'],
+      matches: ['firstName', 'lastName', 'email', 'company', 'birthday'],
+      rows: rowsOf(lines),
+      sendWelcome: false,
+      ...(fillMissing ? { fillMissing } : {}),
+    });
+    const out = await svc.run(admin, bday([
+      ['Layla', 'Acme', `layla.${tag}@imp.test`, `IMP Contoso ${tag}`, '15/03/1990'],
+      ['Zaid', 'Acme', `zaid.${tag}@imp.test`, `IMP Contoso ${tag}`, '31 April'],
+    ]));
+    expect(out.counts).toMatchObject({ added: 1, problems: 1 });
+    expect(out.rows[1]!.problems).toEqual(['April has only 30 days.']);
+    expect(await prisma.user.findFirstOrThrow({ where: { email: `layla.${tag}@imp.test` } })).toMatchObject({ birthMonth: 3, birthDay: 15, birthYear: 1990, birthdayShared: true });
+    await prisma.user.update({ where: { id: outsider.id }, data: { birthMonth: 7, birthDay: 4 } });
+    const res = await svc.run(admin, bday([
+      ['', '', memberUser.email, '', '1 June'],
+      ['', '', outsider.email, '', '1 June'],
+    ], true));
+    expect(res.counts).toMatchObject({ skipped: 1, filled: 1 });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: memberUser.id } })).toMatchObject({ birthMonth: 6, birthDay: 1, birthYear: null });
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: outsider.id } })).toMatchObject({ birthMonth: 7, birthDay: 4 });
+    await prisma.user.updateMany({ where: { id: { in: [memberUser.id, outsider.id] } }, data: { birthMonth: null, birthDay: null, birthYear: null } });
+  });
+
   it('projects import links its departments (semicolons; checked against its company)', async () => {
     const eng = await prisma.department.create({ data: { name: `IMP Dept Eng ${tag}` } });
     const ops = await prisma.department.create({ data: { name: `IMP Dept Ops ${tag}`, scopeKey: contoso.id, companyId: contoso.id } });

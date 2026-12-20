@@ -1,6 +1,6 @@
 /**
  * Excel/CSV import — "Fill in missing details for people already here" (Department Management, 20 Dec 2026; built to be
- * shared: Birthdays adds its Date of birth field to USER_FILL_FIELDS). For a person already here (same email), each
+ * shared: Birthdays adds its Birthday field to USER_FILL_FIELDS). For a person already here (same email), each
  * field below fills ONLY an empty value — never overwrites one — and a row with nothing empty to fill is skipped.
  * Filled rows are audited as ordinary user changes; they are NOT part of the batch, so "Undo this import" never
  * touches them (undo removes only people the import added).
@@ -12,6 +12,8 @@ export interface FillPerson {
   departmentId: string | null;
   companyIds: string[];
   client: boolean;
+  /** Birthdays: whether they already have one (day and month). */
+  hasBirthday?: boolean;
 }
 
 /** The site's departments a cell is matched against (by name or code, ignoring case). */
@@ -25,6 +27,8 @@ export interface FillDepartment {
 
 export interface FillContext {
   departments: FillDepartment[];
+  /** Today (a birthday's year can't be in the future). */
+  now?: Date;
 }
 
 export interface FillField {
@@ -41,6 +45,8 @@ export interface FillField {
   data(value: unknown): Record<string, unknown>;
   audit(value: unknown, ctx: FillContext): { key: string; value: unknown };
 }
+
+import { parseBirthdayCell, type Birthday } from '../birthdays/birthday-rules';
 
 const fold = (s: string) => s.normalize('NFKC').trim().toLocaleLowerCase('en');
 
@@ -72,8 +78,27 @@ export const DEPARTMENT_FILL: FillField = {
   audit: (value, ctx) => ({ key: 'department', value: ctx.departments.find((d) => d.id === value)?.name ?? null }),
 };
 
-/** Every field the fill-in mode fills (in order). Birthdays adds its own here. */
-export const USER_FILL_FIELDS: FillField[] = [DEPARTMENT_FILL];
+/** Birthdays (20 Dec 2026): day and month, the year optional. Clients have none. */
+export const BIRTHDAY_FILL: FillField = {
+  key: 'birthday',
+  label: 'Birthday',
+  isEmpty: (p) => !p.hasBirthday,
+  emptyWhere: { birthMonth: null },
+  resolve(cell, p, ctx) {
+    if (p.client) return { problem: 'Client accounts have no birthday here.' };
+    const r = parseBirthdayCell(cell, ctx.now ?? new Date());
+    return r.ok ? { value: r.value } : { problem: r.problem };
+  },
+  data: (value) => {
+    const b = value as Birthday;
+    return { birthMonth: b.month, birthDay: b.day, birthYear: b.year ?? null };
+  },
+  // The audit line says the day and month only (the year is the person's).
+  audit: (value) => ({ key: 'birthday', value: `${(value as Birthday).day}/${(value as Birthday).month}` }),
+};
+
+/** Every field the fill-in mode fills (in order). */
+export const USER_FILL_FIELDS: FillField[] = [DEPARTMENT_FILL, BIRTHDAY_FILL];
 
 export const NOTHING_TO_FILL = 'Nothing to fill in — skipped';
 

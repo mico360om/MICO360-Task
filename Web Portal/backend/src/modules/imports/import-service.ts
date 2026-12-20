@@ -17,6 +17,7 @@ import type { NewUser } from '../users/user-repository';
 import type { NewProjectRequest, ProjectActor } from '../projects/project-service';
 import { IMPORT_KINDS, KIND_WORDS, checkMatches, type ImportKind } from './import-fields';
 import { MAX_IMPORT_ROWS, type ImportRow } from './import-read';
+import { parseBirthdayCell } from '../birthdays/birthday-rules';
 import { findDepartment, NOTHING_TO_FILL, planFill, type FillContext, type FillPerson, type FillPlan } from './import-fill';
 import { parseDay, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
 
@@ -435,9 +436,9 @@ export function createImportService(deps: ImportServiceDeps) {
   async function fillPeople(): Promise<Map<string, FillPerson>> {
     const users = await prisma.user.findMany({
       where: { deletedAt: null },
-      select: { id: true, email: true, departmentId: true, companies: { select: { companyId: true } }, roles: { select: { role: { select: { name: true } } } } },
+      select: { id: true, email: true, departmentId: true, birthMonth: true, birthDay: true, companies: { select: { companyId: true } }, roles: { select: { role: { select: { name: true } } } } },
     });
-    return new Map(users.map((u) => [emailKey(u.email), { id: u.id, departmentId: u.departmentId, companyIds: u.companies.map((c) => c.companyId), client: u.roles.some((r) => r.role.name === 'CLIENT') }]));
+    return new Map(users.map((u) => [emailKey(u.email), { id: u.id, departmentId: u.departmentId, companyIds: u.companies.map((c) => c.companyId), client: u.roles.some((r) => r.role.name === 'CLIENT'), hasBirthday: u.birthMonth !== null && u.birthDay !== null }]));
   }
 
   /** Fill-in mode: one row for a person already here — fills their empty details, else skipped (never overwrites). */
@@ -484,7 +485,7 @@ export function createImportService(deps: ImportServiceDeps) {
     const companies = await companyIndex();
     const pick = actor.pick && companies.byId.get(actor.pick)?.status === 'ACTIVE' ? actor.pick : null;
     // Department Management: the Department column (new people) and the fill-in mode (people already here).
-    const fillCtx: FillContext = { departments: f.has('department') ? await prisma.department.findMany({ select: { id: true, name: true, code: true, companyId: true, active: true } }) : [] };
+    const fillCtx: FillContext = { departments: f.has('department') ? await prisma.department.findMany({ select: { id: true, name: true, code: true, companyId: true, active: true } }) : [], now: new Date() };
     const here = input.fillMissing ? await fillPeople() : null;
 
     const rows: Planned<NewUser>[] = [];
@@ -535,6 +536,14 @@ export function createImportService(deps: ImportServiceDeps) {
         if ('problem' in hit) problems.push(hit.problem);
         else departmentId = hit.department.id;
       }
+      // Birthdays: day and month, the year optional.
+      let birthday: NewUser['birthday'] = null;
+      const birthdayCell = f.get(row, 'birthday');
+      if (birthdayCell) {
+        const b = parseBirthdayCell(birthdayCell, fillCtx.now ?? new Date());
+        if (b.ok) birthday = { month: b.value.month, day: b.value.day, year: b.value.year ?? null };
+        else problems.push(b.problem);
+      }
       const label = `${`${firstName} ${lastName}`.trim() || email || `Row ${row.rowNumber}`}${email && (firstName || lastName) ? ` (${email})` : ''}`;
       const key = badEmail ? null : emailKey(email);
       // A username from the email's first part, made unique (the person can change it later).
@@ -546,7 +555,7 @@ export function createImportService(deps: ImportServiceDeps) {
         for (let n = 2; usernames.has(username.toLowerCase()); n++) username = `${base.slice(0, 32 - String(n).length)}${n}`;
         usernames.add(username.toLowerCase());
       }
-      const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}), ...(departmentId ? { departmentId } : {}) };
+      const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}), ...(departmentId ? { departmentId } : {}), ...(birthday ? { birthday } : {}) };
       settle(rows, row, label, key, (k) => emails.has(k), seen, problems, value);
     }
     return { target: null, rows, fillCtx };

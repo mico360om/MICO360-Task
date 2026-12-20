@@ -5,7 +5,7 @@ describe('import fields (3 Dec 2026)', () => {
   it('has the owner’s fields for each kind, with one example in demo names', () => {
     expect(IMPORT_KINDS).toEqual(['tasks', 'users', 'guests', 'projects']);
     expect(IMPORT_FIELDS.tasks.map((f) => f.key)).toEqual(['title', 'description', 'assignees', 'dueDate', 'priority', 'status', 'tags', 'checklist']);
-    expect(IMPORT_FIELDS.users.map((f) => f.key)).toEqual(['firstName', 'lastName', 'email', 'jobTitle', 'company', 'role', 'department', 'name']);
+    expect(IMPORT_FIELDS.users.map((f) => f.key)).toEqual(['firstName', 'lastName', 'email', 'jobTitle', 'company', 'role', 'department', 'birthday', 'name']);
     expect(IMPORT_FIELDS.guests.map((f) => f.key)).toEqual(['name', 'company', 'designation', 'email', 'phone']);
     expect(IMPORT_FIELDS.projects.map((f) => f.key)).toEqual(['name', 'code', 'company', 'manager', 'startDate', 'targetDate', 'departments']);
     const examples = IMPORT_KINDS.flatMap((k) => IMPORT_FIELDS[k].map((f) => f.example)).join(' ');

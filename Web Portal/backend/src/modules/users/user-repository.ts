@@ -91,6 +91,8 @@ export interface NewUser {
   temporary?: TemporaryPasswordMark;
   /** Excel/CSV import (3 Dec 2026): their job title. */
   jobTitle?: string | null;
+  /** Birthdays (20 Dec 2026): from the import's Birthday column (the year optional). */
+  birthday?: { month: number; day: number; year: number | null } | null;
 }
 
 export interface CreateUserData {
@@ -107,6 +109,7 @@ export interface CreateUserData {
   /** 1.23.6: the password is a temporary one. */
   temporary?: TemporaryPasswordMark;
   jobTitle?: string | null;
+  birthday?: { month: number; day: number; year: number | null } | null;
 }
 
 /** companies: people in one company, or (`'none'`) people in no company. */

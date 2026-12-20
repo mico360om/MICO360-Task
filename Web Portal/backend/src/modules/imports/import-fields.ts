@@ -44,6 +44,8 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'role', label: 'Role', aliases: ['access', 'user role', 'type'], hint: 'Administrator, Manager or Employee. Empty: Employee.', example: 'Employee' },
     // Department Management: a department by name or code (shared, or one of their companies').
     { key: 'department', label: 'Department', aliases: ['dept', 'department name', 'section', 'division'], hint: 'A department on this site, by name or code. Optional.', example: 'Engineering' },
+    // Birthdays (20 Dec 2026): day and month, the year optional (never shown to colleagues).
+    { key: 'birthday', label: 'Birthday', aliases: ['date of birth', 'dob', 'birth date', 'birthdate', 'born', 'birth day'], hint: 'Day and month, such as 15 March or 15/03. The year is optional. Optional.', example: '15 March' },
     { key: 'name', label: 'Full name', aliases: ['full name', 'person', 'employee', 'employee name', 'user'], hint: 'Instead of First name and Last name.', example: '' },
   ],
   guests: [

@@ -41,3 +41,19 @@ describe('planFill (fills only empty details)', () => {
     expect(planFill({ ...amal, client: true }, cells({ department: 'Engineering' }), ctx).problems).toEqual(['Clients have no department.']);
   });
 });
+
+describe('planFill: Birthday (20 Dec 2026)', () => {
+  const cells = (m: Record<string, string>) => (k: string) => m[k] ?? '';
+  const now = { departments: DEPTS, now: new Date('2026-12-20T08:00:00Z') };
+  it('fills an empty birthday (day and month, the year optional) beside an empty department', () => {
+    const p = planFill(amal, cells({ department: 'ENG', birthday: '15 March 1990' }), now);
+    expect(p.fills.map((f) => [f.field.key, f.value])).toEqual([['department', 'eng'], ['birthday', { month: 3, day: 15, year: 1990 }]]);
+    expect(p.fills[1]!.field.data(p.fills[1]!.value)).toEqual({ birthMonth: 3, birthDay: 15, birthYear: 1990 });
+    expect(p.fills[1]!.field.audit(p.fills[1]!.value, now)).toEqual({ key: 'birthday', value: '15/3' });
+  });
+  it('never overwrites a birthday they already have; a cell that isn’t a date is a problem; clients have none', () => {
+    expect(planFill({ ...amal, hasBirthday: true }, cells({ birthday: '15/03' }), now).fills).toEqual([]);
+    expect(planFill(amal, cells({ birthday: 'soon' }), now).problems).toEqual(['“soon” isn’t a birthday. Use a day and month such as 15 March or 15/03.']);
+    expect(planFill({ ...amal, client: true }, cells({ birthday: '15/03' }), now).problems).toEqual(['Client accounts have no birthday here.']);
+  });
+});
