@@ -687,12 +687,12 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
       { id: 'u-gone', username: 'gone', firstName: 'Old', lastName: 'Leaver', avatarUrl: null, active: false, colleague: true },
     ],
   };
-  const departments = { data: [{ id: 'd-ops', name: 'Operations' }, { id: 'd-fin', name: 'Finance' }] };
+  const departments = { data: [{ id: 'd-ops', name: 'Operations', code: null, companyId: null, companyName: null }, { id: 'd-fin', name: 'Finance', code: 'FIN', companyId: 'co-a', companyName: 'Alpha' }] };
   const withTraining = (over: Partial<ListedUser> = {}) => apiUser({ ...sam, reportsToId: 'u-omar', departmentId: 'd-ops', departmentName: 'Operations', trainingManager: false, ...over });
   const serve = () => {
     const server = companyServer({ companies: [alpha] });
     server.answerNext('GET', /^\/users\/directory$/, directory);
-    server.answerNext('GET', /^\/users\/departments$/, departments);
+    server.answerNext('GET', /^\/departments\/options/, departments);
     return server;
   };
   const section = () => within(screen.getByRole('dialog')).getByRole('region', { name: 'Training' });
@@ -704,7 +704,7 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     const reportsTo = within(s).getByRole('button', { name: 'Reports to' });
     await waitFor(() => expect(reportsTo).toHaveTextContent('Omar Ahmed'));
     expect(reportsTo).toHaveAccessibleDescription('Overdue mandatory training is escalated to this person; empty: the Training managers.');
-    expect(within(s).getByRole('combobox', { name: 'Department' })).toHaveValue('Operations');
+    await waitFor(() => expect(within(s).getByRole('button', { name: 'Department' })).toHaveTextContent('Operations'));
     const tm = within(s).getByRole('switch', { name: 'Training manager' });
     expect(tm).toHaveAttribute('aria-checked', 'false');
     expect(tm).toHaveAccessibleDescription('Can create, publish and assign training and see training reports — no other administrator powers.');
@@ -722,13 +722,12 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     await waitFor(() => expect(within(s).getByRole('button', { name: 'Reports to' })).toHaveTextContent('Omar Ahmed'));
     await userEvent.click(within(s).getByRole('button', { name: 'Reports to' }));
     await userEvent.click(screen.getByRole('option', { name: /^Lina Lee/ }));
-    const dept = within(s).getByRole('combobox', { name: 'Department' });
-    await userEvent.clear(dept);
-    await userEvent.type(dept, 'Site crews');
+    await userEvent.click(within(s).getByRole('button', { name: 'Department' }));
+    await userEvent.click(screen.getByRole('option', { name: /^Finance/ }));
     await userEvent.click(within(s).getByRole('switch', { name: 'Training manager' }));
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ reportsToId: 'u-lina', departmentName: 'Site crews', trainingManager: true });
+    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ reportsToId: 'u-lina', departmentId: 'd-fin', trainingManager: true });
   });
 
   it('1.24.0: the Appreciation manager switch is sent when changed', async () => {
@@ -753,29 +752,31 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     expect(body).toMatchObject({ firstName: 'Samm' });
     expect(body).not.toHaveProperty('reportsToId');
     expect(body).not.toHaveProperty('departmentName');
+    expect(body).not.toHaveProperty('departmentId');
     expect(body).not.toHaveProperty('trainingManager');
   });
 
-  it('cleared: Reports to “No one” and an empty Department are sent as none; an existing department is picked by its name', async () => {
+  it('cleared: Reports to “No one” and “No department” are sent as none', async () => {
     const server = serve();
     open(withTraining());
     const s = section();
     await waitFor(() => expect(within(s).getByRole('button', { name: 'Reports to' })).toHaveTextContent('Omar Ahmed'));
     await userEvent.click(within(s).getByRole('button', { name: 'Reports to' }));
     await userEvent.click(screen.getByRole('option', { name: 'No one' }));
-    await userEvent.clear(within(s).getByRole('combobox', { name: 'Department' }));
+    await userEvent.click(within(s).getByRole('button', { name: 'Department' }));
+    await userEvent.click(screen.getByRole('option', { name: 'No department' }));
     await save();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ reportsToId: null, departmentName: null });
+    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ reportsToId: null, departmentId: null });
   });
 
-  it('the existing departments are offered to pick from', async () => {
+  it('Department Management: shared and their companies’ departments are offered, each saying whose it is', async () => {
     serve();
     open(withTraining({ departmentId: null, departmentName: null }));
-    const dept = within(section()).getByRole('combobox', { name: 'Department' });
-    expect(dept).toHaveValue('');
-    const list = document.getElementById(dept.getAttribute('list')!)!;
-    await waitFor(() => expect([...list.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['Operations', 'Finance']));
+    const dept = within(section()).getByRole('button', { name: 'Department' });
+    await waitFor(() => expect(dept).toHaveTextContent('No department'));
+    await userEvent.click(dept);
+    await waitFor(() => expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['No department', 'OperationsShared', 'FinanceAlpha']));
   });
 
   it('the server’s refusal is shown in its words', async () => {

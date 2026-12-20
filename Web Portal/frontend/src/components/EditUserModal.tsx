@@ -5,6 +5,7 @@ import { ME_KEY } from '../lib/own-user';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { CLIENTS_KEY, clientAsUser, clientKey, clientsApi, isClientRoles, type ClientAccount } from '../api/clients';
+import { departmentsApi, DEPARTMENTS_KEY } from '../api/departments';
 import { usersApi, type ApiUser, type TemporaryPasswordStyle, type UserStatus } from '../api/users';
 import { ApiError } from '../lib/api-client';
 import { useAuthStore } from '../stores/auth-store';
@@ -619,7 +620,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
 /** What the Training fields say (and the tests read). */
 export const TRAINING_FIELD_WORDS = {
   reportsToHint: msg('Overdue mandatory training is escalated to this person; empty: the Training managers.'),
-  departmentHint: msg('Pick one or type a new name. Empty: no department.'),
+  departmentHint: msg('Shared departments and their companies’ own. New ones are made on the Departments page.'),
   managerHint: msg('Can create, publish and assign training and see training reports — no other administrator powers.'),
   /** 1.24.0 Employee Appreciation. */
   appreciationHint: msg('Can send and schedule appreciations to people in their own companies, edit the templates and see the history — no other administrator powers.'),
@@ -632,7 +633,8 @@ export const TRAINING_FIELD_WORDS = {
  */
 function useTrainingFields(user: ApiUser) {
   const savedReportsTo = user.reportsToId ?? '';
-  const savedDepartment = user.departmentName ?? '';
+  // Department Management (20 Dec 2026): picked by id among shared and their companies' departments.
+  const savedDepartment = user.departmentId ?? '';
   const savedJobTitle = user.jobTitle ?? '';
   const [jobTitle, setJobTitle] = useState(savedJobTitle);
   const savedManager = user.trainingManager === true;
@@ -643,7 +645,8 @@ function useTrainingFields(user: ApiUser) {
   const savedAppreciation = user.appreciationManager === true;
   const [appreciation, setAppreciation] = useState(savedAppreciation);
   const dirQ = useQuery({ queryKey: ['directory'], queryFn: () => usersApi(apiClient).directory() });
-  const deptQ = useQuery({ queryKey: ['users', 'departments'], queryFn: () => usersApi(apiClient).departments() });
+  const companyIds = (user.companies ?? []).map((c) => c.id).sort();
+  const deptQ = useQuery({ queryKey: [...DEPARTMENTS_KEY, 'options', companyIds.join(',')], queryFn: () => departmentsApi(apiClient).options(companyIds) });
   const people = (Array.isArray(dirQ.data) ? dirQ.data : []).filter((p) => p.active !== false && p.id !== user.id);
   const options = [
     { value: '', label: t('No one') },
@@ -652,9 +655,15 @@ function useTrainingFields(user: ApiUser) {
     ...(savedReportsTo && dirQ.data && !people.some((p) => p.id === savedReportsTo) ? [{ value: savedReportsTo, label: t('Someone no longer active') }] : []),
   ];
   const departments = Array.isArray(deptQ.data) ? deptQ.data : [];
+  const departmentOptions = [
+    { value: '', label: t('No department') },
+    ...departments.map((d) => ({ value: d.id, label: d.name, hint: d.companyName ?? t('Shared') })),
+    // Their department when it is no longer offered (inactive, or not one of their companies'): still named.
+    ...(savedDepartment && deptQ.data && !departments.some((d) => d.id === savedDepartment) ? [{ value: savedDepartment, label: user.departmentName ?? t('A department no longer offered'), hint: t('No longer offered') }] : []),
+  ];
   const patch = {
     ...(reportsTo !== savedReportsTo ? { reportsToId: reportsTo || null } : {}),
-    ...(department.trim() !== savedDepartment ? { departmentName: department.trim() || null } : {}),
+    ...(department !== savedDepartment ? { departmentId: department || null } : {}),
     ...(jobTitle.trim() !== savedJobTitle ? { jobTitle: jobTitle.trim() || null } : {}),
     ...(manager !== savedManager ? { trainingManager: manager } : {}),
     ...(appreciation !== savedAppreciation ? { appreciationManager: appreciation } : {}),
@@ -673,11 +682,8 @@ function useTrainingFields(user: ApiUser) {
         <p id="eu-reports-to-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.reportsToHint)}</p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-department">{t('Department')}</FieldLabel>
-        <input id="eu-department" list="eu-department-list" value={department} onChange={(e) => setDepartment(e.target.value)} maxLength={120} autoComplete="off" dir="auto" aria-describedby="eu-department-hint" className={fieldClass(false)} />
-        <datalist id="eu-department-list">
-          {departments.map((d) => <option key={d.id} value={d.name} />)}
-        </datalist>
+        <span className="text-sm font-medium text-ink" aria-hidden="true">{t('Department')}</span>
+        <SearchableSelect size="lg" ariaLabel={t('Department')} describedBy="eu-department-hint" options={departmentOptions} value={department} onChange={setDepartment} placeholder={t('No department')} />
         <p id="eu-department-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.departmentHint)}</p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">

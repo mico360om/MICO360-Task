@@ -216,6 +216,8 @@ export interface UserPatch {
   appreciationManager?: boolean;
   /** An existing department's name (matched whatever its capitals) or a new one; null or '': none. */
   departmentName?: string | null;
+  /** Department Management: their department by id (shared or one of their companies'); null: none. */
+  departmentId?: string | null;
   /** Their job title; null or '': none. */
   jobTitle?: string | null;
 }
