@@ -99,7 +99,10 @@ describe('monthly reports setup on the database', () => {
     expect(d.templateVersion).toBe(2);
     expect(d.answers).toEqual({ f_done: '<p>Done</p>', f_cost: 5 });
     expect(d.version).toBe(1);
-    expect(await prisma.monthlyReportEvent.findMany({ where: { reportId: { in: [s.id, d.id] } }, select: { reportId: true, type: true, actorId: true } })).toEqual([{ reportId: d.id, type: 'TEMPLATE_APPLIED', actorId: admin.id }]);
+    // a stale copy (save counter moved on) is never written over
+    expect(await store.applyTemplate(d.id, 0, { structure: SECTIONS, answers: {}, templateVersion: 1, lang: 'en' }, { reportId: d.id, actorId: admin.id, type: 'TEMPLATE_APPLIED', version: 1 })).toBe(false);
+    expect((await prisma.monthlyReport.findUniqueOrThrow({ where: { id: d.id } })).answers).toEqual({ f_done: '<p>Done</p>', f_cost: 5 });
+    expect(await prisma.monthlyReportEvent.findMany({ where: { reportId: { in: [s.id, d.id] } }, select: { reportId: true, type: true, actorId: true, version: true } })).toEqual([{ reportId: d.id, type: 'TEMPLATE_APPLIED', actorId: admin.id, version: 1 }]);
   });
 
   it('settings saved twice keep ONE row per kind (the NULL-person rows are replaced, not doubled)', async () => {

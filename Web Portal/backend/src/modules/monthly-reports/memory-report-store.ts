@@ -28,6 +28,7 @@ export interface MemoryReport {
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
+const openOf = (r: MemoryReport): OpenReport => ({ id: r.id, status: r.status as OpenReport['status'], templateVersion: r.templateVersion, structure: r.structure, answers: r.answers, version: r.version });
 
 /** Monthly reports: an in-memory store for unit tests (demo names only). */
 export function createMemoryReportStore(seed: {
@@ -47,6 +48,8 @@ export function createMemoryReportStore(seed: {
   const reports: MemoryReport[] = clone(seed.reports ?? []);
   const events: Array<ReportEventData & { at: Date }> = [];
   let n = 0;
+  /** Test hook: runs just before a template change is written (a concurrent save can be simulated here). */
+  let beforeApply: ((r: MemoryReport) => void) | undefined;
   const id = (prefix: string) => `${prefix}${++n}`;
 
   const store: ReportStore = {
@@ -79,7 +82,7 @@ export function createMemoryReportStore(seed: {
       return clone(t);
     },
     async removeTemplate(tid) {
-      if (assignments.some((a) => a.templateId === tid)) throw new Error('Foreign key constraint failed (report_assignments.templateId)');
+      if (assignments.some((a) => a.templateId === tid)) throw Object.assign(new Error('Foreign key constraint failed (report_assignments.templateId)'), { code: 'P2003' });
       templates.splice(
         templates.findIndex((x) => x.id === tid),
         1,
@@ -142,12 +145,18 @@ export function createMemoryReportStore(seed: {
       return clone(
         reports
           .filter((r) => r.templateId === tid && (r.status === 'PENDING' || r.status === 'DRAFT'))
-          .map((r): OpenReport => ({ id: r.id, status: r.status as OpenReport['status'], templateVersion: r.templateVersion, structure: r.structure, answers: r.answers })),
+          .map(openOf),
       );
     },
-    async applyTemplate(rid, data, event) {
+    async openReport(rid) {
+      const r = reports.find((x) => x.id === rid && (x.status === 'PENDING' || x.status === 'DRAFT'));
+      return r ? clone(openOf(r)) : null;
+    },
+    async applyTemplate(rid, version, data, event) {
       const r = reports.find((x) => x.id === rid);
-      if (!r || (r.status !== 'PENDING' && r.status !== 'DRAFT')) return false;
+      if (!r || (r.status !== 'PENDING' && r.status !== 'DRAFT') || r.version !== version) return false;
+      beforeApply?.(r);
+      if (r.version !== version) return false;
       Object.assign(r, clone(data), { version: r.version + 1 });
       events.push({ ...clone(event), at });
       return true;
@@ -163,6 +172,15 @@ export function createMemoryReportStore(seed: {
     reports: () => clone(reports),
     events: () => clone(events),
     versions: () => clone(versions),
+    /** Simulate someone saving a report between the read and the write of a template change (once). */
+    saveBeforeNextApply(rid: string, answers: Record<string, unknown>) {
+      beforeApply = (r) => {
+        if (r.id !== rid) return;
+        beforeApply = undefined;
+        r.answers = clone(answers);
+        r.version += 1;
+      };
+    },
     markUsed(tid: string) {
       templates.find((x) => x.id === tid)!.usedAt = at;
     },

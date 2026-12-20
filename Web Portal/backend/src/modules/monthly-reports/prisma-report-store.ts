@@ -92,6 +92,16 @@ const eventRow = (e: ReportEventData) => ({
   version: e.version ?? 0,
 });
 
+const OPEN = { id: true, status: true, templateVersion: true, structure: true, answers: true, version: true } as const;
+const openOf = (r: { id: string; status: string; templateVersion: number; structure: unknown; answers: unknown; version: number }): OpenReport => ({
+  id: r.id,
+  status: r.status as OpenReport['status'],
+  templateVersion: r.templateVersion,
+  structure: sectionsOf(r.structure),
+  answers: r.answers && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as Record<string, unknown>) : {},
+  version: r.version,
+});
+
 /** Run `work` in the given transaction, or in a new one. */
 function inTx<T>(prisma: PrismaClient, tx: Tx | undefined, work: (t: Tx) => Promise<T>): Promise<T> {
   return tx ? work(tx) : prisma.$transaction(work);
@@ -244,24 +254,20 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     async openReportsOfTemplate(templateId) {
       const rows = await db.monthlyReport.findMany({
         where: { templateId, status: { in: ['PENDING', 'DRAFT'] } },
-        select: { id: true, status: true, templateVersion: true, structure: true, answers: true },
+        select: OPEN,
       });
-      return rows.map(
-        (r): OpenReport => ({
-          id: r.id,
-          status: r.status as OpenReport['status'],
-          templateVersion: r.templateVersion,
-          structure: sectionsOf(r.structure),
-          answers: r.answers && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as Record<string, unknown>) : {},
-        }),
-      );
+      return rows.map(openOf);
     },
-    async applyTemplate(reportId, data, event) {
+    async openReport(reportId) {
+      const r = await db.monthlyReport.findFirst({ where: { id: reportId, status: { in: ['PENDING', 'DRAFT'] } }, select: OPEN });
+      return r ? openOf(r) : null;
+    },
+    async applyTemplate(reportId, version, data, event) {
       return inTx(prisma, tx, async (t) => {
         // Only while it is still being written: a report submitted meanwhile keeps the copy it was submitted with.
         const done = await t.monthlyReport.updateMany({
-          where: { id: reportId, status: { in: ['PENDING', 'DRAFT'] } },
-          data: { structure: json(data.structure), answers: json(data.answers), templateVersion: data.templateVersion, lang: data.lang, version: { increment: 1 } },
+          where: { id: reportId, status: { in: ['PENDING', 'DRAFT'] }, version },
+          data: { structure: json(data.structure), answers: json(data.answers), templateVersion: data.templateVersion, lang: data.lang, version: version + 1 },
         });
         if (done.count !== 1) return false;
         await t.monthlyReportEvent.create({ data: eventRow(event) });

@@ -298,3 +298,56 @@ describe('Setup refusals in Arabic', () => {
     expect(translateText('The company Managers option is only for one company’s report.', 'ar')).toBe('خيار مديري الشركة متاح فقط لتقرير شركة واحدة.');
   });
 });
+
+describe('Review round 1', () => {
+  it('a target with a change waiting refuses any other active assignment, even one for this month', async () => {
+    const s = service();
+    await s.createAssignment(admin, assignment({ startMonth: '2027-02' }));
+    await expect(s.createAssignment(admin, assignment({ startMonth: '2026-12' }))).rejects.toMatchObject({
+      status: 409,
+      message: '“Northwind Fit-out” already has a change waiting from February 2027. Change that assignment instead.',
+    });
+  });
+
+  it('the list marks the older assignment’s target replacedFrom the newer one’s start month', async () => {
+    const s = service();
+    const old = await s.createAssignment(admin, assignment({ startMonth: '2026-12' }));
+    const next = await s.createAssignment(admin, assignment({ startMonth: '2027-04' }));
+    const list = await s.listAssignments(admin);
+    expect(list.find((a) => a.id === old.id)!.targets).toEqual([expect.objectContaining({ targetKey: 'project:p1', name: 'Northwind Fit-out', replacedFrom: '2027-04' })]);
+    expect(list.find((a) => a.id === next.id)!.targets[0]).not.toHaveProperty('replacedFrom');
+  });
+
+  it('apply to Draft never overwrites a save made meanwhile: it reads again and keeps the new answers', async () => {
+    const renamed = structuredClone(SECTIONS);
+    renamed[0]!.fields[0]!.label = 'What was achieved';
+    await service().updateTemplate(admin, 'tpl', { sections: renamed });
+    mem.saveBeforeNextApply('april', { f_done: '<p>Typed just now</p>', f_cost: 9 });
+    const { applied } = await service().updateTemplate(admin, 'tpl', { applyToOpen: true });
+    expect(applied).toBe(2);
+    const april = mem.reports().find((r) => r.id === 'april')!;
+    expect(april.answers).toEqual({ f_done: '<p>Typed just now</p>', f_cost: 9 });
+    expect(april.structure).toEqual(renamed);
+    expect(april.version).toBe(5); // 3 → 4 (the save) → 5 (the template)
+    const ev = mem.events().find((e) => e.reportId === 'april')!;
+    expect(ev).toMatchObject({ type: 'TEMPLATE_APPLIED', version: 5, meta: { fromVersion: 1, toVersion: 2 } });
+  });
+
+  it('a report already on a newer template version than the one applied is left alone', async () => {
+    mem = createMemoryReportStore({
+      people: [{ id: 'admin', name: 'Admin', active: true, client: false }],
+      templates: [{ id: 'tpl', name: 'Project monthly', sections: SECTIONS, version: 2 }],
+      reports: [{ ...report('april', 'DRAFT'), templateVersion: 3 }],
+    });
+    expect((await service().updateTemplate(admin, 'tpl', { applyToOpen: true })).applied).toBe(0);
+    expect(mem.events()).toEqual([]);
+  });
+
+  it('a delete refused by the database (an assignment made meanwhile) is a 409 in words', async () => {
+    const fresh = await service().createTemplate(admin, { name: 'Spare' });
+    mem.store.removeTemplate = async () => {
+      throw Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' });
+    };
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+  });
+});

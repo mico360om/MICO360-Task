@@ -125,6 +125,8 @@ export interface OpenReport {
   templateVersion: number;
   structure: TemplateSection[];
   answers: Record<string, unknown>;
+  /** Its save counter: a template change is written only over the copy it read. */
+  version: number;
 }
 
 export interface ReportEventData {
@@ -178,10 +180,13 @@ export interface ReportStore {
 
   // Reports (the part a template change needs)
   openReportsOfTemplate(templateId: string): Promise<OpenReport[]>;
+  /** One report, while it is still PENDING or DRAFT (null otherwise). */
+  openReport(reportId: string): Promise<OpenReport | null>;
   /**
    * Replaces a still-open report's structure and answers (and counts a save, so an editor holding the old copy is
-   * told), with its TEMPLATE_APPLIED event — only while it is still PENDING or DRAFT. False: it moved on meanwhile.
+   * told), with its TEMPLATE_APPLIED event — only while it is still PENDING or DRAFT and still at save counter
+   * `version` (then it becomes version + 1). False: it was saved or moved on meanwhile.
    */
-  applyTemplate(reportId: string, data: { structure: TemplateSection[]; answers: Record<string, unknown>; templateVersion: number; lang: TemplateLang }, event: ReportEventData): Promise<boolean>;
+  applyTemplate(reportId: string, version: number, data: { structure: TemplateSection[]; answers: Record<string, unknown>; templateVersion: number; lang: TemplateLang }, event: ReportEventData): Promise<boolean>;
   addEvent(event: ReportEventData): Promise<void>;
 }

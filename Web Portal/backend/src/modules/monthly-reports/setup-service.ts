@@ -9,6 +9,7 @@ import type {
   AssignmentRow,
   AssignmentTarget,
   DistributionRow,
+  OpenReport,
   ReportStore,
   ScopeSettingsRow,
   TargetKind,
@@ -83,7 +84,8 @@ export interface SettingsView extends ScopeSettingsRow {
 }
 
 export type TemplateView = TemplateRow & { assignments: number };
-export type AssignmentView = Omit<AssignmentRow, 'targets'> & { targets: Array<AssignmentTarget & { name: string }> };
+/** `replacedFrom`: a newer active assignment takes this target over from that month. */
+export type AssignmentView = Omit<AssignmentRow, 'targets'> & { targets: Array<AssignmentTarget & { name: string; replacedFrom?: string }> };
 
 export const MODULE = 'monthly-reports';
 export const SETUP_LIMITS = { name: 200, targets: 200, people: 100, distribution: 200 } as const;
@@ -185,22 +187,32 @@ export function createSetupService(deps: SetupServiceDeps) {
       return { old, template: changed ? await s.updateTemplate(id, { name, lang, sections }, old.version + 1, v.id) : old };
     });
     if (template !== old) await audit(v, 'template.update', id, { name: template.name, lang: template.lang, version: template.version }, { name: old.name, lang: old.lang, version: old.version });
-    const applied = input.applyToOpen === true ? await applyToOpen(v, template) : 0;
+    const applied = input.applyToOpen === true ? await applyToOpen(v, id) : 0;
     return { template, applied };
   }
 
   /** Draft/Pending reports of the template take its current structure; answers stay for the field ids it still has. */
-  async function applyToOpen(v: SetupViewer, t: TemplateRow): Promise<number> {
+  async function applyToOpen(v: SetupViewer, templateId: string): Promise<number> {
+    // The freshest template (another administrator may have saved a newer version meanwhile).
+    const t = await templateOr404(templateId);
     const keep = new Set(t.sections.flatMap((s) => s.fields.filter((f) => f.type !== 'AUTO').map((f) => f.id)));
+    const needs = (r: OpenReport) => r.templateVersion < t.version || (r.templateVersion === t.version && JSON.stringify(r.structure) !== JSON.stringify(t.sections));
+    const write = (r: OpenReport) =>
+      store.applyTemplate(
+        r.id,
+        r.version,
+        { structure: t.sections, answers: Object.fromEntries(Object.entries(r.answers).filter(([k]) => keep.has(k))), templateVersion: t.version, lang: t.lang },
+        { reportId: r.id, actorId: v.id, type: 'TEMPLATE_APPLIED', meta: { fromVersion: r.templateVersion, toVersion: t.version }, version: r.version + 1 },
+      );
     let applied = 0;
     for (const r of await store.openReportsOfTemplate(t.id)) {
-      if (r.templateVersion === t.version && JSON.stringify(r.structure) === JSON.stringify(t.sections)) continue;
-      const answers = Object.fromEntries(Object.entries(r.answers).filter(([k]) => keep.has(k)));
-      const done = await store.applyTemplate(
-        r.id,
-        { structure: t.sections, answers, templateVersion: t.version, lang: t.lang },
-        { reportId: r.id, actorId: v.id, type: 'TEMPLATE_APPLIED', meta: { fromVersion: r.templateVersion, toVersion: t.version }, version: t.version },
-      );
+      if (!needs(r)) continue;
+      // Written only over the copy just read: a save in between is never lost (read again once, else left as it is).
+      let done = await write(r);
+      if (!done) {
+        const again = await store.openReport(r.id);
+        if (again && needs(again)) done = await write(again);
+      }
       if (done) applied++;
     }
     if (applied > 0) await audit(v, 'template.apply', t.id, { version: t.version, reports: applied });
@@ -212,7 +224,13 @@ export function createSetupService(deps: SetupServiceDeps) {
     const t = await templateOr404(id);
     if (t.usedAt) throw new ConflictError('This template has been used for reports. Archive it instead.');
     if (((await store.assignmentCounts()).get(id) ?? 0) > 0) throw new ConflictError('An assignment uses this template. Archive it instead.');
-    await store.removeTemplate(id);
+    try {
+      await store.removeTemplate(id);
+    } catch (err) {
+      // An assignment made meanwhile (the foreign key refuses it).
+      if ((err as { code?: unknown })?.code === 'P2003') throw new ConflictError('An assignment uses this template. Archive it instead.');
+      throw err;
+    }
     await audit(v, 'template.delete', id, undefined, { name: t.name, version: t.version });
   }
 
@@ -327,8 +345,9 @@ export function createSetupService(deps: SetupServiceDeps) {
       const on = others.filter((a) => a.targets.some((x) => x.targetKey === t.targetKey));
       const name = names.get(t.targetKey) ?? t.targetKey;
       if (on.some((a) => a.startMonth === data.startMonth)) throw new ConflictError(`“${name}” already has an assignment that starts in ${monthName(data.startMonth)}.`);
+      // At most one current (or past) assignment plus one waiting in the future: a second change is refused.
       const waiting = on.filter((a) => a.startMonth > current);
-      if (waiting.length > 0 && data.startMonth > current) {
+      if (waiting.length > 0) {
         throw new ConflictError(`“${name}” already has a change waiting from ${monthName(waiting[0]!.startMonth)}. Change that assignment instead.`);
       }
     }
@@ -339,7 +358,19 @@ export function createSetupService(deps: SetupServiceDeps) {
     const dIds = uniq(rows.flatMap((a) => a.targets.filter((t) => t.kind === 'DEPARTMENT').map((t) => t.id)));
     const [projects, departments] = await Promise.all([pIds.length ? store.projects(pIds) : [], dIds.length ? store.departments(dIds) : []]);
     const names = new Map<string, string>([...projects.map((p) => [targetKeyOf('PROJECT', p.id), p.name] as const), ...departments.map((d) => [targetKeyOf('DEPARTMENT', d.id), d.name] as const)]);
-    return rows.map((a) => ({ ...a, targets: a.targets.map((t) => ({ ...t, name: names.get(t.targetKey) ?? '' })) }));
+    // An older assignment is replaced on a target from the start month of the next newer active one.
+    const active = (await store.assignments()).filter((a) => a.active);
+    const replacedFrom = (a: AssignmentRow, key: string): string | undefined => {
+      const later = active.filter((b) => b.id !== a.id && b.startMonth > a.startMonth && b.targets.some((x) => x.targetKey === key)).map((b) => b.startMonth).sort();
+      return a.active ? later[0] : undefined;
+    };
+    return rows.map((a) => ({
+      ...a,
+      targets: a.targets.map((t) => {
+        const from = replacedFrom(a, t.targetKey);
+        return { ...t, name: names.get(t.targetKey) ?? '', ...(from ? { replacedFrom: from } : {}) };
+      }),
+    }));
   }
 
   async function listAssignments(v: SetupViewer): Promise<AssignmentView[]> {
@@ -442,23 +473,26 @@ export function createSetupService(deps: SetupServiceDeps) {
     await staffOnly(userIds);
 
     const before = await getSettings(v, scopeKey);
-    const prev = await store.settings(scopeKey);
-    // "Turning on" automatic building or sending records who did; a first save with it on counts as turning it on.
-    const turnedOn = (input.autoBuild && (!prev || !prev.autoBuild)) || (input.autoSend && (!prev || !prev.autoSend));
-    const row: ScopeSettingsRow = {
-      scopeKey,
-      consolidationDay: input.consolidationDay,
-      autoBuild: input.autoBuild,
-      autoSend: input.autoSend,
-      autoById: turnedOn ? v.id : (prev?.autoById ?? null),
-    };
-    // ADMINS / MANAGERS rows have no person: the whole list is replaced (never inserted twice).
-    const rows: DistributionRow[] = [
-      ...(input.distribution.admins ? [{ kind: 'ADMINS' as const, userId: null }] : []),
-      ...(input.distribution.managers ? [{ kind: 'MANAGERS' as const, userId: null }] : []),
-      ...userIds.map((userId) => ({ kind: 'USER' as const, userId })),
-    ];
-    await store.saveSettings(row, rows);
+    // What it was is read inside the same lock and transaction as the save (who turned automatic on stays right).
+    await store.withSetupLock(async (s) => {
+      const prev = await s.settings(scopeKey);
+      // "Turning on" automatic building or sending records who did; a first save with it on counts as turning it on.
+      const turnedOn = (input.autoBuild && (!prev || !prev.autoBuild)) || (input.autoSend && (!prev || !prev.autoSend));
+      const row: ScopeSettingsRow = {
+        scopeKey,
+        consolidationDay: input.consolidationDay,
+        autoBuild: input.autoBuild,
+        autoSend: input.autoSend,
+        autoById: turnedOn ? v.id : (prev?.autoById ?? null),
+      };
+      // ADMINS / MANAGERS rows have no person: the whole list is replaced (never inserted twice).
+      const rows: DistributionRow[] = [
+        ...(input.distribution.admins ? [{ kind: 'ADMINS' as const, userId: null }] : []),
+        ...(input.distribution.managers ? [{ kind: 'MANAGERS' as const, userId: null }] : []),
+        ...userIds.map((userId) => ({ kind: 'USER' as const, userId })),
+      ];
+      await s.saveSettings(row, rows);
+    });
     const after = await getSettings(v, scopeKey);
     await audit(v, 'settings.update', scopeKey, after, before);
     return after;
