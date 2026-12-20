@@ -892,4 +892,16 @@ describe('CalendarPage — Department filter on the project layers', () => {
     // It says what it narrows here (tasks and meetings stay).
     expect(screen.getByText('Narrows project events, milestones and project dates. Tasks and meetings stay.')).toBeInTheDocument();
   });
+
+  it('the toolbar stays one row: with nothing chosen the button is the icon alone (named, with a tooltip); a choice shows its name', async () => {
+    serve();
+    renderPage();
+    await screen.findByRole('button', { name: /Fabrikam audit/ });
+    const btn = screen.getByRole('button', { name: /^Department filter: All departments/ });
+    expect(btn).toHaveAttribute('title', 'All departments');
+    expect(btn.textContent).toBe('');
+    await userEvent.click(btn);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Engineering/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Department filter: Engineering/ }).textContent).toBe('Engineering'));
+  });
 });

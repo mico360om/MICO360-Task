@@ -1094,7 +1094,7 @@ export function CalendarPage() {
             <div className="flex items-center gap-2">
               {/* Offline app (fix round 1): Show and Team are remembered on the server — they need internet. */}
               <NeedsInternetArea>
-              <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} note={t('Narrows project events, milestones and project dates. Tasks and meetings stay.')} />
+              <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} compact note={t('Narrows project events, milestones and project dates. Tasks and meetings stay.')} />
               <ShowMenu show={show} layers={{ bookings: roomsOn, external: (Array.isArray(linksQ.data) ? linksQ.data.length : 0) > 0 }} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
               </NeedsInternetArea>
               <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: zoneName(ownTimeZone) }) : t('Dates in {zone} (company time)', { zone: zoneName(timeZone) })} />

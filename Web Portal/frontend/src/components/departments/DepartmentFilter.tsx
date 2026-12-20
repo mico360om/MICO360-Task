@@ -37,7 +37,7 @@ const nameOf = (d: DepartmentListItem) => (d.active ? d.name : t('{name} (inacti
  * A Department filter button: choose several departments and/or "No department". Shows nothing while there are no
  * departments to choose from (the page looks as before).
  */
-export function DepartmentFilter({ value, onChange, departments, note }: { value: DepartmentFilterValue; onChange: (v: DepartmentFilterValue) => void; departments: DepartmentListItem[]; /** What the filter narrows on this page, when that isn’t everything. */ note?: string }) {
+export function DepartmentFilter({ value, onChange, departments, note, compact = false }: { value: DepartmentFilterValue; onChange: (v: DepartmentFilterValue) => void; departments: DepartmentListItem[]; /** What the filter narrows on this page, when that isn’t everything. */ note?: string; /** A tight toolbar (Calendar): the icon alone until something is chosen — named, with a tooltip. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -55,10 +55,11 @@ export function DepartmentFilter({ value, onChange, departments, note }: { value
         aria-expanded={open}
         aria-label={t('Department filter: {choice}', { choice: label })}
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex min-h-9 max-w-[16rem] items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors touch-wide:min-h-11 ${count ? 'border-brand/50 bg-brand/5 text-brand' : 'border-line bg-surface text-ink hover:border-brand/40'}`}
+        title={compact && !count ? label : undefined}
+        className={`inline-flex min-h-9 max-w-[16rem] items-center gap-1.5 rounded-lg border ${compact && !count ? 'min-w-9 justify-center px-2 touch-wide:min-w-11' : 'px-3'} text-sm font-medium transition-colors touch-wide:min-h-11 ${count ? 'border-brand/50 bg-brand/5 text-brand' : 'border-line bg-surface text-ink hover:border-brand/40'}`}
       >
         <svg viewBox="0 0 24 24" className="h-4 w-4 flex-none" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></svg>
-        <bdi className="truncate">{label}</bdi>
+        {compact && !count ? null : <bdi className="truncate">{label}</bdi>}
       </button>
       {open ? (
         <AnchoredPopover anchor={trigger} labelledBy={titleId} onClose={() => setOpen(false)} className="w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-line bg-surface p-3 shadow-lift">
