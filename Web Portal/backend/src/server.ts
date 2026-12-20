@@ -431,6 +431,8 @@ import { createPrismaDepartmentStore, DEPARTMENT_NAME_LOCK } from './modules/dep
 import { createPrismaBirthdayStore } from './modules/birthdays/prisma-birthday-store';
 import { createBirthdayService } from './modules/birthdays/birthday-service';
 import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
+import { createPrismaReportStore } from './modules/monthly-reports/prisma-report-store';
+import { createSetupService as createMonthlyReportSetupService } from './modules/monthly-reports/setup-service';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
@@ -3841,6 +3843,20 @@ async function main(): Promise<void> {
   // Every 15 minutes (the claims make repeats harmless; most days one indexed count): greeted soon after 08:00.
   jobs.every(birthdaySweepMs || 15 * 60_000, runBirthdays, { firstAfterMs: birthdaySweepMs || 2 * 60_000 });
 
+  // Monthly reports (owner, 20 Dec 2026; design §7): the administrators' setup — templates, assignments and each
+  // consolidated report's settings. "This month" is the site's (COMPANY_TIMEZONE). MONTHLY_REPORTS_CLOCK_OFFSET_MS
+  // is for a TEST server only (ignored in production).
+  const monthlyReportTestEnv = (name: string) => (env.NODE_ENV !== 'production' ? Number(process.env[name] ?? 0) || 0 : 0);
+  const monthlyReportClockOffset = monthlyReportTestEnv('MONTHLY_REPORTS_CLOCK_OFFSET_MS');
+  const monthlyReportNow = () => new Date(Date.now() + monthlyReportClockOffset);
+  const monthlyReportStore = createPrismaReportStore(prisma);
+  const monthlyReportSetup = createMonthlyReportSetupService({
+    store: monthlyReportStore,
+    zone: companyTz,
+    now: monthlyReportNow,
+    audit: (e) => auditService.record(e),
+  });
+
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.
   const departmentService = createDepartmentService({
@@ -4061,6 +4077,7 @@ async function main(): Promise<void> {
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     birthdays: birthdayService,
+    monthlyReports: { setup: monthlyReportSetup },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,

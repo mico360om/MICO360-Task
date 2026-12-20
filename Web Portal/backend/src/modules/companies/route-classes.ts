@@ -1068,4 +1068,22 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /birthdays/manage/missing.xlsx': 'list',
   // A company's "Phone alert to the close circle": administrators, and that company's Managers (checked by id).
   'PUT /birthdays/companies/:id': 'object',
+  // Monthly reports (owner, 20 Dec 2026): the administrators' setup — templates and their versions, assignments, the
+  // pickers' options, each consolidated report's settings and distribution list. Administrators only (Manager View
+  // off); company Managers refused; clients refused.
+  'GET /monthly-reports/templates': 'admin',
+  'POST /monthly-reports/templates': 'admin',
+  'GET /monthly-reports/templates/:id': 'admin',
+  'PUT /monthly-reports/templates/:id': 'admin',
+  'DELETE /monthly-reports/templates/:id': 'admin',
+  'POST /monthly-reports/templates/:id/duplicate': 'admin',
+  'POST /monthly-reports/templates/:id/archive': 'admin',
+  'GET /monthly-reports/templates/:id/versions': 'admin',
+  'GET /monthly-reports/assignments': 'admin',
+  'POST /monthly-reports/assignments': 'admin',
+  'GET /monthly-reports/assignments/defaults': 'admin',
+  'PUT /monthly-reports/assignments/:id': 'admin',
+  'GET /monthly-reports/options': 'admin',
+  'GET /monthly-reports/settings/:scopeKey': 'admin',
+  'PUT /monthly-reports/settings/:scopeKey': 'admin',
 };

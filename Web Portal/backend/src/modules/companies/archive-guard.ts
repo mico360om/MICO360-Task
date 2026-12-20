@@ -207,6 +207,16 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'PUT /users/me/birthday': 'a person’s birthday, not a project’s',
   'PUT /users/:id/birthday': 'a person’s birthday, not a project’s',
   'PUT /birthdays/companies/:id': 'a company’s birthday alerts, not a project’s',
+  // Monthly reports (20 Dec 2026): the setup is the administrators', not a project’s tasks (an archived project
+  // can't be chosen as a target: setup-service refuses it).
+  'POST /monthly-reports/templates': 'a monthly report, not a project’s tasks',
+  'PUT /monthly-reports/templates/:id': 'a monthly report, not a project’s tasks',
+  'DELETE /monthly-reports/templates/:id': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/templates/:id/duplicate': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/templates/:id/archive': 'a monthly report, not a project’s tasks',
+  'POST /monthly-reports/assignments': 'a monthly report, not a project’s tasks',
+  'PUT /monthly-reports/assignments/:id': 'a monthly report, not a project’s tasks',
+  'PUT /monthly-reports/settings/:scopeKey': 'a monthly report, not a project’s tasks',
   'POST /projects': 'a new project',
   // Calendar integration (18 Dec 2026): an archived project's important events are refused by calendar-events itself
   // (prisma-calendar-integration runsProject: live projects only — 403); a company-wide event has no project.

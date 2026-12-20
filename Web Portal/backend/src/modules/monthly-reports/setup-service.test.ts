@@ -1,0 +1,300 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { createMemoryReportStore, type MemoryReport } from './memory-report-store';
+import { createSetupService, pickAssignment, type AssignmentInput, type SetupViewer } from './setup-service';
+import { defaultSections, type TemplateSection } from './template-rules';
+import type { AssignmentRow } from './report-store';
+
+const admin: SetupViewer = { id: 'admin', roles: ['ADMIN'], ip: null };
+const SECTIONS: TemplateSection[] = [
+  {
+    id: 's_main',
+    title: 'Progress',
+    fields: [
+      { id: 'f_done', type: 'LONG_TEXT', label: 'What was done', required: true },
+      { id: 'f_cost', type: 'NUMBER', label: 'Cost', required: false },
+    ],
+  },
+];
+
+const report = (id: string, status: string): MemoryReport => ({
+  id,
+  templateId: 'tpl',
+  status,
+  templateVersion: 1,
+  structure: structuredClone(SECTIONS),
+  answers: { f_done: '<p>Fit-out done</p>', f_cost: 1200 },
+  lang: 'en',
+  version: 3,
+});
+
+let mem: ReturnType<typeof createMemoryReportStore>;
+let audits: Array<{ action: string; module: string }>;
+let now = new Date('2026-12-20T08:00:00Z');
+const service = () =>
+  createSetupService({ store: mem.store, zone: 'Asia/Muscat', now: () => now, audit: async (e) => void audits.push(e) });
+
+beforeEach(() => {
+  now = new Date('2026-12-20T08:00:00Z');
+  audits = [];
+  mem = createMemoryReportStore({
+    companies: [
+      { id: 'co-c', name: 'Contoso', active: true },
+      { id: 'co-old', name: 'Fabrikam', active: false },
+    ],
+    projects: [
+      { id: 'p1', code: 'NWF', name: 'Northwind Fit-out', live: true, companyIds: ['co-c'], managerIds: ['pm', 'gone'] },
+      { id: 'p-arch', code: 'OLD', name: 'Acme Archive', live: false, companyIds: ['co-c'], managerIds: [] },
+    ],
+    departments: [
+      { id: 'eng', name: 'Engineering', active: true, companyId: 'co-c', headIds: ['head'] },
+      { id: 'fin', name: 'Finance', active: true, companyId: null, headIds: [] },
+      { id: 'off', name: 'Closed', active: false, companyId: 'co-c', headIds: [] },
+    ],
+    people: [
+      { id: 'admin', name: 'Admin', active: true, client: false },
+      { id: 'pm', name: 'Amal Haddad', active: true, client: false },
+      { id: 'head', name: 'Omar Said', active: true, client: false },
+      { id: 'rev', name: 'Layla Nasser', active: true, client: false },
+      { id: 'gone', name: 'Former Person', active: false, client: false },
+      { id: 'cl', name: 'Contoso Client', active: true, client: true },
+    ],
+    templates: [{ id: 'tpl', name: 'Project monthly', sections: SECTIONS }],
+    reports: [report('march', 'SUBMITTED'), report('april', 'DRAFT'), report('may', 'PENDING')],
+  });
+});
+
+const assignment = (over: Partial<AssignmentInput> = {}): AssignmentInput => ({
+  templateId: 'tpl',
+  targets: [{ kind: 'PROJECT', id: 'p1' }],
+  submitterIds: ['pm'],
+  reviewerIds: [],
+  reviewManagers: false,
+  openDay: 20,
+  dueDay: 5,
+  startMonth: '2026-12',
+  active: true,
+  ...over,
+});
+
+describe('Monthly reports setup: who may use it', () => {
+  it('only an effective administrator (not a Manager, not Manager View)', async () => {
+    await expect(service().listTemplates({ id: 'm', roles: ['MANAGER'] })).rejects.toMatchObject({ status: 403 });
+    await expect(service().listTemplates({ id: 'admin', roles: ['ADMIN'], managerView: true })).rejects.toMatchObject({ status: 403 });
+    await expect(service().listTemplates({ id: 'cl', roles: ['CLIENT'] })).rejects.toMatchObject({ status: 404 });
+    expect((await service().listTemplates(admin)).map((t) => t.name)).toEqual(['Project monthly']);
+  });
+});
+
+describe('Templates', () => {
+  it('a new template starts at version 1 with the standard sections in its language, and is audited', async () => {
+    const t = await service().createTemplate(admin, { name: '  Department monthly ', lang: 'ar' });
+    expect(t).toMatchObject({ name: 'Department monthly', lang: 'ar', version: 1, status: 'ACTIVE' });
+    expect(t.sections).toEqual(defaultSections('ar'));
+    expect(mem.versions().filter((v) => v.templateId === t.id).map((v) => v.version)).toEqual([1]);
+    expect(audits).toEqual([expect.objectContaining({ module: 'monthly-reports', action: 'template.create' })]);
+  });
+
+  it('refuses a bad template in words', async () => {
+    await expect(service().createTemplate(admin, { name: ' ' })).rejects.toMatchObject({ status: 400, message: 'Give the template a name.' });
+    await expect(service().createTemplate(admin, { name: 'X', sections: [] })).rejects.toMatchObject({ status: 400, message: 'Add at least one section.' });
+  });
+
+  it('an edit makes version 2; a SUBMITTED report keeps its structure; Draft/Pending change only when asked (Review Focus 2)', async () => {
+    const renamed = structuredClone(SECTIONS);
+    renamed[0]!.fields[0]!.label = 'What was achieved';
+    renamed[0]!.fields.splice(1, 1); // Cost removed
+    renamed[0]!.fields.push({ id: 'f_next', type: 'SHORT_TEXT', label: 'Next step', required: false });
+
+    const first = await service().updateTemplate(admin, 'tpl', { sections: renamed });
+    expect(first).toMatchObject({ template: { version: 2 }, applied: 0 });
+    expect(mem.versions().filter((v) => v.templateId === 'tpl').map((v) => v.version).sort()).toEqual([1, 2]);
+    for (const r of mem.reports()) expect(r.structure, r.id).toEqual(SECTIONS);
+
+    const second = await service().updateTemplate(admin, 'tpl', { applyToOpen: true });
+    expect(second).toMatchObject({ template: { version: 2 }, applied: 2 });
+    const byId = new Map(mem.reports().map((r) => [r.id, r]));
+    expect(byId.get('march')!.structure).toEqual(SECTIONS);
+    expect(byId.get('march')!.answers).toEqual({ f_done: '<p>Fit-out done</p>', f_cost: 1200 });
+    for (const id of ['april', 'may']) {
+      const r = byId.get(id)!;
+      expect(r.structure).toEqual(renamed);
+      expect(r.templateVersion).toBe(2);
+      // the renamed field keeps its answer (matched by id); the removed one's answer goes
+      expect(r.answers).toEqual({ f_done: '<p>Fit-out done</p>' });
+      expect(r.version).toBe(4);
+    }
+    expect(mem.events().map((e) => [e.reportId, e.type, e.actorId])).toEqual([
+      ['april', 'TEMPLATE_APPLIED', 'admin'],
+      ['may', 'TEMPLATE_APPLIED', 'admin'],
+    ]);
+  });
+
+  it('an unchanged body makes no new version', async () => {
+    const same = await service().updateTemplate(admin, 'tpl', { name: 'Project monthly', sections: SECTIONS });
+    expect(same.template.version).toBe(1);
+    expect(audits).toEqual([]);
+  });
+
+  it('delete only while never used and with no assignment; otherwise "Archive it instead"', async () => {
+    mem.markUsed('tpl');
+    await expect(service().removeTemplate(admin, 'tpl')).rejects.toMatchObject({ status: 409, message: 'This template has been used for reports. Archive it instead.' });
+    const fresh = await service().createTemplate(admin, { name: 'Spare' });
+    await service().createAssignment(admin, assignment({ templateId: fresh.id }));
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+    const other = await service().createTemplate(admin, { name: 'Unused' });
+    await service().removeTemplate(admin, other.id);
+    await expect(service().getTemplate(admin, other.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('duplicate adds "(copy)" in the template’s language, at version 1', async () => {
+    const en = await service().duplicateTemplate(admin, 'tpl');
+    expect(en).toMatchObject({ name: 'Project monthly (copy)', version: 1, status: 'ACTIVE', usedAt: null });
+    expect(en.sections).toEqual(SECTIONS);
+    const ar = await service().createTemplate(admin, { name: 'تقرير شهري', lang: 'ar' });
+    expect((await service().duplicateTemplate(admin, ar.id)).name).toBe('تقرير شهري (نسخة)');
+  });
+
+  it('archive and restore; an archived template can’t be given to a new assignment', async () => {
+    expect((await service().archiveTemplate(admin, 'tpl', true)).status).toBe('ARCHIVED');
+    await expect(service().createAssignment(admin, assignment())).rejects.toMatchObject({ status: 400, message: 'That template is archived. Restore it first.' });
+    expect((await service().archiveTemplate(admin, 'tpl', false)).status).toBe('ACTIVE');
+  });
+});
+
+describe('Assignments', () => {
+  it('a start month in the past is refused (company time)', async () => {
+    await expect(service().createAssignment(admin, assignment({ startMonth: '2026-11' }))).rejects.toMatchObject({ status: 400, message: 'The first month can’t be before December 2026.' });
+    // 31 Dec 21:00 UTC is already 1 January in Muscat
+    now = new Date('2026-12-31T21:00:00Z');
+    await expect(service().createAssignment(admin, assignment({ startMonth: '2026-12' }))).rejects.toMatchObject({ status: 400 });
+    expect((await service().createAssignment(admin, assignment({ startMonth: '2027-01' }))).startMonth).toBe('2027-01');
+  });
+
+  it('needs at least one active submitter; every person must be active staff', async () => {
+    await expect(service().createAssignment(admin, assignment({ submitterIds: [] }))).rejects.toMatchObject({ status: 400, message: 'Choose at least one person to write the report.' });
+    await expect(service().createAssignment(admin, assignment({ submitterIds: ['gone'] }))).rejects.toMatchObject({ status: 400, message: '“Former Person” can’t be chosen: only active staff accounts can.' });
+    await expect(service().createAssignment(admin, assignment({ reviewerIds: ['cl'] }))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('a shared department can’t use "Managers review" and needs named reviewers', async () => {
+    const shared = assignment({ targets: [{ kind: 'DEPARTMENT', id: 'fin' }], reviewManagers: true, reviewerIds: ['rev'] });
+    await expect(service().createAssignment(admin, shared)).rejects.toMatchObject({ status: 400, message: '“Finance” is shared by every company: choose its reviewers by name instead of the company’s Managers.' });
+    await expect(service().createAssignment(admin, { ...shared, reviewManagers: false, reviewerIds: [] })).rejects.toMatchObject({ status: 400, message: '“Finance” is shared by every company: choose who reviews its report.' });
+    expect((await service().createAssignment(admin, { ...shared, reviewManagers: false })).targets).toEqual([{ kind: 'DEPARTMENT', id: 'fin', targetKey: 'department:fin' }]);
+  });
+
+  it('archived projects and inactive departments can’t be chosen', async () => {
+    await expect(service().createAssignment(admin, assignment({ targets: [{ kind: 'PROJECT', id: 'p-arch' }] }))).rejects.toMatchObject({ status: 400, message: 'The project “Acme Archive” is archived or deleted.' });
+    await expect(service().createAssignment(admin, assignment({ targets: [{ kind: 'DEPARTMENT', id: 'off' }] }))).rejects.toMatchObject({ status: 400, message: 'The department “Closed” is inactive.' });
+    await expect(service().createAssignment(admin, assignment({ targets: [] }))).rejects.toMatchObject({ status: 400, message: 'Choose at least one project or department.' });
+  });
+
+  it('a second active assignment on a target replaces the first from its start month; a third is refused', async () => {
+    const s = service();
+    const first = await s.createAssignment(admin, assignment({ startMonth: '2026-12' }));
+    const second = await s.createAssignment(admin, assignment({ startMonth: '2027-03', submitterIds: ['head'] }));
+    expect((await s.assignmentFor('project:p1', '2026-12'))?.id).toBe(first.id);
+    expect((await s.assignmentFor('project:p1', '2027-02'))?.id).toBe(first.id);
+    expect((await s.assignmentFor('project:p1', '2027-03'))?.id).toBe(second.id);
+    expect((await s.assignmentFor('project:p1', '2027-09'))?.id).toBe(second.id);
+    expect(await s.assignmentFor('project:p1', '2026-11')).toBeNull();
+    await expect(s.createAssignment(admin, assignment({ startMonth: '2027-05' }))).rejects.toMatchObject({
+      status: 409,
+      message: '“Northwind Fit-out” already has a change waiting from March 2027. Change that assignment instead.',
+    });
+    await expect(s.createAssignment(admin, assignment({ startMonth: '2026-12' }))).rejects.toMatchObject({ status: 409, message: '“Northwind Fit-out” already has an assignment that starts in December 2026.' });
+    // once March is the current month, a new change may wait again
+    now = new Date('2027-03-10T08:00:00Z');
+    const third = await s.createAssignment(admin, assignment({ startMonth: '2027-06' }));
+    expect((await s.assignmentFor('project:p1', '2027-06'))?.id).toBe(third.id);
+    expect(audits.filter((a) => a.action === 'assignment.create')).toHaveLength(3);
+  });
+
+  it('an inactive assignment is never chosen and is not counted', async () => {
+    const s = service();
+    const off = await s.createAssignment(admin, assignment({ active: false }));
+    expect(await s.assignmentFor('project:p1', '2026-12')).toBeNull();
+    const on = await s.createAssignment(admin, assignment());
+    expect((await s.assignmentFor('project:p1', '2026-12'))?.id).toBe(on.id);
+    await expect(s.updateAssignment(admin, off.id, assignment({ active: true }))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('an update keeps a start month that has since passed, but a changed one must not be in the past', async () => {
+    const s = service();
+    const a = await s.createAssignment(admin, assignment({ startMonth: '2026-12' }));
+    now = new Date('2027-02-10T08:00:00Z');
+    const kept = await s.updateAssignment(admin, a.id, assignment({ startMonth: '2026-12', dueDay: 7, reviewerIds: ['rev'] }));
+    expect(kept).toMatchObject({ dueDay: 7, reviewerIds: ['rev'], startMonth: '2026-12' });
+    await expect(s.updateAssignment(admin, a.id, assignment({ startMonth: '2027-01' }))).rejects.toMatchObject({ status: 400 });
+    await expect(s.updateAssignment(admin, 'nope', assignment())).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('days and months in range', async () => {
+    await expect(service().createAssignment(admin, assignment({ openDay: 0 }))).rejects.toMatchObject({ status: 400 });
+    await expect(service().createAssignment(admin, assignment({ dueDay: 32 }))).rejects.toMatchObject({ status: 400 });
+    await expect(service().createAssignment(admin, assignment({ startMonth: '2027-13' }))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('default submitters: the project’s managers / the department’s Heads (active staff only)', async () => {
+    expect(await service().assignmentDefaults(admin, 'PROJECT', 'p1')).toEqual({ submitterIds: ['pm'] });
+    expect(await service().assignmentDefaults(admin, 'DEPARTMENT', 'eng')).toEqual({ submitterIds: ['head'] });
+    await expect(service().assignmentDefaults(admin, 'DEPARTMENT', 'nope')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('pickAssignment: the active one with the greatest start month on or before the month', () => {
+    const row = (id: string, startMonth: string, active = true): AssignmentRow =>
+      ({ id, startMonth, active, targets: [{ kind: 'PROJECT', id: 'p1', targetKey: 'project:p1' }] }) as AssignmentRow;
+    const list = [row('a', '2026-01'), row('b', '2026-06'), row('c', '2026-04', false)];
+    expect(pickAssignment(list, 'project:p1', '2026-05')?.id).toBe('a');
+    expect(pickAssignment(list, 'project:p1', '2026-06')?.id).toBe('b');
+    expect(pickAssignment(list, 'project:p2', '2026-06')).toBeNull();
+  });
+});
+
+describe('Options and settings', () => {
+  it('options: live projects, active departments, active staff, active templates and companies', async () => {
+    const o = await service().options(admin);
+    expect(o.projects.map((p) => p.id)).toEqual(['p1']);
+    expect(o.departments.map((d) => d.id)).toEqual(['eng', 'fin']);
+    expect(o.people.map((p) => p.id).sort()).toEqual(['admin', 'head', 'pm', 'rev']);
+    expect(o.templates.map((t) => t.id)).toEqual(['tpl']);
+    expect(o.companies).toEqual([{ id: 'co-c', name: 'Contoso' }]);
+  });
+
+  it('no settings row means the defaults; nothing on the list', async () => {
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, distribution: { admins: false, managers: false, userIds: [] } });
+  });
+
+  it('saves settings and replaces the distribution list; turning automatic sending on records who did', async () => {
+    const s = service();
+    await s.saveSettings(admin, 'company:co-c', { consolidationDay: 12, autoBuild: false, autoSend: false, distribution: { admins: true, managers: true, userIds: ['rev', 'rev', 'pm'] } });
+    expect(await s.getSettings(admin, 'company:co-c')).toMatchObject({ consolidationDay: 12, autoBuild: false, autoById: null, distribution: { admins: true, managers: true, userIds: ['pm', 'rev'] } });
+    const other: SetupViewer = { id: 'admin2', roles: ['ADMIN'], ip: null };
+    await s.saveSettings(other, 'company:co-c', { consolidationDay: 12, autoBuild: false, autoSend: true, distribution: { admins: true, managers: false, userIds: ['rev'] } });
+    expect(await s.getSettings(admin, 'company:co-c')).toMatchObject({ autoSend: true, autoById: 'admin2', distribution: { admins: true, managers: false, userIds: ['rev'] } });
+    // saving again with it still on keeps who turned it on
+    await s.saveSettings(admin, 'company:co-c', { consolidationDay: 14, autoBuild: false, autoSend: true, distribution: { admins: true, managers: false, userIds: ['rev'] } });
+    expect((await s.getSettings(admin, 'company:co-c')).autoById).toBe('admin2');
+    expect(audits.filter((a) => a.action === 'settings.update')).toHaveLength(3);
+  });
+
+  it('refuses Managers for the all-companies report, unknown or inactive companies, people who aren’t active staff', async () => {
+    const body = { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: true, userIds: [] } };
+    await expect(service().saveSettings(admin, 'all', body)).rejects.toMatchObject({ status: 400, message: 'The company Managers option is only for one company’s report.' });
+    await expect(service().saveSettings(admin, 'company:co-old', body)).rejects.toMatchObject({ status: 404 });
+    await expect(service().getSettings(admin, 'company:nope')).rejects.toMatchObject({ status: 404 });
+    await expect(service().getSettings(admin, 'bogus')).rejects.toMatchObject({ status: 404 });
+    await expect(service().saveSettings(admin, 'all', { ...body, distribution: { admins: false, managers: false, userIds: ['cl'] } })).rejects.toMatchObject({ status: 400 });
+    await expect(service().saveSettings(admin, 'all', { ...body, consolidationDay: 29, distribution: { admins: false, managers: false, userIds: [] } })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('Setup refusals in Arabic', () => {
+  it('fixed sentences and sentences with names and months', async () => {
+    const { translateText } = await import('../../lib/server-i18n');
+    expect(translateText('Give the template a name.', 'ar')).toBe('أعطِ القالب اسمًا.');
+    expect(translateText('“Northwind Fit-out” already has an assignment that starts in December 2026.', 'ar')).toBe('لدى «Northwind Fit-out» تكليف يبدأ في December 2026 بالفعل.');
+    expect(translateText('Choose at most 100 people.', 'ar')).toBe('اختر 100 أشخاص على الأكثر.');
+    expect(translateText('The company Managers option is only for one company’s report.', 'ar')).toBe('خيار مديري الشركة متاح فقط لتقرير شركة واحدة.');
+  });
+});
