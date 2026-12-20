@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -273,12 +273,23 @@ export function MonthlyReportsSetupPage() {
       return n;
     }, { replace: true });
   };
+  // Arrow keys, Home and End move along the tabs (the open one is the only Tab stop); right to left, the arrows follow the row as drawn.
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = TABS.indexOf(tab);
+    const step = document.documentElement.dir === 'rtl' ? -1 : 1;
+    const to = ({ ArrowRight: at + step, ArrowLeft: at - step, Home: 0, End: TABS.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length]!;
+    pick(next);
+    document.getElementById(`mr-tab-${next}`)?.focus();
+  };
   const loading = templates.isLoading || (tab !== 'templates' && options.isLoading) || (tab === 'assignments' && assignments.isLoading);
   const failed = templates.isError ? templates : tab !== 'templates' && options.isError ? options : tab === 'assignments' && assignments.isError ? assignments : null;
   return (
     <div className="mx-auto w-full max-w-6xl" data-monthly-setup-page>
       <PageHeader title={t('Monthly reports')} eyebrow={t('Admin')} subtitle={t('Templates, who writes each report, and who gets the consolidated report.')} />
-      <div role="tablist" aria-label={t('Monthly reports')} className="mb-3 flex flex-wrap gap-1.5">
+      <div role="tablist" aria-label={t('Monthly reports')} onKeyDown={onTabKey} className="mb-3 flex flex-wrap gap-1.5">
         {TABS.map((x) => (
           <button
             key={x}
@@ -286,7 +297,8 @@ export function MonthlyReportsSetupPage() {
             role="tab"
             type="button"
             aria-selected={tab === x}
-            aria-controls={`mr-panel-${x}`}
+            aria-controls="mr-panel"
+            tabIndex={tab === x ? 0 : -1}
             onClick={() => pick(x)}
             className={`min-h-10 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${TOUCH} ${tab === x ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:border-brand/40'}`}
           >
@@ -295,7 +307,7 @@ export function MonthlyReportsSetupPage() {
         ))}
       </div>
       {notice ? <p role="status" className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">{notice}</p> : null}
-      <section id={`mr-panel-${tab}`} role="tabpanel" aria-labelledby={`mr-tab-${tab}`}>
+      <section id="mr-panel" role="tabpanel" aria-labelledby={`mr-tab-${tab}`}>
         {failed ? <LoadError what={t('the monthly reports setup')} onRetry={() => void failed.refetch()} /> : null}
         {loading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}
         {!loading && !failed && templates.data ? (

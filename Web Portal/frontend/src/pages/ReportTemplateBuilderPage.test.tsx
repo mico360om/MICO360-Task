@@ -102,4 +102,44 @@ describe('ReportTemplateBuilderPage', () => {
     expect(screen.getByRole('checkbox', { name: 'Apply to reports still in Draft or Pending' })).not.toBeChecked();
     expect(await screen.findByText(/by Acme Admin/)).toBeInTheDocument();
   });
+
+  it('after a move, focus stays on the moved item’s button (its other arrow at an end) and the new place is said', async () => {
+    server();
+    renderBuilder();
+    const section = (await screen.findByDisplayValue('Achievements')).closest('li') as HTMLElement;
+    for (const label of ['Budget', 'Risks']) {
+      await userEvent.click(within(section).getByRole('button', { name: 'Add a field to “Achievements”' }));
+      const labels = within(section).getAllByLabelText(/Field label/);
+      await userEvent.type(labels[labels.length - 1]!, label);
+    }
+    // Into the middle: focus stays on "Move up".
+    within(section).getByRole('button', { name: 'Move “Risks” up' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Move “Risks” up' }));
+    expect(document.querySelector('[data-builder-announce]')).toHaveTextContent('“Risks” moved to position 2 of 3.');
+    // To the top: "Move up" turns off, so focus goes to "Move down".
+    await userEvent.keyboard('{Enter}');
+    expect(within(section).getByRole('button', { name: 'Move “Risks” up' })).toBeDisabled();
+    expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Move “Risks” down' }));
+    expect(document.querySelector('[data-builder-announce]')).toHaveTextContent('“Risks” moved to position 1 of 3.');
+    const order = (within(section).getAllByLabelText(/Field label/) as HTMLInputElement[]).map((i) => i.value);
+    expect(order).toEqual(['Risks', 'What was achieved this month', 'Budget']);
+  });
+
+  it('an option moves with its own row (focus and the row follow it)', async () => {
+    server();
+    renderBuilder();
+    const section = (await screen.findByDisplayValue('Achievements')).closest('li') as HTMLElement;
+    await userEvent.selectOptions(within(section).getByLabelText('New field type'), 'CHOICE');
+    await userEvent.click(within(section).getByRole('button', { name: 'Add a field to “Achievements”' }));
+    await userEvent.type(within(section).getByLabelText('Option 1'), 'On track');
+    await userEvent.click(within(section).getByRole('button', { name: 'Add option' }));
+    await userEvent.type(within(section).getByLabelText('Option 2'), 'Behind');
+    const behindRow = within(section).getByDisplayValue('Behind').closest('[data-option-row]');
+    await userEvent.click(within(section).getByRole('button', { name: 'Move “Behind” up' }));
+    // The same row (DOM node) is now first, and focus went with it to its other arrow.
+    expect(within(section).getAllByLabelText(/^Option \d$/)[0]).toHaveValue('Behind');
+    expect(within(section).getByDisplayValue('Behind').closest('[data-option-row]')).toBe(behindRow);
+    expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Move “Behind” down' }));
+  });
 });

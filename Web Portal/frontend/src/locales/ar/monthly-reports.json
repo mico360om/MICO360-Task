@@ -191,5 +191,6 @@
   "{name} needs at least 1 column.": "يحتاج {name} إلى عمود واحد على الأقل.",
   "{name} can have at most {n} columns.": "يمكن أن يحتوي {name} على {n} أعمدة على الأكثر.",
   "Every column in {name} needs a label.": "يحتاج كل عمود في {name} إلى عنوان.",
-  "{name} needs a figures block.": "يحتاج {name} إلى مجموعة أرقام."
+  "{name} needs a figures block.": "يحتاج {name} إلى مجموعة أرقام.",
+  "{name} moved to position {n} of {count}.": "نُقل {name} إلى الموضع {n} من {count}."
 }

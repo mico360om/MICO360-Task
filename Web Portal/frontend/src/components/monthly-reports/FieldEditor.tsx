@@ -1,25 +1,59 @@
-import { useId } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AUTO_BLOCKS, FIELD_TYPES, TEMPLATE_LIMITS, type AutoBlock, type FieldType, type TemplateField } from '../../api/monthly-reports';
 import { t } from '../../lib/i18n';
 import { autoBlockLabel, fieldTypeLabel } from '../../lib/monthly-reports';
 import { FieldLabel, fieldClass } from '../ui/Field';
+import { useAnnounce } from './announce';
 import { move, newId, retype } from './template-draft';
 
 const TOUCH = 'touch-wide:!min-h-11 touch-wide:!min-w-11';
 export const ICON_BUTTON = `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-line px-2 text-xs font-medium text-ink transition-colors hover:border-brand/40 disabled:opacity-40 ${TOUCH}`;
 
-/** Up / down, keyboard-reachable buttons with their own names ("Move “Budget” up"). */
+/**
+ * Up / down, keyboard-reachable buttons with their own names ("Move “Budget” up"). The list must key its items by a
+ * stable id, so these buttons travel with the item: after a move, focus stays on the same button (or on the other one
+ * when the item reaches an end and this one turns off), and the new place is said to screen readers.
+ */
 export function MoveButtons({ name, index, count, onMove }: { name: string; index: number; count: number; onMove: (by: -1 | 1) => void }) {
+  const up = useRef<HTMLButtonElement>(null);
+  const down = useRef<HTMLButtonElement>(null);
+  const pending = useRef<-1 | 1 | null>(null);
+  const announce = useAnnounce();
+  useLayoutEffect(() => {
+    const by = pending.current;
+    if (by === null) return;
+    pending.current = null;
+    const same = by === -1 ? up.current : down.current;
+    const other = by === -1 ? down.current : up.current;
+    (same && !same.disabled ? same : other)?.focus();
+    announce(t('{name} moved to position {n} of {count}.', { name, n: index + 1, count }));
+    // Runs only when the place changes (a move); the name and count are read as they are then.
+  }, [index]);
+  const go = (by: -1 | 1) => {
+    pending.current = by;
+    onMove(by);
+  };
   return (
     <>
-      <button type="button" className={ICON_BUTTON} aria-label={t('Move {name} up', { name })} disabled={index === 0} onClick={() => onMove(-1)}>
+      <button ref={up} type="button" className={ICON_BUTTON} aria-label={t('Move {name} up', { name })} disabled={index === 0} onClick={() => go(-1)}>
         <span aria-hidden="true">↑</span>
       </button>
-      <button type="button" className={ICON_BUTTON} aria-label={t('Move {name} down', { name })} disabled={index === count - 1} onClick={() => onMove(1)}>
+      <button ref={down} type="button" className={ICON_BUTTON} aria-label={t('Move {name} down', { name })} disabled={index === count - 1} onClick={() => go(1)}>
         <span aria-hidden="true">↓</span>
       </button>
     </>
   );
+}
+
+/** Stable keys for a list of plain texts (a field's options): they follow each option when it moves. */
+function useOptionKeys(options: readonly string[]) {
+  const [keys, setKeys] = useState<string[]>(() => options.map(() => newId('c')));
+  // The options were replaced from outside (another type, a duplicate): new keys for the new list.
+  const fresh = keys.length === options.length ? keys : options.map((_, i) => keys[i] ?? `new-${i}`);
+  useEffect(() => {
+    if (keys.length !== options.length) setKeys(options.map((_, i) => keys[i] ?? newId('c')));
+  }, [keys, options]);
+  return [fresh, setKeys] as const;
 }
 
 /** One field of a section: its type, label, help, required, and the settings its type has. */
@@ -28,6 +62,13 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
   const name = field.label.trim() ? `“${field.label.trim()}”` : t('field {n}', { n: index + 1 });
   const set = (patch: Partial<TemplateField>) => onChange({ ...field, ...patch });
   const numeric = field.type === 'NUMBER' || field.type === 'MONEY' || field.type === 'PERCENT';
+  const options = field.options ?? [];
+  const [optionKeys, setOptionKeys] = useOptionKeys(options);
+  /** The options and their keys change together (a move keeps each key with its option). */
+  const setOptions = (next: string[], keys: string[]) => {
+    setOptionKeys(keys);
+    set({ options: next });
+  };
   return (
     <li data-field-editor={field.id} className={`rounded-xl border bg-surface p-3 ${invalid ? 'border-danger ring-2 ring-danger/20' : 'border-line'}`}>
       <div className="flex flex-wrap items-end gap-2">
@@ -113,10 +154,10 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
         <fieldset className="mt-2">
           <legend className="mb-1 text-sm font-medium text-ink">{t('Options')}</legend>
           <ol className="flex flex-col gap-1.5">
-            {(field.options ?? []).map((o, i, all) => {
+            {options.map((o, i, all) => {
               const oname = o.trim() ? `“${o.trim()}”` : t('option {n}', { n: i + 1 });
               return (
-                <li key={i} className="flex flex-wrap items-center gap-1.5">
+                <li key={optionKeys[i]} className="flex flex-wrap items-center gap-1.5" data-option-row>
                   <input
                     aria-label={t('Option {n}', { n: i + 1 })}
                     value={o}
@@ -125,15 +166,15 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
                     onChange={(e) => set({ options: all.map((x, j) => (j === i ? e.target.value : x)) })}
                     className={fieldClass(false, 'min-w-0 flex-1')}
                   />
-                  <MoveButtons name={oname} index={i} count={all.length} onMove={(by) => set({ options: move(all, i, by) })} />
-                  <button type="button" className={`${ICON_BUTTON} text-danger`} aria-label={t('Remove {name}', { name: oname })} onClick={() => set({ options: all.filter((_, j) => j !== i) })}>
+                  <MoveButtons name={oname} index={i} count={all.length} onMove={(by) => setOptions(move(all, i, by), move(optionKeys, i, by))} />
+                  <button type="button" className={`${ICON_BUTTON} text-danger`} aria-label={t('Remove {name}', { name: oname })} onClick={() => setOptions(all.filter((_, j) => j !== i), optionKeys.filter((_, j) => j !== i))}>
                     <span aria-hidden="true">×</span>
                   </button>
                 </li>
               );
             })}
           </ol>
-          <button type="button" className={`${ICON_BUTTON} mt-1.5`} disabled={(field.options?.length ?? 0) >= TEMPLATE_LIMITS.options} onClick={() => set({ options: [...(field.options ?? []), ''] })}>
+          <button type="button" className={`${ICON_BUTTON} mt-1.5`} disabled={(field.options?.length ?? 0) >= TEMPLATE_LIMITS.options} onClick={() => setOptions([...options, ''], [...optionKeys, newId('c')])}>
             {t('Add option')}
           </button>
         </fieldset>

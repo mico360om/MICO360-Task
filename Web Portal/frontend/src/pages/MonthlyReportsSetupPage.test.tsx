@@ -67,6 +67,23 @@ describe('MonthlyReportsSetupPage', () => {
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('the tabs are one Tab stop; the arrow keys, Home and End move along them', async () => {
+    server();
+    renderAt('/admin/monthly-reports');
+    const templates = await screen.findByRole('tab', { name: 'Templates' });
+    expect(templates).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tab', { name: 'Assignments' })).toHaveAttribute('tabindex', '-1');
+    for (const tab of screen.getAllByRole('tab')) expect(document.getElementById(tab.getAttribute('aria-controls')!)).not.toBeNull();
+    templates.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Assignments' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Assignments' }));
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Settings & distribution' }));
+    await userEvent.keyboard('{ArrowRight}{Home}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Templates' }));
+  });
+
   it('assignments: none yet says nothing opens until there is one', async () => {
     server();
     renderAt('/admin/monthly-reports?tab=assignments');

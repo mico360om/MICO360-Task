@@ -763,6 +763,7 @@
     "components/monthly-reports/template-draft.ts",
     "components/monthly-reports/FieldPreview.tsx",
     "components/monthly-reports/FieldEditor.tsx",
+    "components/monthly-reports/announce.tsx",
     "components/monthly-reports/SectionEditor.tsx",
     "components/monthly-reports/PeopleMultiPicker.tsx",
     "components/monthly-reports/AssignmentDialog.tsx",

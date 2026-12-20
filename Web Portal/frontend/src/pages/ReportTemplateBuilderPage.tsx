@@ -6,6 +6,7 @@ import { MONTHLY_REPORT_KEYS, TEMPLATE_LIMITS, monthlyReportsApi, type ReportTem
 import { SectionEditor } from '../components/monthly-reports/SectionEditor';
 import { TemplatePreview } from '../components/monthly-reports/FieldPreview';
 import { ICON_BUTTON } from '../components/monthly-reports/FieldEditor';
+import { AnnounceProvider } from '../components/monthly-reports/announce';
 import { cleanSections, copySection, firstProblem, move, newSection, type Problem } from '../components/monthly-reports/template-draft';
 import { Badge } from '../components/ui/Badge';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
@@ -79,6 +80,16 @@ export function ReportTemplateBuilderPage() {
   const names = new Map((options.data?.people ?? []).map((p) => [p.id, p.name]));
   const tpl = q.data;
   const dirty = !!draft && !!base && !sameDraft(draft, base);
+  // Leaving the page (reload, another address, closing the tab) with unsaved changes asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const hold = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', hold);
+    return () => window.removeEventListener('beforeunload', hold);
+  }, [dirty]);
 
   const onSave = () => {
     if (!draft) return;
@@ -96,6 +107,7 @@ export function ReportTemplateBuilderPage() {
   const setSections = (sections: TemplateSection[]) => setDraft((d) => (d ? { ...d, sections } : d));
 
   return (
+    <AnnounceProvider>
     <div className="mx-auto w-full max-w-7xl" data-template-builder>
       <Breadcrumbs items={[{ label: t('Monthly reports'), to: '/admin/monthly-reports' }, { label: tpl ? <bdi>{tpl.name}</bdi> : t('Template') }]} className="mb-2" />
       {q.isError ? (
@@ -185,5 +197,6 @@ export function ReportTemplateBuilderPage() {
         </>
       ) : null}
     </div>
+    </AnnounceProvider>
   );
 }

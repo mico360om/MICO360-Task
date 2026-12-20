@@ -65,6 +65,13 @@ describe('Sidebar: Monthly reports and Management reports (from /monthly-reports
     vi.unstubAllGlobals();
   });
 
+  it('someone only on a distribution list sees Management reports, not Monthly reports', async () => {
+    serve({ submitter: false, reviewer: false, distribution: true, admin: false });
+    renderMenu();
+    expect(await screen.findByRole('link', { name: 'Management reports' })).toHaveAttribute('href', '/management-reports');
+    expect(screen.queryByRole('link', { name: 'Monthly reports' })).toBeNull();
+  });
+
   it('an administrator sees both, and the setup in the Admin group', async () => {
     serve({ submitter: false, reviewer: false, distribution: false, admin: true });
     renderMenu(true);

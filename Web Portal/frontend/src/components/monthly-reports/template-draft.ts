@@ -49,7 +49,8 @@ export function move<T>(list: readonly T[], i: number, by: -1 | 1): T[] {
 /** A field changed to another type: the settings that type has are kept, the others dropped. */
 export function retype(f: TemplateField, type: FieldType): TemplateField {
   const base = newField(type);
-  const out: TemplateField = { id: f.id, type, label: f.label, required: f.required, ...(f.help ? { help: f.help } : {}) };
+  // An automatic block is filled in by the system: it is never required.
+  const out: TemplateField = { id: f.id, type, label: f.label, required: type === 'AUTO' ? false : f.required, ...(f.help ? { help: f.help } : {}) };
   const numeric = type === 'NUMBER' || type === 'MONEY' || type === 'PERCENT';
   if (numeric && f.target !== undefined) out.target = f.target;
   if (numeric && f.better) out.better = f.better;
