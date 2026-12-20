@@ -433,6 +433,7 @@ import { createBirthdayService } from './modules/birthdays/birthday-service';
 import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
 import { createPrismaReportStore } from './modules/monthly-reports/prisma-report-store';
 import { createSetupService as createMonthlyReportSetupService } from './modules/monthly-reports/setup-service';
+import { createCycleSweep as createMonthlyReportSweep } from './modules/monthly-reports/cycle-sweep';
 import { createReportService as createMonthlyReportService } from './modules/monthly-reports/report-service';
 import { createPrismaFiguresSource as createMonthlyReportFigures } from './modules/monthly-reports/prisma-report-figures-source';
 import { createReportFileStore as createMonthlyReportFileStore, monthlyReportFilesDirFor } from './modules/monthly-reports/report-files';
@@ -3878,6 +3879,30 @@ async function main(): Promise<void> {
     notify: (n) => notificationService.notify(n),
     audit: (e) => auditService.record(e),
   });
+  // The monthly cycle: every 15 minutes (first run after 3), one lease-locked instance opens the current month's report of
+  // each assigned target and sends the reminders (each key claimed in reminder_logs first, so each goes once). With no
+  // assignment it does nothing. MONTHLY_REPORTS_SWEEP_MS and MONTHLY_REPORTS_SPREAD_MS are for a TEST server only.
+  const monthlyReportSweep = createMonthlyReportSweep({
+    store: monthlyReportStore,
+    notify: (n) => notificationService.notify(n),
+    rules: async (companyId) => {
+      const r = await notifyPolicy.rules(companyId);
+      return { calendar: r.calendar, hours: r.hours };
+    },
+    zone: companyTz,
+    now: monthlyReportNow,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    spreadMs: env.NODE_ENV !== 'production' && process.env.MONTHLY_REPORTS_SPREAD_MS !== undefined ? monthlyReportTestEnv('MONTHLY_REPORTS_SPREAD_MS') : 120_000,
+    stopping: () => jobs.stopping,
+    claimKey: async (key) => (await prisma.reminderLog.createMany({ data: [{ dedupeKey: key }], skipDuplicates: true })).count === 1,
+    logger,
+  });
+  const runMonthlyReportSweep = () =>
+    runExclusive(jobLock, 'monthly-reports-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await monthlyReportSweep.run();
+    }).catch(sweepFailed('monthly-reports-sweep', 'monthly reports sweep'));
+  const monthlyReportSweepMs = monthlyReportTestEnv('MONTHLY_REPORTS_SWEEP_MS');
+  jobs.every(monthlyReportSweepMs || 15 * 60_000, runMonthlyReportSweep, { firstAfterMs: monthlyReportSweepMs || 3 * 60_000 });
 
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.

@@ -223,9 +223,18 @@ export function createMemoryReportStore(seed: {
     async reports(q) {
       return clone(
         reports
-          .filter((r) => (!q.ids || q.ids.includes(r.id)) && (!q.assignmentIds || q.assignmentIds.includes(r.assignmentId)) && (!q.targetKeys || q.targetKeys.includes(r.targetKey)) && (!q.month || r.month === q.month) && (!q.status || r.status === q.status))
+          .filter((r) => (!q.ids || q.ids.includes(r.id)) && (!q.assignmentIds || q.assignmentIds.includes(r.assignmentId)) && (!q.targetKeys || q.targetKeys.includes(r.targetKey)) && (!q.month || r.month === q.month) && (!q.status || r.status === q.status) && (!q.statuses || q.statuses.includes(r.status)))
           .sort((a, b) => b.month.localeCompare(a.month) || a.targetKey.localeCompare(b.targetKey)),
       );
+    },
+    async createReport(data, event) {
+      if (reports.some((r) => r.targetKey === data.targetKey && r.month === data.month)) return null;
+      const r: MemoryReport = { ...REPORT_DEFAULTS(clock()), ...clone(data), id: id('r'), templateId: data.templateId, structure: clone(data.structure) };
+      reports.push(r);
+      events.push(eventOf({ ...event, reportId: r.id }));
+      const t = templates.find((x) => x.id === data.templateId);
+      if (t && !t.usedAt) t.usedAt = clock();
+      return clone(r);
     },
     async updateReport(rid, guard, change, evs = []) {
       const r = reports.find((x) => x.id === rid);

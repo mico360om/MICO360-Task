@@ -228,6 +228,25 @@ export interface ReportQuery {
   targetKeys?: string[];
   month?: string;
   status?: ReportStatusValue;
+  /** Any of these statuses (the cycle sweep reads every report still open or waiting). */
+  statuses?: readonly ReportStatusValue[];
+}
+
+/** What the cycle sweep opens a report with (its structure is the template's frozen copy). */
+export interface NewReport {
+  assignmentId: string;
+  targetKey: string;
+  kind: TargetKind;
+  projectId: string | null;
+  departmentId: string | null;
+  month: string;
+  templateId: string;
+  templateVersion: number;
+  structure: TemplateSection[];
+  lang: TemplateLang;
+  openedOn: string;
+  dueOn: string;
+  openedLate: boolean;
 }
 
 /** A target as the access check needs it: its (main) company, and whether it is a shared department. */
@@ -313,6 +332,11 @@ export interface ReportStore {
   companyManagers(companyId: string): Promise<string[]>;
   /** Every distribution row (all scopes): who is on which consolidated report's list. */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
+  /**
+   * Opens a report unless one exists for this target and month (UNIQUE(targetKey, month), createMany skipDuplicates):
+   * writes it with its OPENED event and marks the template used, in one transaction. Null: it already existed.
+   */
+  createReport(data: NewReport, event: Omit<ReportEventData, 'reportId'>): Promise<ReportRow | null>;
   /** Active staff administrators (who may approve when no reviewer other than the submitter is left). */
   activeAdminIds(): Promise<string[]>;
 }

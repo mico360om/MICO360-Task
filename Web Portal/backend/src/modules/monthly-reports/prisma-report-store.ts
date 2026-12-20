@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { withSentinelLock } from '../../lib/sentinel-lock';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
@@ -352,11 +353,25 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
           ...(q.targetKeys ? { targetKey: { in: q.targetKeys } } : {}),
           ...(q.month ? { month: q.month } : {}),
           ...(q.status ? { status: q.status } : {}),
+          ...(q.statuses ? { status: { in: [...q.statuses] } } : {}),
         },
         select: REPORT,
         orderBy: [{ month: 'desc' }, { targetKey: 'asc' }],
       });
       return rows.map(reportOf);
+    },
+    async createReport(data, event) {
+      const id = randomUUID();
+      return inTx(prisma, tx, async (t) => {
+        const made = await t.monthlyReport.createMany({
+          data: [{ id, ...data, structure: json(data.structure), answers: {} }],
+          skipDuplicates: true,
+        });
+        if (made.count !== 1) return null;
+        await t.monthlyReportEvent.create({ data: eventRow({ ...event, reportId: id }) });
+        await t.reportTemplate.updateMany({ where: { id: data.templateId, usedAt: null }, data: { usedAt: new Date() } });
+        return reportOf(await t.monthlyReport.findUniqueOrThrow({ where: { id }, select: REPORT }));
+      });
     },
     async updateReport(id, guard, change, events = []) {
       return inTx(prisma, tx, async (t) => {
