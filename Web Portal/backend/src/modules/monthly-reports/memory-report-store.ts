@@ -2,6 +2,7 @@ import type { TemplateSection } from './template-rules';
 import type {
   AssignmentRow,
   DistributionRow,
+  ManagementRow,
   OpenReport,
   ReportEventData,
   ReportEventRow,
@@ -80,6 +81,10 @@ export function createMemoryReportStore(seed: {
   const reports: MemoryReport[] = clone(seed.reports ?? []).map((r) => ({ ...REPORT_DEFAULTS(at), ...r }));
   const events: Array<ReportEventRow & { at: Date }> = [];
   const files: ReportFileRow[] = [];
+  const management: ManagementRow[] = [];
+  const summaryCache = new Map<string, unknown>();
+  /** Test hook: runs inside createManagement after the newest version was read (a build racing this one). */
+  let beforeCreateManagement: (() => void) | undefined;
   const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
     const when = e.at ?? clock();
     return { id: id('e'), reportId: e.reportId, actorId: e.actorId, type: e.type, fieldId: e.fieldId ?? null, body: e.body ?? null, meta: e.meta === undefined ? null : clone(e.meta), version: e.version ?? 0, createdAt: when, at: when };
@@ -304,6 +309,46 @@ export function createMemoryReportStore(seed: {
     async activeAdminIds() {
       return [...(seed.admins ?? [])];
     },
+    async managementReports(q) {
+      return clone(
+        management
+          .filter((m) => (!q.ids || q.ids.includes(m.id)) && (!q.scopeKeys || q.scopeKeys.includes(m.scopeKey)) && (!q.month || m.month === q.month))
+          .sort((a, b) => b.month.localeCompare(a.month) || a.scopeKey.localeCompare(b.scopeKey) || b.version - a.version),
+      );
+    },
+    async managementReport(mid) {
+      const m = management.find((x) => x.id === mid);
+      return m ? clone(m) : null;
+    },
+    async createManagement(data, opts = {}) {
+      const newest = () => management.filter((m) => m.scopeKey === data.scopeKey && m.month === data.month).sort((a, b) => b.version - a.version)[0];
+      const first = newest();
+      if (opts.onlyIfChanged && first && first.inputsHash === data.inputsHash) return null;
+      const hook = beforeCreateManagement;
+      beforeCreateManagement = undefined;
+      hook?.();
+      // Read again, as the database's unique key would make a racing build take the next number.
+      const top = newest();
+      if (opts.onlyIfChanged && top && top.inputsHash === data.inputsHash) return null;
+      const when = clock();
+      const m: ManagementRow = { ...clone(data), id: id('m'), version: (top?.version ?? 0) + 1, pdfKey: null, createdAt: when, updatedAt: when };
+      management.push(m);
+      return clone(m);
+    },
+    async updateManagementSummary(mid, guard, change) {
+      const m = management.find((x) => x.id === mid);
+      if (!m) return null;
+      if (guard.sources && !guard.sources.includes(m.summarySource)) return null;
+      if (guard.lang && m.summaryLang !== guard.lang) return null;
+      Object.assign(m, clone(change), { updatedAt: clock() });
+      return clone(m);
+    },
+    async summaryCache(hash) {
+      return summaryCache.has(hash) ? clone(summaryCache.get(hash)) : null;
+    },
+    async saveSummaryCache(hash, _lang, summary) {
+      if (!summaryCache.has(hash)) summaryCache.set(hash, clone(summary));
+    },
     async allDistribution() {
       return [...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey })));
     },
@@ -337,6 +382,12 @@ export function createMemoryReportStore(seed: {
       Object.assign(reports.find((r) => r.id === rid)!, clone(change));
     },
     files: () => clone(files),
+    management: () => clone(management),
+    summaryCacheSize: () => summaryCache.size,
+    /** Simulate another build of the same scope and month landing between the read and the write (once). */
+    raceNextManagement(work: () => void) {
+      beforeCreateManagement = work;
+    },
     markUsed(tid: string) {
       templates.find((x) => x.id === tid)!.usedAt = at;
     },

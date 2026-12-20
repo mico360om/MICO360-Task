@@ -257,6 +257,44 @@ export interface TargetCompany {
   shared: boolean;
 }
 
+
+export type SummarySourceValue = 'none' | 'plain' | 'ai' | 'edited';
+
+/** A consolidated monthly management report (one version of it). */
+export interface ManagementRow {
+  id: string;
+  /** `company:<id>` or `all`. */
+  scopeKey: string;
+  companyId: string | null;
+  month: string;
+  version: number;
+  content: unknown;
+  summary: unknown;
+  summarySource: SummarySourceValue;
+  summaryLang: TemplateLang;
+  /** What it was made from (consolidate.ts inputsHash). */
+  inputsHash: string;
+  builtById: string | null;
+  builtAuto: boolean;
+  pdfKey: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt'>;
+
+export interface ManagementQuery {
+  ids?: string[];
+  scopeKeys?: string[];
+  month?: string;
+}
+
+export interface ManagementSummaryChange {
+  summary: unknown;
+  summarySource: SummarySourceValue;
+  summaryLang: TemplateLang;
+}
+
 export interface ReportStore {
   /**
    * One setup change at a time across the site (a template's next version, the one-assignment-per-target check):
@@ -339,4 +377,20 @@ export interface ReportStore {
   createReport(data: NewReport, event: Omit<ReportEventData, 'reportId'>): Promise<ReportRow | null>;
   /** Active staff administrators (who may approve when no reviewer other than the submitter is left). */
   activeAdminIds(): Promise<string[]>;
+
+  // Consolidated reports (management-service)
+  /** Newest month first, then scope, newest version first. */
+  managementReports(q: ManagementQuery): Promise<ManagementRow[]>;
+  managementReport(id: string): Promise<ManagementRow | null>;
+  /**
+   * Adds the next version of a scope's month (UNIQUE(scopeKey, month, version): two builds at once never share a
+   * number). `onlyIfChanged`: not when the newest version was made from the same inputs (null then).
+   */
+  createManagement(data: NewManagement, opts?: { onlyIfChanged?: boolean }): Promise<ManagementRow | null>;
+  /** Writes the summary only while its source and language still are one of these (an AI answer never overwrites an edit). Null: it no longer matched. */
+  updateManagementSummary(id: string, guard: { sources?: readonly SummarySourceValue[]; lang?: TemplateLang }, change: ManagementSummaryChange): Promise<ManagementRow | null>;
+  /** The AI summary cached for these facts and language (monthly_summary_cache). */
+  summaryCache(hash: string): Promise<unknown | null>;
+  /** Keeps it (the first one written for a hash stays). */
+  saveSummaryCache(hash: string, lang: TemplateLang, summary: unknown): Promise<void>;
 }

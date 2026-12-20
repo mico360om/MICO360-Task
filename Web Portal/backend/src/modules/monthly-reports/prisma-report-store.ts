@@ -9,6 +9,7 @@ import type {
   AssignmentData,
   AssignmentRow,
   DistributionKind,
+  ManagementRow,
   OpenReport,
   ReportEventData,
   ReportEventRow,
@@ -16,6 +17,7 @@ import type {
   ReportRow,
   ReportStatusValue,
   ReportStore,
+  SummarySourceValue,
   TargetCompany,
   TargetKind,
   TemplateLang,
@@ -163,6 +165,37 @@ const guardWhere = (id: string, g: ReportGuard): Prisma.MonthlyReportWhereInput 
   ...(g.notFinal ? { figuresFinal: false } : {}),
   ...(g.lockFree ? { OR: [{ lockedById: null }, { lockedById: g.lockFree.by }, { lockedUntil: null }, { lockedUntil: { lte: g.lockFree.now } }] } : {}),
 });
+
+const MANAGEMENT = {
+  id: true,
+  scopeKey: true,
+  companyId: true,
+  month: true,
+  version: true,
+  content: true,
+  summary: true,
+  summarySource: true,
+  summaryLang: true,
+  inputsHash: true,
+  builtById: true,
+  builtAuto: true,
+  pdfKey: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+type ManagementDb = Prisma.ManagementReportGetPayload<{ select: typeof MANAGEMENT }>;
+const SUMMARY_SOURCES: readonly SummarySourceValue[] = ['none', 'plain', 'ai', 'edited'];
+const managementOf = (m: ManagementDb): ManagementRow => ({
+  ...m,
+  content: m.content ?? null,
+  summary: m.summary ?? null,
+  summarySource: (SUMMARY_SOURCES as readonly string[]).includes(m.summarySource) ? (m.summarySource as SummarySourceValue) : 'none',
+  summaryLang: langOf(m.summaryLang),
+});
+/** A unique key was taken meanwhile (another build of the same version number), or the two writes deadlocked. */
+const isUniqueClash = (err: unknown) => ['P2002', 'P2034'].includes((err as { code?: string })?.code ?? '');
+/** How many times a build tries the next version number when another build took it first. */
+const VERSION_TRIES = 5;
 
 /** Run `work` in the given transaction, or in a new one. */
 function inTx<T>(prisma: PrismaClient, tx: Tx | undefined, work: (t: Tx) => Promise<T>): Promise<T> {
@@ -448,6 +481,53 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     async activeAdminIds() {
       const rows = await db.user.findMany({ where: { deletedAt: null, status: 'ACTIVE', roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } });
       return rows.map((r) => r.id);
+    },
+    async managementReports(q) {
+      for (const list of [q.ids, q.scopeKeys]) if (list && list.length === 0) return [];
+      const rows = await db.managementReport.findMany({
+        where: { ...(q.ids ? { id: { in: q.ids } } : {}), ...(q.scopeKeys ? { scopeKey: { in: q.scopeKeys } } : {}), ...(q.month ? { month: q.month } : {}) },
+        select: MANAGEMENT,
+        orderBy: [{ month: 'desc' }, { scopeKey: 'asc' }, { version: 'desc' }],
+      });
+      return rows.map(managementOf);
+    },
+    async managementReport(id) {
+      const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
+      return m ? managementOf(m) : null;
+    },
+    async createManagement(data, opts = {}) {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await inTx(prisma, tx, async (t) => {
+            const top = await t.managementReport.findFirst({ where: { scopeKey: data.scopeKey, month: data.month }, select: { version: true, inputsHash: true }, orderBy: { version: 'desc' } });
+            if (opts.onlyIfChanged && top && top.inputsHash === data.inputsHash) return null;
+            const made = await t.managementReport.create({
+              data: { ...data, version: (top?.version ?? 0) + 1, content: json(data.content), summary: data.summary === null ? Prisma.DbNull : json(data.summary) },
+              select: MANAGEMENT,
+            });
+            return managementOf(made);
+          });
+        } catch (err) {
+          // Two builds read the same newest version: the one that lost takes the next number (or finds it was the same).
+          if (!isUniqueClash(err) || attempt >= VERSION_TRIES || tx) throw err;
+        }
+      }
+    },
+    async updateManagementSummary(id, guard, change) {
+      const done = await db.managementReport.updateMany({
+        where: { id, ...(guard.sources ? { summarySource: { in: [...guard.sources] } } : {}), ...(guard.lang ? { summaryLang: guard.lang } : {}) },
+        data: { summary: change.summary === null ? Prisma.DbNull : json(change.summary), summarySource: change.summarySource, summaryLang: change.summaryLang },
+      });
+      if (done.count !== 1) return null;
+      const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
+      return m ? managementOf(m) : null;
+    },
+    async summaryCache(hash) {
+      const row = await db.monthlySummaryCache.findUnique({ where: { hash }, select: { summary: true } });
+      return row ? (row.summary ?? null) : null;
+    },
+    async saveSummaryCache(hash, lang, summary) {
+      await db.monthlySummaryCache.createMany({ data: [{ hash, lang, summary: json(summary) }], skipDuplicates: true });
     },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
