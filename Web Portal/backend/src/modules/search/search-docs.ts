@@ -42,8 +42,9 @@ function build(headItems: Text[], lead: Text, rest: Text[]): SearchDoc {
   return { head, lead: leadText, doc: cap(body ? `${head}\n${body}` : head) };
 }
 
-export function projectDoc(p: { code: string; number: Text; name: string; description: Text; clientName: Text; notes: Text }): SearchDoc {
-  return build([p.code, p.number, p.name], p.description, [p.clientName, p.notes]);
+export function projectDoc(p: { code: string; number: Text; name: string; description: Text; clientName: Text; notes: Text; departments?: string[] }): SearchDoc {
+  // Department Management: a project is found by its departments' names too (none: the same document as before).
+  return build([p.code, p.number, p.name], p.description, [p.clientName, p.notes, ...(p.departments ?? [])]);
 }
 
 export interface MeetingDocSource {

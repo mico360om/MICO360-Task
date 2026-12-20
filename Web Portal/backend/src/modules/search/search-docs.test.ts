@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { fileDoc, inspectionDoc, meetingDoc, minutesDoc, noteDoc, projectDoc, vocabularyWords } from './search-docs';
 
+describe('Department Management: a project document with departments', () => {
+  it('has their names; with none it is exactly the document it was before', () => {
+    const p = { code: 'NWF', number: null, name: 'Northwind Fit-out', description: null, clientName: null, notes: null };
+    expect(projectDoc({ ...p, departments: [] })).toEqual(projectDoc(p));
+    expect(projectDoc({ ...p, departments: ['Engineering'] }).doc).toContain('engineering'); // normalised for search
+  });
+});
+
 describe('search documents (normalised as text-normalize folds a query)', () => {
   it('a project: code, number and name are its head; description its lead; client and notes after', () => {
     const d = projectDoc({ code: 'RIG', number: 'C-2026/14', name: 'Rig Overhaul', description: 'Shut-down of Rig 3', clientName: 'NWT', notes: 'Crane booked' });

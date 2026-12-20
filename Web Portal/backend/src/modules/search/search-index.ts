@@ -69,7 +69,10 @@ const KIND_SQL: Record<IndexKind, KindSql> = {
     from: Prisma.sql`FROM projects x`,
     id: Prisma.sql`x.id`,
     live: Prisma.sql`x.deletedAt IS NULL`,
-    stamp: Prisma.sql`CONCAT_WS('|', CRC32(CONCAT_WS('/', x.code, x.name, COALESCE(x.number, ''), COALESCE(x.clientName, ''), COALESCE(x.description, ''), COALESCE(x.notes, ''), x.status)))`,
+    // Department Management (design §8): its departments' names join the stamp as NULL when it has none (CONCAT_WS skips a
+    // NULL), so the upgrade re-indexes no project — only one that gets a department later.
+    stamp: Prisma.sql`CONCAT_WS('|', CRC32(CONCAT_WS('/', x.code, x.name, COALESCE(x.number, ''), COALESCE(x.clientName, ''), COALESCE(x.description, ''), COALESCE(x.notes, ''), x.status)),
+      (SELECT GROUP_CONCAT(pdd.name ORDER BY pdd.name SEPARATOR '/') FROM project_departments pdx JOIN departments pdd ON pdd.id = pdx.departmentId WHERE pdx.projectId = x.id))`,
     changedAt: Prisma.sql`x.updatedAt`,
   },
   meeting: {
@@ -188,8 +191,8 @@ export function createSearchIndex({
     const meta = (m: Partial<Meta>): Meta => ({ projectId: null, meetingId: null, taskId: null, personId: null, status: null, at: null, ...m });
     switch (kind) {
       case 'project': {
-        const rows = await prisma.project.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true } });
-        for (const p of rows) out.set(p.id, { doc: projectDoc(p), meta: meta({ projectId: p.id, status: p.status, at: p.createdAt }) });
+        const rows = await prisma.project.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, departments: { select: { department: { select: { name: true } } } } } });
+        for (const p of rows) out.set(p.id, { doc: projectDoc({ ...p, departments: p.departments.map((d) => d.department.name).sort((a, b) => a.localeCompare(b)) }), meta: meta({ projectId: p.id, status: p.status, at: p.createdAt }) });
         break;
       }
       case 'meeting': {

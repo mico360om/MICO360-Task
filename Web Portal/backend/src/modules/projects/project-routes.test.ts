@@ -95,6 +95,9 @@ const tokenService = createTokenService({
   refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} },
 });
 
+/** Department Management: the project shown with a department in these tests. */
+let deptProject = '';
+
 async function makeApp() {
   const projectService = createProjectService({ projects: inMemoryRepo() });
   const authService = createAuthService({
@@ -121,6 +124,8 @@ async function makeApp() {
     auditService,
     projectOverview: overviewSource,
     projectHealth: healthStub,
+    // Department Management: the first project asked about is in Engineering.
+    departments: { service: { projectDepartments: async (ids: string[]) => new Map(ids.filter((id) => id === deptProject).map((id) => [id, [{ id: 'eng', name: 'Engineering', active: true, companyId: null }]])) } } as unknown as NonNullable<AppDeps['departments']>,
     appConfig: { timeZone: 'Asia/Muscat', productName: 'MICO360 Tasks', companyName: 'MICO360' },
   });
 }
@@ -467,5 +472,19 @@ describe('Projects overview (GET /projects/overview)', () => {
   it('refuses a request without a sign-in (401)', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/projects/overview' });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('Department Management: projects carry their departments', () => {
+  it('the list, the overview and one project each carry departments ([] when none)', async () => {
+    const admin = { authorization: `Bearer ${await token(['ADMIN'])}` };
+    deptProject = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { code: 'NWF', name: 'Northwind Fit-out' } })).json().data.id;
+    await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { code: 'CTW', name: 'Contoso Tower' } });
+    const eng = [{ id: 'eng', name: 'Engineering', active: true, companyId: null }];
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: admin })).json().data;
+    expect(Object.fromEntries(list.map((p: { code: string; departments: unknown }) => [p.code, p.departments]))).toEqual({ NWF: eng, CTW: [] });
+    const overview = (await app.inject({ method: 'GET', url: '/api/v1/projects/overview', headers: admin })).json().data;
+    expect(overview.find((p: { code: string }) => p.code === 'NWF').departments).toEqual(eng);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/projects/${deptProject}`, headers: admin })).json().data.departments).toEqual(eng);
   });
 });
