@@ -1563,6 +1563,7 @@
   "Company default": "Company default",
   "Company default — you can change it": "Company default — you can change it",
   "Company default: {channels}": "Company default: {channels}",
+  "Company figures for": "Company figures for",
   "Company list": "Company list",
   "Company logo": "Company logo",
   "Company name": "Company name",
@@ -2475,6 +2476,8 @@
   "Document": "Document",
   "Document Processing": "Document Processing",
   "Does not repeat": "Does not repeat",
+  "Doesn’t fit this company": "Doesn’t fit this company",
+  "Doesn’t fit this person’s companies. Choose another department, or keep it.": "Doesn’t fit this person’s companies. Choose another department, or keep it.",
   "Done": "Done",
   "Done by": "Done by",
   "Done editing": "Done editing",
@@ -11012,6 +11015,10 @@
     "one": "{count} more meeting on {day}",
     "other": "{count} more meetings on {day}"
   },
+  "{count} more on the department’s page": {
+    "one": "{count} more on the department’s page",
+    "other": "{count} more on the department’s page"
+  },
   "{count} more planned blocks on {day}": {
     "one": "{count} more planned blocks on {day}",
     "other": "{count} more planned blocks on {day}"
@@ -11921,6 +11928,7 @@
   "{name} · Performance": "{name} · Performance",
   "{name} · planned by {planner}": "{name} · planned by {planner}",
   "{name} — a day off": "{name} — a day off",
+  "{name} — doesn’t fit this company": "{name} — doesn’t fit this company",
   "{name} — drag to move, its lower edge to resize": "{name} — drag to move, its lower edge to resize",
   "{name}, appreciated today": "{name}, appreciated today",
   "{name}, enter your room PIN.": "{name}, enter your room PIN.",

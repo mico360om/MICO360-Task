@@ -13,6 +13,8 @@ export interface DepartmentChip {
   active: boolean;
   /** null: shared by every company. */
   companyId: string | null;
+  /** On a project: a company department of a company the project is no longer in (kept, and flagged). */
+  misfit?: true;
 }
 
 export interface DepartmentPersonRef {
@@ -59,6 +61,10 @@ export interface DepartmentOption {
 export interface DepartmentSearchHit extends DepartmentChip {
   code: string | null;
   companyName: string | null;
+  /** Its active people the viewer knows, A–Z, a few (an older server sends none). */
+  people?: Array<{ id: string; name: string; jobTitle: string | null; avatarUrl: string | null }>;
+  /** How many there are in all. */
+  peopleCount?: number;
 }
 
 /** The read-only person card (name, job title, department); `extra` is for other features' lines (Birthdays). */

@@ -1,3 +1,4 @@
+import { departmentMisfit } from '../lib/department-filter';
 import { PersonSmsSettings } from './settings/SmsSettings';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MANAGER_HINT, ROLE_LABELS } from '../lib/roles';
@@ -667,7 +668,7 @@ function useTrainingFields(user: ApiUser) {
     { value: '', label: t('No department') },
     ...departments.map((d) => ({ value: d.id, label: d.name, hint: d.companyName ?? t('Shared') })),
     // Their department when it is no longer offered (inactive, or not one of their companies'): still named.
-    ...(savedDepartment && deptQ.data && !departments.some((d) => d.id === savedDepartment) ? [{ value: savedDepartment, label: user.departmentName ?? t('A department no longer offered'), hint: t('No longer offered') }] : []),
+    ...(savedDepartment && deptQ.data && !departments.some((d) => d.id === savedDepartment) ? [{ value: savedDepartment, label: user.departmentName ?? t('A department no longer offered'), hint: departmentMisfit(user.departmentCompanyId, user.companies?.map((c) => c.id)) ? t('Doesn’t fit this company') : t('No longer offered') }] : []),
     { value: NEW_DEPARTMENT, label: t('New shared department…') },
   ];
   const patch = {
@@ -698,6 +699,9 @@ function useTrainingFields(user: ApiUser) {
             <FieldLabel htmlFor="eu-new-department">{t('New department’s name')}</FieldLabel>
             <input id="eu-new-department" value={newDepartment} onChange={(e) => setNewDepartment(e.target.value)} maxLength={80} autoComplete="off" dir="auto" className={fieldClass(false)} />
           </div>
+        ) : null}
+        {department === savedDepartment && departmentMisfit(user.departmentCompanyId, user.companies?.map((c) => c.id)) ? (
+          <p data-department-misfit className="text-xs font-medium text-warning">{t('Doesn’t fit this person’s companies. Choose another department, or keep it.')}</p>
         ) : null}
         <p id="eu-department-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.departmentHint)}</p>
       </div>

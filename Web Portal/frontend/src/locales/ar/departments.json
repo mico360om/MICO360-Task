@@ -121,5 +121,17 @@
   "changed the departments of": "غيّر أقسام",
   "New department’s name": "اسم القسم الجديد",
   "New shared department…": "قسم مشترك جديد…",
-  "Shared departments and their companies’ own. “New shared department…” makes one by name.": "الأقسام المشتركة وأقسام شركاته الخاصة. يُنشئ «قسم مشترك جديد…» قسمًا بالاسم."
+  "Shared departments and their companies’ own. “New shared department…” makes one by name.": "الأقسام المشتركة وأقسام شركاته الخاصة. يُنشئ «قسم مشترك جديد…» قسمًا بالاسم.",
+  "Company figures for": "أرقام الشركة لـ",
+  "Doesn’t fit this company": "لا يناسب هذه الشركة",
+  "Doesn’t fit this person’s companies. Choose another department, or keep it.": "لا يناسب شركات هذا الشخص. اختر قسمًا آخر، أو أبقِه.",
+  "{name} — doesn’t fit this company": "{name} — لا يناسب هذه الشركة",
+  "{count} more on the department’s page": {
+    "zero": "لا مزيد في صفحة القسم",
+    "one": "شخص واحد آخر في صفحة القسم",
+    "two": "شخصان آخران في صفحة القسم",
+    "few": "{count} أشخاص آخرين في صفحة القسم",
+    "many": "{count} شخصًا آخر في صفحة القسم",
+    "other": "{count} شخص آخر في صفحة القسم"
+  }
 }

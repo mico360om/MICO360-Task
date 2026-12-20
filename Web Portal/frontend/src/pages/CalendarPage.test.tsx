@@ -848,3 +848,46 @@ describe('CalendarPage: Download PDF (1.24.3)', () => {
     ]);
   });
 });
+
+// Department Management (design §4 Filters): the Calendar's project layers (project events, milestones, project dates)
+// follow a Department filter, remembered on this device; company-wide events stay. Demo names only.
+describe('CalendarPage — Department filter on the project layers', () => {
+  const DEPTS = [
+    { id: 'd-eng', name: 'Engineering', code: null, active: true, companyId: null, companyName: null, scope: 'shared', heads: [], people: 1, projects: 1, misfits: 0, canManage: false, description: null },
+  ];
+  const layers = {
+    events: [
+      { id: 'e1', title: 'Contoso site visit', kind: 'OTHER', allDay: true, start: '2026-10-12', end: '2026-10-12', location: null, notes: null, projectId: 'p1', projectName: 'MICO360 Platform', companyId: null, companyName: null, canEdit: false },
+      { id: 'e2', title: 'Fabrikam audit', kind: 'OTHER', allDay: true, start: '2026-10-12', end: '2026-10-12', location: null, notes: null, projectId: 'p2', projectName: 'Rig Inspection', companyId: null, companyName: null, canEdit: false },
+      { id: 'e3', title: 'Company holiday', kind: 'OTHER', allDay: true, start: '2026-10-13', end: '2026-10-13', location: null, notes: null, projectId: null, projectName: null, companyId: null, companyName: null, canEdit: false },
+    ],
+    milestones: [], projectDates: [], bookings: [], external: [], canAddEvents: false,
+  };
+  const serve = () => {
+    override = (u) => {
+      if (u.includes('/calendar/layers')) return json({ data: layers });
+      if (/\/departments(\?|$)/.test(u)) return json({ data: DEPTS });
+      if (u.endsWith('/projects')) return json({ data: PROJECTS.map((p) => ({ ...p, departments: p.id === 'p1' ? [{ id: 'd-eng', name: 'Engineering', active: true, companyId: null }] : [] })) });
+      return undefined;
+    };
+  };
+
+  it('no department chosen: every layer shows, as before', async () => {
+    serve();
+    renderPage();
+    expect(await screen.findByRole('button', { name: /Fabrikam audit/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Contoso site visit/ })).toBeInTheDocument();
+  });
+
+  it('a chosen department keeps its projects’ layers and company-wide events, and is remembered', async () => {
+    serve();
+    renderPage();
+    await screen.findByRole('button', { name: /Fabrikam audit/ });
+    await userEvent.click(screen.getByRole('button', { name: /^Department filter: All departments/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Engineering/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Fabrikam audit/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /Contoso site visit/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Company holiday/ })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('dept-filter:calendar') ?? 'null')).toEqual({ ids: ['d-eng'], none: false });
+  });
+});

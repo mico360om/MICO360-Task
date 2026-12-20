@@ -7,17 +7,17 @@ import { plural, t } from '../../lib/i18n';
 import { EMPTY_DEPARTMENT_FILTER, isFiltering, keepKnown, loadDepartmentFilter, saveDepartmentFilter, type DepartmentFilterValue } from '../../lib/department-filter';
 
 /** The departments I see (shared and my companies'; administrators all), shared by every filter on the page. */
-export function useDepartmentList() {
-  return useQuery({ queryKey: [...DEPARTMENTS_KEY, 'list'], queryFn: () => departmentsApi(apiClient).list(), staleTime: 60_000 });
+export function useDepartmentList(enabled = true) {
+  return useQuery({ queryKey: [...DEPARTMENTS_KEY, 'list'], queryFn: () => departmentsApi(apiClient).list(), staleTime: 60_000, enabled });
 }
 
 /**
  * The page's Department filter, remembered per page on this device. `ready` is false until the list has loaded (a
  * remembered department I no longer see is dropped then).
  */
-export function useDepartmentFilter(page: string) {
+export function useDepartmentFilter(page: string, enabled = true) {
   const [value, setValue] = useState<DepartmentFilterValue>(() => loadDepartmentFilter(page));
-  const list = useDepartmentList();
+  const list = useDepartmentList(enabled);
   const departments = useMemo(() => (Array.isArray(list.data) ? list.data : []), [list.data]);
   useEffect(() => {
     if (!list.data) return;

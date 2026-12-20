@@ -111,6 +111,8 @@ export interface BoardProps {
   linking?: boolean;
   /** All projects: the projects the person left out. */
   hiddenProjects?: ReadonlySet<string>;
+  /** All projects: the projects the page's Department filter leaves out, and its words for the PDF (Department Management). */
+  departmentLeftOut?: { ids: ReadonlySet<string>; words: string };
   /**
    * The page's own header (the Board page: its title and project picker), given the board's buttons
    * (Manage columns; s137: New task is the top bar's) to place among its actions. Without one — a project page's Board tab,
@@ -143,7 +145,7 @@ export interface BoardProps {
  * task panel (Previous / Next follow the columns), the people strip, column management, live
  * updates and the N shortcut — or, on the Board page, All projects under six shared statuses.
  */
-export function Board({ projectId, projects, list, linking = false, hiddenProjects = NO_PROJECTS, header, onRemoved, readOnly = null, viewPlace = 'board', projectStrip = false }: BoardProps) {
+export function Board({ projectId, projects, list, linking = false, hiddenProjects = NO_PROJECTS, departmentLeftOut, header, onRemoved, readOnly = null, viewPlace = 'board', projectStrip = false }: BoardProps) {
   const qc = useQueryClient();
   // Manager View (owner, 10 Nov): the board's settings (columns, team) only for a project they run, and no
   // carry-forward run from here (the server refuses it then; the nightly one still runs).
@@ -392,8 +394,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       ),
   });
   const allColumns = useMemo(
-    () => (isAll ? composeAllProjectsBoard(allQ.data ?? [], projects, { hidden: hiddenProjects }) : []),
-    [isAll, allQ.data, projects, hiddenProjects],
+    () => (isAll ? composeAllProjectsBoard(allQ.data ?? [], projects, { hidden: departmentLeftOut?.ids.size ? new Set([...hiddenProjects, ...departmentLeftOut.ids]) : hiddenProjects }) : []),
+    [isAll, allQ.data, projects, hiddenProjects, departmentLeftOut],
   );
 
   // A card dropped on a status moves into its own project's first column of that kind.
@@ -792,6 +794,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
             words.words.trim() ? tx('Search: “{words}”', { words: words.words.trim() }) : '',
             ...guestCategoryWords(filterRows, picked, undefined, categoryChoices),
             isMonth && showUndated ? tx('With cards without dates') : '',
+            isAll && departmentLeftOut?.words ? departmentLeftOut.words : '',
             isAll && hiddenProjects.size ? tx('Left out: {projects}', { projects: projects.filter((p) => hiddenProjects.has(p.id)).map((p) => p.name).join(tx(', ')) }) : '',
           ].filter(Boolean),
         })

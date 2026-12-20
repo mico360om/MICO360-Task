@@ -69,6 +69,8 @@ export interface ApiUser {
   /** Their department (Training Center assignments can target one). */
   departmentId?: string | null;
   departmentName?: string | null;
+  /** Department Management: their department's company (null: shared) — flagged when it isn't one of theirs. */
+  departmentCompanyId?: string | null;
   /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
   jobTitle?: string | null;
 }

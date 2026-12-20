@@ -254,3 +254,57 @@ describe('Kanban Board: Download PDF (1.24.3)', () => {
     expect(body.filters).toContain('Search: “MICO-2”');
   });
 });
+
+// Department Management (design §4 Filters): All projects follows a Department filter by the projects' departments,
+// remembered on this device; with none chosen the board is exactly as before. Demo names only.
+describe('Kanban Board: All projects — Department filter', () => {
+  const DEPTS = [
+    { id: 'd-eng', name: 'Engineering', code: null, active: true, companyId: null, companyName: null, scope: 'shared', heads: [], people: 1, projects: 1, misfits: 0, canManage: true, description: null },
+    { id: 'd-ops', name: 'Field Operations', code: null, active: true, companyId: null, companyName: null, scope: 'shared', heads: [], people: 1, projects: 0, misfits: 0, canManage: true, description: null },
+  ];
+  const withDepts = () => {
+    const base = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const inner = base.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    base.mockImplementation(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (/\/departments(\?|$)/.test(u)) {
+        calls.push({ url: u, method: 'GET' });
+        return json({ data: DEPTS });
+      }
+      if (/\/projects(\?|$)/.test(u) && (init?.method ?? 'GET') === 'GET') {
+        calls.push({ url: u, method: 'GET' });
+        return json({ data: PROJECTS.map((p) => ({ ...p, departments: p.id === 'p1' ? [{ id: 'd-eng', name: 'Engineering', active: true, companyId: null }] : [] })) });
+      }
+      return inner(url, init);
+    });
+  };
+
+  it('no department chosen: every open project’s cards, as before', async () => {
+    withDepts();
+    renderPage();
+    await screen.findByRole('region', { name: 'In Progress' });
+    await waitFor(() => expect(cardsIn('To Do')).toEqual(['OPS-1', 'MICO-1']));
+    expect(await screen.findByRole('button', { name: /^Department filter: All departments/ })).toBeInTheDocument();
+  });
+
+  it('a department keeps only its projects’ cards; “No department” the projects without one; remembered', async () => {
+    withDepts();
+    renderPage();
+    await waitFor(() => expect(cardsIn('To Do')).toEqual(['OPS-1', 'MICO-1']));
+    await userEvent.click(screen.getByRole('button', { name: /^Department filter: All departments/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Engineering/ }));
+    await waitFor(() => expect(cardsIn('To Do')).toEqual(['MICO-1']));
+    expect(cardsIn('In Progress')).toEqual(['MICO-2']);
+    expect(JSON.parse(localStorage.getItem('dept-filter:board') ?? 'null')).toEqual({ ids: ['d-eng'], none: false });
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Engineering/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^No department/ }));
+    await waitFor(() => expect(cardsIn('To Do')).toEqual(['OPS-1']));
+  });
+
+  it('a single project’s board has no Department filter', async () => {
+    withDepts();
+    renderPage('/board?project=p1');
+    await screen.findByRole('region', { name: 'Doing' });
+    expect(screen.queryByRole('button', { name: /^Department filter/ })).toBeNull();
+  });
+});

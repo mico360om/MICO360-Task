@@ -5,6 +5,7 @@ import { departmentsApi, DEPARTMENTS_KEY, type DepartmentChip } from '../../api/
 import type { ApiProject } from '../../api/projects';
 import { ApiError } from '../../lib/api-client';
 import { t } from '../../lib/i18n';
+import { departmentMisfit } from '../../lib/department-filter';
 
 /**
  * Department Management: a project's departments in its Edit form — saved on their own (like its categories), by
@@ -35,8 +36,8 @@ export function ProjectDepartmentsEditor({ project }: { project: ApiProject }) {
   });
   const offered = Array.isArray(optionsQ.data) ? optionsQ.data : [];
   const rows = [
-    ...offered.map((d) => ({ id: d.id, name: d.name, whose: d.companyName ?? t('Shared'), note: null as string | null })),
-    ...current.filter((d) => !offered.some((o) => o.id === d.id)).map((d) => ({ id: d.id, name: d.name, whose: '', note: d.active ? t('No longer offered') : t('Inactive') })),
+    ...offered.map((d) => ({ id: d.id, name: d.name, whose: d.companyName ?? t('Shared'), note: null as string | null, misfit: false })),
+    ...current.filter((d) => !offered.some((o) => o.id === d.id)).map((d) => ({ id: d.id, name: d.name, whose: '', note: d.misfit === true || departmentMisfit(d.companyId, companyIds) ? t('Doesn’t fit this company') : d.active ? t('No longer offered') : t('Inactive'), misfit: d.misfit === true || departmentMisfit(d.companyId, companyIds) })),
   ];
   const changed = chosen.length !== current.length || chosen.some((id) => !current.some((d) => d.id === id));
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -52,7 +53,7 @@ export function ProjectDepartmentsEditor({ project }: { project: ApiProject }) {
             <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-1 hover:bg-ground">
               <input type="checkbox" className="h-4 w-4 accent-brand" checked={chosen.includes(d.id)} onChange={() => toggle(d.id)} disabled={save.isPending} />
               <bdi className="min-w-0 flex-1 truncate text-sm text-ink">{d.name}</bdi>
-              <span className="flex-none text-xs text-ink-2">{d.note ?? d.whose}</span>
+              <span className={`flex-none text-xs ${d.misfit ? 'font-medium text-warning' : 'text-ink-2'}`}>{d.note ?? d.whose}</span>
             </label>
           </li>
         ))}

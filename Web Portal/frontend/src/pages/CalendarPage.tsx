@@ -1,3 +1,5 @@
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { keepProjectItems } from '../lib/department-filter';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -234,6 +236,8 @@ export function CalendarPage() {
   const dayOff = useCallback((day: string) => (working.calendar ? dayOffReason(day, working.calendar) : null), [working.calendar]);
 
   const projects = useMemo(() => (Array.isArray(projectsQ.data) ? projectsQ.data : []), [projectsQ.data]);
+  // The project layers' Department filter, remembered on this device.
+  const dept = useDepartmentFilter('calendar');
   const range = rangeQ.data ?? EMPTY;
   // Names and colours: an administrator's own tasks show from projects off their "my projects" list too.
   const shownProjectIds = useMemo(
@@ -317,8 +321,10 @@ export function CalendarPage() {
   const layerItems = useMemo(() => {
     const list = buildLayerItems(layersQ.data, { events: show.events !== false, milestones: show.milestones !== false, bookings: show.bookings !== false && roomsOn, external: show.external !== false }, { taskShown: (id) => shownTaskIds.has(id), colorOf, timeZone });
     // The project filter: that project's events and dates (company-wide events, bookings and my calendars stay).
-    return filters.projectId ? list.filter((l) => !l.projectId || l.projectId === filters.projectId) : list;
-  }, [layersQ.data, show, roomsOn, shownTaskIds, colorOf, filters.projectId, timeZone]);
+    const byProject = filters.projectId ? list.filter((l) => !l.projectId || l.projectId === filters.projectId) : list;
+    // Department Management (design §4): the projects' departments narrow the project layers the same way (only removes).
+    return keepProjectItems(byProject, dept.value, projects);
+  }, [layersQ.data, show, roomsOn, shownTaskIds, colorOf, filters.projectId, timeZone, dept.value, projects]);
   // Clamped to the days on screen: a long all-day item shows on each visible day, whatever day it began.
   const layerByDay = useMemo(() => layersByDay(layerItems, timeZone, { from, to }), [layerItems, timeZone, from, to]);
   const canAddEvents = layersQ.data?.canAddEvents === true;
@@ -1088,6 +1094,7 @@ export function CalendarPage() {
             <div className="flex items-center gap-2">
               {/* Offline app (fix round 1): Show and Team are remembered on the server — they need internet. */}
               <NeedsInternetArea>
+              <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
               <ShowMenu show={show} layers={{ bookings: roomsOn, external: (Array.isArray(linksQ.data) ? linksQ.data.length : 0) > 0 }} onShow={(patch) => savePrefs.mutate({ show: patch })} team={range.team ? { available: range.team.available, on: prefs.team && range.team.available } : undefined} onTeam={(on) => savePrefs.mutate({ team: on })} />
               </NeedsInternetArea>
               <LegendButton timeNote={ownTimeZone ? t('Dates in {zone} (your setting)', { zone: zoneName(ownTimeZone) }) : t('Dates in {zone} (company time)', { zone: zoneName(timeZone) })} />

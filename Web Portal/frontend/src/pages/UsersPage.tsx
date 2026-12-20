@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
-import { personMatches } from '../lib/department-filter';
+import { departmentMisfit, personMatches } from '../lib/department-filter';
+
+/** Design "keep it, and flag it": their department belongs to a company they are no longer in. */
+const misfitNote = (u: { departmentCompanyId?: string | null; companies?: Array<{ id: string }> }) =>
+  departmentMisfit(u.departmentCompanyId, u.companies?.map((c) => c.id)) ? (
+    <span data-department-misfit className="ms-1.5 font-medium text-warning"><span aria-hidden="true">· </span><span>{t('Doesn’t fit this company')}</span></span>
+  ) : null;
 import { ROLE_LABELS } from '../lib/roles';
 import { kpiLinkState } from '../lib/kpi-from';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -699,7 +705,7 @@ export function UsersPage() {
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink [overflow-wrap:anywhere] [&_bdi]:whitespace-normal">{who(u)}</div>
                       <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email} dir="auto">{u.email}</p>
-                      {u.departmentName ? <p data-user-department className="truncate text-xs text-ink-2"><bdi>{u.departmentName}</bdi></p> : null}
+                      {u.departmentName ? <p data-user-department className="truncate text-xs text-ink-2"><bdi>{u.departmentName}</bdi>{misfitNote(u)}</p> : null}
                     </div>
                     <div className="flex-none">{statusBadges(u)}</div>
                   </div>
@@ -756,7 +762,7 @@ export function UsersPage() {
                   </td>
                   <td className="p-3 text-ink-2">
                     <span dir="auto">{u.email}</span>
-                    {u.departmentName ? <span data-user-department className="block truncate text-xs"><bdi>{u.departmentName}</bdi></span> : null}
+                    {u.departmentName ? <span data-user-department className="block truncate text-xs"><bdi>{u.departmentName}</bdi>{misfitNote(u)}</span> : null}
                   </td>
                   <td className="p-3 text-ink-2">{roleWords(u)}</td>
                   {multi ? <td className="min-w-[10rem] p-3"><CompanyNames user={u} archived={archivedIds} /></td> : null}

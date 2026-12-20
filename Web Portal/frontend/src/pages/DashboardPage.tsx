@@ -1,3 +1,5 @@
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { departmentQuery, isFiltering } from '../lib/department-filter';
 import { useWorkingTime } from '../lib/useWorkingTime';
 import { workingDaysLate, type WorkCalendar } from '../lib/working-days';
 import { useEffectiveAdmin } from '../lib/manager-view';
@@ -169,6 +171,9 @@ function writeCachedLayout(key: string, value: MyLayoutAnswer): void {
   }
 }
 
+/** The widgets with company figures, which the Department filter narrows. */
+const COMPANY_FIGURES: ReadonlySet<string> = new Set(['stats', 'status-chart', 'completion']);
+
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const isAdmin = useAuthStore((s) => s.isAdmin());
@@ -192,8 +197,12 @@ export function DashboardPage() {
     queryFn: () => orFromCopy(() => tasksApi(apiClient).dueSoon(DUE_SOON_MAX), (copy) => copy.getQueryData<ApiTask[]>(['tasks', 'all']), qc),
   });
   const activityQ = useQuery({ queryKey: ['activity'], queryFn: () => activityApi(apiClient).recent() });
-  const statusQ = useQuery({ queryKey: ['report-status'], queryFn: () => reportsApi(apiClient).status(), enabled: isAdmin });
-  const perfQ = useQuery({ queryKey: ['report-projects'], queryFn: () => reportsApi(apiClient).projectPerformance(), enabled: isAdmin });
+  // Department Management (design §4): the company figures follow a Department filter (remembered on this device). With
+  // none chosen they are asked for exactly as before; with one, the server narrows them within what the viewer sees.
+  const dept = useDepartmentFilter('dashboard', isAdmin);
+  const deptIds = isFiltering(dept.value) ? departmentQuery(dept.value) : null;
+  const statusQ = useQuery({ queryKey: deptIds ? ['report-status', { departmentIds: deptIds }] : ['report-status'], queryFn: () => reportsApi(apiClient).status(deptIds ? { departmentIds: deptIds } : undefined), enabled: isAdmin });
+  const perfQ = useQuery({ queryKey: deptIds ? ['report-projects', { departmentIds: deptIds }] : ['report-projects'], queryFn: () => reportsApi(apiClient).projectPerformance(deptIds ? { departmentIds: deptIds } : undefined), enabled: isAdmin });
   // 1.23.4: whether the person can approve (the Approvals widget is theirs only) — the card's own query.
   const approvalsQ = useApprovals();
 
@@ -643,6 +652,12 @@ export function DashboardPage() {
           <div className="skeleton h-40 rounded-xl sm:col-span-2" />
           <div className="skeleton h-72 rounded-xl" />
           <div className="skeleton h-72 rounded-xl" />
+        </div>
+      ) : null}
+      {isAdmin && widgetsReady && !firstDay && (dept.departments.length > 0 || isFiltering(dept.value)) && visible.some((w) => COMPANY_FIGURES.has(w.id)) ? (
+        <div data-dashboard-departments className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-ink-2">{tx('Company figures for')}</span>
+          <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
         </div>
       ) : null}
       <div

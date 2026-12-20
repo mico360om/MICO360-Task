@@ -1,3 +1,5 @@
+import { DepartmentFilter, useDepartmentFilter } from '../components/departments/DepartmentFilter';
+import { isFiltering, projectsLeftOut } from '../lib/department-filter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { readUserValue, writeUserValue } from '../lib/user-storage';
@@ -70,6 +72,14 @@ export function BoardPage() {
     setHiddenProjects(next);
     writeUserValue(userId, HIDDEN_PREF, JSON.stringify([...next]));
   };
+  // Department Management (design §4): All projects follows a Department filter by the projects' departments,
+  // remembered on this device; with none chosen nothing is passed and the board is exactly as before.
+  const dept = useDepartmentFilter('board', isAll);
+  const deptLeftOut = useMemo(() => {
+    if (!isAll || !isFiltering(dept.value)) return undefined;
+    const names = [...dept.value.ids.map((id) => dept.departments.find((d) => d.id === id)?.name).filter((n): n is string => !!n), ...(dept.value.none ? [t('No department')] : [])];
+    return { ids: projectsLeftOut(projects, dept.value), words: t('Departments: {names}', { names: names.join(t(', ')) }) };
+  }, [isAll, dept.value, dept.departments, projects]);
   // New task from the header starts in the board's project (on All projects, the one used last).
   useCurrentProject(isAll ? undefined : projectId);
   const urlProjectValid = has(urlProjectId);
@@ -104,6 +114,7 @@ export function BoardPage() {
       list={{ loading: projectsQ.isLoading, failed: projectsQ.isError, retry: () => void projectsQ.refetch() }}
       linking={linking}
       hiddenProjects={hiddenProjects}
+      departmentLeftOut={deptLeftOut}
       onRemoved={forgetProject}
       // 1.22.3 review: an archived or completed project chosen in the picker — the project page's rule.
       readOnly={project ? projectReadOnly(project) : null}
@@ -137,6 +148,7 @@ export function BoardPage() {
                     {t('Open project')}
                   </Link>
                 ) : null}
+                {isAll ? <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} /> : null}
                 {isAll ? <ProjectFilter projects={shownProjects} hidden={hiddenProjects} onChange={chooseHidden} /> : null}
                 {boardActions}
               </>

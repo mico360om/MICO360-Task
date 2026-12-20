@@ -730,6 +730,15 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ reportsToId: 'u-lina', departmentId: 'd-fin', trainingManager: true });
   });
 
+  // Department Management: a department of a company they are no longer in is kept, and flagged (design: keep it, and flag it).
+  it('their department of a company they are no longer in says “Doesn’t fit this company”', async () => {
+    serve();
+    open(withTraining({ departmentId: 'd-beta', departmentName: 'Beta Works', departmentCompanyId: 'co-b' }));
+    const s = section();
+    await waitFor(() => expect(within(s).getByRole('button', { name: 'Department' })).toHaveTextContent('Beta Works'));
+    expect(within(s).getByText('Doesn’t fit this person’s companies. Choose another department, or keep it.')).toBeInTheDocument();
+  });
+
   it('1.24.0: the Appreciation manager switch is sent when changed', async () => {
     const server = serve();
     open(withTraining());

@@ -128,7 +128,7 @@ export function OverviewTab(p: OverviewProps) {
             <Detail label={t('Target date')}>{dayText(project.targetDate)}</Detail>
             <Detail label={t('Project number')}>{project.number ? <span dir="ltr" className="font-mono">{project.number}</span> : '—'}</Detail>
             {/* Department Management: the project's departments (each opens its page). */}
-            <Detail label={t('Departments')}>{project.departments?.length ? <DepartmentChips departments={project.departments} /> : '—'}</Detail>
+            <Detail label={t('Departments')}>{project.departments?.length ? <DepartmentChips departments={project.departments} companyIds={project.companies?.map((c) => c.id)} /> : '—'}</Detail>
             {p.createdByName ? <Detail label={t('Created by')}><bdi>{p.createdByName}</bdi></Detail> : null}
           </dl>
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">

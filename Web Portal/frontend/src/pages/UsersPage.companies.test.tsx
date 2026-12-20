@@ -199,3 +199,28 @@ describe('UsersPage with two companies on a phone', () => {
     expect(within(card).getByRole('checkbox', { name: 'Select sam' })).toBeInTheDocument();
   });
 });
+
+// Department Management (design: "keep it, and flag it"): a person whose department belongs to a company they are no
+// longer in shows "Doesn’t fit this company" by it; a shared department or one of their companies' never does.
+describe('UsersPage: a department that no longer fits', () => {
+  it('flags it on the person’s row, and only there', async () => {
+    const flagged = [
+      apiUser({ id: 'u1', username: 'ana', firstName: 'Ana', lastName: 'Alpha', companies: [ref(alpha)], primaryCompanyId: 'ca', departmentId: 'd-b', departmentName: 'Beta Works', departmentCompanyId: 'cb' }),
+      apiUser({ id: 'u2', username: 'sam', firstName: 'Sam', lastName: 'Shared', companies: [ref(alpha), ref(beta)], primaryCompanyId: 'cb', departmentId: 'd-b', departmentName: 'Beta Works', departmentCompanyId: 'cb' }),
+      apiUser({ id: 'u3', username: 'nia', firstName: 'Nia', lastName: 'None', companies: [ref(alpha)], primaryCompanyId: 'ca', departmentId: 'eng', departmentName: 'Engineering', departmentCompanyId: null }),
+    ];
+    companyServer({ users: flagged, companies: [alpha, beta], emailEnabled: false });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/admin/users']}>
+          <UsersPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const row = (await screen.findByText('ana')).closest('tr')!;
+    expect(within(row).getByText('Doesn’t fit this company')).toBeInTheDocument();
+    expect(within(screen.getByText('sam').closest('tr')!).queryByText('Doesn’t fit this company')).toBeNull();
+    expect(within(screen.getByText('nia').closest('tr')!).queryByText('Doesn’t fit this company')).toBeNull();
+  });
+});

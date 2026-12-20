@@ -57,3 +57,28 @@ export function saveDepartmentFilter(page: string, v: DepartmentFilterValue): vo
 /** Drops chosen departments that no longer exist (or I no longer see). */
 export const keepKnown = (v: DepartmentFilterValue, known: ReadonlySet<string>): DepartmentFilterValue =>
   v.ids.every((id) => known.has(id)) ? v : { ids: v.ids.filter((id) => known.has(id)), none: v.none };
+
+type WithDepartments = { id: string; departments?: readonly { id: string }[] };
+
+/**
+ * Items tied to a project (Calendar layers), narrowed by the project's departments: items without a project stay; with
+ * no filter the very same list comes back (the page is exactly as before). Only removes — never adds a project.
+ */
+export function keepProjectItems<T extends { projectId?: string | null }>(items: T[], v: DepartmentFilterValue, projects: readonly WithDepartments[]): T[] {
+  if (!isFiltering(v)) return items;
+  const depts = new Map(projects.map((p) => [p.id, (p.departments ?? []).map((d) => d.id)]));
+  return items.filter((i) => !i.projectId || projectMatches(v, depts.get(i.projectId) ?? []));
+}
+
+/** The projects a Department filter leaves out (the All-projects board); empty with no filter. */
+export function projectsLeftOut(projects: readonly WithDepartments[], v: DepartmentFilterValue): Set<string> {
+  if (!isFiltering(v)) return new Set();
+  return new Set(projects.filter((p) => !projectMatches(v, (p.departments ?? []).map((d) => d.id))).map((p) => p.id));
+}
+
+/**
+ * A department that no longer fits (design: "keep it, and flag it"): a company's department where that company isn't
+ * among these (a person's or a project's). Shared departments always fit; unknown companies (an older server) never flag.
+ */
+export const departmentMisfit = (companyId: string | null | undefined, companyIds: readonly string[] | null | undefined): boolean =>
+  !!companyId && !!companyIds && !companyIds.includes(companyId);
