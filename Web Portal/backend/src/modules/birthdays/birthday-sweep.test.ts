@@ -167,3 +167,21 @@ describe('the daily birthday check', () => {
     expect(sent.sort()).toEqual(['amal', 'sara']);
   });
 });
+
+describe('the company switch “Phone alert to the close circle” (owner, 20 Dec 2026)', () => {
+  it('off: the close circle in that company gets the list as bell only (BIRTHDAYS), still marked; others unchanged', async () => {
+    const people = [
+      person('amal', { ...BDAY, reportsToId: 'boss' }),
+      person('boss'),
+      person('nora', { companyIds: ['fabrikam'] }),
+      person('omar'),
+    ];
+    const w = world(people, [['amal', 'nora']]);
+    w.mem.circlePushOff.add('contoso');
+    await w.sweep.run();
+    expect(to(w.sent, 'boss')).toEqual([expect.objectContaining({ type: 'BIRTHDAYS', body: expect.stringContaining('(reports to you)') })]);
+    expect(to(w.sent, 'omar')).toEqual([expect.objectContaining({ type: 'BIRTHDAYS' })]);
+    // Nora's company (Fabrikam) keeps the switch on: her phone still rings.
+    expect(to(w.sent, 'nora')).toEqual([expect.objectContaining({ type: 'BIRTHDAYS_TEAM' })]);
+  });
+});

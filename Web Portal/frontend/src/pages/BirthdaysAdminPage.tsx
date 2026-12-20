@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
-import { birthdaysApi } from '../api/birthdays';
+import { birthdaysApi, type BirthdaysPage } from '../api/birthdays';
 import { Avatar } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Toggle } from '../components/ui/Toggle';
 import { birthdayText } from '../lib/birthday';
 import { dayText } from '../lib/day-words';
 import { downloadBlob } from '../lib/download';
@@ -24,6 +25,46 @@ const TOUCH = 'touch-wide:!min-h-11';
 function timeText(iso: string): string {
   const d = new Date(iso);
   return `${dayText(iso.slice(0, 10))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * "Phone alert to the close circle" (owner, 20 Dec 2026): one switch per company in scope. On (the default): the
+ * people close to someone celebrating (reports to them, team, department) also get the day's list on their phone.
+ * Off: everyone in that company gets it in the bell only.
+ */
+function CircleAlerts({ companies }: { companies: BirthdaysPage['companies'] }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (v: { id: string; on: boolean }) => birthdaysApi(apiClient).setCirclePush(v.id, v.on),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['birthday', 'manage'] }),
+  });
+  if (companies.length === 0) return null;
+  return (
+    <section aria-labelledby="bday-alerts-title" className="card card-pad mb-4" data-birthday-alerts>
+      <h2 id="bday-alerts-title" className="text-sm font-semibold text-ink">
+        {t('Phone alert to the close circle')}
+      </h2>
+      <p id="bday-alerts-hint" className="mb-2 text-xs text-ink-2">
+        {t('On: the people close to someone celebrating (reports to them, their team, their department) also get the day’s birthdays on their phone. Off: everyone in that company sees them in the bell only.')}
+      </p>
+      <ul className="divide-y divide-line">
+        {companies.map((c) => {
+          const on = set.isPending && set.variables?.id === c.id ? set.variables.on : c.circlePush;
+          return (
+            <li key={c.id} className="flex min-h-11 items-center justify-between gap-3 py-1.5" data-birthday-alert={c.name}>
+              <bdi className="min-w-0 truncate text-sm text-ink">{c.name}</bdi>
+              <Toggle on={on} onChange={() => set.mutate({ id: c.id, on: !on })} label={t('Phone alert to the close circle: {company}', { company: c.name })} describedBy="bday-alerts-hint" disabled={set.isPending} />
+            </li>
+          );
+        })}
+      </ul>
+      {set.isError ? (
+        <p role="alert" className="mt-2 text-sm text-danger">
+          {set.error instanceof ApiError && set.error.message ? set.error.message : t('Couldn’t save. Try again.')}
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
 /**
@@ -73,6 +114,7 @@ export function BirthdaysAdminPage() {
               </div>
             ))}
           </dl>
+          <CircleAlerts companies={d.companies ?? []} />
           <div role="tablist" aria-label={t('Birthdays')} className="mb-3 flex flex-wrap gap-1.5">
             {TABS.map((x) => (
               <button

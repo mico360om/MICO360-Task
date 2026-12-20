@@ -122,5 +122,23 @@ export function createPrismaBirthdayStore(prisma: PrismaClient): BirthdayStore &
       return prisma.birthdayGreeting.findMany({ where: { year }, select: { userId: true, day: true, sentAt: true, toldCount: true }, orderBy: [{ sentAt: 'desc' }] });
     },
     managerCompanyIds: (v) => managerCompanyIds(prisma, v),
+    async circlePushOff() {
+      const rows = await prisma.company.findMany({ where: { status: 'ACTIVE', birthdayCirclePush: false }, select: { id: true } });
+      return new Set(rows.map((c) => c.id));
+    },
+    async companySwitches(ids) {
+      const rows = await prisma.company.findMany({
+        where: { status: 'ACTIVE', ...(ids ? { id: { in: ids } } : {}) },
+        select: { id: true, name: true, birthdayCirclePush: true },
+        orderBy: { name: 'asc' },
+      });
+      return rows.map((c) => ({ id: c.id, name: c.name, circlePush: c.birthdayCirclePush }));
+    },
+    async setCirclePush(companyId, on) {
+      const c = await prisma.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { birthdayCirclePush: true } });
+      if (!c) return null;
+      if (c.birthdayCirclePush !== on) await prisma.company.update({ where: { id: companyId }, data: { birthdayCirclePush: on } });
+      return c.birthdayCirclePush;
+    },
   };
 }

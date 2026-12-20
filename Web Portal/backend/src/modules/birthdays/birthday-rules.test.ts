@@ -91,3 +91,19 @@ describe('review fixes (20 Dec)', () => {
     expect(birthdaysOn('2028-02-28')).toEqual([{ month: 2, day: 28 }]);
   });
 });
+
+describe('the birthday messages read in Arabic (server catalog)', () => {
+  it('each problem a person can see is translated, the month included', async () => {
+    const { translateText } = await import('../../lib/server-i18n');
+    const now = new Date('2026-12-20T10:00:00Z');
+    const problems = [
+      checkBirthday({ month: 4, day: 31 }, now),
+      checkBirthday({ month: 2, day: 29, year: 2023 }, now),
+      checkBirthday({ month: 3, day: 15, year: 1800 }, now),
+      parseBirthdayCell('soon', now),
+    ].map((r) => (r.ok ? '' : r.problem));
+    const ar = problems.map((p) => translateText(p, 'ar'));
+    ar.forEach((t, i) => expect(t, problems[i]).not.toBe(problems[i]));
+    expect(ar[0]).toContain('أبريل');
+  });
+});

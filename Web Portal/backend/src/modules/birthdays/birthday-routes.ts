@@ -30,6 +30,7 @@ export interface BirthdayRouteDeps {
 const idParam = z.object({ id: z.string().min(1).max(191) });
 const num = z.number().int().nullable().optional();
 const body = z.object({ month: num, day: num, year: num, shared: z.boolean().optional() }).strict();
+const switchBody = z.object({ circlePush: z.boolean() }).strict();
 const manageQuery = z.object({ days: z.coerce.number().int().min(1).max(366).optional() });
 
 export const MISSING_COLUMNS = ['First name', 'Last name', 'Email', 'Birthday'] as const;
@@ -53,6 +54,8 @@ export async function registerBirthdayRoutes(app: FastifyInstance, deps: Birthda
 
   app.get('/birthdays/today', auth, async (req) => ({ data: await service.today(viewer(req)) }));
 
+  // "Phone alert to the close circle" for one company (owner, 20 Dec 2026): administrators and its Managers.
+  app.put('/birthdays/companies/:id', auth, async (req) => ({ data: await service.setCirclePush(viewer(req), idParam.parse(req.params).id, switchBody.parse(req.body ?? {}).circlePush) }));
   app.get('/birthdays/manage', auth, async (req) => {
     const q = manageQuery.parse(req.query ?? {});
     return { data: await service.manage(viewer(req), await pick(req), q.days ?? 30) };

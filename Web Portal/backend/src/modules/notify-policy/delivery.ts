@@ -65,6 +65,9 @@ const OWN_REQUEST_TYPES = new Set(['MICO_AI_ANSWER', 'MICO_AI_FAILED', 'AI_DRAFT
  * phone push too, whatever quiet hours or a Pause say (its email and SMS are sent by the reminder itself).
  */
 const SENT_BY_HAND_TYPES = new Set(['TASK_REMINDER_MANUAL']);
+/** Birthdays (owner, 20 Dec 2026): the person's own greeting EMAIL goes at the daily run even in quiet hours or on a
+ *  day off (a held one would arrive the day after). Its push still follows quiet hours; Pause still holds it. */
+const EMAIL_THROUGH_QUIET_TYPES = new Set(['BIRTHDAY_GREETING']);
 /** Kindless types that come through quiet hours with @mentions (a direct message is addressed to the person). */
 const LIKE_MENTIONS = new Set(['CHAT_MESSAGE']);
 
@@ -170,6 +173,6 @@ export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: De
   const expired = !!opts.expiresAt && releaseAt.getTime() >= opts.expiresAt.getTime();
   const held = (want: boolean): ChannelAction => (!want || expired ? 'off' : 'hold');
   const push = held(wantPush);
-  const email = held(wantEmail);
+  const email = !paused && wantEmail && EMAIL_THROUGH_QUIET_TYPES.has(type) ? 'now' : held(wantEmail);
   return { kind, bell, push, email, releaseAt: push === 'hold' || email === 'hold' ? releaseAt : null };
 }

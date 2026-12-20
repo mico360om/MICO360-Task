@@ -6,6 +6,7 @@ export function createMemoryBirthdayStore(seed: { people: SweepPerson[]; teams?:
   const teams = seed.teams ?? [];
   const greetings = new Map<string, { day: string; told: number }>();
   const keys = new Set<string>();
+  const circlePushOff = new Set<string>();
   const store: BirthdayStore = {
     async people() {
       return people.map((p) => ({ ...p, companyIds: [...p.companyIds] }));
@@ -36,11 +37,14 @@ export function createMemoryBirthdayStore(seed: { people: SweepPerson[]; teams?:
       const g = greetings.get(`${userId}:${year}`);
       if (g) g.told += n;
     },
+    async circlePushOff() {
+      return new Set(circlePushOff);
+    },
     async companyName(userId) {
       return seed.companyNames?.[userId] ?? 'Contoso';
     },
   };
-  return { store, people, greetings, keys };
+  return { store, people, greetings, keys, circlePushOff };
 }
 
 /** A staff member for tests (Contoso by default, no birthday). */

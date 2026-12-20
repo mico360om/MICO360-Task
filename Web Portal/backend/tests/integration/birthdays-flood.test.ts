@@ -46,7 +46,7 @@ function server(now: Date) {
 async function cleanAll() {
   const users = (await prisma.user.findMany({ where: { email: { endsWith: DOMAIN } }, select: { id: true } })).map((u) => u.id);
   await prisma.birthdayGreeting.deleteMany({ where: { userId: { in: users } } });
-  await prisma.reminderLog.deleteMany({ where: { dedupeKey: { startsWith: 'bday:2026-12-20:' } } });
+  await prisma.reminderLog.deleteMany({ where: { OR: [{ dedupeKey: { startsWith: 'bday:2026-12-20:' } }, { dedupeKey: { startsWith: 'bday:2027-12-20:' } }] } });
   await prisma.jobLock.deleteMany({ where: { name: 'birthday-sweep' } }).catch(() => undefined);
   await prisma.companyMember.deleteMany({ where: { userId: { in: users } } });
   await w.clean();
@@ -134,5 +134,20 @@ describe('birthdays: ~1,000 staff, no floods, no duplicates', () => {
     expect(await prisma.birthdayGreeting.count({ where: { userId: { in: staff } } })).toBe(3);
     // One claim per (recipient, person): 1,000 − 2 colleagues told about each of Amal and Omar, and they about each other.
     expect(await prisma.reminderLog.count({ where: { dedupeKey: { startsWith: 'bday:2026-12-20:' } } })).toBe((STAFF - 2) * 2 + 2);
+  }, 120_000);
+
+  it('the company switches “Phone alert to the close circle” off: next year everyone gets the list as bell only', async () => {
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: companyId } })).birthdayCirclePush).toBe(true); // the default
+    await prisma.company.update({ where: { id: companyId }, data: { birthdayCirclePush: false } });
+    const next = server(new Date('2027-12-20T04:30:00Z'));
+    expect(await next.run()).toBe(true);
+    const lists = next.sent.filter((n) => n.type !== 'BIRTHDAY_GREETING');
+    expect(next.sent.filter((n) => n.type === 'BIRTHDAY_GREETING')).toHaveLength(3);
+    expect(lists).toHaveLength(STAFF);
+    expect(new Set(lists.map((n) => n.userId)).size).toBe(STAFF);
+    expect(lists.every((n) => n.type === 'BIRTHDAYS')).toBe(true);
+    expect(lists.filter((n) => channelsForType({ muted: [] }, n.type, DEFAULT_POLICY)?.push)).toHaveLength(0);
+    // Still marked: the close circle still sees Amal first, in the bell.
+    expect(lists.find((n) => n.userId === manager)?.body).toMatch(/^Amal Contoso \(reports to you\)/);
   }, 120_000);
 });

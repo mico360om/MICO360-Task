@@ -141,3 +141,20 @@ describe('notification clarity: what Settings says about quiet hours and Pause',
     expect(pauseRelease(prefs({ pauseUntil: '2026-11-15T04:00:00.000Z' }), ctx(SUN_0900))).toBeNull();
   });
 });
+
+describe('the birthday greeting email (owner, 20 Dec 2026)', () => {
+  it('goes at the daily run even in quiet hours or on a day off; the push still waits (and is dropped at midnight)', () => {
+    const endOfDay = new Date('2026-11-15T20:00:00Z'); // midnight in Muscat
+    const quiet = decideDelivery('BIRTHDAY_GREETING', prefs(), ctx(SUN_2000), { expiresAt: endOfDay });
+    expect(quiet).toMatchObject({ bell: true, email: 'now', push: 'off' });
+    expect(decideDelivery('BIRTHDAY_GREETING', prefs(), ctx(SUN_0900))).toMatchObject({ bell: true, push: 'now', email: 'now' });
+  });
+  it('the person can still switch the greeting email off', () => {
+    const off = prefs({ channels: { birthdayGreeting: { email: false } } } as Partial<PersonDeliveryPrefs>);
+    expect(decideDelivery('BIRTHDAY_GREETING', off, ctx(SUN_2000))).toMatchObject({ email: 'off' });
+  });
+  it('other notices are unchanged: the daily list never emails, a task escalation still waits', () => {
+    expect(decideDelivery('BIRTHDAYS_TEAM', prefs(), ctx(SUN_2000))).toMatchObject({ email: 'off' });
+    expect(decideDelivery('TASK_ESCALATION_ADMIN', prefs(), ctx(SUN_2000))).toMatchObject({ email: 'hold' });
+  });
+});

@@ -337,6 +337,12 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   ck('(h) the admin with Beta picked: no Alpha-only or Gamma-only person on the Birthdays page', page.status === 200 && !/Alphaonly|Gammaonly/.test(textOf(page)), textOf(page).slice(0, 300));
   const xlsx = await c.call(tokens.admin, 'GET', '/birthdays/manage/missing.xlsx', undefined, { 'x-company-id': CO.B });
   ck('(h) …nor in its “no birthday yet” Excel', xlsx.status === 200 && !/Alphaonly|Gammaonly/.test(textOf(xlsx)), `${xlsx.status} ${textOf(xlsx).slice(0, 200)}`);
+  const cos = page.json?.data?.companies ?? [];
+  ck('(h) the Beta pick lists only Beta’s “Phone alert to the close circle” switch', cos.length === 1 && cos[0].id === CO.B && cos[0].circlePush === true, JSON.stringify(cos));
+  ck('(h) ben (employee) can’t switch Beta’s phone alert, nor Alpha’s', (await c.call(tokens.ben, 'PUT', `/birthdays/companies/${CO.B}`, { circlePush: false })).status === 403 && (await c.call(tokens.ben, 'PUT', `/birthdays/companies/${CO.A}`, { circlePush: false })).status === 403);
+  const flip = await c.call(tokens.admin, 'PUT', `/birthdays/companies/${CO.B}`, { circlePush: false });
+  const back = await c.call(tokens.admin, 'PUT', `/birthdays/companies/${CO.B}`, { circlePush: true });
+  ck('(h) an administrator switches Beta’s off and back on', flip.status === 200 && flip.json?.data?.circlePush === false && back.status === 200 && back.json?.data?.circlePush === true, `${flip.status} ${back.status}`);
   ck('(h) a foreign pick on the Birthdays page → 403', (await c.call(tokens.ben, 'GET', '/birthdays/manage', undefined, { 'x-company-id': CO.A })).status === 403);
   for (const who of ['amy', 'gus']) await c.call(tokens.admin, 'PUT', `/users/${PE[who]}/birthday`, { month: null, day: null, year: null });
 }

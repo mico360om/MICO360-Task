@@ -37,6 +37,10 @@ export interface BirthdayData {
   greetings(year: number): Promise<{ userId: string; day: string; sentAt: Date; toldCount: number }[]>;
   /** The ACTIVE companies a company Manager leads ([] for anyone else). */
   managerCompanyIds(v: BirthdayViewer): Promise<string[]>;
+  /** Each ACTIVE company's "Phone alert to the close circle" (null: every company), by name. */
+  companySwitches(ids: string[] | null): Promise<{ id: string; name: string; circlePush: boolean }[]>;
+  /** Set it; the value before (null: no such active company). */
+  setCirclePush(companyId: string, on: boolean): Promise<boolean | null>;
 }
 
 export interface BirthdayServiceDeps {
@@ -50,6 +54,8 @@ export interface BirthdayServiceDeps {
 export const BIRTHDAY_WORDS = {
   clientNone: 'Client accounts have no birthday here.',
   notAllowed: 'Only administrators and company Managers can open the Birthdays page.',
+  switchNotAllowed: 'Only administrators and this company’s Managers can change its birthday phone alerts.',
+  noCompany: 'Company not found.',
   bothOrNeither: 'Choose both the day and the month, or clear both.',
 } as const;
 
@@ -180,7 +186,20 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
         .map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, name: nameOf(p), email: profiles.get(p.id)?.email ?? '', jobTitle: profiles.get(p.id)?.jobTitle ?? null }))
         .sort((a, b) => a.name.localeCompare(b.name));
       const kept = people.filter((p) => p.month !== null && !p.shared).length;
-      return { today: day, year, upcoming, sent, missing, counts: { people: people.length, withBirthday: people.length - missing.length, missing: missing.length, private: kept } };
+      const companies = await data.companySwitches(scope);
+      return { today: day, year, companies, upcoming, sent, missing, counts: { people: people.length, withBirthday: people.length - missing.length, missing: missing.length, private: kept } };
+    },
+
+    /** "Phone alert to the close circle" for one company (owner, 20 Dec 2026): administrators, and its Managers. */
+    async setCirclePush(v: BirthdayViewer, companyId: string, on: boolean) {
+      refuseClients(v);
+      if (!isEffectiveAdmin(v) && !(await data.managerCompanyIds(v)).includes(companyId)) throw new ForbiddenError(BIRTHDAY_WORDS.switchNotAllowed);
+      const was = await data.setCirclePush(companyId, on);
+      if (was === null) throw new NotFoundError(BIRTHDAY_WORDS.noCompany);
+      if (was !== on) {
+        await deps.audit?.({ userId: v.id, ip: v.ip ?? null, module: 'birthdays', action: 'company.birthday_circle_push', entityId: companyId, oldValue: { circlePush: was }, newValue: { circlePush: on } }).catch(() => undefined);
+      }
+      return { id: companyId, circlePush: on };
     },
 
     /** The person card's birthday line: day and month (the year for the person and administrators), when shared. */

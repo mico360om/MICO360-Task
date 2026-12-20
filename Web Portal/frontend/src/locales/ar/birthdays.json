@@ -69,5 +69,8 @@
   "No unread birthday notices": "لا إشعارات أعياد ميلاد غير مقروءة",
   "Happy birthday": "عيد ميلاد سعيد",
   "Training, appreciation & birthdays": "التدريب والتقدير وأعياد الميلاد",
-  "Your name, photo, mobile number and birthday": "اسمك وصورتك ورقم جوالك وتاريخ ميلادك"
+  "Your name, photo, mobile number and birthday": "اسمك وصورتك ورقم جوالك وتاريخ ميلادك",
+  "Phone alert to the close circle": "تنبيه على الجوال للمقرّبين",
+  "On: the people close to someone celebrating (reports to them, their team, their department) also get the day’s birthdays on their phone. Off: everyone in that company sees them in the bell only.": "عند التشغيل: يصل المقرّبين من صاحب عيد الميلاد (من يتبع لهم، وفريقه، وقسمه) إشعار أعياد ميلاد اليوم على جوالاتهم أيضًا. عند الإيقاف: يراها كل من في تلك الشركة في الجرس فقط.",
+  "Phone alert to the close circle: {company}": "تنبيه على الجوال للمقرّبين: {company}"
 }

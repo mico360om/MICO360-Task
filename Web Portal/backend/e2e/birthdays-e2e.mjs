@@ -209,8 +209,8 @@ await block('A. My settings: Sara sets her own birthday (with a year) and keeps 
   await ctx.close();
   // Hana keeps hers private: greeted, but in nobody's list.
   must(await api(hana, 'PUT', '/users/me/birthday', { month: TM, day: TD, shared: false }), 'hana private');
-  // The test runs at any real hour: Omar's quiet hours off, so his greeting email isn't held past the (moved) day's end.
-  must(await api(await login('omar'), 'PUT', '/notifications/preferences', { quietHours: { mode: 'off', start: '22:00', end: '07:00', daysOff: true } }), 'omar quiet hours off');
+  // Omar keeps the company's quiet hours: his greeting EMAIL goes at the run anyway (owner, 20 Dec 2026), whatever
+  // the real hour this test runs at.
 });
 
 await block('A. Import: “Fill in missing details” fills only an empty birthday', async () => {
@@ -294,6 +294,12 @@ await block('C. Who sees what', async () => {
   check('a private birthday is not on the card', !hcard.extra?.birthday, JSON.stringify(hcard.extra));
   const today = must(await api(zara2, 'GET', '/birthdays/today'), 'today');
   check('Today’s birthdays for Zara: Omar, Sara, Yusuf', today.people.length === 3, JSON.stringify(today.people.map((x) => x.name)));
+  const companyId = must(await api(admin, 'GET', '/me/companies'), 'companies').companies[0].id;
+  check('“Phone alert to the close circle” is on by default', page.companies?.find((x) => x.id === companyId)?.circlePush === true, JSON.stringify(page.companies));
+  check('an employee can’t change it', (await api(sara, 'PUT', `/birthdays/companies/${companyId}`, { circlePush: false })).status === 403);
+  const hanaOff = await api(hana, 'PUT', `/birthdays/companies/${companyId}`, { circlePush: false });
+  check('the company Manager switches it off', hanaOff.status === 200 && hanaOff.body?.data?.circlePush === false, JSON.stringify(hanaOff.body));
+  must(await api(admin, 'PUT', `/birthdays/companies/${companyId}`, { circlePush: true }), 'back on');
   const me = must(await api(omar2, 'GET', '/users/me'), 'me');
   check('GET /users/me says it’s Omar’s birthday', me.birthdayToday === true);
 });
@@ -335,6 +341,15 @@ await block('C. The pages in English and Arabic at 390, 768 and 1440 px', async 
         const { ctx, page } = await contextFor(admin, { width, lang, phone });
         await page.goto(`${BASE}/admin/birthdays`);
         await page.locator('[data-birthday-upcoming]').waitFor({ timeout: 20000 });
+        if (width === 1440 && lang === 'en') {
+          const sw = page.locator('[data-birthday-alerts] [role="switch"]').first();
+          check('the Birthdays page shows the company’s phone-alert switch, on', (await sw.getAttribute('aria-checked')) === 'true');
+          await sw.click();
+          check('…a click turns it off (saved)', !!(await until(async () => must(await api(admin, 'GET', '/birthdays/manage'), 'manage').companies.every((x) => x.circlePush === false))));
+          await shot(page, 'C-admin-alert-off');
+          await sw.click();
+          check('…and on again', !!(await until(async () => must(await api(admin, 'GET', '/birthdays/manage'), 'manage').companies.every((x) => x.circlePush === true))));
+        }
         check(`the Birthdays page fits at ${tag}`, await noSideways(page));
         await shot(page, `C-admin-upcoming-${tag}`);
         if (width === 1440) await axeCheck(page, `Birthdays page ${tag}`);

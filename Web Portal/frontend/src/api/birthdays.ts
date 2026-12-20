@@ -66,6 +66,8 @@ export interface MissingBirthday {
 export interface BirthdaysPage {
   today: string;
   year: number;
+  /** Each company in scope: "Phone alert to the close circle" (owner, 20 Dec 2026). */
+  companies: { id: string; name: string; circlePush: boolean }[];
   upcoming: UpcomingBirthday[];
   sent: SentGreeting[];
   missing: MissingBirthday[];
@@ -88,5 +90,7 @@ export function birthdaysApi(client: ApiClient) {
     today: () => client.get<{ data: { day: string; people: TodayBirthday[] } }>('/birthdays/today').then((r) => r.data),
     manage: (days = 30) => client.get<{ data: BirthdaysPage }>(`/birthdays/manage?days=${days}`).then((r) => r.data),
     missingFile: () => client.getBlob('/birthdays/manage/missing.xlsx'),
+    setCirclePush: (companyId: string, circlePush: boolean) =>
+      client.put<{ data: { id: string; circlePush: boolean } }>(`/birthdays/companies/${encodeURIComponent(companyId)}`, { circlePush }).then((r) => r.data),
   };
 }

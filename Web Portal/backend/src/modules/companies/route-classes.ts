@@ -1066,4 +1066,6 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /birthdays/today': 'people',
   'GET /birthdays/manage': 'list',
   'GET /birthdays/manage/missing.xlsx': 'list',
+  // A company's "Phone alert to the close circle": administrators, and that company's Managers (checked by id).
+  'PUT /birthdays/companies/:id': 'object',
 };

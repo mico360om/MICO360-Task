@@ -1,0 +1,23 @@
+{
+  "Birthday": "تاريخ الميلاد",
+  "Client accounts have no birthday here.": "لا تملك حسابات العملاء تاريخ ميلاد هنا.",
+  "Only administrators and company Managers can open the Birthdays page.": "لا يفتح صفحة أعياد الميلاد إلا المسؤولون ومديرو الشركات.",
+  "Only administrators and this company’s Managers can change its birthday phone alerts.": "لا يغيّر تنبيهات أعياد الميلاد على الجوال لهذه الشركة إلا المسؤولون ومديروها.",
+  "Choose both the day and the month, or clear both.": "اختر اليوم والشهر معًا، أو امسحهما معًا.",
+  "{month} has only {n} days.": "شهر {month} لا يتجاوز {n} يومًا.",
+  "29 February {year} isn’t a real date.": "29 فبراير {year} ليس تاريخًا صحيحًا.",
+  "Enter a year between {from} and {to}, or leave it empty.": "أدخل سنة بين {from} و{to}، أو اتركها فارغة.",
+  "“{raw}” isn’t a birthday. Use a day and month such as 15 March or 15/03.": "«{raw}» ليس تاريخ ميلاد. استخدم يومًا وشهرًا مثل 15 مارس أو 15/03.",
+  "value|January": "يناير",
+  "value|February": "فبراير",
+  "value|March": "مارس",
+  "value|April": "أبريل",
+  "value|May": "مايو",
+  "value|June": "يونيو",
+  "value|July": "يوليو",
+  "value|August": "أغسطس",
+  "value|September": "سبتمبر",
+  "value|October": "أكتوبر",
+  "value|November": "نوفمبر",
+  "value|December": "ديسمبر"
+}

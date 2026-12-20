@@ -35,9 +35,19 @@ function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]
     async managerCompanyIds(v) {
       return opts.managers?.[v.id] ?? [];
     },
+    async companySwitches(ids) {
+      return [...switches].filter(([id]) => !ids || ids.includes(id)).map(([id, circlePush]) => ({ id, name: id, circlePush }));
+    },
+    async setCirclePush(companyId, on) {
+      if (!switches.has(companyId)) return null;
+      const was = switches.get(companyId)!;
+      switches.set(companyId, on);
+      return was;
+    },
   };
+  const switches = new Map<string, boolean>([['contoso', true], ['fabrikam', true]]);
   const service = createBirthdayService({ store: mem.store, data, zone: 'Asia/Muscat', now: () => NOW, audit: async (e) => void audits.push(e) });
-  return { service, byId, audits };
+  return { service, byId, audits, switches };
 }
 
 const EMP = (id: string) => ({ id, roles: ['EMPLOYEE'] });
@@ -122,6 +132,8 @@ describe('birthdays: review fixes (20 Dec)', () => {
         profiles: async (ids) => new Map(ids.map((id) => [id, { email: '', jobTitle: null, avatarUrl: null }])),
         greetings: async () => [...store.greetings].map(([k, v]) => ({ userId: k.split(':')[0]!, day: v.day, sentAt: NOW, toldCount: v.told })),
         managerCompanyIds: async (v) => (v.id === 'boss' ? ['contoso', 'fabrikam'] : []),
+        companySwitches: async () => [],
+        setCirclePush: async () => null,
       },
       zone: 'Asia/Muscat',
       now: () => NOW,
@@ -130,5 +142,31 @@ describe('birthdays: review fixes (20 Dec)', () => {
     expect((await s2.manage(ADMIN, null)).sent.map((x) => x.id).sort()).toEqual(['amal', 'hana', 'omar']);
     expect((await s2.manage(EMP('boss'), null)).sent.map((x) => x.id)).not.toContain('omar');
     expect(await s.service.cardExtra({ ...ADMIN, managerView: true }, 'omar')).toEqual({});
+  });
+});
+
+describe('birthdays: “Phone alert to the close circle” per company (owner, 20 Dec 2026)', () => {
+  const people = () => [person('amal', { month: 12, day: 20 }), person('boss'), person('hana', { companyIds: ['fabrikam'] })];
+
+  it('on by default; the Birthdays page lists the switches in its scope', async () => {
+    const s = setup(people(), { managers: { boss: ['fabrikam'] } });
+    expect((await s.service.manage(ADMIN, null)).companies).toEqual([
+      { id: 'contoso', name: 'contoso', circlePush: true },
+      { id: 'fabrikam', name: 'fabrikam', circlePush: true },
+    ]);
+    expect((await s.service.manage(EMP('boss'), null)).companies.map((c) => c.id)).toEqual(['fabrikam']);
+  });
+
+  it('administrators and a company’s Managers change it (audited); anyone else, Manager View or another company: 403', async () => {
+    const s = setup(people(), { managers: { boss: ['fabrikam'] } });
+    expect(await s.service.setCirclePush(EMP('boss'), 'fabrikam', false)).toEqual({ id: 'fabrikam', circlePush: false });
+    expect(s.switches.get('fabrikam')).toBe(false);
+    expect(s.audits.at(-1)).toMatchObject({ userId: 'boss', action: 'company.birthday_circle_push', entityId: 'fabrikam', oldValue: { circlePush: true }, newValue: { circlePush: false } });
+    await expect(s.service.setCirclePush(EMP('boss'), 'contoso', false)).rejects.toMatchObject({ status: 403 });
+    await expect(s.service.setCirclePush(EMP('amal'), 'contoso', false)).rejects.toMatchObject({ status: 403 });
+    await expect(s.service.setCirclePush({ ...ADMIN, managerView: true }, 'contoso', false)).rejects.toMatchObject({ status: 403 });
+    await expect(s.service.setCirclePush({ id: 'cli', roles: ['CLIENT'] }, 'contoso', false)).rejects.toMatchObject({ status: 404 });
+    expect(await s.service.setCirclePush(ADMIN, 'contoso', false)).toEqual({ id: 'contoso', circlePush: false });
+    await expect(s.service.setCirclePush(ADMIN, 'nowhere', false)).rejects.toMatchObject({ status: 404 });
   });
 });

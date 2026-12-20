@@ -356,22 +356,24 @@ enum CompanyStatus {
 }
 
 model Company {
-  id               String        @id @default(cuid())
-  name             String        @unique @db.VarChar(120)
-  code             String        @unique @db.VarChar(10)
-  logoUrl          String?       @db.VarChar(500) // null = the built-in logo
-  weekStart        Int? // 0 Sun | 1 Mon | 6 Sat; null = System Settings
-  workingHours     Json? // { days: number[], start: "HH:MM", end: "HH:MM" }; null = System Settings
-  senderName       String?       @db.VarChar(120) // null = MAIL_FROM's display name
+  id                 String        @id @default(cuid())
+  name               String        @unique @db.VarChar(120)
+  code               String        @unique @db.VarChar(10)
+  logoUrl            String?       @db.VarChar(500) // null = the built-in logo
+  weekStart          Int? // 0 Sun | 1 Mon | 6 Sat; null = System Settings
+  workingHours       Json? // { days: number[], start: "HH:MM", end: "HH:MM" }; null = System Settings
+  senderName         String?       @db.VarChar(120) // null = MAIL_FROM's display name
   /// Weather (Dec 2026): the city an administrator picked (its name and coordinates; nulls: no weather for it).
-  weatherPlace     String?       @db.VarChar(160)
-  weatherLatitude  Float?
-  weatherLongitude Float?
-  status           CompanyStatus @default(ACTIVE)
-  archivedAt       DateTime?
-  createdById      String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  weatherPlace       String?       @db.VarChar(160)
+  weatherLatitude    Float?
+  weatherLongitude   Float?
+  /// Birthdays (owner, 20 Dec 2026): "Phone alert to the close circle" — off: the daily list is bell only here.
+  birthdayCirclePush Boolean       @default(true)
+  status             CompanyStatus @default(ACTIVE)
+  archivedAt         DateTime?
+  createdById        String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   members            CompanyMember[]
   projects           ProjectCompany[]

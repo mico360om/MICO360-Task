@@ -8,6 +8,7 @@
  *   2. Everyone who is told gets ONE notice listing today's birthdays they haven't been told about yet: the members of
  *      the person's companies, plus their close circle (Reports to, department, project teammates) wherever they are.
  *      Close-circle names come first, marked; such a list is BIRTHDAYS_TEAM (push on by default), else BIRTHDAYS (bell).
+ *      A company whose "Phone alert to the close circle" is off: its people get BIRTHDAYS (bell) even when marked.
  *      Each (day, recipient, person) is a reminder_logs key claimed before sending, so a restart, two servers or the
  *      hourly catch-up never tell anyone twice; a birthday entered late is told at the next check, by itself.
  *   3. A person is listed only if they share their birthday ("Let colleagues know") and their greeting this year was
@@ -47,6 +48,8 @@ export interface BirthdayStore {
   /** Whether any active staff member has a birthday on this company day (a cheap indexed check, so the hourly
    *  check and every Dashboard skip reading everyone on the ~364 days nobody celebrates). Optional: absent → read all. */
   anyBornOn?(day: string): Promise<boolean>;
+  /** Companies whose "Phone alert to the close circle" is off (owner, 20 Dec 2026): their people get the list as bell only. */
+  circlePushOff?(): Promise<Set<string>>;
   /** For each of these people: who shares a live project with them (its team). */
   teammates(personIds: string[]): Promise<Map<string, Set<string>>>;
   /** Claim this year's greeting (false: already greeted this year). */
@@ -134,6 +137,7 @@ export function createBirthdaySweep(d: BirthdaySweepDeps) {
       }
     }
     const told = await d.store.toldKeys(day);
+    const pushOff = (await d.store.circlePushOff?.()) ?? new Set<string>();
     const recipients = new Map(people.map((p) => [p.id, p]));
     const pending = [...byRecipient.entries()]
       .map(([rid, list]) => [rid, list.filter((e) => !told.has(toldKey(day, rid, e.person.id)))] as const)
@@ -156,7 +160,7 @@ export function createBirthdaySweep(d: BirthdaySweepDeps) {
         const reader = recipients.get(rid)!;
         const words = listNotice(mine.map((e) => ({ name: nameOf(e.person), mark: e.mark })), reader.locale, variantOf(`${rid}:${day}`));
         try {
-          await d.notify({ userId: rid, type: mine.some((e) => e.mark) ? BIRTHDAYS_TEAM : BIRTHDAYS, ...words, entityType: 'birthdays', entityId: day }, { expiresAt });
+          await d.notify({ userId: rid, type: mine.some((e) => e.mark) && !reader.companyIds.some((c) => pushOff.has(c)) ? BIRTHDAYS_TEAM : BIRTHDAYS, ...words, entityType: 'birthdays', entityId: day }, { expiresAt });
           notices++;
           for (const e of mine) counts.set(e.person.id, (counts.get(e.person.id) ?? 0) + 1);
         } catch (err) {
