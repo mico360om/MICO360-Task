@@ -190,6 +190,12 @@ model User {
   /// Weather (Dec 2026): the person's own top-bar weather (shown unless they hide it) and temperature unit (C or F).
   weatherShown               Boolean    @default(true)
   temperatureUnit            String     @default("C") @db.VarChar(1)
+  /// Birthdays (owner, 20 Dec 2026): the day and month (numbers, never a date: no time zone can move it), the year
+  /// optional and shown only to the person and administrators; birthdayShared: "Let colleagues know about my birthday".
+  birthMonth                 Int?       @db.TinyInt
+  birthDay                   Int?       @db.TinyInt
+  birthYear                  Int?       @db.SmallInt
+  birthdayShared             Boolean    @default(true)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -256,11 +262,15 @@ model User {
   /// Department Management: the departments this person is a Head of.
   departmentHeads DepartmentHead[]
 
+  /// Birthdays: the greetings sent (one a year).
+  birthdayGreetings BirthdayGreeting[]
+
   @@index([status])
   @@index([departmentId])
   @@index([primaryCompanyId])
   @@index([temporaryPasswordSetById])
   @@index([reportsToId])
+  @@index([birthMonth, birthDay])
   @@map("users")
 }
 
@@ -4218,4 +4228,21 @@ model CalendarLinkEvent {
   @@index([userId, startAt])
   @@index([linkId])
   @@map("calendar_link_events")
+}
+
+/// Birthdays (owner, 20 Dec 2026): one greeting a year per person, claimed before it is sent, so a restart, two
+/// servers or a catch-up never greet twice. day: the company day it was for (YYYY-MM-DD); toldCount: how many
+/// colleagues were told.
+model BirthdayGreeting {
+  id        String   @id @default(cuid())
+  userId    String
+  year      Int      @db.SmallInt
+  day       String   @db.Char(10)
+  sentAt    DateTime @default(now())
+  toldCount Int      @default(0)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
+  @@index([year])
+  @@map("birthday_greetings")
 }
