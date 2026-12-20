@@ -167,6 +167,29 @@ describe('monthly reports on the database', () => {
     expect((await prisma.managementReportSend.findFirstOrThrow({ where: { reportId: mr.id } })).sentById).toBeNull();
   });
 
+  it('a project in two companies reports both (main first), a department only its own, a shared one none', async () => {
+    const [x, y] = await Promise.all([1, 2].map((n) => prisma.company.create({ data: { name: `MRT ${tag} Co ${n}`, code: `M${n}${tag.slice(-6)}`.slice(0, 10) } })));
+    const { p } = await w.project(submitter);
+    await prisma.project.update({ where: { id: p.id }, data: { mainCompanyId: y!.id } });
+    await prisma.projectCompany.createMany({ data: [{ projectId: p.id, companyId: x!.id }, { projectId: p.id, companyId: y!.id }] });
+    const dep = await prisma.department.create({ data: { name: `MRT ${tag} Dept`, scopeKey: x!.id, companyId: x!.id } as never });
+    const shared = await prisma.department.create({ data: { name: `MRT ${tag} Shared`, scopeKey: 'shared' } as never });
+    try {
+      const got = await real.targetCompanies([`project:${p.id}`, `department:${dep.id}`, `department:${shared.id}`]);
+      const project = got.get(`project:${p.id}`)!;
+      expect(project.companyId).toBe(y!.id);
+      expect(project.companyIds[0]).toBe(y!.id);
+      expect([...project.companyIds].sort()).toEqual([x!.id, y!.id].sort());
+      expect(got.get(`department:${dep.id}`)).toMatchObject({ companyIds: [x!.id], shared: false });
+      expect(got.get(`department:${shared.id}`)).toMatchObject({ companyIds: [], shared: true });
+    } finally {
+      await prisma.department.deleteMany({ where: { id: { in: [dep.id, shared.id] } } });
+      await prisma.projectCompany.deleteMany({ where: { projectId: p.id } });
+      await prisma.project.update({ where: { id: p.id }, data: { mainCompanyId: null } });
+      await prisma.company.deleteMany({ where: { id: { in: [x!.id, y!.id] } } });
+    }
+  });
+
   it('the np:mr: reminder markers survive the 35-day prune; other old markers do not', async () => {
     const old = new Date(Date.now() - 40 * 86_400_000);
     const keys = [`np:mr:mrt-${tag}:open:r1:u1`, `np:mr:mrt-${tag}:wait:r1:1:u2`, `np:mr:mrt-${tag}:overw2:r1:u1`];

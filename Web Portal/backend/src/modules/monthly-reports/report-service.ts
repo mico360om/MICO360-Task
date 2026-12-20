@@ -70,6 +70,8 @@ export const COMMENT_MAX = 2000;
 export const RETURN_COMMENTS_MAX = 50;
 export const TREND_MONTHS = 12;
 export const REMOVED_PERSON = 'Removed person';
+/** The label of an event the system wrote itself (the cycle sweep opening a month). */
+export const SYSTEM_ACTOR = 'Automatic';
 
 const WAITING: readonly ReportStatusValue[] = ['SUBMITTED', 'UNDER_REVIEW'];
 
@@ -300,7 +302,7 @@ export function createReportService(deps: ReportServiceDeps) {
       const access = accessOf(ctx, byId.get(r.assignmentId), target);
       if (!access) continue;
       // A picked company: only its own targets (a shared department belongs to no one company, so it stays).
-      if (v.pick && target && !target.shared && target.companyId !== v.pick) continue;
+      if (v.pick && target && !target.shared && !target.companyIds.includes(v.pick)) continue;
       if (scope === 'mine' && !access.submitter) continue;
       if (scope === 'review' && !(access.reviewer || (access.admin && WAITING.includes(r.status)))) continue;
       out.push({
@@ -420,7 +422,9 @@ export function createReportService(deps: ReportServiceDeps) {
     const names = await nameOf(events.map((e) => e.actorId));
     return events.map((e) => {
       const name = e.actorId ? names.get(e.actorId) : undefined;
-      return { id: e.id, type: e.type, at: e.createdAt, actor: e.actorId && name ? { id: e.actorId, name } : null, actorName: name ?? REMOVED_PERSON, fieldId: e.fieldId, body: e.body, meta: e.meta, version: e.version };
+      // An event with no actor is the system's own when it is the opening (or says so); otherwise the person was removed.
+      const system = !e.actorId && (e.type === 'OPENED' || (e.meta as { system?: boolean } | null)?.system === true);
+      return { id: e.id, type: e.type, at: e.createdAt, actor: e.actorId && name ? { id: e.actorId, name } : null, system, actorName: system ? SYSTEM_ACTOR : (name ?? REMOVED_PERSON), fieldId: e.fieldId, body: e.body, meta: e.meta, version: e.version };
     });
   }
 

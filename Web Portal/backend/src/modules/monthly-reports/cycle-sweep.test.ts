@@ -141,6 +141,17 @@ describe('opening a month', () => {
     expect((await off.sweep.run()).opened).toBe(0);
   });
 
+  it('an assignment whose last submitter was removed still opens its reports (so the admins see it is unassigned) and sends no submitter notices', async () => {
+    const w = await world({ assignments: [assignment({ submitterIds: [], reviewerIds: [] })] });
+    w.setNow(at('2027-03-20', '09:00'));
+    expect(await w.sweep.run()).toEqual({ opened: 1, reminded: 0 });
+    expect(w.mem.reports().map((r) => r.status)).toEqual(['PENDING']);
+    expect(w.mem.events().map((e) => [e.type, e.actorId, (e.meta as { system?: boolean }).system])).toEqual([['OPENED', null, true]]);
+    w.setNow(at('2027-04-08', '09:00'));
+    expect(await w.sweep.run()).toEqual({ opened: 0, reminded: 0 });
+    expect(w.sent).toEqual([]);
+  });
+
   it('a holiday on the due day moves it to the next working day', async () => {
     const w = await world({ holidays: [{ day: '2027-04-05', name: 'Day off' }] });
     w.setNow(at('2027-03-20', '09:00'));

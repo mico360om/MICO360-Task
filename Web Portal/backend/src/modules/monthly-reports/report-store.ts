@@ -256,6 +256,8 @@ export interface TargetCompany {
   targetKey: string;
   name: string;
   companyId: string | null;
+  /** Every company the target belongs to (a project may be in several; the main one is first). */
+  companyIds: string[];
   shared: boolean;
 }
 

@@ -285,15 +285,15 @@ export function createMemoryReportStore(seed: {
       if (i >= 0) files.splice(i, 1);
     },
     async targetCompanies(keys) {
-      const out = new Map<string, { targetKey: string; name: string; companyId: string | null; shared: boolean }>();
+      const out = new Map<string, { targetKey: string; name: string; companyId: string | null; companyIds: string[]; shared: boolean }>();
       for (const key of keys) {
         const [kind, tid] = key.split(':') as [string, string];
         if (kind === 'project') {
           const p = (seed.projects ?? []).find((x) => x.id === tid);
-          if (p) out.set(key, { targetKey: key, name: p.name, companyId: p.companyIds[0] ?? null, shared: false });
+          if (p) out.set(key, { targetKey: key, name: p.name, companyId: p.companyIds[0] ?? null, companyIds: [...p.companyIds], shared: false });
         } else {
           const d = (seed.departments ?? []).find((x) => x.id === tid);
-          if (d) out.set(key, { targetKey: key, name: d.name, companyId: d.companyId, shared: d.companyId === null });
+          if (d) out.set(key, { targetKey: key, name: d.name, companyId: d.companyId, companyIds: d.companyId ? [d.companyId] : [], shared: d.companyId === null });
         }
       }
       return out;

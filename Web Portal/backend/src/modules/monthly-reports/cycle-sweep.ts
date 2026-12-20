@@ -137,7 +137,7 @@ export function createCycleSweep(d: CycleSweepDeps) {
             dueOn: due,
             openedLate: late,
           },
-          { actorId: null, type: 'OPENED', meta: { openedLate: late } },
+          { actorId: null, type: 'OPENED', meta: { openedLate: late, system: true } },
         );
         if (made) opened++;
       } catch (err) {

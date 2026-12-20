@@ -67,8 +67,9 @@ const report = (id: string, over: Partial<MemoryReportSeed> = {}): MemoryReportS
 async function setup(reports: MemoryReportSeed[] = [report('mar')]) {
   mem = createMemoryReportStore({
     clock: () => clock,
-    companies: [{ id: 'co-c', name: 'Contoso', active: true }],
-    projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c'], managerIds: ['sub'] }],
+    companies: [{ id: 'co-c', name: 'Contoso', active: true }, { id: 'co-f', name: 'Fabrikam', active: true }],
+    // Contoso HQ belongs to Contoso (main) and Fabrikam.
+    projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c', 'co-f'], managerIds: ['sub'] }],
     departments: [{ id: 'd1', name: 'Fabrikam Operations', active: true, companyId: 'co-c', headIds: [] }],
     people: ['admin', 'sub', 'sub2', 'rev', 'member', 'mgr'].map((id) => ({ id, name: { admin: 'Nadia Admin', sub: 'Amal Haddad', sub2: 'Sara Nasser', rev: 'Omar Said', member: 'Ali Member', mgr: 'Huda Manager' }[id]!, active: true, client: false })),
     managers: { 'co-c': ['mgr'] },
@@ -413,13 +414,17 @@ describe('what a report shows', () => {
     expect(view.can).toMatchObject({ edit: true, submit: true, approve: false, reopen: false });
   });
 
-  it('history names a removed person', async () => {
+  it('history labels the system\'s own events "Automatic" and a removed person\'s "Removed person"', async () => {
     const s = service();
     await mem.store.addEvent({ reportId: 'mar', actorId: null, type: 'OPENED' });
+    await mem.store.addEvent({ reportId: 'mar', actorId: null, type: 'OPENED', meta: { system: true } });
+    await mem.store.addEvent({ reportId: 'mar', actorId: null, type: 'COMMENT', body: 'Please add the photos.' });
     await s.save(sub, 'mar', { answers: ANSWERS, version: 0 });
-    expect((await s.history(rev, 'mar')).map((e) => [e.type, e.actorName])).toEqual([
-      ['OPENED', 'Removed person'],
-      ['SAVED', 'Amal Haddad'],
+    expect((await s.history(rev, 'mar')).map((e) => [e.type, e.actorName, e.system])).toEqual([
+      ['OPENED', 'Automatic', true],
+      ['OPENED', 'Automatic', true],
+      ['COMMENT', 'Removed person', false],
+      ['SAVED', 'Amal Haddad', false],
     ]);
   });
 
@@ -468,7 +473,9 @@ describe('what a report shows', () => {
     await setup([report('mar', { status: 'SUBMITTED' })]);
     const s = service();
     expect((await s.list({ ...admin, pick: 'co-c' })).map((r) => r.id)).toEqual(['mar']);
-    expect(await s.list({ ...admin, pick: 'co-f' })).toEqual([]);
+    // A project in two companies is listed under each of them (not only its main one), and under no other.
+    expect((await s.list({ ...admin, pick: 'co-f' })).map((r) => r.id)).toEqual(['mar']);
+    expect(await s.list({ ...admin, pick: 'co-other' })).toEqual([]);
     // Opening the one report ignores the pick.
     expect((await s.get({ ...admin, pick: 'co-f' }, 'mar')).report.id).toBe('mar');
   });

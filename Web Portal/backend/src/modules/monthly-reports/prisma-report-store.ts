@@ -456,13 +456,16 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         projectIds.length
           ? db.project.findMany({
               where: { id: { in: projectIds } },
-              select: { id: true, name: true, mainCompanyId: true, companies: { select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }], take: 1 } },
+              select: { id: true, name: true, mainCompanyId: true, companies: { select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }] } },
             })
           : Promise.resolve([]),
         departmentIds.length ? db.department.findMany({ where: { id: { in: departmentIds } }, select: { id: true, name: true, companyId: true } }) : Promise.resolve([]),
       ]);
-      for (const p of projects) out.set(`project:${p.id}`, { targetKey: `project:${p.id}`, name: p.name, companyId: p.mainCompanyId ?? p.companies[0]?.companyId ?? null, shared: false });
-      for (const d of departments) out.set(`department:${d.id}`, { targetKey: `department:${d.id}`, name: d.name, companyId: d.companyId, shared: d.companyId === null });
+      for (const p of projects) {
+        const main = p.mainCompanyId ?? p.companies[0]?.companyId ?? null;
+        out.set(`project:${p.id}`, { targetKey: `project:${p.id}`, name: p.name, companyId: main, companyIds: [...new Set([...(main ? [main] : []), ...p.companies.map((c) => c.companyId)])], shared: false });
+      }
+      for (const d of departments) out.set(`department:${d.id}`, { targetKey: `department:${d.id}`, name: d.name, companyId: d.companyId, companyIds: d.companyId ? [d.companyId] : [], shared: d.companyId === null });
       return out;
     },
     async viewerFacts(userId) {
