@@ -265,6 +265,21 @@ model User {
   /// Birthdays: the greetings sent (one a year).
   birthdayGreetings BirthdayGreeting[]
 
+  /// Monthly reports: the actor links (SET NULL) and the assignment / distribution lists (CASCADE).
+  reportTemplatesMade     ReportTemplate[]         @relation("ReportTemplateCreator")
+  reportTemplateVersions  ReportTemplateVersion[]  @relation("ReportTemplateVersionCreator")
+  reportAssignmentsMade   ReportAssignment[]       @relation("ReportAssignmentCreator")
+  reportAssignmentPeople  ReportAssignmentPerson[]
+  monthlyReportsLocked    MonthlyReport[]          @relation("MonthlyReportLock")
+  monthlyReportsSubmitted MonthlyReport[]          @relation("MonthlyReportSubmitter")
+  monthlyReportsApproved  MonthlyReport[]          @relation("MonthlyReportApprover")
+  monthlyReportEvents     MonthlyReportEvent[]
+  monthlyReportFiles      MonthlyReportFile[]
+  managementReportsBuilt  ManagementReport[]       @relation("ManagementReportBuilder")
+  managementReportSends   ManagementReportSend[]
+  reportDistributions     ReportDistribution[]
+  reportScopeSettingsAuto ReportScopeSettings[]
+
   @@index([status])
   @@index([departmentId])
   @@index([primaryCompanyId])
@@ -298,19 +313,20 @@ model UserRole {
 // shared (every company) or the companyId of a company-only department; names and codes are unique per scope.
 // Every new column has a database default, so v1.47.1 (create({ data: { name } })) still works after a rollback.
 model Department {
-  id          String              @id @default(cuid())
-  name        String              @db.VarChar(191)
-  scopeKey    String              @default("shared") @db.VarChar(191)
-  companyId   String?
-  code        String?             @db.VarChar(12)
-  description String?             @db.VarChar(500)
-  active      Boolean             @default(true)
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @default(now()) @updatedAt
-  company     Company?            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  users       User[]
-  heads       DepartmentHead[]
-  projects    ProjectDepartment[]
+  id            String                   @id @default(cuid())
+  name          String                   @db.VarChar(191)
+  scopeKey      String                   @default("shared") @db.VarChar(191)
+  companyId     String?
+  code          String?                  @db.VarChar(12)
+  description   String?                  @db.VarChar(500)
+  active        Boolean                  @default(true)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @default(now()) @updatedAt
+  company       Company?                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  users         User[]
+  heads         DepartmentHead[]
+  projects      ProjectDepartment[]
+  reportTargets ReportAssignmentTarget[]
 
   @@unique([scopeKey, name])
   @@unique([scopeKey, code])
@@ -395,6 +411,7 @@ model Company {
   calendarEvents     CalendarEvent[]
   /// Department Management: the company-only departments of this company.
   departments        Department[]
+  managementReports  ManagementReport[]
 
   @@index([status])
   @@map("companies")
@@ -473,8 +490,8 @@ model Project {
   updatedAt            DateTime       @updatedAt
   deletedAt            DateTime?
 
-  manager        User?                @relation("ProjectManager", fields: [managerId], references: [id])
-  createdBy      User                 @relation("ProjectCreator", fields: [createdById], references: [id])
+  manager        User?                    @relation("ProjectManager", fields: [managerId], references: [id])
+  createdBy      User                     @relation("ProjectCreator", fields: [createdById], references: [id])
   members        ProjectMember[]
   columns        KanbanColumn[]
   tasks          Task[]
@@ -485,7 +502,7 @@ model Project {
   /// Companies: every project belongs to one or more; the main one (always also a project_companies row)
   /// gives it its branding and week.
   mainCompanyId  String?
-  mainCompany    Company?             @relation("ProjectMainCompany", fields: [mainCompanyId], references: [id], onDelete: SetNull)
+  mainCompany    Company?                 @relation("ProjectMainCompany", fields: [mainCompanyId], references: [id], onDelete: SetNull)
   companies      ProjectCompany[]
   /// 1.23: the client accounts that may open this project in the Client portal.
   clientGrants   ClientProjectGrant[]
@@ -505,6 +522,7 @@ model Project {
   calendarEvents CalendarEvent[]
   /// Department Management: the departments it belongs to.
   departments    ProjectDepartment[]
+  reportTargets  ReportAssignmentTarget[]
 
   @@index([status])
   @@index([managerId])
@@ -4247,4 +4265,263 @@ model BirthdayGreeting {
   @@unique([userId, year])
   @@index([year])
   @@map("birthday_greetings")
+}
+
+// ── Monthly management reporting (design §7): additive tables only ──────────────────────────────
+/// A report template: sections and fields as JSON. `version` goes up on every change; each version is kept below.
+model ReportTemplate {
+  id          String                  @id @default(cuid())
+  name        String                  @default("") @db.VarChar(200)
+  lang        String                  @default("en") @db.VarChar(2)
+  sections    Json
+  version     Int                     @default(1)
+  status      String                  @default("ACTIVE") @db.VarChar(12)
+  usedAt      DateTime?               @db.DateTime(3)
+  createdById String?
+  createdAt   DateTime                @default(now()) @db.DateTime(3)
+  updatedAt   DateTime                @default(now()) @updatedAt @db.DateTime(3)
+  createdBy   User?                   @relation("ReportTemplateCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  versions    ReportTemplateVersion[]
+  assignments ReportAssignment[]
+
+  @@index([status])
+  @@index([createdById])
+  @@map("report_templates")
+}
+
+model ReportTemplateVersion {
+  id          String         @id @default(cuid())
+  templateId  String
+  version     Int            @default(1)
+  name        String         @default("") @db.VarChar(200)
+  lang        String         @default("en") @db.VarChar(2)
+  sections    Json
+  createdById String?
+  createdAt   DateTime       @default(now()) @db.DateTime(3)
+  template    ReportTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  createdBy   User?          @relation("ReportTemplateVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([templateId, version])
+  @@index([createdById])
+  @@map("report_template_versions")
+}
+
+/// Which template is asked of which projects / departments, from which month, by whom.
+model ReportAssignment {
+  id             String                   @id @default(cuid())
+  templateId     String
+  openDay        Int                      @default(20) @db.TinyInt
+  dueDay         Int                      @default(5) @db.TinyInt
+  startMonth     String                   @default("") @db.Char(7)
+  active         Boolean                  @default(true)
+  reviewManagers Boolean                  @default(false)
+  createdById    String?
+  createdAt      DateTime                 @default(now()) @db.DateTime(3)
+  updatedAt      DateTime                 @default(now()) @updatedAt @db.DateTime(3)
+  template       ReportTemplate           @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  createdBy      User?                    @relation("ReportAssignmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  targets        ReportAssignmentTarget[]
+  people         ReportAssignmentPerson[]
+  reports        MonthlyReport[]
+
+  @@index([templateId])
+  @@index([active])
+  @@index([createdById])
+  @@map("report_assignments")
+}
+
+model ReportAssignmentTarget {
+  id           String           @id @default(cuid())
+  assignmentId String
+  kind         String           @default("") @db.VarChar(10)
+  projectId    String?
+  departmentId String?
+  targetKey    String           @default("") @db.VarChar(200)
+  assignment   ReportAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  project      Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  department   Department?      @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@index([targetKey])
+  @@index([assignmentId])
+  @@index([projectId])
+  @@index([departmentId])
+  @@map("report_assignment_targets")
+}
+
+model ReportAssignmentPerson {
+  id           String           @id @default(cuid())
+  assignmentId String
+  userId       String
+  role         String           @default("") @db.VarChar(10)
+  assignment   ReportAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, userId, role])
+  @@index([userId])
+  @@map("report_assignment_people")
+}
+
+/// One report per target and month: the frozen structure, the answers, the figures and the state.
+model MonthlyReport {
+  id              String               @id @default(cuid())
+  assignmentId    String
+  targetKey       String               @default("") @db.VarChar(200)
+  kind            String               @default("") @db.VarChar(10)
+  projectId       String?
+  departmentId    String?
+  month           String               @default("") @db.Char(7)
+  templateId      String
+  templateVersion Int                  @default(1)
+  structure       Json
+  lang            String               @default("en") @db.VarChar(2)
+  status          String               @default("PENDING") @db.VarChar(14)
+  openedOn        String               @default("") @db.Char(10)
+  dueOn           String               @default("") @db.Char(10)
+  openedLate      Boolean              @default(false)
+  answers         Json
+  figures         Json?
+  figuresAt       DateTime?            @db.DateTime(3)
+  figuresFinal    Boolean              @default(false)
+  version         Int                  @default(0)
+  lockedById      String?
+  lockedUntil     DateTime?            @db.DateTime(3)
+  submittedAt     DateTime?            @db.DateTime(3)
+  submittedById   String?
+  approvedAt      DateTime?            @db.DateTime(3)
+  approvedById    String?
+  reopenCount     Int                  @default(0)
+  createdAt       DateTime             @default(now()) @db.DateTime(3)
+  updatedAt       DateTime             @default(now()) @updatedAt @db.DateTime(3)
+  assignment      ReportAssignment     @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  lockedBy        User?                @relation("MonthlyReportLock", fields: [lockedById], references: [id], onDelete: SetNull)
+  submittedBy     User?                @relation("MonthlyReportSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy      User?                @relation("MonthlyReportApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  events          MonthlyReportEvent[]
+  files           MonthlyReportFile[]
+
+  @@unique([targetKey, month])
+  @@index([month, status])
+  @@index([assignmentId])
+  @@index([lockedById])
+  @@index([submittedById])
+  @@index([approvedById])
+  @@map("monthly_reports")
+}
+
+model MonthlyReportEvent {
+  id        String        @id @default(cuid())
+  reportId  String
+  actorId   String?
+  type      String        @default("") @db.VarChar(20)
+  fieldId   String?       @db.VarChar(40)
+  body      String?       @db.Text
+  meta      Json?
+  version   Int           @default(0)
+  createdAt DateTime      @default(now()) @db.DateTime(3)
+  report    MonthlyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  actor     User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@index([actorId])
+  @@map("monthly_report_events")
+}
+
+model MonthlyReportFile {
+  id           String        @id @default(cuid())
+  reportId     String
+  fieldId      String        @default("") @db.VarChar(40)
+  fileKey      String        @default("") @db.VarChar(300)
+  name         String        @default("") @db.VarChar(255)
+  mime         String        @default("") @db.VarChar(100)
+  size         Int           @default(0)
+  uploadedById String?
+  createdAt    DateTime      @default(now()) @db.DateTime(3)
+  report       MonthlyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  uploadedBy   User?         @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([reportId, fieldId])
+  @@index([uploadedById])
+  @@map("monthly_report_files")
+}
+
+/// The consolidated report of a scope ("company:<id>" or "all") for a month. Every build is a new version.
+model ManagementReport {
+  id            String                 @id @default(cuid())
+  scopeKey      String                 @default("") @db.VarChar(191)
+  companyId     String?
+  month         String                 @default("") @db.Char(7)
+  version       Int                    @default(1)
+  content       Json
+  summary       Json?
+  summarySource String                 @default("none") @db.VarChar(8)
+  summaryLang   String                 @default("en") @db.VarChar(2)
+  inputsHash    String                 @default("") @db.Char(64)
+  builtById     String?
+  builtAuto     Boolean                @default(false)
+  pdfKey        String?                @db.VarChar(300)
+  createdAt     DateTime               @default(now()) @db.DateTime(3)
+  updatedAt     DateTime               @default(now()) @updatedAt @db.DateTime(3)
+  company       Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  builtBy       User?                  @relation("ManagementReportBuilder", fields: [builtById], references: [id], onDelete: SetNull)
+  sends         ManagementReportSend[]
+
+  @@unique([scopeKey, month, version])
+  @@index([companyId])
+  @@index([builtById])
+  @@map("management_reports")
+}
+
+model ManagementReportSend {
+  id         String           @id @default(cuid())
+  reportId   String
+  sentById   String?
+  auto       Boolean          @default(false)
+  recipients Int              @default(0)
+  version    Int              @default(1)
+  sentAt     DateTime         @default(now()) @db.DateTime(3)
+  report     ManagementReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  sentBy     User?            @relation(fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([reportId])
+  @@index([sentById])
+  @@map("management_report_sends")
+}
+
+/// Who receives a scope's consolidated report: all admins, the company's Managers, or a named person.
+model ReportDistribution {
+  id       String  @id @default(cuid())
+  scopeKey String  @default("") @db.VarChar(191)
+  kind     String  @default("") @db.VarChar(10)
+  userId   String?
+  user     User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([scopeKey, kind, userId])
+  @@index([userId])
+  @@map("report_distribution")
+}
+
+/// Per scope: the consolidation day and the automatic build / send switches. No row = the defaults.
+model ReportScopeSettings {
+  id               String   @id @default(cuid())
+  scopeKey         String   @unique @default("") @db.VarChar(191)
+  consolidationDay Int      @default(10) @db.TinyInt
+  autoBuild        Boolean  @default(true)
+  autoSend         Boolean  @default(false)
+  autoById         String?
+  updatedAt        DateTime @default(now()) @updatedAt @db.DateTime(3)
+  autoBy           User?    @relation(fields: [autoById], references: [id], onDelete: SetNull)
+
+  @@index([autoById])
+  @@map("report_scope_settings")
+}
+
+/// The AI summary cache: the same facts in the same language never ask the AI twice.
+model MonthlySummaryCache {
+  id        String   @id @default(cuid())
+  hash      String   @unique @default("") @db.Char(64)
+  lang      String   @default("en") @db.VarChar(2)
+  summary   Json
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@map("monthly_summary_cache")
 }
