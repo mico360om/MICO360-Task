@@ -301,8 +301,8 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   ck('(g) ben (Beta) sees no Alpha-only marker on PAB', bens.status === 200 && !/ZZALPHA/.test(textOf(bens)), textOf(bens).slice(0, 300));
   const ana2 = await c.call(tokens.ana, 'GET', `/projects/${PR.PAB}`);
   ck('(g) ana (Alpha) sees Alpha’s department on PAB', ana2.status === 200 && textOf(ana2).includes(alphaDept));
-  const found = await c.call(tokens.ben, 'GET', `/search/all?q=${encodeURIComponent(`ZZALPHA Dept ${world.tag}`)}`);
-  ck('(g) ben’s Search page never finds, names or counts PAB by Alpha’s department', found.status === 200 && !/ZZALPHA/.test(JSON.stringify(found.json?.data ?? '')) && found.json?.total === 0, textOf(found).slice(0, 300)); // (its own words are echoed back in `understood`)
+  const found = await c.call(tokens.ben, 'GET', '/search/all?q=ZZALPHA');
+  ck('(g) ben’s Search page never finds, names or counts PAB by Alpha’s department', found.status === 200 && !/ZZALPHA/.test(JSON.stringify(found.json?.data ?? '')) && found.json?.total === 0, textOf(found).slice(0, 300)); // ZZALPHA: only Alpha's items (and its department) hold it; the query is echoed in `understood`
   const benEdit = await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: PE.ben });
   const benSave = await c.call(tokens.ben, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [sharedDept] });
   const kept = await c.call(tokens.admin, 'GET', `/projects/${PR.PAB}`);
