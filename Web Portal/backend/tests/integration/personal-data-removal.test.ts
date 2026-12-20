@@ -58,7 +58,9 @@ async function whereFound(needle: string): Promise<string[]> {
 async function seed() {
   const admin = await prisma.user.create({ data: { email: `admin${DOMAIN}`, username: 'erase-dev-admin', passwordHash: 'x', firstName: 'Acme', lastName: 'Admin' } });
   const mate = await prisma.user.create({ data: { email: `mate${DOMAIN}`, username: 'erase-dev-mate', passwordHash: 'x', firstName: 'Northwind', lastName: 'Mate' } });
-  const zee = await prisma.user.create({ data: { ...OLD, passwordHash: '$2a$10$abcdefghijklmnopqrstuv', status: 'INACTIVE', smsUrgent: true } });
+  const zee = await prisma.user.create({ data: { ...OLD, passwordHash: '$2a$10$abcdefghijklmnopqrstuv', status: 'INACTIVE', smsUrgent: true, birthMonth: 3, birthDay: 15, birthYear: 1990, birthdayShared: false } });
+  // Birthdays (20 Dec 2026): this year's greeting record.
+  await prisma.birthdayGreeting.create({ data: { userId: zee.id, year: 2026, day: '2026-03-15', toldCount: 4 } });
   const project = await prisma.project.create({ data: { name: 'Contoso tower', code: 'ERASEDEV', createdById: admin.id } as Prisma.ProjectUncheckedCreateInput });
   const column = await prisma.kanbanColumn.create({ data: { projectId: project.id, name: 'To do', position: 0 } as Prisma.KanbanColumnUncheckedCreateInput });
   const task = await prisma.task.create({ data: { title: 'erase-dev task', projectId: project.id, columnId: column.id, createdById: zee.id, key: 'ERASEDEV-1' } as unknown as Prisma.TaskUncheckedCreateInput });
@@ -120,6 +122,9 @@ describe('Remove personal data (anonymise a former member of staff)', () => {
     const after = await prisma.user.findUniqueOrThrow({ where: { id: w.zee.id } });
     expect(`${after.firstName} ${after.lastName}`).toBe(r.formerName);
     expect(after).toMatchObject({ status: 'INACTIVE', avatarUrl: null, jobTitle: null, smsPhone: null, smsUrgent: false, phone: null, organisation: null });
+    // Birthdays: the date and the greeting record go; the share switch is back to its default.
+    expect(after).toMatchObject({ birthMonth: null, birthDay: null, birthYear: null, birthdayShared: true });
+    expect(await prisma.birthdayGreeting.count({ where: { userId: w.zee.id } })).toBe(0);
     expect(after.email).toMatch(/^former-user-\d{4,}@removed\.invalid$/);
     expect(after.passwordHash).not.toBe(w.zee.passwordHash);
     expect(after.tokenVersion).toBeGreaterThan(w.zee.tokenVersion);

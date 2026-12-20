@@ -1055,4 +1055,15 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /departments/:id/heads': 'object',
   'PUT /projects/:id/departments': 'object',
   'GET /people/:id/card': 'people',
+  // Birthdays (owner, 20 Dec 2026): the person's own birthday and share switch (My settings); administrators set
+  // anyone's in Edit user; today's birthdays the person is told about (people they share a company or close circle
+  // with); the Birthdays page and its "no birthday" Excel (administrators: every company ∩ the pick; company
+  // Managers: their companies ∩ the pick, any other pick 403).
+  'GET /users/me/birthday': 'own',
+  'PUT /users/me/birthday': 'own',
+  'GET /users/:id/birthday': 'admin',
+  'PUT /users/:id/birthday': 'admin',
+  'GET /birthdays/today': 'people',
+  'GET /birthdays/manage': 'list',
+  'GET /birthdays/manage/missing.xlsx': 'list',
 };

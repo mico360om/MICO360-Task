@@ -58,6 +58,11 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         locale: true,
         dateFormat: true,
         theme: true,
+        // Birthdays: the person's own date and share switch.
+        birthMonth: true,
+        birthDay: true,
+        birthYear: true,
+        birthdayShared: true,
         notificationPrefs: true,
         lastActiveAt: true,
         lastLoginAt: true,

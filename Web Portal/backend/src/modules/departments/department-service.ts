@@ -129,6 +129,8 @@ export interface DepartmentServiceDeps {
   projectDepartmentsChanged?: (e: { projectId: string; actorId: string; added: string[]; removed: string[] }) => Promise<void> | void;
   /** A department renamed or moved: its projects' search entries are written again (best effort). */
   projectsToReindex?: (projectIds: string[]) => void;
+  /** Other modules' details for the person card (Birthdays: the day and month). Best effort: a failure adds nothing. */
+  cardExtra?: (v: DeptViewer, userId: string) => Promise<Record<string, unknown>>;
   now?: () => Date;
 }
 
@@ -575,7 +577,7 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
       active: p.active,
       department: d ? { ...chipOf(d), fits: fits(d, p.companyIds) } : null,
       /** Room for other modules' details (Birthdays adds the day and month here). */
-      extra: {} as Record<string, unknown>,
+      extra: deps.cardExtra ? await deps.cardExtra(v, p.id).catch(() => ({}) as Record<string, unknown>) : ({} as Record<string, unknown>),
     };
   }
 

@@ -89,6 +89,8 @@ import type { UserService } from './modules/users/user-service';
 import type { WelcomeService } from './modules/users/welcome-service';
 import type { Departments } from './modules/users/prisma-departments';
 import { registerDepartmentRoutes, type DepartmentRouteDeps } from './modules/departments/department-routes';
+import { registerBirthdayRoutes } from './modules/birthdays/birthday-routes';
+import type { BirthdayService } from './modules/birthdays/birthday-service';
 import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
@@ -414,6 +416,8 @@ export interface AppDeps extends AuthRouteDeps {
   userDepartmentCheck?: (departmentId: string | null, companyIds: string[]) => Promise<void>;
   /** Data policy (12 Dec 2026): "Remove personal data…" on Edit user (administrators). */
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
+  /** Birthdays (20 Dec 2026): My settings, Edit user, Today's birthdays and the Birthdays page. */
+  birthdays?: BirthdayService;
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
   /** Onboarding: the New / Manage account forms' duplicate check while typing. */
@@ -1454,6 +1458,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           departments: deps.userDepartments,
           checkDepartment: deps.userDepartmentCheck,
           personalDataRemover: deps.personalDataRemover,
+          ...(deps.birthdays ? { birthdayToday: (id: string) => deps.birthdays!.isToday(id) } : {}),
         });
       }
       if (deps.notificationService) {
@@ -1473,6 +1478,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.departments) {
         await registerDepartmentRoutes(api, { ...deps.departments, guard, pickOf });
+      }
+      if (deps.birthdays) {
+        await registerBirthdayRoutes(api, { service: deps.birthdays, guard, pickOf, ...(deps.userLang ? { langOf: (req: FastifyRequest) => deps.userLang!(req.user!.id) } : {}) });
       }
       if (deps.calendarEvents) {
         await registerCalendarEventRoutes(api, { events: deps.calendarEvents, guard, pickOf });

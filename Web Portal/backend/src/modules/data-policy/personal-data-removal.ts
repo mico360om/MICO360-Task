@@ -91,6 +91,11 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
           phone: null,
           organisation: null,
           preferredTimeZone: null,
+          // Birthdays: the date goes; the share switch back to its default.
+          birthMonth: null,
+          birthDay: null,
+          birthYear: null,
+          birthdayShared: true,
           notificationPrefs: Prisma.DbNull,
           dashboardLayout: Prisma.DbNull,
           mustChangePassword: false,
@@ -114,6 +119,8 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.bookmark.deleteMany({ where: mine });
       // Department Management: their Head roles go too (design §8).
       await tx.departmentHead.deleteMany({ where: mine });
+      // Birthdays: the record of their greetings.
+      await tx.birthdayGreeting.deleteMany({ where: mine });
       await tx.roomPin.deleteMany({ where: mine });
       await tx.microsoftConnection.deleteMany({ where: mine });
       await tx.micoAiChat.deleteMany({ where: mine });

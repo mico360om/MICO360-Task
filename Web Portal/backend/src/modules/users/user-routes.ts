@@ -189,6 +189,8 @@ export interface UserRouteDeps {
   checkDepartment?: (departmentId: string | null, companyIds: string[]) => Promise<void>;
   /** Data policy (12 Dec 2026): "Remove personal data…" for a deactivated account; absent: not offered. */
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
+  /** Birthdays (20 Dec 2026): is today the person's birthday (GET /users/me: the Dashboard's cake). */
+  birthdayToday?: (userId: string) => Promise<boolean>;
 }
 
 export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDeps): Promise<void> {
@@ -299,6 +301,8 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
         jobTitle: u.jobTitle ?? null,
         companyName: company?.name ?? null,
         departmentName: u.departmentName ?? null,
+        // Birthdays: the person's own celebration (never anyone else's date).
+        ...(deps.birthdayToday ? { birthdayToday: await deps.birthdayToday(u.id).catch(() => false) } : {}),
       },
     };
   });

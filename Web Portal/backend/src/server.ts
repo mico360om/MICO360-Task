@@ -428,6 +428,9 @@ import { ForbiddenError as DepartmentForbiddenError } from './lib/http-errors';
 import { withSentinelLock } from './lib/sentinel-lock';
 import { createDepartmentService } from './modules/departments/department-service';
 import { createPrismaDepartmentStore, DEPARTMENT_NAME_LOCK } from './modules/departments/prisma-department-store';
+import { createPrismaBirthdayStore } from './modules/birthdays/prisma-birthday-store';
+import { createBirthdayService } from './modules/birthdays/birthday-service';
+import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
@@ -3805,9 +3808,41 @@ async function main(): Promise<void> {
   jobs.every(15 * 60 * 1000, runPrepBriefMorningSweep);
   // Arabic version, stage F: PDFs and Excel files are made in the language of the person who downloads them.
   setExportLangSource((userId) => userExportLang(prisma, userId));
+  // Birthdays (owner, 20 Dec 2026): from 08:00 company time, once a year, the person is greeted and everyone told
+  // gets ONE list a day (their close circle first). Checked every hour on one instance (lock `birthday-sweep`), so a
+  // birthday entered late is still told today; a day the server was down is skipped. BIRTHDAY_CLOCK_OFFSET_MS,
+  // BIRTHDAY_SWEEP_MS and BIRTHDAY_SPREAD_MS are for a TEST server only (ignored in production).
+  const birthdayTestEnv = (name: string) => (env.NODE_ENV !== 'production' ? Number(process.env[name] ?? 0) || 0 : 0);
+  const birthdayClockOffset = birthdayTestEnv('BIRTHDAY_CLOCK_OFFSET_MS');
+  const birthdayNow = () => new Date(Date.now() + birthdayClockOffset);
+  const birthdayStore = createPrismaBirthdayStore(prisma);
+  const birthdayService = createBirthdayService({
+    store: birthdayStore,
+    data: birthdayStore,
+    zone: companyTz,
+    now: birthdayNow,
+    audit: (e) => auditService.record(e),
+  });
+  const birthdaySweep = createBirthdaySweep({
+    store: birthdayStore,
+    notify: (n, o) => notificationService.notify(n, o),
+    zone: companyTz,
+    now: birthdayNow,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    spreadMs: birthdayTestEnv('BIRTHDAY_SPREAD_MS') || 3 * 60_000,
+    stopping: () => jobs.stopping,
+    logger,
+  });
+  const runBirthdays = () =>
+    runExclusive(jobLock, 'birthday-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await birthdaySweep.run();
+    }).catch(sweepFailed('birthday-sweep', 'birthday sweep'));
+  jobs.every(birthdayTestEnv('BIRTHDAY_SWEEP_MS') || 60 * 60_000, runBirthdays, { firstAfterMs: 2 * 60_000 });
+
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
   // departments. What a department page shows follows the viewer’s own project and people access.
   const departmentService = createDepartmentService({
+    cardExtra: (v, userId) => birthdayService.cardExtra(v, userId),
     store: createPrismaDepartmentStore(prisma),
     access: {
       managerCompanyIds: (v) => departmentManagerCompanyIds(prisma, v),
@@ -4023,6 +4058,7 @@ async function main(): Promise<void> {
     userDepartmentCheck: (departmentId, companyIds) => departmentService.checkPersonDepartment(departmentId, companyIds),
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
+    birthdays: birthdayService,
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,
