@@ -133,5 +133,6 @@
     "few": "{count} أشخاص آخرين في صفحة القسم",
     "many": "{count} شخصًا آخر في صفحة القسم",
     "other": "{count} شخص آخر في صفحة القسم"
-  }
+  },
+  "Narrows project events, milestones and project dates. Tasks and meetings stay.": "يُضيّق أحداث المشاريع ومعالمها وتواريخها. تبقى المهام والاجتماعات."
 }
