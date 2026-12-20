@@ -139,6 +139,103 @@ export interface ReportEventData {
   version?: number;
 }
 
+export type ReportStatusValue = 'PENDING' | 'DRAFT' | 'SUBMITTED' | 'UNDER_REVIEW' | 'RETURNED' | 'APPROVED';
+
+/** A monthly report as the report service reads it. */
+export interface ReportRow {
+  id: string;
+  assignmentId: string;
+  targetKey: string;
+  kind: TargetKind;
+  projectId: string | null;
+  departmentId: string | null;
+  month: string;
+  templateId: string;
+  templateVersion: number;
+  structure: TemplateSection[];
+  lang: TemplateLang;
+  status: ReportStatusValue;
+  openedOn: string;
+  dueOn: string;
+  openedLate: boolean;
+  answers: Record<string, unknown>;
+  figures: unknown;
+  figuresAt: Date | null;
+  figuresFinal: boolean;
+  version: number;
+  lockedById: string | null;
+  lockedUntil: Date | null;
+  submittedAt: Date | null;
+  submittedById: string | null;
+  approvedAt: Date | null;
+  approvedById: string | null;
+  reopenCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** What a report write may change. */
+export type ReportChange = Partial<
+  Pick<
+    ReportRow,
+    'status' | 'answers' | 'figures' | 'figuresAt' | 'figuresFinal' | 'lockedById' | 'lockedUntil' | 'submittedAt' | 'submittedById' | 'approvedAt' | 'approvedById' | 'reopenCount'
+  >
+> & {
+  /** Count a save (version + 1). */
+  bumpVersion?: boolean;
+};
+
+/**
+ * A conditional write: only while the report still matches. `version`: its save counter; `status`: one of these;
+ * `lockFree`: nobody else holds an unexpired lock (`by` may hold it); `notFinal`: its figures aren't frozen.
+ */
+export interface ReportGuard {
+  version?: number;
+  status?: readonly ReportStatusValue[];
+  lockFree?: { by: string; now: Date };
+  notFinal?: boolean;
+}
+
+export interface ReportEventRow {
+  id: string;
+  reportId: string;
+  actorId: string | null;
+  type: string;
+  fieldId: string | null;
+  body: string | null;
+  meta: unknown;
+  version: number;
+  createdAt: Date;
+}
+
+export interface ReportFileRow {
+  id: string;
+  reportId: string;
+  fieldId: string;
+  fileKey: string;
+  name: string;
+  mime: string;
+  size: number;
+  uploadedById: string | null;
+  createdAt: Date;
+}
+
+export interface ReportQuery {
+  ids?: string[];
+  assignmentIds?: string[];
+  targetKeys?: string[];
+  month?: string;
+  status?: ReportStatusValue;
+}
+
+/** A target as the access check needs it: its (main) company, and whether it is a shared department. */
+export interface TargetCompany {
+  targetKey: string;
+  name: string;
+  companyId: string | null;
+  shared: boolean;
+}
+
 export interface ReportStore {
   /**
    * One setup change at a time across the site (a template's next version, the one-assignment-per-target check):
@@ -189,4 +286,29 @@ export interface ReportStore {
    */
   applyTemplate(reportId: string, version: number, data: { structure: TemplateSection[]; answers: Record<string, unknown>; templateVersion: number; lang: TemplateLang }, event: ReportEventData): Promise<boolean>;
   addEvent(event: ReportEventData): Promise<void>;
+
+  // Reports (the report service)
+  report(id: string): Promise<ReportRow | null>;
+  reports(q: ReportQuery): Promise<ReportRow[]>;
+  /**
+   * Writes `change` only while the report matches `guard` (one conditional update), with these events in the same
+   * transaction. Null: it no longer matched (re-read to find out why).
+   */
+  updateReport(id: string, guard: ReportGuard, change: ReportChange, events?: ReportEventData[]): Promise<ReportRow | null>;
+  events(reportId: string): Promise<ReportEventRow[]>;
+  /** The person's newest event of a type on a report. */
+  lastEventOf(reportId: string, actorId: string, type: string): Promise<ReportEventRow | null>;
+  updateEvent(id: string, change: { version?: number; meta?: unknown }): Promise<void>;
+  countEvents(reportId: string, type: string): Promise<number>;
+  files(reportId: string): Promise<ReportFileRow[]>;
+  addFile(row: Omit<ReportFileRow, 'id' | 'createdAt'>): Promise<ReportFileRow>;
+  removeFile(id: string): Promise<void>;
+  /** Names and companies of targets (`project:<id>` / `department:<id>`). */
+  targetCompanies(targetKeys: string[]): Promise<Map<string, TargetCompany>>;
+  /** The companies this person is a company Manager of (MANAGER role + member), and whether they are a Training manager. */
+  viewerFacts(userId: string): Promise<{ managerCompanyIds: string[]; trainingManager: boolean }>;
+  /** Active staff who are company Managers of this company. */
+  companyManagers(companyId: string): Promise<string[]>;
+  /** Every distribution row (all scopes): who is on which consolidated report's list. */
+  allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
 }

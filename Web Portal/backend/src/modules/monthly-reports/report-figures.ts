@@ -249,7 +249,9 @@ export function createFiguresSource(parts: FigureParts, opts: { timeZone: string
 export function stripFigures(figures: ReportFigures | null, who: { admin: boolean; trainingManager: boolean }): ReportFigures | null {
   if (!figures) return null;
   if (who.admin || who.trainingManager) return figures;
-  const { training: _t, workload: _w, ...rest } = figures;
+  const rest = { ...figures };
+  delete rest.training;
+  delete rest.workload;
   return rest;
 }
 

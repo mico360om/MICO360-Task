@@ -4,6 +4,10 @@ import type {
   DistributionRow,
   OpenReport,
   ReportEventData,
+  ReportEventRow,
+  ReportFileRow,
+  ReportGuard,
+  ReportRow,
   ReportStore,
   ScopeSettingsRow,
   SetupCompany,
@@ -15,17 +19,38 @@ import type {
   TemplateVersionRow,
 } from './report-store';
 
-/** A report as the memory store keeps it (only what the tasks so far read). */
-export interface MemoryReport {
-  id: string;
-  templateId: string;
-  status: string;
-  templateVersion: number;
-  structure: TemplateSection[];
-  answers: Record<string, unknown>;
-  lang: TemplateLang;
-  version: number;
-}
+/** A report as the memory store keeps it: the full row (a seed may leave out what it doesn't need). */
+export type MemoryReport = ReportRow;
+export type MemoryReportSeed = Partial<ReportRow> & { id: string; templateId: string; structure: TemplateSection[] };
+
+const REPORT_DEFAULTS = (at: Date): Omit<ReportRow, 'id' | 'templateId' | 'structure'> => ({
+  assignmentId: '',
+  targetKey: '',
+  kind: 'PROJECT',
+  projectId: null,
+  departmentId: null,
+  month: '',
+  templateVersion: 1,
+  lang: 'en',
+  status: 'PENDING',
+  openedOn: '',
+  dueOn: '',
+  openedLate: false,
+  answers: {},
+  figures: null,
+  figuresAt: null,
+  figuresFinal: false,
+  version: 0,
+  lockedById: null,
+  lockedUntil: null,
+  submittedAt: null,
+  submittedById: null,
+  approvedAt: null,
+  approvedById: null,
+  reopenCount: 0,
+  createdAt: at,
+  updatedAt: at,
+});
 
 const clone = <T>(v: T): T => structuredClone(v);
 const openOf = (r: MemoryReport): OpenReport => ({ id: r.id, status: r.status as OpenReport['status'], templateVersion: r.templateVersion, structure: r.structure, answers: r.answers, version: r.version });
@@ -37,19 +62,39 @@ export function createMemoryReportStore(seed: {
   people?: SetupPerson[];
   companies?: SetupCompany[];
   templates?: Array<Partial<TemplateRow> & { id: string; name: string; sections: TemplateSection[] }>;
-  reports?: MemoryReport[];
+  reports?: MemoryReportSeed[];
+  /** companyId → its company Managers (active staff with the Manager role). */
+  managers?: Record<string, string[]>;
+  trainingManagers?: string[];
+  /** The clock events and files are stamped with (default: a fixed day). */
+  clock?: () => Date;
 } = {}) {
   const at = new Date('2026-12-20T08:00:00Z');
+  const clock = seed.clock ?? (() => at);
   const templates: TemplateRow[] = (seed.templates ?? []).map((t) => ({ lang: 'en', version: 1, status: 'ACTIVE', usedAt: null, createdById: null, createdAt: at, updatedAt: at, ...t }));
   const versions: TemplateVersionRow[] = templates.map((t) => ({ templateId: t.id, version: t.version, name: t.name, lang: t.lang, sections: clone(t.sections), createdById: null, createdAt: at }));
   const assignments: AssignmentRow[] = [];
   const settings = new Map<string, ScopeSettingsRow>();
   const distribution = new Map<string, DistributionRow[]>();
-  const reports: MemoryReport[] = clone(seed.reports ?? []);
-  const events: Array<ReportEventData & { at: Date }> = [];
+  const reports: MemoryReport[] = clone(seed.reports ?? []).map((r) => ({ ...REPORT_DEFAULTS(at), ...r }));
+  const events: Array<ReportEventRow & { at: Date }> = [];
+  const files: ReportFileRow[] = [];
+  const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
+    const when = clock();
+    return { id: id('e'), reportId: e.reportId, actorId: e.actorId, type: e.type, fieldId: e.fieldId ?? null, body: e.body ?? null, meta: e.meta === undefined ? null : clone(e.meta), version: e.version ?? 0, createdAt: when, at: when };
+  };
+  const matches = (r: MemoryReport, g: ReportGuard): boolean => {
+    if (g.version !== undefined && r.version !== g.version) return false;
+    if (g.status && !g.status.includes(r.status)) return false;
+    if (g.lockFree && r.lockedById && r.lockedById !== g.lockFree.by && r.lockedUntil && r.lockedUntil.getTime() > g.lockFree.now.getTime()) return false;
+    if (g.notFinal && r.figuresFinal) return false;
+    return true;
+  };
   let n = 0;
   /** Test hook: runs just before a template change is written (a concurrent save can be simulated here). */
   let beforeApply: ((r: MemoryReport) => void) | undefined;
+  /** Test hook: runs inside a conditional report write, after the guard was checked once (a race). */
+  let beforeUpdate: ((r: MemoryReport) => void) | undefined;
   const id = (prefix: string) => `${prefix}${++n}`;
 
   const store: ReportStore = {
@@ -158,11 +203,92 @@ export function createMemoryReportStore(seed: {
       beforeApply?.(r);
       if (r.version !== version) return false;
       Object.assign(r, clone(data), { version: r.version + 1 });
-      events.push({ ...clone(event), at });
+      events.push(eventOf(event));
       return true;
     },
     async addEvent(event) {
-      events.push({ ...clone(event), at });
+      events.push(eventOf(event));
+    },
+
+    async report(rid) {
+      const r = reports.find((x) => x.id === rid);
+      return r ? clone(r) : null;
+    },
+    async reports(q) {
+      return clone(
+        reports
+          .filter((r) => (!q.ids || q.ids.includes(r.id)) && (!q.assignmentIds || q.assignmentIds.includes(r.assignmentId)) && (!q.targetKeys || q.targetKeys.includes(r.targetKey)) && (!q.month || r.month === q.month) && (!q.status || r.status === q.status))
+          .sort((a, b) => b.month.localeCompare(a.month) || a.targetKey.localeCompare(b.targetKey)),
+      );
+    },
+    async updateReport(rid, guard, change, evs = []) {
+      const r = reports.find((x) => x.id === rid);
+      if (!r || !matches(r, guard)) return null;
+      beforeUpdate?.(r);
+      if (!matches(r, guard)) return null;
+      const { bumpVersion, ...rest } = change;
+      Object.assign(r, clone(rest), { updatedAt: clock() });
+      if (bumpVersion) r.version += 1;
+      for (const e of evs) events.push(eventOf(e));
+      return clone(r);
+    },
+    async events(rid) {
+      return clone(events.filter((e) => e.reportId === rid)).map(({ at: _at, ...e }) => e);
+    },
+    async lastEventOf(rid, actorId, type) {
+      const e = events.filter((x) => x.reportId === rid && x.actorId === actorId && x.type === type).at(-1);
+      if (!e) return null;
+      const { at: _at, ...row } = clone(e);
+      return row;
+    },
+    async updateEvent(eid, change) {
+      const e = events.find((x) => x.id === eid);
+      if (!e) return;
+      if (change.version !== undefined) e.version = change.version;
+      if (change.meta !== undefined) e.meta = clone(change.meta);
+    },
+    async countEvents(rid, type) {
+      return events.filter((e) => e.reportId === rid && e.type === type).length;
+    },
+    async files(rid) {
+      return clone(files.filter((f) => f.reportId === rid));
+    },
+    async addFile(row) {
+      const f: ReportFileRow = { ...clone(row), id: id('f'), createdAt: clock() };
+      files.push(f);
+      return clone(f);
+    },
+    async removeFile(fid) {
+      const i = files.findIndex((f) => f.id === fid);
+      if (i >= 0) files.splice(i, 1);
+    },
+    async targetCompanies(keys) {
+      const out = new Map<string, { targetKey: string; name: string; companyId: string | null; shared: boolean }>();
+      for (const key of keys) {
+        const [kind, tid] = key.split(':') as [string, string];
+        if (kind === 'project') {
+          const p = (seed.projects ?? []).find((x) => x.id === tid);
+          if (p) out.set(key, { targetKey: key, name: p.name, companyId: p.companyIds[0] ?? null, shared: false });
+        } else {
+          const d = (seed.departments ?? []).find((x) => x.id === tid);
+          if (d) out.set(key, { targetKey: key, name: d.name, companyId: d.companyId, shared: d.companyId === null });
+        }
+      }
+      return out;
+    },
+    async viewerFacts(userId) {
+      return {
+        managerCompanyIds: Object.entries(seed.managers ?? {})
+          .filter(([, ids]) => ids.includes(userId))
+          .map(([c]) => c),
+        trainingManager: (seed.trainingManagers ?? []).includes(userId),
+      };
+    },
+    async companyManagers(companyId) {
+      return [...(seed.managers?.[companyId] ?? [])];
+    },
+    async allDistribution() {
+      return [...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey })));
     },
   };
 
@@ -181,6 +307,19 @@ export function createMemoryReportStore(seed: {
         r.version += 1;
       };
     },
+    /** Simulate someone else writing the report between the guard check and the write (once). */
+    raceNextUpdate(rid: string, change: Partial<MemoryReport>) {
+      beforeUpdate = (r) => {
+        if (r.id !== rid) return;
+        beforeUpdate = undefined;
+        Object.assign(r, clone(change));
+      };
+    },
+    /** Change a stored report directly (a test's 'meanwhile'). */
+    patchReport(rid: string, change: Partial<MemoryReport>) {
+      Object.assign(reports.find((r) => r.id === rid)!, clone(change));
+    },
+    files: () => clone(files),
     markUsed(tid: string) {
       templates.find((x) => x.id === tid)!.usedAt = at;
     },

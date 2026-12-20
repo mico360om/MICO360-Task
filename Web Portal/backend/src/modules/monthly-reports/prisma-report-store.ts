@@ -1,7 +1,8 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { withSentinelLock } from '../../lib/sentinel-lock';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
-import { isClientRoles } from '../clients/client-kind';
+import { isClientRoles, STAFF_ONLY_WHERE } from '../clients/client-kind';
+import { COMPANY_MANAGER_USER_WHERE, managerCompanyIds } from '../auth/company-manager';
 import { parseSections, type TemplateSection } from './template-rules';
 import type {
   AssignmentData,
@@ -9,7 +10,12 @@ import type {
   DistributionKind,
   OpenReport,
   ReportEventData,
+  ReportEventRow,
+  ReportGuard,
+  ReportRow,
+  ReportStatusValue,
   ReportStore,
+  TargetCompany,
   TargetKind,
   TemplateLang,
   TemplateRow,
@@ -100,6 +106,60 @@ const openOf = (r: { id: string; status: string; templateVersion: number; struct
   structure: sectionsOf(r.structure),
   answers: r.answers && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as Record<string, unknown>) : {},
   version: r.version,
+});
+
+const REPORT = {
+  id: true,
+  assignmentId: true,
+  targetKey: true,
+  kind: true,
+  projectId: true,
+  departmentId: true,
+  month: true,
+  templateId: true,
+  templateVersion: true,
+  structure: true,
+  lang: true,
+  status: true,
+  openedOn: true,
+  dueOn: true,
+  openedLate: true,
+  answers: true,
+  figures: true,
+  figuresAt: true,
+  figuresFinal: true,
+  version: true,
+  lockedById: true,
+  lockedUntil: true,
+  submittedAt: true,
+  submittedById: true,
+  approvedAt: true,
+  approvedById: true,
+  reopenCount: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+type ReportDb = Prisma.MonthlyReportGetPayload<{ select: typeof REPORT }>;
+const objectOf = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const reportOf = (r: ReportDb): ReportRow => ({
+  ...r,
+  kind: r.kind === 'DEPARTMENT' ? 'DEPARTMENT' : 'PROJECT',
+  structure: sectionsOf(r.structure),
+  lang: langOf(r.lang),
+  status: r.status as ReportStatusValue,
+  answers: objectOf(r.answers),
+  figures: r.figures ?? null,
+});
+
+const EVENT = { id: true, reportId: true, actorId: true, type: true, fieldId: true, body: true, meta: true, version: true, createdAt: true } as const;
+const eventOf = (e: Prisma.MonthlyReportEventGetPayload<{ select: typeof EVENT }>): ReportEventRow => ({ ...e, meta: e.meta ?? null });
+
+const guardWhere = (id: string, g: ReportGuard): Prisma.MonthlyReportWhereInput => ({
+  id,
+  ...(g.version !== undefined ? { version: g.version } : {}),
+  ...(g.status ? { status: { in: [...g.status] } } : {}),
+  ...(g.notFinal ? { figuresFinal: false } : {}),
+  ...(g.lockFree ? { OR: [{ lockedById: null }, { lockedById: g.lockFree.by }, { lockedUntil: null }, { lockedUntil: { lte: g.lockFree.now } }] } : {}),
 });
 
 /** Run `work` in the given transaction, or in a new one. */
@@ -276,6 +336,102 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
     async addEvent(event) {
       await db.monthlyReportEvent.create({ data: eventRow(event) });
+    },
+
+    async report(id) {
+      const r = await db.monthlyReport.findUnique({ where: { id }, select: REPORT });
+      return r ? reportOf(r) : null;
+    },
+    async reports(q) {
+      for (const list of [q.ids, q.assignmentIds, q.targetKeys]) if (list && list.length === 0) return [];
+      const rows = await db.monthlyReport.findMany({
+        where: {
+          ...(q.ids ? { id: { in: q.ids } } : {}),
+          ...(q.assignmentIds ? { assignmentId: { in: q.assignmentIds } } : {}),
+          ...(q.targetKeys ? { targetKey: { in: q.targetKeys } } : {}),
+          ...(q.month ? { month: q.month } : {}),
+          ...(q.status ? { status: q.status } : {}),
+        },
+        select: REPORT,
+        orderBy: [{ month: 'desc' }, { targetKey: 'asc' }],
+      });
+      return rows.map(reportOf);
+    },
+    async updateReport(id, guard, change, events = []) {
+      return inTx(prisma, tx, async (t) => {
+        const { bumpVersion, answers, figures, ...rest } = change;
+        const done = await t.monthlyReport.updateMany({
+          where: guardWhere(id, guard),
+          data: {
+            ...rest,
+            ...(answers !== undefined ? { answers: json(answers) } : {}),
+            ...(figures !== undefined ? { figures: figures === null ? Prisma.DbNull : json(figures) } : {}),
+            ...(bumpVersion ? { version: { increment: 1 } } : {}),
+          },
+        });
+        if (done.count !== 1) return null;
+        for (const e of events) await t.monthlyReportEvent.create({ data: eventRow(e) });
+        const r = await t.monthlyReport.findUniqueOrThrow({ where: { id }, select: REPORT });
+        return reportOf(r);
+      });
+    },
+    async events(reportId) {
+      return (await db.monthlyReportEvent.findMany({ where: { reportId }, select: EVENT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).map(eventOf);
+    },
+    async lastEventOf(reportId, actorId, type) {
+      const e = await db.monthlyReportEvent.findFirst({ where: { reportId, actorId, type }, select: EVENT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
+      return e ? eventOf(e) : null;
+    },
+    async updateEvent(id, change) {
+      await db.monthlyReportEvent.update({ where: { id }, data: { ...(change.version !== undefined ? { version: change.version } : {}), ...(change.meta !== undefined ? { meta: json(change.meta) } : {}) } });
+    },
+    async countEvents(reportId, type) {
+      return db.monthlyReportEvent.count({ where: { reportId, type } });
+    },
+    async files(reportId) {
+      return db.monthlyReportFile.findMany({ where: { reportId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    },
+    async addFile(row) {
+      return db.monthlyReportFile.create({ data: row });
+    },
+    async removeFile(id) {
+      await db.monthlyReportFile.deleteMany({ where: { id } });
+    },
+    async targetCompanies(keys) {
+      const out = new Map<string, TargetCompany>();
+      const ids = (prefix: string) => keys.filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+      const projectIds = ids('project:');
+      const departmentIds = ids('department:');
+      const [projects, departments] = await Promise.all([
+        projectIds.length
+          ? db.project.findMany({
+              where: { id: { in: projectIds } },
+              select: { id: true, name: true, mainCompanyId: true, companies: { select: { companyId: true }, orderBy: [{ addedAt: 'asc' }, { companyId: 'asc' }], take: 1 } },
+            })
+          : Promise.resolve([]),
+        departmentIds.length ? db.department.findMany({ where: { id: { in: departmentIds } }, select: { id: true, name: true, companyId: true } }) : Promise.resolve([]),
+      ]);
+      for (const p of projects) out.set(`project:${p.id}`, { targetKey: `project:${p.id}`, name: p.name, companyId: p.mainCompanyId ?? p.companies[0]?.companyId ?? null, shared: false });
+      for (const d of departments) out.set(`department:${d.id}`, { targetKey: `department:${d.id}`, name: d.name, companyId: d.companyId, shared: d.companyId === null });
+      return out;
+    },
+    async viewerFacts(userId) {
+      const u = await db.user.findUnique({ where: { id: userId }, select: { trainingManager: true, roles: { select: { role: { select: { name: true } } } } } });
+      if (!u) return { managerCompanyIds: [], trainingManager: false };
+      const roles = u.roles.map((r) => r.role.name);
+      const client = isClientRoles(roles);
+      return { managerCompanyIds: client ? [] : await managerCompanyIds(db, { id: userId, roles }), trainingManager: !client && u.trainingManager };
+    },
+    async companyManagers(companyId) {
+      const rows = await db.companyMember.findMany({
+        where: { companyId, company: { status: 'ACTIVE' }, user: { deletedAt: null, status: 'ACTIVE', AND: [COMPANY_MANAGER_USER_WHERE, STAFF_ONLY_WHERE] } },
+        select: { userId: true },
+      });
+      return rows.map((r) => r.userId);
+    },
+    async allDistribution() {
+      const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
+      return rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId }));
     },
   };
   return store;

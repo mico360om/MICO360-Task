@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createMemoryReportStore, type MemoryReport } from './memory-report-store';
+import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
 import { createSetupService, pickAssignment, type AssignmentInput, type SetupViewer } from './setup-service';
 import { defaultSections, type TemplateSection } from './template-rules';
 import type { AssignmentRow } from './report-store';
@@ -16,7 +16,7 @@ const SECTIONS: TemplateSection[] = [
   },
 ];
 
-const report = (id: string, status: string): MemoryReport => ({
+const report = (id: string, status: MemoryReportSeed['status']): MemoryReportSeed => ({
   id,
   templateId: 'tpl',
   status,
