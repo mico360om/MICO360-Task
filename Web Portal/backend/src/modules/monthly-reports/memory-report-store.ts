@@ -14,7 +14,6 @@ import type {
   SetupDepartment,
   SetupPerson,
   SetupProject,
-  TemplateLang,
   TemplateRow,
   TemplateVersionRow,
 } from './report-store';
@@ -82,6 +81,11 @@ export function createMemoryReportStore(seed: {
   const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
     const when = clock();
     return { id: id('e'), reportId: e.reportId, actorId: e.actorId, type: e.type, fieldId: e.fieldId ?? null, body: e.body ?? null, meta: e.meta === undefined ? null : clone(e.meta), version: e.version ?? 0, createdAt: when, at: when };
+  };
+  const rowOfEvent = (e: ReportEventRow & { at: Date }): ReportEventRow => {
+    const row: Partial<ReportEventRow & { at: Date }> = clone(e);
+    delete row.at;
+    return row as ReportEventRow;
   };
   const matches = (r: MemoryReport, g: ReportGuard): boolean => {
     if (g.version !== undefined && r.version !== g.version) return false;
@@ -233,13 +237,12 @@ export function createMemoryReportStore(seed: {
       return clone(r);
     },
     async events(rid) {
-      return clone(events.filter((e) => e.reportId === rid)).map(({ at: _at, ...e }) => e);
+      return events.filter((e) => e.reportId === rid).map(rowOfEvent);
     },
     async lastEventOf(rid, actorId, type) {
       const e = events.filter((x) => x.reportId === rid && x.actorId === actorId && x.type === type).at(-1);
       if (!e) return null;
-      const { at: _at, ...row } = clone(e);
-      return row;
+      return rowOfEvent(e);
     },
     async updateEvent(eid, change) {
       const e = events.find((x) => x.id === eid);

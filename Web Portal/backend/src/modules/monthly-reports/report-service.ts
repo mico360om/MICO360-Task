@@ -1,0 +1,650 @@
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { todayKey } from '../../lib/due-date';
+import { isEffectiveAdmin } from '../auth/manager-view';
+import { isClientRoles } from '../clients/client-kind';
+import { prevMonth } from '../kpis/kpi-defs';
+import { checkTrainingUpload, trainingFileHeaders, type TrainingUpload } from '../training/training-files';
+import { figuresMode } from './cycle-rules';
+import { trendSeries } from './compare-rules';
+import { figuresNote, stripFigures, type FiguresNote, type FiguresSource, type ReportFigures } from './report-figures';
+import type { ReportFileStore } from './report-files';
+import type { AssignmentRow, ReportChange, ReportEventData, ReportEventRow, ReportFileRow, ReportRow, ReportStatusValue, ReportStore, TargetCompany } from './report-store';
+import { MONTHLY_REPORT_APPROVED, MONTHLY_REPORT_REOPENED, MONTHLY_REPORT_RETURNED, MONTHLY_REPORT_SUBMITTED, monthName, reportNotice, type ReportNoticeType } from './report-words';
+import { allowed, approvalGate, commentMovesToReview, nextStatus, OWED, type Action, type Who } from './status-rules';
+import { checkAnswers, LIMITS, missingRequired, type TemplateSection } from './template-rules';
+import { MODULE, type AuditEntry } from './setup-service';
+
+/**
+ * Monthly reports (design §7): one report — who may see it, what it shows and how it moves.
+ *
+ * Who sees a report: the effective administrator (Manager View off), the current SUBMITTERs and REVIEWERs of its
+ * assignment, and — when the assignment says so — the company Managers of the target's (main) company, who then act
+ * as reviewers (never for a shared department). Everyone else gets 404 on every route (the report, its files, its
+ * history and its trends), so nobody learns a report exists.
+ *
+ * Writing: one person at a time holds the report's 5-minute lock (renewed by each save); a save names the copy it
+ * was made on (`version`) and is refused when someone saved a newer one. Autosaves are not audited and leave one
+ * SAVED event per person per 30 minutes (the last one is brought up to date).
+ *
+ * Figures: worked out again on every read until the report is approved (and stored with each save and
+ * submission, for the consolidated report); approval freezes them.
+ */
+
+export interface ReportViewer {
+  id: string;
+  roles: readonly string[];
+  managerView?: boolean;
+  ip?: string | null;
+}
+
+export interface ReportNoticeOut {
+  userId: string;
+  type: ReportNoticeType;
+  title: string;
+  body: string;
+  entityType: 'monthly-report';
+  entityId: string;
+  projectId: string | null;
+}
+
+export interface ReportServiceDeps {
+  store: ReportStore;
+  figures: FiguresSource;
+  files: ReportFileStore;
+  /** The site's time zone (COMPANY_TIMEZONE): today, and which month is still running. */
+  zone: string;
+  now?: () => Date;
+  notify?: (n: ReportNoticeOut, opts?: Record<string, never>) => Promise<unknown>;
+  audit?: (e: AuditEntry) => Promise<unknown>;
+}
+
+export type ListScope = 'mine' | 'review' | 'all';
+export type ReportAction = 'submit' | 'recall' | 'startReview' | 'return' | 'approve' | 'reopen';
+
+export const LOCK_MS = 5 * 60_000;
+export const SAVED_EVENT_MERGE_MS = 30 * 60_000;
+export const REASON = { min: 3, max: 2000 } as const;
+export const COMMENT_MAX = 2000;
+export const RETURN_COMMENTS_MAX = 50;
+export const TREND_MONTHS = 12;
+export const REMOVED_PERSON = 'Removed person';
+
+const WAITING: readonly ReportStatusValue[] = ['SUBMITTED', 'UNDER_REVIEW'];
+
+/** The refusal when an action doesn't fit the report's status (409). */
+const STATUS_WORDS: Record<Action, string> = {
+  save: 'This report can’t be changed now.',
+  submit: 'This report can’t be submitted now.',
+  recall: 'Only a submitted report can be recalled.',
+  startReview: 'Only a submitted report can be taken into review.',
+  comment: 'This report can’t take comments now.',
+  return: 'Only a report waiting for review can be returned.',
+  approve: 'Only a report waiting for review can be approved.',
+  reopen: 'Only an approved report can be reopened.',
+};
+
+/** The refusal when this person may not take the action (403; they can see the report). */
+const FORBIDDEN_WORDS: Record<Action, string> = {
+  save: 'Only the people who write this report can change it.',
+  submit: 'Only the people who write this report can submit it.',
+  recall: 'Only the people who write this report can recall it.',
+  startReview: 'Only the report’s reviewers can take it into review.',
+  comment: 'You can’t comment on this report.',
+  return: 'Only the report’s reviewers can return it.',
+  approve: 'Only the report’s reviewers can approve it.',
+  reopen: 'Only an administrator can reopen an approved report.',
+};
+
+interface Access {
+  admin: boolean;
+  submitter: boolean;
+  reviewer: boolean;
+  trainingManager: boolean;
+}
+
+interface Ctx {
+  viewer: ReportViewer;
+  admin: boolean;
+  managerCompanyIds: string[];
+  trainingManager: boolean;
+}
+
+interface Opened {
+  r: ReportRow;
+  access: Access;
+  assignment: AssignmentRow;
+  target: TargetCompany | undefined;
+  ctx: Ctx;
+}
+
+const notFound = () => new NotFoundError('That report doesn’t exist.');
+const fileFields = (s: TemplateSection[]) => s.flatMap((x) => x.fields).filter((f) => f.type === 'FILE');
+const fieldIds = (s: TemplateSection[]) => new Set(s.flatMap((x) => x.fields.map((f) => f.id)));
+
+export function createReportService(deps: ReportServiceDeps) {
+  const { store } = deps;
+  const now = deps.now ?? (() => new Date());
+  const today = (at: Date) => todayKey(deps.zone, at);
+  /** Who took the lock from whom (shown in that person's next SAVED event). */
+  const tookOver = new Map<string, string>();
+
+  // ---------------------------------------------------------------- access
+
+  async function context(v: ReportViewer): Promise<Ctx> {
+    if (isClientRoles(v.roles)) throw notFound();
+    const facts = await store.viewerFacts(v.id);
+    return { viewer: v, admin: isEffectiveAdmin(v), managerCompanyIds: facts.managerCompanyIds, trainingManager: facts.trainingManager };
+  }
+
+  /** This person's part in a report of this assignment and target (null: they may not see it). */
+  function accessOf(ctx: Ctx, a: AssignmentRow | undefined, target: TargetCompany | undefined): Access | null {
+    const id = ctx.viewer.id;
+    const submitter = !!a && a.submitterIds.includes(id);
+    const named = !!a && a.reviewerIds.includes(id);
+    const viaManagers = !!a && a.reviewManagers && !!target && !target.shared && !!target.companyId && ctx.managerCompanyIds.includes(target.companyId);
+    const reviewer = named || viaManagers;
+    if (!ctx.admin && !submitter && !reviewer) return null;
+    return { admin: ctx.admin, submitter, reviewer, trainingManager: ctx.trainingManager };
+  }
+
+  async function open(v: ReportViewer, id: string, ctxIn?: Ctx): Promise<Opened> {
+    const ctx = ctxIn ?? (await context(v));
+    const r = await store.report(id);
+    if (!r) throw notFound();
+    const [assignment, targets] = await Promise.all([store.assignment(r.assignmentId), store.targetCompanies([r.targetKey])]);
+    const target = targets.get(r.targetKey);
+    const access = accessOf(ctx, assignment ?? undefined, target);
+    if (!access || !assignment) throw notFound();
+    return { r, access, assignment, target, ctx };
+  }
+
+  const whoOf = (o: Opened): Who => ({ admin: o.access.admin, submitter: o.access.submitter, reviewer: o.access.reviewer, isOwnSubmission: !!o.r.submittedById && o.r.submittedById === o.ctx.viewer.id });
+
+  function mayDo(o: Opened, action: Action): ReportStatusValue {
+    if (!allowed(action, whoOf(o))) {
+      if (action === 'approve' && o.access.reviewer && whoOf(o).isOwnSubmission) throw new ForbiddenError('You submitted this report, so someone else must approve it.');
+      throw new ForbiddenError(FORBIDDEN_WORDS[action]);
+    }
+    const next = nextStatus(o.r.status, action);
+    if (!next) throw new ConflictError(STATUS_WORDS[action], 'REPORT_STATUS');
+    return next;
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  async function nameOf(ids: (string | null)[]): Promise<Map<string, string>> {
+    const list = [...new Set(ids.filter((x): x is string => !!x))];
+    return new Map((list.length ? await store.people(list) : []).map((p) => [p.id, p.name]));
+  }
+
+  async function audit(v: ReportViewer, action: string, entityId: string, newValue?: unknown, oldValue?: unknown) {
+    try {
+      await deps.audit?.({ userId: v.id, ip: v.ip ?? null, module: MODULE, action, entityId, ...(newValue !== undefined ? { newValue } : {}), ...(oldValue !== undefined ? { oldValue } : {}) });
+    } catch {
+      // The change is saved; a missing audit line is logged by the audit service itself.
+    }
+  }
+
+  /** The figures as they are now (null when they can't be worked out: the report keeps what it had). */
+  async function freshFigures(r: ReportRow, at: Date): Promise<ReportFigures | null> {
+    const mode = figuresMode(r.month, today(at));
+    try {
+      if (r.kind === 'PROJECT' && r.projectId) return await deps.figures.projectMonth(r.projectId, r.month, mode, at);
+      if (r.kind === 'DEPARTMENT' && r.departmentId) return await deps.figures.departmentMonth(r.departmentId, r.month, mode, at);
+    } catch {
+      // A figure that can't be read never stops a report being read or written.
+    }
+    return null;
+  }
+
+  const figuresChange = (f: ReportFigures | null, at: Date): ReportChange => (f ? { figures: f, figuresAt: at } : {});
+
+  async function lockError(r: ReportRow): Promise<ConflictError> {
+    const names = await nameOf([r.lockedById]);
+    const name = (r.lockedById && names.get(r.lockedById)) || REMOVED_PERSON;
+    return new ConflictError(`${name} is editing this report right now.`, 'REPORT_LOCKED', { holder: { id: r.lockedById, name }, until: r.lockedUntil?.toISOString() ?? null });
+  }
+
+  const heldByOther = (r: ReportRow, me: string, at: Date) => !!r.lockedById && r.lockedById !== me && !!r.lockedUntil && r.lockedUntil.getTime() > at.getTime();
+
+  /** Why a guarded write missed: the report is gone, moved on, locked by someone else, or saved meanwhile. */
+  async function missed(id: string, me: string, at: Date, action: Action, version?: number): Promise<never> {
+    const cur = await store.report(id);
+    if (!cur) throw notFound();
+    if (!nextStatus(cur.status, action)) throw new ConflictError(STATUS_WORDS[action], 'REPORT_STATUS');
+    if (heldByOther(cur, me, at)) throw await lockError(cur);
+    if (version !== undefined && cur.version !== version) throw new ConflictError('Someone saved a newer copy of this report. Open it again to see the changes.', 'REPORT_VERSION', { version: cur.version });
+    throw new ConflictError('This report changed meanwhile. Open it again and try once more.', 'REPORT_CHANGED');
+  }
+
+  /** FILE answers name files of this report only. */
+  async function checkFiles(r: ReportRow, answers: Record<string, unknown>): Promise<void> {
+    const fields = fileFields(r.structure);
+    if (!fields.length) return;
+    const own = new Set((await store.files(r.id)).map((f) => f.id));
+    for (const f of fields) {
+      const ids = answers[f.id];
+      if (Array.isArray(ids) && ids.some((x) => !own.has(x as string))) throw new ValidationError(`“${f.label}” can only list files attached to this report.`);
+    }
+  }
+
+  /** The answers with FILE lists cut to the files that still exist (a removed file leaves its list). */
+  function liveAnswers(r: ReportRow, files: ReportFileRow[]): Record<string, unknown> {
+    const own = new Set(files.map((f) => f.id));
+    const out = { ...r.answers };
+    for (const f of fileFields(r.structure)) {
+      const ids = out[f.id];
+      if (Array.isArray(ids)) out[f.id] = ids.filter((x) => own.has(x as string));
+    }
+    return out;
+  }
+
+  async function noticeTo(userIds: string[], r: ReportRow, type: ReportNoticeType, ctx: { target: string; by?: string; reason?: string }, actorId: string) {
+    if (!deps.notify) return;
+    const people = await store.people([...new Set(userIds)].filter((u) => u !== actorId));
+    const words = reportNotice(type, { target: ctx.target, month: monthName(r.month), ...(ctx.by ? { by: ctx.by } : {}), ...(ctx.reason ? { reason: ctx.reason } : {}) });
+    for (const p of people) {
+      if (!p.active || p.client) continue;
+      await deps
+        .notify({ userId: p.id, type, title: words.title, body: words.body, entityType: 'monthly-report', entityId: r.id, projectId: r.kind === 'PROJECT' ? r.projectId : null })
+        .catch(() => undefined);
+    }
+  }
+
+  /** The reviewers a submission goes to: the named ones, and the target company's Managers when the assignment says so. */
+  async function reviewersOf(o: Opened): Promise<string[]> {
+    const ids = [...o.assignment.reviewerIds];
+    if (o.assignment.reviewManagers && o.target && !o.target.shared && o.target.companyId) ids.push(...(await store.companyManagers(o.target.companyId)));
+    return [...new Set(ids)];
+  }
+
+  // ---------------------------------------------------------------- reading
+
+  async function list(v: ReportViewer, q: { month?: string; status?: ReportStatusValue; scope?: ListScope } = {}) {
+    const ctx = await context(v);
+    const assignments = await store.assignments();
+    const byId = new Map(assignments.map((a) => [a.id, a]));
+    const mayHave = ctx.admin ? null : assignments.filter((a) => a.submitterIds.includes(v.id) || a.reviewerIds.includes(v.id) || (a.reviewManagers && ctx.managerCompanyIds.length > 0)).map((a) => a.id);
+    const rows = await store.reports({ ...(mayHave ? { assignmentIds: mayHave } : {}), ...(q.month ? { month: q.month } : {}), ...(q.status ? { status: q.status } : {}) });
+    const targets = await store.targetCompanies([...new Set(rows.map((r) => r.targetKey))]);
+    const day = today(now());
+    const scope = q.scope ?? 'all';
+    const out = [];
+    for (const r of rows) {
+      const target = targets.get(r.targetKey);
+      const access = accessOf(ctx, byId.get(r.assignmentId), target);
+      if (!access) continue;
+      if (scope === 'mine' && !access.submitter) continue;
+      if (scope === 'review' && !(access.reviewer || (access.admin && WAITING.includes(r.status)))) continue;
+      out.push({
+        id: r.id,
+        targetKey: r.targetKey,
+        kind: r.kind,
+        name: target?.name ?? '',
+        month: r.month,
+        status: r.status,
+        openedOn: r.openedOn,
+        dueOn: r.dueOn,
+        openedLate: r.openedLate,
+        overdue: OWED.includes(r.status) && day > r.dueOn,
+        submittedAt: r.submittedAt,
+        approvedAt: r.approvedAt,
+        role: { submitter: access.submitter, reviewer: access.reviewer },
+      });
+    }
+    return out;
+  }
+
+  async function get(v: ReportViewer, id: string) {
+    const o = await open(v, id);
+    const { r } = o;
+    const at = now();
+    const day = today(at);
+    let figures = r.figures as ReportFigures | null;
+    if (!r.figuresFinal) {
+      const fresh = await freshFigures(r, at);
+      if (fresh) {
+        figures = fresh;
+        await store.updateReport(r.id, { notFinal: true }, { figures: fresh, figuresAt: at }).catch(() => null);
+      }
+    }
+    const note: FiguresNote = figuresNote({ month: r.month, figuresFinal: r.figuresFinal, figuresAt: r.figuresAt }, figuresMode(r.month, day), day, at);
+    const files = await store.files(r.id);
+    const events = await store.events(r.id);
+    const names = await nameOf([r.lockedById, ...events.map((e) => e.actorId), ...files.map((f) => f.uploadedById)]);
+
+    // Last month's report of the same target, when this person may see it.
+    let last: { month: string; answers: Record<string, unknown>; figures: ReportFigures | null } | null = null;
+    const [prev] = await store.reports({ targetKeys: [r.targetKey], month: prevMonth(r.month) });
+    if (prev) {
+      const prevAssignment = prev.assignmentId === r.assignmentId ? o.assignment : await store.assignment(prev.assignmentId);
+      if (accessOf(o.ctx, prevAssignment ?? undefined, o.target)) {
+        const ids = fieldIds(r.structure);
+        last = {
+          month: prev.month,
+          answers: Object.fromEntries(Object.entries(liveAnswers(prev, await store.files(prev.id))).filter(([k]) => ids.has(k))),
+          figures: stripFigures(prev.figures as ReportFigures | null, o.access),
+        };
+      }
+    }
+
+    const who = whoOf(o);
+    const can = (a: Action) => allowed(a, who) && nextStatus(r.status, a) !== null;
+    const gate = approvalGate(r.month, day);
+    const locked = r.lockedById && r.lockedUntil && r.lockedUntil.getTime() > at.getTime() ? { holder: { id: r.lockedById, name: names.get(r.lockedById) ?? REMOVED_PERSON }, until: r.lockedUntil.toISOString(), mine: r.lockedById === v.id } : null;
+    const actor = (e: ReportEventRow) => (e.actorId && names.has(e.actorId) ? { id: e.actorId, name: names.get(e.actorId)! } : null);
+
+    return {
+      report: {
+        id: r.id,
+        targetKey: r.targetKey,
+        kind: r.kind,
+        projectId: r.projectId,
+        departmentId: r.departmentId,
+        name: o.target?.name ?? '',
+        month: r.month,
+        status: r.status,
+        lang: r.lang,
+        openedOn: r.openedOn,
+        dueOn: r.dueOn,
+        openedLate: r.openedLate,
+        overdue: OWED.includes(r.status) && day > r.dueOn,
+        version: r.version,
+        templateVersion: r.templateVersion,
+        submittedAt: r.submittedAt,
+        submittedById: r.submittedById,
+        approvedAt: r.approvedAt,
+        approvedById: r.approvedById,
+        reopenCount: r.reopenCount,
+      },
+      structure: r.structure,
+      answers: liveAnswers(r, files),
+      files: files.map((f) => ({ id: f.id, fieldId: f.fieldId, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploadedById ? (names.get(f.uploadedById) ?? REMOVED_PERSON) : REMOVED_PERSON, createdAt: f.createdAt })),
+      figures: stripFigures(figures, o.access),
+      figuresNote: note,
+      last,
+      comments: events
+        .filter((e) => e.type === 'COMMENT' || e.type === 'RETURNED' || e.type === 'REOPENED')
+        .map((e) => ({ id: e.id, type: e.type, fieldId: e.fieldId, body: e.body, at: e.createdAt, by: actor(e), byName: actor(e)?.name ?? REMOVED_PERSON })),
+      can: {
+        edit: can('save'),
+        submit: can('submit'),
+        recall: can('recall'),
+        startReview: can('startReview'),
+        comment: can('comment'),
+        return: can('return'),
+        approve: can('approve') && gate.ok,
+        reopen: can('reopen'),
+        approvalOpensOn: gate.ok ? null : gate.opensOn,
+      },
+      role: { submitter: o.access.submitter, reviewer: o.access.reviewer, admin: o.access.admin },
+      lock: locked,
+    };
+  }
+
+  async function history(v: ReportViewer, id: string) {
+    const o = await open(v, id);
+    const events = await store.events(o.r.id);
+    const names = await nameOf(events.map((e) => e.actorId));
+    return events.map((e) => {
+      const name = e.actorId ? names.get(e.actorId) : undefined;
+      return { id: e.id, type: e.type, at: e.createdAt, actor: e.actorId && name ? { id: e.actorId, name } : null, actorName: name ?? REMOVED_PERSON, fieldId: e.fieldId, body: e.body, meta: e.meta, version: e.version };
+    });
+  }
+
+  /** One number per month for 12 months (a field id, or 'auto:<block>.<name>'), from the reports this person may see. */
+  async function trends(v: ReportViewer, targetKey: string, key: string) {
+    const ctx = await context(v);
+    const rows = await store.reports({ targetKeys: [targetKey] });
+    if (!rows.length) throw notFound();
+    const [targets, assignments] = await Promise.all([store.targetCompanies([targetKey]), store.assignments()]);
+    const byId = new Map(assignments.map((a) => [a.id, a]));
+    const target = targets.get(targetKey);
+    const visible = rows.map((r) => ({ r, access: accessOf(ctx, byId.get(r.assignmentId), target) })).filter((x) => x.access);
+    if (!visible.length) throw notFound();
+    const latest = visible.map((x) => x.r.month).sort().at(-1)!;
+    const months: string[] = [latest];
+    while (months.length < TREND_MONTHS) months.unshift(prevMonth(months[0]!));
+    const values = trendSeries(
+      visible.map(({ r, access }) => ({ month: r.month, answers: r.answers, figures: stripFigures(r.figures as ReportFigures | null, access!) as unknown as Record<string, unknown> | null })),
+      key,
+      months,
+    );
+    return { targetKey, name: target?.name ?? '', key, months, values };
+  }
+
+  /** The sidebar's question: is this person part of monthly reporting at all? */
+  async function access(v: ReportViewer) {
+    const ctx = await context(v);
+    const assignments = (await store.assignments()).filter((a) => a.active);
+    const managerTargets = assignments.filter((a) => a.reviewManagers && ctx.managerCompanyIds.length > 0).flatMap((a) => a.targets.map((t) => t.targetKey));
+    const targets = managerTargets.length ? await store.targetCompanies([...new Set(managerTargets)]) : new Map<string, TargetCompany>();
+    const submitter = assignments.some((a) => a.submitterIds.includes(v.id));
+    const reviewer = assignments.some((a) => a.reviewerIds.includes(v.id) || (a.reviewManagers && a.targets.some((t) => accessOf({ ...ctx, admin: false }, a, targets.get(t.targetKey))?.reviewer)));
+    const rows = await store.allDistribution();
+    const distribution = rows.some(
+      (d) => (d.kind === 'USER' && d.userId === v.id) || (d.kind === 'ADMINS' && ctx.admin) || (d.kind === 'MANAGERS' && d.scopeKey.startsWith('company:') && ctx.managerCompanyIds.includes(d.scopeKey.slice('company:'.length))),
+    );
+    return { submitter, reviewer, distribution, admin: ctx.admin };
+  }
+
+  // ---------------------------------------------------------------- writing
+
+  async function recordSaved(r: ReportRow, v: ReportViewer, at: Date): Promise<void> {
+    const key = `${r.id}:${v.id}`;
+    const from = tookOver.get(key);
+    tookOver.delete(key);
+    const last = await store.lastEventOf(r.id, v.id, 'SAVED');
+    if (last && at.getTime() - last.createdAt.getTime() < SAVED_EVENT_MERGE_MS) {
+      const meta = from ? { ...((last.meta as Record<string, unknown> | null) ?? {}), tookOverFrom: from } : undefined;
+      await store.updateEvent(last.id, { version: r.version, ...(meta ? { meta } : {}) });
+      return;
+    }
+    await store.addEvent({ reportId: r.id, actorId: v.id, type: 'SAVED', version: r.version, ...(from ? { meta: { tookOverFrom: from } } : {}) });
+  }
+
+  async function save(v: ReportViewer, id: string, input: { answers: Record<string, unknown>; version: number }) {
+    const o = await open(v, id);
+    const next = mayDo(o, 'save');
+    const checked = checkAnswers(o.r.structure, input.answers ?? {});
+    if (!checked.ok) throw new ValidationError(checked.problem);
+    await checkFiles(o.r, checked.clean);
+    const at = now();
+    if (heldByOther(o.r, v.id, at)) throw await lockError(o.r);
+    if (o.r.version !== input.version) await missed(id, v.id, at, 'save', input.version);
+    const figures = await freshFigures(o.r, at);
+    const until = new Date(at.getTime() + LOCK_MS);
+    const saved = await store.updateReport(
+      id,
+      { version: input.version, status: OWED, lockFree: { by: v.id, now: at } },
+      { answers: checked.clean, status: next, lockedById: v.id, lockedUntil: until, bumpVersion: true, ...figuresChange(figures, at) },
+    );
+    if (!saved) return missed(id, v.id, at, 'save', input.version);
+    await recordSaved(saved, v, at);
+    return { version: saved.version, status: saved.status, savedAt: at.toISOString(), lock: { until: until.toISOString() } };
+  }
+
+  async function lock(v: ReportViewer, id: string, takeOver = false) {
+    const o = await open(v, id);
+    mayDo(o, 'save');
+    const at = now();
+    const until = new Date(at.getTime() + LOCK_MS);
+    const me = { id: v.id, name: (await nameOf([v.id])).get(v.id) ?? '' };
+    const got = await store.updateReport(id, { status: OWED, lockFree: { by: v.id, now: at } }, { lockedById: v.id, lockedUntil: until });
+    if (got) return { holder: me, until: until.toISOString(), mine: true };
+    const cur = await store.report(id);
+    if (!cur) throw notFound();
+    if (!nextStatus(cur.status, 'save')) throw new ConflictError(STATUS_WORDS.save, 'REPORT_STATUS');
+    if (!takeOver) throw await lockError(cur);
+    const forced = await store.updateReport(id, { status: OWED }, { lockedById: v.id, lockedUntil: until });
+    if (!forced) throw new ConflictError(STATUS_WORDS.save, 'REPORT_STATUS');
+    if (cur.lockedById && cur.lockedById !== v.id) tookOver.set(`${id}:${v.id}`, cur.lockedById);
+    return { holder: me, until: until.toISOString(), mine: true };
+  }
+
+  function cleanText(text: unknown, min: number, max: number, words: string): string {
+    const t = typeof text === 'string' ? text.trim() : '';
+    if (t.length < min || t.length > max) throw new ValidationError(words);
+    return t;
+  }
+
+  function fieldOf(r: ReportRow, fieldId: string | null | undefined): string | null {
+    if (fieldId === undefined || fieldId === null || fieldId === '') return null;
+    if (!fieldIds(r.structure).has(fieldId)) throw new ValidationError('That field isn’t part of this report.');
+    return fieldId;
+  }
+
+  async function comment(v: ReportViewer, id: string, input: { fieldId?: string | null; body: string }) {
+    const o = await open(v, id);
+    mayDo(o, 'comment');
+    const body = cleanText(input.body, 1, COMMENT_MAX, `A comment needs 1 to ${COMMENT_MAX} characters.`);
+    const fieldId = fieldOf(o.r, input.fieldId);
+    const event: ReportEventData = { reportId: id, actorId: v.id, type: 'COMMENT', fieldId, body, version: o.r.version };
+    if (commentMovesToReview(o.r.status, whoOf(o))) {
+      const moved = await store.updateReport(id, { status: ['SUBMITTED'] }, { status: 'UNDER_REVIEW' }, [event]);
+      if (!moved) await store.addEvent(event); // it moved on meanwhile: the comment still counts
+    } else {
+      await store.addEvent(event);
+    }
+    return get(v, id);
+  }
+
+  async function act(v: ReportViewer, id: string, action: ReportAction, body: { reason?: string; comments?: Array<{ fieldId: string; body: string }> } = {}) {
+    const o = await open(v, id);
+    const { r } = o;
+    const next = mayDo(o, action);
+    const at = now();
+    const target = o.target?.name ?? '';
+    const byName = (await nameOf([v.id])).get(v.id) ?? '';
+    const guard = { status: [r.status] as ReportStatusValue[] };
+
+    switch (action) {
+      case 'submit': {
+        const answers = liveAnswers(r, await store.files(r.id));
+        const missing = missingRequired(r.structure, answers);
+        if (missing.length) throw new ValidationError(`Fill in these fields before you submit: ${missing.join(', ')}.`, { missing });
+        if (heldByOther(r, v.id, at)) throw await lockError(r);
+        const submissionNo = (await store.countEvents(id, 'SUBMITTED')) + 1;
+        const figures = await freshFigures(r, at);
+        const done = await store.updateReport(
+          id,
+          { ...guard, lockFree: { by: v.id, now: at } },
+          { status: next, submittedAt: at, submittedById: v.id, lockedById: null, lockedUntil: null, ...figuresChange(figures, at) },
+          [{ reportId: id, actorId: v.id, type: 'SUBMITTED', version: r.version, meta: { submissionNo } }],
+        );
+        if (!done) return missed(id, v.id, at, 'submit');
+        await audit(v, 'report.submit', id, { status: next, submissionNo }, { status: r.status });
+        await noticeTo(await reviewersOf(o), r, MONTHLY_REPORT_SUBMITTED, { target, by: byName }, v.id);
+        break;
+      }
+      case 'recall': {
+        const done = await store.updateReport(id, guard, { status: next }, [{ reportId: id, actorId: v.id, type: 'RECALLED', version: r.version }]);
+        if (!done) return missed(id, v.id, at, 'recall');
+        await audit(v, 'report.recall', id, { status: next }, { status: r.status });
+        break;
+      }
+      case 'startReview': {
+        const done = await store.updateReport(id, guard, { status: next }, [{ reportId: id, actorId: v.id, type: 'REVIEW_STARTED', version: r.version }]);
+        if (!done) return missed(id, v.id, at, 'startReview');
+        break;
+      }
+      case 'return': {
+        const reason = cleanText(body.reason, REASON.min, REASON.max, `Give a reason of ${REASON.min} to ${REASON.max} characters.`);
+        const comments = body.comments ?? [];
+        if (comments.length > RETURN_COMMENTS_MAX) throw new ValidationError(`Add at most ${RETURN_COMMENTS_MAX} field comments.`);
+        const extra: ReportEventData[] = comments.map((c) => ({
+          reportId: id,
+          actorId: v.id,
+          type: 'COMMENT',
+          fieldId: fieldOf(r, c.fieldId),
+          body: cleanText(c.body, 1, COMMENT_MAX, `A comment needs 1 to ${COMMENT_MAX} characters.`),
+          version: r.version,
+        }));
+        const done = await store.updateReport(id, guard, { status: next }, [{ reportId: id, actorId: v.id, type: 'RETURNED', body: reason, version: r.version }, ...extra]);
+        if (!done) return missed(id, v.id, at, 'return');
+        await audit(v, 'report.return', id, { status: next, reason }, { status: r.status });
+        await noticeTo(o.assignment.submitterIds, r, MONTHLY_REPORT_RETURNED, { target, reason }, v.id);
+        break;
+      }
+      case 'approve': {
+        const gate = approvalGate(r.month, today(at));
+        if (!gate.ok) throw new ConflictError(`Approval opens on ${gate.opensOn}.`, 'REPORT_APPROVAL_GATE', { opensOn: gate.opensOn });
+        const figures = (await freshFigures(r, at)) ?? (r.figures as ReportFigures | null);
+        const done = await store.updateReport(
+          id,
+          guard,
+          { status: next, approvedAt: at, approvedById: v.id, figures, figuresAt: at, figuresFinal: true, lockedById: null, lockedUntil: null },
+          [{ reportId: id, actorId: v.id, type: 'APPROVED', version: r.version }],
+        );
+        if (!done) return missed(id, v.id, at, 'approve');
+        await audit(v, 'report.approve', id, { status: next }, { status: r.status });
+        await noticeTo(o.assignment.submitterIds, r, MONTHLY_REPORT_APPROVED, { target, by: byName }, v.id);
+        break;
+      }
+      case 'reopen': {
+        const reason = cleanText(body.reason, REASON.min, REASON.max, `Give a reason of ${REASON.min} to ${REASON.max} characters.`);
+        const done = await store.updateReport(
+          id,
+          guard,
+          { status: next, reopenCount: r.reopenCount + 1, figuresFinal: false, approvedAt: null, approvedById: null },
+          [{ reportId: id, actorId: v.id, type: 'REOPENED', body: reason, version: r.version, meta: { reopenCount: r.reopenCount + 1 } }],
+        );
+        if (!done) return missed(id, v.id, at, 'reopen');
+        await audit(v, 'report.reopen', id, { status: next, reason, reopenCount: r.reopenCount + 1 }, { status: r.status });
+        await noticeTo(o.assignment.submitterIds, r, MONTHLY_REPORT_REOPENED, { target, by: byName }, v.id);
+        break;
+      }
+    }
+    return get(v, id);
+  }
+
+  // ---------------------------------------------------------------- files
+
+  async function uploadFile(v: ReportViewer, id: string, fieldId: string, upload: TrainingUpload) {
+    const o = await open(v, id);
+    mayDo(o, 'save');
+    const field = fileFields(o.r.structure).find((f) => f.id === fieldId);
+    if (!field) throw new ValidationError('Choose a file field of this report.');
+    const existing = (await store.files(o.r.id)).filter((f) => f.fieldId === fieldId);
+    if (existing.length >= LIMITS.files) throw new ValidationError(`A field can have at most ${LIMITS.files} files.`);
+    const checked = checkTrainingUpload(upload, 'DOCUMENT');
+    const key = await deps.files.save(upload.content, checked.mimeType);
+    try {
+      const row = await store.addFile({ reportId: o.r.id, fieldId, fileKey: key, name: checked.name, mime: checked.mimeType, size: upload.content.length, uploadedById: v.id });
+      return { id: row.id, fieldId: row.fieldId, name: row.name, mime: row.mime, size: row.size, createdAt: row.createdAt };
+    } catch (err) {
+      await deps.files.remove(key).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async function fileOf(o: Opened, fileId: string): Promise<ReportFileRow> {
+    const f = (await store.files(o.r.id)).find((x) => x.id === fileId);
+    if (!f) throw new NotFoundError('That file doesn’t exist.');
+    return f;
+  }
+
+  async function readFile(v: ReportViewer, id: string, fileId: string) {
+    const o = await open(v, id);
+    const f = await fileOf(o, fileId);
+    let content: Buffer;
+    try {
+      content = await deps.files.read(f.fileKey);
+    } catch {
+      throw new NotFoundError('That file doesn’t exist.');
+    }
+    return { name: f.name, mime: f.mime, content, headers: trainingFileHeaders({ name: f.name, mimeType: f.mime }) };
+  }
+
+  async function removeFile(v: ReportViewer, id: string, fileId: string) {
+    const o = await open(v, id);
+    mayDo(o, 'save');
+    const f = await fileOf(o, fileId);
+    await store.removeFile(f.id);
+    await deps.files.remove(f.fileKey).catch(() => undefined);
+  }
+
+  return { list, get, save, lock, comment, act, history, trends, access, uploadFile, readFile, removeFile };
+}
+
+export type ReportService = ReturnType<typeof createReportService>;
