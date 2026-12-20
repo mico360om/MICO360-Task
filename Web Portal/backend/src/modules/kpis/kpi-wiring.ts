@@ -144,5 +144,5 @@ export function createKpisFromPrisma(prisma: PrismaClient, d: KpiWiringDeps) {
     ...(d.now ? { now: d.now } : {}),
   });
 
-  return { service, job, reminder, source };
+  return { service, job, reminder, source, engine, snapshots };
 }

@@ -14,6 +14,7 @@ import { createOneTimeTokens } from './one-time-tokens';
 import { createPrismaBackupLock, createPrismaBackupRepository } from './prisma-backup-repository';
 import { prismaSqlRunner } from './sql-runner';
 import { trainingFilesDirFor } from '../training/training-files';
+import { MONTHLY_REPORT_FILES_NAME, monthlyReportFilesDirFor } from '../monthly-reports/report-files';
 
 type BackupEnv = Pick<
   Env,
@@ -21,6 +22,7 @@ type BackupEnv = Pick<
   | 'BACKUP_DIR'
   | 'UPLOAD_DIR'
   | 'TRAINING_FILES_DIR'
+  | 'MONTHLY_REPORT_FILES_DIR'
   | 'WEB_ROOT'
   | 'BACKUP_ENCRYPTION_KEY'
   | 'BACKUP_NIGHTLY'
@@ -53,13 +55,24 @@ function appFolder(cwd: string): string {
   return existsSync(join(root, 'server.mjs')) ? root : cwd;
 }
 
+/**
+ * The private folders every copy holds beside the uploads (never served): the Training Center's files and the
+ * monthly reports' attached files.
+ */
+export function backupExtraDirs(env: Pick<Env, 'UPLOAD_DIR' | 'TRAINING_FILES_DIR' | 'MONTHLY_REPORT_FILES_DIR' | 'WEB_ROOT'>, cwd: string): { dir: string; name: string }[] {
+  return [
+    { dir: trainingFilesDirFor(env, cwd), name: 'training-files' },
+    { dir: monthlyReportFilesDirFor(env, cwd), name: MONTHLY_REPORT_FILES_NAME },
+  ];
+}
+
 /** Everything the backups need on this server: the service, Google Drive and the routes' parts. */
 export function createBackupsFromPrisma(prisma: PrismaClient, opts: BackupWiringOptions) {
   const { env, cwd } = opts;
   const backupDir = resolveBackupDir(env, cwd);
   const uploadDir = resolve(cwd, env.UPLOAD_DIR);
-  // Training Center: its private files (beside the uploads, never served) are in every copy too.
-  const extraDirs = [{ dir: trainingFilesDirFor(env, cwd), name: 'training-files' }];
+  // The Training Center's files and the monthly reports' files (beside the uploads, never served) are in every copy too.
+  const extraDirs = backupExtraDirs(env, cwd);
   const webRoot = env.WEB_ROOT ? resolve(cwd, env.WEB_ROOT) : null;
   const appDir = appFolder(cwd);
   const sql = prismaSqlRunner(prisma);

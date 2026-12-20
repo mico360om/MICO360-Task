@@ -78,6 +78,9 @@ const EnvSchema = z.object({
   // Training Center files (private: served only after the course's audience check); blank =
   // `training-files` beside UPLOAD_DIR. Never inside UPLOAD_DIR, which the website serves to anyone.
   TRAINING_FILES_DIR: z.string().optional().default(''),
+  // Monthly reports: the files attached to reports (private: served only to the report's people); blank =
+  // `monthly-report-files` beside UPLOAD_DIR. Never inside UPLOAD_DIR or WEB_ROOT.
+  MONTHLY_REPORT_FILES_DIR: z.string().optional().default(''),
   // Learning Hub: the first-time tour opens on its own for new accounts ('on', the default) or never
   // ('off': test servers, whose new accounts would meet its full-screen layer; anyone can still replay it).
   TRAINING_TOUR_AUTO: z
