@@ -58,6 +58,9 @@ export interface UserSummary {
   /** Employee Appreciation (1.24.0): the Appreciation manager permission. Admin views only. */
   appreciationManager?: boolean;
   departmentName?: string | null;
+  /** Department Management: the department's company (null: shared) and whether it is active (null: no department). */
+  departmentCompanyId?: string | null;
+  departmentActive?: boolean | null;
   /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
   jobTitle?: string | null;
 }

@@ -12,7 +12,7 @@ import { liveInvitation, onboardingStatus } from './onboarding-status';
 const withRoles = {
   roles: { include: { role: true } },
   // Training Center: the department's name beside its id (User Management's Department field).
-  department: { select: { name: true } },
+  department: { select: { name: true, companyId: true, active: true } },
   companies: { select: { company: { select: { id: true, name: true, code: true } } } },
   loginOtps: liveInvitation(new Date(0)),
   // 1.23.6: who set a temporary password (their name only).
@@ -76,6 +76,9 @@ function toSummary(u: UserWithRoles): UserSummary {
     trainingManager: u.trainingManager,
     appreciationManager: u.appreciationManager,
     departmentName: u.department?.name ?? null,
+    // Department Management: a company-only department's company (null: shared) and whether it is still active.
+    departmentCompanyId: u.department?.companyId ?? null,
+    departmentActive: u.department ? u.department.active : null,
     jobTitle: u.jobTitle ?? null,
   };
 }

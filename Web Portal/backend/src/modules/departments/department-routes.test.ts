@@ -38,7 +38,7 @@ beforeEach(async () => {
     tokenService,
     departments: {
       service,
-      projectToChange: async (v, id) => {
+      projectToChange: async (v: { id: string }, id: string) => {
         if (v.id !== 'pm') throw new ForbiddenError('No.');
         return { id, companyIds: ['co-c'] };
       },

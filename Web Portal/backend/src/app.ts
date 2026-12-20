@@ -410,6 +410,8 @@ export interface AppDeps extends AuthRouteDeps {
   userDepartments?: Departments;
   /** Department Management (20 Dec 2026): the Departments page, pickers, project departments and the person card. */
   departments?: Pick<DepartmentRouteDeps, 'service' | 'projectToChange'>;
+  /** Department Management: Edit user / New user check a changed department (usable in the person's companies). */
+  userDepartmentCheck?: (departmentId: string | null, companyIds: string[]) => Promise<void>;
   /** Data policy (12 Dec 2026): "Remove personal data…" on Edit user (administrators). */
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
@@ -1447,6 +1449,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           knownPeople: deps.companyAccess ? (viewer) => deps.companyAccess!.knownPeople(viewer) : undefined,
           // Training Center (R16): the Department field (pick or type a new name) and GET /users/departments.
           departments: deps.userDepartments,
+          checkDepartment: deps.userDepartmentCheck,
           personalDataRemover: deps.personalDataRemover,
         });
       }

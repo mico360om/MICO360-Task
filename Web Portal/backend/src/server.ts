@@ -425,8 +425,9 @@ import { createPrismaTaskFieldChanges } from './modules/offline/prisma-field-cha
 import { createPrismaUserLang } from './lib/prisma-user-lang';
 import { pushInLanguage } from './modules/notifications/notice-text';
 import { ForbiddenError as DepartmentForbiddenError } from './lib/http-errors';
+import { withSentinelLock } from './lib/sentinel-lock';
 import { createDepartmentService } from './modules/departments/department-service';
-import { createPrismaDepartmentStore } from './modules/departments/prisma-department-store';
+import { createPrismaDepartmentStore, DEPARTMENT_NAME_LOCK } from './modules/departments/prisma-department-store';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
@@ -4015,7 +4016,8 @@ async function main(): Promise<void> {
     userService,
     welcomeService,
     // Training Center (R16): User Management's Department field.
-    userDepartments: createPrismaDepartments(prisma),
+    userDepartments: createPrismaDepartments(prisma, { lock: (work) => withSentinelLock(prisma, DEPARTMENT_NAME_LOCK, (tx) => work(tx)) }),
+    userDepartmentCheck: (departmentId, companyIds) => departmentService.checkPersonDepartment(departmentId, companyIds),
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.

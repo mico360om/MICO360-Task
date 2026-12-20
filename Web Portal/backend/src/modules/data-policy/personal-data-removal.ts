@@ -112,6 +112,8 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.webPushSubscription.deleteMany({ where: mine });
       await tx.calendarFeed.deleteMany({ where: mine });
       await tx.bookmark.deleteMany({ where: mine });
+      // Department Management: their Head roles go too (design §8).
+      await tx.departmentHead.deleteMany({ where: mine });
       await tx.roomPin.deleteMany({ where: mine });
       await tx.microsoftConnection.deleteMany({ where: mine });
       await tx.micoAiChat.deleteMany({ where: mine });

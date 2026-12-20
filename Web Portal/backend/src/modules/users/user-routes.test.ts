@@ -880,3 +880,44 @@ describe('Remove personal data', () => {
     expect(recorded).toEqual([]);
   });
 });
+
+describe('Department Management: a person’s department is checked only when it changes (design §8)', () => {
+  let checked: Array<{ departmentId: string | null; companyIds: string[] }>;
+  let deptApp: Awaited<ReturnType<typeof buildApp>>;
+  beforeEach(async () => {
+    const base = await makeApp();
+    await base.close();
+    checked = [];
+    const userService = createUserService({ users: mem.repo, issueSession: (user) => tokenService.issueTokens(user) });
+    const authService = createAuthService({
+      users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+      maxAttempts: 5,
+    });
+    deptApp = await buildApp({
+      authService,
+      tokenService,
+      userService,
+      userDepartments: mem.departments,
+      userDepartmentCheck: async (departmentId, companyIds) => {
+        checked.push({ departmentId, companyIds });
+        if (departmentId === 'other-company') throw new (await import('../../lib/http-errors')).ValidationError('Choose a department that belongs to this person’s company.');
+      },
+    });
+  });
+  const admin = async () => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id: 'admin', roles: ['ADMIN'] })).accessToken}` });
+
+  it('a new department of another company is refused (400); unchanged it isn’t checked, so other edits save', async () => {
+    const made = await deptApp.inject({ method: 'POST', url: '/api/v1/users', headers: await admin(), payload: { email: 'amal@contoso.com', username: 'amal', firstName: 'Amal', lastName: 'Haddad', password: 'Passw0rd!x', roleNames: ['EMPLOYEE'] } });
+    expect(made.statusCode).toBe(201);
+    const id = made.json().data.id as string;
+    expect((await deptApp.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers: await admin(), payload: { departmentId: 'other-company' } })).statusCode).toBe(400);
+    await mem.repo.update(id, { departmentId: 'other-company' }); // as if they left its company since
+    checked = [];
+    const res = await deptApp.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers: await admin(), payload: { firstName: 'Amala', departmentId: 'other-company' } });
+    expect(res.statusCode).toBe(200);
+    expect(checked).toEqual([]);
+    expect((await deptApp.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers: await admin(), payload: { departmentId: null } })).statusCode).toBe(200);
+    expect(checked).toEqual([{ departmentId: null, companyIds: [] }]);
+    await deptApp.close();
+  });
+});

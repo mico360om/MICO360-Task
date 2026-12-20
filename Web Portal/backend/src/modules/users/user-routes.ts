@@ -182,6 +182,11 @@ export interface UserRouteDeps {
   invitationDays?: () => Promise<number>;
   /** Training Center (R16): the Department field (pick or type a new name); absent: names aren't taken. */
   departments?: Departments;
+  /**
+   * Department Management (design §8): a person's department, checked only when it actually changes — it must exist, be
+   * active and be shared or one of their companies' (null clears). Absent: not checked (as before).
+   */
+  checkDepartment?: (departmentId: string | null, companyIds: string[]) => Promise<void>;
   /** Data policy (12 Dec 2026): "Remove personal data…" for a deactivated account; absent: not offered. */
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
 }
@@ -424,6 +429,8 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     }
     // 1.23.6: a temporary password (made here, or typed) is changed at the first sign-in and ends unused.
     const temporary = await temporaryPasswordFor({ password, generatePassword, inviteDays }, { setById: req.user!.id, setting: deps.invitationDays });
+    // Department Management: a department given on New user must belong to one of their companies (or be shared).
+    if (deps.checkDepartment && body.departmentId) await deps.checkDepartment(body.departmentId, companies?.companyIds ?? []);
     let created = await userService.createUser({ ...body, ...(temporary ? { password: temporary.password, temporary: temporary.mark } : {}), ...(companies ?? {}) });
     // Never log the password — only non-secret identifying fields.
     await logAudit(req, 'user.create', created.id, { email: body.email, username: body.username, roleNames: created.roles, ...(companies ?? {}), ...(sendWelcome !== undefined ? { welcomeEmail: sendWelcome } : {}) });
@@ -508,6 +515,11 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     const companiesChange = companyIds !== undefined || primaryCompanyId !== undefined;
     if (membership && (companiesChange || body.roleNames !== undefined)) await membership.check(id, companyIds, primaryCompanyId, { roles: body.roleNames });
     const before = await userService.getUser(id);
+    // Department Management: checked only when the department actually changes, so a department that no longer fits
+    // (they left its company) never blocks their other edits.
+    if (deps.checkDepartment && body.departmentId !== undefined && (body.departmentId ?? null) !== (before.departmentId ?? null)) {
+      await deps.checkDepartment(body.departmentId ?? null, companyIds ?? (before.companies ?? []).map((c) => c.id));
+    }
     let updated = await userService.updateUser(id, body, { id: req.user!.id, ip: req.ip ?? null });
     if (newDepartment) updated = await userService.updateUser(id, { departmentId: (await deps.departments!.findOrCreate(newDepartment)).id }, { id: req.user!.id, ip: req.ip ?? null });
     if (membership && companiesChange) {
