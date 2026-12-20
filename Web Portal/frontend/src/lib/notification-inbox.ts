@@ -8,7 +8,7 @@ import { dayKeyIn, dayText } from './i18n/day-words-l10n';
 import { shiftDayKey, todayKey } from './due-date';
 import { msg, t } from './i18n';
 
-export type NotificationKind = 'mentions' | 'assigned' | 'due' | 'comments' | 'approvals' | 'meetings' | 'training';
+export type NotificationKind = 'mentions' | 'assigned' | 'due' | 'comments' | 'approvals' | 'meetings' | 'training' | 'birthdays';
 
 export interface NotificationKindInfo {
   key: NotificationKind;
@@ -31,6 +31,8 @@ export const NOTIFICATION_KINDS: readonly NotificationKindInfo[] = [
   { key: 'meetings', label: msg('Meetings'), noun: 'meeting reminders', none: msg('No meeting reminders'), noneUnread: msg('No unread meeting reminders') },
   // Training Center: courses assigned, due and overdue, certificates expiring, questions and answers.
   { key: 'training', label: msg('Training'), noun: 'training notices', none: msg('No training notices'), noneUnread: msg('No unread training notices') },
+  // Birthdays (20 Dec 2026): your own greeting and the daily "Birthdays today" list.
+  { key: 'birthdays', label: msg('Birthdays'), noun: 'birthday notices', none: msg('No birthday notices'), noneUnread: msg('No unread birthday notices') },
 ];
 const KIND_KEYS = NOTIFICATION_KINDS.map((k) => k.key);
 const isKind = (v: unknown): v is NotificationKind => typeof v === 'string' && (KIND_KEYS as string[]).includes(v);

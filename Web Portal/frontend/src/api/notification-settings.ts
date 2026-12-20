@@ -28,6 +28,10 @@ export const POLICY_KINDS = [
   'appreciation',
   // Task dependencies (18 Dec 2026): "Ready to start" — a task of yours had its last earlier task finished.
   'readyToStart',
+  // Birthdays (20 Dec 2026): your own greeting (bell, push and email) and the daily "Birthdays today" list (bell; push
+  // when it names someone close to you; never email).
+  'birthdayGreeting',
+  'birthdays',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 

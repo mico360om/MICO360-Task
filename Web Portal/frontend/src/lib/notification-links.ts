@@ -34,6 +34,9 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   // 12 Dec 2026: the SMS phone went offline (or is back).
   if (type === 'sms-settings') return { kind: 'path', to: '/admin/settings/sms' };
   if (type === 'appreciation') return { kind: 'path', to: '/dashboard' };
+  // Birthdays (20 Dec 2026): your greeting opens the Dashboard (the cake); the daily list, Today's birthdays.
+  if (type === 'birthday') return { kind: 'path', to: '/dashboard' };
+  if (type === 'birthdays') return { kind: 'path', to: '/birthdays' };
   // 1.28 Meeting rooms: bookings waiting (Room approvals), a booking's decision or release (Rooms), a door screen offline.
   if (type === 'room-approvals') return { kind: 'path', to: '/admin/room-approvals' };
   if (type === 'rooms') return { kind: 'path', to: '/rooms' };

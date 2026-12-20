@@ -14,6 +14,8 @@ interface KindLook {
 
 const SPARKLE = <><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></>;
 
+const CAKE = <><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" /><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" /><path d="M2 21h20M7 8v3M12 8v3M17 8v3" /><path d="M7 4h.01M12 4h.01M17 4h.01" /></>;
+
 const LOOKS: Record<string, KindLook> = {
   MENTION: { id: 'mention', name: msg('Mention'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
   CHAT_MENTION: { id: 'mention', name: msg('Mention in chat'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="4" /><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" /></> },
@@ -59,6 +61,10 @@ const LOOKS: Record<string, KindLook> = {
   TRAINING_OVERDUE: { id: 'training-overdue', name: msg('Training overdue'), tone: OVERDUE_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4M12 14h.01" /></> },
   TRAINING_EXPIRING: { id: 'training-expiring', name: msg('Certificate expiring'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="9" r="6" /><path d="M9 14.5 8 22l4-2 4 2-1-7.5" /><path d="M12 6.5V9l1.5 1" /></> },
   TRAINING_QUESTION: { id: 'training-question', name: msg('Training question'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></> },
+  // Birthdays (20 Dec 2026): a cake — your own greeting, and the daily list (with or without your team).
+  BIRTHDAY_GREETING: { id: 'birthday', name: msg('Happy birthday'), tone: 'text-brand bg-brand/10', paths: CAKE },
+  BIRTHDAYS: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
+  BIRTHDAYS_TEAM: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
 };
 const OTHER: KindLook = { id: 'other', name: msg('Notification'), tone: 'text-ink-2 bg-ground', paths: <><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 7.5-2.5 7.5h17S18 15 18 8.5" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></> };
 
