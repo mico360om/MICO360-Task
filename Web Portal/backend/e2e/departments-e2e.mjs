@@ -389,6 +389,179 @@ await block('Design: every new piece, English and Arabic, with axe', async () =>
   await setLocale(admin, 'en');
 });
 
+// ───────────────────── follow-up: Dashboard, Calendar and board filters; Manager View; people in search ─────────────────────
+const today = new Date().toISOString().slice(0, 10);
+const third = must(await api(admin, 'POST', '/projects', { name: `Northwind annex ${stamp}`, code: `NA${stamp}`, color: '#2E7D5B', status: 'ACTIVE' }), 'project without a department');
+must(await api(admin, 'POST', `/projects/${third.id}/members`, { userIds: [sara.user.id] }), 'team (third)');
+const thirdTodo = must(await api(admin, 'GET', `/projects/${third.id}/columns`), 'columns (third)').find((c) => c.category === 'TODO');
+const hiddenTodo = must(await api(admin, 'GET', `/projects/${hidden.id}/columns`), 'columns (hidden)').find((c) => c.category === 'TODO');
+must(await api(admin, 'POST', '/tasks', { title: `Annex wiring ${stamp}`, projectId: third.id, columnId: thirdTodo.id }), 'task (third)');
+must(await api(admin, 'POST', '/tasks', { title: `Yard secret ${stamp}`, projectId: hidden.id, columnId: hiddenTodo.id }), 'task (hidden)');
+must(await api(admin, 'POST', '/calendar/events', { title: `Depot handover ${stamp}`, kind: 'SITE_VISIT', allDay: true, start: today, end: today, projectId: open.id }), 'event (open)');
+must(await api(admin, 'POST', '/calendar/events', { title: `Annex survey ${stamp}`, kind: 'SITE_VISIT', allDay: true, start: today, end: today, projectId: third.id }), 'event (third)');
+must(await api(admin, 'POST', '/calendar/events', { title: `Yard audit ${stamp}`, kind: 'AUDIT', allDay: true, start: today, end: today, projectId: hidden.id }), 'event (hidden)');
+
+await block('Follow-up: no unauthorised access on the server', async () => {
+  must(await api(admin, 'PUT', '/users/me/manager-view', { on: true }), 'Manager View on');
+  const made = await api(admin, 'POST', '/departments', { name: `Manager View ${stamp}` });
+  const renamed = await api(admin, 'PATCH', `/departments/${field.id}`, { description: 'changed in Manager View' });
+  const heads = await api(admin, 'PUT', `/departments/${field.id}/heads`, { userIds: [] });
+  const listed = await api(admin, 'GET', '/departments');
+  must(await api(admin, 'PUT', '/users/me/manager-view', { on: false }), 'Manager View off');
+  check('Manager View: an administrator can’t make, change or set Heads of departments (403)', made.status === 403 && renamed.status === 403 && heads.status === 403, `${made.status} ${renamed.status} ${heads.status}`);
+  check('Manager View: the list still shows them all, none manageable', listed.status === 200 && listed.body.data.length >= 3 && listed.body.data.every((d) => d.canManage === false), JSON.stringify(listed.body?.data?.map((d) => d.canManage)));
+  check('Manager View off: the administrator manages them again', must(await api(admin, 'GET', '/departments'), 'list').find((d) => d.id === field.id)?.canManage === true);
+  const fieldNow = must(await api(admin, 'GET', `/departments/${field.id}`), 'field');
+  check('nothing was changed while refused (description and Heads kept)', fieldNow.description === 'Site crews and inspections.' && fieldNow.heads.some((h) => h.id === hana.user.id), JSON.stringify({ d: fieldNow.description, h: fieldNow.heads }));
+  const found = must(await api(sara, 'GET', '/departments/search?q=Engineering'), 'search');
+  const eng = found.find((d) => d.id === engineering.id);
+  check('Search: a department found by name lists its people (Aisha Khan in Engineering)', !!eng && eng.people.some((p) => p.name === 'Aisha Khan') && eng.peopleCount >= eng.people.length, JSON.stringify(eng));
+  const all = must(await api(sara, 'GET', `/search/all?q=${encodeURIComponent(field.name)}`), 'search all');
+  const raw = await api(sara, 'GET', `/search/all?q=${encodeURIComponent(field.name)}`);
+  check('Search page: a project found by its department’s name is listed, not only counted (and never the hidden one)', all.some((h) => h.kind === 'project' && h.id === open.id) && !all.some((h) => h.id === hidden.id) && raw.body.counts.project === all.filter((h) => h.kind === 'project').length, JSON.stringify(raw.body).slice(0, 400));
+  check('Search: each person carries only id, name, job title and picture', !!eng && Object.keys(eng.people[0] ?? {}).sort().join() === 'avatarUrl,id,jobTitle,name');
+});
+
+/** The URLs the page asks of /reports while `fn` runs. */
+async function reportsAsked(p, fn) {
+  const urls = [];
+  const on = (r) => r.url().includes('/api/v1/reports/') && urls.push(r.url());
+  p.on('request', on);
+  await fn();
+  await sleep(800);
+  p.off('request', on);
+  return urls;
+}
+const tick = async (p, name) => {
+  await p.locator('[data-popover-heading]').waitFor({ timeout: 10000 });
+  await p.getByRole('checkbox', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
+};
+const filterButton = (p) => p.getByRole('button', { name: /^Department filter:/ });
+
+await block('Follow-up: Dashboard company figures follow the Department filter', async () => {
+  const p = page;
+  const before = await reportsAsked(p, async () => {
+    await p.goto(`${BASE}/dashboard`);
+    await p.locator('[data-dashboard-departments]').waitFor({ timeout: 20000 });
+  });
+  check('no department chosen: the figures are asked exactly as before (no departmentIds)', before.some((u) => /\/reports\/status$/.test(u)) && before.some((u) => /\/reports\/projects$/.test(u)) && !before.some((u) => u.includes('departmentIds')), before.join(' '));
+  const tile = p.locator('[data-testid="stat-tiles"] a').filter({ hasText: 'All tasks' });
+  const all = must(await api(admin, 'GET', '/reports/projects'), 'projects report').reduce((s, r) => s + r.total, 0);
+  check('…and they show today’s figure', !!(await until(async () => (await tile.innerText()).includes(String(all)))), `${await tile.innerText()} vs ${all}`);
+  await shot(p, '30-dashboard-filter-closed');
+  const after = await reportsAsked(p, async () => {
+    await filterButton(p).click();
+    await tick(p, field.name);
+  });
+  check('a chosen department asks the server for its figures', after.some((u) => u.includes(`departmentIds=${field.id}`)), after.join(' '));
+  const want = must(await api(admin, 'GET', `/reports/projects?departmentIds=${field.id}`), 'filtered').reduce((s, r) => s + r.total, 0);
+  await p.keyboard.press('Escape');
+  check('the All tasks tile shows the department’s total', !!(await until(async () => (await tile.innerText()).includes(String(want)))), `${await tile.innerText()} vs ${want}`);
+  await shot(p, '31-dashboard-filter-chosen');
+  await p.reload();
+  check('remembered on this device after a reload', !!(await until(async () => new RegExp(field.name).test((await filterButton(p).getAttribute('aria-label')) ?? ''))));
+  await filterButton(p).click();
+  await axeCheck(p, 'Dashboard Department filter', '[data-popover-heading]');
+  await p.getByRole('button', { name: 'Show all departments' }).click().catch(async () => p.keyboard.press('Escape'));
+  await p.keyboard.press('Escape');
+});
+
+await block('Follow-up: Calendar project layers follow the Department filter', async () => {
+  const p = page;
+  await p.goto(`${BASE}/calendar`);
+  const chip = (t) => p.locator('[data-layer]').filter({ hasText: t }).first();
+  await chip(`Depot handover ${stamp}`).waitFor({ timeout: 20000 });
+  check('no department chosen: every project’s layers show', (await chip(`Annex survey ${stamp}`).count()) === 1 && (await chip(`Yard audit ${stamp}`).count()) === 1);
+  await filterButton(p).click();
+  await tick(p, field.name);
+  await p.keyboard.press('Escape');
+  check('a department keeps its projects’ layers and drops the others', !!(await until(async () => (await chip(`Annex survey ${stamp}`).count()) === 0)) && (await chip(`Depot handover ${stamp}`).count()) === 1 && (await chip(`Yard audit ${stamp}`).count()) === 1);
+  await shot(p, '32-calendar-filter');
+  await filterButton(p).click();
+  await tick(p, field.name);
+  await tick(p, 'No department');
+  await axeCheck(p, 'Calendar Department filter', '[data-popover-heading]');
+  await p.keyboard.press('Escape');
+  check('“No department” shows only projects without one', !!(await until(async () => (await chip(`Depot handover ${stamp}`).count()) === 0)) && (await chip(`Annex survey ${stamp}`).count()) === 1);
+  await p.reload();
+  check('remembered on this device after a reload', !!(await until(async () => /No department/.test((await filterButton(p).getAttribute('aria-label')) ?? ''))));
+  await filterButton(p).click();
+  await p.getByRole('button', { name: 'Show all departments' }).click().catch(() => {});
+  await p.keyboard.press('Escape');
+});
+
+await block('Follow-up: the All-projects board follows the Department filter, never revealing hidden projects', async () => {
+  const p = page;
+  await p.goto(`${BASE}/board?project=all`);
+  const card = (t) => p.getByText(t, { exact: false });
+  await card(`Annex wiring ${stamp}`).first().waitFor({ timeout: 20000 });
+  check('no department chosen: every project’s cards', (await card('Fit the shelving').count()) >= 1 && (await card(`Yard secret ${stamp}`).count()) >= 1);
+  await filterButton(p).click();
+  await tick(p, field.name);
+  await axeCheck(p, 'Board Department filter', '[data-popover-heading]');
+  await p.keyboard.press('Escape');
+  check('a department keeps only its projects’ cards', !!(await until(async () => (await card(`Annex wiring ${stamp}`).count()) === 0)) && (await card('Fit the shelving').count()) >= 1);
+  check('the board’s toolbar still fits (1440)', await noSideways(p));
+  await shot(p, '33-board-filter');
+  await p.reload();
+  check('remembered on this device after a reload', !!(await until(async () => new RegExp(field.name).test((await filterButton(p).getAttribute('aria-label')) ?? ''))));
+  await filterButton(p).click();
+  await p.getByRole('button', { name: 'Show all departments' }).click().catch(() => {});
+  await p.keyboard.press('Escape');
+
+  // Sara is on the open project and the annex, not the yard: her filtered board never shows the yard.
+  const s = await contextFor(sara);
+  await s.page.goto(`${BASE}/board?project=all`);
+  await s.page.getByText(`Annex wiring ${stamp}`).first().waitFor({ timeout: 20000 });
+  await filterButton(s.page).click();
+  await tick(s.page, field.name);
+  await s.page.keyboard.press('Escape');
+  check('Sara’s board filtered by a department she shares with a hidden project: only her own project’s cards', !!(await until(async () => (await s.page.getByText(`Annex wiring ${stamp}`).count()) === 0)) && (await s.page.getByText('Fit the shelving').count()) >= 1 && (await s.page.getByText(`Yard secret ${stamp}`).count()) === 0);
+  await s.ctx.close();
+});
+
+await block('Follow-up: people found by their department on the Search page', async () => {
+  const s = await contextFor(sara);
+  await s.page.goto(`${BASE}/search?q=Engineering`);
+  const people = s.page.getByRole('list', { name: 'People in Engineering' });
+  await people.waitFor({ timeout: 20000 });
+  const aisha = people.getByRole('button', { name: /Aisha Khan/ });
+  check('Engineering’s people are listed under it', (await aisha.count()) === 1);
+  await aisha.click();
+  check('a person opens their card', !!(await until(async () => /Engineering/.test(await s.page.getByRole('region', { name: 'About Aisha Khan' }).innerText()))));
+  await shot(s.page, '34-search-department-people');
+  await axeCheck(s.page, 'Search page department people', '[data-department-hits]');
+  for (const [w, h, tag] of [[390, 844, 'phone'], [820, 1180, 'tablet']]) {
+    await s.page.setViewportSize({ width: w, height: h });
+    await sleep(300);
+    check(`Search department people fit at ${tag}`, await noSideways(s.page));
+    await shot(s.page, `35-search-department-people-${tag}`);
+  }
+  await s.ctx.close();
+});
+
+for (const [w, h, tag] of [[390, 844, 'phone'], [820, 1180, 'tablet']]) {
+  await block(`Follow-up: the new filters at ${tag}`, async () => {
+    const c = await contextFor(admin, { width: w, height: h, phone: tag === 'phone' });
+    for (const [where, name] of [['/dashboard', 'dashboard'], ['/calendar', 'calendar'], ['/board?project=all', 'board']]) {
+      await c.page.goto(`${BASE}${where}`);
+      const b = filterButton(c.page);
+      const shown = await b.first().waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+      check(`${name}: the Department filter is there at ${tag}`, shown);
+      if (!shown) continue;
+      await b.first().scrollIntoViewIfNeeded();
+      const box = await b.first().boundingBox();
+      check(`${name}: its button is a good target at ${tag} (≥36 px tall)`, !!box && box.height >= 36, JSON.stringify(box));
+      await b.first().click();
+      await c.page.locator('[data-popover-heading]').waitFor({ timeout: 10000 });
+      check(`${name}: nothing scrolls sideways with it open at ${tag}`, await noSideways(c.page));
+      await shot(c.page, `36-${name}-filter-${tag}`);
+      await c.page.keyboard.press('Escape');
+    }
+    await c.ctx.close();
+  });
+}
+
 check('no errors on the pages', errors.length === 0, errors.join(' | '));
 await ctx.close();
 await browser.close();

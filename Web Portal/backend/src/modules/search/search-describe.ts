@@ -167,7 +167,7 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
       : [],
   ]);
   const [projects, meetings, notes, minutes, files, inspections] = await Promise.all([
-    ids('project').length ? prisma.project.findMany({ where: { id: { in: ids('project') }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, ownerId: true, managerId: true } }) : [],
+    ids('project').length ? prisma.project.findMany({ where: { id: { in: ids('project') }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, ownerId: true, managerId: true, departments: { select: { department: { select: { name: true } } } } } }) : [],
     ids('meeting').length
       ? prisma.meeting.findMany({
           where: { id: { in: ids('meeting') }, deletedAt: null },
@@ -210,6 +210,8 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
         { field: 'description', label: 'Description', text: p.description ?? '' },
         { field: 'client', label: 'Client', text: p.clientName ?? '' },
         { field: 'notes', label: 'Notes', text: p.notes ?? '' },
+        // Department Management: found by its departments' names (the index holds them), so they are checked here too.
+        { field: 'departments', label: 'Departments', text: p.departments.map((d) => d.department.name).sort((a, b) => a.localeCompare(b)).join(', ') },
       ],
     );
   }

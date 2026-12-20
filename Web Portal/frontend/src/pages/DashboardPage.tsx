@@ -4,7 +4,7 @@ import { useWorkingTime } from '../lib/useWorkingTime';
 import { workingDaysLate, type WorkCalendar } from '../lib/working-days';
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { dayText, instantDayText } from '../lib/i18n/day-words-l10n';
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -542,6 +542,8 @@ export function DashboardPage() {
   const notesKnown = !trainingQ.isLoading && (installOffer.showCard || installOffer.installed || installWaitOver);
   const notesRoom = useRememberedHeight(user?.id ? `mico360.h.dashboard-notes.${user.id}` : null, notesKnown, { emptyForgets: true });
   const visible = layout.widgets.filter((w) => !w.hidden && canShow(w.id) && (!firstDay || w.id === 'stats'));
+  const firstFigures = visible.findIndex((w) => COMPANY_FIGURES.has(w.id));
+  const deptShown = isAdmin && !firstDay && firstFigures >= 0 && (dept.departments.length > 0 || isFiltering(dept.value));
   // 1.23.8: the grid's columns from the room it has (before it is measured, a guess from the window).
   const gridWidth = useElementWidth(gridRef);
   const columns = dashboardColumns(gridWidth ?? (typeof window !== 'undefined' && window.innerWidth >= 1024 ? 1000 : 600));
@@ -654,12 +656,6 @@ export function DashboardPage() {
           <div className="skeleton h-72 rounded-xl" />
         </div>
       ) : null}
-      {isAdmin && widgetsReady && !firstDay && (dept.departments.length > 0 || isFiltering(dept.value)) && visible.some((w) => COMPANY_FIGURES.has(w.id)) ? (
-        <div data-dashboard-departments className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-ink-2">{tx('Company figures for')}</span>
-          <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
-        </div>
-      ) : null}
       <div
         ref={gridRef}
         hidden={!widgetsReady}
@@ -669,9 +665,18 @@ export function DashboardPage() {
         data-columns={columns}
       >
         {(widgetsReady ? visible : []).map((w, i) => (
-          <div key={w.id} data-widget={w.id} data-size={w.size} data-span={spans[i]} className="dash-cell min-w-0" style={{ gridColumn: `span ${spans[i]} / span ${spans[i]}` }}>
+          <Fragment key={w.id}>
+          {/* Department Management: the filter sits just above the first widget with company figures (it narrows those only). */}
+          {i === firstFigures && deptShown ? (
+            <div data-dashboard-departments className="-mb-1 flex flex-wrap items-center gap-2" style={{ gridColumn: '1 / -1' }}>
+              <span className="text-sm text-ink-2">{tx('Company figures for')}</span>
+              <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
+            </div>
+          ) : null}
+          <div data-widget={w.id} data-size={w.size} data-span={spans[i]} className="dash-cell min-w-0" style={{ gridColumn: `span ${spans[i]} / span ${spans[i]}` }}>
             {widget(w.id, w.size)}
           </div>
+          </Fragment>
         ))}
       </div>
 

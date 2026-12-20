@@ -37,7 +37,7 @@ const nameOf = (d: DepartmentListItem) => (d.active ? d.name : t('{name} (inacti
  * A Department filter button: choose several departments and/or "No department". Shows nothing while there are no
  * departments to choose from (the page looks as before).
  */
-export function DepartmentFilter({ value, onChange, departments }: { value: DepartmentFilterValue; onChange: (v: DepartmentFilterValue) => void; departments: DepartmentListItem[] }) {
+export function DepartmentFilter({ value, onChange, departments, note }: { value: DepartmentFilterValue; onChange: (v: DepartmentFilterValue) => void; departments: DepartmentListItem[]; /** What the filter narrows on this page, when that isn’t everything. */ note?: string }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -62,7 +62,8 @@ export function DepartmentFilter({ value, onChange, departments }: { value: Depa
       </button>
       {open ? (
         <AnchoredPopover anchor={trigger} labelledBy={titleId} onClose={() => setOpen(false)} className="w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-line bg-surface p-3 shadow-lift">
-          <h3 id={titleId} tabIndex={-1} data-popover-heading className="mb-2 text-sm font-bold text-ink outline-none">{t('Departments')}</h3>
+          <h3 id={titleId} tabIndex={-1} data-popover-heading className={`${note ? 'mb-0.5' : 'mb-2'} text-sm font-bold text-ink outline-none`}>{t('Departments')}</h3>
+          {note ? <p data-filter-note className="mb-2 text-xs text-ink-2">{note}</p> : null}
           <ul className="-mx-1 flex max-h-[min(22rem,50vh)] flex-col overflow-y-auto overscroll-contain">
             {departments.map((d) => (
               <li key={d.id}>

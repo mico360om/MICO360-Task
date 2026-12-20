@@ -279,5 +279,30 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   cat.s.close();
 }
 
+// (g) Department Management (follow-up review, owner: no unauthorised access): an Alpha-only person who runs the
+//     shared project PAB can't attach Beta's own department to it over the API (403/409), and it stays unattached;
+//     Alpha's own and shared departments still attach. The world is put back afterwards.
+{
+  const made = async (name, companyId) => (await c.call(tokens.admin, 'POST', '/departments', { name: `${name} ${world.tag}`, companyId })).json?.data?.id;
+  const betaDept = await made('ZZBETA Dept', CO.B);
+  const alphaDept = await made('ZZALPHA Dept', CO.A);
+  const sharedDept = await made('Shared Dept', null);
+  ck('(g) the admin makes a Beta, an Alpha and a shared department', !!betaDept && !!alphaDept && !!sharedDept);
+  const ownerBefore = (await c.call(tokens.admin, 'GET', `/projects/${PR.PAB}`)).json?.data?.ownerId ?? null;
+  const owner = await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: PE.ana });
+  ck('(g) ana runs PAB (owner)', owner.status === 200, textOf(owner).slice(0, 200));
+  const foreign = await c.call(tokens.ana, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [betaDept] });
+  ck('(g) ana attaching Beta’s department to PAB → 403/409', [403, 409].includes(foreign.status), `${foreign.status} ${textOf(foreign).slice(0, 200)}`);
+  const seen = await c.call(tokens.admin, 'GET', `/projects/${PR.PAB}`);
+  ck('(g) PAB has no Beta department afterwards', seen.status === 200 && !textOf(seen).includes(betaDept));
+  const own = await c.call(tokens.ana, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [alphaDept, sharedDept] });
+  ck('(g) ana attaching Alpha’s own and a shared department → 200', own.status === 200, `${own.status} ${textOf(own).slice(0, 200)}`);
+  const bens = await c.call(tokens.ben, 'GET', `/projects/${PR.PAB}`);
+  ck('(g) ben (Beta) sees no Alpha-only marker on PAB', bens.status === 200 && !/ZZALPHA/.test(textOf(bens)), textOf(bens).slice(0, 300));
+  await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [] });
+  await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: ownerBefore });
+  for (const id of [betaDept, alphaDept, sharedDept]) await c.call(tokens.admin, 'DELETE', `/departments/${id}`);
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exitCode = failures ? 1 : 0;

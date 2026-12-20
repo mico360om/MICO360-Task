@@ -889,5 +889,7 @@ describe('CalendarPage — Department filter on the project layers', () => {
     expect(screen.getByRole('button', { name: /Contoso site visit/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Company holiday/ })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem('dept-filter:calendar') ?? 'null')).toEqual({ ids: ['d-eng'], none: false });
+    // It says what it narrows here (tasks and meetings stay).
+    expect(screen.getByText('Narrows project events, milestones and project dates. Tasks and meetings stay.')).toBeInTheDocument();
   });
 });
