@@ -333,6 +333,9 @@ export function createNoticeEmails(deps: {
     // Room AI (16 Dec 2026): "Still need the room?" (My bookings, that booking) and Rooms › Insights.
     if (entityType === 'room-check') return `${base}/rooms?tab=mine${entityId ? `&check=${encodeURIComponent(entityId)}` : ''}`;
     if (entityType === 'room-insights') return `${base}/rooms?tab=insights`;
+    // Birthdays (20 Dec 2026): the person's greeting opens their Dashboard (the cake); the daily list, Today's birthdays.
+    if (entityType === 'birthday') return `${base}/dashboard`;
+    if (entityType === 'birthdays') return `${base}/birthdays`;
     if (entityType === 'conversation' && entityId) return `${base}/chat?conversation=${encodeURIComponent(entityId)}`;
     return `${base}/notifications`;
   };

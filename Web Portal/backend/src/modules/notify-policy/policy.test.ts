@@ -32,7 +32,7 @@ describe('policy kinds', () => {
 
   it('Training Center (R13): one "training" row holds every training notice — bell and push on, email off, not required', () => {
     // Release B: with the Calendar's 'reminders' row (My reminders) after Due soon.
-    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart']);
+    expect([...POLICY_KINDS]).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart', 'birthdayGreeting', 'birthdays']);
     expect(KIND_TYPES.training).toEqual(['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION']);
     for (const t of KIND_TYPES.training) expect(policyKindOfType(t)).toBe('training');
     expect(DEFAULT_POLICY.channels.training).toEqual({ bell: true, push: true, email: false });
@@ -47,6 +47,23 @@ describe('policy kinds', () => {
     expect(DEFAULT_POLICY.required).not.toContain('readyToStart');
   });
 
+  it('birthdays (20 Dec 2026): the greeting is bell, push and email; the daily list is bell only, push for the close circle, never email', () => {
+    expect(KIND_TYPES.birthdayGreeting).toEqual(['BIRTHDAY_GREETING']);
+    expect(KIND_TYPES.birthdays).toEqual(['BIRTHDAYS', 'BIRTHDAYS_TEAM']);
+    expect(DEFAULT_POLICY.channels.birthdayGreeting).toEqual({ bell: true, push: true, email: true });
+    expect(DEFAULT_POLICY.channels.birthdays).toEqual({ bell: true, push: false, email: false });
+    expect(DEFAULT_POLICY.required).not.toContain('birthdays');
+    const p = DEFAULT_POLICY;
+    expect(channelsForType({ muted: [] }, 'BIRTHDAYS', p)).toMatchObject({ bell: true, push: false, email: false });
+    expect(channelsForType({ muted: [] }, 'BIRTHDAYS_TEAM', p)).toMatchObject({ bell: true, push: true, email: false });
+    // The person's own choice wins: push off for the kind is off for their team's list too; on is on for the company's.
+    expect(channelsForType({ muted: [], channels: { birthdays: { push: false } } }, 'BIRTHDAYS_TEAM', p)!.push).toBe(false);
+    expect(channelsForType({ muted: [], channels: { birthdays: { push: true } } }, 'BIRTHDAYS', p)!.push).toBe(true);
+    expect(channelsForType({ muted: [], channels: { birthdays: { bell: false } } }, 'BIRTHDAYS_TEAM', p)).toMatchObject({ bell: false, push: false });
+    // No email for the list even if a stored choice says so.
+    expect(channelsForType({ muted: [], channels: { birthdays: { email: true } } }, 'BIRTHDAYS', p)!.email).toBe(false);
+  });
+
   it('the reminder kinds are the planner’s own', () => {
     expect([...REMINDER_KINDS]).toEqual(['dueSoon', 'overdue', 'escalation', 'escalationAdmin', 'approvalWaiting', 'inactivity']);
   });
@@ -59,7 +76,7 @@ describe('company policy defaults and cleaning', () => {
     expect(DEFAULT_POLICY.inactivity).toEqual({ assigneeDays: 5, managerDays: 10 });
     expect(Object.values(DEFAULT_POLICY.remindersOn).every(Boolean)).toBe(true);
     expect(DEFAULT_POLICY.quietHours).toEqual({ mode: 'workingHours', start: '18:00', end: '07:00', meetings: true, mentions: true });
-    for (const k of POLICY_KINDS) expect(DEFAULT_POLICY.channels[k].email, k).toBe(k === 'escalationAdmin' || k === 'mentions');
+    for (const k of POLICY_KINDS) expect(DEFAULT_POLICY.channels[k].email, k).toBe(k === 'escalationAdmin' || k === 'mentions' || k === 'birthdayGreeting');
     // Only kinds nobody could turn off before are required at first (nothing comes back on).
     expect(DEFAULT_POLICY.required).toEqual(['escalation', 'escalationAdmin', 'approvalWaiting']);
   });

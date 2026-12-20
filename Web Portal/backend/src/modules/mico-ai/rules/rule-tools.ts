@@ -85,6 +85,8 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   training: 'a training course notice',
   appreciation: 'someone appreciated you',
   readyToStart: 'the last earlier task of a task assigned to you was finished, so it is ready to start',
+  birthdayGreeting: 'your own birthday greeting, on your birthday',
+  birthdays: 'the daily list of colleagues’ birthdays in your companies (your close circle first)',
 };
 const OTHER_TYPES: Record<string, string> = {
   CHAT_MESSAGE: 'a direct chat message to you',

@@ -37,6 +37,10 @@ export const POLICY_KINDS = [
   'appreciation',
   // Task dependencies (18 Dec 2026): "Ready to start" — a task you wait on had its last earlier task finished.
   'readyToStart',
+  // Birthdays (owner, 20 Dec 2026): the person's own greeting (bell, push and email on) and the daily "Birthdays today"
+  // list of colleagues (bell on; push off for the company's list, on when it names someone of the person's close circle).
+  'birthdayGreeting',
+  'birthdays',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
@@ -63,14 +67,24 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
   appreciation: ['APPRECIATION'],
   readyToStart: ['TASK_READY'],
+  birthdayGreeting: ['BIRTHDAY_GREETING'],
+  // BIRTHDAYS_TEAM: the same list when it names someone of the reader's close circle (push on unless they turned it off).
+  birthdays: ['BIRTHDAYS', 'BIRTHDAYS_TEAM'],
 };
+
+/**
+ * Birthdays (final review, 20 Dec 2026): a type whose push is on by default even where its kind's push is off — the
+ * daily list naming someone of the person's close circle. The person's own choice for the kind still wins.
+ */
+const PUSH_ON_BY_DEFAULT = new Set(['BIRTHDAYS_TEAM']);
 
 /** The reminders the planner makes; an admin can turn each off for the company. */
 export const REMINDER_KINDS = ['dueSoon', 'overdue', 'escalation', 'escalationAdmin', 'approvalWaiting', 'inactivity'] as const;
 export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /** Kinds whose email the company's other settings decide (meeting reminder times have their own "also by email"). */
-export const NO_EMAIL_CHANNEL: readonly PolicyKind[] = ['meetings'];
+// Birthdays: the daily list of colleagues' birthdays is never emailed (no daily email to the whole company).
+export const NO_EMAIL_CHANNEL: readonly PolicyKind[] = ['meetings', 'birthdays'];
 
 const KIND_OF_TYPE = new Map<string, PolicyKind>(POLICY_KINDS.flatMap((k) => KIND_TYPES[k].map((t) => [t, k] as const)));
 
@@ -121,7 +135,8 @@ const defaultChannels = (): Record<PolicyKind, Channels> =>
   Object.fromEntries(
     // Email is new for task notices (the daily email covers them): on only for escalation step 2 —
     // rare, to admins — and @mentions, whose email people get today.
-    POLICY_KINDS.map((k) => [k, { bell: true, push: true, email: k === 'escalationAdmin' || k === 'mentions' }]),
+    // Birthdays: the person's own greeting is emailed too; the company's daily list is bell only (owner's final review).
+    POLICY_KINDS.map((k) => [k, { bell: true, push: k !== 'birthdays', email: k === 'escalationAdmin' || k === 'mentions' || k === 'birthdayGreeting' }]),
   ) as Record<PolicyKind, Channels>;
 
 /**
@@ -285,7 +300,7 @@ function channelsOf(prefs: ChannelPrefs, kind: PolicyKind, policy: NotificationP
   const def = policy.channels[kind];
   const required = policy.required.includes(kind);
   const bell = required || (!muted && (choice.bell ?? def.bell));
-  const push = bell && (required || (choice.push ?? def.push));
+  const push = bell && (required || (choice.push ?? (type !== null && PUSH_ON_BY_DEFAULT.has(type) ? true : def.push)));
   // A kind any of whose types was muted before stays off by email too, unless the person chose email since.
   const fallback = anyMuted(prefs, kind) || (type !== null && EMAIL_ONLY_WHEN_CHOSEN.has(type)) ? false : def.email;
   const email = NO_EMAIL_CHANNEL.includes(kind) ? false : (choice.email ?? fallback);

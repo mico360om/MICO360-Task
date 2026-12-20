@@ -501,5 +501,32 @@
   "Problem reported: {course}": "بلاغ عن مشكلة: {course}",
   "Next repeat created: {key} · {title} (due {day})": "أُنشئ التكرار التالي: {key} · {title} (الاستحقاق {day})",
   "Next repeat created: {key} · {title}": "أُنشئ التكرار التالي: {key} · {title}",
-  "Ready to start: its earlier tasks are finished": "جاهزة للبدء: انتهت مهامها السابقة"
+  "Ready to start: its earlier tasks are finished": "جاهزة للبدء: انتهت مهامها السابقة",
+  "Happy birthday, {name}! 🎂": "عيد ميلاد سعيد يا {name}! 🎂",
+  "Wishing you a wonderful year ahead, from all of us at {company}.": "نتمنى لك عامًا رائعًا مليئًا بالخير، مع أطيب التمنيات من جميع زملائك في {company}.",
+  "Happy birthday, {name}! 🎉": "كل عام وأنت بخير يا {name}! 🎉",
+  "May your new year be full of good health, success and happy moments. Warm wishes from everyone at {company}.": "نتمنى أن يكون عامك الجديد مليئًا بالصحة والنجاح واللحظات السعيدة. أطيب التمنيات من الجميع في {company}.",
+  "Many happy returns, {name}! 🎂": "عيد ميلاد سعيد وعمر مديد يا {name}! 🎂",
+  "Thank you for all you bring to the team. Have a wonderful day, from all of us at {company}.": "شكرًا لكل ما تقدمه للفريق. نتمنى لك يومًا رائعًا، من جميعنا في {company}.",
+  "Wishing you a very happy birthday, {name}! 🎈": "نتمنى لك عيد ميلاد سعيدًا جدًا يا {name}! 🎈",
+  "Enjoy your special day. Here’s to a bright and rewarding year ahead, from all of us at {company}.": "استمتع بيومك المميز، ونتمنى لك عامًا مشرقًا ومثمرًا، من جميعنا في {company}.",
+  "🎉 It’s {name}’s birthday today — wish them well!": "🎉 اليوم عيد ميلاد {name} — لا تنسَ التهنئة!",
+  "🎂 Today is {name}’s birthday — send your best wishes!": "🎂 يصادف اليوم عيد ميلاد {name} — أرسل أطيب تمنياتك!",
+  "🎈 It’s {name}’s birthday — a perfect day to say happy birthday!": "🎈 إنه عيد ميلاد {name} — يوم مثالي لتقول: عيد ميلاد سعيد!",
+  "🎉 {count} birthdays today — wish them well!": {
+    "zero": "🎉 {count} عيد ميلاد اليوم — لا تنسَ التهنئة!",
+    "one": "🎉 عيد ميلاد اليوم — لا تنسَ التهنئة!",
+    "two": "🎉 عيدا ميلاد اليوم — لا تنسَ التهنئة!",
+    "few": "🎉 {count} أعياد ميلاد اليوم — لا تنسَ التهنئة!",
+    "many": "🎉 {count} عيد ميلاد اليوم — لا تنسَ التهنئة!",
+    "other": "🎉 {count} عيد ميلاد اليوم — لا تنسَ التهنئة!"
+  },
+  "🎂 {count} colleagues celebrate their birthday today — send your best wishes!": {
+    "zero": "🎂 {count} زميل يحتفلون بعيد ميلادهم اليوم — أرسل أطيب تمنياتك!",
+    "one": "🎂 زميل يحتفل بعيد ميلاده اليوم — أرسل أطيب تمنياتك!",
+    "two": "🎂 زميلان يحتفلان بعيد ميلادهما اليوم — أرسل أطيب تمنياتك!",
+    "few": "🎂 {count} زملاء يحتفلون بعيد ميلادهم اليوم — أرسل أطيب تمنياتك!",
+    "many": "🎂 {count} زميلًا يحتفلون بعيد ميلادهم اليوم — أرسل أطيب تمنياتك!",
+    "other": "🎂 {count} زميل يحتفلون بعيد ميلادهم اليوم — أرسل أطيب تمنياتك!"
+  }
 }
