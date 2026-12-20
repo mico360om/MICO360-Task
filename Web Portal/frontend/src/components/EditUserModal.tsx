@@ -426,7 +426,8 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   const training = useTrainingFields(user);
 
   // The header reads your own name and photo again too (you may have just edited yourself).
-  const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ME_KEY })]);
+  // (Departments too: a department typed by name may have just been made.)
+  const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), qc.invalidateQueries({ queryKey: ME_KEY }), qc.invalidateQueries({ queryKey: DEPARTMENTS_KEY })]);
   const password = usePasswordReset(user, invalidate, isSelf);
 
   const saveMut = useMutation({
@@ -620,7 +621,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
 /** What the Training fields say (and the tests read). */
 export const TRAINING_FIELD_WORDS = {
   reportsToHint: msg('Overdue mandatory training is escalated to this person; empty: the Training managers.'),
-  departmentHint: msg('Shared departments and their companies’ own. New ones are made on the Departments page.'),
+  departmentHint: msg('Shared departments and their companies’ own. “New shared department…” makes one by name.'),
   managerHint: msg('Can create, publish and assign training and see training reports — no other administrator powers.'),
   /** 1.24.0 Employee Appreciation. */
   appreciationHint: msg('Can send and schedule appreciations to people in their own companies, edit the templates and see the history — no other administrator powers.'),
@@ -631,6 +632,9 @@ export const TRAINING_FIELD_WORDS = {
  * mandatory training is escalated to them), "Department" (an existing one or a new name) and the Training manager
  * permission. `patch` holds only what changed.
  */
+/** The Department picker's "New shared department…" choice (not a department id). */
+const NEW_DEPARTMENT = '__new__';
+
 function useTrainingFields(user: ApiUser) {
   const savedReportsTo = user.reportsToId ?? '';
   // Department Management (20 Dec 2026): picked by id among shared and their companies' departments.
@@ -640,6 +644,10 @@ function useTrainingFields(user: ApiUser) {
   const savedManager = user.trainingManager === true;
   const [reportsTo, setReportsTo] = useState(savedReportsTo);
   const [department, setDepartment] = useState(savedDepartment);
+  // Final review (design §4): an administrator can still type a new name — sent by name, made shared on the server
+  // (a name a company's department has, or an inactive one, is refused there in plain words).
+  const [newDepartment, setNewDepartment] = useState('');
+  const typedDepartment = department === NEW_DEPARTMENT ? newDepartment.replace(/\s+/g, ' ').trim() : '';
   const [manager, setManager] = useState(savedManager);
   // 1.24.0 Employee Appreciation: the Appreciation manager permission.
   const savedAppreciation = user.appreciationManager === true;
@@ -660,10 +668,11 @@ function useTrainingFields(user: ApiUser) {
     ...departments.map((d) => ({ value: d.id, label: d.name, hint: d.companyName ?? t('Shared') })),
     // Their department when it is no longer offered (inactive, or not one of their companies'): still named.
     ...(savedDepartment && deptQ.data && !departments.some((d) => d.id === savedDepartment) ? [{ value: savedDepartment, label: user.departmentName ?? t('A department no longer offered'), hint: t('No longer offered') }] : []),
+    { value: NEW_DEPARTMENT, label: t('New shared department…') },
   ];
   const patch = {
     ...(reportsTo !== savedReportsTo ? { reportsToId: reportsTo || null } : {}),
-    ...(department !== savedDepartment ? { departmentId: department || null } : {}),
+    ...(department === NEW_DEPARTMENT ? (typedDepartment ? { departmentName: typedDepartment } : {}) : department !== savedDepartment ? { departmentId: department || null } : {}),
     ...(jobTitle.trim() !== savedJobTitle ? { jobTitle: jobTitle.trim() || null } : {}),
     ...(manager !== savedManager ? { trainingManager: manager } : {}),
     ...(appreciation !== savedAppreciation ? { appreciationManager: appreciation } : {}),
@@ -684,6 +693,12 @@ function useTrainingFields(user: ApiUser) {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-ink" aria-hidden="true">{t('Department')}</span>
         <SearchableSelect size="lg" ariaLabel={t('Department')} describedBy="eu-department-hint" options={departmentOptions} value={department} onChange={setDepartment} placeholder={t('No department')} />
+        {department === NEW_DEPARTMENT ? (
+          <div className="flex flex-col gap-1.5">
+            <FieldLabel htmlFor="eu-new-department">{t('New department’s name')}</FieldLabel>
+            <input id="eu-new-department" value={newDepartment} onChange={(e) => setNewDepartment(e.target.value)} maxLength={80} autoComplete="off" dir="auto" className={fieldClass(false)} />
+          </div>
+        ) : null}
         <p id="eu-department-hint" className="text-xs text-ink-2">{t(TRAINING_FIELD_WORDS.departmentHint)}</p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">

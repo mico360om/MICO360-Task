@@ -776,7 +776,37 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
     const dept = within(section()).getByRole('button', { name: 'Department' });
     await waitFor(() => expect(dept).toHaveTextContent('No department'));
     await userEvent.click(dept);
-    await waitFor(() => expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['No department', 'OperationsShared', 'FinanceAlpha']));
+    await waitFor(() => expect(within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['No department', 'OperationsShared', 'FinanceAlpha', 'New shared department…']));
+  });
+
+  it('final review: an administrator can still type a new department — it is sent by name and made shared on the server', async () => {
+    const server = serve();
+    open(withTraining());
+    const s = section();
+    await waitFor(() => expect(within(s).getByRole('button', { name: 'Department' })).toHaveTextContent('Operations'));
+    await userEvent.click(within(s).getByRole('button', { name: 'Department' }));
+    await userEvent.click(screen.getByRole('option', { name: 'New shared department…' }));
+    await userEvent.type(within(s).getByRole('textbox', { name: 'New department’s name' }), ' Northwind Logistics ');
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const body = server.lastBody('PUT', '/users/u-sam') as Record<string, unknown>;
+    expect(body).toMatchObject({ departmentName: 'Northwind Logistics' });
+    expect(body).not.toHaveProperty('departmentId');
+  });
+
+  it('final review: a new department with no name is not sent', async () => {
+    const server = serve();
+    open(withTraining());
+    const s = section();
+    await waitFor(() => expect(within(s).getByRole('button', { name: 'Department' })).toHaveTextContent('Operations'));
+    await userEvent.click(within(s).getByRole('button', { name: 'Department' }));
+    await userEvent.click(screen.getByRole('option', { name: 'New shared department…' }));
+    await userEvent.click(within(s).getByRole('switch', { name: 'Training manager' }));
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const body = server.lastBody('PUT', '/users/u-sam') as Record<string, unknown>;
+    expect(body).not.toHaveProperty('departmentName');
+    expect(body).not.toHaveProperty('departmentId');
   });
 
   it('the server’s refusal is shown in its words', async () => {
