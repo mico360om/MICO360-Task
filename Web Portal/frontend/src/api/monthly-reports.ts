@@ -176,13 +176,169 @@ export interface MonthlyReportListItem {
   role: { submitter: boolean; reviewer: boolean };
 }
 
-/** One report (the report page fills in the rest of its shape). */
+export type HealthRag = 'GREEN' | 'AMBER' | 'RED';
+export type KpiLight = 'green' | 'amber' | 'red' | 'none' | null;
+
+/**
+ * The figures a report shows next to what its people write (report-figures.ts ReportFigures): counts worked out by
+ * the system, never typed. `training` and `workload` come only to administrators and Training managers, and only
+ * for a department; `health.counts` and `projects` only for a department.
+ */
+export interface ReportFigures {
+  tasks: { opened: number; finished: number; overdue: number; onTimePct: number | null };
+  milestones: { due: number; finished: number };
+  health: { rag: HealthRag | null; reasons: Array<{ code: string; text: string }>; counts?: Record<HealthRag, number> };
+  risks: Array<{ code: string; text: string; project?: string }>;
+  meetings: { held: number; openActions: number };
+  inspections: { done: number; failedItems: number };
+  kpis: Array<{ metric: string; value: number | null; light: KpiLight }>;
+  projectKpis: Array<{ name: string; unit: string; value: number | null; target: number | null; direction: 'HIGHER' | 'LOWER'; project?: string }>;
+  training?: { completionPct: number | null } | null;
+  workload?: { openTasks: number; people: number } | null;
+  projects?: number;
+}
+
+/** How the figures were taken: the month still running (up to a day), as at a moment (the snapshots), or final (approved). */
+export type FiguresNote = { kind: 'running'; upTo: string } | { kind: 'asAt'; at: string } | { kind: 'final'; at: string };
+
+export interface ReportFile {
+  id: string;
+  fieldId: string;
+  name: string;
+  mime: string;
+  size: number;
+  /** Their name, or "Removed person". */
+  uploadedBy: string;
+  createdAt: string;
+}
+
+export interface ReportComment {
+  id: string;
+  /** A comment, or the reason given when it was returned or reopened. */
+  type: 'COMMENT' | 'RETURNED' | 'REOPENED';
+  fieldId: string | null;
+  body: string | null;
+  at: string;
+  by: { id: string; name: string } | null;
+  /** Their name, or "Removed person". */
+  byName: string;
+}
+
+/** What this person may do with the report now (report-service.ts get). */
+export interface ReportCan {
+  edit: boolean;
+  submit: boolean;
+  recall: boolean;
+  startReview: boolean;
+  comment: boolean;
+  return: boolean;
+  /** Only from day 2 of the next month (then `approvalOpensOn` is null). */
+  approve: boolean;
+  reopen: boolean;
+  approvalOpensOn: string | null;
+  /** This person submitted it: someone else must approve it (administrators too). */
+  approveBlockedOwn?: true;
+  /** …and nobody else could: no other reviewer, and no other administrator. */
+  noOtherReviewer?: true;
+}
+
+export interface ReportLock {
+  holder: { id: string | null; name: string };
+  until: string;
+  mine: boolean;
+}
+
+export interface MonthlyReportInfo {
+  id: string;
+  targetKey: string;
+  kind: TargetKind;
+  projectId: string | null;
+  departmentId: string | null;
+  name: string;
+  month: string;
+  status: ReportStatus;
+  lang: TemplateLang;
+  openedOn: string;
+  dueOn: string;
+  openedLate: boolean;
+  overdue: boolean;
+  /** The save counter: a save names the copy it was made on. */
+  version: number;
+  templateVersion: number;
+  submittedAt: string | null;
+  submittedById: string | null;
+  approvedAt: string | null;
+  approvedById: string | null;
+  reopenCount: number;
+}
+
+/** One report (GET /monthly-reports/:id; also what every action and comment answers with). */
 export interface MonthlyReportDetail {
-  report: Record<string, unknown> & { id: string; status: ReportStatus; month: string; dueOn: string; version: number };
+  report: MonthlyReportInfo;
   structure: TemplateSection[];
   answers: Record<string, unknown>;
-  [key: string]: unknown;
+  files: ReportFile[];
+  figures: ReportFigures | null;
+  figuresNote: FiguresNote;
+  /** Last month's report of the same target, when this person may see it (answers by field id). */
+  last: { month: string; answers: Record<string, unknown>; figures: ReportFigures | null } | null;
+  comments: ReportComment[];
+  can: ReportCan;
+  role: { submitter: boolean; reviewer: boolean; admin: boolean };
+  /** Someone holds the 5-minute editing lock (null: nobody does). */
+  lock: ReportLock | null;
 }
+
+export interface SaveResult {
+  version: number;
+  status: ReportStatus;
+  savedAt: string;
+  lock: { until: string };
+}
+
+/** The 409 when someone else holds the lock (details of REPORT_LOCKED). */
+export interface LockedDetails {
+  holder: { id: string | null; name: string };
+  until: string | null;
+}
+
+export type ReportEventType = 'OPENED' | 'SAVED' | 'SUBMITTED' | 'RECALLED' | 'REVIEW_STARTED' | 'COMMENT' | 'RETURNED' | 'APPROVED' | 'REOPENED' | 'TEMPLATE_APPLIED';
+
+export interface ReportHistoryItem {
+  id: string;
+  type: ReportEventType;
+  at: string;
+  actor: { id: string; name: string } | null;
+  /** Written by the system itself (actorName "Automatic"). */
+  system: boolean;
+  /** Their name, "Automatic" or "Removed person". */
+  actorName: string;
+  fieldId: string | null;
+  body: string | null;
+  meta: { submissionNo?: number; tookOverFrom?: string; reopenCount?: number; system?: boolean; [key: string]: unknown } | null;
+  version: number;
+}
+
+/** 12 months of one field ('<field id>') or figure ('auto:<block>.<name>'), oldest first. */
+export interface TrendSeries {
+  targetKey: string;
+  name: string;
+  key: string;
+  months: string[];
+  values: Array<number | null>;
+}
+
+export interface UploadedReportFile {
+  id: string;
+  fieldId: string;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+}
+
+export type ListScope = 'mine' | 'review' | 'all';
+
 
 export const MONTHLY_REPORT_KEYS = {
   all: ['monthly-reports'] as const,
@@ -234,24 +390,25 @@ export function monthlyReportsApi(client: ApiClient) {
     saveSettings: (scopeKey: string, input: SettingsInput) => client.put<{ data: ScopeSettings }>(`/monthly-reports/settings/${enc(scopeKey)}`, input).then((r) => r.data),
 
     // ---------------------------------------------------------------- one report
-    list: (q: { month?: string; status?: ReportStatus; scope?: 'mine' | 'review' | 'all' } = {}) => client.get<{ data: MonthlyReportListItem[] }>(`/monthly-reports${query(q)}`).then((r) => r.data),
+    list: (q: { month?: string; status?: ReportStatus; scope?: ListScope } = {}) => client.get<{ data: MonthlyReportListItem[] }>(`/monthly-reports${query(q)}`).then((r) => r.data),
     report: (id: string) => client.get<{ data: MonthlyReportDetail }>(rep(id)).then((r) => r.data),
-    saveAnswers: (id: string, answers: Record<string, unknown>, version: number) => client.put<{ data: unknown }>(`${rep(id)}/answers`, { answers, version }).then((r) => r.data),
-    lock: (id: string, takeOver = false) => client.post<{ data: unknown }>(`${rep(id)}/lock`, takeOver ? { takeOver: true } : {}).then((r) => r.data),
-    submit: (id: string) => client.post<{ data: unknown }>(`${rep(id)}/submit`, {}).then((r) => r.data),
-    recall: (id: string) => client.post<{ data: unknown }>(`${rep(id)}/recall`, {}).then((r) => r.data),
-    startReview: (id: string) => client.post<{ data: unknown }>(`${rep(id)}/start-review`, {}).then((r) => r.data),
-    returnReport: (id: string, reason: string, comments?: Array<{ fieldId: string; body: string }>) => client.post<{ data: unknown }>(`${rep(id)}/return`, { reason, ...(comments?.length ? { comments } : {}) }).then((r) => r.data),
-    approve: (id: string) => client.post<{ data: unknown }>(`${rep(id)}/approve`, {}).then((r) => r.data),
-    reopen: (id: string, reason: string) => client.post<{ data: unknown }>(`${rep(id)}/reopen`, { reason }).then((r) => r.data),
-    comment: (id: string, body: string, fieldId?: string | null) => client.post<{ data: unknown }>(`${rep(id)}/comments`, { body, ...(fieldId ? { fieldId } : {}) }).then((r) => r.data),
-    history: (id: string) => client.get<{ data: unknown[] }>(`${rep(id)}/history`).then((r) => r.data),
-    trends: (target: string, key: string) => client.get<{ data: unknown }>(`/monthly-reports/trends${query({ target, key })}`).then((r) => r.data),
+    saveAnswers: (id: string, answers: Record<string, unknown>, version: number) => client.put<{ data: SaveResult }>(`${rep(id)}/answers`, { answers, version }).then((r) => r.data),
+    lock: (id: string, takeOver = false) => client.post<{ data: ReportLock }>(`${rep(id)}/lock`, takeOver ? { takeOver: true } : {}).then((r) => r.data),
+    submit: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/submit`, {}).then((r) => r.data),
+    recall: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/recall`, {}).then((r) => r.data),
+    startReview: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/start-review`, {}).then((r) => r.data),
+    returnReport: (id: string, reason: string, comments?: Array<{ fieldId: string; body: string }>) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/return`, { reason, ...(comments?.length ? { comments } : {}) }).then((r) => r.data),
+    approve: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/approve`, {}).then((r) => r.data),
+    reopen: (id: string, reason: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/reopen`, { reason }).then((r) => r.data),
+    comment: (id: string, body: string, fieldId?: string | null) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/comments`, { body, ...(fieldId ? { fieldId } : {}) }).then((r) => r.data),
+    history: (id: string) => client.get<{ data: ReportHistoryItem[] }>(`${rep(id)}/history`).then((r) => r.data),
+    trends: (target: string, key: string) => client.get<{ data: TrendSeries }>(`/monthly-reports/trends${query({ target, key })}`).then((r) => r.data),
     uploadFile: (id: string, fieldId: string, file: File) => {
       const form = new FormData();
       form.append('fieldId', fieldId);
       form.append('file', file);
-      return client.upload<{ data: unknown }>(`${rep(id)}/files`, form).then((r) => r.data);
+      // The field goes in the address too: the server reads only the text fields sent before the file.
+      return client.upload<{ data: UploadedReportFile }>(`${rep(id)}/files${query({ fieldId })}`, form).then((r) => r.data);
     },
     file: (id: string, fileId: string) => client.getBlob(`${rep(id)}/files/${enc(fileId)}`),
     removeFile: (id: string, fileId: string) => client.del<void>(`${rep(id)}/files/${enc(fileId)}`),

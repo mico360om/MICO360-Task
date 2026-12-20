@@ -11,7 +11,16 @@ export interface NavCommand {
   leads?: boolean;
   /** Manager role (10 Dec 2026): an admin page a company Manager has too (Reports: their companies'). */
   managers?: boolean;
+  /** Monthly reports (20 Dec 2026): only for the people the menu shows that page to (lib/monthly-reports-access). */
+  monthly?: 'reports' | 'management';
 }
+
+/** Which monthly-report pages the person has (none unless the caller says: the server decides, lib/monthly-reports-access). */
+export interface MonthlyPages {
+  reports: boolean;
+  management: boolean;
+}
+const NO_MONTHLY: MonthlyPages = { reports: false, management: false };
 
 export const NAV_COMMANDS: NavCommand[] = [
   { id: 'dashboard', label: 'Dashboard', to: '/dashboard', keywords: ['home', 'overview'] },
@@ -29,7 +38,8 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'notifications', label: 'Notifications', to: '/notifications', keywords: ['alerts', 'bell'] },
   // Birthdays (20 Dec 2026): today's birthdays (everyone) and the Birthdays page (administrators, company Managers).
   { id: 'birthdays-today', label: 'Today’s birthdays', to: '/birthdays', keywords: ['birthday', 'birthdays', 'celebrate', 'cake'] },
-  // Monthly reports (20 Dec 2026): the administrators' setup.
+  // Monthly reports (20 Dec 2026): the reports this person writes or reviews, and the administrators' setup.
+  { id: 'monthly-reports', label: 'Monthly reports', to: '/monthly-reports', keywords: ['monthly report', 'monthly reports', 'report to fill in', 'report to review', 'submit report'], monthly: 'reports' },
   { id: 'admin-monthly-reports', label: 'Monthly reports setup', to: '/admin/monthly-reports', keywords: ['monthly report', 'monthly reports', 'report template', 'assignments', 'distribution', 'management report'], admin: true },
   { id: 'admin-birthdays', label: 'Birthdays', to: '/admin/birthdays', keywords: ['birthday', 'birthdays', 'upcoming', 'missing', 'date of birth'], admin: true, managers: true },
   { id: 'management', label: 'Management', to: '/management', keywords: ['health', 'red amber green', 'leadership', 'overview', 'inspections', 'overloaded'], leads: true },
@@ -89,8 +99,8 @@ export function commandTaskKeys(taskKey: string): string[] {
 }
 
 /** Find a single nav destination whose label/keywords match the query, best-effort. */
-export function findNav(query: string, isAdmin: boolean, leads = isAdmin, companyManager = false): NavCommand | undefined {
-  return matchNavCommands(query, isAdmin, leads, companyManager)[0];
+export function findNav(query: string, isAdmin: boolean, leads = isAdmin, companyManager = false, monthly: MonthlyPages = NO_MONTHLY): NavCommand | undefined {
+  return matchNavCommands(query, isAdmin, leads, companyManager, monthly)[0];
 }
 
 /**
@@ -98,9 +108,9 @@ export function findNav(query: string, isAdmin: boolean, leads = isAdmin, compan
  * query returns them all. Admin-only destinations are hidden unless `isAdmin`; the Management page
  * unless `leads` (an administrator, or someone who runs a project).
  */
-export function matchNavCommands(query: string, isAdmin: boolean, leads = isAdmin, companyManager = false): NavCommand[] {
+export function matchNavCommands(query: string, isAdmin: boolean, leads = isAdmin, companyManager = false, monthly: MonthlyPages = NO_MONTHLY): NavCommand[] {
   const q = query.trim().toLowerCase();
-  const visible = NAV_COMMANDS.filter((c) => !(c.admin && !isAdmin && !(c.managers && companyManager)) && !(c.leads && !leads && !companyManager));
+  const visible = NAV_COMMANDS.filter((c) => !(c.admin && !isAdmin && !(c.managers && companyManager)) && !(c.leads && !leads && !companyManager) && !(c.monthly && !monthly[c.monthly]));
   if (!q) return visible;
   // Rank by match quality so e.g. "board" prefers "Kanban Board" over "Dashboard" (contains "board").
   const score = (c: NavCommand): number => {
@@ -121,7 +131,7 @@ export function matchNavCommands(query: string, isAdmin: boolean, leads = isAdmi
  * Parse an imperative command string into an executable action. Returns null when the input is
  * plain search text. Recognises: assign/move/complete/open <KEY>, a bare task key, and "go to <page>".
  */
-export function parseCommand(input: string, isAdmin = true, leads = isAdmin, companyManager = false): ParsedCommand | null {
+export function parseCommand(input: string, isAdmin = true, leads = isAdmin, companyManager = false, monthly: MonthlyPages = NO_MONTHLY): ParsedCommand | null {
   const text = input.trim().replace(/\s+/g, ' ');
   if (!text) return null;
 
@@ -147,7 +157,7 @@ export function parseCommand(input: string, isAdmin = true, leads = isAdmin, com
 
   m = /^(?:go ?to|open|navigate to)\s+(.+)$/i.exec(text);
   if (m) {
-    const nav = findNav(m[1]!.trim(), isAdmin, leads, companyManager);
+    const nav = findNav(m[1]!.trim(), isAdmin, leads, companyManager, monthly);
     return nav ? { type: 'navigate', to: nav.to, label: nav.label } : null;
   }
 

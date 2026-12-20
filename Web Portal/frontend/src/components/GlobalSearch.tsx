@@ -15,6 +15,7 @@ import { assigneesApi } from '../api/assignees';
 import { commandTaskKeys, matchNavCommands, parseCommand } from '../lib/commands';
 import { pickByTaskNumber } from '../lib/task-number';
 import { useManagementAccess } from '../lib/useManagementAccess';
+import { useMonthlyMenu } from '../lib/monthly-reports-access';
 import { invalidateTaskQueries } from '../lib/task-cache';
 import { approvalNotice } from '../lib/approvals';
 import { useAuthStore } from '../stores/auth-store';
@@ -71,6 +72,9 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   const settingsOk = (to: string) => settingsAdmin || !to.startsWith('/admin/');
   // The Management page is offered to administrators and the people who run a project.
   const { allowed: canLead } = useManagementAccess();
+  // Monthly reports (20 Dec 2026): offered to the people who write or review one (the menu's rule).
+  const { reports: monthlyReports, management: monthlyManagement } = useMonthlyMenu();
+  const monthly = useMemo(() => ({ reports: monthlyReports, management: monthlyManagement }), [monthlyReports, monthlyManagement]);
   const myId = useAuthStore((s) => s.user?.id);
   // Where a person in the results leads: yourself → your profile; an admin → the user list; anyone
   // else → a conversation with that person (the user list is admin-only, so it was a dead end).
@@ -113,7 +117,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   // 1.22.3 review: "open" and a loosely typed number ("open mico 142", "open phase 2") is offered once a
   // search for that number finds the task (the search for the whole text wouldn't); until then — or
   // with no such task — it is a plain search. (A number typed alone is looked up by the search itself.)
-  const settled = searchEnabled ? parseCommand(debounced, isAdmin, canLead, companyManager) : null;
+  const settled = searchEnabled ? parseCommand(debounced, isAdmin, canLead, companyManager, monthly) : null;
   const lookupKey = settled?.type === 'open' && settled.onlyIfFound && OPEN_VERB.test(debounced.trim()) ? settled.taskKey : null;
   const lookupQ = useQuery({
     queryKey: ['search', lookupKey],
@@ -242,7 +246,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
         });
       }
     }
-    const parsed = raw ? parseCommand(raw, isAdmin, canLead, companyManager) : null;
+    const parsed = raw ? parseCommand(raw, isAdmin, canLead, companyManager, monthly) : null;
     const offlineCmds = needsInternetNow();
     // 1.22.3: a number typed loosely ("mico 142", "MICO142", "open mico 142") is offered once the search
     // finds that task, now or by an old number (null: not found — "phase 2" stays a plain search). Of a
@@ -272,7 +276,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       });
     }
 
-    for (const nav of matchNavCommands(raw, isAdmin, canLead, companyManager).filter((c) => settingsOk(c.to)).slice(0, raw ? 6 : 5)) {
+    for (const nav of matchNavCommands(raw, isAdmin, canLead, companyManager, monthly).filter((c) => settingsOk(c.to)).slice(0, raw ? 6 : 5)) {
       out.push({ id: `nav-${nav.id}`, group: 'Go to', primary: tx(nav.label), run: () => { navigate(nav.to); reset(); } });
     }
 
@@ -310,7 +314,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       out.push({ id: 'ask-mico-ai', group: 'MICO AI', primary: withWords(tx('Ask MICO AI: “{words}”'), raw), run: () => { navigate('/mico-ai', { state: { ask: raw } }); reset(); } });
     }
     return out;
-  }, [raw, isAdmin, companyManager, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data]);
+  }, [raw, isAdmin, companyManager, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data, monthly]);
 
   useEffect(() => { setActive(0); }, [items.length]);
 

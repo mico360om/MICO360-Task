@@ -769,6 +769,17 @@
     "components/monthly-reports/AssignmentDialog.tsx",
     "components/monthly-reports/SettingsCard.tsx",
     "pages/MonthlyReportsSetupPage.tsx",
-    "pages/ReportTemplateBuilderPage.tsx"
+    "pages/ReportTemplateBuilderPage.tsx",
+    "lib/monthly-report-page.ts",
+    "components/monthly-reports/CompareChip.tsx",
+    "components/monthly-reports/AutoBlock.tsx",
+    "components/monthly-reports/ReportField.tsx",
+    "components/monthly-reports/CommentsPanel.tsx",
+    "components/monthly-reports/ReviewBar.tsx",
+    "components/monthly-reports/ReportHistory.tsx",
+    "components/monthly-reports/ReportTrends.tsx",
+    "pages/MonthlyReportsPage.tsx",
+    "pages/MonthlyReportPage.tsx",
+    "components/monthly-reports/ReportChips.tsx"
   ]
 }

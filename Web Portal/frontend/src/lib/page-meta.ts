@@ -45,6 +45,9 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   // Monthly reports (20 Dec 2026): the administrators' setup and a template.
   [/^\/admin\/monthly-reports$/, 'Monthly reports setup'],
   [/^\/admin\/monthly-reports\/templates\/[^/]+$/, 'Report template'],
+  // …the reports this person writes or reviews, and one report.
+  [/^\/monthly-reports$/, 'Monthly reports'],
+  [/^\/monthly-reports\/[^/]+$/, 'Monthly report'],
   // Excel/CSV import (3 Dec 2026).
   [/^\/import$/, 'Import'],
   [/^\/notifications$/, 'Notifications'],

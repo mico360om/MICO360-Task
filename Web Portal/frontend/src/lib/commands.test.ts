@@ -151,3 +151,12 @@ describe('owner, 13 Nov: the palette after the menu moves', () => {
     expect(matchNavCommands('audit', true).map((c) => c.to)).toContain('/admin/audit');
   });
 });
+
+describe('Monthly reports in the search box (20 Dec 2026)', () => {
+  it('only for the people who write or review one (the menu’s rule), never by default', () => {
+    expect(matchNavCommands('monthly', false).some((c) => c.to === '/monthly-reports')).toBe(false);
+    expect(matchNavCommands('monthly', false, false, false, { reports: true, management: false }).some((c) => c.to === '/monthly-reports')).toBe(true);
+    expect(parseCommand('go to monthly reports', false, false, false, { reports: true, management: false })).toMatchObject({ type: 'navigate', to: '/monthly-reports' });
+    expect(parseCommand('go to reports', false)).toBeNull();
+  });
+});
