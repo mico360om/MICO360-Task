@@ -120,7 +120,9 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
       return { ...show(b, true), today: todayOf(b) };
     },
     async setForUser(actor: BirthdayViewer, userId: string, input: BirthdayInput) {
-      const { shared: _personOnly, ...rest } = input;
+      // The switch is the person's own: an administrator's request never changes it.
+      const rest: BirthdayInput = { ...input };
+      delete rest.shared;
       return change(actor, userId, rest, false);
     },
     /** GET /users/me: is today the person's birthday (the Dashboard's cake and the top bar). */
