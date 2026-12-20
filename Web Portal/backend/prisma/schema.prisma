@@ -251,7 +251,10 @@ model User {
   aiUsageDays          AiUsageDay[]
 
   /// Calendar integration (18 Dec 2026): the person's pasted Google / Outlook calendar links.
-  calendarLinks              CalendarLink[]
+  calendarLinks CalendarLink[]
+
+  /// Department Management: the departments this person is a Head of.
+  departmentHeads DepartmentHead[]
 
   @@index([status])
   @@index([departmentId])
@@ -281,12 +284,54 @@ model UserRole {
   @@map("user_roles")
 }
 
+// Department Management (20 Dec 2026, Plans/department-management/design.md §8): additive. scopeKey is
+// shared (every company) or the companyId of a company-only department; names and codes are unique per scope.
+// Every new column has a database default, so v1.47.1 (create({ data: { name } })) still works after a rollback.
 model Department {
-  id    String @id @default(cuid())
-  name  String @unique
-  users User[]
+  id          String              @id @default(cuid())
+  name        String              @db.VarChar(191)
+  scopeKey    String              @default("shared") @db.VarChar(191)
+  companyId   String?
+  code        String?             @db.VarChar(12)
+  description String?             @db.VarChar(500)
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @default(now()) @updatedAt
+  company     Company?            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  users       User[]
+  heads       DepartmentHead[]
+  projects    ProjectDepartment[]
 
+  @@unique([scopeKey, name])
+  @@unique([scopeKey, code])
+  @@index([companyId])
   @@map("departments")
+}
+
+/// Department Management: a department's Heads — shown only, no access of their own.
+model DepartmentHead {
+  departmentId String
+  userId       String
+  createdAt    DateTime   @default(now())
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, userId])
+  @@index([userId])
+  @@map("department_heads")
+}
+
+/// Department Management: the departments a project belongs to (several). A department in use can't be deleted.
+model ProjectDepartment {
+  projectId    String
+  departmentId String
+  createdAt    DateTime   @default(now())
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, departmentId])
+  @@index([departmentId])
+  @@map("project_departments")
 }
 
 // ---------------------------------------------------------------------------
@@ -301,22 +346,22 @@ enum CompanyStatus {
 }
 
 model Company {
-  id           String        @id @default(cuid())
-  name         String        @unique @db.VarChar(120)
-  code         String        @unique @db.VarChar(10)
-  logoUrl      String?       @db.VarChar(500) // null = the built-in logo
-  weekStart    Int? // 0 Sun | 1 Mon | 6 Sat; null = System Settings
-  workingHours Json? // { days: number[], start: "HH:MM", end: "HH:MM" }; null = System Settings
-  senderName   String?       @db.VarChar(120) // null = MAIL_FROM's display name
+  id               String        @id @default(cuid())
+  name             String        @unique @db.VarChar(120)
+  code             String        @unique @db.VarChar(10)
+  logoUrl          String?       @db.VarChar(500) // null = the built-in logo
+  weekStart        Int? // 0 Sun | 1 Mon | 6 Sat; null = System Settings
+  workingHours     Json? // { days: number[], start: "HH:MM", end: "HH:MM" }; null = System Settings
+  senderName       String?       @db.VarChar(120) // null = MAIL_FROM's display name
   /// Weather (Dec 2026): the city an administrator picked (its name and coordinates; nulls: no weather for it).
   weatherPlace     String?       @db.VarChar(160)
   weatherLatitude  Float?
   weatherLongitude Float?
-  status       CompanyStatus @default(ACTIVE)
-  archivedAt   DateTime?
-  createdById  String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  status           CompanyStatus @default(ACTIVE)
+  archivedAt       DateTime?
+  createdById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   members            CompanyMember[]
   projects           ProjectCompany[]
@@ -336,6 +381,8 @@ model Company {
   rooms              Room[]
   /// Calendar integration (18 Dec 2026): the company's company-wide important events.
   calendarEvents     CalendarEvent[]
+  /// Department Management: the company-only departments of this company.
+  departments        Department[]
 
   @@index([status])
   @@map("companies")
@@ -444,6 +491,8 @@ model Project {
   taskFields     ProjectTaskField[]
   /// Calendar integration (18 Dec 2026): the project's important events.
   calendarEvents CalendarEvent[]
+  /// Department Management: the departments it belongs to.
+  departments    ProjectDepartment[]
 
   @@index([status])
   @@index([managerId])
@@ -611,10 +660,11 @@ model Task {
   workBlocks          TaskWorkBlock[]
   reminders           TaskReminder[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per creator).
-  clientId String? @db.VarChar(40)
+  clientId            String?               @db.VarChar(40)
   /// Custom task fields (15 Dec 2026): its values for its project's fields.
   fieldValues         TaskFieldValue[]
 
+  @@unique([createdById, clientId])
   @@index([projectId])
   /// A project's checks (scheduled inspections): its tasks that carry a form.
   @@index([projectId, inspectionFormId])
@@ -644,7 +694,6 @@ model Task {
   /// Task archive: a project's archived tasks, and the live ones (archivedAt NULL).
   @@index([projectId, archivedAt])
   @@fulltext([title, description])
-  @@unique([createdById, clientId])
   @@map("tasks")
 }
 
@@ -995,33 +1044,33 @@ model TaskTag {
 }
 
 model Comment {
-  id            String    @id @default(cuid())
+  id            String     @id @default(cuid())
   taskId        String
   userId        String
-  body          String    @db.Text
+  body          String     @db.Text
   parentId      String? // set when this comment is a reply to another (threaded replies)
   /// 1.23: written by a client account in the Client portal (shown to the team marked "Client").
-  fromClient    Boolean   @default(false)
+  fromClient    Boolean    @default(false)
   /// 1.23: a team reply to a client's comment the client may see ("Visible to client").
-  clientVisible Boolean   @default(false)
+  clientVisible Boolean    @default(false)
   editedAt      DateTime?
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime   @default(now())
   deletedAt     DateTime?
-  task          Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  user          User      @relation(fields: [userId], references: [id])
-  parent        Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies       Comment[] @relation("CommentReplies")
+  task          Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user          User       @relation(fields: [userId], references: [id])
+  parent        Comment?   @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]  @relation("CommentReplies")
   bookmarks     Bookmark[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per author).
-  clientId String? @db.VarChar(40)
+  clientId      String?    @db.VarChar(40)
   /// Sign in as (12 Dec 2026): the administrator who wrote this while signed in as `userId` (kept for the record; never shown).
-  actedById String? @db.VarChar(191)
+  actedById     String?    @db.VarChar(191)
   /// Automatic rules (15 Dec 2026): written by this rule (its name then), shown as "Automatic rule: <name>", not the person.
-  byRule    String? @db.VarChar(120)
+  byRule        String?    @db.VarChar(120)
 
+  @@unique([userId, clientId])
   @@index([taskId])
   @@index([parentId])
-  @@unique([userId, clientId])
   @@map("task_comments")
 }
 
@@ -1074,8 +1123,9 @@ model ChecklistItem {
   task           Task           @relation(fields: [taskId], references: [id], onDelete: Cascade)
   list           ChecklistList? @relation(fields: [listId], references: [id], onDelete: Cascade)
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per task).
-  clientId String? @db.VarChar(40)
+  clientId       String?        @db.VarChar(40)
 
+  @@unique([taskId, clientId])
   @@index([taskId])
   @@index([listId])
   @@index([parentId])
@@ -1083,7 +1133,6 @@ model ChecklistItem {
   @@index([assigneeId])
   @@index([dueDate])
   @@index([deletedAt])
-  @@unique([taskId, clientId])
   @@map("task_checklists")
 }
 
@@ -1092,22 +1141,22 @@ model ChecklistItem {
 /// no shared address book: picking an earlier contact copies its details), and a repeating task's
 /// next copy gets copies too. Never shown on the project's client page.
 model TaskExternalContact {
-  id          String   @id @default(cuid())
+  id          String        @id @default(cuid())
   taskId      String
-  name        String   @db.VarChar(120)
-  company     String?  @db.VarChar(120)
-  designation String?  @db.VarChar(120)
-  email       String?  @db.VarChar(191)
-  phone       String?  @db.VarChar(40)
-  remarks     String?  @db.VarChar(1000)
+  name        String        @db.VarChar(120)
+  company     String?       @db.VarChar(120)
+  designation String?       @db.VarChar(120)
+  email       String?       @db.VarChar(191)
+  phone       String?       @db.VarChar(40)
+  remarks     String?       @db.VarChar(1000)
   /// Its place in the task's list (0 first).
-  position    Int      @default(0)
+  position    Int           @default(0)
   /// Who added it (null once that account is removed).
   createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  createdBy   User?    @relation("ExternalContactCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  task        Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  createdBy   User?         @relation("ExternalContactCreator", fields: [createdById], references: [id], onDelete: SetNull)
   /// 1.24: the guest (of the task's project's company) this row links the task to; null until a row made
   /// before 1.24 (or by an older server) is converted. name…phone are kept equal to the guest's.
   guestId     String?
@@ -1283,20 +1332,20 @@ model Attachment {
 }
 
 model Activity {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   taskId    String?
   projectId String?
   userId    String
   action    String
   meta      Json?
-  createdAt DateTime @default(now())
-  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  task      Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id])
   /// Offline app: when a change made offline reached the server (createdAt is when it was made); null = made online.
-  sentAt DateTime?
+  sentAt    DateTime?
   /// Sign in as (12 Dec 2026): the administrator who made this change while signed in as `userId` (shown to administrators only).
-  actedById String? @db.VarChar(191)
+  actedById String?   @db.VarChar(191)
 
   @@index([taskId])
   @@index([projectId])
@@ -1510,16 +1559,16 @@ model JobLock {
 /// `Idempotency-Key` header on a POST; the first response is stored per user + key, and a retry
 /// within the retention window gets that stored response instead of creating a duplicate.
 model IdempotencyKey {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   key          String
   userId       String
   method       String
   path         String
   statusCode   Int
-  responseBody String   @db.LongText
-  createdAt    DateTime @default(now())
+  responseBody String    @db.LongText
+  createdAt    DateTime  @default(now())
   /// Offline app: when this key may be removed; null = createdAt + 24 h (the old rule).
-  expiresAt DateTime?
+  expiresAt    DateTime?
 
   @@unique([userId, key])
   @@index([createdAt])
@@ -1537,7 +1586,7 @@ model AuditLog {
   newValue  Json?
   ip        String?
   /// Sign in as (12 Dec 2026): the administrator who did this while signed in as `userId` (null: the person themselves). No relation on purpose: the app's own writes stay as they are.
-  actedById String?   @db.VarChar(191)
+  actedById String?  @db.VarChar(191)
   createdAt DateTime @default(now())
   user      User?    @relation(fields: [userId], references: [id])
 
@@ -1948,20 +1997,20 @@ enum RoomBookingStatus {
 /// 1.29: a building is in several companies (`companies`) or in every company (`allCompanies`, also companies
 /// added later); companyId is its home company (the first picked — labels, the name's uniqueness).
 model Building {
-  id           String            @id @default(cuid())
-  companyId    String
-  name         String            @db.VarChar(120)
-  timeZone     String?           @db.VarChar(64)
-  allCompanies Boolean           @default(false)
+  id               String            @id @default(cuid())
+  companyId        String
+  name             String            @db.VarChar(120)
+  timeZone         String?           @db.VarChar(64)
+  allCompanies     Boolean           @default(false)
   /// Weather (Dec 2026): the building's own city for its door screens (nulls: the home company's city).
   weatherPlace     String?           @db.VarChar(160)
   weatherLatitude  Float?
   weatherLongitude Float?
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
-  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  companies    BuildingCompany[]
-  rooms        Room[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companies        BuildingCompany[]
+  rooms            Room[]
 
   @@unique([companyId, name])
   @@map("buildings")
@@ -1982,63 +2031,63 @@ model BuildingCompany {
 /// A bookable meeting room. 1.29: bookable by staff of its building's companies, or only some of them
 /// (companyLimit: company ids; null = all of the building's). companyId = the building's home company.
 model Room {
-  id            String        @id @default(cuid())
-  companyId     String
-  buildingId    String
-  name          String        @db.VarChar(120)
-  floor         String?       @db.VarChar(60)
-  capacity      Int?
-  equipment     Json
-  colour        String?       @db.VarChar(9)
-  bookable      Boolean       @default(true)
-  defaultLength Int           @default(60)
-  bufferMinutes Int           @default(0)
+  id                String        @id @default(cuid())
+  companyId         String
+  buildingId        String
+  name              String        @db.VarChar(120)
+  floor             String?       @db.VarChar(60)
+  capacity          Int?
+  equipment         Json
+  colour            String?       @db.VarChar(9)
+  bookable          Boolean       @default(true)
+  defaultLength     Int           @default(60)
+  bufferMinutes     Int           @default(0)
   /// Before 1.29 (no longer read or written; kept so 1.28 can still run on this database): null = its company only, "all", or company ids.
-  sharedWith    Json?
+  sharedWith        Json?
   /// 1.29: only these of the building's companies may book it (null: all of the building's companies).
-  companyLimit  Json?
-  archivedAt    DateTime?
+  companyLimit      Json?
+  archivedAt        DateTime?
   /// 1.28 stage 1b rules: open hours (minutes after midnight, building time; null = any time), open weekdays (0 = Sunday; null = every day).
-  openFrom      Int?
-  openUntil     Int?
-  openDays      Json?
+  openFrom          Int?
+  openUntil         Int?
+  openDays          Json?
   /// Shortest and longest booking (minutes); how many days ahead it can be booked (null = no limit).
-  minLength     Int?
-  maxLength     Int?
-  bookAheadDays Int?
+  minLength         Int?
+  maxLength         Int?
+  bookAheadDays     Int?
   /// Who may book: everyone in its companies, chosen people (bookerIds) or roles (bookerRoles).
-  whoMayBook    String        @default("everyone") @db.VarChar(16)
-  bookerIds     Json?
-  bookerRoles   Json?
-  needsApproval Boolean       @default(false)
+  whoMayBook        String        @default("everyone") @db.VarChar(16)
+  bookerIds         Json?
+  bookerRoles       Json?
+  needsApproval     Boolean       @default(false)
   /// Door screen: which actions are on (all off = Display only), how people identify (PIN / ANYONE / QR).
-  doorBookNow   Boolean       @default(false)
-  doorCheckIn   Boolean       @default(false)
-  doorEndEarly  Boolean       @default(false)
-  doorExtend    Boolean       @default(false)
-  doorIdentify  String        @default("PIN") @db.VarChar(8)
-  checkInGrace  Int           @default(10)
-  privateAllowed Boolean      @default(true)
+  doorBookNow       Boolean       @default(false)
+  doorCheckIn       Boolean       @default(false)
+  doorEndEarly      Boolean       @default(false)
+  doorExtend        Boolean       @default(false)
+  doorIdentify      String        @default("PIN") @db.VarChar(8)
+  checkInGrace      Int           @default(10)
+  privateAllowed    Boolean       @default(true)
   /// 1.29 room details: how the seats are set out (BOARDROOM, U_SHAPE, CLASSROOM, THEATRE, HOLLOW_SQUARE, OPEN_SPACE, L_SHAPE_LEFT, L_SHAPE_RIGHT, TABLE_SOFA; null = not set).
-  seatingStyle  String?       @db.VarChar(16)
+  seatingStyle      String?       @db.VarChar(16)
   /// 1.29 room details: the floor plan picture (/uploads/…, public like a project's picture; null = none).
-  floorPlanUrl  String?       @db.VarChar(500)
+  floorPlanUrl      String?       @db.VarChar(500)
   /// Door screen templates (Dec 2026): this room's own template (classic, split, …; null = the site default in
   /// system_settings rooms.doorTemplateDefault; an unknown name shows Classic).
-  doorTemplate  String?       @db.VarChar(16)
+  doorTemplate      String?       @db.VarChar(16)
   /// Arabic version (Dec 2026): the language its door screens show — "en" or "ar" (a door screen has no signed-in person).
-  doorLanguage  String        @default("en") @db.VarChar(8)
+  doorLanguage      String        @default("en") @db.VarChar(8)
   /// Door clarity (owner, 16 Dec 2026): "Show who booked" — the organizer's name on its door screens. false: the door
   /// data carries no organizer name (private bookings and bookings made at the door never show one anyway).
-  doorShowOrganizer Boolean   @default(true)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  building      Building      @relation(fields: [buildingId], references: [id], onDelete: Restrict)
-  bookings      RoomBooking[]
-  meetings      Meeting[]
-  tablets       RoomTablet[]
-  photos        RoomPhoto[]
+  doorShowOrganizer Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  company           Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  building          Building      @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+  bookings          RoomBooking[]
+  meetings          Meeting[]
+  tablets           RoomTablet[]
+  photos            RoomPhoto[]
 
   @@unique([buildingId, name])
   @@index([companyId])
@@ -2061,56 +2110,56 @@ model RoomPhoto {
 
 /// One booking of a room: a meeting's (one per meeting) or a room-only booking with its own title.
 model RoomBooking {
-  id          String            @id @default(cuid())
-  roomId      String
-  meetingId   String?           @unique
-  title       String?           @db.VarChar(200)
-  organizerId String
-  createdById String
-  startAt     DateTime
-  endAt       DateTime
-  status      RoomBookingStatus @default(CONFIRMED)
-  clashNote   String?           @db.VarChar(300)
+  id               String            @id @default(cuid())
+  roomId           String
+  meetingId        String?           @unique
+  title            String?           @db.VarChar(200)
+  organizerId      String
+  createdById      String
+  startAt          DateTime
+  endAt            DateTime
+  status           RoomBookingStatus @default(CONFIRMED)
+  clashNote        String?           @db.VarChar(300)
   /// 1.28 stage 1b: shown as "Booked" on the door; booked at the door (Book now); checked in; freed early
   /// (released for no check-in, or ended early); the administrator's decision on an approval room.
-  private       Boolean         @default(false)
-  atDoor        Boolean         @default(false)
-  checkedInAt   DateTime?
-  freedAt       DateTime?
-  decidedById   String?
-  decidedAt     DateTime?
-  declineReason String?         @db.VarChar(300)
+  private          Boolean           @default(false)
+  atDoor           Boolean           @default(false)
+  checkedInAt      DateTime?
+  freedAt          DateTime?
+  decidedById      String?
+  decidedAt        DateTime?
+  declineReason    String?           @db.VarChar(300)
   /// A draft meeting's "send it or free the room" reminder (once).
-  remindedAt    DateTime?
+  remindedAt       DateTime?
   /// Owner, 4 Dec 2026 ("a complete room booking record"): when the booking was cancelled and by whom (null: by
   /// the system — a sweep, a hold let go — or a person whose account is gone).
-  cancelledAt   DateTime?
-  cancelledById String?
+  cancelledAt      DateTime?
+  cancelledById    String?
   /// Owner, 5 Dec 2026: who the booking is for — one of the booker's companies the room serves — and, optionally, a
   /// project of that company (the door shows its name). null: not chosen (older bookings; the door then shows the
   /// organizer's company). Removing a company or project for good leaves the booking (SET NULL).
-  companyId     String?
-  projectId     String?
+  companyId        String?
+  projectId        String?
   /// Several doors per room (Dec 2026): the door screen a Book now was made at (null: not made at a door, made
   /// before this was kept, or the screen's record is gone).
-  doorTabletId  String?
+  doorTabletId     String?
   /// Room AI (16 Dec 2026): how many people it is for (the Book dialog's optional People; null: not said); the one
   /// "Still need the room?" reminder sent to an organiser who often doesn't check in, and their "Keep it" answer.
   peopleCount      Int?
   noShowRemindedAt DateTime?
   stillNeededAt    DateTime?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
   /// The record is kept for good: a room or person with bookings can't be removed from the database (rooms are
   /// archived and people deactivated instead), and a meeting removed for good leaves its booking (meetingId null).
-  room        Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
-  meeting     Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
-  organizer   User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
-  createdBy   User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  cancelledBy User?             @relation("RoomBookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
-  company     Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  project     Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  doorTablet  RoomTablet?       @relation(fields: [doorTabletId], references: [id], onDelete: SetNull)
+  room             Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  meeting          Meeting?          @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  organizer        User              @relation("RoomBookingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
+  createdBy        User              @relation("RoomBookingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy      User?             @relation("RoomBookingCanceller", fields: [cancelledById], references: [id], onDelete: SetNull)
+  company          Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  project          Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  doorTablet       RoomTablet?       @relation(fields: [doorTabletId], references: [id], onDelete: SetNull)
 
   @@index([roomId, startAt, endAt])
   @@index([organizerId, startAt])
@@ -2160,24 +2209,24 @@ model RoomPin {
 /// 1.28 stage 1b: a door screen (tablet or browser) for one room. Paired once with a one-time code; then it
 /// holds its own device token (kept hashed) — not a person's sign-in, revocable, that room's door only.
 model RoomTablet {
-  id               String    @id @default(cuid())
+  id               String            @id @default(cuid())
   roomId           String
-  name             String    @db.VarChar(80)
+  name             String            @db.VarChar(80)
   createdById      String
-  pairingCodeHash  String?   @unique @db.VarChar(64)
+  pairingCodeHash  String?           @unique @db.VarChar(64)
   pairingExpiresAt DateTime?
-  tokenHash        String?   @unique @db.VarChar(64)
+  tokenHash        String?           @unique @db.VarChar(64)
   pairedAt         DateTime?
   revokedAt        DateTime?
   lastSeenAt       DateTime?
   battery          Int?
-  appVersion       String?   @db.VarChar(40)
+  appVersion       String?           @db.VarChar(40)
   offlineAlertedAt DateTime?
-  pinFailures      Int       @default(0)
+  pinFailures      Int               @default(0)
   pinLockedUntil   DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  room             Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  room             Room              @relation(fields: [roomId], references: [id], onDelete: Cascade)
   requests         RoomDoorRequest[]
   bookings         RoomBooking[]
 
@@ -2352,18 +2401,18 @@ model MeetingNote {
   comments     MeetingNoteComment[]
   checklist    MeetingNoteChecklistItem[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per author).
-  clientId String? @db.VarChar(40)
+  clientId     String?                    @db.VarChar(40)
   /// Offline app: optimistic concurrency, as Task.version.
-  version Int @default(0)
+  version      Int                        @default(0)
   /// Offline app: last change (edits and the moment it was made); backfilled from editedAt, else createdAt.
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt    DateTime                   @default(now()) @updatedAt
 
+  @@unique([authorId, clientId])
   @@index([meetingId])
   @@index([agendaItemId])
   @@index([type])
   /// 1.34.1 (review 7 Dec 2026, row 58): the notes converted to a task (merge, Recycle Bin erase).
   @@index([taskId])
-  @@unique([authorId, clientId])
   @@map("meeting_notes")
 }
 
@@ -2435,10 +2484,11 @@ model ActionItem {
   copiedFrom   ActionItem?      @relation("ActionItemCopies", fields: [copiedFromId], references: [id], onDelete: SetNull)
   copies       ActionItem[]     @relation("ActionItemCopies")
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per creator).
-  clientId String? @db.VarChar(40)
+  clientId     String?          @db.VarChar(40)
   /// Offline app: optimistic concurrency, as Task.version.
-  version Int @default(0)
+  version      Int              @default(0)
 
+  @@unique([createdById, clientId])
   @@index([meetingId])
   @@index([projectId])
   @@index([assigneeId])
@@ -2446,7 +2496,6 @@ model ActionItem {
   @@index([copiedFromId])
   /// 1.34.1 (review 7 Dec 2026, row 58): the items converted to a task (listByTask, merge, Recycle Bin erase).
   @@index([taskId])
-  @@unique([createdById, clientId])
   @@map("action_items")
 }
 
@@ -3887,61 +3936,61 @@ model AiUsageDay {
 /// event. `dedupeKey` is unique, so the same message is never made twice; the row's id is the gateway's message id
 /// (a resend is the same message). No foreign keys: the log outlives deleted tasks and people (kept 90 days).
 model SmsMessage {
-  id            String    @id @default(cuid())
+  id                String    @id @default(cuid())
   /// f:<task>:<user>:<episode ms> | b:<task>:<user>:<due day>:<minutes> | o:<task>:<user>:<due day>:<day> | t:<uuid>
-  dedupeKey     String    @unique @db.VarChar(191)
-  taskId        String?   @db.VarChar(191)
-  userId        String?   @db.VarChar(191)
+  dedupeKey         String    @unique @db.VarChar(191)
+  taskId            String?   @db.VarChar(191)
+  userId            String?   @db.VarChar(191)
   /// ASSIGNED | BECAME | BEFORE | OVERDUE | TEST
-  kind          String    @db.VarChar(16)
+  kind              String    @db.VarChar(16)
   /// BEFORE: how many minutes before the due moment.
-  beforeMinutes Int?
+  beforeMinutes     Int?
   /// The due day (YYYY-MM-DD) it was planned for (BEFORE, OVERDUE); a changed due date cancels it.
-  dueDay        String?   @db.VarChar(10)
+  dueDay            String?   @db.VarChar(10)
   /// +E.164: the number it went (or goes) to.
-  phone         String    @db.VarChar(20)
-  text          String    @db.Text
+  phone             String    @db.VarChar(20)
+  text              String    @db.Text
   /// WAITING | HELD | SENDING | SENT | DELIVERED | FAILED | CANCELLED
-  status        String    @db.VarChar(12)
+  status            String    @db.VarChar(12)
   /// Why it failed, was cancelled or waits (plain words).
-  reason        String?   @db.VarChar(300)
-  attempts      Int       @default(0)
+  reason            String?   @db.VarChar(300)
+  attempts          Int       @default(0)
   /// When the sweep next looks at it (send, or retry).
-  nextAttemptAt DateTime
-  heldUntil     DateTime?
+  nextAttemptAt     DateTime
+  heldUntil         DateTime?
   /// The gateway accepted it ("Sent" in the log).
-  acceptedAt    DateTime?
+  acceptedAt        DateTime?
   /// The phone sent it (delivery report sms:sent).
-  sentAt        DateTime?
-  deliveredAt   DateTime?
-  failedAt      DateTime?
-  cancelledAt   DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  failedAt          DateTime?
+  cancelledAt       DateTime?
   /// SENT rows: when to ask the gateway for its status (null: no more checks).
-  checkAfter    DateTime?
+  checkAfter        DateTime?
   /// The gateway's last state (Pending, Processed, Sent, Delivered, Failed, Cancelled).
-  gatewayState  String?   @db.VarChar(16)
+  gatewayState      String?   @db.VarChar(16)
   /// SENDING: when a sweep claimed it (a claim older than 10 minutes is taken again).
-  claimedAt     DateTime?
+  claimedAt         DateTime?
   /// 12 Dec 2026: a Super Urgent SMS that wasn't delivered (failed, or no report 10 min after the gateway took it): when its
   /// managers were told, how many, and when the person was emailed instead. Once per row.
-  notDeliveredAt DateTime?
-  managersTold   Int?
-  emailSentAt    DateTime?
+  notDeliveredAt    DateTime?
+  managersTold      Int?
+  emailSentAt       DateTime?
   /// The gateway that sent it — its id in the gateway list (status checks ask that one); null before it was sent.
   /// (12 Dec 2026: MAIN/BACKUP rows became `main`/`backup`, the gateways made from the old two.)
-  gateway        String?   @db.VarChar(40)
+  gateway           String?   @db.VarChar(40)
   /// Several gateways (12 Dec 2026): the gateway's name when it sent it (the SMS log and its export).
-  gatewayName    String?   @db.VarChar(60)
+  gatewayName       String?   @db.VarChar(60)
   /// More SMS (12 Dec 2026): what a message that isn't about a task is about — "meeting:<id>", "room:<id>", "system:backup"
   /// — and the moment it was planned for (a meeting's start, an approval's request): a change cancels it.
-  refId          String?   @db.VarChar(191)
-  refAt          DateTime?
+  refId             String?   @db.VarChar(191)
+  refAt             DateTime?
   /// WhatsApp (15 Dec 2026): how it went — SMS or WHATSAPP; null until it is sent (the person's choice decides then).
-  channel        String?   @db.VarChar(10)
+  channel           String?   @db.VarChar(10)
   /// WhatsApp: Meta's message id (wamid), for its delivery reports.
-  providerMessageId String? @db.VarChar(191)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  providerMessageId String?   @db.VarChar(191)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([providerMessageId])
   @@index([refId, userId])
@@ -3961,28 +4010,28 @@ model SmsMessage {
 
 /// One rule: its trigger, its conditions and its actions (JSON, checked by modules/automation/rule-definition.ts).
 model AutomationRule {
-  id          String    @id @default(cuid())
+  id           String    @id @default(cuid())
   /// The company it belongs to (all its projects, or the chosen ones of them).
-  companyId   String    @db.VarChar(191)
-  name        String    @db.VarChar(120)
-  enabled     Boolean   @default(true)
-  trigger     Json
-  conditions  Json
-  actions     Json
+  companyId    String    @db.VarChar(191)
+  name         String    @db.VarChar(120)
+  enabled      Boolean   @default(true)
+  trigger      Json
+  conditions   Json
+  actions      Json
   /// Chosen projects of the company; null = all its projects.
-  projectIds  Json?
-  createdById String    @db.VarChar(191)
-  updatedById String?   @db.VarChar(191)
-  lastRunAt   DateTime?
-  runCount    Int       @default(0)
+  projectIds   Json?
+  createdById  String    @db.VarChar(191)
+  updatedById  String?   @db.VarChar(191)
+  lastRunAt    DateTime?
+  runCount     Int       @default(0)
   /// 16 Dec 2026: its place in the company's list (rules run in this order; lowest first).
-  position     Int      @default(0)
+  position     Int       @default(0)
   /// 16 Dec 2026: do it this many minutes later (event rules only); null = at once.
   delayMinutes Int?
   /// 16 Dec 2026: what the rule remembers between runs (round robin: who was assigned last, per action).
   state        Json?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   runs   AutomationRuleRun[]
   fires  AutomationRuleFire[]
@@ -4126,26 +4175,26 @@ model CalendarEvent {
 /// address is kept encrypted (settings/secret-box) and never shown again in full; urlHint is its host only. Read by the
 /// calendar-links sweep about every 30 minutes; status 'new' | 'ok' | 'error' with a problem code when it failed.
 model CalendarLink {
-  id          String              @id @default(cuid())
-  userId      String
-  name        String              @db.VarChar(60)
-  color       String              @db.VarChar(9)
-  urlEnc      String              @db.Text
-  urlHint     String              @db.VarChar(120)
-  status      String              @default("new") @db.VarChar(16)
-  problem     String?             @db.VarChar(32)
-  lastTriedAt DateTime?
-  lastOkAt    DateTime?
-  eventCount  Int                 @default(0)
+  id           String              @id @default(cuid())
+  userId       String
+  name         String              @db.VarChar(60)
+  color        String              @db.VarChar(9)
+  urlEnc       String              @db.Text
+  urlHint      String              @db.VarChar(120)
+  status       String              @default("new") @db.VarChar(16)
+  problem      String?             @db.VarChar(32)
+  lastTriedAt  DateTime?
+  lastOkAt     DateTime?
+  eventCount   Int                 @default(0)
   /// Review, 18 Dec 2026: failed reads in a row (the wait grows: 1 h, 4 h, 24 h) and when to try again.
-  failures    Int                 @default(0)
-  nextTryAt   DateTime?
+  failures     Int                 @default(0)
+  nextTryAt    DateTime?
   /// A read in progress holds the link until then (one read of a link at a time).
   readingUntil DateTime?
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  events      CalendarLinkEvent[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events       CalendarLinkEvent[]
 
   @@index([userId])
   @@index([lastTriedAt])
