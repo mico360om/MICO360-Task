@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.47.1] - 2026-12-20
+
 ### Improvements
 - The task panel's Reminders box now has "Send reminder now": email or text the people assigned straight away, right from the box.
 
