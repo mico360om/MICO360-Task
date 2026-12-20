@@ -310,7 +310,7 @@ await block('C. The pages in English and Arabic at 390, 768 and 1440 px', async 
         await page.goto(`${BASE}/dashboard`);
         const greet = page.locator('[data-birthday-greeting]');
         check(`Omar’s Dashboard greets him at ${tag}`, !!(await until(async () => (await greet.count()) > 0, 20000)));
-        check(`the top bar has the cake chip at ${tag}`, (await page.locator('[data-birthday-chip]').count()) > 0);
+        check(`the top bar has the cake chip at ${tag}`, !!(await until(async () => (await page.locator('[data-birthday-chip]').count()) > 0, 10000)));
         check(`the Dashboard fits at ${tag}`, await noSideways(page));
         await shot(page, `C-dashboard-omar-${tag}`);
         if (width === 1440) await axeCheck(page, `Dashboard on a birthday ${tag}`, '[data-birthday-dashboard]');
