@@ -59,6 +59,8 @@ export async function registerDepartmentRoutes(app: FastifyInstance, deps: Depar
   app.get('/departments/options', auth, async (req) => {
     const q = optionsQuery.parse(req.query ?? {});
     const companyIds = (q.companyIds ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 50);
+    // A list route like the others: a company pick the viewer may not use is refused (403), never widened (company matrix).
+    await pick(req);
     return { data: await service.options(viewer(req), companyIds) };
   });
 
