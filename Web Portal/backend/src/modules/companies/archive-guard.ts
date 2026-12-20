@@ -193,10 +193,17 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   'POST /tasks/:id/remind': 'task',
   // AI for meetings (16 Dec 2026): Create from a suggested action item makes the meeting's action item (and a task).
   'POST /meetings/:id/action-suggestions/create': 'meeting',
+  // Department Management (20 Dec 2026): an archived project’s departments are read-only, like its other work.
+  'PUT /projects/:id/departments': 'project',
 };
 
 /** Write routes (one project's, task's or meeting's) an archived project does not refuse, and why. */
 export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
+  // Department Management (20 Dec 2026): a department is the company’s, not one project’s.
+  'POST /departments': 'a department, not a project’s',
+  'PATCH /departments/:id': 'a department, not a project’s',
+  'DELETE /departments/:id': 'a department, not a project’s',
+  'PUT /departments/:id/heads': 'a department, not a project’s',
   'POST /projects': 'a new project',
   // Calendar integration (18 Dec 2026): an archived project's important events are refused by calendar-events itself
   // (prisma-calendar-integration runsProject: live projects only — 403); a company-wide event has no project.

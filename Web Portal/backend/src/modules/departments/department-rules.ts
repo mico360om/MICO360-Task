@@ -19,7 +19,7 @@ export function cleanDeptText(raw: string | null | undefined, max: number, field
   return text;
 }
 
-type Scoped = { companyId: string | null };
+type Scoped = { companyId: string | null; active?: boolean };
 
 /** The department fits these companies: shared, or company-only of one of them (active or not). */
 export const fits = (d: Scoped, companyIds: readonly string[]): boolean => d.companyId === null || companyIds.includes(d.companyId);

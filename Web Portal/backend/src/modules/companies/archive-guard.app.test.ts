@@ -67,6 +67,7 @@ beforeAll(async () => {
     // Notification & Scheduling centre: a project's reminders and a task's schedule.
     notifyPolicy: untouched('notifyPolicy'),
     kpis: { service: untouched('kpis') }, // Project KPIs: its targets and its own KPIs
+    departments: { service: untouched('departments'), projectToChange: untouched('departments.projectToChange').projectToChange }, // Department Management: a project's departments
     // Calendar scheduling: a task's planned time and reminders.
     calendarScheduling: untouched('calendarScheduling'),
     // AI for meetings (16 Dec 2026): Create from a suggested action item.

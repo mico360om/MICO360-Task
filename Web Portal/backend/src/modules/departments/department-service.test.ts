@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { createDepartmentService, type DeptPerson, type DeptViewer } from './department-service';
+import { createMemoryDepartmentStore } from './memory-department-store';
+
+// Demo names only: companies Contoso (co-c) and Fabrikam (co-f).
+const person = (id: string, name: string, departmentId: string | null, companyIds: string[], more: Partial<DeptPerson> = {}): DeptPerson => ({
+  id,
+  name,
+  jobTitle: null,
+  avatarUrl: null,
+  departmentId,
+  active: true,
+  client: false,
+  companyIds,
+  ...more,
+});
+
+const ADMIN: DeptViewer = { id: 'admin', roles: ['ADMIN'] };
+const MGR_C: DeptViewer = { id: 'mgr-c', roles: ['MANAGER'] };
+const EMP_C: DeptViewer = { id: 'emp-c', roles: ['EMPLOYEE'] };
+const EMP_F: DeptViewer = { id: 'emp-f', roles: ['EMPLOYEE'] };
+const CLIENT: DeptViewer = { id: 'cl', roles: ['CLIENT'] };
+
+function setup(extra: Parameters<typeof createMemoryDepartmentStore>[0] = {}) {
+  const mem = createMemoryDepartmentStore({
+    companies: { 'co-c': 'Contoso', 'co-f': 'Fabrikam' },
+    departments: [
+      { id: 'eng', name: 'Engineering' },
+      { id: 'c-site', name: 'Site Works', companyId: 'co-c', scopeKey: 'co-c' },
+      { id: 'f-qa', name: 'Quality', companyId: 'co-f', scopeKey: 'co-f' },
+    ],
+    people: [
+      person('emp-c', 'Amal Contoso', 'eng', ['co-c']),
+      person('emp-f', 'Omar Fabrikam', 'f-qa', ['co-f']),
+      person('mgr-c', 'Rana Manager', null, ['co-c']),
+      person('gone', 'Old Person', 'eng', ['co-c'], { active: false }),
+      person('moved', 'Moved Person', 'c-site', ['co-f']),
+    ],
+    projects: [
+      { id: 'pc', code: 'PC', name: 'Contoso Tower', status: 'ACTIVE', archived: false, companyIds: ['co-c'] },
+      { id: 'pf', code: 'PF', name: 'Fabrikam Depot', status: 'ACTIVE', archived: false, companyIds: ['co-f'] },
+    ],
+    links: [
+      { projectId: 'pc', departmentId: 'eng' },
+      { projectId: 'pf', departmentId: 'eng' },
+    ],
+    ...extra,
+  });
+  const members: Record<string, string[]> = { 'mgr-c': ['co-c'], 'emp-c': ['co-c'], 'emp-f': ['co-f'], admin: [] };
+  const audits: Array<{ action: string; module: string }> = [];
+  const svc = createDepartmentService({
+    store: mem.store,
+    audit: async (e) => audits.push(e),
+    access: {
+      managerCompanyIds: async (v) => (v.roles.includes('MANAGER') ? (members[v.id] ?? []) : []),
+      memberCompanyIds: async (id) => members[id] ?? [],
+      visibleProjectIds: async (v) => (v.roles.includes('ADMIN') ? null : (members[v.id] ?? []).includes('co-c') ? ['pc'] : ['pf']),
+      knownPeople: async (v) => (v.roles.includes('ADMIN') ? 'everyone' : new Set(['emp-c', 'mgr-c', 'gone', 'moved'].filter(() => (members[v.id] ?? []).includes('co-c')))),
+    },
+  });
+  return { svc, mem, audits };
+}
+
+describe('Departments: who sees what', () => {
+  it('staff see shared + their own companies’ departments; admins see all; clients get 404', async () => {
+    const { svc } = setup();
+    expect((await svc.list(EMP_C, { pick: null })).map((d) => d.id).sort()).toEqual(['c-site', 'eng']);
+    expect((await svc.list(EMP_F, { pick: null })).map((d) => d.id).sort()).toEqual(['eng', 'f-qa']);
+    expect((await svc.list(ADMIN, { pick: null })).map((d) => d.id).sort()).toEqual(['c-site', 'eng', 'f-qa']);
+    expect((await svc.list(ADMIN, { pick: 'co-f' })).map((d) => d.id).sort()).toEqual(['eng', 'f-qa']);
+    await expect(svc.list(CLIENT, { pick: null })).rejects.toMatchObject({ status: 404 });
+    await expect(svc.get(EMP_C, 'f-qa')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('counts and lists only what the viewer can already see', async () => {
+    const { svc } = setup();
+    const eng = (await svc.list(EMP_C, { pick: null })).find((d) => d.id === 'eng')!;
+    expect(eng.projects).toBe(1); // Contoso Tower only, not Fabrikam Depot
+    expect(eng.people).toBe(1); // active, known: Amal (Old Person inactive)
+    const page = await svc.get(EMP_C, 'eng');
+    expect(page.projects.map((p) => p.id)).toEqual(['pc']);
+    expect(page.people.map((p) => p.id).sort()).toEqual(['emp-c', 'gone']);
+    const adminEng = (await svc.list(ADMIN, { pick: null })).find((d) => d.id === 'eng')!;
+    expect(adminEng.projects).toBe(2);
+  });
+
+  it('a person who left the department’s company is flagged, never cleared', async () => {
+    const { svc } = setup();
+    const site = (await svc.list(ADMIN, { pick: null })).find((d) => d.id === 'c-site')!;
+    expect(site.misfits).toBe(1);
+    expect((await svc.get(ADMIN, 'c-site')).people.find((p) => p.id === 'moved')!.fits).toBe(false);
+  });
+});
+
+describe('Departments: who manages', () => {
+  it('a company Manager makes and changes only their companies’ company-only departments', async () => {
+    const { svc } = setup();
+    const made = await svc.create(MGR_C, { name: 'Logistics', companyId: 'co-c' });
+    expect(made.scopeKey).toBe('co-c');
+    await expect(svc.create(MGR_C, { name: 'Finance' })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.create(MGR_C, { name: 'Finance', companyId: 'co-f' })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.update(MGR_C, 'eng', { name: 'Eng' })).rejects.toMatchObject({ status: 403 });
+    await expect(svc.remove(MGR_C, 'eng')).rejects.toMatchObject({ status: 403 });
+    await expect(svc.setHeads(MGR_C, 'eng', ['emp-c'])).rejects.toMatchObject({ status: 403 });
+    await expect(svc.update(MGR_C, 'f-qa', { active: false })).rejects.toMatchObject({ status: 404 }); // not even seen
+    await expect(svc.create(EMP_C, { name: 'Mine', companyId: 'co-c' })).rejects.toMatchObject({ status: 403 });
+    expect((await svc.update(MGR_C, 'c-site', { active: false })).active).toBe(false);
+    await expect(svc.update(MGR_C, 'c-site', { companyId: null })).rejects.toMatchObject({ status: 403 }); // moving: admins
+  });
+
+  it('names: unique per scope ignoring case; a company can’t reuse a shared name, nor shared a company’s; two companies may share one', async () => {
+    const { svc } = setup();
+    await expect(svc.create(ADMIN, { name: 'engineering' })).rejects.toMatchObject({ status: 409, code: 'NAME_TAKEN' });
+    await expect(svc.create(MGR_C, { name: 'ENGINEERING ', companyId: 'co-c' })).rejects.toMatchObject({ status: 409 });
+    await expect(svc.create(ADMIN, { name: 'site works' })).rejects.toMatchObject({ status: 409 });
+    await expect(svc.create(ADMIN, { name: 'Site Works', companyId: 'co-f' })).resolves.toMatchObject({ companyId: 'co-f' });
+    await expect(svc.create(ADMIN, { name: 'x'.repeat(81) })).rejects.toMatchObject({ status: 400 });
+    await svc.create(ADMIN, { name: 'Finance', code: 'FIN' });
+    await expect(svc.create(ADMIN, { name: 'Money', code: 'fin' })).rejects.toMatchObject({ status: 409, code: 'CODE_TAKEN' });
+  });
+
+  it('deactivating keeps everyone on it; it leaves pickers but stays listed', async () => {
+    const { svc, mem } = setup();
+    await svc.update(ADMIN, 'eng', { active: false });
+    expect((await svc.options(ADMIN, ['co-c'])).map((d) => d.id)).toEqual(['c-site']);
+    expect((await svc.list(ADMIN, { pick: null })).find((d) => d.id === 'eng')!.active).toBe(false);
+    expect((await mem.store.peopleIn(['eng'])).length).toBe(2);
+  });
+
+  it('delete is refused while anything uses it — people (even deactivated), projects, training assignments or rules', async () => {
+    const only = (extra: Parameters<typeof createMemoryDepartmentStore>[0]) => setup({ links: [], people: [], ...extra });
+    await expect(only({ people: [person('gone', 'Old', 'eng', [], { active: false })] }).svc.remove(ADMIN, 'eng')).rejects.toMatchObject({ status: 409, code: 'DEPARTMENT_IN_USE' });
+    await expect(only({ links: [{ projectId: 'pc', departmentId: 'eng' }] }).svc.remove(ADMIN, 'eng')).rejects.toMatchObject({ status: 409 });
+    await expect(only({ training: { assignments: ['eng'] } }).svc.remove(ADMIN, 'eng')).rejects.toMatchObject({ status: 409 });
+    const rule = only({ training: { rules: ['eng'] } });
+    await expect(rule.svc.remove(ADMIN, 'eng')).rejects.toMatchObject({ details: { reasons: ['1 training rule targets it'] } });
+    const free = only({});
+    await free.svc.remove(ADMIN, 'eng');
+    expect(free.mem.rows.map((r) => r.id)).not.toContain('eng');
+    expect(free.audits.map((a) => a.action)).toContain('department.delete');
+  });
+
+  it('moving between shared and a company: admins only, refused with what doesn’t fit', async () => {
+    const { svc } = setup();
+    await expect(svc.update(ADMIN, 'eng', { companyId: 'co-c' })).rejects.toMatchObject({ status: 409, code: 'MOVE_REFUSED', details: { misfits: ['Fabrikam Depot (PF)'] } });
+    const ok = setup({ people: [], links: [] });
+    expect((await ok.svc.update(ADMIN, 'eng', { companyId: 'co-c' })).scopeKey).toBe('co-c');
+    expect(ok.audits.map((a) => a.action)).toContain('department.move');
+  });
+
+  it('Heads: a company-only department’s Head must be in its company; shared: anyone active on staff', async () => {
+    const { svc } = setup();
+    await expect(svc.setHeads(MGR_C, 'c-site', ['emp-f'])).rejects.toMatchObject({ status: 400 });
+    expect((await svc.setHeads(MGR_C, 'c-site', ['emp-c'])).map((h) => h.name)).toEqual(['Amal Contoso']);
+    expect((await svc.setHeads(ADMIN, 'eng', ['emp-f', 'emp-c'])).map((h) => h.id)).toEqual(['emp-c', 'emp-f']);
+    await expect(svc.setHeads(ADMIN, 'eng', ['gone'])).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('Departments on projects and people', () => {
+  it('a project takes departments usable in its companies; ones it has stay even when no longer usable', async () => {
+    const { svc, mem, audits } = setup();
+    const pf = { id: 'pf', companyIds: ['co-f'] };
+    await expect(svc.setProjectDepartments(ADMIN, pf, ['eng', 'c-site'])).rejects.toMatchObject({ status: 400 });
+    expect((await svc.setProjectDepartments(ADMIN, pf, ['eng', 'f-qa'])).map((d) => d.id)).toEqual(['eng', 'f-qa']);
+    await svc.update(ADMIN, 'f-qa', { active: false });
+    expect((await svc.setProjectDepartments(ADMIN, pf, ['f-qa'])).map((d) => d.id)).toEqual(['f-qa']); // kept, inactive
+    expect(mem.links.filter((l) => l.projectId === 'pf')).toEqual([{ projectId: 'pf', departmentId: 'f-qa' }]);
+    expect(audits.filter((a) => a.action === 'project.departments').length).toBe(2);
+  });
+
+  it('a person’s department must be active and belong to one of their companies (or be shared)', async () => {
+    const { svc } = setup();
+    await expect(svc.checkPersonDepartment('eng', [])).resolves.toBeUndefined();
+    await expect(svc.checkPersonDepartment('c-site', ['co-c'])).resolves.toBeUndefined();
+    await expect(svc.checkPersonDepartment('c-site', ['co-f'])).rejects.toMatchObject({ status: 400 });
+    await expect(svc.checkPersonDepartment('nope', ['co-f'])).rejects.toMatchObject({ status: 400 });
+    await expect(svc.checkPersonDepartment(null, [])).resolves.toBeUndefined();
+  });
+
+  it('the person card: name, job title, department, and an empty extra slot; never for clients or strangers', async () => {
+    const { svc } = setup();
+    const card = await svc.personCard(EMP_C, 'emp-c');
+    expect(card).toMatchObject({ name: 'Amal Contoso', department: { id: 'eng', name: 'Engineering' }, extra: {} });
+    await expect(svc.personCard(EMP_C, 'emp-f')).rejects.toMatchObject({ status: 404 });
+    await expect(svc.personCard(CLIENT, 'emp-c')).rejects.toMatchObject({ status: 404 });
+    expect((await svc.personCard(ADMIN, 'emp-f')).department!.name).toBe('Quality');
+  });
+
+  it('search finds departments the viewer sees by name or code', async () => {
+    const { svc } = setup();
+    expect((await svc.search(EMP_C, 'qual', null)).length).toBe(0);
+    expect((await svc.search(EMP_F, 'qual', null)).map((d) => d.id)).toEqual(['f-qa']);
+    expect((await svc.search(ADMIN, 'site', null)).map((d) => d.companyName)).toEqual(['Contoso']);
+  });
+
+  it('a filter: projects in the chosen departments (or with none), people by their department', async () => {
+    const { svc } = setup();
+    const f = await svc.filterTargets({ ids: ['eng'], none: false }, ['pc', 'pf', 'px']);
+    expect(['pc', 'pf', 'px'].filter(f.projectMatches)).toEqual(['pc', 'pf']);
+    const none = await svc.filterTargets({ ids: [], none: true }, ['pc', 'pf', 'px']);
+    expect(['pc', 'pf', 'px'].filter(none.projectMatches)).toEqual(['px']);
+    expect(none.personMatches(null)).toBe(true);
+    expect(f.personMatches('eng')).toBe(true);
+    expect(f.personMatches('f-qa')).toBe(false);
+  });
+});

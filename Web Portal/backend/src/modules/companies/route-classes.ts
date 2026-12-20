@@ -1038,4 +1038,18 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PATCH /users/me/calendar-links/:id': 'own',
   'POST /users/me/calendar-links/:id/refresh': 'own',
   'DELETE /users/me/calendar-links/:id': 'own',
+  // Department Management (owner, 20 Dec 2026): the Departments page, pickers and the top bar (shared + the viewer’s
+  // companies’ departments ∩ the pick); one department (seen by staff of its company; its people and projects as far
+  // as the viewer sees them); its changes (department-service: administrators, or Managers of its company); a project’s
+  // departments (whoever may change the project); the read-only person card (people the viewer knows).
+  'GET /departments': 'list',
+  'GET /departments/options': 'list',
+  'GET /departments/search': 'list',
+  'GET /departments/:id': 'object',
+  'POST /departments': 'object',
+  'PATCH /departments/:id': 'object',
+  'DELETE /departments/:id': 'object',
+  'PUT /departments/:id/heads': 'object',
+  'PUT /projects/:id/departments': 'object',
+  'GET /people/:id/card': 'people',
 };

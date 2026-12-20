@@ -88,6 +88,7 @@ import { registerPreferenceRoutes, type PreferencesRepository } from './modules/
 import type { UserService } from './modules/users/user-service';
 import type { WelcomeService } from './modules/users/welcome-service';
 import type { Departments } from './modules/users/prisma-departments';
+import { registerDepartmentRoutes, type DepartmentRouteDeps } from './modules/departments/department-routes';
 import type { PersonalDataRemover } from './modules/data-policy/personal-data-removal';
 import { registerNotificationRoutes } from './modules/notifications/notification-routes';
 import { registerNotifyPolicyRoutes, type NotifyPolicyRouteDeps } from './modules/notify-policy/policy-routes';
@@ -407,6 +408,8 @@ export interface AppDeps extends AuthRouteDeps {
   welcomeService?: WelcomeService;
   /** Training Center (R16): departments for User Management's Department field. */
   userDepartments?: Departments;
+  /** Department Management (20 Dec 2026): the Departments page, pickers, project departments and the person card. */
+  departments?: Pick<DepartmentRouteDeps, 'service' | 'projectToChange'>;
   /** Data policy (12 Dec 2026): "Remove personal data…" on Edit user (administrators). */
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
@@ -1461,6 +1464,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.calendarScheduling) {
         await registerCalendarRoutes(api, { ...deps.calendarScheduling, guard });
+      }
+      if (deps.departments) {
+        await registerDepartmentRoutes(api, { ...deps.departments, guard, pickOf });
       }
       if (deps.calendarEvents) {
         await registerCalendarEventRoutes(api, { events: deps.calendarEvents, guard, pickOf });

@@ -424,6 +424,10 @@ import { createEventLoopWatch } from './lib/event-loop-watch';
 import { createPrismaTaskFieldChanges } from './modules/offline/prisma-field-changes';
 import { createPrismaUserLang } from './lib/prisma-user-lang';
 import { pushInLanguage } from './modules/notifications/notice-text';
+import { ForbiddenError as DepartmentForbiddenError } from './lib/http-errors';
+import { createDepartmentService } from './modules/departments/department-service';
+import { createPrismaDepartmentStore } from './modules/departments/prisma-department-store';
+import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
@@ -3800,6 +3804,32 @@ async function main(): Promise<void> {
   jobs.every(15 * 60 * 1000, runPrepBriefMorningSweep);
   // Arabic version, stage F: PDFs and Excel files are made in the language of the person who downloads them.
   setExportLangSource((userId) => userExportLang(prisma, userId));
+  // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
+  // departments. What a department page shows follows the viewer’s own project and people access.
+  const departmentService = createDepartmentService({
+    store: createPrismaDepartmentStore(prisma),
+    access: {
+      managerCompanyIds: (v) => departmentManagerCompanyIds(prisma, v),
+      memberCompanyIds: async (userId) => (await prisma.companyMember.findMany({ where: { userId }, select: { companyId: true } })).map((m) => m.companyId),
+      visibleProjectIds: (v, pick) => projectAccess.accessibleProjectIds(v.id, v.roles, pick),
+      knownPeople: async (v) => {
+        const known = await companyAccess.knownPeople({ id: v.id, roles: v.roles });
+        return known === 'everyone' ? known : new Set(known.keys());
+      },
+    },
+    audit: (e) => auditService.record(e),
+    projectDepartmentsChanged: async ({ projectId, actorId, added, removed }) => {
+      void searchIndex.projectChanged(projectId);
+      await activityService.record({ projectId, taskId: null, userId: actorId, action: 'PROJECT_DEPARTMENTS_CHANGED', meta: { added, removed } });
+    },
+  });
+  const departmentProjectToChange = async (v: { id: string; roles: string[] }, projectId: string) => {
+    await projectService.getVisibleProject(projectId, v); // 404 when missing or hidden
+    if (!(await projectAuthz.canManageProject(v.id, v.roles, projectId))) throw new DepartmentForbiddenError('Only this project’s owner, its managers or an administrator can change it.');
+    const companies = await prisma.projectCompany.findMany({ where: { projectId }, select: { companyId: true } });
+    return { id: projectId, companyIds: companies.map((c) => c.companyId) };
+  };
+
   const app = await buildApp({
     about: { release },
     // Offline app: the secret that checks the sync token a phone sends with changes made offline.
@@ -3986,6 +4016,8 @@ async function main(): Promise<void> {
     welcomeService,
     // Training Center (R16): User Management's Department field.
     userDepartments: createPrismaDepartments(prisma),
+    // Department Management: the Departments page, pickers, project departments and the person card.
+    departments: { service: departmentService, projectToChange: departmentProjectToChange },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,
