@@ -34,8 +34,8 @@ export function DepartmentReport({ filters }: { filters: ReportFilters }) {
     <section data-department-report className="card table-scroll overflow-x-auto" tabIndex={0} aria-label={t('Departments')}>
       <div className="flex flex-wrap items-center gap-2 p-4 pb-0">
         <h2 className="eyebrow flex-1">{t('Departments')}</h2>
-        <Button variant="secondary" onClick={() => void download('xlsx')} loading={busy === 'xlsx'} disabled={!rows.length} aria-label={t('Departments report as Excel')} className="touch-wide:!min-h-11">{t('Excel')}</Button>
-        <Button variant="secondary" onClick={() => void download('pdf')} loading={busy === 'pdf'} disabled={!rows.length} aria-label={t('Departments report as PDF')} className="touch-wide:!min-h-11">{t('PDF')}</Button>
+        <Button variant="secondary" size="sm" onClick={() => void download('xlsx')} loading={busy === 'xlsx'} disabled={!rows.length} aria-label={t('Departments report as Excel')} className="touch-wide:!min-h-11">{busy !== 'xlsx' ? <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg> : null}{t('Excel')}</Button>
+        <Button variant="secondary" size="sm" onClick={() => void download('pdf')} loading={busy === 'pdf'} disabled={!rows.length} aria-label={t('Departments report as PDF')} className="touch-wide:!min-h-11">{busy !== 'pdf' ? <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg> : null}{t('PDF')}</Button>
       </div>
       {problem ? <p role="alert" className="px-4 pt-2 text-sm text-danger">{problem}</p> : null}
       {q.isError && !rows.length ? (

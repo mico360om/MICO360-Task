@@ -25,6 +25,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 const PW = process.env.PLAYWRIGHT_MODULE || 'D:/mico-release/audit-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(pathToFileURL(PW).href);
+const AXE = fs.readFileSync(process.env.AXE_PATH || 'D:/mico-release/audit-tools/node_modules/axe-core/axe.min.js', 'utf8');
 const PASSWORD = /const DEV_PASSWORD = '([^']+)'/.exec(fs.readFileSync(path.resolve(here, '../prisma/seed.ts'), 'utf8'))[1];
 
 let pass = 0;
@@ -143,7 +144,7 @@ await block('Import: fill in only an empty Department', async () => {
 const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
 const errors = [];
 async function contextFor(session, { width = 1440, height = 900, lang = 'en', phone = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', bypassCSP: true, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.addInitScript(({ s, l }) => {
     if (window !== window.top || sessionStorage.getItem('e2e.ready')) return;
     localStorage.setItem('mico360.theme', 'light');
@@ -161,6 +162,15 @@ async function contextFor(session, { width = 1440, height = 900, lang = 'en', ph
 /** The account's language (Settings) — the website follows it over this device's choice. */
 const setLocale = async (session, locale) => must(await api(session, 'PUT', '/users/me/preferences', { locale }), `locale ${locale}`);
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true }).catch(() => {});
+/** axe on the page (or one part): only serious and critical problems count. */
+async function axeCheck(page, name, selector) {
+  await page.addScriptTag({ content: AXE });
+  const v = await page.evaluate(async (sel) => {
+    const r = await window.axe.run(sel ? document.querySelector(sel) : document, { resultTypes: ['violations'] });
+    return r.violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => `${x.id}: ${x.nodes.slice(0, 3).map((n) => n.target).join(' ; ')}`);
+  }, selector ?? null);
+  check(`${name}: no serious or critical accessibility problems (axe)`, v.length === 0, v.join(' | '));
+}
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
 const { ctx, page } = await contextFor(admin);
@@ -309,6 +319,71 @@ await block('Sizes: 390, 768 and 1440 px, English and Arabic', async () => {
 });
 
 await setLocale(admin, 'en').catch(() => {});
+await block('Design: every new piece, English and Arabic, with axe', async () => {
+  for (const lang of ['en', 'ar']) {
+    await setLocale(admin, lang);
+    for (const [width, height, phone] of [[390, 844, true], [1440, 900, false]]) {
+      const c = await contextFor(admin, { width, height, lang, phone });
+      const p = c.page;
+      const tag = `${width}-${lang}`;
+      await p.goto(`${BASE}/departments`);
+      await p.locator(`[data-department="${field.name}"]`).waitFor({ timeout: 20000 });
+      await axeCheck(p, `Departments page ${tag}`, 'main');
+      await p.getByRole('button', { name: /New department|قسم جديد/ }).click();
+      await p.getByRole('dialog').waitFor();
+      await shot(p, `20-new-department-${tag}`);
+      await axeCheck(p, `New department dialog ${tag}`, '[role="dialog"]');
+      await p.keyboard.press('Escape');
+
+      await p.goto(`${BASE}/departments/${engineering.id}`);
+      await p.locator('[data-department-figures]').waitFor({ timeout: 20000 });
+      await p.locator('[aria-labelledby="dept-people"] button[aria-expanded]').first().click();
+      await p.locator('[data-person-card]').waitFor({ timeout: 10000 });
+      check(`the person card fits at ${tag}`, await noSideways(p));
+      await shot(p, `21-person-card-${tag}`);
+      await axeCheck(p, `Department page with a person card ${tag}`, 'main');
+
+      await p.goto(`${BASE}/projects`);
+      await p.locator('[data-department-filter]').first().waitFor({ timeout: 20000 });
+      await p.locator('[data-department-filter]').first().click();
+      await p.locator('[data-popover-heading]').waitFor();
+      check(`the Department filter fits at ${tag}`, await noSideways(p));
+      await shot(p, `22-department-filter-${tag}`);
+      await axeCheck(p, `Department filter ${tag}`, '[data-popover-heading]');
+      await p.keyboard.press('Escape');
+
+      await p.goto(`${BASE}/admin/users`);
+      const edit = p.getByRole('button', { name: /^(Edit|تعديل) omar$/ });
+      await edit.first().waitFor({ timeout: 20000 });
+      await edit.first().click();
+      const dlg = p.getByRole('dialog');
+      await dlg.waitFor();
+      const dept = dlg.getByLabel(/^(Department|القسم)/).first();
+      await dept.scrollIntoViewIfNeeded();
+      check(`Edit user: the Department field shows their department at ${tag}`, /Engineering/.test(await dept.evaluate((el) => el.innerText || el.value || el.textContent || '')) || /Engineering/.test(await dlg.innerText()));
+      await shot(p, `23-edit-user-department-${tag}`);
+      await axeCheck(p, `Edit user ${tag}`, '[role="dialog"]');
+      await p.keyboard.press('Escape');
+
+      await p.goto(`${BASE}/import?kind=users`);
+      await p.locator('input[type="file"]').waitFor({ state: 'attached', timeout: 20000 });
+      await p.locator('input[type="file"]').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('Email,First name,Last name,Department\nnew.person@mico360.test,Contoso,Person,Engineering\n') });
+      const fillRow = p.locator('[data-fill-missing]');
+      await fillRow.waitFor({ timeout: 20000 });
+      const box = await fillRow.boundingBox();
+      check(`Import: the whole fill-in row is the tick's target (${tag})`, !!box && (!phone || box.height >= 44), JSON.stringify(box));
+      await fillRow.click({ position: { x: box.width / 2, y: box.height - 6 } });
+      check(`Import: clicking the hint ticks it (${tag})`, await p.locator('#imp-fill').isChecked());
+      await fillRow.scrollIntoViewIfNeeded();
+      await shot(p, `24-import-fill-in-${tag}`);
+      await axeCheck(p, `Import match step ${tag}`, 'main');
+      check(`Import at ${tag}: nothing scrolls sideways`, await noSideways(p));
+      await c.ctx.close();
+    }
+  }
+  await setLocale(admin, 'en');
+});
+
 check('no errors on the pages', errors.length === 0, errors.join(' | '));
 await ctx.close();
 await browser.close();

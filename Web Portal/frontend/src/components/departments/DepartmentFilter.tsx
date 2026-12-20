@@ -68,8 +68,10 @@ export function DepartmentFilter({ value, onChange, departments }: { value: Depa
               <li key={d.id}>
                 <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 hover:bg-ground">
                   <input type="checkbox" className="h-4 w-4 accent-brand" checked={value.ids.includes(d.id)} onChange={() => toggle(d.id)} />
-                  <bdi className="min-w-0 flex-1 truncate text-sm text-ink">{nameOf(d)}</bdi>
-                  <span className="flex-none text-xs text-ink-2">{d.companyName ?? t('Shared')}</span>
+                  <span className="min-w-0 flex-1 py-1">
+                    <bdi className="block truncate text-sm text-ink">{nameOf(d)}</bdi>
+                    <span className="block truncate text-xs text-ink-2">{d.companyName ?? t('Shared')}</span>
+                  </span>
                 </label>
               </li>
             ))}

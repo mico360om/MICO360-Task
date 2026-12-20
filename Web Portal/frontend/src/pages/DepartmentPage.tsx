@@ -21,6 +21,11 @@ import { t } from '../lib/i18n';
  * and overdue tasks on its live projects. Whoever may manage it (administrators; a company Manager for their
  * companies' own) edits it and names its heads here.
  */
+/** A person's line under their name: job title, and whether they are inactive or out of the department's company. */
+function subtitle(p: { jobTitle: string | null; active: boolean; fits: boolean }): string {
+  return [p.jobTitle, p.active ? null : t('Inactive'), p.fits ? null : t('No longer in its company')].filter(Boolean).join(' · ');
+}
+
 export function DepartmentPage() {
   const { id = '' } = useParams();
   const qc = useQueryClient();
@@ -78,12 +83,13 @@ export function DepartmentPage() {
               {d.people.map((p) => (
                 <li key={p.id} className="py-1.5">
                   {/* The person card (shared with Birthdays): opens under the name. */}
-                  <button type="button" aria-expanded={card === p.id} onClick={() => setCard((c) => (c === p.id ? null : p.id))} className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start hover:bg-ground">
+                  <button type="button" aria-expanded={card === p.id} onClick={() => setCard((c) => (c === p.id ? null : p.id))} className="group flex min-h-11 w-full items-center gap-2.5 rounded-lg px-1.5 text-start transition-colors hover:bg-ground">
                     <Avatar name={p.name} src={p.avatarUrl} size="md" />
                     <span className="min-w-0 flex-1">
                       <bdi className="block truncate text-sm font-medium text-ink">{p.name}</bdi>
-                      <span className="block truncate text-xs text-ink-2">{[p.jobTitle, p.active ? null : t('Inactive'), p.fits ? null : t('No longer in its company')].filter(Boolean).join(' · ') || ' '}</span>
+                      {subtitle(p) ? <span className="block truncate text-xs text-ink-2">{subtitle(p)}</span> : null}
                     </span>
+                    <svg viewBox="0 0 24 24" className="h-4 w-4 flex-none text-ink-2 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   </button>
                   {card === p.id ? <div className="mt-1.5"><PersonCard userId={p.id} /></div> : null}
                 </li>
