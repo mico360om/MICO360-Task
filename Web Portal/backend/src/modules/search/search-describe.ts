@@ -77,6 +77,8 @@ export interface DescribeContext {
   accept: (found: string[]) => boolean;
   /** Meetings seen as an invitee (their limited view). */
   invitee: ReadonlySet<string>;
+  /** Department Management: the companies whose own departments a result may name (absent: all; shared always). */
+  departmentCompanyIds?: ReadonlySet<string>;
   /** May the person see this meeting's draft minutes (review I1: checked again on the minutes as they are now)? Absent: yes. */
   canSeeDraft?: (m: { id: string; projectId: string | null; organizerId: string; createdById: string; mine?: Array<{ isOrganizer: boolean; response: string }> }) => boolean;
   /** 1.26: the reader, whose own attendee row is read with each draft (canSeeDraft's invited rule). */
@@ -167,7 +169,7 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
       : [],
   ]);
   const [projects, meetings, notes, minutes, files, inspections] = await Promise.all([
-    ids('project').length ? prisma.project.findMany({ where: { id: { in: ids('project') }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, ownerId: true, managerId: true, departments: { select: { department: { select: { name: true } } } } } }) : [],
+    ids('project').length ? prisma.project.findMany({ where: { id: { in: ids('project') }, deletedAt: null }, select: { id: true, code: true, number: true, name: true, description: true, clientName: true, notes: true, status: true, createdAt: true, ownerId: true, managerId: true, departments: { select: { department: { select: { name: true, companyId: true } } } } } }) : [],
     ids('meeting').length
       ? prisma.meeting.findMany({
           where: { id: { in: ids('meeting') }, deletedAt: null },
@@ -211,7 +213,7 @@ export async function describeIndexed(prisma: PrismaClient, items: { kind: Exclu
         { field: 'client', label: 'Client', text: p.clientName ?? '' },
         { field: 'notes', label: 'Notes', text: p.notes ?? '' },
         // Department Management: found by its departments' names (the index holds them), so they are checked here too.
-        { field: 'departments', label: 'Departments', text: p.departments.map((d) => d.department.name).sort((a, b) => a.localeCompare(b)).join(', ') },
+        { field: 'departments', label: 'Departments', text: p.departments.filter((d) => d.department.companyId === null || !ctx.departmentCompanyIds || ctx.departmentCompanyIds.has(d.department.companyId)).map((d) => d.department.name).sort((a, b) => a.localeCompare(b)).join(', ') },
       ],
     );
   }

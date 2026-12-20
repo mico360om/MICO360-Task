@@ -254,7 +254,9 @@ describe('Departments: no unauthorised access (follow-up review)', () => {
     expect((await mem.store.links({ projectIds: ['pc'] })).map((l) => l.departmentId)).toEqual(['eng']); // unchanged
     // Their own company's and shared departments still attach; a Fabrikam member may attach Fabrikam's; admins any.
     expect((await svc.setProjectDepartments(EMP_C, both, ['eng', 'c-site'])).map((d) => d.id).sort()).toEqual(['c-site', 'eng']);
-    expect((await svc.setProjectDepartments(EMP_F, both, ['eng', 'c-site', 'f-qa'])).map((d) => d.id).sort()).toEqual(['c-site', 'eng', 'f-qa']);
+    // A Fabrikam member sees (and is answered with) only shared and Fabrikam’s; Contoso’s own stays attached, unseen.
+    expect((await svc.setProjectDepartments(EMP_F, both, ['eng', 'f-qa'])).map((d) => d.id).sort()).toEqual(['eng', 'f-qa']);
+    expect((await mem.store.links({ projectIds: ['pc'] })).map((l) => l.departmentId).sort()).toEqual(['c-site', 'eng', 'f-qa']);
     expect((await svc.setProjectDepartments(ADMIN, both, ['f-qa'])).map((d) => d.id)).toEqual(['f-qa']);
   });
 
@@ -297,5 +299,16 @@ describe('Departments: people found by their department’s name (Search page)',
     expect((await svc.search(EMP_F, 'engin', null))[0]!.people).toEqual([]); // nobody Fabrikam’s employee doesn’t know
     expect((await svc.search(ADMIN, 'site', null))[0]!.people.map((p) => p.name)).toEqual(['Moved Person']);
     expect(Object.keys((await svc.search(ADMIN, 'engin', null))[0]!.people[0]!).sort()).toEqual(['avatarUrl', 'id', 'jobTitle', 'name']);
+  });
+});
+
+describe('Departments on a shared project, per viewer (company matrix (g))', () => {
+  it('a project in two companies shows each person only shared departments and their own companies’ (admins all)', async () => {
+    const { svc } = setup({ projects: [{ id: 'pab', code: 'PAB', name: 'Contoso–Fabrikam Link', status: 'ACTIVE', archived: false, companyIds: ['co-c', 'co-f'] }], links: [{ projectId: 'pab', departmentId: 'eng' }, { projectId: 'pab', departmentId: 'c-site' }, { projectId: 'pab', departmentId: 'f-qa' }] });
+    const ids = async (v?: DeptViewer) => (await svc.projectDepartments(['pab'], v)).get('pab')!.map((d) => d.id).sort();
+    expect(await ids(EMP_F)).toEqual(['eng', 'f-qa']); // never Contoso's own
+    expect(await ids(EMP_C)).toEqual(['c-site', 'eng']);
+    expect(await ids(ADMIN)).toEqual(['c-site', 'eng', 'f-qa']);
+    expect(await ids()).toEqual(['c-site', 'eng', 'f-qa']); // server-side uses (no viewer) keep all
   });
 });

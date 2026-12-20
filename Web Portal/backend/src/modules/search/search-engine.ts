@@ -492,6 +492,7 @@ export function createSearchEngine({
         terms,
         accept,
         invitee: new Set(input.scope.meetings.invitee),
+        ...(input.scope.departmentCompanyIds ? { departmentCompanyIds: new Set(input.scope.departmentCompanyIds) } : {}),
         canSeeDraft: (m) => canSeeDraft(input.scope.meetings, m),
         draftEditor: input.scope.meetings.editor, // 1.26: whose attendee row may open a draft
         timeZone,

@@ -472,17 +472,21 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
   }
 
   /** Each project's departments, A–Z, for the project payloads. */
-  async function projectDepartments(projectIds: string[]): Promise<Map<string, DeptChip[]>> {
+  /**
+   * Each project's departments. Given the viewer (a project payload), only the departments they may see: shared ones and
+   * their own companies' (a project shared by two companies never names one company's own to the other's people).
+   */
+  async function projectDepartments(projectIds: string[], v?: DeptViewer): Promise<Map<string, DeptChip[]>> {
     const out = new Map<string, DeptChip[]>();
     if (projectIds.length === 0) return out;
     const links = await store.links({ projectIds });
     if (links.length === 0) return out;
-    const [all, projects] = await Promise.all([store.all(), store.projects([...new Set(links.map((l) => l.projectId))])]);
+    const [all, projects, mine] = await Promise.all([store.all(), store.projects([...new Set(links.map((l) => l.projectId))]), v && !isAdmin(v) ? access.memberCompanyIds(v.id).then((ids) => new Set(ids)) : Promise.resolve(null)]);
     const rows = new Map(all.map((d) => [d.id, d]));
     const companiesOf = new Map(projects.map((p) => [p.id, p.companyIds]));
     for (const l of links) {
       const d = rows.get(l.departmentId);
-      if (!d) continue;
+      if (!d || (mine && d.companyId !== null && !mine.has(d.companyId))) continue;
       const theirs = companiesOf.get(l.projectId);
       const chip = theirs && !fits(d, theirs) ? { ...chipOf(d), misfit: true as const } : chipOf(d);
       out.set(l.projectId, [...(out.get(l.projectId) ?? []), chip].sort(byName));
@@ -509,6 +513,11 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
       if (d && d.companyId !== null && mine && !mine.has(d.companyId)) throw new ForbiddenError(DEPT_WORDS.refused);
       if (!d || !usableIn(d, project.companyIds)) throw new ValidationError(DEPT_WORDS.notUsableProject, { field: 'departmentIds' });
     }
+    // Ones the person can't see (another company's own, on a shared project) were never offered to them: kept as they are.
+    for (const id of before) {
+      const d = rows.get(id);
+      if (mine && d && d.companyId !== null && !mine.has(d.companyId) && !wanted.includes(id)) wanted.push(id);
+    }
     const added = wanted.filter((id) => !before.includes(id));
     const removed = before.filter((id) => !wanted.includes(id));
     if (added.length || removed.length) {
@@ -525,7 +534,7 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
         // history and search follow on their own; never fails the save
       }
     }
-    return (await projectDepartments([project.id])).get(project.id) ?? [];
+    return (await projectDepartments([project.id], v)).get(project.id) ?? [];
   }
 
   /**

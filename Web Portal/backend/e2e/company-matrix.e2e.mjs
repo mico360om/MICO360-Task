@@ -299,6 +299,14 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   ck('(g) ana attaching Alpha’s own and a shared department → 200', own.status === 200, `${own.status} ${textOf(own).slice(0, 200)}`);
   const bens = await c.call(tokens.ben, 'GET', `/projects/${PR.PAB}`);
   ck('(g) ben (Beta) sees no Alpha-only marker on PAB', bens.status === 200 && !/ZZALPHA/.test(textOf(bens)), textOf(bens).slice(0, 300));
+  const ana2 = await c.call(tokens.ana, 'GET', `/projects/${PR.PAB}`);
+  ck('(g) ana (Alpha) sees Alpha’s department on PAB', ana2.status === 200 && textOf(ana2).includes(alphaDept));
+  const found = await c.call(tokens.ben, 'GET', `/search/all?q=${encodeURIComponent(`ZZALPHA Dept ${world.tag}`)}`);
+  ck('(g) ben’s Search page never names Alpha’s department', found.status === 200 && !/ZZALPHA/.test(textOf(found)), textOf(found).slice(0, 300));
+  const benEdit = await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: PE.ben });
+  const benSave = await c.call(tokens.ben, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [sharedDept] });
+  const kept = await c.call(tokens.admin, 'GET', `/projects/${PR.PAB}`);
+  ck('(g) ben saving PAB’s departments keeps Alpha’s (never offered to him) and is answered without it', benEdit.status === 200 && benSave.status === 200 && !/ZZALPHA/.test(textOf(benSave)) && textOf(kept).includes(alphaDept), `${benSave.status} ${textOf(benSave).slice(0, 200)}`);
   await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}/departments`, { departmentIds: [] });
   await c.call(tokens.admin, 'PUT', `/projects/${PR.PAB}`, { ownerId: ownerBefore });
   for (const id of [betaDept, alphaDept, sharedDept]) await c.call(tokens.admin, 'DELETE', `/departments/${id}`);

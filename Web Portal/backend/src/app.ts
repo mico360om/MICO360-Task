@@ -1077,7 +1077,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         await registerProjectRoutes(api, {
           langOf: deps.userLang,
           // Department Management: each project's departments in its payload.
-          ...(deps.departments ? { departmentsOf: (ids: string[]) => deps.departments!.service.projectDepartments(ids) } : {}),
+          ...(deps.departments ? { departmentsOf: (ids: string[], viewer: { id: string; roles: string[] }) => deps.departments!.service.projectDepartments(ids, viewer) } : {}),
           projectService: deps.projectService,
           guard,
           // Manager View: an administrator's "may change it" — the projects they run.

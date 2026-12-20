@@ -125,7 +125,7 @@ export interface ProjectRouteDeps {
   /** Manager View: the projects an administrator in Manager View runs (their `canManage`). Absent: none. */
   managerView?: Pick<ManagerViewLookup, 'runsProject' | 'runsAmong'>;
   /** Department Management (20 Dec 2026): each project's departments (A–Z) in its payload; absent: none sent. */
-  departmentsOf?: (projectIds: string[]) => Promise<Map<string, Array<{ id: string; name: string; active: boolean; companyId: string | null }>>>;
+  departmentsOf?: (projectIds: string[], viewer: { id: string; roles: string[] }) => Promise<Map<string, Array<{ id: string; name: string; active: boolean; companyId: string | null }>>>;
 }
 
 export async function registerProjectRoutes(app: FastifyInstance, deps: ProjectRouteDeps): Promise<void> {
@@ -152,21 +152,21 @@ export async function registerProjectRoutes(app: FastifyInstance, deps: ProjectR
         ? deps.authz.manageableProjectIds(user.id, user.roles, ids)
         : new Set(isAdmin(user.roles) ? ids : []);
   /** companies: the projects with their companies, main company and archived state (when wired). */
-  async function withCompanies<T extends { id: string }>(rows: T[]): Promise<T[]> {
+  async function withCompanies<T extends { id: string }>(rows: T[], user: Viewer): Promise<T[]> {
     if (rows.length === 0) return rows;
-    const withDepts = await withDepartments(rows);
+    const withDepts = await withDepartments(rows, user);
     if (!deps.companies) return withDepts;
     const facts = await deps.companies.facts(rows.map((r) => r.id));
     return withDepts.map((r) => ({ ...r, ...facts.get(r.id) }));
   }
   /** Department Management: each project's departments ([] when none), shown to whoever can see the project. */
-  async function withDepartments<T extends { id: string }>(rows: T[]): Promise<T[]> {
+  async function withDepartments<T extends { id: string }>(rows: T[], user: Viewer): Promise<T[]> {
     if (!deps.departmentsOf || rows.length === 0) return rows;
-    const of = await deps.departmentsOf(rows.map((r) => r.id));
+    const of = await deps.departmentsOf(rows.map((r) => r.id), user);
     return rows.map((r) => ({ ...r, departments: of.get(r.id) ?? [] }));
   }
   /** A project as sent back: with whether the person asking may change it, and its companies. */
-  const withCanManage = async (user: Viewer, project: ProjectRecord) => (await withCompanies([{ ...project, canManage: await canManage(user, project.id) }]))[0]!;
+  const withCanManage = async (user: Viewer, project: ProjectRecord) => (await withCompanies([{ ...project, canManage: await canManage(user, project.id) }], user))[0]!;
 
   /**
    * The project, if the person asking may change it: hidden (404) from someone who can't even see
@@ -184,7 +184,7 @@ export async function registerProjectRoutes(app: FastifyInstance, deps: ProjectR
     const user = viewer(req);
     const projects = await projectService.listVisibleProjects(user, await pickOf(req));
     const can = await manageable(user, projects.map((p) => p.id));
-    return { data: await withCompanies(projects.map((p) => ({ ...p, canManage: can.has(p.id) }))) };
+    return { data: await withCompanies(projects.map((p) => ({ ...p, canManage: can.has(p.id) })), user) };
   });
 
   /** 1.23.5: the cards' health in one batch; a failure leaves the cards without it (logged), never the page without its projects. */
@@ -213,7 +213,7 @@ export async function registerProjectRoutes(app: FastifyInstance, deps: ProjectR
       const ownerIds = [...new Set(projects.map((p) => p.ownerId).filter((id): id is string => !!id))];
       const ids = projects.map((p) => p.id);
       const [rows, can, health] = await Promise.all([deps.overview!.load(ids, ownerIds), manageable(user, ids), cardHealth(req, ids)]);
-      const items = await withDepartments(buildProjectOverview(projects, rows, { timeZone: deps.timeZone ?? defaultCompanyTimeZone(), viewerId: user.id, manageable: can }));
+      const items = await withDepartments(buildProjectOverview(projects, rows, { timeZone: deps.timeZone ?? defaultCompanyTimeZone(), viewerId: user.id, manageable: can }), user);
       // 1.23.5: each card's health (absent when it couldn't be worked out: never a mark that isn't true).
       return { data: health ? items.map((p) => (health.has(p.id) ? { ...p, health: health.get(p.id) } : p)) : items };
     });

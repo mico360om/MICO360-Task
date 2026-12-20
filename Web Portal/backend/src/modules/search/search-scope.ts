@@ -23,6 +23,11 @@ export interface SearchScopeAll {
   projectIds: string[] | null;
   /** 1.23.6: client portal accounts may be found (administrators only). */
   clientAccounts?: boolean;
+  /**
+   * Department Management: a non-administrator's companies — a result names only shared departments and these companies'
+   * own (a project shared by two companies never shows one company's department to the other's people). Absent: all.
+   */
+  departmentCompanyIds?: string[];
   meetings: {
     /**
      * Meetings seen in full, one by one (the person's own meetings outside `fullProjects`); null = every
@@ -74,9 +79,14 @@ export function createSearchScope(deps: SearchScopeDeps) {
   async function forViewer(viewer: SearchViewer, pick: string | null = null): Promise<SearchScopeAll> {
     const admin = viewer.roles.includes('ADMIN');
     // A list: the pick named (even null), so an administrator's "Show my projects only" applies.
-    const [projectIds, mineOnly] = await Promise.all([deps.accessibleProjectIds(viewer.id, viewer.roles, pick), admin && deps.myProjectsOnly ? deps.myProjectsOnly(viewer) : Promise.resolve(false)]);
+    const [projectIds, mineOnly, deptCompanies] = await Promise.all([
+      deps.accessibleProjectIds(viewer.id, viewer.roles, pick),
+      admin && deps.myProjectsOnly ? deps.myProjectsOnly(viewer) : Promise.resolve(false),
+      admin ? Promise.resolve(null) : deps.prisma.companyMember.findMany({ where: { userId: viewer.id }, select: { companyId: true } }).then((rows) => rows.map((r) => r.companyId)),
+    ]);
+    const depts = deptCompanies ? { departmentCompanyIds: deptCompanies } : {};
     const where = await meetingScopeWhere(deps.prisma, meetingListScope({ userId: viewer.id, projectIds, pick, admin, mineOnly }));
-    if (!where.OR) return { projectIds, ...(admin && !viewer.managerView ? { clientAccounts: true } : {}), meetings: { full: null, invitee: [], editable: admin ? null : [] } };
+    if (!where.OR) return { projectIds, ...depts, ...(admin && !viewer.managerView ? { clientAccounts: true } : {}), meetings: { full: null, invitee: [], editable: admin ? null : [] } };
     // Every meeting of these projects is in the list, and seen in full: the person's projects (a
     // visible project shares one of their active companies) — and an administrator's picked company's
     // projects and its meetings without a project (meetingScopeWhere's `everyone`).
@@ -113,7 +123,7 @@ export function createSearchScope(deps: SearchScopeDeps) {
     // Drafts: whoever may change the meeting — its organizer or creator, or whoever runs its project.
     const projectsOf = [...new Set([...fullProjects, ...rows.map((m) => m.projectId).filter((p): p is string => !!p)])];
     const runs = await deps.manageableProjectIds(viewer.id, viewer.roles, projectsOf);
-    return { projectIds, meetings: { ...base, editable: [], editableProjects: [...runs], editor: viewer.id } };
+    return { projectIds, ...depts, meetings: { ...base, editable: [], editableProjects: [...runs], editor: viewer.id } };
   }
   return { forViewer };
 }
