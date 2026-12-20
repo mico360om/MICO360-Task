@@ -162,7 +162,7 @@ export function createCycleSweep(d: CycleSweepDeps) {
       try {
         const a = byId.get(r.assignmentId);
         const target = companies.get(r.targetKey);
-        if (!a || !target || !live.has(r.targetKey)) continue;
+        if (!a || !a.active || !a.targets.some((t) => t.targetKey === r.targetKey) || !target || !live.has(r.targetKey)) continue;
         const rules = await rulesOf(target.companyId);
         let reviewerIds = [...a.reviewerIds];
         if (a.reviewManagers && !target.shared && target.companyId) {

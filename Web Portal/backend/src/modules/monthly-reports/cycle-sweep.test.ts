@@ -196,6 +196,26 @@ describe('reminders', () => {
     expect(await w.sweep.run()).toEqual({ opened: 0, reminded: 0 });
   });
 
+  it('a paused assignment, or a target taken out of it, gets no more reminders for its open reports', async () => {
+    const w = await world();
+    w.setNow(at('2027-03-20', '09:00'));
+    await w.sweep.run();
+    const n = w.sent.length;
+    await w.mem.store.updateAssignment('a1', { ...assignment(), active: false });
+    for (const day of ['2027-04-02', '2027-04-05', '2027-04-06']) {
+      w.setNow(at(day, '09:00'));
+      expect(await w.sweep.run()).toEqual({ opened: 0, reminded: 0 });
+    }
+    expect(w.sent).toHaveLength(n);
+    // Switched on again the reminders resume; with the target removed they stop.
+    await w.mem.store.updateAssignment('a1', assignment());
+    w.setNow(at('2027-04-13', '09:00'));
+    expect((await w.sweep.run()).reminded).toBe(2);
+    await w.mem.store.updateAssignment('a1', assignment({ targets: [{ kind: 'PROJECT', id: 'p-other', targetKey: 'project:p-other' }] }));
+    w.setNow(at('2027-04-20', '09:00'));
+    expect((await w.sweep.run()).reminded).toBe(0);
+  });
+
   it('review-wait goes once per submission, and again for the next one', async () => {
     const w = await world();
     w.setNow(at('2027-03-20', '09:00'));
