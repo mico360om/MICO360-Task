@@ -59,6 +59,7 @@ import { useDensitySync } from '../lib/density';
 import { useAppearanceSync } from '../lib/appearance';
 import { useThemeSync } from '../lib/theme';
 import { useTrainingAccess } from './training/training-queries';
+import { useMonthlyMenu, type MonthlyMenu } from '../lib/monthly-reports-access';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
 import { LazyAppreciationLayer, LazyBirthdayLayer, LazySpecialDayChip, LazySpecialDayRibbon } from './appreciation/LazyAppreciation';
@@ -78,7 +79,7 @@ const opensWhenArchived = (path: string) => OPEN_WHEN_ARCHIVED.some((p) => path 
  * focus moves into it and stays there, Escape, the Close button, a tap outside, dragging it down or choosing a page
  * dismiss it, and focus then returns to More.
  */
-function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; onClose: () => void }) {
+function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, trainingOverdue, appreciations, roomsEnabled, monthlyMenu, onClose }: { isAdmin: boolean; adminMenu: boolean; canLead: boolean; companyManager: boolean; chatUnread: number; trainingOverdue: number; appreciations: boolean; roomsEnabled: boolean; monthlyMenu: MonthlyMenu; onClose: () => void }) {
   return (
     <MenuDrawer className="md:hidden" placement="sheet" label={t('Menu')} onClose={onClose}>
       {(close) => (
@@ -100,7 +101,7 @@ function MoreSheet({ isAdmin, adminMenu, canLead, companyManager, chatUnread, tr
           {/* Owner, Dec 2026: Language and Look — on a phone the top bar has room for three icons, so they are here. */}
           <SheetSwitches />
           <nav aria-label={t('Main')} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} sheet />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} monthlyMenu={monthlyMenu} onNavigate={close} sheet />
           </nav>
           {/* Companies: on the smallest phones the top bar has no room for the picker — it is here. */}
           <CompanyPicker place="menu" />
@@ -161,6 +162,8 @@ export function AppShell() {
   // Training Center: overdue courses, a red count on the menu's Training (the server's number; none until it answers).
   const overdue = useTrainingAccess().data?.overdue;
   const trainingOverdue = typeof overdue === 'number' ? overdue : 0;
+  // Monthly reports (20 Dec 2026): Monthly reports and Management reports in the menu, as the server answers.
+  const monthlyMenu = useMonthlyMenu();
   // Companies: someone whose companies are all archived sees one card instead of the page ("archived
   // means no access"); Settings, Profile and About still open. Administrators never.
   const allArchived = useMyCompanies().data?.allArchived === true;
@@ -272,10 +275,10 @@ export function AppShell() {
         {t('Skip to content')}
       </a>
 
-      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} />
+      <Sidebar isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} monthlyMenu={monthlyMenu} />
 
       {/* Mobile drawer */}
-      {drawerOpen ? <MoreSheet isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onClose={() => setDrawerOpen(false)} /> : null}
+      {drawerOpen ? <MoreSheet isAdmin={isAdmin()} adminMenu={adminMenu} canLead={canLead} companyManager={companyManager} chatUnread={chatUnread} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} monthlyMenu={monthlyMenu} onClose={() => setDrawerOpen(false)} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 56px tall, like the sidebar's logo row beside it: their bottom lines meet as one. Its

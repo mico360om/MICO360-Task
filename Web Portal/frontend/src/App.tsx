@@ -50,6 +50,9 @@ const DepartmentPage = lazyPage(() => import('./pages/DepartmentPage'), 'Departm
 // Birthdays (20 Dec 2026): today's birthdays (every staff member) and the Birthdays page (administrators, company Managers).
 const BirthdaysTodayPage = lazyPage(() => import('./pages/BirthdaysTodayPage'), 'BirthdaysTodayPage');
 const BirthdaysAdminPage = lazyPage(() => import('./pages/BirthdaysAdminPage'), 'BirthdaysAdminPage');
+// Monthly reports (20 Dec 2026): the administrators' setup (templates, assignments, settings and distribution).
+const MonthlyReportsSetupPage = lazyPage(() => import('./pages/MonthlyReportsSetupPage'), 'MonthlyReportsSetupPage');
+const ReportTemplateBuilderPage = lazyPage(() => import('./pages/ReportTemplateBuilderPage'), 'ReportTemplateBuilderPage');
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
 const AdminRoomsPage = lazyPage(() => import('./pages/AdminRoomsPage'), 'AdminRoomsPage');
@@ -344,6 +347,9 @@ export function App() {
               <Route path="/admin/guests" element={<GuestContactsPage />} />
               <Route path="/admin/rooms" element={<RoomsGate><AdminRoomsPage /></RoomsGate>} />
               <Route path="/admin/clients" element={<ClientsPage />} />
+              {/* Monthly reports (20 Dec 2026): templates, assignments, settings and distribution. */}
+              <Route path="/admin/monthly-reports" element={<MonthlyReportsSetupPage />} />
+              <Route path="/admin/monthly-reports/templates/:id" element={<ReportTemplateBuilderPage />} />
             </Route>
           </Route>
           </Route>

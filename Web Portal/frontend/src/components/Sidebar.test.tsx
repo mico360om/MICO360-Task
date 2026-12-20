@@ -62,7 +62,9 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /system settings/i })).toBeInTheDocument();
     // Owner, 13 Nov: Audit Logs is in the account menu now (ProfileMenu.moves.test).
     expect(screen.queryByRole('link', { name: /audit logs/i })).toBeNull();
-    expect(screen.getByRole('link', { name: /reports/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^reports$/i })).toBeInTheDocument();
+    // Monthly reports (20 Dec 2026): the setup is in the Admin group.
+    expect(screen.getByRole('link', { name: 'Monthly reports' })).toHaveAttribute('href', '/admin/monthly-reports');
   });
 });
 
@@ -74,7 +76,7 @@ describe('Sidebar: the Admin menu', () => {
 
   it('owner, 13 Nov: User Management, Third Party (Clients, Guest contacts), AI Management, System Settings', () => {
     renderSidebar(true, '/admin/clients');
-    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Manage rooms', 'Room approvals', 'AI Management', 'System Settings']);
+    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Manage rooms', 'Room approvals', 'Monthly reports', 'AI Management', 'System Settings']);
     expect(screen.getByRole('link', { name: 'Clients' })).toHaveAttribute('href', '/admin/clients');
     // Companies is inside System Settings now (SystemSettingsPage.test).
     expect(screen.queryByRole('link', { name: 'Companies' })).toBeNull();

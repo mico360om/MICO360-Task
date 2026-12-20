@@ -758,6 +758,16 @@
     "components/birthdays/BirthdayDashboard.tsx",
     "components/birthdays/BirthdayDay.tsx",
     "pages/BirthdaysTodayPage.tsx",
-    "pages/BirthdaysAdminPage.tsx"
+    "pages/BirthdaysAdminPage.tsx",
+    "lib/monthly-reports.ts",
+    "components/monthly-reports/template-draft.ts",
+    "components/monthly-reports/FieldPreview.tsx",
+    "components/monthly-reports/FieldEditor.tsx",
+    "components/monthly-reports/SectionEditor.tsx",
+    "components/monthly-reports/PeopleMultiPicker.tsx",
+    "components/monthly-reports/AssignmentDialog.tsx",
+    "components/monthly-reports/SettingsCard.tsx",
+    "pages/MonthlyReportsSetupPage.tsx",
+    "pages/ReportTemplateBuilderPage.tsx"
   ]
 }

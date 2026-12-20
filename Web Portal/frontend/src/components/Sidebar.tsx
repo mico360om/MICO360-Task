@@ -15,6 +15,7 @@ import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { kpiMenuOrigin } from '../lib/kpi-from';
 import { msg, plural, t as tx } from '../lib/i18n';
 import { useGoToKeys } from './shortcuts/ShortcutProvider';
+import { NO_MONTHLY_MENU, type MonthlyMenu } from '../lib/monthly-reports-access';
 
 interface NavItem {
   label: string;
@@ -32,6 +33,8 @@ interface NavItem {
   tour?: string;
   /** Dec 2026: a Meeting rooms page — hidden for everyone while an administrator has turned rooms off. */
   rooms?: boolean;
+  /** Monthly reports (20 Dec 2026): shown when the server says this person has that page (/monthly-reports/access). */
+  monthly?: keyof MonthlyMenu;
   /** Owner, 13 Nov: a sub-menu (Third Party): an item that opens to show these links (it has no page of its own). */
   children?: NavItem[];
   /**
@@ -266,6 +269,29 @@ const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 
 /** Department Management (20 Dec 2026): a building — kept out of `I`, the icon set the Android app copies. */
 const DEPARTMENTS_ICON = <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" />;
 
+/**
+ * Monthly reports (20 Dec 2026) — kept out of `I`, the icon set the Android app copies (its menu has no such pages):
+ * a page with lines (my reports), a board with bars (the consolidated reports) and a page with a pencil (setup).
+ */
+const MONTHLY_REPORTS_ICON = (
+  <>
+    <path d="M6 3h9l4 4v14H6z" />
+    <path d="M9 11h7M9 15h7M9 7h3" />
+  </>
+);
+const MANAGEMENT_REPORTS_ICON = (
+  <>
+    <rect x="4" y="3" width="16" height="18" rx="2" />
+    <path d="M8 17v-4M12 17V8M16 17v-6" />
+  </>
+);
+const MONTHLY_SETUP_ICON = (
+  <>
+    <path d="M13 3H6v18h12v-7" />
+    <path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L13 14l-4 1 1-4z" />
+  </>
+);
+
 // Grouped so the rail reads as a few short sections rather than one long list.
 const WORKSPACE: NavItem[] = [
   { label: msg('Dashboard'), to: '/dashboard', icon: I.dashboard },
@@ -294,6 +320,9 @@ const WORKSPACE: NavItem[] = [
   { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
   // Birthdays (20 Dec 2026): administrators (every company) and company Managers (their companies'), as Reports.
   { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, companyLeads: true },
+  // Monthly reports (20 Dec 2026): the reports I write or review, and the consolidated reports sent to me (the server says which).
+  { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports' },
+  { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management' },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [
@@ -346,6 +375,8 @@ const ADMIN: NavItem[] = [
   { label: msg('Manage rooms'), to: '/admin/rooms', icon: ROOMS_ADMIN_ICON, rooms: true },
   // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
   { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
+  // Monthly reports (20 Dec 2026): templates, assignments, settings and distribution.
+  { label: msg('Monthly reports'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
   { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
@@ -435,6 +466,8 @@ export interface SidebarProps {
   appreciations?: boolean;
   /** Dec 2026 System Settings → Meeting rooms on/off: false hides Rooms, Manage rooms and Room approvals. Default: on. */
   roomsEnabled?: boolean;
+  /** Monthly reports (20 Dec 2026): the server's answer for Monthly reports and Management reports. Default: neither. */
+  monthlyMenu?: MonthlyMenu;
 }
 
 /** `mirror`: a direction icon (« / ») — flipped when the page reads right to left. */
@@ -1211,7 +1244,7 @@ function FoldButton({ onTabletOpen, tabletOpen = false }: { onTabletOpen?: () =>
  * each with its name for screen readers and as a tooltip; on a phone it folds away behind the ☰ button
  * (MobileMenu in AppShell).
  */
-export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, companyManager = false, trainingOverdue = 0, appreciations = false, roomsEnabled = true }: SidebarProps) {
+export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead = false, companyManager = false, trainingOverdue = 0, appreciations = false, roomsEnabled = true, monthlyMenu = NO_MONTHLY_MENU }: SidebarProps) {
   const nav = useRef<HTMLElement>(null);
   // 1.23.8 A tablet's unfolded menu: over the page, until a page is chosen, a tap outside or Escape.
   const tablet = useMediaQuery(RAIL_WIDTHS);
@@ -1228,14 +1261,14 @@ export function Sidebar({ isAdmin, adminMenu = isAdmin, chatUnread = 0, canLead 
       aria-label={tx('Main')}
       className="sticky top-0 hidden h-screen w-16 flex-none flex-col overflow-hidden border-e border-line bg-surface/95 transition-[width] duration-200 ease-out md:flex lg:w-60 rail:w-16 supports-[height:100dvh]:h-dvh"
     >
-      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
+      <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} monthlyMenu={monthlyMenu} rail onTabletOpen={() => setOverlay(true)} tabletOpen={overlay} />
       <RailTooltip root={nav} />
     </nav>
     {overlay ? (
       <MenuDrawer className="hidden md:block lg:hidden" onClose={() => setOverlay(false)}>
         {(close) => (
           <nav aria-label={tx('Main')} className="flex min-h-0 flex-1 flex-col">
-            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} onNavigate={close} onCollapse={close} />
+            <SidebarBody isAdmin={isAdmin} adminMenu={adminMenu} chatUnread={chatUnread} canLead={canLead} companyManager={companyManager} trainingOverdue={trainingOverdue} appreciations={appreciations} roomsEnabled={roomsEnabled} monthlyMenu={monthlyMenu} onNavigate={close} onCollapse={close} />
           </nav>
         )}
       </MenuDrawer>
@@ -1258,6 +1291,7 @@ export function SidebarBody({
   trainingOverdue = 0,
   appreciations = false,
   roomsEnabled = true,
+  monthlyMenu = NO_MONTHLY_MENU,
   rail = false,
   onTabletOpen,
   tabletOpen,
@@ -1318,7 +1352,7 @@ export function SidebarBody({
           there is more, and the current page's link is scrolled into view (above). */}
       {/* Design pass (10 Dec 2026): 8px sides on the rail, so its links are a full 44px wide (they were 43). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label={tx('Communication')} items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
         {adminMenu || appreciations ? (

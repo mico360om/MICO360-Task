@@ -29,6 +29,8 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'notifications', label: 'Notifications', to: '/notifications', keywords: ['alerts', 'bell'] },
   // Birthdays (20 Dec 2026): today's birthdays (everyone) and the Birthdays page (administrators, company Managers).
   { id: 'birthdays-today', label: 'Today’s birthdays', to: '/birthdays', keywords: ['birthday', 'birthdays', 'celebrate', 'cake'] },
+  // Monthly reports (20 Dec 2026): the administrators' setup.
+  { id: 'admin-monthly-reports', label: 'Monthly reports setup', to: '/admin/monthly-reports', keywords: ['monthly report', 'monthly reports', 'report template', 'assignments', 'distribution', 'management report'], admin: true },
   { id: 'admin-birthdays', label: 'Birthdays', to: '/admin/birthdays', keywords: ['birthday', 'birthdays', 'upcoming', 'missing', 'date of birth'], admin: true, managers: true },
   { id: 'management', label: 'Management', to: '/management', keywords: ['health', 'red amber green', 'leadership', 'overview', 'inspections', 'overloaded'], leads: true },
   { id: 'reports', label: 'Reports', to: '/reports', keywords: ['analytics', 'stats', 'charts', 'trends'], admin: true, managers: true },

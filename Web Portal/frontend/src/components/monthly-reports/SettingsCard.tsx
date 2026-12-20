@@ -1,0 +1,107 @@
+import { useEffect, useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiClient } from '../../api/client';
+import { MONTHLY_REPORT_KEYS, monthlyReportsApi, type ScopeSettings, type SettingsInput } from '../../api/monthly-reports';
+import { ApiError } from '../../lib/api-client';
+import { t } from '../../lib/i18n';
+import { Button } from '../ui/Button';
+import { FieldLabel, fieldClass } from '../ui/Field';
+import { LoadError } from '../ui/LoadError';
+import { Toggle } from '../ui/Toggle';
+import { PeopleMultiPicker } from './PeopleMultiPicker';
+
+const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Couldn’t save. Try again.'));
+const inputOf = (s: ScopeSettings): SettingsInput => ({ consolidationDay: s.consolidationDay, autoBuild: s.autoBuild, autoSend: s.autoSend, distribution: { ...s.distribution, userIds: [...s.distribution.userIds] } });
+
+/**
+ * One consolidated report's settings (a company's, or All companies'): the day it is put together, automatic
+ * building and sending (sending is off until an administrator turns it on), and who it goes to — every
+ * administrator, the company's Managers (a company's own report only) and named people. Saving replaces the list.
+ */
+export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string; scopeName: string; people: Array<{ id: string; name: string }> }) {
+  const qc = useQueryClient();
+  const api = monthlyReportsApi(apiClient);
+  const ids = { day: useId(), build: useId(), send: useId() };
+  const company = scopeKey !== 'all';
+  const q = useQuery({ queryKey: MONTHLY_REPORT_KEYS.settings(scopeKey), queryFn: () => api.settings(scopeKey) });
+  const [form, setForm] = useState<SettingsInput | null>(null);
+  const [day, setDay] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (q.data) {
+      setForm(inputOf(q.data));
+      setDay(String(q.data.consolidationDay));
+    }
+  }, [q.data]);
+  const save = useMutation({
+    mutationFn: (input: SettingsInput) => api.saveSettings(scopeKey, input),
+    onSuccess: (s) => {
+      qc.setQueryData(MONTHLY_REPORT_KEYS.settings(scopeKey), s);
+      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.access });
+      setNotice(t('Saved.'));
+    },
+    onError: (err) => setProblem(problemOf(err)),
+  });
+  const onSave = () => {
+    if (!form) return;
+    setNotice(null);
+    const n = Number(day);
+    if (!Number.isInteger(n) || n < 1 || n > 28) return setProblem(t('The day the report is put together must be from 1 to 28.'));
+    setProblem(null);
+    save.mutate({ ...form, consolidationDay: n, distribution: { ...form.distribution, managers: company && form.distribution.managers } });
+  };
+  const setDist = (patch: Partial<SettingsInput['distribution']>) => setForm((f) => (f ? { ...f, distribution: { ...f.distribution, ...patch } } : f));
+
+  return (
+    <section className="card card-pad flex flex-col gap-4" data-settings-card={scopeKey} aria-label={t('Settings for {name}', { name: scopeName })}>
+      {q.isError ? <LoadError what={t('the settings')} onRetry={() => void q.refetch()} /> : null}
+      {q.isLoading ? <div className="skeleton h-40 rounded-xl" aria-hidden="true" /> : null}
+      {form ? (
+        <>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor={ids.day}>{t('Put together on day')}</FieldLabel>
+              <input id={ids.day} type="number" min={1} max={28} dir="ltr" value={day} onChange={(e) => setDay(e.target.value)} className={fieldClass(false, 'w-28')} />
+              <span className="text-xs text-ink-2">{t('of the next month, with whatever is approved by then (1–28).')}</span>
+            </div>
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
+              <span id={ids.build} className="text-sm text-ink">
+                {t('Build automatically')}
+                <span className="block text-xs text-ink-2">{t('As soon as every report of the month is approved, or on the day above.')}</span>
+              </span>
+              <Toggle on={form.autoBuild} onChange={() => setForm({ ...form, autoBuild: !form.autoBuild })} label={t('Build automatically')} describedBy={ids.build} />
+            </div>
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
+              <span id={ids.send} className="text-sm text-ink">
+                {t('Send automatically')}
+                <span className="block text-xs text-ink-2">{t('On the day above, to the list below. Off: an administrator presses Send to management.')}</span>
+              </span>
+              <Toggle on={form.autoSend} onChange={() => setForm({ ...form, autoSend: !form.autoSend })} label={t('Send automatically')} describedBy={ids.send} />
+            </div>
+          </div>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-1 text-sm font-semibold text-ink">{t('Who gets it')}</legend>
+            <p className="text-xs text-ink-2">{t('Each person gets an email with a link to sign in and read it — never the file itself.')}</p>
+            <label className="inline-flex min-h-10 items-center gap-2 text-sm text-ink">
+              <input type="checkbox" className="h-4 w-4 accent-brand" checked={form.distribution.admins} onChange={(e) => setDist({ admins: e.target.checked })} />
+              {t('Every administrator')}
+            </label>
+            {company ? (
+              <label className="inline-flex min-h-10 items-center gap-2 text-sm text-ink">
+                <input type="checkbox" className="h-4 w-4 accent-brand" checked={form.distribution.managers} onChange={(e) => setDist({ managers: e.target.checked })} />
+                {t('The company’s Managers')}
+              </label>
+            ) : null}
+            <PeopleMultiPicker legend={t('Named people')} items={people} value={form.distribution.userIds} max={200} onChange={(userIds) => setDist({ userIds })} />
+          </fieldset>
+          {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
+          {notice ? <p role="status" className="text-sm text-success">{notice}</p> : null}
+          <div className="flex justify-end">
+            <Button onClick={onSave} loading={save.isPending}>{t('Save settings')}</Button>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}

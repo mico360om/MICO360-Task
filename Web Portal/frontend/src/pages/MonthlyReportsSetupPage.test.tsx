@@ -1,0 +1,88 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MonthlyReportsSetupPage } from './MonthlyReportsSetupPage';
+import { useAuthStore } from '../stores/auth-store';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const base = { lang: 'en', version: 1, status: 'ACTIVE', createdById: null, createdAt: '2026-12-01T08:00:00.000Z', updatedAt: '2026-12-01T08:00:00.000Z', sections: [{ id: 's_a', title: 'Achievements', fields: [] }] };
+const used = { ...base, id: 't1', name: 'Contoso monthly report', usedAt: '2026-12-20T08:00:00.000Z', assignments: 1 };
+const fresh = { ...base, id: 't2', name: 'Fabrikam draft', usedAt: null, assignments: 0 };
+const options = { projects: [], departments: [], people: [{ id: 'u1', name: 'Northwind Director' }], templates: [{ id: 't1', name: 'Contoso monthly report', lang: 'en' }], companies: [{ id: 'c1', name: 'Contoso' }] };
+const settings = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, distribution: { admins: false, managers: false, userIds: [] } };
+
+let calls: Array<{ url: string; method: string; body?: unknown }>;
+function server() {
+  calls = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url);
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ url: u, method, body });
+      if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: new Date().toISOString() } });
+      if (u.endsWith('/monthly-reports/templates')) return json({ data: [used, fresh] });
+      if (u.endsWith('/monthly-reports/options')) return json({ data: options });
+      if (u.endsWith('/monthly-reports/assignments')) return json({ data: [] });
+      if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'GET') return json({ data: settings });
+      if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'PUT') return json({ data: { ...settings, ...body } });
+      return json({ data: [] });
+    }),
+  );
+}
+
+function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/admin/monthly-reports" element={<MonthlyReportsSetupPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  useAuthStore.getState().setSession({ user: { id: 'me', email: 'admin@acme.test', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useAuthStore.getState().logout();
+});
+
+describe('MonthlyReportsSetupPage', () => {
+  it('lists the templates; only one never used and with no assignment can be deleted', async () => {
+    server();
+    renderAt('/admin/monthly-reports');
+    const usedCard = (await screen.findByText('Contoso monthly report')).closest('li')!;
+    expect(within(usedCard).queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(within(usedCard).getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    const freshCard = screen.getByText('Fabrikam draft').closest('li')!;
+    expect(within(freshCard).getByRole('button', { name: 'Delete Fabrikam draft' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('assignments: none yet says nothing opens until there is one', async () => {
+    server();
+    renderAt('/admin/monthly-reports?tab=assignments');
+    expect(await screen.findByText('No assignments yet.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New assignment/ })).toBeEnabled();
+  });
+
+  it('settings & distribution: a company’s report saves its day, switches and the whole list', async () => {
+    server();
+    renderAt('/admin/monthly-reports?tab=settings');
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    expect(await within(card).findByRole('switch', { name: 'Send automatically' })).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(within(card).getByRole('checkbox', { name: 'The company’s Managers' }));
+    await userEvent.click(within(card).getByRole('checkbox', { name: /Northwind Director/ }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: true, userIds: ['u1'] } }));
+    expect(await within(card).findByText('Saved.')).toBeInTheDocument();
+  });
+});
