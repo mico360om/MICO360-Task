@@ -534,7 +534,7 @@
   "Monthly report overdue: {target} — {month} {year}": "التقرير الشهري متأخر: {target} — {month} {year}",
   "Monthly report submitted: {target} — {month} {year}": "تم تسليم التقرير الشهري: {target} — {month} {year}",
   "Monthly report waiting for review: {target} — {month} {year}": "تقرير شهري بانتظار المراجعة: {target} — {month} {year}",
-  "Monthly report returned: {target} — {month} {year}": "أُعيد التقرير الشهري: {target} — {month} {year}",
+  "Monthly report returned: {target} — {month} {year}": "أُعيد التقرير الشهري للتعديل: {target} — {month} {year}",
   "Monthly report approved: {target} — {month} {year}": "اعتُمد التقرير الشهري: {target} — {month} {year}",
   "Monthly report reopened: {target} — {month} {year}": "أُعيد فتح التقرير الشهري: {target} — {month} {year}",
   "Management report ready: {target} — {month} {year}": "تقرير الإدارة جاهز: {target} — {month} {year}",
