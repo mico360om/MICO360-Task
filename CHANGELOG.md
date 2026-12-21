@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-21
+
 ### New features
 - **Matrix in monthly reports:** a new kind of field for the report templates. You name the rows and the columns, and each column is a colour rating (green, amber, red), yes or no, a number or a short text. The person writing the report fills in the cells; on a phone each row becomes a card. The matrix is shown the same way in the report, in the management report and in its PDF, in English and Arabic, and the colours are always written as words too.
 - **Eight more ready-made templates:** Procurement and stores, Sales, Marketing, Customer service, Quality (QA/QC), Engineering, Administration and facilities, and Legal and contracts, in English and Arabic. There are now 15, and “Import all” adds the ones you don’t have yet.
