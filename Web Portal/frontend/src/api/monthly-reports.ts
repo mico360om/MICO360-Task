@@ -146,6 +146,11 @@ export interface ScopeSettings {
   autoBuild: boolean;
   autoSend: boolean;
   autoById: string | null;
+  /**
+   * The administrator who switched automatic building on: automatic AI summaries count against their AI allowance.
+   * `active` false: no longer an active administrator (automatic summaries are plain). Null: nobody yet.
+   */
+  autoBy?: { id: string; name: string; active: boolean } | null;
   distribution: Distribution;
 }
 
@@ -548,11 +553,13 @@ export function monthlyReportsApi(client: ApiClient) {
     report: (id: string) => client.get<{ data: MonthlyReportDetail }>(rep(id)).then((r) => r.data),
     saveAnswers: (id: string, answers: Record<string, unknown>, version: number) => client.put<{ data: SaveResult }>(`${rep(id)}/answers`, { answers, version }).then((r) => r.data),
     lock: (id: string, takeOver = false) => client.post<{ data: ReportLock }>(`${rep(id)}/lock`, takeOver ? { takeOver: true } : {}).then((r) => r.data),
-    submit: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/submit`, {}).then((r) => r.data),
+    /** Submit, return and approve name the copy the person saw (`version`): 409 REPORT_VERSION when it moved on. */
+    submit: (id: string, version: number) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/submit`, { version }).then((r) => r.data),
     recall: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/recall`, {}).then((r) => r.data),
     startReview: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/start-review`, {}).then((r) => r.data),
-    returnReport: (id: string, reason: string, comments?: Array<{ fieldId: string; body: string }>) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/return`, { reason, ...(comments?.length ? { comments } : {}) }).then((r) => r.data),
-    approve: (id: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/approve`, {}).then((r) => r.data),
+    returnReport: (id: string, reason: string, version: number, comments?: Array<{ fieldId: string; body: string }>) =>
+      client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/return`, { reason, version, ...(comments?.length ? { comments } : {}) }).then((r) => r.data),
+    approve: (id: string, version: number) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/approve`, { version }).then((r) => r.data),
     reopen: (id: string, reason: string) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/reopen`, { reason }).then((r) => r.data),
     comment: (id: string, body: string, fieldId?: string | null) => client.post<{ data: MonthlyReportDetail }>(`${rep(id)}/comments`, { body, ...(fieldId ? { fieldId } : {}) }).then((r) => r.data),
     history: (id: string) => client.get<{ data: ReportHistoryItem[] }>(`${rep(id)}/history`).then((r) => r.data),

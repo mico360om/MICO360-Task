@@ -282,13 +282,13 @@ describe('writing a report', () => {
 describe('moving a report', () => {
   it('submit lists the required fields still empty', async () => {
     const s = service();
-    await expect(s.act(sub, 'mar', 'submit')).rejects.toMatchObject({ status: 400, message: 'Fill in these fields before you submit: What was achieved, Cost.', details: { missing: ['What was achieved', 'Cost'] } });
+    await expect(s.act(sub, 'mar', 'submit', { version: 0 })).rejects.toMatchObject({ status: 400, message: 'Fill in these fields before you submit: What was achieved, Cost.', details: { missing: ['What was achieved', 'Cost'] } });
   });
 
   it('submit notifies the reviewers; return notifies the writers with the reason and field comments', async () => {
     const s = service();
     await s.save(sub, 'mar', { answers: ANSWERS, version: 0 });
-    const after = await s.act(sub, 'mar', 'submit');
+    const after = await s.act(sub, 'mar', 'submit', { version: 1 });
     expect(after.report.status).toBe('SUBMITTED');
     expect(after.lock).toBeNull();
     expect(notices).toEqual([
@@ -296,8 +296,8 @@ describe('moving a report', () => {
     ]);
     expect(mem.events().find((e) => e.type === 'SUBMITTED')!.meta).toEqual({ submissionNo: 1 });
     notices = [];
-    await expect(s.act(rev, 'mar', 'return', { reason: 'no' })).rejects.toMatchObject({ status: 400 });
-    const back = await s.act(rev, 'mar', 'return', { reason: 'Please add the costs per floor.', comments: [{ fieldId: 'f_cost', body: 'Split by floor' }] });
+    await expect(s.act(rev, 'mar', 'return', { reason: 'no', version: 1 })).rejects.toMatchObject({ status: 400 });
+    const back = await s.act(rev, 'mar', 'return', { reason: 'Please add the costs per floor.', version: 1, comments: [{ fieldId: 'f_cost', body: 'Split by floor' }] });
     expect(back.report.status).toBe('RETURNED');
     expect(back.comments.map((c) => [c.type, c.fieldId, c.body])).toEqual([
       ['RETURNED', null, 'Please add the costs per floor.'],
@@ -307,7 +307,7 @@ describe('moving a report', () => {
       ['sub', 'MONTHLY_REPORT_RETURNED'],
       ['sub2', 'MONTHLY_REPORT_RETURNED'],
     ]);
-    await s.act(sub, 'mar', 'submit');
+    await s.act(sub, 'mar', 'submit', { version: 1 });
     expect(mem.events().filter((e) => e.type === 'SUBMITTED').map((e) => e.meta)).toEqual([{ submissionNo: 1 }, { submissionNo: 2 }]);
     expect(audits).toEqual(['report.submit', 'report.return', 'report.submit']);
   });
@@ -327,12 +327,12 @@ describe('moving a report', () => {
     const s = service();
     for (const day of ['2027-03-30T10:00:00Z', '2027-03-31T19:59:00Z', '2027-04-01T12:00:00Z']) {
       clock = new Date(day);
-      await expect(s.act(rev, 'mar', 'approve')).rejects.toMatchObject({ status: 409, message: 'Approval opens on 2027-04-02.' });
+      await expect(s.act(rev, 'mar', 'approve', { version: 0 })).rejects.toMatchObject({ status: 409, message: 'Approval opens on 2027-04-02.' });
       expect((await s.get(rev, 'mar')).can).toMatchObject({ approve: false, approvalOpensOn: '2027-04-02' });
     }
     clock = new Date('2027-04-01T20:30:00Z'); // 00:30 on the 2nd in Muscat
     finished = 9;
-    const done = await s.act(rev, 'mar', 'approve');
+    const done = await s.act(rev, 'mar', 'approve', { version: 0 });
     expect(done.report.status).toBe('APPROVED');
     expect(done.figures!.tasks.finished).toBe(9);
     expect(done.figuresNote).toEqual({ kind: 'final', at: clock.toISOString() });
@@ -351,10 +351,10 @@ describe('moving a report', () => {
   it('whoever submitted cannot approve it, administrators included (separation of duties)', async () => {
     await setup([report('mar', { status: 'SUBMITTED', submittedById: 'rev', answers: ANSWERS })]);
     clock = new Date('2027-04-03T08:00:00Z');
-    await expect(service().act(rev, 'mar', 'approve')).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
+    await expect(service().act(rev, 'mar', 'approve', { version: 0 })).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
     await setup([report('mar', { status: 'SUBMITTED', submittedById: 'admin', answers: ANSWERS })]);
-    await expect(service().act(admin, 'mar', 'approve')).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
-    expect((await service().act(rev, 'mar', 'approve')).report.status).toBe('APPROVED');
+    await expect(service().act(admin, 'mar', 'approve', { version: 0 })).rejects.toMatchObject({ status: 403, message: 'You submitted this report, so someone else must approve it.' });
+    expect((await service().act(rev, 'mar', 'approve', { version: 0 })).report.status).toBe('APPROVED');
   });
 
   it('the page is told when approval is blocked as their own, and when no one else could approve', async () => {
@@ -383,9 +383,87 @@ describe('moving a report', () => {
     await expect(s.act(admin, 'mar', 'reopen', {})).rejects.toMatchObject({ status: 400 });
     const back = await s.act(admin, 'mar', 'reopen', { reason: 'The costs were for April' });
     expect(back.report).toMatchObject({ status: 'RETURNED', reopenCount: 1 });
-    expect(mem.reports()[0]!.figuresFinal).toBe(false);
-    expect(back.figures!.tasks.finished).toBe(4); // live again
-    await expect(s.act(admin, 'mar', 'approve')).rejects.toMatchObject({ status: 409, code: 'REPORT_STATUS' });
+    // The approved figures stay frozen through a reopen (ruling): only the answers are corrected.
+    expect(mem.reports()[0]!.figuresFinal).toBe(true);
+    expect(back.figures!.tasks.finished).toBe(2);
+    expect(back.figuresNote.kind).toBe('final');
+    await expect(s.act(admin, 'mar', 'approve', { version: 0 })).rejects.toMatchObject({ status: 409, code: 'REPORT_STATUS' });
+  });
+
+  it('approve and return name the copy the reviewer read: a newer copy is refused (409 REPORT_VERSION)', async () => {
+    await setup([report('mar', { status: 'SUBMITTED', submittedById: 'sub', answers: ANSWERS, version: 5 })]);
+    clock = new Date('2027-04-03T08:00:00Z');
+    const s = service();
+    const seen = (await s.get(rev, 'mar')).report.version;
+    expect(seen).toBe(5);
+    // Meanwhile the writer recalls, changes and submits again.
+    await s.act(sub, 'mar', 'recall');
+    await s.save(sub, 'mar', { answers: { ...ANSWERS, f_cost: 9999 }, version: 5 });
+    await s.save(sub, 'mar', { answers: { ...ANSWERS, f_cost: 9998 }, version: 6 });
+    await s.act(sub, 'mar', 'submit', { version: 7 });
+    const stale = { status: 409, code: 'REPORT_VERSION', message: 'This report changed since you opened it. Reload it to read the latest copy, then try again.' };
+    await expect(s.act(rev, 'mar', 'approve', { version: seen })).rejects.toMatchObject(stale);
+    await expect(s.act(rev, 'mar', 'return', { reason: 'Please add the costs per floor.', version: seen })).rejects.toMatchObject(stale);
+    expect(mem.reports()[0]!.status).toBe('SUBMITTED');
+    // No version at all: refused before anything moves.
+    await expect(s.act(rev, 'mar', 'approve')).rejects.toMatchObject({ status: 400, message: 'Reload the report and try again.' });
+    // The copy they now read: approved.
+    expect((await s.act(rev, 'mar', 'approve', { version: 7 })).report.status).toBe('APPROVED');
+  });
+
+  it('approve racing a newer save is refused, not approved unseen', async () => {
+    await setup([report('mar', { status: 'SUBMITTED', submittedById: 'sub', answers: ANSWERS, version: 5 })]);
+    clock = new Date('2027-04-03T08:00:00Z');
+    mem.raceNextUpdate('mar', { version: 6 });
+    await expect(service().act(rev, 'mar', 'approve', { version: 5 })).rejects.toMatchObject({ status: 409, code: 'REPORT_VERSION' });
+    expect(mem.reports()[0]!.status).toBe('SUBMITTED');
+  });
+
+  it('submit names the copy it was made on: a save landing in between is refused (409 REPORT_VERSION)', async () => {
+    const s = service();
+    await s.save(sub, 'mar', { answers: ANSWERS, version: 0 });
+    await expect(s.act(sub, 'mar', 'submit', { version: 0 })).rejects.toMatchObject({ status: 409, code: 'REPORT_VERSION' });
+    mem.raceNextUpdate('mar', { version: 2 });
+    await expect(s.act(sub, 'mar', 'submit', { version: 1 })).rejects.toMatchObject({ status: 409, code: 'REPORT_VERSION' });
+    expect(mem.reports()[0]!.status).toBe('DRAFT');
+    await expect(s.act(sub, 'mar', 'submit')).rejects.toMatchObject({ status: 400 });
+    expect((await s.act(sub, 'mar', 'submit', { version: 2 })).report.status).toBe('SUBMITTED');
+  });
+
+  it('a reopened report keeps its approved figures; re-approval keeps them too (no recompute)', async () => {
+    await setup([report('mar', { status: 'APPROVED', approvedById: 'rev', submittedById: 'sub', figuresFinal: true, figures: figuresWith(2), figuresAt: new Date('2027-04-02T06:00:00Z'), answers: ANSWERS })]);
+    clock = new Date('2027-04-10T08:00:00Z');
+    finished = 7;
+    const s = service();
+    await s.act(admin, 'mar', 'reopen', { reason: 'The costs were for April' });
+    expect((await s.get(sub, 'mar')).figures!.tasks.finished).toBe(2);
+    await s.save(sub, 'mar', { answers: { ...ANSWERS, f_cost: 800 }, version: 0 });
+    expect(mem.reports()[0]).toMatchObject({ figuresFinal: true, figures: { tasks: { finished: 2 } } });
+    await s.act(sub, 'mar', 'submit', { version: 1 });
+    expect(mem.reports()[0]).toMatchObject({ figuresFinal: true, figures: { tasks: { finished: 2 } } });
+    const again = await s.act(rev, 'mar', 'approve', { version: 1 });
+    expect(again.report.status).toBe('APPROVED');
+    expect(again.figures!.tasks.finished).toBe(2);
+    expect(mem.reports()[0]).toMatchObject({ figuresFinal: true, figuresAt: new Date('2027-04-02T06:00:00Z') });
+  });
+
+  it('a reopened report is not flagged overdue (list and page)', async () => {
+    await setup([report('mar', { status: 'RETURNED', reopenCount: 1, dueOn: '2027-04-05', answers: ANSWERS }), report('feb', { month: '2027-02', status: 'RETURNED', dueOn: '2027-03-05', answers: ANSWERS })]);
+    clock = new Date('2027-05-20T08:00:00Z');
+    const s = service();
+    expect((await s.list(sub)).map((r) => [r.id, r.overdue])).toEqual([
+      ['mar', false],
+      ['feb', true],
+    ]);
+    expect((await s.get(sub, 'mar')).report.overdue).toBe(false);
+  });
+
+  it('noOtherReviewer counts only active reviewers', async () => {
+    await setup([report('mar', { status: 'SUBMITTED', submittedById: 'admin', answers: ANSWERS })]);
+    clock = new Date('2027-04-03T08:00:00Z');
+    expect((await service().get(admin, 'mar')).can).not.toHaveProperty('noOtherReviewer');
+    mem.patchPerson('rev', { active: false });
+    expect((await service().get(admin, 'mar')).can).toMatchObject({ approveBlockedOwn: true, noOtherReviewer: true });
   });
 
   it('an action that doesn’t fit the status is 409 in words', async () => {

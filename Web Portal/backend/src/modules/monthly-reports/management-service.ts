@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ConflictError, ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import type { Logger } from '../../lib/logger';
 import { todayKey } from '../../lib/due-date';
+import { minutesOf, zonedClock } from '../../lib/working-days';
 import type { AiJobHandler } from '../ai-jobs/ai-job-runner';
 import type { AiJobError, AiJobKind, AiJobRecord, NewAiJob } from '../ai-jobs/ai-job-store';
 import { parseJsonObject, type ChatCall } from '../ai/ai-feature-service';
@@ -75,6 +76,11 @@ export interface ManagementServiceDeps {
   emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
   /** The MANAGEMENT_REPORT_READY bell notice (the notification service: each person's rules). */
   notify?: (n: DistributionNotice, opts?: { noEmail?: boolean }) => Promise<unknown>;
+  /**
+   * When a company's working day starts ("HH:MM", its notification rules' hours.start; null company: the site's).
+   * Automatic sending waits for it, like the reminders do. None: any time of day.
+   */
+  workStart?: (companyId: string | null) => Promise<string>;
   /** Claims a key once (reminder_logs): the automatic sending of a scope's month happens once. None: never automatic. */
   claimKey?: (key: string) => Promise<boolean>;
   /** The private monthly-report files folder: the PDFs are cached there under pdf/ (none: made each time). */
@@ -361,7 +367,8 @@ export function createManagementService(deps: ManagementServiceDeps) {
    * Automatic sending (off by default for each scope): last month's newest version, once per scope and month (claimed
    * in reminder_logs), on or after the scope's consolidation day. A later version is sent only by an administrator's
    * Send, and nothing goes when an administrator already sent the newest version. Not claimed while nobody is on the
-   * list, so it goes once someone is added.
+   * list, so it goes once someone is added. Never before the company's working day starts (`workStart`, its
+   * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start.
    */
   async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
     if (!deps.claimKey) return;
@@ -374,6 +381,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
         if (!settings.autoSend) continue;
         if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;
         const scope = await scopeOf(scopeKey);
+        if (deps.workStart && zonedClock(now(), deps.zone).minutes < minutesOf(await deps.workStart(scope.companyId))) continue;
         const people = await distribution.recipients(scopeKey, scope.companyId);
         if (!people.length) continue;
         if (!(await deps.claimKey(AUTO_SEND_KEY(scopeKey, month)))) continue;

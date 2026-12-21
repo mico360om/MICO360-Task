@@ -30,7 +30,8 @@ const tabLabel = (x: Tab) => (x === 'report' ? t('Report') : x === 'history' ? t
 const TOUCH = 'touch-wide:!min-h-11';
 
 type SaveState = { state: 'idle' } | { state: 'saving' } | { state: 'saved'; at: string } | { state: 'unsaved' } | { state: 'offline' } | { state: 'error'; problem: string };
-type Conflict = { kind: 'version' } | { kind: 'locked'; holder: string; until: string | null } | null;
+/** `stale`: an approve or return named a copy that is no longer the newest (someone changed it since it was opened). */
+type Conflict = { kind: 'version' } | { kind: 'stale' } | { kind: 'locked'; holder: string; until: string | null } | null;
 
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Please try again.'));
 const isOffline = (err: unknown) => err instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -222,6 +223,11 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
     void qc.invalidateQueries({ queryKey: ['monthly-reports', 'list'] });
   };
 
+  /**
+   * Move the report. Submit, return and approve name the copy on the screen (its version — after Submit's own save,
+   * the copy that save made): when someone changed it meanwhile the server refuses (409 REPORT_VERSION) and the page
+   * offers Reload, so nobody approves or returns words they never saw. True: done (or refused that way), the dialog closes.
+   */
   const act = async (action: ReviewAction, reason?: string): Promise<boolean> => {
     setActionProblem(null);
     if (action === 'submit' && dirtyRef.current && !(await saveNow())) {
@@ -231,11 +237,11 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
     setBusy(action);
     try {
       const next =
-        action === 'submit' ? await api.submit(id)
+        action === 'submit' ? await api.submit(id, versionRef.current)
         : action === 'recall' ? await api.recall(id)
         : action === 'startReview' ? await api.startReview(id)
-        : action === 'return' ? await api.returnReport(id, reason ?? '')
-        : action === 'approve' ? await api.approve(id)
+        : action === 'return' ? await api.returnReport(id, reason ?? '', versionRef.current)
+        : action === 'approve' ? await api.approve(id, versionRef.current)
         : await api.reopen(id, reason ?? '');
       after(next);
       clearDraft(userId, id);
@@ -256,6 +262,14 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
       if (Array.isArray(list)) setMissing(list.filter((x): x is string => typeof x === 'string'));
       const c = lockedOf(err);
       if (c?.kind === 'locked') setConflict(c);
+      if (c?.kind === 'version') {
+        // A writer's submit: the same banner as a save on an old copy. A reviewer's approve or return: read it again first.
+        if (action === 'submit') setConflict(c);
+        else {
+          setConflict({ kind: 'stale' });
+          return true;
+        }
+      }
       setActionProblem(problemOf(err));
       return false;
     } finally {
@@ -400,6 +414,12 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
       {conflict?.kind === 'version' ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink" data-conflict-banner>
           <p className="min-w-0 flex-1">{t('Someone saved a newer copy of this report while you were typing. Reload to see it — your changes since your last save are not kept.')}</p>
+          <Button size="sm" variant="secondary" onClick={() => void reload()} className={TOUCH}>{t('Reload')}</Button>
+        </div>
+      ) : null}
+      {conflict?.kind === 'stale' ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink" data-stale-banner>
+          <p className="min-w-0 flex-1">{t('This report changed since you opened it. Reload to read the latest copy before you approve or return it.')}</p>
           <Button size="sm" variant="secondary" onClick={() => void reload()} className={TOUCH}>{t('Reload')}</Button>
         </div>
       ) : null}

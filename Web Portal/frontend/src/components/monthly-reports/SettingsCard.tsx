@@ -17,7 +17,15 @@ const inputOf = (s: ScopeSettings): SettingsInput => ({ consolidationDay: s.cons
  * One consolidated report's settings (a company's, or All companies'): the day it is put together, automatic
  * building and sending (sending is off until an administrator turns it on), and who it goes to — every
  * administrator, the company's Managers (a company's own report only) and named people. Saving replaces the list.
+ * It also says whose AI allowance automatic summaries use: the administrator who switched automatic building on.
  */
+/** Whose AI allowance automatic summaries count against (the coordinator ruling: the administrator who switched automatic building on). */
+function autoByText(by: ScopeSettings['autoBy']): string {
+  if (!by) return t('No administrator has switched automatic building on yet — automatic summaries are plain.');
+  if (!by.active) return t('Automatic summaries are plain: {name}, who switched automatic building on, is no longer an administrator.', { name: by.name });
+  return t('Automatic summaries use {name}’s AI allowance.', { name: by.name });
+}
+
 export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string; scopeName: string; people: Array<{ id: string; name: string }> }) {
   const qc = useQueryClient();
   const api = monthlyReportsApi(apiClient);
@@ -80,6 +88,7 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
               <Toggle on={form.autoSend} onChange={() => setForm({ ...form, autoSend: !form.autoSend })} label={t('Send automatically')} describedBy={ids.send} />
             </div>
           </div>
+          <p className="text-xs text-ink-2" data-auto-by>{autoByText(q.data?.autoBy ?? null)}</p>
           <fieldset className="flex flex-col gap-1.5 border-t border-line pt-4">
             <legend className="mb-1 text-sm font-semibold text-ink">{t('Who gets it')}</legend>
             <p className="mb-1 text-xs text-ink-2">{t('Each person gets an email with a link to sign in and read it — never the file itself.')}</p>

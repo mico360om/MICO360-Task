@@ -42,7 +42,7 @@ const rep = (id: string, projectId: string, status: MemoryReportSeed['status'] =
 const ADMIN: ReportViewer = { id: 'admin1', roles: ['ADMIN'] };
 const at = (day: string) => new Date(`${day}T04:00:00Z`);
 
-function world(opts: { reports?: MemoryReportSeed[] } = {}) {
+function world(opts: { reports?: MemoryReportSeed[]; workStart?: string } = {}) {
   let now = at('2027-04-03');
   const mem = createMemoryReportStore({
     companies: [
@@ -93,6 +93,7 @@ function world(opts: { reports?: MemoryReportSeed[] } = {}) {
     emailOptions: async (companyId) => (companyId === 'co-c' ? { fromName: 'Contoso' } : undefined),
     notify: async (n, o) => void notices.push({ userId: n.userId, type: n.type, entityType: n.entityType, entityId: n.entityId, title: n.title, noEmail: o?.noEmail === true }),
     claimKey: async (key) => (claimed.has(key) ? false : (claimed.add(key), true)),
+    ...(opts.workStart ? { workStart: async () => opts.workStart! } : {}),
   };
   const svc = createManagementService(deps);
   return {
@@ -289,6 +290,19 @@ describe('automatic sending (autoRun)', () => {
     await w.svc.autoRun('2027-04-11');
     expect(w.mails).toHaveLength(1);
     expect((await w.mem.store.sends(v1.id)).map((s) => s.auto)).toEqual([false]);
+  });
+
+  it('waits for the company\'s working hours on the consolidation day (and after)', async () => {
+    const w = world({ workStart: '09:00' });
+    await w.settings('company:co-c', { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+    w.setNowAt(new Date('2027-04-10T00:30:00Z')); // 04:30 in Muscat
+    await w.svc.autoRun('2027-04-10');
+    w.setNowAt(new Date('2027-04-11T04:59:00Z')); // 08:59 the next day
+    await w.svc.autoRun('2027-04-11');
+    expect(w.mails).toEqual([]);
+    w.setNowAt(new Date('2027-04-11T05:00:00Z')); // 09:00
+    await w.svc.autoRun('2027-04-11');
+    expect(w.mails).toHaveLength(1);
   });
 
   it('a day missed (the server was off): it goes on the first run after the consolidation day', async () => {

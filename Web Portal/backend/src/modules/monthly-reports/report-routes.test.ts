@@ -55,8 +55,9 @@ const figures: FiguresSource = {
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let files: ReturnType<typeof createMemoryReportFileStore>;
+let mem: ReturnType<typeof createMemoryReportStore>;
 beforeEach(async () => {
-  const mem = createMemoryReportStore({
+  mem = createMemoryReportStore({
     companies: [{ id: 'co-c', name: 'Contoso', active: true }],
     projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c'], managerIds: ['sub'] }],
     people: [
@@ -133,15 +134,28 @@ describe('monthly report routes', () => {
 
   it('submit names the missing fields; a reviewer comments (201) and the history lists it', async () => {
     const h = await bearer('sub');
-    const sub = await app.inject({ method: 'POST', url: url('/mar/submit'), headers: h, payload: {} });
+    const sub = await app.inject({ method: 'POST', url: url('/mar/submit'), headers: h, payload: { version: 0 } });
     expect(sub.statusCode).toBe(400);
     expect(sub.json().error).toMatchObject({ message: 'Fill in these fields before you submit: What was achieved.', details: { missing: ['What was achieved'] } });
     const c = await app.inject({ method: 'POST', url: url('/mar/comments'), headers: await bearer('rev'), payload: { fieldId: 'f_done', body: 'Which floor?' } });
     expect(c.statusCode).toBe(201);
     const hist = await app.inject({ method: 'GET', url: url('/mar/history'), headers: h });
     expect(hist.json().data.map((e: { type: string; actorName: string }) => [e.type, e.actorName])).toEqual([['COMMENT', 'Omar Said']]);
-    const approve = await app.inject({ method: 'POST', url: url('/mar/approve'), headers: await bearer('rev'), payload: {} });
+    const approve = await app.inject({ method: 'POST', url: url('/mar/approve'), headers: await bearer('rev'), payload: { version: 0 } });
     expect(approve.statusCode).toBe(409);
+  });
+
+  it('approve and return carry the version the reviewer saw: missing → 400, older → 409 REPORT_VERSION', async () => {
+    mem.patchReport('mar', { status: 'SUBMITTED', submittedById: 'sub', answers: { f_done: '<p>Done</p>' }, version: 3 });
+    const h = await bearer('rev');
+    expect((await app.inject({ method: 'POST', url: url('/mar/approve'), headers: h, payload: {} })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: url('/mar/approve'), headers: h, payload: { version: 'x' } })).statusCode).toBe(400);
+    const stale = await app.inject({ method: 'POST', url: url('/mar/return'), headers: h, payload: { reason: 'Please add the photos.', version: 2 } });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json().error).toMatchObject({ code: 'REPORT_VERSION', message: 'This report changed since you opened it. Reload it to read the latest copy, then try again.' });
+    const ok = await app.inject({ method: 'POST', url: url('/mar/return'), headers: h, payload: { reason: 'Please add the photos.', version: 3 } });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().data.report.status).toBe('RETURNED');
   });
 
   it('a project member who is not on the assignment gets 404 everywhere; so does a company Manager not on it', async () => {
@@ -194,5 +208,7 @@ describe('monthly report routes', () => {
     expect(translateText('Fill in these fields before you submit: Cost, Photos.', 'ar')).toBe('املأ هذه الحقول قبل التقديم: Cost, Photos.');
     expect(translateText('“Cost” must be a number.', 'ar')).toBe('يجب أن يكون «Cost» رقمًا.');
     expect(translateText('Someone saved a newer copy of this report. Open it again to see the changes.', 'ar')).not.toMatch(/[A-Za-z]/);
+    expect(translateText('This report changed since you opened it. Reload it to read the latest copy, then try again.', 'ar')).not.toMatch(/[A-Za-z]/);
+    expect(translateText('Reload the report and try again.', 'ar')).not.toMatch(/[A-Za-z]/);
   });
 });

@@ -10,7 +10,7 @@ import { figuresNote, stripFigures, type FiguresNote, type FiguresSource, type R
 import type { ReportFileStore } from './report-files';
 import type { AssignmentRow, ReportChange, ReportEventData, ReportEventRow, ReportFileRow, ReportRow, ReportStatusValue, ReportStore, TargetCompany } from './report-store';
 import { MONTHLY_REPORT_APPROVED, MONTHLY_REPORT_REOPENED, MONTHLY_REPORT_RETURNED, MONTHLY_REPORT_SUBMITTED, monthName, reportNotice, type ReportNoticeType } from './report-words';
-import { allowed, approvalGate, commentMovesToReview, nextStatus, OWED, type Action, type Who } from './status-rules';
+import { allowed, approvalGate, commentMovesToReview, nextStatus, OWED, showsOverdue, type Action, type Who } from './status-rules';
 import { checkAnswers, LIMITS, missingRequired, type TemplateSection } from './template-rules';
 import { MODULE, type AuditEntry } from './setup-service';
 
@@ -74,6 +74,9 @@ export const REMOVED_PERSON = 'Removed person';
 export const SYSTEM_ACTOR = 'Automatic';
 
 const WAITING: readonly ReportStatusValue[] = ['SUBMITTED', 'UNDER_REVIEW'];
+/** Submit, return and approve name the copy they were made on (the report's version): these words when it moved on. */
+const STALE_WORDS = 'This report changed since you opened it. Reload it to read the latest copy, then try again.';
+const NEEDS_VERSION: readonly ReportAction[] = ['submit', 'return', 'approve'];
 
 /** The refusal when an action doesn't fit the report's status (409). */
 const STATUS_WORDS: Record<Action, string> = {
@@ -234,13 +237,19 @@ export function createReportService(deps: ReportServiceDeps) {
 
   const heldByOther = (r: ReportRow, me: string, at: Date) => !!r.lockedById && r.lockedById !== me && !!r.lockedUntil && r.lockedUntil.getTime() > at.getTime();
 
+  /** A save on an older copy, or a submit / return / approve of a copy that is no longer the newest (409 REPORT_VERSION). */
+  const newerCopy = (action: Action, version: number) =>
+    action === 'save'
+      ? new ConflictError('Someone saved a newer copy of this report. Open it again to see the changes.', 'REPORT_VERSION', { version })
+      : new ConflictError(STALE_WORDS, 'REPORT_VERSION', { version });
+
   /** Why a guarded write missed: the report is gone, moved on, locked by someone else, or saved meanwhile. */
   async function missed(id: string, me: string, at: Date, action: Action, version?: number): Promise<never> {
     const cur = await store.report(id);
     if (!cur) throw notFound();
     if (!nextStatus(cur.status, action)) throw new ConflictError(STATUS_WORDS[action], 'REPORT_STATUS');
     if (heldByOther(cur, me, at)) throw await lockError(cur);
-    if (version !== undefined && cur.version !== version) throw new ConflictError('Someone saved a newer copy of this report. Open it again to see the changes.', 'REPORT_VERSION', { version: cur.version });
+    if (version !== undefined && cur.version !== version) throw newerCopy(action, cur.version);
     throw new ConflictError('This report changed meanwhile. Open it again and try once more.', 'REPORT_CHANGED');
   }
 
@@ -315,7 +324,7 @@ export function createReportService(deps: ReportServiceDeps) {
         openedOn: r.openedOn,
         dueOn: r.dueOn,
         openedLate: r.openedLate,
-        overdue: OWED.includes(r.status) && day > r.dueOn,
+        overdue: showsOverdue(r, day),
         submittedAt: r.submittedAt,
         approvedAt: r.approvedAt,
         role: { submitter: access.submitter, reviewer: access.reviewer },
@@ -360,7 +369,10 @@ export function createReportService(deps: ReportServiceDeps) {
     const approveBlockedOwn = approvable && who.isOwnSubmission && (who.admin || who.reviewer);
     let noOtherReviewer = false;
     if (approveBlockedOwn) {
-      const others = [...(await reviewersOf(o)), ...(await store.activeAdminIds())].filter((x) => x !== v.id);
+      // Only people who can still sign in count: an inactive named reviewer can't approve anything.
+      const named = (await reviewersOf(o)).filter((x) => x !== v.id);
+      const activeNamed = named.length ? (await store.people(named)).filter((p) => p.active && !p.client).map((p) => p.id) : [];
+      const others = [...activeNamed, ...(await store.activeAdminIds())].filter((x) => x !== v.id);
       noOtherReviewer = others.length === 0;
     }
     const locked = r.lockedById && r.lockedUntil && r.lockedUntil.getTime() > at.getTime() ? { holder: { id: r.lockedById, name: names.get(r.lockedById) ?? REMOVED_PERSON }, until: r.lockedUntil.toISOString(), mine: r.lockedById === v.id } : null;
@@ -380,7 +392,7 @@ export function createReportService(deps: ReportServiceDeps) {
         openedOn: r.openedOn,
         dueOn: r.dueOn,
         openedLate: r.openedLate,
-        overdue: OWED.includes(r.status) && day > r.dueOn,
+        overdue: showsOverdue(r, day),
         version: r.version,
         templateVersion: r.templateVersion,
         submittedAt: r.submittedAt,
@@ -543,14 +555,23 @@ export function createReportService(deps: ReportServiceDeps) {
     return get(v, id);
   }
 
-  async function act(v: ReportViewer, id: string, action: ReportAction, body: { reason?: string; comments?: Array<{ fieldId: string; body: string }> } = {}) {
+  /**
+   * Move a report. Submit, return and approve name the copy the person was looking at (`version`): when someone saved
+   * a newer one meanwhile — a writer recalled, changed and resubmitted it while a reviewer read the old copy — the
+   * action is refused with 409 REPORT_VERSION, so nobody approves, returns or submits words they never saw.
+   */
+  async function act(v: ReportViewer, id: string, action: ReportAction, body: { reason?: string; comments?: Array<{ fieldId: string; body: string }>; version?: number } = {}) {
     const o = await open(v, id);
     const { r } = o;
     const next = mayDo(o, action);
     const at = now();
     const target = o.target?.name ?? '';
     const byName = (await nameOf([v.id])).get(v.id) ?? '';
-    const guard = { status: [r.status] as ReportStatusValue[] };
+    const named = NEEDS_VERSION.includes(action);
+    if (named && (typeof body.version !== 'number' || !Number.isInteger(body.version))) throw new ValidationError('Reload the report and try again.');
+    if (named && body.version !== r.version) throw newerCopy(action, r.version);
+    const guard = { status: [r.status] as ReportStatusValue[], ...(named ? { version: body.version } : {}) };
+    const missedNamed = (a: Action) => missed(id, v.id, at, a, named ? body.version : undefined);
 
     switch (action) {
       case 'submit': {
@@ -559,14 +580,15 @@ export function createReportService(deps: ReportServiceDeps) {
         if (missing.length) throw new ValidationError(`Fill in these fields before you submit: ${missing.join(', ')}.`, { missing });
         if (heldByOther(r, v.id, at)) throw await lockError(r);
         const submissionNo = (await store.countEvents(id, 'SUBMITTED')) + 1;
-        const figures = await freshFigures(r, at);
+        // A reopened report keeps the figures frozen at its approval.
+        const figures = r.figuresFinal ? null : await freshFigures(r, at);
         const done = await store.updateReport(
           id,
           { ...guard, lockFree: { by: v.id, now: at } },
           { status: next, submittedAt: at, submittedById: v.id, lockedById: null, lockedUntil: null, ...figuresChange(figures, at) },
           [{ reportId: id, actorId: v.id, type: 'SUBMITTED', version: r.version, meta: { submissionNo } }],
         );
-        if (!done) return missed(id, v.id, at, 'submit');
+        if (!done) return missedNamed('submit');
         await audit(v, 'report.submit', id, { status: next, submissionNo }, { status: r.status });
         await noticeTo(await reviewersOf(o), r, MONTHLY_REPORT_SUBMITTED, { target, by: byName }, v.id);
         break;
@@ -595,7 +617,7 @@ export function createReportService(deps: ReportServiceDeps) {
           version: r.version,
         }));
         const done = await store.updateReport(id, guard, { status: next }, [{ reportId: id, actorId: v.id, type: 'RETURNED', body: reason, version: r.version }, ...extra]);
-        if (!done) return missed(id, v.id, at, 'return');
+        if (!done) return missedNamed('return');
         await audit(v, 'report.return', id, { status: next, reason }, { status: r.status });
         await noticeTo(o.assignment.submitterIds, r, MONTHLY_REPORT_RETURNED, { target, reason }, v.id);
         break;
@@ -603,14 +625,17 @@ export function createReportService(deps: ReportServiceDeps) {
       case 'approve': {
         const gate = approvalGate(r.month, today(at));
         if (!gate.ok) throw new ConflictError(`Approval opens on ${gate.opensOn}.`, 'REPORT_APPROVAL_GATE', { opensOn: gate.opensOn });
-        const figures = (await freshFigures(r, at)) ?? (r.figures as ReportFigures | null);
+        // Approval freezes the figures; a re-approval after a reopen keeps the ones frozen the first time (ruling).
+        const frozen: ReportChange = r.figuresFinal
+          ? {}
+          : { figures: (await freshFigures(r, at)) ?? (r.figures as ReportFigures | null), figuresAt: at, figuresFinal: true };
         const done = await store.updateReport(
           id,
           guard,
-          { status: next, approvedAt: at, approvedById: v.id, figures, figuresAt: at, figuresFinal: true, lockedById: null, lockedUntil: null },
+          { status: next, approvedAt: at, approvedById: v.id, ...frozen, lockedById: null, lockedUntil: null },
           [{ reportId: id, actorId: v.id, type: 'APPROVED', version: r.version }],
         );
-        if (!done) return missed(id, v.id, at, 'approve');
+        if (!done) return missedNamed('approve');
         await audit(v, 'report.approve', id, { status: next }, { status: r.status });
         await noticeTo(o.assignment.submitterIds, r, MONTHLY_REPORT_APPROVED, { target, by: byName }, v.id);
         break;
@@ -620,7 +645,8 @@ export function createReportService(deps: ReportServiceDeps) {
         const done = await store.updateReport(
           id,
           guard,
-          { status: next, reopenCount: r.reopenCount + 1, figuresFinal: false, approvedAt: null, approvedById: null },
+          // The approved figures stay frozen (figuresFinal stays true): a reopen corrects the answers only (ruling).
+          { status: next, reopenCount: r.reopenCount + 1, approvedAt: null, approvedById: null },
           [{ reportId: id, actorId: v.id, type: 'REOPENED', body: reason, version: r.version, meta: { reopenCount: r.reopenCount + 1 } }],
         );
         if (!done) return missed(id, v.id, at, 'reopen');

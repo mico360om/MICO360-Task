@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { withoutSaveRetry } from '../../lib/save-retry';
+import { saveConflict, withoutSaveRetry } from '../../lib/save-retry';
 import { withSentinelLock } from '../../lib/sentinel-lock';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import { isClientRoles, STAFF_ONLY_WHERE } from '../clients/client-kind';
@@ -519,7 +519,8 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
           }));
         } catch (err) {
           // Two builds read the same newest version: the one that lost takes the next number (or finds it was the same).
-          if (!isUniqueClash(err) || attempt >= VERSION_TRIES || tx) throw err;
+          // Having opted out of the save-retry layer, it also tries again on 1020 "Record has changed since last read".
+          if (!(isUniqueClash(err) || saveConflict(err)) || attempt >= VERSION_TRIES || tx) throw err;
         }
       }
     },

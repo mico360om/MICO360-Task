@@ -173,7 +173,7 @@ export function createCycleSweep(d: CycleSweepDeps) {
         const submissionNo = WAITING.includes(r.status) ? await d.store.countEvents(r.id, 'SUBMITTED') : 0;
         const hourOk = minutes >= minutesOf(rules.hours.start);
         const due = reminderKeys(
-          { id: r.id, openedOn: r.openedOn, dueOn: r.dueOn, openedLate: r.openedLate, status: r.status, submittedAt: r.submittedAt ? todayKey(d.zone, r.submittedAt) : null, submissionNo },
+          { id: r.id, openedOn: r.openedOn, dueOn: r.dueOn, openedLate: r.openedLate, reopenCount: r.reopenCount, status: r.status, submittedAt: r.submittedAt ? todayKey(d.zone, r.submittedAt) : null, submissionNo },
           today,
           rules.calendar,
           people,

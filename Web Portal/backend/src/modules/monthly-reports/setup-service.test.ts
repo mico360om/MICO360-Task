@@ -60,6 +60,7 @@ beforeEach(() => {
     ],
     templates: [{ id: 'tpl', name: 'Project monthly', sections: SECTIONS }],
     reports: [report('march', 'SUBMITTED'), report('april', 'DRAFT'), report('may', 'PENDING')],
+    admins: ['admin'],
   });
 });
 
@@ -262,7 +263,16 @@ describe('Options and settings', () => {
   });
 
   it('no settings row means the defaults; nothing on the list', async () => {
-    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, distribution: { admins: false, managers: false, userIds: [] } });
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoBy: null, distribution: { admins: false, managers: false, userIds: [] } });
+  });
+
+  it('names the administrator whose AI allowance automatic summaries use (and says when they no longer can)', async () => {
+    const s = service();
+    const body = { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: [] } };
+    expect((await s.saveSettings(admin, 'all', body)).autoBy).toEqual({ id: 'admin', name: 'Admin', active: true });
+    // Switched on by someone who is no longer an active administrator: named, but automatic summaries are plain.
+    await mem.store.saveSettings({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: 'rev' }, []);
+    expect((await s.getSettings(admin, 'all')).autoBy).toEqual({ id: 'rev', name: 'Layla Nasser', active: false });
   });
 
   it('saves settings and replaces the distribution list; turning automatic sending on records who did', async () => {

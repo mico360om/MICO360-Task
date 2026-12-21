@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkCalendar } from '../../lib/working-days';
-import { ACTIONS, REPORT_STATUSES, allowed, approvalGate, commentMovesToReview, isOverdue, nextStatus, reminderKeys, type Action, type ReminderReport, type ReportStatus } from './status-rules';
+import { ACTIONS, REPORT_STATUSES, allowed, approvalGate, commentMovesToReview, isOverdue, nextStatus, reminderKeys, showsOverdue, type Action, type ReminderReport, type ReportStatus } from './status-rules';
 
 const CAL: WorkCalendar = { workingDays: [1, 2, 3, 4, 5], holidays: [] };
 const who = (o: Partial<Parameters<typeof allowed>[1]> = {}) => ({ admin: false, submitter: false, reviewer: false, isOwnSubmission: false, ...o });
@@ -62,6 +62,11 @@ describe('who may', () => {
 });
 
 describe('overdue', () => {
+  it('a reopened report is never flagged overdue', () => {
+    expect(showsOverdue({ status: 'RETURNED', dueOn: '2027-01-05', reopenCount: 1 }, '2027-02-01')).toBe(false);
+    expect(showsOverdue({ status: 'RETURNED', dueOn: '2027-01-05', reopenCount: 0 }, '2027-02-01')).toBe(true);
+    expect(showsOverdue({ status: 'DRAFT', dueOn: '2027-01-05', reopenCount: 0 }, '2027-01-05')).toBe(false);
+  });
   it('only owed statuses, only after the due day', () => {
     expect(isOverdue('DRAFT', '2027-01-05', '2027-01-06')).toBe(true);
     expect(isOverdue('DRAFT', '2027-01-05', '2027-01-05')).toBe(false);
@@ -105,6 +110,17 @@ describe('reminders', () => {
     expect(keys({ openedLate: true }, '2027-01-02')).toEqual([]);
     expect(keys(late, '2027-01-13')).toEqual([]);
     expect(keys({ openedLate: true }, '2027-01-13')).toEqual([]);
+  });
+  it('a reopened report gets no overdue or weekly notices (like one opened late)', () => {
+    const reopened = { status: 'RETURNED' as ReportStatus, reopenCount: 1 };
+    expect(keys(reopened, '2027-01-06')).toEqual([]);
+    expect(keys(reopened, '2027-01-13')).toEqual([]);
+    expect(keys(reopened, '2027-03-03')).toEqual([]);
+    expect(keys({ status: 'RETURNED' as ReportStatus, reopenCount: 0 }, '2027-01-13')[0]).toBe('np:mr:overw1:r1:s1');
+  });
+  it('the review-wait reminder still goes for a report opened late', () => {
+    const sub = { status: 'SUBMITTED' as ReportStatus, submittedAt: '2027-01-12', submissionNo: 1, openedLate: true, openedOn: '2027-01-12' }; // Tuesday
+    expect(keys(sub, '2027-01-18')).toEqual(['np:mr:wait:r1:1:v1']);
   });
   it('nothing before working hours', () => {
     expect(keys({}, '2027-01-05', false)).toEqual([]);

@@ -327,7 +327,7 @@ await block('C. Omar fills in the project report and submits it', async () => {
 });
 
 await block('C. Approving before the 2nd of next month is refused', async () => {
-  const r = await api(S.sara, 'POST', `/monthly-reports/${projectReport.id}/approve`, {});
+  const r = await api(S.sara, 'POST', `/monthly-reports/${projectReport.id}/approve`, { version: (await detail(S.sara, projectReport.id)).report.version });
   check('409 with the opening date', r.status === 409 && /Approval opens on/.test(JSON.stringify(r.body)), JSON.stringify(r.body));
   const d = await detail(S.sara, projectReport.id);
   check('…and the page knows the date', d.can.approve === false && d.can.approvalOpensOn === `${M1}-02`, JSON.stringify(d.can));
@@ -373,7 +373,7 @@ await block('C. Omar changes it and submits again; the department report too', a
   const d = await detail(S.omar, deptReport.id);
   const longId = d.structure[0].fields.find((f) => f.type === 'LONG_TEXT').id;
   must(await api(S.omar, 'PUT', `/monthly-reports/${deptReport.id}/answers`, { answers: { [longId]: '<p>Northwind Logistics: deliveries on time.</p>', [numberField.id]: 21 }, version: d.report.version }), 'save');
-  must(await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/submit`, {}), 'submit dept');
+  must(await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/submit`, { version: (await detail(S.omar, deptReport.id)).report.version }), 'submit dept');
   check('the department report is Submitted', (await detail(S.omar, deptReport.id)).report.status === 'SUBMITTED');
 });
 
@@ -382,7 +382,7 @@ startServer(offsetTo(nextY, nextM, 2), { keep: true });
 await signInAll();
 let mgmt = null;
 await block('D. The 2nd of next month: Sara approves; Omar can’t approve his own', async () => {
-  check('Omar (the writer) can’t approve', (await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/approve`, {})).status >= 400);
+  check('Omar (the writer) can’t approve', (await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/approve`, { version: (await detail(S.omar, deptReport.id)).report.version })).status === 403);
   const { ctx, page } = await contextFor(S.sara);
   await page.goto(`${BASE}/monthly-reports/${projectReport.id}`);
   const bar = page.locator('[data-review-bar]');
@@ -396,7 +396,10 @@ await block('D. The 2nd of next month: Sara approves; Omar can’t approve his o
   })), JSON.stringify((await detail(S.sara, projectReport.id)).figuresNote));
   await shot(page, 'D1-approved');
   await ctx.close();
-  must(await api(S.sara, 'POST', `/monthly-reports/${deptReport.id}/approve`, {}), 'approve dept');
+  const deptVersion = (await detail(S.sara, deptReport.id)).report.version;
+  const stale = await api(S.sara, 'POST', `/monthly-reports/${deptReport.id}/approve`, { version: deptVersion - 1 });
+  check('approving an older copy than the newest is refused (409 REPORT_VERSION)', stale.status === 409 && stale.body?.error?.code === 'REPORT_VERSION', JSON.stringify(stale.body));
+  must(await api(S.sara, 'POST', `/monthly-reports/${deptReport.id}/approve`, { version: deptVersion }), 'approve dept');
   check('Omar is told it was approved', !!(await until(async () => (await notices(S.omar, 'MONTHLY_REPORT_APPROVED')).length === 2)));
 });
 

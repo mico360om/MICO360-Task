@@ -157,11 +157,13 @@ describe('monthly report service on the database', () => {
   });
 
   it('approval freezes the figures: a later change in the project leaves them as they were', async () => {
-    await service.act(sub2, ids.report, 'submit');
+    await service.act(sub2, ids.report, 'submit', { version: 3 });
     clock = new Date('2027-04-01T12:00:00Z');
-    await expect(service.act(rev, ids.report, 'approve')).rejects.toMatchObject({ status: 409, message: 'Approval opens on 2027-04-02.' });
+    await expect(service.act(rev, ids.report, 'approve', { version: 3 })).rejects.toMatchObject({ status: 409, message: 'Approval opens on 2027-04-02.' });
     clock = new Date('2027-04-02T05:00:00Z');
-    const done = await service.act(rev, ids.report, 'approve');
+    // A reviewer who read an older copy can't approve the newer one unseen.
+    await expect(service.act(rev, ids.report, 'approve', { version: 2 })).rejects.toMatchObject({ status: 409, code: 'REPORT_VERSION' });
+    const done = await service.act(rev, ids.report, 'approve', { version: 3 });
     expect(done.report.status).toBe('APPROVED');
     expect(done.figures!.tasks.opened).toBe(2);
     const p1 = await prisma.project.findUniqueOrThrow({ where: { id: ids.p1 } });
@@ -172,6 +174,21 @@ describe('monthly report service on the database', () => {
     expect(later.figuresNote.kind).toBe('final');
     const row = await prisma.monthlyReport.findUniqueOrThrow({ where: { id: ids.report } });
     expect(row).toMatchObject({ status: 'APPROVED', figuresFinal: true, approvedById: rev.id });
+  });
+
+  it('a reopen keeps the approved figures frozen, and the re-approval keeps them (no recompute)', async () => {
+    const admin = { id: (await w.user()).id, roles: ['ADMIN'] };
+    const before = await prisma.monthlyReport.findUniqueOrThrow({ where: { id: ids.report } });
+    const back = await service.act(admin, ids.report, 'reopen', { reason: 'The costs were for April' });
+    expect(back.report).toMatchObject({ status: 'RETURNED', reopenCount: 1, overdue: false });
+    expect(back.figures!.tasks.opened).toBe(2); // the project has 3 now: still the approved figures
+    await service.save(sub2, ids.report, { answers: { f_done: '<p>Floor 2 and 3 done, costs moved</p>' }, version: 3 });
+    await service.act(sub2, ids.report, 'submit', { version: 4 });
+    const again = await service.act(rev, ids.report, 'approve', { version: 4 });
+    expect(again.figures!.tasks.opened).toBe(2);
+    const row = await prisma.monthlyReport.findUniqueOrThrow({ where: { id: ids.report } });
+    expect(row).toMatchObject({ status: 'APPROVED', figuresFinal: true, reopenCount: 1 });
+    expect(row.figuresAt).toEqual(before.figuresAt);
   });
 
   it('a department counts each of its projects once; a project in two departments counts in each', async () => {

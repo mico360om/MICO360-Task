@@ -81,6 +81,11 @@ export interface SettingsInput {
 
 export interface SettingsView extends ScopeSettingsRow {
   distribution: { admins: boolean; managers: boolean; userIds: string[] };
+  /**
+   * The administrator who switched automatic building (or sending) on: automatic AI summaries count against their AI
+   * allowance. `active` false: no longer an active administrator, so automatic summaries are plain. Null: nobody yet.
+   */
+  autoBy: { id: string; name: string; active: boolean } | null;
 }
 
 export type TemplateView = TemplateRow & { assignments: number };
@@ -453,8 +458,16 @@ export function createSetupService(deps: SetupServiceDeps) {
     assertAdmin(v);
     await checkScope(scopeKey);
     const [row, rows] = await Promise.all([store.settings(scopeKey), store.distribution(scopeKey)]);
+    const autoById = row?.autoById ?? null;
+    let autoBy: SettingsView['autoBy'] = null;
+    if (autoById) {
+      const [person] = await store.people([autoById]);
+      const admins = await store.activeAdminIds();
+      autoBy = { id: autoById, name: person?.name ?? 'Removed person', active: !!person && admins.includes(autoById) };
+    }
     return {
       ...(row ?? { scopeKey, ...DEFAULT_SETTINGS }),
+      autoBy,
       distribution: {
         admins: rows.some((r) => r.kind === 'ADMINS'),
         managers: rows.some((r) => r.kind === 'MANAGERS'),

@@ -21,6 +21,7 @@ import type { ReportService, ReportViewer } from './report-service';
  *   PUT    /monthly-reports/:id/answers            save { answers, version } (needs the lock; 409 on a newer copy)
  *   POST   /monthly-reports/:id/lock               { takeOver? } the 5-minute editing lock
  *   POST   /monthly-reports/:id/submit|recall|start-review|return|approve|reopen
+ *                                                  submit / return / approve carry { version } — the copy the person saw (409 REPORT_VERSION when newer)
  *   POST   /monthly-reports/:id/comments           { fieldId?, body }
  *   GET    /monthly-reports/:id/history            every event, oldest first
  *   POST   /monthly-reports/:id/files              multipart: one file + fieldId
@@ -43,7 +44,10 @@ const trendQuery = z.object({ target: z.string().min(1).max(200), key: z.string(
 const answersBody = z.object({ answers: z.record(z.string().max(60), z.unknown()), version: z.number().int().min(0) }).strict();
 const lockBody = z.object({ takeOver: z.boolean().optional() }).strict();
 const reasonBody = z.object({ reason: z.string().max(4000) }).strict();
-const returnBody = z.object({ reason: z.string().max(4000), comments: z.array(z.object({ fieldId: z.string().max(60), body: z.string().max(4000) }).strict()).max(100).optional() }).strict();
+/** The copy the person was looking at: required by the service for submit / return / approve (checked after access, so outsiders still get 404). */
+const version = z.number().int().min(0).optional();
+const versionBody = z.object({ version }).strict();
+const returnBody = z.object({ reason: z.string().max(4000), version, comments: z.array(z.object({ fieldId: z.string().max(60), body: z.string().max(4000) }).strict()).max(100).optional() }).strict();
 const commentBody = z.object({ fieldId: z.string().max(60).nullable().optional(), body: z.string().max(4000) }).strict();
 const empty = z.object({}).strict();
 
@@ -98,8 +102,8 @@ export async function registerMonthlyReportRoutes(app: FastifyInstance, deps: Mo
   app.post('/monthly-reports/:id/lock', auth, async (req) => ({ data: await service.lock(await viewer(req), rid(req), lockBody.parse(req.body ?? {}).takeOver === true) }));
 
   app.post('/monthly-reports/:id/submit', auth, async (req) => {
-    empty.parse(req.body ?? {});
-    return { data: await service.act(await viewer(req), rid(req), 'submit') };
+    const body = versionBody.parse(req.body ?? {});
+    return { data: await service.act(await viewer(req), rid(req), 'submit', body) };
   });
   app.post('/monthly-reports/:id/recall', auth, async (req) => {
     empty.parse(req.body ?? {});
@@ -111,8 +115,8 @@ export async function registerMonthlyReportRoutes(app: FastifyInstance, deps: Mo
   });
   app.post('/monthly-reports/:id/return', auth, async (req) => ({ data: await service.act(await viewer(req), rid(req), 'return', returnBody.parse(req.body ?? {})) }));
   app.post('/monthly-reports/:id/approve', auth, async (req) => {
-    empty.parse(req.body ?? {});
-    return { data: await service.act(await viewer(req), rid(req), 'approve') };
+    const body = versionBody.parse(req.body ?? {});
+    return { data: await service.act(await viewer(req), rid(req), 'approve', body) };
   });
   app.post('/monthly-reports/:id/reopen', auth, async (req) => ({ data: await service.act(await viewer(req), rid(req), 'reopen', reasonBody.parse(req.body ?? {})) }));
   app.post('/monthly-reports/:id/comments', auth, async (req, reply) => reply.status(201).send({ data: await service.comment(await viewer(req), rid(req), commentBody.parse(req.body ?? {})) }));

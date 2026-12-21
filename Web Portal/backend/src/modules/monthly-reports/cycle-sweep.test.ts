@@ -207,6 +207,20 @@ describe('reminders', () => {
     expect(await w.sweep.run()).toEqual({ opened: 0, reminded: 0 });
   });
 
+  it('a reopened report (back with its writers long after the due day) gets no overdue or weekly notices', async () => {
+    const w = await world();
+    w.setNow(at('2027-03-20', '09:00'));
+    await w.sweep.run();
+    const id = w.mem.reports()[0]!.id;
+    w.mem.patchReport(id, { status: 'RETURNED', reopenCount: 1 });
+    const n = w.sent.length;
+    for (const day of ['2027-04-06', '2027-04-13', '2027-05-04']) {
+      w.setNow(at(day, '09:00'));
+      await w.sweep.run();
+    }
+    expect(w.sent.slice(n).filter((s) => s.type === MONTHLY_REPORT_OVERDUE)).toEqual([]);
+  });
+
   it('a paused assignment, or a target taken out of it, gets no more reminders for its open reports', async () => {
     const w = await world();
     w.setNow(at('2027-03-20', '09:00'));

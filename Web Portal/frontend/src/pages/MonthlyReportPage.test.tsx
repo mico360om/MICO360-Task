@@ -219,6 +219,49 @@ describe('MonthlyReportPage — reviewing', () => {
     expect(approve).toHaveAttribute('aria-describedby', reason.id);
   });
 
+  it('Approve and Return name the copy on the screen; a newer copy is refused and the page offers Reload', async () => {
+    server(detail({ ...reviewer, version: 7, can: { edit: false, submit: false, comment: true, return: true, approve: true, approvalOpensOn: null } }));
+    const real = fetch;
+    let stale = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const u = String(url);
+        if (u.endsWith('/approve') || u.endsWith('/return')) {
+          calls.push({ url: u, method: 'POST', body: JSON.parse(String(init?.body ?? '{}')) });
+          if (stale) return problem(409, 'REPORT_VERSION', 'This report changed since you opened it. Reload it to read the latest copy, then try again.', { version: 9 });
+          return json({ data: detail({ ...reviewer, status: 'APPROVED', version: 9, can: { edit: false, submit: false } }) });
+        }
+        return real(url, init);
+      }),
+    );
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(calls.find((c) => c.url.endsWith('/approve'))!.body).toEqual({ version: 7 });
+    const banner = await screen.findByText('This report changed since you opened it. Reload to read the latest copy before you approve or return it.');
+    const box = banner.closest('[role="alert"]') as HTMLElement;
+    expect(within(box).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    // Reload reads the newest copy (version 9), and Approve then names it.
+    current = detail({ ...reviewer, version: 9, can: { edit: false, submit: false, comment: true, return: true, approve: true, approvalOpensOn: null } });
+    stale = false;
+    await userEvent.click(within(box).getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(screen.queryByText(/This report changed since you opened it/)).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/approve')).map((c) => c.body)).toEqual([{ version: 7 }, { version: 9 }]));
+  });
+
+  it('Return sends the reason with the version on the screen', async () => {
+    server(detail({ ...reviewer, version: 4, can: { edit: false, submit: false, comment: true, return: true } }));
+    const real = fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (String(url).endsWith('/return') ? (calls.push({ url: String(url), method: 'POST', body: JSON.parse(String(init?.body ?? '{}')) }), json({ data: detail({ ...reviewer, status: 'RETURNED', version: 4 }) })) : real(url, init))));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Return for changes' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByRole('textbox'), 'Please add the photos.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Return' }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/return'))?.body).toEqual({ reason: 'Please add the photos.', version: 4 }));
+  });
+
   it('your own submission: Approve is disabled — someone else must approve it', async () => {
     server(detail({ status: 'SUBMITTED', role: { submitter: true, reviewer: true, admin: true }, can: { edit: false, submit: false, recall: true, comment: true, return: true, reopen: false, approve: false, approvalOpensOn: null, approveBlockedOwn: true } }));
     renderPage();
@@ -303,7 +346,7 @@ describe('MonthlyReportPage — review fixes', () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         const u = String(url);
         if (u.endsWith('/submit')) {
-          calls.push({ url: u, method: 'POST' });
+          calls.push({ url: u, method: 'POST', body: JSON.parse(String(init?.body ?? '{}')) });
           return json({ data: detail({ status: 'SUBMITTED', version: serverVersion }) });
         }
         if (u.endsWith('/answers') && first) {
@@ -328,6 +371,8 @@ describe('MonthlyReportPage — review fixes', () => {
     expect(saves().map((s) => (s.body as { version: number }).version)).toEqual([3, 4]);
     expect((saves()[1]!.body as { answers: Record<string, unknown> }).answers.f_summary).toBe('Northwind handover doneab');
     expect(screen.queryByText(/Someone saved a newer copy/)).toBeNull();
+    // Submit names the copy the last save made.
+    expect(calls.find((c) => c.url.endsWith('/submit'))!.body).toEqual({ version: 5 });
   });
 
   it('no save goes out while a file is being removed; the next save leaves the file out', async () => {

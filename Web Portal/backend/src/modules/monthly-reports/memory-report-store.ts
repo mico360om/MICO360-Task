@@ -402,6 +402,10 @@ export function createMemoryReportStore(seed: {
     patchReport(rid: string, change: Partial<MemoryReport>) {
       Object.assign(reports.find((r) => r.id === rid)!, clone(change));
     },
+    /** Change a person directly (made inactive, say). */
+    patchPerson(pid: string, change: Partial<SetupPerson>) {
+      Object.assign((seed.people ?? []).find((p) => p.id === pid)!, change);
+    },
     files: () => clone(files),
     management: () => clone(management),
     summaryCacheSize: () => summaryCache.size,

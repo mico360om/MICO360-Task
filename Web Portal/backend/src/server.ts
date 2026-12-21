@@ -3909,6 +3909,8 @@ async function main(): Promise<void> {
     },
     notify: (n, opts) => notificationService.notify(n, opts),
     claimKey: monthlyReportClaim,
+    // Automatic sending waits for the company's working day to start (its notification hours), like the reminders.
+    workStart: async (companyId) => (await notifyPolicy.rules(companyId)).hours.start,
     files: monthlyReportFiles,
     pdfBrand: async (companyId) => companyBranding.pdf(await companyBranding.forCompany(companyId)),
   });

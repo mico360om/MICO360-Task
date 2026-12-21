@@ -21,6 +21,14 @@ export function isOverdue(status: ReportStatus, dueOn: string, today: string): b
   return OWED.includes(status) && today > dueOn;
 }
 
+/**
+ * The Overdue flag a list or page shows. A reopened report (reopenCount > 0) is back with its writers long after its
+ * due day by an administrator's choice: it is never flagged overdue (final-review ruling).
+ */
+export function showsOverdue(r: { status: ReportStatus; dueOn: string; reopenCount: number }, today: string): boolean {
+  return r.reopenCount === 0 && isOverdue(r.status, r.dueOn, today);
+}
+
 const MOVES: Record<Action, Partial<Record<ReportStatus, ReportStatus>>> = {
   save: { PENDING: 'DRAFT', DRAFT: 'DRAFT', RETURNED: 'RETURNED' },
   submit: { PENDING: 'SUBMITTED', DRAFT: 'SUBMITTED', RETURNED: 'SUBMITTED' },
@@ -84,6 +92,8 @@ export interface ReminderReport {
   openedOn: string;
   dueOn: string;
   openedLate: boolean;
+  /** How many times an administrator reopened it: a reopened report gets no overdue or weekly notices. */
+  reopenCount?: number;
   status: ReportStatus;
   /** The day (or ISO instant, whose first ten characters are the day) the current submission was sent, in the company's zone. */
   submittedAt: string | Date | null;
@@ -102,7 +112,8 @@ const dayOf = (v: string | Date): string => (typeof v === 'string' ? v : v.toISO
 
 /**
  * The reminders that belong to `today` (callers claim each key in reminder_logs, so a key is sent once).
- * Nothing before the company's working hours (`hourOk`). A report opened late gets only the open notice and the due-day one.
+ * Nothing before the company's working hours (`hourOk`). A report opened late gets only the open notice, the due-day one and
+ * (once submitted) the review-wait one; a reopened report gets no overdue or weekly notices.
  */
 export function reminderKeys(
   r: ReminderReport,
@@ -124,14 +135,14 @@ export function reminderKeys(
     if (!r.openedLate) {
       if (today === shiftDay(r.dueOn, -3)) add('due3', people.submitters, MONTHLY_REPORT_DUE);
       if (today === shiftDay(r.dueOn, -1)) add('due1', people.submitters, MONTHLY_REPORT_DUE);
-      const late = daysBetween(r.dueOn, today);
+      const late = (r.reopenCount ?? 0) > 0 ? 0 : daysBetween(r.dueOn, today);
       if (late === 1) add('over', [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], MONTHLY_REPORT_OVERDUE);
       else if (late > 1 && (late - 1) % 7 === 0) {
         add(`overw${(late - 1) / 7}`, [...people.submitters, ...people.reviewers.filter((u) => !people.submitters.includes(u))], MONTHLY_REPORT_OVERDUE);
       }
     }
-  } else if (WAITING.includes(r.status) && !r.openedLate && r.submittedAt) {
-    // openedLate silences everything but open/due0 — those only matter while the report is owed.
+  } else if (WAITING.includes(r.status) && r.submittedAt) {
+    // Design §7 silences only overdue and weekly notices for a late cycle: its reviewers are still reminded.
     if (workingDaysBetween(dayOf(r.submittedAt), today, cal) > REVIEW_WAIT_WORKING_DAYS) {
       add('wait', people.reviewers, MONTHLY_REPORT_REVIEW_WAITING, `${r.submissionNo}:`);
     }

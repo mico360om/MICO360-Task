@@ -56,6 +56,8 @@
   "{name} is editing this report right now.": "يقوم {name} بتعديل هذا التقرير الآن.",
   "Someone saved a newer copy of this report. Open it again to see the changes.": "حفظ شخص آخر نسخة أحدث من هذا التقرير. افتحه مرة أخرى لرؤية التغييرات.",
   "This report changed meanwhile. Open it again and try once more.": "تغيّر هذا التقرير في هذه الأثناء. افتحه مرة أخرى وحاول من جديد.",
+  "This report changed since you opened it. Reload it to read the latest copy, then try again.": "تغيّر هذا التقرير منذ أن فتحته. أعد تحميله لقراءة أحدث نسخة، ثم حاول مرة أخرى.",
+  "Reload the report and try again.": "أعد تحميل التقرير وحاول مرة أخرى.",
   "Fill in these fields before you submit: {fields}.": "املأ هذه الحقول قبل التقديم: {fields}.",
   "Approval opens on {date}.": "يبدأ الاعتماد في {date}.",
   "A comment needs 1 to {count} characters.": "يجب أن يتكون التعليق من 1 إلى {count} حرفًا.",
