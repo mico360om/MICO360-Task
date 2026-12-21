@@ -1,7 +1,7 @@
 import type { MatrixCell, MatrixColour, MatrixKind } from '../../api/monthly-reports';
 import { fmtNumber } from '../../lib/i18n/format';
 import { msg, t } from '../../lib/i18n';
-import { Badge, badgeToneClass, type BadgeTone } from '../ui/Badge';
+import { HEALTH_FIELD, healthClass } from '../../lib/colour-classes';
 import { fieldClass } from '../ui/Field';
 import { NumberBox } from './NumberBox';
 
@@ -13,10 +13,19 @@ import { NumberBox } from './NumberBox';
 
 export const MATRIX_COLOURS: readonly MatrixColour[] = ['GREEN', 'AMBER', 'RED'];
 const COLOUR_WORDS: Record<MatrixColour, string> = { GREEN: msg('Green'), AMBER: msg('Amber'), RED: msg('Red') };
-const COLOUR_TONE: Record<MatrixColour, BadgeTone> = { GREEN: 'success', AMBER: 'warning', RED: 'danger' };
 export const colourWord = (c: MatrixColour): string => t(COLOUR_WORDS[c]);
 
 const isColour = (v: unknown): v is MatrixColour => MATRIX_COLOURS.includes(v as MatrixColour);
+/** A colour as it is read: its word on its colour, the same three as a project's health. */
+export function ColourChip({ colour, word }: { colour: MatrixColour; word?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ${healthClass(colour)!.chip}`}>
+      <span className={`h-1.5 w-1.5 flex-none rounded-full ${healthClass(colour)!.dot}`} aria-hidden="true" />
+      {word ?? colourWord(colour)}
+    </span>
+  );
+}
+
 /** The answer in one cell, when it is the kind its column has. */
 export function cellOf(kind: MatrixKind, v: unknown): MatrixCell | null {
   if (kind === 'rating') return isColour(v) ? v : null;
@@ -28,7 +37,7 @@ export function cellOf(kind: MatrixKind, v: unknown): MatrixCell | null {
 /** A cell as it is read: a colour is always its word on its colour, never the colour alone. */
 export function MatrixCellText({ kind, value }: { kind: MatrixKind; value: MatrixCell | null }) {
   if (value === null) return <span className="text-ink-3">{'—'}</span>;
-  if (kind === 'rating') return <Badge dot tone={COLOUR_TONE[value as MatrixColour]}>{colourWord(value as MatrixColour)}</Badge>;
+  if (kind === 'rating') return <ColourChip colour={value as MatrixColour} />;
   if (kind === 'yesno') return <span>{value ? t('Yes') : t('No')}</span>;
   if (kind === 'number') return <span dir="ltr" className="tabular-nums">{fmtNumber(value as number)}</span>;
   return <span dir="auto" className="[overflow-wrap:anywhere]">{String(value)}</span>;
@@ -51,7 +60,7 @@ function CellInput({ kind, value, name, onChange }: { kind: MatrixKind; value: M
       data-colour={value ?? undefined}
       value={(value as string | null) ?? ''}
       onChange={(e) => onChange(isColour(e.target.value) ? e.target.value : null)}
-      className={`${fieldClass(false, 'w-28')} ${value === null ? '' : `!font-semibold ${badgeToneClass(COLOUR_TONE[value as MatrixColour]).replace(/(^| )/g, '$1!')}`}`}
+      className={`${fieldClass(false, 'w-28')} ${value === null ? '' : `!font-semibold ${HEALTH_FIELD[value as MatrixColour]}`}`}
     >
       {/* The list itself keeps the page's own colours: only the chosen cell is tinted. */}
       <option value="" className="bg-surface text-ink">{'—'}</option>

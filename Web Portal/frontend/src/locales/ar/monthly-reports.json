@@ -627,7 +627,6 @@
   "Row {n} label": "اسم الصف {n}",
   "Sales": "المبيعات",
   "row {n}": "الصف {n}",
-  "Row": "الصف",
   "{row}, {column}": "{row}، {column}",
   "{name} can have at most {n} rows.": "يمكن أن يحتوي {name} على {n} صفًا على الأكثر.",
   "{name} needs at least 1 row.": "يحتاج {name} إلى صف واحد على الأقل."

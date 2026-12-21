@@ -72,6 +72,13 @@ export function priorityClass(p: string | null | undefined): ToneClasses {
   return PRIORITY_CLASS[(p ?? '') as PriorityLevel] ?? PRIORITY_CLASS.NORMAL;
 }
 
+/** A select or box tinted with a health colour (over the field's own colours). Written out: Tailwind reads only whole class names. */
+export const HEALTH_FIELD: Record<'GREEN' | 'AMBER' | 'RED', string> = {
+  GREEN: '!bg-health-ok-soft !text-health-ok',
+  AMBER: '!bg-health-risk-soft !text-health-risk',
+  RED: '!bg-health-late-soft !text-health-late',
+};
+
 /** The Management page's GREEN / AMBER / RED or the Timeline's on-track / at-risk / late (null: no health, e.g. no target). */
 export function healthClass(h: string): ToneClasses | null {
   const level = healthLevel(h);

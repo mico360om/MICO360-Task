@@ -34,6 +34,8 @@ describe('answering a matrix', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Cost, Action' }), 'Ask');
     expect(onValue).toHaveBeenLastCalledWith({ time: { lvl: 'RED', ok: false }, cost: { n: 0, act: 'Ask' } });
     expect(screen.getByRole('combobox', { name: 'Time, How likely' })).toHaveAttribute('data-colour', 'RED');
+    // Whole class names: the stylesheet only has those written out.
+    expect(screen.getByRole('combobox', { name: 'Time, How likely' })).toHaveClass('!bg-health-late-soft');
   });
   it('clearing the last cell of a row takes the row out', async () => {
     const onValue = vi.fn();

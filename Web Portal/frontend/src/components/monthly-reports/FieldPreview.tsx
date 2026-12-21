@@ -1,7 +1,7 @@
 import type { AutoBlock, MatrixKind, TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
 import { currentLang, t } from '../../lib/i18n';
 import { autoBlockLabel } from '../../lib/monthly-reports';
-import { Badge } from '../ui/Badge';
+import { ColourChip } from './MatrixField';
 import { RequiredMark, fieldClass } from '../ui/Field';
 
 const BOX = fieldClass(false, 'w-full');
@@ -136,9 +136,9 @@ export function FieldPreview({ field, lang = currentLang() }: { field: TemplateF
         const cell = (kind: MatrixKind) =>
           kind === 'rating' ? (
             <span className="inline-flex flex-wrap gap-1">
-              <Badge tone="success">{w('Green', t('Green'))}</Badge>
-              <Badge tone="warning">{w('Amber', t('Amber'))}</Badge>
-              <Badge tone="danger">{w('Red', t('Red'))}</Badge>
+              <ColourChip colour="GREEN" word={w('Green', t('Green'))} />
+              <ColourChip colour="AMBER" word={w('Amber', t('Amber'))} />
+              <ColourChip colour="RED" word={w('Red', t('Red'))} />
             </span>
           ) : kind === 'yesno' ? (
             <span className="text-xs text-ink-2">{w('Yes', t('Yes'))} / {w('No', t('No'))}</span>
