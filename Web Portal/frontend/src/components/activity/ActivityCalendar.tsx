@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
-import { activityApi, type ActivityKind, type ApiActivity } from '../../api/activity';
+import { activityApi, type ActivityFilters, type ActivityKind, type ApiActivity } from '../../api/activity';
 import { useAuthStore } from '../../stores/auth-store';
 import { readUserValue, writeUserValue } from '../../lib/user-storage';
 import { useDateSettings } from '../../lib/useDatePrefs';
@@ -41,9 +41,12 @@ const fullDay = (key: string) =>
  */
 export function ActivityCalendar({
   kind,
+  filters: others = {},
   renderRow,
 }: {
   kind: ActivityKind | '';
+  /** The page's other filters: the calendar follows them all but the period (its days are its own). */
+  filters?: Omit<ActivityFilters, 'kind'>;
   kindLabel?: string;
   /** One of the day's changes, as the list shows it (with the time of day in the site's zone). */
   renderRow: (a: ApiActivity, timeZone: string) => ReactNode;
@@ -66,16 +69,16 @@ export function ActivityCalendar({
   };
 
   const countsQ = useQuery({
-    queryKey: ['activity', 'days', period.from, period.to, kind],
-    queryFn: () => activityApi(apiClient).days(period.from, period.to, kind),
+    queryKey: ['activity', 'days', period.from, period.to, kind, others],
+    queryFn: () => activityApi(apiClient).days(period.from, period.to, { ...others, kind }),
     placeholderData: keepPreviousData,
   });
   const counts = useMemo(() => new Map((Array.isArray(countsQ.data) ? countsQ.data : []).map((c) => [c.day, c.count])), [countsQ.data]);
   const max = Math.max(0, ...counts.values());
 
   const dayQ = useInfiniteQuery({
-    queryKey: ['activity', 'day', day, kind],
-    queryFn: ({ pageParam }) => activityApi(apiClient).day(day, { kind, before: pageParam }),
+    queryKey: ['activity', 'day', day, kind, others],
+    queryFn: ({ pageParam }) => activityApi(apiClient).day(day, { ...others, kind, before: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next ?? undefined,
   });

@@ -1,9 +1,10 @@
 import { clockText, dateTimeText } from '../lib/i18n/day-words-l10n';
-import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
-import { activityApi, type ActivityKind, type ApiActivity } from '../api/activity';
+import { activityApi, type ActivityFilters, type ActivityKind, type ActivityStatusFilter, type ApiActivity } from '../api/activity';
+import { projectsApi } from '../api/projects';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Avatar } from '../components/ui/Avatar';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -13,68 +14,144 @@ import { TaskDrawerContainer } from '../components/TaskDrawerContainer';
 import { TaskKeyButton } from '../components/TaskKey';
 import { relativeTime } from '../lib/relative-time';
 import { FirstStepsActions, FirstStepsIcon, useNoProjectsYet } from '../components/FirstSteps';
+import { ActivityBreakdowns } from '../components/activity/ActivityBreakdowns';
 import { ActivityCalendar } from '../components/activity/ActivityCalendar';
-import { ACTIVITY_VIEW_PREF } from '../lib/activity-calendar';
+import { ActivityFigures, FIGURES_GRID } from '../components/activity/ActivityFigures';
+import { ActivityFilterBar, KIND_LABELS, type ActivityFilterValues } from '../components/activity/ActivityFilterBar';
+import { ActivityTasks } from '../components/activity/ActivityTasks';
+import { useDepartmentList } from '../components/departments/DepartmentFilter';
+import { projectOption } from '../components/project-option';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { periodFromParams } from '../lib/activity-period';
+import { departmentQuery, keepKnown, NO_DEPARTMENT } from '../lib/department-filter';
+import { todayKey } from '../lib/due-date';
+import { rangeDays } from '../lib/report-range';
+import { STATUS_ORDER } from '../lib/taskStatus';
+import { TOUCH_TALL } from '../lib/touch';
+import { ACTIVITY_CHARTS_PREF, ACTIVITY_VIEW_PREF } from '../lib/activity-calendar';
+import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { readUserValue, writeUserValue } from '../lib/user-storage';
 import { useAuthStore } from '../stores/auth-store';
 import { DENSE_TEXT } from '../lib/density-tokens';
 import { ACTION_DOT, ACTION_TONE, ACTION_VERB, PROJECT_LINES, activityDayHeader, detailOf, titleOf } from '../lib/activity-lines';
 import { msg, t } from '../lib/i18n';
 
-const FILTERS: { value: ActivityKind | ''; label: string }[] = [
-  { value: '', label: msg('All') },
-  { value: 'CREATED', label: msg('Created') },
-  { value: 'MOVED', label: msg('Moved') },
-  { value: 'COMPLETED', label: msg('Completed') },
-  { value: 'ASSIGNED', label: msg('Assigned') },
-];
-/** "No created activity" — each filter's own empty title (its label, lower case, as before). */
-const NO_KIND_ACTIVITY: Partial<Record<string, string>> = {
+/** "No created activity" — with only a kind picked, its own empty title. */
+const NO_KIND_ACTIVITY: Record<ActivityKind, string> = {
   CREATED: msg('No created activity'),
   MOVED: msg('No moved activity'),
   COMPLETED: msg('No completed activity'),
   ASSIGNED: msg('No assigned activity'),
 };
-/** List (the newest 50) or Calendar (1.22). */
-type View = 'list' | 'calendar';
+const NO_MATCH = msg('No matching activity');
+/** List (every change, newest first), Tasks (each task that changed in the period, 21 Dec 2026) or Calendar (1.22). */
+type View = 'list' | 'tasks' | 'calendar';
 const VIEWS: { value: View; label: string }[] = [
   { value: 'list', label: msg('List') },
+  { value: 'tasks', label: msg('Tasks') },
   { value: 'calendar', label: msg('Calendar') },
 ];
-
+const viewOf = (saved: string | null): View => VIEWS.find((v) => v.value === saved)?.value ?? 'list';
+const STATUSES: ActivityStatusFilter[] = [...STATUS_ORDER, 'OVERDUE'];
+/** An id in the address that isn't on its list (another company was picked since) is no filter. */
+const listed = (id: string | null, options: { id: string }[] | null) => (id && (!options || options.some((o) => o.id === id)) ? id : '');
 
 export function ActivityPage() {
-  // List (the newest 50, as ever) or Calendar (1.22): remembered for this person on this browser.
+  // The view, and whether the charts show, are remembered for this person on this browser.
   const userId = useAuthStore((s) => s.user?.id);
-  const [view, setViewState] = useState<View>(() => (readUserValue(useAuthStore.getState().user?.id, ACTIVITY_VIEW_PREF) === 'calendar' ? 'calendar' : 'list'));
+  const [view, setViewState] = useState<View>(() => viewOf(readUserValue(useAuthStore.getState().user?.id, ACTIVITY_VIEW_PREF)));
   const setView = (next: View) => {
     setViewState(next);
     writeUserValue(userId, ACTIVITY_VIEW_PREF, next);
   };
-  const q = useQuery({ queryKey: ['activity'], queryFn: () => activityApi(apiClient).recent(), enabled: view === 'list' });
-  const [filter, setFilter] = useState<ActivityKind | ''>('');
+  const wide = useMediaQuery('(min-width: 48em)', true);
+  const [savedCharts, setSavedCharts] = useState<string | null>(() => readUserValue(useAuthStore.getState().user?.id, ACTIVITY_CHARTS_PREF));
+  // On a phone they start folded away: the figures, then the list.
+  const charts = savedCharts ? savedCharts === 'shown' : wide;
+  const setCharts = (on: boolean) => {
+    const next = on ? 'shown' : 'hidden';
+    setSavedCharts(next);
+    writeUserValue(userId, ACTIVITY_CHARTS_PREF, next);
+  };
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   // 1.34.1 (review 7 Dec 2026, row 67 item 1): the list's days are the company's, as the Activity calendar's.
   const timeZone = useCompanyTimeZone();
+  const today = todayKey(timeZone);
 
-  const rows = (q.data ?? []).filter(
-    (a) => !filter || a.action === filter || (filter === 'COMPLETED' && (a.action === 'REOPENED' || a.action === 'APPROVED')),
-  );
+  // The period and the filters are in the address: a reload or a shared link keeps them.
+  const [params, setParams] = useSearchParams();
+  const setParam = (changes: Record<string, string>) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(changes)) {
+          if (v) next.set(k, v);
+          else next.delete(k);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  const { period, range } = periodFromParams(params, today);
 
+  const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
+  const peopleQ = useQuery({ queryKey: ['activity', 'people'], queryFn: () => activityApi(apiClient).people() });
+  const departmentsQ = useDepartmentList();
+  const projects = Array.isArray(projectsQ.data) ? projectsQ.data : null;
+  const people = Array.isArray(peopleQ.data) ? peopleQ.data : null;
+  const departments = Array.isArray(departmentsQ.data) ? departmentsQ.data : null;
+  const asked = (params.get('department') ?? '').split(',').filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)).slice(0, 50);
+  const chosen = { ids: asked.filter((id) => id !== NO_DEPARTMENT), none: asked.includes(NO_DEPARTMENT) };
+  const kind = (Object.keys(KIND_LABELS) as ActivityKind[]).find((k) => k === params.get('kind')) ?? '';
+  const status = STATUSES.find((s) => s === params.get('status')) ?? '';
+  const on: ActivityFilterValues = {
+    q: (params.get('q') ?? '').trim().slice(0, 200),
+    projectId: listed(params.get('project'), projects),
+    personId: listed(params.get('person'), people),
+    departments: departments ? keepKnown(chosen, new Set(departments.map((d) => d.id))) : chosen,
+    kind,
+    status,
+  };
+  const others: Omit<ActivityFilters, 'kind'> = { q: on.q, projectId: on.projectId, userId: on.personId, departmentIds: departmentQuery(on.departments), status };
+  const filters: ActivityFilters = { ...others, kind };
+  const narrowed = Object.values(others).some(Boolean);
+  const filtered = narrowed || !!kind;
+  const showAll = () => setParam({ q: '', project: '', person: '', department: '', kind: '', status: '' });
+  const widen = rangeDays(range) < 30 ? () => setParam({ period: 'last30', from: '', to: '' }) : undefined;
+  /** A figure that is tasks: its filter, in the Tasks view. */
+  const showTasks = (changes: Record<string, string> = {}) => {
+    if (Object.keys(changes).length) setParam(changes);
+    setView('tasks');
+  };
+
+  const overviewQ = useQuery({
+    queryKey: ['activity', 'summary', range.from, range.to, filters],
+    queryFn: () => activityApi(apiClient).summary(range.from, range.to, filters),
+    placeholderData: keepPreviousData,
+  });
+  const overview = overviewQ.data?.figures ? overviewQ.data : null;
+
+  // The list, 50 at a time ("Show older"), over the same days and filters.
+  const q = useInfiniteQuery({
+    queryKey: ['activity', 'feed', range.from, range.to, filters],
+    queryFn: ({ pageParam }) => activityApi(apiClient).feed({ from: range.from, to: range.to, ...filters, before: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next ?? undefined,
+    placeholderData: keepPreviousData,
+    enabled: view === 'list',
+  });
   const groups = useMemo(() => {
     const m = new Map<string, ApiActivity[]>();
-    for (const a of rows) {
+    for (const a of (q.data?.pages ?? []).flatMap((p) => p.data)) {
       const h = activityDayHeader(a.createdAt, timeZone);
       (m.get(h) ?? m.set(h, []).get(h)!).push(a);
     }
     return [...m.entries()];
-  }, [rows, timeZone]);
+  }, [q.data, timeZone]);
 
-  const nothingYet = view === 'list' && q.isSuccess && (q.data ?? []).length === 0 && !filter;
+  // Nobody has changed anything (the last year): no figures or filters over an empty page.
+  const nothingYet = people?.length === 0 && !filtered && groups.length === 0 && !q.isPending;
   const noProjectsYet = useNoProjectsYet();
-
-  const chip = (active: boolean) =>
-    `rounded-full px-3 py-1 text-xs font-medium transition-colors touch-wide:!min-h-11 touch-wide:!min-w-11 ${active ? 'bg-brand text-white shadow-brand' : 'border border-line text-ink-2 hover:bg-ground'}`;
 
   return (
     // The full content width, like the other list pages (owner, 19 Nov: "increase width"); the
@@ -82,49 +159,74 @@ export function ActivityPage() {
     <div>
       <PageHeader eyebrow={t('Workspace')} title={t('Activity')} subtitle={t('Who did what, across your tasks and projects.')} />
 
-      {/* Nothing to filter yet (the feed came back empty): no filters over an empty page. */}
       {nothingYet ? null : (
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex flex-wrap gap-1.5">
-            {FILTERS.map((f) => (
-              <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)} className={chip(filter === f.value)}>{t(f.label)}</button>
-            ))}
+        <>
+          <ActivityFilterBar
+            period={period}
+            range={range}
+            today={today}
+            filters={on}
+            projects={[...(projects ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en')).map(projectOption)}
+            people={(people ?? []).map((p) => ({ value: p.id, label: p.name }))}
+            departments={departments ?? []}
+            onChange={setParam}
+          />
+          <section aria-label={t('Figures for the period')} className={`mb-5 flex flex-col gap-3 transition-opacity ${overviewQ.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={overviewQ.isPlaceholderData || undefined}>
+            {overview ? (
+              <>
+                <ActivityFigures
+                  data={overview}
+                  range={range}
+                  kind={kind}
+                  overdueOn={status === 'OVERDUE'}
+                  onKind={(k) => setParam({ kind: k })}
+                  onTasks={() => showTasks()}
+                  onOverdue={() => (status === 'OVERDUE' ? setParam({ status: '' }) : showTasks({ status: 'OVERDUE' }))}
+                />
+                <button type="button" aria-expanded={charts} onClick={() => setCharts(!charts)} className={`inline-flex min-h-8 items-center gap-1.5 self-start rounded-lg px-1 text-sm font-semibold text-brand hover:underline ${TOUCH_TALL}`}>
+                  {charts ? t('Hide trends and breakdowns') : t('Show trends and breakdowns')}
+                </button>
+                {charts ? (
+                  <ActivityBreakdowns
+                    data={overview}
+                    range={range}
+                    kind={kind}
+                    status={status}
+                    projectId={on.projectId}
+                    onKind={(k) => setParam({ kind: k })}
+                    onStatus={(s) => (s ? showTasks({ status: s }) : setParam({ status: '' }))}
+                    onProject={(id) => setParam({ project: id })}
+                  />
+                ) : null}
+              </>
+            ) : overviewQ.isError ? (
+              <LoadError what={t('the figures')} onRetry={() => void overviewQ.refetch()} />
+            ) : (
+              <div className={FIGURES_GRID} aria-hidden="true">
+                {Array.from({ length: 7 }).map((_, i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}
+              </div>
+            )}
+          </section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div role="group" aria-label={t('View')} className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.value}
+                  type="button"
+                  aria-pressed={view === v.value}
+                  onClick={() => setView(v.value)}
+                  className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${view === v.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
+                >
+                  {t(v.label)}
+                </button>
+              ))}
+            </div>
+            {view === 'calendar' ? <p className="text-xs text-ink-2">{t('The calendar has its own dates; the period above is for the figures.')}</p> : null}
           </div>
-          <div role="group" aria-label={t('View')} className="ms-auto inline-flex rounded-xl border border-line bg-surface p-0.5">
-            {VIEWS.map((v) => (
-              <button
-                key={v.value}
-                type="button"
-                aria-pressed={view === v.value}
-                onClick={() => setView(v.value)}
-                className={`h-8 rounded-lg px-3 text-sm font-medium transition-colors touch-wide:h-11 ${view === v.value ? 'bg-brand text-white' : 'text-ink-2 hover:bg-ground hover:text-ink'}`}
-              >
-                {t(v.label)}
-              </button>
-            ))}
-          </div>
-        </div>
+        </>
       )}
 
-      {view === 'calendar' ? (
-        <ActivityCalendar
-          kind={filter}
-          kindLabel={FILTERS.find((f) => f.value === filter)?.label}
-          renderRow={(a, timeZone) => <ActivityRow key={a.id} a={a} onOpenTask={setOpenTaskId} clockIn={timeZone} />}
-        />
-      ) : q.isLoading ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-lg" />)}
-        </div>
-      ) : q.isError ? (
-        <LoadError what={t('activity')} onRetry={() => void q.refetch()} />
-      ) : rows.length === 0 && filter ? (
-        // The feed has entries, just none of this kind: say that, not "no activity yet".
-        <EmptyState
-          title={t(NO_KIND_ACTIVITY[filter] ?? 'No matching activity')}
-          action={<Button variant="secondary" size="sm" onClick={() => setFilter('')}>{t('Show all activity')}</Button>}
-        />
-      ) : rows.length === 0 ? (
+      {nothingYet ? (
         noProjectsYet ? (
           // A company's first day: point to the first steps.
           <EmptyState
@@ -136,8 +238,27 @@ export function ActivityPage() {
         ) : (
           <EmptyState title={t('No activity yet')} description={t('Task creations, moves, completions and assignments will show up here.')} />
         )
+      ) : view === 'calendar' ? (
+        <ActivityCalendar kind={kind} filters={others} renderRow={(a, zone) => <ActivityRow key={a.id} a={a} onOpenTask={setOpenTaskId} clockIn={zone} />} />
+      ) : view === 'tasks' ? (
+        <ActivityTasks range={range} filters={filters} onOpenTask={setOpenTaskId} onShowAll={showAll} onWiden={widen} />
+      ) : q.isPending || (q.isPlaceholderData && groups.length === 0) ? (
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-14 rounded-lg" />)}
+        </div>
+      ) : q.isError && groups.length === 0 ? (
+        <LoadError what={t('activity')} onRetry={() => void q.refetch()} />
+      ) : groups.length === 0 && filtered ? (
+        // There is activity, just none of these: say that, not "no activity yet".
+        <EmptyState
+          title={t(kind && !narrowed ? NO_KIND_ACTIVITY[kind] : NO_MATCH)}
+          description={t('Choose a longer period, or take the filters off.')}
+          action={<Button variant="secondary" size="sm" onClick={showAll}>{t('Show all activity')}</Button>}
+        />
+      ) : groups.length === 0 ? (
+        <EmptyState title={t('No activity in this period')} action={widen ? <Button variant="secondary" size="sm" onClick={widen}>{t('Show the last 30 days')}</Button> : undefined} />
       ) : (
-        <div className="flex flex-col gap-5">
+        <div className={`flex flex-col gap-5 transition-opacity ${q.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={q.isPlaceholderData || undefined}>
           {groups.map(([header, items]) => (
             <section key={header}>
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-2">{header}</h2>
@@ -146,6 +267,14 @@ export function ActivityPage() {
               </ol>
             </section>
           ))}
+          {q.hasNextPage ? (
+            <div className="flex flex-col items-center gap-2">
+              <Button variant="secondary" size="sm" className={TOUCH_TALL} disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+                {q.isFetchingNextPage ? t('Loading…') : t('Show older')}
+              </Button>
+              {q.isFetchNextPageError ? <LoadError what={t('older activity')} /> : null}
+            </div>
+          ) : null}
         </div>
       )}
 

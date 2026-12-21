@@ -15,6 +15,8 @@ export interface StatTileProps {
   onClick?: () => void;
   /** The button's accessible name (say the number and what clicking shows). */
   actionLabel?: string;
+  /** With onClick, for a tile that is a choice on its page (a filter): whether it is on. */
+  pressed?: boolean;
 }
 
 const TONE: Record<Tone, { bubble: string; text: string }> = {
@@ -67,7 +69,7 @@ function useCountUp(value: string | number) {
   return display;
 }
 
-export function StatTile({ label, value, hint, icon, tone = 'brand', onClick, actionLabel }: StatTileProps) {
+export function StatTile({ label, value, hint, icon, tone = 'brand', onClick, actionLabel, pressed }: StatTileProps) {
   const display = useCountUp(value);
   const t = TONE[tone];
   // The icon sits in the top corner beside the number only; the label and the hint under them have
@@ -85,7 +87,7 @@ export function StatTile({ label, value, hint, icon, tone = 'brand', onClick, ac
   );
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} aria-label={actionLabel} className="card card-hover group relative block h-full w-full overflow-hidden p-4 text-start transition-colors hover:border-brand/30">
+      <button type="button" onClick={onClick} aria-label={actionLabel} aria-pressed={pressed} className={`card card-hover group relative block h-full w-full overflow-hidden p-4 text-start transition-colors hover:border-brand/30 ${pressed ? '!border-brand ring-1 ring-brand' : ''}`}>
         {body}
       </button>
     );
