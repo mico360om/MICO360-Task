@@ -191,7 +191,8 @@ export function createMemoryReportStore(seed: {
       return clone(distribution.get(scopeKey) ?? []);
     },
     async saveSettings(row, rows) {
-      settings.set(row.scopeKey, { ...row });
+      const prev = settings.get(row.scopeKey);
+      settings.set(row.scopeKey, { ...row, autoAi: row.autoAi ?? prev?.autoAi ?? false, autoAiById: row.autoAiById !== undefined ? row.autoAiById : (prev?.autoAiById ?? null) });
       distribution.set(row.scopeKey, clone(rows));
     },
 

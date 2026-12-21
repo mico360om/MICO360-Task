@@ -115,4 +115,17 @@ describe('monthly reports setup on the database', () => {
     await service.saveSettings(admin, scope, { ...body, distribution: { admins: false, managers: false, userIds: [] } });
     expect(await prisma.reportDistribution.count({ where: { scopeKey: scope } })).toBe(0);
   });
+
+  it('the AI switch for automatic builds: off on a saved row; on records the administrator charged; a save leaving it out keeps it; off clears it', async () => {
+    const scope = `company:${companyId}`;
+    const body = { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: [] } };
+    expect(await service.saveSettings(admin, scope, body)).toMatchObject({ autoAi: false, autoAiById: null, aiBy: null });
+    await service.saveSettings(admin, scope, { ...body, autoAi: true });
+    expect(await prisma.reportScopeSettings.findUniqueOrThrow({ where: { scopeKey: scope } })).toMatchObject({ autoAi: true, autoAiById: admin.id });
+    expect((await service.getSettings(admin, scope)).aiBy).toMatchObject({ id: admin.id, active: true });
+    await service.saveSettings(admin, scope, body);
+    expect((await prisma.reportScopeSettings.findUniqueOrThrow({ where: { scopeKey: scope } })).autoAi).toBe(true);
+    await service.saveSettings(admin, scope, { ...body, autoAi: false });
+    expect(await prisma.reportScopeSettings.findUniqueOrThrow({ where: { scopeKey: scope } })).toMatchObject({ autoAi: false, autoAiById: null });
+  });
 });

@@ -75,8 +75,16 @@ export interface ScopeSettingsRow {
   consolidationDay: number;
   autoBuild: boolean;
   autoSend: boolean;
+  /** The administrator who last switched automatic building or sending on (a record; no cost attached). */
   autoById: string | null;
+  /** Automatic builds also ask the AI for the summary (off by default; off = automatic builds are plain). */
+  autoAi: boolean;
+  /** Who switched autoAi on: automatic AI summaries count against their AI limits. Null while it is off. */
+  autoAiById: string | null;
 }
+
+/** What saveSettings writes: the AI switch may be left out (a new row: off; an existing one: kept). */
+export type ScopeSettingsWrite = Omit<ScopeSettingsRow, 'autoAi' | 'autoAiById'> & Partial<Pick<ScopeSettingsRow, 'autoAi' | 'autoAiById'>>;
 
 export interface DistributionRow {
   kind: DistributionKind;
@@ -333,7 +341,7 @@ export interface ReportStore {
   settings(scopeKey: string): Promise<ScopeSettingsRow | null>;
   distribution(scopeKey: string): Promise<DistributionRow[]>;
   /** Writes the settings and REPLACES the scope's distribution rows, in one transaction. */
-  saveSettings(row: ScopeSettingsRow, distribution: DistributionRow[]): Promise<void>;
+  saveSettings(row: ScopeSettingsWrite, distribution: DistributionRow[]): Promise<void>;
 
   // What the pickers offer, and what the checks look up
   projects(ids?: string[]): Promise<SetupProject[]>;

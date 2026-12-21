@@ -263,16 +263,28 @@ describe('Options and settings', () => {
   });
 
   it('no settings row means the defaults; nothing on the list', async () => {
-    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoBy: null, distribution: { admins: false, managers: false, userIds: [] }, noAccess: [] });
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] }, noAccess: [] });
   });
 
-  it('names the administrator whose AI allowance automatic summaries use (and says when they no longer can)', async () => {
+  it('the AI switch for automatic builds: off by default; turning it on records (and audits) the administrator charged; off clears it', async () => {
     const s = service();
     const body = { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: [] } };
-    expect((await s.saveSettings(admin, 'all', body)).autoBy).toEqual({ id: 'admin', name: 'Admin', active: true });
-    // Switched on by someone who is no longer an active administrator: named, but automatic summaries are plain.
-    await mem.store.saveSettings({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: 'rev' }, []);
-    expect((await s.getSettings(admin, 'all')).autoBy).toEqual({ id: 'rev', name: 'Layla Nasser', active: false });
+    // Saving automatic building on leaves the AI switch off: nobody is charged.
+    expect(await s.saveSettings(admin, 'all', body)).toMatchObject({ autoBuild: true, autoById: 'admin', autoAi: false, autoAiById: null, aiBy: null });
+    // Turning it on records who did, and names them.
+    const on = await s.saveSettings(admin, 'all', { ...body, autoAi: true });
+    expect(on).toMatchObject({ autoAi: true, autoAiById: 'admin', aiBy: { id: 'admin', name: 'Admin', active: true } });
+    expect(audits.filter((a) => a.action === 'settings.auto_ai')).toEqual([expect.objectContaining({ userId: 'admin', entityId: 'all', newValue: { autoAi: true, chargedTo: 'admin' } })]);
+    // Another administrator saves with it still on: the one charged stays. Leaving the field out keeps it as it is.
+    const other: SetupViewer = { id: 'admin2', roles: ['ADMIN'], ip: null };
+    expect((await s.saveSettings(other, 'all', { ...body, autoAi: true })).autoAiById).toBe('admin');
+    expect((await s.saveSettings(other, 'all', body)).autoAi).toBe(true);
+    // Off: nobody is charged.
+    expect(await s.saveSettings(other, 'all', { ...body, autoAi: false })).toMatchObject({ autoAi: false, autoAiById: null, aiBy: null });
+    expect(audits.filter((a) => a.action === 'settings.auto_ai').map((a) => (a as unknown as { newValue: unknown }).newValue)).toEqual([{ autoAi: true, chargedTo: 'admin' }, { autoAi: false, chargedTo: null }]);
+    // Switched on by someone who is no longer an active administrator: named, and automatic summaries are plain.
+    await mem.store.saveSettings({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: true, autoAiById: 'rev' }, []);
+    expect((await s.getSettings(admin, 'all')).aiBy).toEqual({ id: 'rev', name: 'Layla Nasser', active: false });
   });
 
   it('names the people on the list who no longer have access (moved to another company, or no longer active staff) — greyed, to remove', async () => {

@@ -12,7 +12,7 @@ const used = { ...base, id: 't1', name: 'Contoso monthly report', usedAt: '2026-
 const fresh = { ...base, id: 't2', name: 'Fabrikam draft', usedAt: null, assignments: 0 };
 const options = { projects: [], departments: [], people: [{ id: 'u1', name: 'Northwind Director' }], templates: [{ id: 't1', name: 'Contoso monthly report', lang: 'en' }], companies: [{ id: 'c1', name: 'Contoso' }] };
 let settings: Record<string, unknown>;
-const SETTINGS = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, distribution: { admins: false, managers: false, userIds: [] } };
+const SETTINGS = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] } };
 
 let calls: Array<{ url: string; method: string; body?: unknown }>;
 function server(over: Record<string, unknown> = {}) {
@@ -101,7 +101,7 @@ describe('MonthlyReportsSetupPage', () => {
     await userEvent.click(within(card).getByRole('checkbox', { name: 'The company’s Managers' }));
     await userEvent.click(within(card).getByRole('checkbox', { name: /Northwind Director/ }));
     await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: true, userIds: ['u1'] } }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ consolidationDay: 10, autoBuild: true, autoSend: false, autoAi: false, distribution: { admins: false, managers: true, userIds: ['u1'] } }));
     expect(await within(card).findByText('Saved.')).toBeInTheDocument();
   });
 
@@ -120,23 +120,31 @@ describe('MonthlyReportsSetupPage', () => {
     await waitFor(() => expect((calls.find((c) => c.method === 'PUT')?.body as { distribution: { userIds: string[] } }).distribution.userIds).toEqual(['u1']));
   });
 
-  it('says whose AI allowance automatic summaries use', async () => {
-    server({ autoById: 'a1', autoBy: { id: 'a1', name: 'Northwind Admin', active: true } });
+  it('the AI switch for automatic builds is off by default and says so; turning it on and saving sends autoAi and says who will be charged', async () => {
+    server();
     renderAt('/admin/monthly-reports?tab=settings');
     const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
-    expect(await within(card).findByText('Automatic summaries use Northwind Admin’s AI allowance.')).toBeInTheDocument();
+    const ai = await within(card).findByRole('switch', { name: 'Add the AI summary to automatic builds' });
+    expect(ai).toHaveAttribute('aria-checked', 'false');
+    expect(within(card).getByText('Off: automatic builds use the plain summary. An administrator can still press Write AI summary on a report.')).toBeInTheDocument();
+    await userEvent.click(ai);
+    expect(within(card).getByText('When you save, automatic AI summaries count against your AI limits.')).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect((calls.find((c) => c.method === 'PUT')?.body as { autoAi: boolean }).autoAi).toBe(true));
   });
 
-  it('…that they are plain when nobody switched automatic building on, or that person is no longer an administrator', async () => {
-    server();
-    const first = renderAt('/admin/monthly-reports?tab=settings');
-    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
-    expect(await within(card).findByText('No administrator has switched automatic building on yet — automatic summaries are plain.')).toBeInTheDocument();
-    first.unmount();
-    vi.unstubAllGlobals();
-    server({ autoById: 'a2', autoBy: { id: 'a2', name: 'Acme Former', active: false } });
+  it('names the administrator charged for automatic AI summaries', async () => {
+    server({ autoAi: true, autoAiById: 'a1', aiBy: { id: 'a1', name: 'Northwind Admin', active: true } });
     renderAt('/admin/monthly-reports?tab=settings');
-    const again = await screen.findByRole('region', { name: 'Settings for Contoso' });
-    expect(await within(again).findByText('Automatic summaries are plain: Acme Former, who switched automatic building on, is no longer an administrator.')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    expect(await within(card).findByRole('switch', { name: 'Add the AI summary to automatic builds' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(card).getByText('Switched on by Northwind Admin: automatic AI summaries count against their AI limits.')).toBeInTheDocument();
+  });
+
+  it('…and says automatic summaries are plain when that person is no longer an administrator', async () => {
+    server({ autoAi: true, autoAiById: 'a2', aiBy: { id: 'a2', name: 'Acme Former', active: false } });
+    renderAt('/admin/monthly-reports?tab=settings');
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    expect(await within(card).findByText('Automatic summaries are plain: Acme Former, who switched this on, is no longer an administrator. Switch it off and on again to take it over.')).toBeInTheDocument();
   });
 });

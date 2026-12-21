@@ -280,7 +280,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
 
     async settings(scopeKey) {
-      return db.reportScopeSettings.findUnique({ where: { scopeKey }, select: { scopeKey: true, consolidationDay: true, autoBuild: true, autoSend: true, autoById: true } });
+      return db.reportScopeSettings.findUnique({ where: { scopeKey }, select: { scopeKey: true, consolidationDay: true, autoBuild: true, autoSend: true, autoById: true, autoAi: true, autoAiById: true } });
     },
     async distribution(scopeKey) {
       const rows = await db.reportDistribution.findMany({ where: { scopeKey }, select: { kind: true, userId: true } });

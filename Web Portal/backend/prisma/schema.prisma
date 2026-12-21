@@ -278,7 +278,8 @@ model User {
   managementReportsBuilt  ManagementReport[]       @relation("ManagementReportBuilder")
   managementReportSends   ManagementReportSend[]
   reportDistributions     ReportDistribution[]
-  reportScopeSettingsAuto ReportScopeSettings[]
+  reportScopeSettingsAuto ReportScopeSettings[]   @relation("ScopeSettingsAuto")
+  reportScopeSettingsAi   ReportScopeSettings[]   @relation("ScopeSettingsAutoAi")
 
   @@index([status])
   @@index([departmentId])
@@ -4501,6 +4502,8 @@ model ReportDistribution {
 }
 
 /// Per scope: the consolidation day and the automatic build / send switches. No row = the defaults.
+/// autoAi (off by default): automatic builds also ask the AI for the summary, counted against autoAiById — the
+/// administrator who switched it on. Off: automatic builds are plain.
 model ReportScopeSettings {
   id               String   @id @default(cuid())
   scopeKey         String   @unique @default("") @db.VarChar(191)
@@ -4508,10 +4511,14 @@ model ReportScopeSettings {
   autoBuild        Boolean  @default(true)
   autoSend         Boolean  @default(false)
   autoById         String?
+  autoAi           Boolean  @default(false)
+  autoAiById       String?
   updatedAt        DateTime @default(now()) @updatedAt @db.DateTime(3)
-  autoBy           User?    @relation(fields: [autoById], references: [id], onDelete: SetNull)
+  autoBy           User?    @relation("ScopeSettingsAuto", fields: [autoById], references: [id], onDelete: SetNull)
+  autoAiBy         User?    @relation("ScopeSettingsAutoAi", fields: [autoAiById], references: [id], onDelete: SetNull)
 
   @@index([autoById])
+  @@index([autoAiById])
   @@map("report_scope_settings")
 }
 

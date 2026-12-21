@@ -78,16 +78,19 @@ export interface SettingsInput {
   consolidationDay: number;
   autoBuild: boolean;
   autoSend: boolean;
+  /** "Add the AI summary to automatic builds" (off by default). Left out: kept as it is. */
+  autoAi?: boolean;
   distribution: { admins: boolean; managers: boolean; userIds: string[] };
 }
 
 export interface SettingsView extends ScopeSettingsRow {
   distribution: { admins: boolean; managers: boolean; userIds: string[] };
   /**
-   * The administrator who switched automatic building (or sending) on: automatic AI summaries count against their AI
-   * allowance. `active` false: no longer an active administrator, so automatic summaries are plain. Null: nobody yet.
+   * The administrator who switched "Add the AI summary to automatic builds" on: automatic AI summaries count against
+   * their AI limits. `active` false: no longer an active administrator, so automatic summaries are plain. Null: the
+   * switch is off (automatic builds are plain; an administrator can still press Write AI summary on a report).
    */
-  autoBy: { id: string; name: string; active: boolean } | null;
+  aiBy: { id: string; name: string; active: boolean } | null;
   /**
    * Named people on the list who no longer have access (namedWithAccess: moved to another company; or no longer active
    * staff): never sent it, shown greyed "No longer has access — remove?". Name order.
@@ -103,7 +106,7 @@ export const MODULE = 'monthly-reports';
 export const SETUP_LIMITS = { name: 200, targets: 200, people: 100, distribution: 200 } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const COPY: Record<TemplateLang, string> = { en: ' (copy)', ar: ' (نسخة)' };
-const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null } as const;
+const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null } as const;
 
 export const targetKeyOf = (kind: TargetKind, id: string): string => `${kind === 'PROJECT' ? 'project' : 'department'}:${id}`;
 
@@ -479,17 +482,17 @@ export function createSetupService(deps: SetupServiceDeps) {
     assertAdmin(v);
     await checkScope(scopeKey);
     const [row, rows] = await Promise.all([store.settings(scopeKey), store.distribution(scopeKey)]);
-    const autoById = row?.autoById ?? null;
-    let autoBy: SettingsView['autoBy'] = null;
-    if (autoById) {
-      const [person] = await store.people([autoById]);
+    const aiById = row?.autoAi ? (row.autoAiById ?? null) : null;
+    let aiBy: SettingsView['aiBy'] = null;
+    if (aiById) {
+      const [person] = await store.people([aiById]);
       const admins = await store.activeAdminIds();
-      autoBy = { id: autoById, name: person?.name ?? 'Removed person', active: !!person && admins.includes(autoById) };
+      aiBy = { id: aiById, name: person?.name ?? 'Removed person', active: !!person && admins.includes(aiById) };
     }
     const userIds = uniq(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!)).sort();
     return {
       ...(row ?? { scopeKey, ...DEFAULT_SETTINGS }),
-      autoBy,
+      aiBy,
       distribution: {
         admins: rows.some((r) => r.kind === 'ADMINS'),
         managers: rows.some((r) => r.kind === 'MANAGERS'),
@@ -509,17 +512,26 @@ export function createSetupService(deps: SetupServiceDeps) {
     await staffOnly(userIds);
 
     const before = await getSettings(v, scopeKey);
+    let aiChange: { autoAi: boolean; chargedTo: string | null } | null = null;
     // What it was is read inside the same lock and transaction as the save (who turned automatic on stays right).
     await store.withSetupLock(async (s) => {
       const prev = await s.settings(scopeKey);
       // "Turning on" automatic building or sending records who did; a first save with it on counts as turning it on.
       const turnedOn = (input.autoBuild && (!prev || !prev.autoBuild)) || (input.autoSend && (!prev || !prev.autoSend));
+      // The AI switch: turning it on makes this administrator the one charged; it stays theirs while it stays on; off
+      // clears it. Left out of the input: kept as it is.
+      const aiWas = prev?.autoAi ?? false;
+      const autoAi = input.autoAi ?? aiWas;
+      const autoAiById = !autoAi ? null : aiWas && prev?.autoAiById ? prev.autoAiById : v.id;
+      if (autoAi !== aiWas) aiChange = { autoAi, chargedTo: autoAiById };
       const row: ScopeSettingsRow = {
         scopeKey,
         consolidationDay: input.consolidationDay,
         autoBuild: input.autoBuild,
         autoSend: input.autoSend,
         autoById: turnedOn ? v.id : (prev?.autoById ?? null),
+        autoAi,
+        autoAiById,
       };
       // ADMINS / MANAGERS rows have no person: the whole list is replaced (never inserted twice).
       const rows: DistributionRow[] = [
@@ -531,6 +543,8 @@ export function createSetupService(deps: SetupServiceDeps) {
     });
     const after = await getSettings(v, scopeKey);
     await audit(v, 'settings.update', scopeKey, after, before);
+    // Who is charged for automatic AI summaries, on its own line in the audit log.
+    if (aiChange) await audit(v, 'settings.auto_ai', scopeKey, aiChange);
     return after;
   }
 

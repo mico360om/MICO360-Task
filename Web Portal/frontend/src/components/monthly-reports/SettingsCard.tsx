@@ -11,25 +11,32 @@ import { Toggle } from '../ui/Toggle';
 import { PeopleMultiPicker } from './PeopleMultiPicker';
 
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Couldn’t save. Try again.'));
-const inputOf = (s: ScopeSettings): SettingsInput => ({ consolidationDay: s.consolidationDay, autoBuild: s.autoBuild, autoSend: s.autoSend, distribution: { ...s.distribution, userIds: [...s.distribution.userIds] } });
+const inputOf = (s: ScopeSettings): SettingsInput => ({ consolidationDay: s.consolidationDay, autoBuild: s.autoBuild, autoSend: s.autoSend, autoAi: s.autoAi ?? false, distribution: { ...s.distribution, userIds: [...s.distribution.userIds] } });
+
+/**
+ * Who pays for automatic AI summaries (coordinator ruling 21 Dec): nobody while "Add the AI summary to automatic
+ * builds" is off (the default: automatic builds are plain); the administrator who switched it on; you, once you save
+ * it switched on.
+ */
+function aiText(on: boolean, saved: ScopeSettings | undefined): string {
+  if (!on) return t('Off: automatic builds use the plain summary. An administrator can still press Write AI summary on a report.');
+  const by = saved?.autoAi ? saved.aiBy : null;
+  if (!by) return t('When you save, automatic AI summaries count against your AI limits.');
+  if (!by.active) return t('Automatic summaries are plain: {name}, who switched this on, is no longer an administrator. Switch it off and on again to take it over.', { name: by.name });
+  return t('Switched on by {name}: automatic AI summaries count against their AI limits.', { name: by.name });
+}
 
 /**
  * One consolidated report's settings (a company's, or All companies'): the day it is put together, automatic
- * building and sending (sending is off until an administrator turns it on), and who it goes to — every
- * administrator, the company's Managers (a company's own report only) and named people. Saving replaces the list.
- * It also says whose AI allowance automatic summaries use: the administrator who switched automatic building on.
+ * building and sending (sending is off until an administrator turns it on), whether automatic builds also ask the AI
+ * for the summary (off by default), and who it goes to — every administrator, the company's Managers (a company's
+ * own report only) and named people. Saving replaces the list.
  */
-/** Whose AI allowance automatic summaries count against (the coordinator ruling: the administrator who switched automatic building on). */
-function autoByText(by: ScopeSettings['autoBy']): string {
-  if (!by) return t('No administrator has switched automatic building on yet — automatic summaries are plain.');
-  if (!by.active) return t('Automatic summaries are plain: {name}, who switched automatic building on, is no longer an administrator.', { name: by.name });
-  return t('Automatic summaries use {name}’s AI allowance.', { name: by.name });
-}
 
 export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string; scopeName: string; people: Array<{ id: string; name: string }> }) {
   const qc = useQueryClient();
   const api = monthlyReportsApi(apiClient);
-  const ids = { day: useId(), build: useId(), send: useId() };
+  const ids = { day: useId(), build: useId(), send: useId(), ai: useId() };
   const company = scopeKey !== 'all';
   const q = useQuery({ queryKey: MONTHLY_REPORT_KEYS.settings(scopeKey), queryFn: () => api.settings(scopeKey) });
   const [form, setForm] = useState<SettingsInput | null>(null);
@@ -93,7 +100,13 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
               <Toggle on={form.autoSend} onChange={() => setForm({ ...form, autoSend: !form.autoSend })} label={t('Send automatically')} describedBy={ids.send} />
             </div>
           </div>
-          <p className="text-xs text-ink-2" data-auto-by>{autoByText(q.data?.autoBy ?? null)}</p>
+          <div className="flex items-start justify-between gap-3 rounded-lg border border-line bg-ground/60 px-3 py-2.5">
+            <span id={ids.ai} className="text-sm font-medium text-ink">
+              {t('Add the AI summary to automatic builds')}
+              <span className="mt-0.5 block text-xs font-normal text-ink-2" data-auto-ai>{aiText(form.autoAi, q.data)}</span>
+            </span>
+            <Toggle on={form.autoAi} onChange={() => setForm({ ...form, autoAi: !form.autoAi })} label={t('Add the AI summary to automatic builds')} describedBy={ids.ai} />
+          </div>
           <fieldset className="flex flex-col gap-1.5 border-t border-line pt-4">
             <legend className="mb-1 text-sm font-semibold text-ink">{t('Who gets it')}</legend>
             <p className="mb-1 text-xs text-ink-2">{t('Each person gets an email with a link to sign in and read it — never the file itself.')}</p>

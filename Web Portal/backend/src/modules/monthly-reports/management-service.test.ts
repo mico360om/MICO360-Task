@@ -133,8 +133,8 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
     setNow: (d: string) => (now = at(d)),
     setAnswer: (a: unknown) => (answer = JSON.stringify(a)),
     setAiReady: (on: boolean) => (aiReady = on),
-    settings: (scopeKey: string, s: { consolidationDay?: number; autoBuild?: boolean; autoById?: string | null }, dist: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }> = []) =>
-      mem.store.saveSettings({ scopeKey, consolidationDay: s.consolidationDay ?? 10, autoBuild: s.autoBuild ?? true, autoSend: false, autoById: s.autoById ?? null }, dist),
+    settings: (scopeKey: string, s: { consolidationDay?: number; autoBuild?: boolean; autoById?: string | null; autoAi?: boolean; autoAiById?: string | null }, dist: Array<{ kind: 'ADMINS' | 'MANAGERS' | 'USER'; userId: string | null }> = []) =>
+      mem.store.saveSettings({ scopeKey, consolidationDay: s.consolidationDay ?? 10, autoBuild: s.autoBuild ?? true, autoSend: false, autoById: s.autoById ?? null, autoAi: s.autoAi ?? false, autoAiById: s.autoAiById ?? null }, dist),
   };
 }
 
@@ -214,10 +214,19 @@ describe('automatic building (autoRun)', () => {
     expect(by('all').kpis.find((t) => t.key === 'tasksFinished')!.value).toBe(10);
   });
 
-  it('with automatic building switched on by an administrator, the AI job is theirs (in their language)', async () => {
+  it('the AI switch off (the default): automatic builds are plain — no AI job, even when an administrator switched automatic building on', async () => {
     const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
     await w.settings('company:co-c', { autoById: 'admin2' });
-    await w.settings('company:co-f', { autoById: 'user1' }); // not an administrator (any more): plain only
+    const built = await w.svc.autoRun('2027-04-03');
+    expect(built.length).toBeGreaterThan(0);
+    expect(w.jobs).toEqual([]);
+    for (const m of w.mem.management()) expect(m).toMatchObject({ builtAuto: true, summarySource: 'plain' });
+  });
+
+  it('the AI switch on: the AI job is requested by the administrator who switched it on (in their language)', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    await w.settings('company:co-c', { autoById: 'admin1', autoAi: true, autoAiById: 'admin2' });
+    await w.settings('company:co-f', { autoAi: true, autoAiById: 'user1' }); // not an administrator (any more): plain only
     await w.svc.autoRun('2027-04-03');
     expect(w.jobs.map((j) => [j.kind, j.requestedById, (j.input as { lang: string }).lang])).toEqual([['monthly-summary', 'admin2', 'ar']]);
     const m = w.mem.management().find((x) => x.scopeKey === 'company:co-c')!;
@@ -330,12 +339,17 @@ describe('review fixes (round 1)', () => {
     await w.svc.autoRun('2027-04-03');
     const c = w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]!;
     expect(c).toMatchObject({ version: 2, builtAuto: true, summarySource: 'plain' });
-    // autoById set to an active administrator: the cache may be used.
+    // Automatic building switched on by an administrator, AI switch still off: still plain.
     await w.settings('company:co-c', { autoById: 'admin1' });
     w.mem.patchReport('hq', { reopenCount: 2 });
     await w.svc.autoRun('2027-04-04');
-    const c3 = w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]!;
-    expect(c3).toMatchObject({ version: 3, summarySource: 'ai' });
+    expect(w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]).toMatchObject({ version: 3, summarySource: 'plain' });
+    // The AI switch on by an active administrator: the cache may be used.
+    await w.settings('company:co-c', { autoById: 'admin1', autoAi: true, autoAiById: 'admin1' });
+    w.mem.patchReport('hq', { reopenCount: 3 });
+    await w.svc.autoRun('2027-04-05');
+    const c4 = w.mem.management().filter((m) => m.scopeKey === 'company:co-c').sort((a, b) => b.version - a.version)[0]!;
+    expect(c4).toMatchObject({ version: 4, summarySource: 'ai' });
   });
 
   it('a report reopened two months later: nothing while it waits, version 2 once approved again', async () => {

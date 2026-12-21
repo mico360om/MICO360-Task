@@ -87,7 +87,7 @@ describe('monthly reports on the database', () => {
     const send = await prisma.managementReportSend.create({ data: { reportId: mr.id } });
     expect(send).toMatchObject({ auto: false, recipients: 0, version: 1 });
     const settings = await prisma.reportScopeSettings.create({ data: { scopeKey: `all-mrt-${tag}` } });
-    expect(settings).toMatchObject({ consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null });
+    expect(settings).toMatchObject({ consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null });
     // Management reports: the same scope, month and version cannot be written twice.
     await expect(prisma.managementReport.create({ data: { scopeKey: `all-mrt-${tag}`, month: '2027-05', content: {} } })).rejects.toMatchObject({ code: 'P2002' });
     await prisma.reminderLog.deleteMany({ where: { dedupeKey: { contains: r.id } } });
@@ -142,7 +142,7 @@ describe('monthly reports on the database', () => {
     const mr = await prisma.managementReport.findFirstOrThrow({ where: { scopeKey: `all-mrt-${tag}` } });
     await prisma.managementReport.update({ where: { id: mr.id }, data: { builtById: leaver.id } });
     await prisma.managementReportSend.updateMany({ where: { reportId: mr.id }, data: { sentById: leaver.id } });
-    await prisma.reportScopeSettings.updateMany({ where: { scopeKey: `all-mrt-${tag}` }, data: { autoById: leaver.id } });
+    await prisma.reportScopeSettings.updateMany({ where: { scopeKey: `all-mrt-${tag}` }, data: { autoById: leaver.id, autoAi: true, autoAiById: leaver.id } });
 
     // Their own export lists the report (month, target, status) and nothing of anyone else's.
     const exported = await createPrismaDataExporter(prisma)(leaver.id);
@@ -163,7 +163,7 @@ describe('monthly reports on the database', () => {
     expect((await prisma.monthlyReportEvent.findFirstOrThrow({ where: { reportId: r.id, type: 'COMMENT', body: 'ok' } })).actorId).toBe(other.id);
     expect((await prisma.monthlyReportFile.findFirstOrThrow({ where: { reportId: r.id } })).uploadedById).toBeNull();
     expect((await prisma.managementReport.findUniqueOrThrow({ where: { id: mr.id } })).builtById).toBeNull();
-    expect((await prisma.reportScopeSettings.findFirstOrThrow({ where: { scopeKey: `all-mrt-${tag}` } })).autoById).toBeNull();
+    expect(await prisma.reportScopeSettings.findFirstOrThrow({ where: { scopeKey: `all-mrt-${tag}` } })).toMatchObject({ autoById: null, autoAi: false, autoAiById: null });
     expect((await prisma.managementReportSend.findFirstOrThrow({ where: { reportId: mr.id } })).sentById).toBeNull();
   });
 

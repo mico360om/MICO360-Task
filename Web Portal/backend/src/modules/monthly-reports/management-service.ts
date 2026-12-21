@@ -29,17 +29,18 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
  * last month once all its reports are approved, or on its consolidation day with whatever is approved — and again only
  * when what it was made from changed (a report approved, reopened and approved again). A scope with no monthly
  * report that month is never built. The summary is the plain one at once; the AI's wording follows as a background
- * job (`monthly-summary`) for the administrator who pressed Build — for an automatic build, the administrator who
- * switched automatic building on (none: plain only) — unless the cache already has it for the same facts and
- * language, or AI is off.
+ * job (`monthly-summary`) for the administrator who pressed Build (or Write AI summary) — for an automatic build, only
+ * when "Add the AI summary to automatic builds" is on (off by default), for the administrator who switched it on;
+ * otherwise plain only — unless the cache already has it for the same facts and language, or AI is off.
  *
  * Who sees one: administrators (Manager View off) all; otherwise only the people its scope's distribution list
- * names — a named person, or that company's Managers when the list says so (never on "All companies"). Everyone
- * else gets 404. Clients never see anything.
+ * names — a named person (on a company's list, only while they still belong to that company: namedWithAccess), or
+ * that company's Managers when the list says so (never on "All companies"). Everyone else gets 404. Clients never
+ * see anything.
  */
 
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
-const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null } as const;
+const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** How far back the automatic build looks for a consolidated month whose report was reopened and approved again. */
 export const LOOK_BACK_MONTHS = 12;
@@ -349,9 +350,11 @@ export function createManagementService(deps: ManagementServiceDeps) {
             if (!reports.every((r) => r.status === 'APPROVED') && today < day) continue;
           } else if (!reports.some((r) => r.status === 'APPROVED' && !!r.approvedAt && r.approvedAt.getTime() > head!.createdAt.getTime())) continue;
           if (head && head.inputsHash === inputsHash(reports)) continue;
-          // AI only for an administrator who switched automatic building on (it counts against their limits).
-          const requester = settings.autoById && admins.has(settings.autoById) ? settings.autoById : null;
-          const row = await make(scopeKey, month, reports, { userId: null, auto: true, requester, lang: await langOf(requester), today });
+          // AI only when "Add the AI summary to automatic builds" is on (off by default), for the administrator who
+          // switched it on (it counts against their limits) while they still are one. Otherwise plain: no AI job and no
+          // cached AI wording. The language: theirs, else that of the administrator who switched automatic building on.
+          const requester = settings.autoAi && settings.autoAiById && admins.has(settings.autoAiById) ? settings.autoAiById : null;
+          const row = await make(scopeKey, month, reports, { userId: null, auto: true, requester, lang: await langOf(requester ?? settings.autoById), today });
           if (row) built.push({ id: row.id, scopeKey, month, version: row.version });
         } catch (err) {
           deps.logger?.error('Monthly reports: a consolidated report couldn’t be built', { err, scopeKey, month });

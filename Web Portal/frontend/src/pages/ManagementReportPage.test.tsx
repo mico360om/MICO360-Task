@@ -193,13 +193,17 @@ describe('ManagementReportPage', () => {
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/summary/regenerate') && (c.body as { lang: string }).lang === 'ar')).toBe(true));
   });
 
-  it('regenerate back to the same plain summary: the AI was asked again, so the page says so and looks for its wording', async () => {
+  it('a plain summary (an automatic build with the AI switch off): “Write AI summary” asks the AI in its language, charged to this administrator; the page says so and looks for its wording', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const plain = detail({ summarySource: 'plain', aiMarked: false });
       server(plain, { regenerate: () => json({ data: plain }) });
       renderPage();
-      await userEvent.click(await screen.findByRole('button', { name: 'Write again in English' }));
+      const write = await screen.findByRole('button', { name: 'Write AI summary' });
+      expect(screen.queryByRole('button', { name: 'Write again in English' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Write again in Arabic' })).toBeInTheDocument();
+      await userEvent.click(write);
+      await waitFor(() => expect(calls.find((c) => c.url.endsWith('/summary/regenerate'))?.body).toEqual({ lang: 'en' }));
       expect(await screen.findByText(/The plain summary is shown now/)).toBeInTheDocument();
       expect(screen.queryByText(/Nothing changed/)).toBeNull();
       const gets = () => calls.filter((c) => c.method === 'GET' && c.url.endsWith('/management-reports/m1')).length;

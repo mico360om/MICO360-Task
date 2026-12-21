@@ -354,9 +354,12 @@
   },
   "Latest, {month}": "الأحدث، {month}",
   "This report changed since you opened it. Reload to read the latest copy before you approve or return it.": "تغيّر هذا التقرير منذ أن فتحته. أعد التحميل لقراءة أحدث نسخة قبل أن تعتمده أو تعيده.",
-  "No administrator has switched automatic building on yet — automatic summaries are plain.": "لم يشغّل أي مسؤول الإعداد التلقائي بعد — الملخصات التلقائية بسيطة دون ذكاء اصطناعي.",
-  "Automatic summaries are plain: {name}, who switched automatic building on, is no longer an administrator.": "الملخصات التلقائية بسيطة دون ذكاء اصطناعي: {name}، الذي شغّل الإعداد التلقائي، لم يعد مسؤولًا.",
-  "Automatic summaries use {name}’s AI allowance.": "تُحتسب الملخصات التلقائية من رصيد الذكاء الاصطناعي الخاص بـ {name}.",
   "No longer has access — remove?": "لم يعد بإمكانه الاطلاع — هل تريد إزالته؟",
-  "No longer has access": "لم يعد بإمكانهم الاطلاع"
+  "No longer has access": "لم يعد بإمكانهم الاطلاع",
+  "Add the AI summary to automatic builds": "إضافة ملخص الذكاء الاصطناعي إلى الإعداد التلقائي",
+  "Off: automatic builds use the plain summary. An administrator can still press Write AI summary on a report.": "متوقف: يستخدم الإعداد التلقائي الملخص البسيط. ويظل بإمكان المسؤول الضغط على «كتابة ملخص بالذكاء الاصطناعي» في أي تقرير.",
+  "When you save, automatic AI summaries count against your AI limits.": "عند الحفظ، تُحتسب ملخصات الذكاء الاصطناعي التلقائية من حدود استخدامك للذكاء الاصطناعي.",
+  "Automatic summaries are plain: {name}, who switched this on, is no longer an administrator. Switch it off and on again to take it over.": "الملخصات التلقائية بسيطة دون ذكاء اصطناعي: {name}، الذي شغّل هذا الخيار، لم يعد مسؤولًا. أوقفه ثم شغّله مجددًا لتتولاه أنت.",
+  "Switched on by {name}: automatic AI summaries count against their AI limits.": "شغّله {name}: تُحتسب ملخصات الذكاء الاصطناعي التلقائية من حدود استخدامه للذكاء الاصطناعي.",
+  "Write AI summary": "كتابة ملخص بالذكاء الاصطناعي"
 }

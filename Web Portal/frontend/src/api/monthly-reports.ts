@@ -146,11 +146,14 @@ export interface ScopeSettings {
   autoBuild: boolean;
   autoSend: boolean;
   autoById: string | null;
+  /** "Add the AI summary to automatic builds" (off by default: automatic builds are plain). */
+  autoAi?: boolean;
+  autoAiById?: string | null;
   /**
-   * The administrator who switched automatic building on: automatic AI summaries count against their AI allowance.
-   * `active` false: no longer an active administrator (automatic summaries are plain). Null: nobody yet.
+   * The administrator who switched the AI switch on: automatic AI summaries count against their AI limits.
+   * `active` false: no longer an active administrator (automatic summaries are plain). Null: the switch is off.
    */
-  autoBy?: { id: string; name: string; active: boolean } | null;
+  aiBy?: { id: string; name: string; active: boolean } | null;
   distribution: Distribution;
   /** Named people who no longer have access (moved to another company, or no longer active): never sent it. */
   noAccess?: Array<{ id: string; name: string }>;
@@ -160,6 +163,7 @@ export interface SettingsInput {
   consolidationDay: number;
   autoBuild: boolean;
   autoSend: boolean;
+  autoAi: boolean;
   distribution: Distribution;
 }
 

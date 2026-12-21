@@ -133,6 +133,8 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.managementReport.updateMany({ where: { builtById: userId }, data: { builtById: null } });
       await tx.managementReportSend.updateMany({ where: { sentById: userId }, data: { sentById: null } });
       await tx.reportScopeSettings.updateMany({ where: { autoById: userId }, data: { autoById: null } });
+      // Nobody is charged for automatic AI summaries any more (the switch goes off: automatic builds are plain until an administrator switches it on again).
+      await tx.reportScopeSettings.updateMany({ where: { autoAiById: userId }, data: { autoAiById: null, autoAi: false } });
       await tx.roomPin.deleteMany({ where: mine });
       await tx.microsoftConnection.deleteMany({ where: mine });
       await tx.micoAiChat.deleteMany({ where: mine });

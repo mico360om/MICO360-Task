@@ -3887,7 +3887,7 @@ async function main(): Promise<void> {
   // The consolidated monthly management reports: one per active company per month plus "All companies", each build a
   // new version. Built by an administrator, or by the cycle sweep below (all approved, or the consolidation day; only
   // when what it is made from changed). The summary is plain at once; the AI's wording is a `monthly-summary` job for
-  // the administrator who pressed Build (automatic: the one who switched automatic building on; none: plain only),
+  // the administrator who pressed Build (automatic: only with the AI switch on, for the one who switched it on; else plain),
   // cached by its facts so a rebuild with the same figures costs nothing.
   const monthlyManagement = createMonthlyManagementService({
     store: monthlyReportStore,

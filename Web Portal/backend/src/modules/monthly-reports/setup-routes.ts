@@ -61,6 +61,7 @@ const settingsBody = z
     consolidationDay: z.number().int(),
     autoBuild: z.boolean(),
     autoSend: z.boolean(),
+    autoAi: z.boolean().optional(),
     distribution: z.object({ admins: z.boolean(), managers: z.boolean(), userIds: ids }).strict(),
   })
   .strict();

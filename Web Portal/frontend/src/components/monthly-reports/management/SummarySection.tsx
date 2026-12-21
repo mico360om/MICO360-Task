@@ -151,6 +151,7 @@ export interface SummarySectionProps {
 export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onEditStart }: SummarySectionProps) {
   const [editing, setEditing] = useState(false);
   const canEdit = d.can.edit;
+  const plain = d.summarySource === 'plain' || d.summarySource === 'none';
   return (
     <section className="card card-pad" aria-labelledby="ms-summary" data-summary>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -161,8 +162,13 @@ export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onE
         {canEdit && !editing ? (
           <span className="ms-auto flex flex-wrap gap-1.5">
             <Button variant="secondary" size="sm" onClick={() => { onEditStart?.(); setEditing(true); }} disabled={!!busy}>{t('Edit summary')}</Button>
-            <Button variant="ghost" size="sm" loading={busy === 'en'} disabled={!!busy} onClick={() => void onRegenerate('en').catch(() => undefined)}>{t('Write again in English')}</Button>
-            <Button variant="ghost" size="sm" loading={busy === 'ar'} disabled={!!busy} onClick={() => void onRegenerate('ar').catch(() => undefined)}>{t('Write again in Arabic')}</Button>
+            {plain ? (
+              // A plain summary (an automatic build with the AI switch off, or AI was off): ask the AI now, in its language,
+              // counted against this administrator's AI limits.
+              <Button variant="ghost" size="sm" loading={busy === d.summaryLang} disabled={!!busy} onClick={() => void onRegenerate(d.summaryLang).catch(() => undefined)} data-write-ai>{t('Write AI summary')}</Button>
+            ) : null}
+            {!plain || d.summaryLang !== 'en' ? <Button variant="ghost" size="sm" loading={busy === 'en'} disabled={!!busy} onClick={() => void onRegenerate('en').catch(() => undefined)}>{t('Write again in English')}</Button> : null}
+            {!plain || d.summaryLang !== 'ar' ? <Button variant="ghost" size="sm" loading={busy === 'ar'} disabled={!!busy} onClick={() => void onRegenerate('ar').catch(() => undefined)}>{t('Write again in Arabic')}</Button> : null}
           </span>
         ) : null}
       </div>

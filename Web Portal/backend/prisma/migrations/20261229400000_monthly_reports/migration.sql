@@ -217,10 +217,13 @@ CREATE TABLE `report_scope_settings` (
     `autoBuild` BOOLEAN NOT NULL DEFAULT true,
     `autoSend` BOOLEAN NOT NULL DEFAULT false,
     `autoById` VARCHAR(191) NULL,
+    `autoAi` BOOLEAN NOT NULL DEFAULT false,
+    `autoAiById` VARCHAR(191) NULL,
     `updatedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
     UNIQUE INDEX `report_scope_settings_scopeKey_key`(`scopeKey`),
     INDEX `report_scope_settings_autoById_idx`(`autoById`),
+    INDEX `report_scope_settings_autoAiById_idx`(`autoAiById`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -307,4 +310,7 @@ ALTER TABLE `report_distribution` ADD CONSTRAINT `report_distribution_userId_fke
 
 -- AddForeignKey
 ALTER TABLE `report_scope_settings` ADD CONSTRAINT `report_scope_settings_autoById_fkey` FOREIGN KEY (`autoById`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `report_scope_settings` ADD CONSTRAINT `report_scope_settings_autoAiById_fkey` FOREIGN KEY (`autoAiById`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
