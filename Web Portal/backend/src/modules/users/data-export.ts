@@ -26,6 +26,10 @@ export interface UserDataExport {
   micoAiChats: unknown[];
   /** Monthly reports this person submitted or approved: month, target and status only. */
   monthlyReports: unknown[];
+  /** What this person wrote on monthly reports: their comments, and their reasons for returning or reopening one. */
+  monthlyReportComments: unknown[];
+  /** The files this person added to monthly reports (their names and sizes). */
+  monthlyReportFiles: unknown[];
   /** Birthdays: this person's greetings, when they were asked for it, and whose birthdays they were told about. */
   birthdays: { greetings: unknown[]; lastAsked: Date | null; toldAbout: unknown[] };
   /** Starred items: the projects and tasks this person starred (their own stars only). */
@@ -178,9 +182,25 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
       take: MAX_ROWS,
       orderBy: [{ month: 'desc' }, { id: 'desc' }],
     });
+    const reportOf = { select: { month: true, projectId: true, departmentId: true } } as const;
+    const [reportWords, reportFiles] = await Promise.all([
+      prisma.monthlyReportEvent.findMany({
+        where: { actorId: userId, body: { not: null } },
+        select: { type: true, body: true, createdAt: true, report: reportOf },
+        take: MAX_ROWS,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+      prisma.monthlyReportFile.findMany({
+        where: { uploadedById: userId },
+        select: { name: true, mime: true, size: true, createdAt: true, report: reportOf },
+        take: MAX_ROWS,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      }),
+    ]);
+    const targets = [...monthlyReports, ...reportWords.map((w) => w.report), ...reportFiles.map((x) => x.report)];
     const [projectNames, departmentNames] = await Promise.all([
-      prisma.project.findMany({ where: { id: { in: monthlyReports.map((r) => r.projectId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
-      prisma.department.findMany({ where: { id: { in: monthlyReports.map((r) => r.departmentId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
+      prisma.project.findMany({ where: { id: { in: [...new Set(targets.map((r) => r.projectId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } }),
+      prisma.department.findMany({ where: { id: { in: [...new Set(targets.map((r) => r.departmentId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } }),
     ]);
     const targetName = new Map([...projectNames, ...departmentNames].map((x) => [x.id, x.name]));
 
@@ -220,6 +240,8 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         iSubmitted: r.submittedById === userId,
         iApproved: r.approvedById === userId,
       })),
+      monthlyReportComments: reportWords.map(({ report, ...w }) => ({ month: report.month, target: targetName.get(report.projectId ?? report.departmentId ?? '') ?? null, ...w })),
+      monthlyReportFiles: reportFiles.map(({ report, ...x }) => ({ month: report.month, target: targetName.get(report.projectId ?? report.departmentId ?? '') ?? null, ...x })),
       birthdays: {
         greetings: greetings.map((g) => ({ ...g, ...(channels.get(g.year) ?? {}) })),
         lastAsked: ask?.askedAt ?? null,

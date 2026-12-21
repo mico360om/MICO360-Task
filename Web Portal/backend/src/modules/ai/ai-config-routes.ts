@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { AiConfigService } from './ai-config-service';
+import { saidLang } from '../../lib/request-lang';
+import { translateText } from '../../lib/server-i18n';
 import { AI_CAPABILITIES, PROVIDER_KINDS, PROVIDER_PRESETS } from './ai-config';
 
 export interface AiRouteDeps {
@@ -50,54 +52,64 @@ function actorOf(req: FastifyRequest) {
   return { userId: req.user?.id ?? null, ip: req.ip ?? null };
 }
 
+type Config = Awaited<ReturnType<AiConfigService['getConfig']>>;
+/** The settings as this page shows them: why a provider's models couldn't be loaded, in the page's language. */
+function shown(req: FastifyRequest, config: Config): Config {
+  const lang = saidLang(req);
+  if (!lang || lang === 'en') return config;
+  return { ...config, providers: config.providers.map((p) => (p.lastSyncError ? { ...p, lastSyncError: translateText(p.lastSyncError, lang) } : p)) };
+}
+
 export async function registerAiRoutes(app: FastifyInstance, deps: AiRouteDeps): Promise<void> {
   const { aiConfigService: svc, guard } = deps;
   const admin = { preHandler: guard.requireRoles('ADMIN') };
 
   // ── Admin: full config (keys redacted) ──────────────────────────────────────
-  app.get('/ai/config', admin, async () => ({ data: await svc.getConfig() }));
+  app.get('/ai/config', admin, async (req) => ({ data: shown(req, await svc.getConfig()) }));
 
   // ── Admin: providers ────────────────────────────────────────────────────────
-  app.post('/ai/providers', admin, async (req) => ({ data: await svc.addProvider(providerCreate.parse(req.body), actorOf(req)) }));
+  app.post('/ai/providers', admin, async (req) => ({ data: shown(req, await svc.addProvider(providerCreate.parse(req.body), actorOf(req))) }));
   app.put('/ai/providers/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.updateProvider(id, providerUpdate.parse(req.body), actorOf(req)) };
+    return { data: shown(req, await svc.updateProvider(id, providerUpdate.parse(req.body), actorOf(req))) };
   });
   app.delete('/ai/providers/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.removeProvider(id, actorOf(req)) };
+    return { data: shown(req, await svc.removeProvider(id, actorOf(req))) };
   });
   app.post('/ai/providers/:id/sync', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.syncProvider(id, actorOf(req)) };
+    const done = await svc.syncProvider(id, actorOf(req));
+    return { data: { ...done, config: shown(req, done.config) } };
   });
 
   // ── Admin: models ───────────────────────────────────────────────────────────
-  app.post('/ai/models', admin, async (req) => ({ data: await svc.addModel(modelCreate.parse(req.body), actorOf(req)) }));
+  app.post('/ai/models', admin, async (req) => ({ data: shown(req, await svc.addModel(modelCreate.parse(req.body), actorOf(req))) }));
   app.put('/ai/models/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.updateModel(id, modelUpdate.parse(req.body), actorOf(req)) };
+    return { data: shown(req, await svc.updateModel(id, modelUpdate.parse(req.body), actorOf(req))) };
   });
   app.patch('/ai/models/:id/enabled', admin, async (req) => {
     const { id } = req.params as { id: string };
     const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
-    return { data: await svc.setModelEnabled(id, enabled, actorOf(req)) };
+    return { data: shown(req, await svc.setModelEnabled(id, enabled, actorOf(req))) };
   });
   app.delete('/ai/models/:id', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.removeModel(id, actorOf(req)) };
+    return { data: shown(req, await svc.removeModel(id, actorOf(req))) };
   });
   // Send the model a tiny prompt: { ok, ms, reply } or { ok: false, message } with the provider's reason.
   app.post('/ai/models/:id/test', admin, async (req) => {
     const { id } = req.params as { id: string };
-    return { data: await svc.testModel(id) };
+    const result = await svc.testModel(id);
+    return { data: result.ok ? result : { ...result, message: translateText(result.message, saidLang(req)) } };
   });
 
   // ── Admin: defaults per capability ──────────────────────────────────────────
   app.put('/ai/defaults/:capability', admin, async (req) => {
     const cap = capability.parse((req.params as { capability: string }).capability);
     const { modelId } = defaultBody.parse(req.body);
-    return { data: await svc.setDefault(cap, modelId, actorOf(req)) };
+    return { data: shown(req, await svc.setDefault(cap, modelId, actorOf(req))) };
   });
 
   // ── Consumer: usable models only (disabled/unavailable are hidden) ──────────

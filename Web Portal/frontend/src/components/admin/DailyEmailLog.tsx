@@ -472,7 +472,7 @@ function Summary({
   return (
     <section aria-label={label} className="rounded-xl border border-line bg-ground/60 p-4">
       <h4 className="mb-3 text-sm font-semibold text-ink">{label}</h4>
-      <dl className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3 md:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-2 min-[26.25em]:grid-cols-3 md:grid-cols-4">
         {tiles.map(([name, value]) => (
           <div key={name} className="rounded-lg bg-surface px-3 py-2">
             <dt className="text-xs text-ink-2">{tx(name)}</dt>

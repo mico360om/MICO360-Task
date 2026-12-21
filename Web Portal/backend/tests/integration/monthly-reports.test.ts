@@ -147,7 +147,12 @@ describe('monthly reports on the database', () => {
     // Their own export lists the report (month, target, status) and nothing of anyone else's.
     const exported = await createPrismaDataExporter(prisma)(leaver.id);
     expect(exported!.monthlyReports).toEqual([{ month: '2027-06', target: expect.stringContaining('Contoso'), kind: 'PROJECT', status: 'APPROVED', iSubmitted: true, iApproved: true }]);
-    expect((await createPrismaDataExporter(prisma)(other.id))!.monthlyReports).toEqual([]);
+    // …the files they added and what they wrote themselves — never what the other person wrote.
+    expect(exported!.monthlyReportFiles).toEqual([{ month: '2027-06', target: expect.stringContaining('Contoso'), name: 'a.pdf', mime: 'application/pdf', size: 0, createdAt: expect.any(Date) }]);
+    expect(exported!.monthlyReportComments).toEqual([]);
+    const theirs = (await createPrismaDataExporter(prisma)(other.id))!;
+    expect(theirs.monthlyReports).toEqual([]);
+    expect(theirs.monthlyReportComments).toEqual([{ month: '2027-06', target: expect.stringContaining('Contoso'), type: 'COMMENT', body: 'ok', createdAt: expect.any(Date) }]);
 
     await prisma.user.update({ where: { id: leaver.id }, data: { status: 'INACTIVE' } });
     await createPersonalDataRemover({ prisma }).remove(leaver.id, leaver.email);

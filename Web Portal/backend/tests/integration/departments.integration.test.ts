@@ -66,6 +66,10 @@ describe('departments on the database', () => {
     await prisma.department.create({ data: { name: `${TAG} C2` } });
     await prisma.department.create({ data: { name: `${TAG} C3` } });
     await expect(prisma.department.create({ data: { name: `${TAG} C4`, code: 'DPX' } })).rejects.toMatchObject({ code: 'P2002' });
+    // The error names the index, so the service can say which one is taken (rethrowUnique).
+    const names = async (data: object) => prisma.department.create({ data: data as never }).then(() => '', (e: Error & { meta?: unknown }) => `${e.message} ${JSON.stringify(e.meta ?? {})}`);
+    expect(await names({ name: `${TAG} C4`, code: 'DPX' })).toMatch(/scopeKey_code/);
+    expect(await names({ name: `${TAG} Site`, scopeKey: companyA, companyId: companyA })).not.toMatch(/scopeKey_code/);
   });
 
   it('the service refuses a name another scope already uses (names stay distinct across the site)', async () => {

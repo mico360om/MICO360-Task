@@ -241,9 +241,9 @@ export function createDepartmentService(deps: DepartmentServiceDeps) {
     return null;
   }
   const clashError = (what: 'name' | 'code') => new ConflictError(what === 'name' ? DEPT_WORDS.nameTaken : DEPT_WORDS.codeTaken, what === 'name' ? 'NAME_TAKEN' : 'CODE_TAKEN');
-  /** A duplicate-key error from the database (a race the lock didn't see): 409 "That name is taken". */
+  /** A duplicate-key error from the database (a race the lock didn't see): 409 "That name / code is taken". */
   function rethrowUnique(err: unknown): never {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError(DEPT_WORDS.nameTaken, 'NAME_TAKEN');
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw clashError(/scopeKey_code/.test(`${err.message} ${JSON.stringify(err.meta ?? {})}`) ? 'code' : 'name');
     throw err;
   }
 

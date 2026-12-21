@@ -33,6 +33,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Bug fixes
 - The account menu calls a Manager “Manager” (it said “Employee”).
 - With Manager View on, the menu, Rooms and MICO AI no longer offer pages that are closed in that view.
+- AI Management in Arabic says in Arabic why a provider’s models could not be loaded.
+- “Download my data” also has the comments you wrote and the files you added on monthly reports.
+- A department code that someone else took at the same moment is reported as the code, not the name.
 
 ## [1.49.0] - 2026-12-21
 

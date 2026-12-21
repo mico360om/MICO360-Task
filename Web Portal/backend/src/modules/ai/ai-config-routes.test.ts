@@ -22,14 +22,14 @@ const fakeProvider = (async (url: string) =>
     headers: { 'content-type': 'application/json' },
   })) as unknown as typeof fetch;
 
-async function makeApp() {
+async function makeApp(fetchImpl: typeof fetch = fakeProvider) {
   let seq = 0;
   const aiConfigService = createAiConfigService({
     repo: createMemoryAiConfigRepository(),
     audit: noAudit,
     genId: () => `id${++seq}`,
     now: () => '2026-09-08T00:00:00.000Z',
-    fetchImpl: fakeProvider,
+    fetchImpl,
   });
   const authService = createAuthService({
     users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
@@ -177,5 +177,17 @@ describe('AI routes — a provider refusing the key', () => {
     const res = await app2.inject({ method: 'POST', url: '/api/v1/ai/providers', headers: await auth(['ADMIN']), payload: { name: 'OpenAI', kind: 'openai', apiBaseUrl: 'https://api.openai.com/v1', apiKey: 'bad' } });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.message).toMatch(/did not accept the API key/);
+  });
+});
+
+describe('AI routes — why a provider’s models could not be loaded, in the page’s language', () => {
+  it('Arabic for a page in Arabic, English for the rest; a retry says it too', async () => {
+    const refusing = (async () => new Response(JSON.stringify({ error: { message: 'Quota used up' } }), { status: 500, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    const a = await makeApp(refusing);
+    const headers = await auth(['ADMIN']);
+    const made = await a.inject({ method: 'POST', url: '/api/v1/ai/providers', headers: { ...headers, 'x-lang': 'ar' }, payload: { name: 'Contoso AI', kind: 'openai', apiBaseUrl: 'https://ai.contoso.test/v1', apiKey: 'k' } });
+    expect(made.json().data.providers[0].lastSyncError).toBe('تعذّر على المزوّد عرض نماذجه (HTTP 500). ويقول: Quota used up');
+    expect((await a.inject({ method: 'GET', url: '/api/v1/ai/config', headers })).json().data.providers[0].lastSyncError).toBe('The provider could not list its models (HTTP 500). It says: Quota used up');
+    expect((await a.inject({ method: 'GET', url: '/api/v1/ai/config', headers: { ...headers, 'x-lang': 'ar' } })).json().data.providers[0].lastSyncError).toContain('Quota used up');
   });
 });

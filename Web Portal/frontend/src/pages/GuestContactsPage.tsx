@@ -301,7 +301,7 @@ export function GuestContactsPage() {
                     ) : null}
                   </div>
                 </div>
-                <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 text-sm min-[400px]:grid-cols-2">
+                <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 text-sm min-[25em]:grid-cols-2">
                   <div className="min-w-0">
                     <dt className="text-xs text-ink-3">{tx(GUEST_WORDS.labels.email)}</dt>
                     <dd className="text-ink">{text(g.email, true)}</dd>
