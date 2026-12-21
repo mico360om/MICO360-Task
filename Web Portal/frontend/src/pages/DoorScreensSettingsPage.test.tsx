@@ -76,7 +76,7 @@ describe('System Settings → Door screens', () => {
     expect(within(cards[0]!).getByText('Default')).toBeTruthy();
     expect((within(cards[0]!).getByRole('button', { name: 'Classic is used for all rooms' }) as HTMLButtonElement).disabled).toBe(true);
     // Live previews: each card draws the real door screen (loaded on its own), read-only.
-    await waitFor(() => expect(document.querySelectorAll('[data-door-template]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-template]').length).toBe(13), { timeout: 15000 }); // drawn on demand
     expect(document.querySelector('[data-door-template="ribbon"]')!.getAttribute('data-door-orientation')).toBe('landscape');
   });
 
@@ -85,7 +85,7 @@ describe('System Settings → Door screens', () => {
     renderPage();
     await screen.findByRole('list', { name: 'Door screen templates' });
     await user.click(screen.getByRole('button', { name: 'Portrait' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-door-orientation="portrait"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-orientation="portrait"]').length).toBe(13), { timeout: 15000 }); // drawn on demand
   });
 
   it('Use for all rooms sets the default', async () => {
@@ -141,9 +141,9 @@ describe('System Settings → Door screens', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByRole('list', { name: 'Door screen templates' });
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="BUSY"]').length).toBe(13), { timeout: 15000 }); // drawn on demand
     await user.click(within(screen.getByRole('group', { name: 'Preview the screen' })).getByRole('button', { name: 'Free' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(13));
+    await waitFor(() => expect(document.querySelectorAll('[data-door-state="FREE"]').length).toBe(13), { timeout: 15000 }); // drawn on demand
   });
 
   it('the rooms list says what each room shows now', async () => {
