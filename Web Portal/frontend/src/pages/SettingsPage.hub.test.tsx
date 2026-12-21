@@ -140,7 +140,7 @@ describe('My settings — texts only where the site sends them', () => {
     expect(urgent).toBeDisabled();
     expect(screen.getByText('Add your mobile number in Profile first')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Meeting reminders: SMS' })).toBeInTheDocument();
-    expect(await screen.findByText('Add your mobile number to get urgent alerts')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add your mobile number' })).toBeInTheDocument();
   });
 
   it('texts from automatic rules (16 Dec 2026): shown only while the site sends them; the person turns theirs off', async () => {
@@ -167,7 +167,8 @@ describe('My settings — profile header', () => {
     const { sent } = renderAs('EMPLOYEE');
     const header = await screen.findByRole('region', { name: 'Your profile' });
     expect(await within(header).findByText('Site engineer · Acme Projects')).toBeInTheDocument();
-    expect(within(header).getByText('Add a photo so people recognise you')).toBeInTheDocument();
+    expect(await within(header).findByRole('button', { name: 'Add your photo' })).toBeInTheDocument();
+    expect(within(header).getByRole('progressbar', { name: 'Profile completion' })).toHaveAttribute('aria-valuetext', '2 of 5 done');
     await userEvent.click(within(header).getByRole('button', { name: 'Edit profile' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit profile' });
     const first = within(dialog).getByRole('textbox', { name: 'First name' });

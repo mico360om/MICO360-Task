@@ -60,6 +60,7 @@ import { useInstallApp } from '../lib/install-app';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSlot';
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
+import { ProfileNotice } from '../components/profile-setup/ProfileNotice';
 import { BirthdayDashboard } from '../components/birthdays/BirthdayDashboard';
 import { useMyAppreciations } from '../components/appreciation/useMyAppreciations';
 import { themeStyle } from '../lib/appreciation';
@@ -611,6 +612,9 @@ export function DashboardPage() {
           show; while they are on their way they keep the room they took last time on this device (none: no room, and
           no gap — the empty box takes back the space between the page's parts). */}
       <div ref={notesRoom.ref} style={notesRoom.style} data-testid="dashboard-notes" className={`flex flex-col gap-6${notesRoom.style ? '' : ' empty:-mt-6'}`}>
+        {/* Complete your profile (21 Dec 2026): what is still missing, until it is complete or hidden for today. */}
+        <ProfileNotice />
+
         {/* Training Center: courses past their due day (red), opening My training. */}
         <OverdueTrainingLink />
 

@@ -35,6 +35,8 @@ export const POLICY_KINDS = [
   // Monthly reports (20 Dec 2026): a report opened, due, overdue, submitted, waiting, returned, approved or reopened, and
   // the management report ready (bell and push on, email off by default).
   'monthlyReports',
+  // Complete your profile (21 Dec 2026): what is still missing from your own profile (bell; push off by default).
+  'profileReminders',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 

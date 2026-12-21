@@ -1,17 +1,5 @@
 import type { UrgentChannel } from '../../api/sms';
 
-/**
- * My settings v2 (Dec 2026): the profile header's "what's missing" hints — only for what this site can use (a mobile
- * number only matters while SMS or WhatsApp alerts go out).
- */
-export type ProfileHint = 'photo' | 'phone';
-export function profileHints(p: { avatarUrl: string | null | undefined; phone: string | null | undefined; textsAvailable: boolean }): ProfileHint[] {
-  const out: ProfileHint[] = [];
-  if (p.textsAvailable && !p.phone) out.push('phone');
-  if (!p.avatarUrl) out.push('photo');
-  return out;
-}
-
 /** The person's full name, or their username while they have none. */
 export function displayName(u: { firstName?: string | null; lastName?: string | null; username?: string | null } | null | undefined): string {
   const name = `${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim();

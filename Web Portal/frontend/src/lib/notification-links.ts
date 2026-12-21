@@ -36,6 +36,8 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   if (type === 'appreciation') return { kind: 'path', to: '/dashboard' };
   // Birthdays (20 Dec 2026): your greeting opens the Dashboard (the cake); the daily list, Today's birthdays.
   if (type === 'birthday') return { kind: 'path', to: '/dashboard' };
+  // Complete your profile (21 Dec 2026): the Dashboard, with the window open.
+  if (type === 'profile-setup') return { kind: 'path', to: '/dashboard?complete-profile=1' };
   if (type === 'birthdays') return { kind: 'path', to: '/birthdays' };
   // Monthly reports (20 Dec 2026): a report's notices open the report; "Management report ready", the management report.
   if (type === 'monthly-report') return { kind: 'path', to: n.entityId ? `/monthly-reports/${encodeURIComponent(n.entityId)}` : '/monthly-reports' };

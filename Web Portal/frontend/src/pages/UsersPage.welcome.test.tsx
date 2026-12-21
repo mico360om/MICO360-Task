@@ -332,6 +332,7 @@ describe('User Management: adding a user with a welcome email', () => {
     await userEvent.click(screen.getByRole('button', { name: /new user/i }));
     await userEvent.type(screen.getByLabelText(/first name/i), 'Sara');
     await userEvent.type(screen.getByLabelText(/last name/i), 'K');
+    await userEvent.type(screen.getByLabelText(/^designation/i), 'Planner');
     await userEvent.type(screen.getByLabelText(/username/i), 'sara');
     await userEvent.type(screen.getByRole('textbox', { name: /^email/i }), 'sara@x.co');
     await userEvent.click(screen.getByRole('button', { name: /create user/i }));

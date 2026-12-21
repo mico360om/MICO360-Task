@@ -14,7 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Complete your profile:** the first time a new person signs in, after the short tour, one window asks for what is missing: name, designation, mobile number, photo and birthday (or “I’d rather not say”), one question at a time. Each answer is saved by itself, and “Later” closes it. It opens by itself only once. Nothing in the site waits for it: everyone can use everything, whatever is missing.
+- The Dashboard, Settings → Profile and the account menu show how complete your profile is (“3 of 5 done”) and what is missing, until it is complete. The Dashboard notice can be hidden for today.
+- **Profile reminders:** one notice in the bell, naming what is missing, after 3 days and then once a week until the profile is complete. It comes at the start of a working day, never on days off, holidays or in quiet hours, and can be switched off in Settings → Notifications. No emails or texts.
+- User Management shows “Profile complete” or what is missing for each person, with a filter. It never shows the phone number or the birthday.
+
 ### Improvements
+- **Every staff member has a designation:** “Job title” is now called “Designation” everywhere. It is required for a new user, and the site suggests the ones already used. People without one can type their own once; after that only an administrator changes it. An existing person without one can still be saved, and a users import without one still works, with a note. The current Android app cannot create new users until it is updated, because it does not ask for a designation; use the website.
 - **Shorter left menu for administrators:** Birthdays, Appreciations, Management, Reports, monthly reports and the room pages are now inside Admin, in three groups that open and close: Celebrations, Reporting and Meeting rooms. Everyone else’s menu is unchanged.
 - **Full width everywhere:** Birthdays, Departments, Monthly and Management reports, Search, Inspections, KPI targets, Notification & Scheduling and Settings now use the full width of the window, like the other pages.
 

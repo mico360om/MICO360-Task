@@ -29,8 +29,8 @@ export function PersonCard({ userId, extra }: { userId: string; extra?: (card: C
       <dl className="min-w-0 flex-1 text-sm">
         <dt className="sr-only">{t('Name')}</dt>
         <dd className="truncate font-semibold text-ink"><bdi>{card.name}</bdi></dd>
-        <dt className="sr-only">{t('Job title')}</dt>
-        <dd className="truncate text-ink-2">{card.jobTitle ? <bdi>{card.jobTitle}</bdi> : t('No job title')}</dd>
+        <dt className="sr-only">{t('Designation')}</dt>
+        <dd className="truncate text-ink-2">{card.jobTitle ? <bdi>{card.jobTitle}</bdi> : t('No designation')}</dd>
         <dt className="sr-only">{t('Department')}</dt>
         <dd className="truncate text-ink-2">
           {card.department ? (

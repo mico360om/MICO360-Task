@@ -785,6 +785,13 @@
     "components/monthly-reports/management/SummarySection.tsx",
     "components/monthly-reports/management/ReportContent.tsx",
     "pages/ManagementReportsPage.tsx",
-    "pages/ManagementReportPage.tsx"
+    "pages/ManagementReportPage.tsx",
+    "components/profile-setup/ProfileGuide.tsx",
+    "components/profile-setup/ProfileGuideHost.tsx",
+    "components/profile-setup/ProfileNotice.tsx",
+    "components/profile-setup/ProfileProgress.tsx",
+    "components/profile-setup/DesignationInput.tsx",
+    "components/profile-setup/steps.tsx",
+    "lib/profile-setup.ts"
   ]
 }

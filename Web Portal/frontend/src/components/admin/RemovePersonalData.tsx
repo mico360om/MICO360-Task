@@ -62,7 +62,7 @@ export function RemovePersonalData({ person, onDone }: RemovePersonalDataProps) 
         >
           <p>{t('This cannot be undone. What happens:')}</p>
           <ul className="mt-2 list-disc space-y-1 ps-5">
-            <li>{t('Their name becomes “Former user” and a number. Their email, username, phone, SMS number, job title and photo are replaced or removed.')}</li>
+            <li>{t('Their name becomes “Former user” and a number. Their email, username, phone, SMS number, designation and photo are replaced or removed.')}</li>
             <li>{t('Their devices, sign-ins, trusted browsers, emailed codes, push notices, calendar link, bookmarks, room PIN, Microsoft Teams connection and MICO AI chats are deleted.')}</li>
             <li>{t('Their tasks, comments and meeting records stay, shown under the new name, so the history is kept.')}</li>
           </ul>

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import { ME_KEY } from '../../lib/own-user';
 import { smsApi, type SmsPersonInput, type SmsPersonKinds, type SmsPersonSettings, type UrgentChannel } from '../../api/sms';
 import { useAuthStore } from '../../stores/auth-store';
 import { ApiError } from '../../lib/api-client';
@@ -168,7 +169,7 @@ export function SmsSettings() {
   const api = smsApi(apiClient);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: SMS_ME_KEY, queryFn: () => api.me() });
-  const save = useMutation({ mutationFn: (input: SmsPersonInput) => api.saveMe(input), onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v) });
+  const save = useMutation({ mutationFn: (input: SmsPersonInput) => api.saveMe(input), onSuccess: (v) => (qc.setQueryData(SMS_ME_KEY, v), void qc.invalidateQueries({ queryKey: ME_KEY })) });
   return (
     <section data-sms-settings className="card card-pad h-full" aria-labelledby="sms-me-heading">
       <SettingCardTitle id="sms-me-heading" icon="sms" chip={smsMeChip(q.data)}>

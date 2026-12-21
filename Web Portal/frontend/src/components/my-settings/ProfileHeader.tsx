@@ -7,7 +7,9 @@ import { useAuthStore } from '../../stores/auth-store';
 import { ME_KEY } from '../../lib/own-user';
 import { roleLabel } from '../../lib/roles';
 import { t } from '../../lib/i18n';
-import { displayName, initialsOf, profileHints } from '../../lib/my-settings/profile';
+import { displayName, initialsOf } from '../../lib/my-settings/profile';
+import { useProfileState } from '../../lib/profile-setup';
+import { MissingButtons, ProfileBar } from '../profile-setup/ProfileProgress';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { SMS_ME_KEY } from '../settings/SmsSettings';
@@ -20,21 +22,21 @@ export function useOwnProfile() {
   const me = useQuery({ queryKey: ME_KEY, queryFn: () => usersApi(apiClient).me(), staleTime: 60_000 });
   const sms = useQuery({ queryKey: SMS_ME_KEY, queryFn: () => smsApi(apiClient).me() });
   const textsAvailable = Boolean(sms.data?.smsAvailable || sms.data?.whatsappAvailable);
-  return { user, me: me.data, sms: sms.data, smsLoaded: sms.isSuccess, textsAvailable };
+  return { user, me: me.data, sms: sms.data, smsSettled: sms.isSuccess || sms.isError, textsAvailable };
 }
 
 /**
  * The top of Settings (My settings v2, Dec 2026): the person's photo, name, job title and company, their role, and
- * "Edit profile" (name, photo, mobile number) — with a hint when something useful is missing ("Add your mobile
- * number to get urgent alerts"). The photo changes from a tap on it, too.
+ * "Edit profile" (name, photo, mobile number) — and, while something is missing, how complete their profile is and a
+ * button for each missing detail (Complete your profile, 21 Dec 2026). The photo changes from a tap on it, too.
  */
 export function ProfileHeader({ readOnly = false }: { readOnly?: boolean }) {
-  const { user, me, sms, smsLoaded, textsAvailable } = useOwnProfile();
+  const { user, me, sms } = useOwnProfile();
+  const state = useProfileState();
   const photo = useOwnPhoto();
   const [editing, setEditing] = useState<null | 'name' | 'phone'>(null);
   const name = displayName({ ...user, ...(me ?? {}) });
   const facts = [me?.jobTitle, me?.companyName].filter(Boolean).join(' · ');
-  const hints = smsLoaded && !readOnly ? profileHints({ avatarUrl: user?.avatarUrl, phone: sms?.smsPhone, textsAvailable }) : [];
   const avatar = user?.avatarUrl ? (
     <img src={assetUrl(user.avatarUrl)} alt="" className="h-14 w-14 flex-none rounded-2xl border border-line object-cover sm:h-16 sm:w-16" />
   ) : (
@@ -77,25 +79,14 @@ export function ProfileHeader({ readOnly = false }: { readOnly?: boolean }) {
           </Button>
         </div>
       )}
-      {hints.length ? (
-        <ul aria-label={t('Finish your profile')} className="flex flex-wrap gap-2 sm:basis-full">
-          {hints.map((h) => (
-            <li key={h}>
-              <button
-                type="button"
-                data-profile-hint={h}
-                onClick={() => (h === 'phone' ? setEditing('phone') : photo.choose())}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-warning/40 bg-warning-soft px-3 text-xs font-semibold text-warning transition-colors hover:border-warning touch-wide:min-h-11"
-              >
-                <span aria-hidden="true">+</span>
-                {h === 'phone' ? t('Add your mobile number to get urgent alerts') : t('Add a photo so people recognise you')}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {state && state.missing.length > 0 && !readOnly ? (
+        <div data-profile-missing-list className="flex flex-col gap-3 border-t border-line pt-3 sm:basis-full">
+          <ProfileBar state={state} />
+          <MissingButtons missing={state.missing} />
+        </div>
       ) : null}
       {editing && user ? (
-        <EditProfileDialog onClose={() => setEditing(null)} user={{ id: user.id, firstName: me?.firstName ?? user.firstName, lastName: me?.lastName ?? user.lastName }} sms={sms} showPhone={textsAvailable || Boolean(sms?.smsPhone)} focus={editing} />
+        <EditProfileDialog onClose={() => setEditing(null)} user={{ id: user.id, firstName: me?.firstName ?? user.firstName, lastName: me?.lastName ?? user.lastName }} sms={sms} showPhone={!!sms} focus={editing} />
       ) : null}
     </section>
   );

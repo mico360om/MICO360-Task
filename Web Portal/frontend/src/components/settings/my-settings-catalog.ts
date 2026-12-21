@@ -20,7 +20,7 @@ export interface MySettingsCategory {
 }
 
 export const MY_SETTINGS_CATEGORIES: readonly MySettingsCategory[] = [
-  { id: 'account', label: msg('Profile'), hint: msg('Your name, photo, mobile number and birthday'), icon: 'user' },
+  { id: 'account', label: msg('Profile'), hint: msg('Your name, designation, photo, mobile number and birthday'), icon: 'user' },
   { id: 'security', label: msg('Sign-in & security'), hint: msg('Password, devices and signing out'), icon: 'key' },
   { id: 'notifications', label: msg('Notifications'), hint: msg('What reaches you, and how'), icon: 'bell' },
   { id: 'emails', label: msg('Emails'), hint: msg('Your daily and weekly emails'), icon: 'mail' },
@@ -63,8 +63,8 @@ export interface MySettingEntry {
 export const MY_SETTINGS: readonly MySettingEntry[] = [
   {
     id: 'profile', category: 'account', title: 'Your details',
-    description: 'Your name, photo, mobile number, email and role.',
-    keywords: ['photo', 'picture', 'avatar', 'image', 'name', 'username', 'email', 'role', 'account', 'phone', 'mobile', 'number', 'job title', 'company', 'department', 'profile'],
+    description: 'Your name, designation, photo, mobile number, email and role.',
+    keywords: ['photo', 'picture', 'avatar', 'image', 'name', 'username', 'email', 'role', 'account', 'phone', 'mobile', 'number', 'designation', 'job title', 'company', 'department', 'profile'],
   },
   {
     // Birthdays (20 Dec 2026): day and month (the year optional) and whether colleagues are told.

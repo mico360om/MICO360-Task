@@ -1,5 +1,6 @@
 import { departmentMisfit } from '../lib/department-filter';
 import { PersonSmsSettings } from './settings/SmsSettings';
+import { DesignationInput } from './profile-setup/DesignationInput';
 import { PersonBirthday } from './birthdays/BirthdayFields';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MANAGER_HINT, ROLE_LABELS } from '../lib/roles';
@@ -691,10 +692,13 @@ function useTrainingFields(user: ApiUser) {
   const section = (
     <section aria-labelledby="eu-training-title" className="flex flex-col gap-3">
       <h3 id="eu-training-title" className={SECTION}>{t('Training')}</h3>
-      {/* Excel/CSV import (3 Dec 2026): the person's job title (the users import fills it in). */}
+      {/* Designation (owner, 21 Dec 2026): everyone should have one. An empty one is said, and never stops the save. */}
       <div className="flex flex-col gap-1.5">
-        <FieldLabel htmlFor="eu-job-title">{t('Job title')}</FieldLabel>
-        <input id="eu-job-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} maxLength={120} autoComplete="off" dir="auto" className={fieldClass(false)} />
+        <FieldLabel htmlFor="eu-job-title" required>{t('Designation')}</FieldLabel>
+        <DesignationInput id="eu-job-title" value={jobTitle} onChange={setJobTitle} companyIds={companyIds} describedBy={jobTitle.trim() ? undefined : 'eu-job-title-missing'} />
+        {jobTitle.trim() ? null : (
+          <p id="eu-job-title-missing" data-designation-missing className="text-xs font-medium text-warning">{t('Everyone needs a designation. Add one, or save without it for now.')}</p>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-ink" aria-hidden="true">{t('Reports to')}</span>

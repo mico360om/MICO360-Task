@@ -286,8 +286,8 @@ model User {
   managementReportsBuilt  ManagementReport[]       @relation("ManagementReportBuilder")
   managementReportSends   ManagementReportSend[]
   reportDistributions     ReportDistribution[]
-  reportScopeSettingsAuto ReportScopeSettings[]    @relation("ScopeSettingsAuto")
-  reportScopeSettingsAi   ReportScopeSettings[]    @relation("ScopeSettingsAutoAi")
+  reportScopeSettingsAuto ReportScopeSettings[]   @relation("ScopeSettingsAuto")
+  reportScopeSettingsAi   ReportScopeSettings[]   @relation("ScopeSettingsAutoAi")
 
   @@index([status])
   @@index([departmentId])
@@ -322,20 +322,20 @@ model UserRole {
 // shared (every company) or the companyId of a company-only department; names and codes are unique per scope.
 // Every new column has a database default, so v1.47.1 (create({ data: { name } })) still works after a rollback.
 model Department {
-  id             String                   @id @default(cuid())
-  name           String                   @db.VarChar(191)
-  scopeKey       String                   @default("shared") @db.VarChar(191)
-  companyId      String?
-  code           String?                  @db.VarChar(12)
-  description    String?                  @db.VarChar(500)
-  active         Boolean                  @default(true)
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @default(now()) @updatedAt
-  company        Company?                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  users          User[]
-  heads          DepartmentHead[]
-  projects       ProjectDepartment[]
-  reportTargets  ReportAssignmentTarget[]
+  id            String                   @id @default(cuid())
+  name          String                   @db.VarChar(191)
+  scopeKey      String                   @default("shared") @db.VarChar(191)
+  companyId     String?
+  code          String?                  @db.VarChar(12)
+  description   String?                  @db.VarChar(500)
+  active        Boolean                  @default(true)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @default(now()) @updatedAt
+  company       Company?                 @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  users         User[]
+  heads         DepartmentHead[]
+  projects      ProjectDepartment[]
+  reportTargets ReportAssignmentTarget[]
   /// Birthdays (21 Dec 2026): who is told about its people's birthdays (true: the close circle only; false: the whole
   /// company, by bell); null: the company's choice.
   birthdayCircle Boolean?

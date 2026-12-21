@@ -78,6 +78,24 @@ describe('UsersPage (admin management)', () => {
     expect(within(screen.getByText('sara').closest('tr')!).queryByText('Training manager')).toBeNull();
   });
 
+  it('Complete your profile: says what is missing by name, and filters by it (owner, 21 Dec 2026)', async () => {
+    const person = (id: string, username: string, profileMissing: string[] | null, roles = ['EMPLOYEE']) => ({ id, email: `${username}@x.co`, username, firstName: 'Test', lastName: 'Person', status: 'ACTIVE', roles, profileMissing });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [person('1', 'omar', ['designation', 'phone']), person('2', 'sara', []), person('3', 'contoso', null, ['CLIENT'])] })));
+    renderPage();
+    const omar = (await screen.findByText('omar')).closest('tr')!;
+    expect(within(omar).getByText('Missing: Designation, Mobile number')).toBeInTheDocument();
+    expect(within(screen.getByText('sara').closest('tr')!).getByText('Profile complete')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-profile-line]')).toHaveLength(2);
+    const names = () => ['omar', 'sara', 'contoso'].filter((n) => screen.queryByText(n));
+    const pick = (v: string) => userEvent.selectOptions(screen.getByLabelText('Profile'), v);
+    await pick('missing');
+    expect(names()).toEqual(['omar']);
+    await pick('complete');
+    expect(names()).toEqual(['sara']);
+    await pick('birthday');
+    expect(screen.getByText('No one here is missing this.')).toBeInTheDocument();
+  });
+
   it('changes a user’s status via the API, after saying what happens (onboarding: with an optional reason)', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('omar')).toBeInTheDocument());
@@ -128,6 +146,7 @@ describe('UsersPage (admin management)', () => {
     await userEvent.click(screen.getByRole('button', { name: /new user/i }));
     await userEvent.type(screen.getByLabelText(/first name/i), 'Nadia');
     await userEvent.type(screen.getByLabelText(/last name/i), 'Ahmed');
+    await userEvent.type(screen.getByLabelText(/^designation/i), 'Planner');
     await userEvent.type(screen.getByLabelText(/username/i), 'nadia');
     await userEvent.type(screen.getByRole('textbox', { name: /^email/i }), 'nadia@x.co');
     await userEvent.click(screen.getByRole('button', { name: /create user/i }));
