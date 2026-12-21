@@ -504,6 +504,8 @@ export interface NewSendPerson {
 export interface SendPersonRow extends NewSendPerson {
   id: string;
   sendId: string;
+  /** When it was written, then when its outcome was known. */
+  at: Date;
 }
 
 /** One sending of a consolidated report's version. */

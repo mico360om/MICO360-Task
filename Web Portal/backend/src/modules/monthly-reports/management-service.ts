@@ -142,6 +142,9 @@ export const SEND_CLAIM_KEYS = (id: string, at: Date): [string, string] => {
   return [`np:mr:sendv:${id}:${w}`, `np:mr:sendv:${id}:${w + 1}`];
 };
 
+/** A sending with emails still to go is under way while one went (or it began) this recently; else its server stopped half-way. */
+export const SENDING_LIMIT_MS = 10 * 60_000;
+
 /** Bumped when the PDF's layout changes, so every cached PDF is made again. */
 const PDF_LAYOUT = 2;
 
@@ -474,11 +477,24 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { plan, pdf: made && !plan.tooLarge ? { file: made.pdf, fileName: made.fileName } : null };
   }
 
+  /** The version's newest sending: when, to how many, and whether any sending of it is still under way. */
+  async function lastSending(id: string): Promise<{ at: string; recipients: number; sending: boolean } | null> {
+    const sends = await store.sends(id);
+    if (!sends[0]) return null;
+    const people = await store.sendPeople(sends.map((s) => s.id));
+    const sending = sends.some((s) => {
+      const mine = people.filter((p) => p.sendId === s.id);
+      const moved = Math.max(s.sentAt.getTime(), ...mine.map((p) => p.at.getTime()));
+      return mine.some((p) => p.result === 'SENDING') && now().getTime() - moved < SENDING_LIMIT_MS;
+    });
+    return { at: sends[0].sentAt.toISOString(), recipients: sends[0].recipients, sending };
+  }
+
   /** Administrators: the distribution preview of a version (before "Send to management"). */
   async function preview(v: ReportViewer, id: string) {
     const { m } = await openAsAdmin(v, id);
     const { plan } = await planOf(m, await scopeOf(m.scopeKey));
-    return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, ...plan };
+    return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, lastSent: await lastSending(m.id), ...plan };
   }
 
   /** An administrator's "Send to management": this approved version, to everyone on its scope's list (409 when nobody is). */
@@ -489,6 +505,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const { plan, pdf } = await planOf(m, scope);
     if (previewKey && previewKey !== plan.key) throw new ConflictError('Who receives this report changed since you looked. Check the list again, then send.', 'DISTRIBUTION_CHANGED');
     if (!plan.people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
+    if ((await lastSending(m.id))?.sending) throw new ConflictError('This version is still being sent. Wait until that is finished before sending it again.', 'STILL_SENDING');
     if (!(await claimSend(m.id))) throw new ConflictError('This version was sent a moment ago. Wait a minute before sending it again.', 'ALREADY_SENT');
     const out = await distribution.deliver(m, scope, plan, pdf, { userId: v.id, auto: false });
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.send', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version, auto: false, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });

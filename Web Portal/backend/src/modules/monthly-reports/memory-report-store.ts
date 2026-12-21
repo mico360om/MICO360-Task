@@ -399,12 +399,12 @@ export function createMemoryReportStore(seed: {
     async openSend(row, people) {
       const s: ManagementSendRow = { ...row, id: id('s'), sentAt: clock() };
       sends.push(s);
-      const made = people.map((p) => ({ ...clone(p), id: id('sp'), sendId: s.id }));
+      const made = people.map((p) => ({ ...clone(p), id: id('sp'), sendId: s.id, at: clock() }));
       sendPeople.push(...made);
       return { row: clone(s), peopleIds: made.map((p) => p.id) };
     },
     async setSendPerson(pid, outcome) {
-      Object.assign(sendPeople.find((p) => p.id === pid) ?? {}, outcome);
+      Object.assign(sendPeople.find((p) => p.id === pid) ?? {}, outcome, { at: clock() });
     },
     async sendPeople(ids) {
       return clone(sendPeople.filter((p) => ids.includes(p.sendId)));

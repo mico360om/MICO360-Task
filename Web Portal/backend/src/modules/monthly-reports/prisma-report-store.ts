@@ -633,7 +633,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       if (!sendIds.length) return [];
       const rows = await db.managementReportRecipient.findMany({
         where: { sendId: { in: [...sendIds] } },
-        select: { id: true, sendId: true, userId: true, name: true, email: true, role: true, via: true, result: true, reason: true },
+        select: { id: true, sendId: true, userId: true, name: true, email: true, role: true, via: true, result: true, reason: true, at: true },
         orderBy: [{ role: 'desc' }, { name: 'asc' }, { id: 'asc' }],
       });
       return rows as SendPersonRow[];

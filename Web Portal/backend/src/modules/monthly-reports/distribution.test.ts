@@ -607,6 +607,41 @@ describe('CC, the PDF switch and the preview (owner, 21 Dec 2026)', () => {
     expect((await w.svc.preview(ADMIN, m.id)).skipped).toMatchObject([{ userId: 'mgrF', reason: 'no_company' }]);
   });
 
+  it('the preview says when this version already went, and to how many', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    await w.settings('company:co-c', {}, TO);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toBeNull();
+    await w.svc.send(ADMIN, m.id);
+    w.setNow('2027-04-05');
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.send(ADMIN, m.id);
+    w.setNow('2027-04-06');
+    // The newest sending, not the list as it is now.
+    await w.settings('company:co-c', {}, TO);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toEqual({ at: at('2027-04-05').toISOString(), recipients: 1, sending: false });
+  });
+
+  it('while a sending is still going out a second one is refused; one that stopped half-way doesn’t block for ever', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    await w.settings('company:co-c', {}, TO);
+    const minutes = (n: number) => w.setNowAt(new Date(at('2027-04-03').getTime() + n * 60_000));
+    // The first person's email went after 8 minutes (a slow email service); the others are still to go.
+    const person = (email: string) => ({ userId: null, name: email, email, role: 'TO' as const, via: 'LINK' as const, result: 'SENDING' as const, reason: null });
+    const s = await w.mem.store.openSend({ reportId: m.id, sentById: 'admin2', auto: false, recipients: 2, version: 1 }, [person('a@contoso.test'), person('b@contoso.test')]);
+    minutes(8);
+    await w.mem.store.setSendPerson(s.peopleIds[0]!, { result: 'SENT', reason: null });
+    minutes(15);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toMatchObject({ recipients: 2, sending: true });
+    await expect(w.svc.send(ADMIN, m.id)).rejects.toMatchObject({ status: 409, code: 'STILL_SENDING' });
+    expect(w.mails).toEqual([]);
+    // Nothing moved for ten minutes: the server stopped in the middle.
+    minutes(19);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toMatchObject({ sending: false });
+    expect(await w.svc.send(ADMIN, m.id)).toMatchObject({ emailed: 3 });
+  });
+
   it('an outside address that now belongs to a staff account follows the staff rules when it is sent', async () => {
     const w = world();
     const m = await w.build('company:co-c');
