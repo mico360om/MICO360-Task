@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { isCompanyManager, roleLabel, ROLE_LABELS } from './roles';
 import { matchNavCommands, parseCommand } from './commands';
 import { useAuthStore } from '../stores/auth-store';
@@ -70,6 +70,8 @@ describe('the menu for a Manager', () => {
         <Sidebar isAdmin />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting rooms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reporting' }));
     expect(names().filter((n) => n === 'Room approvals')).toHaveLength(1);
     // An administrator reaches Automatic rules from System Settings (not a Workspace link).
     expect(names()).not.toContain('Automatic rules');
