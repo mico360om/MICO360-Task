@@ -15,7 +15,7 @@ import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type Man
 import type { ManagementHead, ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
-import { AUTO_SEND_KEY, createDistribution, type DistributionNotice, type SendResult } from './distribution';
+import { AUTO_SEND_KEY, createDistribution, namedWithAccess, type DistributionNotice, type SendResult } from './distribution';
 import { managementReportPdf } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
@@ -157,23 +157,22 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { viewer: v, admin: isEffectiveAdmin(v), managerCompanyIds: facts.managerCompanyIds };
   }
 
-  function sees(ctx: Ctx, scopeKey: string, dist: Distribution): boolean {
+  /** The scope's list lets this person read it (the same rule as sending: see namedWithAccess). */
+  async function sees(ctx: Ctx, scopeKey: string, dist: Distribution): Promise<boolean> {
     if (ctx.admin) return true;
     const company = companyOfScope(scopeKey);
-    return dist.some(
-      (d) =>
-        d.scopeKey === scopeKey &&
-        ((d.kind === 'USER' && d.userId === ctx.viewer.id) ||
-          // A company's Managers, when its list says so (never on "All companies").
-          (d.kind === 'MANAGERS' && !!company && ctx.managerCompanyIds.includes(company))),
-    );
+    const rows = dist.filter((d) => d.scopeKey === scopeKey);
+    // A company's Managers, when its list says so (never on "All companies").
+    if (company && ctx.managerCompanyIds.includes(company) && rows.some((d) => d.kind === 'MANAGERS')) return true;
+    if (!rows.some((d) => d.kind === 'USER' && d.userId === ctx.viewer.id)) return false;
+    return (await namedWithAccess(store, company, [ctx.viewer.id])).has(ctx.viewer.id);
   }
 
   async function openRow(v: ReportViewer, id: string): Promise<{ ctx: Ctx; m: ManagementRow }> {
     const ctx = await context(v);
     const m = await store.managementReport(id);
     if (!m) throw notFound();
-    if (!ctx.admin && !sees(ctx, m.scopeKey, (await store.distribution(m.scopeKey)).map((d) => ({ ...d, scopeKey: m.scopeKey })))) throw notFound();
+    if (!ctx.admin && !(await sees(ctx, m.scopeKey, (await store.distribution(m.scopeKey)).map((d) => ({ ...d, scopeKey: m.scopeKey }))))) throw notFound();
     return { ctx, m };
   }
 
@@ -516,7 +515,11 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function list(v: ReportViewer, q: { month?: string } = {}) {
     const ctx = await context(v);
     const dist = ctx.admin ? [] : await store.allDistribution();
-    const scopeKeys = ctx.admin ? undefined : [...new Set(dist.filter((d) => sees(ctx, d.scopeKey, dist)).map((d) => d.scopeKey))];
+    let scopeKeys: string[] | undefined;
+    if (!ctx.admin) {
+      scopeKeys = [];
+      for (const k of new Set(dist.map((x) => x.scopeKey))) if (await sees(ctx, k, dist)) scopeKeys.push(k);
+    }
     if (scopeKeys && !scopeKeys.length) return [];
     // A picked company: its own consolidated report only ('All companies' mixes them, so it waits for 'All my companies').
     const picked = v.pick ? [`company:${v.pick}`] : null;

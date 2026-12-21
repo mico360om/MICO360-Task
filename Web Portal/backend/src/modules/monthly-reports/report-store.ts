@@ -375,6 +375,8 @@ export interface ReportStore {
   viewerFacts(userId: string): Promise<{ managerCompanyIds: string[]; trainingManager: boolean }>;
   /** Active staff who are company Managers of this company. */
   companyManagers(companyId: string): Promise<string[]>;
+  /** Which of these people belong to this company (company_members). */
+  companyMemberIds(companyId: string, userIds: string[]): Promise<string[]>;
   /** Every distribution row (all scopes): who is on which consolidated report's list. */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
   /**

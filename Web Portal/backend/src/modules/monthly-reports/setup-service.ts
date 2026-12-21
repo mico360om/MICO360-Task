@@ -4,6 +4,8 @@ import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { defaultSections, parseSections, type TemplateSection } from './template-rules';
 import { monthName } from './report-words';
+import { companyOfScope } from './consolidate';
+import { namedWithAccess } from './distribution';
 import type {
   AssignmentData,
   AssignmentRow,
@@ -86,6 +88,11 @@ export interface SettingsView extends ScopeSettingsRow {
    * allowance. `active` false: no longer an active administrator, so automatic summaries are plain. Null: nobody yet.
    */
   autoBy: { id: string; name: string; active: boolean } | null;
+  /**
+   * Named people on the list who no longer have access (namedWithAccess: moved to another company; or no longer active
+   * staff): never sent it, shown greyed "No longer has access — remove?". Name order.
+   */
+  noAccess: Array<{ id: string; name: string }>;
 }
 
 export type TemplateView = TemplateRow & { assignments: number };
@@ -454,6 +461,20 @@ export function createSetupService(deps: SetupServiceDeps) {
     throw new NotFoundError('That company doesn’t exist or isn’t active.');
   }
 
+  /** The named people who may no longer read this scope's report (the sending rule, namedWithAccess, plus active staff). */
+  async function withoutAccess(scopeKey: string, userIds: string[]): Promise<SettingsView['noAccess']> {
+    if (!userIds.length) return [];
+    const [people, allowed] = await Promise.all([store.people(userIds), namedWithAccess(store, companyOfScope(scopeKey), userIds)]);
+    const byId = new Map(people.map((p) => [p.id, p]));
+    return userIds
+      .filter((id) => {
+        const p = byId.get(id);
+        return !p || !p.active || p.client || !allowed.has(id);
+      })
+      .map((id) => ({ id, name: byId.get(id)?.name ?? 'Removed person' }))
+      .sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id));
+  }
+
   async function getSettings(v: SetupViewer, scopeKey: string): Promise<SettingsView> {
     assertAdmin(v);
     await checkScope(scopeKey);
@@ -465,14 +486,16 @@ export function createSetupService(deps: SetupServiceDeps) {
       const admins = await store.activeAdminIds();
       autoBy = { id: autoById, name: person?.name ?? 'Removed person', active: !!person && admins.includes(autoById) };
     }
+    const userIds = uniq(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!)).sort();
     return {
       ...(row ?? { scopeKey, ...DEFAULT_SETTINGS }),
       autoBy,
       distribution: {
         admins: rows.some((r) => r.kind === 'ADMINS'),
         managers: rows.some((r) => r.kind === 'MANAGERS'),
-        userIds: uniq(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!)).sort(),
+        userIds,
       },
+      noAccess: await withoutAccess(scopeKey, userIds),
     };
   }
 

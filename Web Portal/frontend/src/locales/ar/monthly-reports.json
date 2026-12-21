@@ -356,5 +356,7 @@
   "This report changed since you opened it. Reload to read the latest copy before you approve or return it.": "تغيّر هذا التقرير منذ أن فتحته. أعد التحميل لقراءة أحدث نسخة قبل أن تعتمده أو تعيده.",
   "No administrator has switched automatic building on yet — automatic summaries are plain.": "لم يشغّل أي مسؤول الإعداد التلقائي بعد — الملخصات التلقائية بسيطة دون ذكاء اصطناعي.",
   "Automatic summaries are plain: {name}, who switched automatic building on, is no longer an administrator.": "الملخصات التلقائية بسيطة دون ذكاء اصطناعي: {name}، الذي شغّل الإعداد التلقائي، لم يعد مسؤولًا.",
-  "Automatic summaries use {name}’s AI allowance.": "تُحتسب الملخصات التلقائية من رصيد الذكاء الاصطناعي الخاص بـ {name}."
+  "Automatic summaries use {name}’s AI allowance.": "تُحتسب الملخصات التلقائية من رصيد الذكاء الاصطناعي الخاص بـ {name}.",
+  "No longer has access — remove?": "لم يعد بإمكانه الاطلاع — هل تريد إزالته؟",
+  "No longer has access": "لم يعد بإمكانهم الاطلاع"
 }

@@ -60,6 +60,11 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
     save.mutate({ ...form, consolidationDay: n, distribution: { ...form.distribution, managers: company && form.distribution.managers } });
   };
   const setDist = (patch: Partial<SettingsInput['distribution']>) => setForm((f) => (f ? { ...f, distribution: { ...f.distribution, ...patch } } : f));
+  // Named people who no longer have access (the server's rule): greyed, never sent it, one click to take off the list.
+  const lostIds = new Set((q.data?.noAccess ?? []).map((p) => p.id).filter((x) => form?.distribution.userIds.includes(x)));
+  const lost = (q.data?.noAccess ?? [])
+    .filter((p) => lostIds.has(p.id))
+    .map((p) => ({ id: p.id, name: people.find((x) => x.id === p.id)?.name ?? (p.name === 'Removed person' ? t('Removed person') : p.name) }));
 
   return (
     <section className="card card-pad flex flex-col gap-4" data-settings-card={scopeKey} aria-label={t('Settings for {name}', { name: scopeName })}>
@@ -102,8 +107,27 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
                 {t('The company’s Managers')}
               </label>
             ) : null}
+            {lost.length ? (
+              <ul aria-label={t('No longer has access')} className="mt-2 flex flex-col gap-1.5" data-no-access>
+                {lost.map((p) => (
+                  <li key={p.id} data-no-access-row={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-line bg-ground/60 px-3 py-1.5 text-sm text-ink-2">
+                    <span dir="auto" className="min-w-0 truncate font-medium line-through decoration-ink-3">{p.name}</span>
+                    <span className="min-w-0 flex-1">{t('No longer has access — remove?')}</span>
+                    <Button size="sm" variant="secondary" onClick={() => setDist({ userIds: form.distribution.userIds.filter((x) => x !== p.id) })} aria-label={t('Remove {name}', { name: p.name })}>
+                      {t('Remove')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div className="mt-2">
-              <PeopleMultiPicker legend={t('Named people')} items={people} value={form.distribution.userIds} max={200} onChange={(userIds) => setDist({ userIds })} />
+              <PeopleMultiPicker
+                legend={t('Named people')}
+                items={people}
+                value={form.distribution.userIds.filter((x) => !lostIds.has(x))}
+                max={200 - lost.length}
+                onChange={(userIds) => setDist({ userIds: [...userIds, ...form.distribution.userIds.filter((x) => lostIds.has(x))] })}
+              />
             </div>
           </fieldset>
           {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}

@@ -241,6 +241,53 @@ describe('Send to management (design §4 "Distribution", §7)', () => {
   });
 });
 
+describe('people who moved (coordinator ruling 21 Dec): no access, never sent it', () => {
+  const EMP = (id: string): ReportViewer => ({ id, roles: ['EMPLOYEE'] });
+  const LIST = [
+    { kind: 'USER' as const, userId: 'user1' },
+    { kind: 'USER' as const, userId: 'member' },
+    { kind: 'USER' as const, userId: 'admin2' },
+  ];
+
+  it('Send skips a named person who no longer belongs to the company — no email, no notice — and the count, GET and the list agree', async () => {
+    const w = world();
+    const built = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    await w.settings('company:co-c', {}, LIST);
+    // member moved to Fabrikam; admin2 belongs to no company but is an administrator (always reads it).
+    w.mem.setMembers('co-c', ['user1']);
+    w.mem.setMembers('co-f', ['member']);
+    expect((await w.svc.get(ADMIN, built.id)).recipientCount).toBe(2);
+    await expect(w.svc.get(EMP('member'), built.id)).rejects.toMatchObject({ status: 404 });
+    expect(await w.svc.list(EMP('member'))).toEqual([]);
+    expect((await w.svc.get(EMP('user1'), built.id)).id).toBe(built.id);
+    expect((await w.svc.list(EMP('user1'))).map((r) => r.id)).toEqual([built.id]);
+    const out = await w.svc.send(ADMIN, built.id);
+    expect(out.recipients).toBe(2);
+    expect(w.mails.map((m) => m.to).sort()).toEqual(['admin2@contoso.test', 'user1@contoso.test']);
+    expect(w.notices.map((n) => n.userId).sort()).toEqual(['admin2', 'user1']);
+  });
+
+  it('automatic sending skips them too', async () => {
+    const w = world();
+    await w.settings('company:co-c', { autoSend: true, consolidationDay: 10 }, LIST);
+    w.mem.setMembers('co-c', ['user1']);
+    w.mem.setMembers('co-f', ['member']);
+    await w.svc.autoRun('2027-04-10');
+    expect(w.mails.map((m) => m.to).sort()).toEqual(['admin2@contoso.test', 'user1@contoso.test']);
+    expect(w.notices.map((n) => n.userId)).not.toContain('member');
+  });
+
+  it('"All companies": a named person needs no particular company', async () => {
+    const w = world();
+    const built = await w.svc.build(ADMIN, 'all', '2027-03');
+    await w.settings('all', {}, [{ kind: 'USER', userId: 'member' }]);
+    w.mem.setMembers('co-c', []);
+    w.mem.setMembers('co-f', []);
+    expect((await w.svc.get(ADMIN, built.id)).recipientCount).toBe(1);
+    expect((await w.svc.get(EMP('member'), built.id)).id).toBe(built.id);
+  });
+});
+
 describe('automatic sending (autoRun)', () => {
   it('nothing set up (the upgrade): automatic building happens, nothing is sent — 0 emails, 0 notices', async () => {
     const w = world();

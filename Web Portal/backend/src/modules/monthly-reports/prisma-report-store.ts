@@ -476,6 +476,11 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       const client = isClientRoles(roles);
       return { managerCompanyIds: client ? [] : await managerCompanyIds(db, { id: userId, roles }), trainingManager: !client && u.trainingManager };
     },
+    async companyMemberIds(companyId, userIds) {
+      if (!userIds.length) return [];
+      const rows = await db.companyMember.findMany({ where: { companyId, userId: { in: userIds } }, select: { userId: true } });
+      return rows.map((r) => r.userId);
+    },
     async companyManagers(companyId) {
       const rows = await db.companyMember.findMany({
         where: { companyId, company: { status: 'ACTIVE' }, user: { deletedAt: null, status: 'ACTIVE', AND: [COMPANY_MANAGER_USER_WHERE, STAFF_ONLY_WHERE] } },

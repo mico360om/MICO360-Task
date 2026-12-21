@@ -105,6 +105,21 @@ describe('MonthlyReportsSetupPage', () => {
     expect(await within(card).findByText('Saved.')).toBeInTheDocument();
   });
 
+  it('a named person who no longer has access is greyed “No longer has access — remove?”, and Remove takes them off the list', async () => {
+    server({ distribution: { admins: false, managers: false, userIds: ['u1', 'u9'] }, noAccess: [{ id: 'u9', name: 'Fabrikam Mover' }] });
+    renderAt('/admin/monthly-reports?tab=settings');
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    const row = (await within(card).findByText('Fabrikam Mover')).closest('[data-no-access-row]') as HTMLElement;
+    expect(row).toHaveAttribute('data-no-access-row', 'u9');
+    expect(within(row).getByText('No longer has access — remove?')).toBeInTheDocument();
+    // Not a normal chip of the picker as well.
+    expect(within(card).queryByRole('button', { name: 'Remove Fabrikam Mover' })).toBe(within(row).getByRole('button', { name: 'Remove Fabrikam Mover' }));
+    await userEvent.click(within(row).getByRole('button', { name: 'Remove Fabrikam Mover' }));
+    expect(within(card).queryByText('Fabrikam Mover')).toBeNull();
+    await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect((calls.find((c) => c.method === 'PUT')?.body as { distribution: { userIds: string[] } }).distribution.userIds).toEqual(['u1']));
+  });
+
   it('says whose AI allowance automatic summaries use', async () => {
     server({ autoById: 'a1', autoBy: { id: 'a1', name: 'Northwind Admin', active: true } });
     renderAt('/admin/monthly-reports?tab=settings');

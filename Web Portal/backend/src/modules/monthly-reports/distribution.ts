@@ -82,17 +82,37 @@ export function distributionEmail(
   return { subject, html, text };
 }
 
+/**
+ * Who of a scope's named people (USER rows) may read its consolidated report. One rule for GET
+ * /management-reports/:id, the list, the Send count and every sending (coordinator ruling 21 Dec): on "All companies",
+ * anyone named; on a company's list (`companyId`), an active administrator or someone who still belongs to that
+ * company. A person who moved to another company can't open it and is never sent it (no email, no notice); the
+ * settings list shows them greyed, to remove.
+ */
+export async function namedWithAccess(store: Pick<ReportStore, 'activeAdminIds' | 'companyMemberIds'>, companyId: string | null, ids: readonly string[]): Promise<Set<string>> {
+  if (!companyId || !ids.length) return new Set(ids);
+  const [admins, members] = await Promise.all([store.activeAdminIds(), store.companyMemberIds(companyId, [...ids])]);
+  const admin = new Set(admins);
+  return new Set([...members, ...ids.filter((id) => admin.has(id))]);
+}
+
 export function createDistribution(deps: DistributionDeps) {
   const { store } = deps;
 
-  /** The account holders on a scope's list (`companyId`: the company of a `company:` scope; null for "All companies"). */
+  /**
+   * The account holders on a scope's list who may read it (`companyId`: the company of a `company:` scope; null for
+   * "All companies"): the Send count, Send and automatic sending all use this.
+   */
   async function recipients(scopeKey: string, companyId: string | null): Promise<MailContact[]> {
     const rows = await store.distribution(scopeKey);
     const ids: string[] = [];
     if (rows.some((r) => r.kind === 'ADMINS')) ids.push(...(await store.activeAdminIds()));
     // "The company's Managers" exists on a company's list only.
     if (companyId && rows.some((r) => r.kind === 'MANAGERS')) ids.push(...(await store.companyManagers(companyId)));
-    for (const r of rows) if (r.kind === 'USER' && r.userId) ids.push(r.userId);
+    // Named people: only while they may read it (someone who moved to another company is skipped).
+    const named = [...new Set(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!))];
+    const allowed = await namedWithAccess(store, companyId, named);
+    ids.push(...named.filter((id) => allowed.has(id)));
     const unique = [...new Set(ids)];
     if (!unique.length) return [];
     return (await store.mailContacts(unique)).filter((p) => p.active && !p.client && !!p.email).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));

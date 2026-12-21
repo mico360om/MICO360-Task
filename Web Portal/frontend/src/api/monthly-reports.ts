@@ -152,6 +152,8 @@ export interface ScopeSettings {
    */
   autoBy?: { id: string; name: string; active: boolean } | null;
   distribution: Distribution;
+  /** Named people who no longer have access (moved to another company, or no longer active): never sent it. */
+  noAccess?: Array<{ id: string; name: string }>;
 }
 
 export interface SettingsInput {

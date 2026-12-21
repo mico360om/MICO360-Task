@@ -3,6 +3,7 @@ import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaReportStore } from '../../src/modules/monthly-reports/prisma-report-store';
 import { createManagementService } from '../../src/modules/monthly-reports/management-service';
+import { createSetupService } from '../../src/modules/monthly-reports/setup-service';
 import type { NewManagement } from '../../src/modules/monthly-reports/report-store';
 import type { ManagementContent } from '../../src/modules/monthly-reports/consolidate';
 import type { TemplateSection } from '../../src/modules/monthly-reports/template-rules';
@@ -64,6 +65,8 @@ beforeAll(async () => {
   companyA = (await prisma.company.create({ data: { name: `Contoso MRM ${u}`, code: `CA${u.slice(-6)}` } })).id;
   companyB = (await prisma.company.create({ data: { name: `Fabrikam MRM ${u}`, code: `FB${u.slice(-6)}` } })).id;
   await prisma.projectCompany.createMany({ data: [{ projectId, companyId: companyA }, { projectId, companyId: companyB }] });
+  // The named reader belongs to company A (a named person reads a company's report only while they belong to it).
+  await prisma.companyMember.create({ data: { companyId: companyA, userId: readerId } });
   templateId = (await prisma.reportTemplate.create({ data: { name: `MRM Contoso monthly ${u}`, sections: SECTIONS as object[] } })).id;
   assignmentId = (await prisma.reportAssignment.create({ data: { templateId, startMonth: '2027-03' } })).id;
   reportId = (
@@ -100,6 +103,7 @@ afterAll(async () => {
   await prisma.reportAssignment.deleteMany({ where: { id: assignmentId } });
   await prisma.reportTemplate.deleteMany({ where: { id: templateId } });
   await prisma.projectCompany.deleteMany({ where: { projectId } });
+  await prisma.companyMember.deleteMany({ where: { companyId: { in: [companyA, companyB] } } });
   await prisma.company.deleteMany({ where: { id: { in: [companyA, companyB] } } });
   await w.clean();
   await prisma.$disconnect();
@@ -228,5 +232,35 @@ describe('the consolidated reports on the database', () => {
     for (const r of both) if (r.status === 'rejected') expect(r.reason).toMatchObject({ status: 409, code: 'ALREADY_SENT' });
     expect(mails).toHaveLength(1);
     expect(await store.sends(m.id)).toHaveLength(before + 1);
+  });
+
+  it('a named reader who moved to another company: no access, not counted, never sent it, and named in the settings (coordinator ruling 21 Dec)', async () => {
+    expect((await store.companyMemberIds(companyA, [readerId, adminId, 'nobody-there'])).sort()).toEqual([readerId]);
+    expect(await store.companyMemberIds(companyA, [])).toEqual([]);
+    const m = (await store.managementReports({ scopeKeys: [scopeA()] }))[0]!;
+    const mails: string[] = [];
+    const notices: string[] = [];
+    const svc = createManagementService({ store, zone: 'Asia/Muscat', now: () => new Date('2027-04-12T06:00:00Z'), appUrl: 'https://tasks.contoso.test', mail: async (to) => void mails.push(to), notify: async (n) => void notices.push(n.userId) });
+    const admin = { id: adminId, roles: ['ADMIN'] };
+    const reader = { id: readerId, roles: ['EMPLOYEE'] };
+    await store.saveSettings({ scopeKey: scopeA(), consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null }, [{ kind: 'USER', userId: readerId }, { kind: 'USER', userId: adminId }]);
+    expect((await svc.get(admin, m.id)).recipientCount).toBe(2);
+    // The reader moves from company A to company B.
+    await prisma.companyMember.delete({ where: { companyId_userId: { companyId: companyA, userId: readerId } } });
+    await prisma.companyMember.create({ data: { companyId: companyB, userId: readerId } });
+    expect((await svc.get(admin, m.id)).recipientCount).toBe(1);
+    await expect(svc.get(reader, m.id)).rejects.toMatchObject({ status: 404 });
+    expect((await svc.list(reader)).map((r) => r.scopeKey)).not.toContain(scopeA());
+    const out = await svc.send(admin, m.id);
+    expect(out.recipients).toBe(1);
+    expect(notices).toEqual([adminId]);
+    expect(mails).toHaveLength(1);
+    const setup = createSetupService({ store, zone: 'Asia/Muscat', now: () => new Date('2027-04-12T06:00:00Z') });
+    const settings = await setup.getSettings({ ...admin, ip: null }, scopeA());
+    expect(settings.noAccess.map((p) => p.id)).toEqual([readerId]);
+    // Back in company A: reads it again.
+    await prisma.companyMember.create({ data: { companyId: companyA, userId: readerId } });
+    expect((await svc.get(reader, m.id)).id).toBe(m.id);
+    expect((await setup.getSettings({ ...admin, ip: null }, scopeA())).noAccess).toEqual([]);
   });
 });

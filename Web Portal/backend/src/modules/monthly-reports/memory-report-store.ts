@@ -67,6 +67,11 @@ export function createMemoryReportStore(seed: {
   reports?: MemoryReportSeed[];
   /** companyId → its company Managers (active staff with the Manager role). */
   managers?: Record<string, string[]>;
+  /**
+   * companyId → the people who belong to it (company_members; a company's Managers always do). Left out: every seeded
+   * person belongs to every seeded company (tests that don't care about membership).
+   */
+  members?: Record<string, string[]>;
   trainingManagers?: string[];
   /** Active administrators. */
   admins?: string[];
@@ -75,6 +80,9 @@ export function createMemoryReportStore(seed: {
 } = {}) {
   const at = new Date('2026-12-20T08:00:00Z');
   const clock = seed.clock ?? (() => at);
+  const membersRef: { current: Record<string, string[]> | null } = { current: seed.members ? structuredClone(seed.members) : null };
+  const belongs = (companyId: string, userId: string) =>
+    membersRef.current ? (membersRef.current[companyId] ?? []).includes(userId) || (seed.managers?.[companyId] ?? []).includes(userId) : (seed.people ?? []).some((p) => p.id === userId);
   const templates: TemplateRow[] = (seed.templates ?? []).map((t) => ({ lang: 'en', version: 1, status: 'ACTIVE', usedAt: null, createdById: null, createdAt: at, updatedAt: at, ...t }));
   const versions: TemplateVersionRow[] = templates.map((t) => ({ templateId: t.id, version: t.version, name: t.name, lang: t.lang, sections: clone(t.sections), createdById: null, createdAt: at }));
   const assignments: AssignmentRow[] = [];
@@ -306,6 +314,9 @@ export function createMemoryReportStore(seed: {
         trainingManager: (seed.trainingManagers ?? []).includes(userId),
       };
     },
+    async companyMemberIds(companyId, userIds) {
+      return userIds.filter((u) => belongs(companyId, u));
+    },
     async companyManagers(companyId) {
       return [...(seed.managers?.[companyId] ?? [])];
     },
@@ -403,6 +414,11 @@ export function createMemoryReportStore(seed: {
       Object.assign(reports.find((r) => r.id === rid)!, clone(change));
     },
     /** Change a person directly (made inactive, say). */
+    /** Moves people: a company's members from now on (turns explicit membership on for every company). */
+    setMembers(companyId: string, ids: string[]) {
+      if (!membersRef.current) membersRef.current = {};
+      membersRef.current[companyId] = [...ids];
+    },
     patchPerson(pid: string, change: Partial<SetupPerson>) {
       Object.assign((seed.people ?? []).find((p) => p.id === pid)!, change);
     },

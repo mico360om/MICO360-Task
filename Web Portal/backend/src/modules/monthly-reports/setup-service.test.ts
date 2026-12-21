@@ -263,7 +263,7 @@ describe('Options and settings', () => {
   });
 
   it('no settings row means the defaults; nothing on the list', async () => {
-    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoBy: null, distribution: { admins: false, managers: false, userIds: [] } });
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoBy: null, distribution: { admins: false, managers: false, userIds: [] }, noAccess: [] });
   });
 
   it('names the administrator whose AI allowance automatic summaries use (and says when they no longer can)', async () => {
@@ -273,6 +273,20 @@ describe('Options and settings', () => {
     // Switched on by someone who is no longer an active administrator: named, but automatic summaries are plain.
     await mem.store.saveSettings({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: 'rev' }, []);
     expect((await s.getSettings(admin, 'all')).autoBy).toEqual({ id: 'rev', name: 'Layla Nasser', active: false });
+  });
+
+  it('names the people on the list who no longer have access (moved to another company, or no longer active staff) — greyed, to remove', async () => {
+    const s = service();
+    await s.saveSettings(admin, 'company:co-c', { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: ['rev', 'pm', 'admin'] } });
+    expect((await s.getSettings(admin, 'company:co-c')).noAccess).toEqual([]);
+    // Layla moved: no longer a member of Contoso. The administrator belongs to no company but always has access.
+    mem.setMembers('co-c', ['pm']);
+    const after = await s.getSettings(admin, 'company:co-c');
+    expect(after.noAccess).toEqual([{ id: 'rev', name: 'Layla Nasser' }]);
+    expect(after.distribution.userIds).toEqual(['admin', 'pm', 'rev']);
+    // "All companies" needs no company; someone no longer active has no access anywhere.
+    await mem.store.saveSettings({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null }, [{ kind: 'USER', userId: 'rev' }, { kind: 'USER', userId: 'gone' }]);
+    expect((await s.getSettings(admin, 'all')).noAccess).toEqual([{ id: 'gone', name: 'Former Person' }]);
   });
 
   it('saves settings and replaces the distribution list; turning automatic sending on records who did', async () => {
