@@ -463,4 +463,16 @@ describe('who sees a consolidated report', () => {
     expect(one.newestVersion).toBe(2);
     expect(JSON.stringify(one.content)).not.toContain('workload');
   });
+
+  it('administrators get the recipient count of the scope’s list (for the Send confirm); nobody else does', async () => {
+    const { w, c, f, all } = await seen();
+    // Contoso: one named person. Fabrikam: every administrator + its Managers (admin1, admin2, mgrF). All companies: one named person.
+    expect((await w.svc.get(ADMIN, c)).recipientCount).toBe(1);
+    expect((await w.svc.get(ADMIN, f)).recipientCount).toBe(3);
+    expect((await w.svc.get(ADMIN, all)).recipientCount).toBe(1);
+    expect('recipientCount' in (await w.svc.get(staff('user1'), c))).toBe(false);
+    expect('recipientCount' in (await w.svc.get(manager('mgrF'), f))).toBe(false);
+    await w.settings('company:co-c', {}, []);
+    expect((await w.svc.get(ADMIN, c)).recipientCount).toBe(0);
+  });
 });

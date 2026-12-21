@@ -144,6 +144,9 @@ describe('management report routes', () => {
     const admin = await bearer('admin', ['ADMIN']);
     const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
     expect((await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: await bearer('reader') })).statusCode).toBe(403);
+    // The Send confirm's count: administrators only, the same list Send uses.
+    expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: admin })).json().data.recipientCount).toBe(1);
+    expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: await bearer('reader') })).json().data).not.toHaveProperty('recipientCount');
     const sent = await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: admin });
     expect(sent.statusCode).toBe(200);
     expect(sent.json().data).toMatchObject({ version: 1, recipients: 1, emailed: 1, failed: 0 });

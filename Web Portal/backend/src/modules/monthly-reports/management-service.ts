@@ -490,7 +490,10 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const all = await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month });
     const sends = await store.sends(m.id);
     const by = await names([m.builtById, ...sends.map((s) => s.sentById)]);
+    // Administrators: how many people "Send to management" would reach now (the same list send() uses), for its confirm.
+    const recipientCount = ctx.admin ? (await distribution.recipients(m.scopeKey, companyOfScope(m.scopeKey))).length : null;
     return {
+      ...(recipientCount !== null ? { recipientCount } : {}),
       ...meta(m),
       builtBy: m.builtById ? (by.get(m.builtById) ?? 'Removed person') : null,
       newestVersion: all[0]?.version ?? m.version,
