@@ -1,4 +1,5 @@
 import type { ApiClient } from '../lib/api-client';
+import type { GoesTo } from '../lib/report-sections';
 import { MONTHLY_ACCESS_KEY, fetchMonthlyAccess } from './monthly-access';
 
 export { MONTHLY_ACCESS_KEY, fetchMonthlyAccess, type MonthlyAccess } from './monthly-access';
@@ -43,6 +44,8 @@ export interface TemplateField {
 export interface TemplateSection {
   id: string;
   title: string;
+  /** The management report's section it feeds (lib/report-sections.ts goesToOf). */
+  goesTo?: GoesTo;
   fields: TemplateField[];
 }
 
@@ -62,6 +65,27 @@ export interface ReportTemplate {
   updatedAt: string;
   /** How many assignments use it (list and get only). */
   assignments?: number;
+  /** Changes not published yet (null: none). No report uses them. */
+  draft?: { name: string; lang: TemplateLang; sections: TemplateSection[]; byId: string | null; at: string } | null;
+  /** Who saved the draft last. */
+  draftBy?: string | null;
+  /** Counts every change: a save names the count the page was opened with (409 when someone changed it meanwhile). */
+  draftRev?: number;
+  /** The ready-made template it was imported from ("hr:en"). */
+  readyKey?: string | null;
+}
+
+export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management'] as const;
+export type ReadyKey = (typeof READY_KEYS)[number];
+
+/** A ready-made template (ready-templates.ts); `imported`: how many templates were made from it in this language. */
+export interface ReadyTemplate {
+  key: ReadyKey;
+  lang: TemplateLang;
+  name: string;
+  about: string;
+  sections: TemplateSection[];
+  imported: number;
 }
 
 export interface TemplateVersion {
@@ -71,6 +95,7 @@ export interface TemplateVersion {
   lang: TemplateLang;
   sections: TemplateSection[];
   createdById: string | null;
+  createdBy?: string | null;
   createdAt: string;
 }
 
@@ -81,6 +106,7 @@ export interface TemplateInput {
 }
 
 export interface TemplateUpdate extends TemplateInput {
+  rev: number;
   /** "Apply to reports still in Draft or Pending" (off unless ticked). */
   applyToOpen?: boolean;
 }
@@ -509,6 +535,7 @@ export const MONTHLY_REPORT_KEYS = {
   access: MONTHLY_ACCESS_KEY,
   templates: ['monthly-reports', 'templates'] as const,
   template: (id: string) => ['monthly-reports', 'templates', id] as const,
+  ready: (lang: TemplateLang) => ['monthly-reports', 'templates', 'ready', lang] as const,
   versions: (id: string) => ['monthly-reports', 'templates', id, 'versions'] as const,
   assignments: ['monthly-reports', 'assignments'] as const,
   options: ['monthly-reports', 'options'] as const,
@@ -541,7 +568,12 @@ export function monthlyReportsApi(client: ApiClient) {
     templates: () => client.get<{ data: ReportTemplate[] }>('/monthly-reports/templates').then((r) => r.data),
     template: (id: string) => client.get<{ data: ReportTemplate }>(tpl(id)).then((r) => r.data),
     createTemplate: (input: TemplateInput) => client.post<{ data: ReportTemplate }>('/monthly-reports/templates', input).then((r) => r.data),
-    updateTemplate: (id: string, input: TemplateUpdate) => client.put<{ data: { template: ReportTemplate; applied: number } }>(tpl(id), input).then((r) => r.data),
+    readyTemplates: (lang: TemplateLang) => client.get<{ data: ReadyTemplate[] }>(`/monthly-reports/templates/ready${query({ lang })}`).then((r) => r.data),
+    importReady: (input: { keys: ReadyKey[]; lang: TemplateLang; missingOnly?: boolean; name?: string }) => client.post<{ data: { made: ReportTemplate[]; already: number } }>('/monthly-reports/templates/ready/import', input).then((r) => r.data),
+    saveTemplateDraft: (id: string, input: TemplateInput & { rev: number }) => client.put<{ data: ReportTemplate }>(`${tpl(id)}/draft`, input).then((r) => r.data),
+    discardTemplateDraft: (id: string, rev: number) => client.post<{ data: ReportTemplate }>(`${tpl(id)}/draft/discard`, { rev }).then((r) => r.data),
+    publishTemplate: (id: string, input: TemplateUpdate) => client.post<{ data: { template: ReportTemplate; applied: number } }>(`${tpl(id)}/publish`, input).then((r) => r.data),
+    restoreTemplateVersion: (id: string, version: number, rev: number) => client.post<{ data: ReportTemplate }>(`${tpl(id)}/versions/${version}/restore`, { rev }).then((r) => r.data),
     removeTemplate: (id: string) => client.del<void>(tpl(id)),
     duplicateTemplate: (id: string) => client.post<{ data: ReportTemplate }>(`${tpl(id)}/duplicate`, {}).then((r) => r.data),
     archiveTemplate: (id: string, archived: boolean) => client.post<{ data: ReportTemplate }>(`${tpl(id)}/archive`, { archived }).then((r) => r.data),

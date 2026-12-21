@@ -1,5 +1,6 @@
 import { TEMPLATE_LIMITS as L, type AutoBlock, type FieldType, type TemplateColumn, type TemplateField, type TemplateSection } from '../../api/monthly-reports';
 import { t } from '../../lib/i18n';
+import { goesToOf } from '../../lib/report-sections';
 
 /**
  * The template builder's draft: new ids, new fields and sections, moves, and the same checks the server makes
@@ -29,9 +30,9 @@ export function newField(type: FieldType): TemplateField {
 
 export const newSection = (): TemplateSection => ({ id: newId('s'), title: '', fields: [] });
 
-/** A copy with new ids (the section's and its fields'), so no id is used twice. */
+/** A copy with new ids (the section's and its fields'), so no id is used twice. It goes where the first one goes. */
 export function copySection(s: TemplateSection): TemplateSection {
-  return { ...s, id: newId('s'), fields: s.fields.map(copyField) };
+  return { ...s, id: newId('s'), goesTo: goesToOf(s), fields: s.fields.map(copyField) };
 }
 export function copyField(f: TemplateField): TemplateField {
   return { ...f, id: newId('f'), ...(f.options ? { options: [...f.options] } : {}), ...(f.columns ? { columns: f.columns.map((c) => ({ ...c, id: newId('c') })) } : {}) };
@@ -66,6 +67,7 @@ export function cleanSections(sections: TemplateSection[]): TemplateSection[] {
   return sections.map((s) => ({
     id: s.id,
     title: s.title.trim(),
+    ...(s.goesTo ? { goesTo: s.goesTo } : {}),
     fields: s.fields.map((f) => {
       const out: TemplateField = { ...f, label: f.label.trim() };
       const help = f.help?.trim();
