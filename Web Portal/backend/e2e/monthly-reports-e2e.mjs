@@ -11,11 +11,14 @@
 //   C. Omar fills in and submits; approving now is refused ("Approval opens on …"); Sara starts the review, leaves a
 //      field comment and returns it; Omar changes it and submits again.
 //   D. The 2nd of M+1: Sara approves (Omar can't approve his own). Every report approved → the automatic consolidated
-//      report (plain summary: no administrator switched automatic building on). The administrator builds a new version:
+//      report (plain summary: "Add the AI summary to automatic builds" is off by default; the page offers "Write AI
+//      summary"). The administrator builds a new version:
 //      the stand-in AI's wording replaces the plain one, its invented figure and unknown source are replaced, a rebuild
 //      with the same figures makes no AI call, PDF in English and Arabic.
 //   E. The distribution list (in the browser) and Send to management: one email per person with a sign-in link and no
-//      attachment, a bell notice; who is on the list reads it.
+//      attachment, a bell notice; who is on the list reads it. The administrator switches the AI switch on (named as
+//      the one charged); a reopened, changed and re-approved report then gets an automatic version WITH the AI's
+//      wording (one AI call), while All companies (switch off) stays plain.
 //   F. History and Trends; a non-writer (a project member) and a company Manager get 404 everywhere.
 //   G. The pages in English and Arabic at 390, 768 and 1440 px: axe (no serious or critical), no sideways scrolling,
 //      screenshots named <page>-<lang>-<width>-<MR_SHOT_TAG>.png (default "before"; MR_SHOT_TAG=after for the design pass).
@@ -414,7 +417,9 @@ await block('D. Every report approved: the automatic consolidated report (plain 
   }, 15000)) || must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list');
   check('…the company and All companies (one version each)', all.length === 2 && all.every((x) => x.version === 1), JSON.stringify(all.map((x) => [x.scopeKey, x.version])));
   const d = must(await api(S.admin, 'GET', `/management-reports/${found.id}`), 'auto');
-  check('…with the plain summary (no one switched automatic building on, so no AI)', d.summarySource === 'plain' && !d.aiMarked, d.summarySource);
+  const st0 = must(await api(S.admin, 'GET', `/monthly-reports/settings/${scope}`), 'settings');
+  check('the AI switch for automatic builds is off by default (nobody charged)', st0.autoAi === false && st0.aiBy === null, JSON.stringify({ autoAi: st0.autoAi, aiBy: st0.aiBy }));
+  check('…so the automatic build has the plain summary (no AI)', d.summarySource === 'plain' && !d.aiMarked, d.summarySource);
   check('…2 of 2 reports approved, nothing missing', d.content.cover.reports === 2 && d.content.cover.approved === 2 && d.content.missing.length === 0, JSON.stringify(d.content.cover));
   check('no AI call for it', (await aiCalls()) === 0);
   mgmt = d;
@@ -428,6 +433,7 @@ await block('D. The administrator builds a new version: the AI’s wording, its 
   await shot(page, 'D2-management-list');
   await page.goto(`${BASE}/management-reports/${mgmt.id}`);
   await page.locator('[data-management-report-page]').waitFor({ timeout: 20000 });
+  check('the plain automatic version offers “Write AI summary”', !!(await until(async () => (await page.getByRole('button', { name: 'Write AI summary' }).count()) === 1, 15000)));
   await page.getByRole('button', { name: 'Build a new version' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Build', exact: true }).click();
   const v2 = await until(async () => must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === mgmt.scopeKey && x.version === 2), 20000);
@@ -522,6 +528,53 @@ await block('E. The distribution list (browser) and Send to management', async (
   check('…and its PDF', (await api(S.hana, 'GET', `/management-reports/${built.id}/pdf`)).status === 200);
   const sends = must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'sent').sends;
   check('the send is recorded (2 people)', sends.length === 1 && sends[0].recipients === 2, JSON.stringify(sends));
+});
+
+await block('E. The AI switch on: an automatic build asks the AI for the administrator who switched it on', async () => {
+  const scope = `company:${companyId}`;
+  {
+    const { ctx, page } = await contextFor(S.admin);
+    await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
+    const card = page.locator(`[data-settings-card="${scope}"]`);
+    const sw = card.getByRole('switch', { name: 'Add the AI summary to automatic builds' });
+    await sw.waitFor({ timeout: 20000 });
+    check('the switch shows off', (await sw.getAttribute('aria-checked')) === 'false');
+    await sw.click();
+    check('…turned on, it says who will be charged', (await card.locator('[data-auto-ai]').innerText()).includes('count against your AI limits'));
+    await card.getByRole('button', { name: 'Save settings' }).click();
+    check('…and after saving it names the administrator', !!(await until(async () => /Switched on by .*count against their AI limits/.test(await card.locator('[data-auto-ai]').innerText()), 15000)));
+    await shot(page, 'E3-ai-switch-on');
+    await ctx.close();
+  }
+  const st = must(await api(S.admin, 'GET', `/monthly-reports/settings/${scope}`), 'settings');
+  check('saved: autoAi on, charged to the administrator', st.autoAi === true && st.autoAiById === ids.admin && st.aiBy?.id === ids.admin && st.aiBy.active === true, JSON.stringify({ autoAi: st.autoAi, autoAiById: st.autoAiById, aiBy: st.aiBy }));
+  const calls = await aiCalls();
+  const heads = async () => must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list');
+  const before = Object.fromEntries((await heads()).map((x) => [x.scopeKey, x.version]));
+  // The department report is reopened, changed (new figures, new facts) and approved again → the automatic build.
+  must(await api(S.admin, 'POST', `/monthly-reports/${deptReport.id}/reopen`, { reason: 'Please correct the snag count.' }), 'reopen');
+  must(await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/lock`, {}), 'lock');
+  const d = await detail(S.omar, deptReport.id);
+  must(await api(S.omar, 'PUT', `/monthly-reports/${deptReport.id}/answers`, { answers: { ...d.answers, [numberField.id]: 25 }, version: d.report.version }), 'save');
+  must(await api(S.omar, 'POST', `/monthly-reports/${deptReport.id}/submit`, { version: (await detail(S.omar, deptReport.id)).report.version }), 'resubmit dept');
+  must(await api(S.sara, 'POST', `/monthly-reports/${deptReport.id}/approve`, { version: (await detail(S.sara, deptReport.id)).report.version }), 'approve dept again');
+  const next = await until(async () => {
+    const l = await heads();
+    const c = l.find((x) => x.scopeKey === scope);
+    const a = l.find((x) => x.scopeKey === 'all');
+    return c && a && c.version > before[scope] && a.version > before.all ? { c, a } : false;
+  }, 30000);
+  check('a new automatic version for the company and for All companies', !!next && next.c.builtAuto && next.a.builtAuto, JSON.stringify(next));
+  const ai = next && (await until(async () => {
+    const x = must(await api(S.admin, 'GET', `/management-reports/${next.c.id}`), 'auto ai');
+    return x.summarySource === 'ai' ? x : false;
+  }, 60000));
+  check('the company’s (switch on): the stand-in AI’s wording (Prepared with AI)', !!ai && ai.aiMarked === true, JSON.stringify(ai?.summarySource));
+  check('…one AI call, for it alone', (await aiCalls()) === calls + 1, `${calls} -> ${await aiCalls()}`);
+  await sleep(3000);
+  const all = next && must(await api(S.admin, 'GET', `/management-reports/${next.a.id}`), 'all');
+  check('All companies’ (switch off there): plain, no AI', !!all && all.summarySource === 'plain' && !all.aiMarked, all?.summarySource);
+  check('…still one AI call in all', (await aiCalls()) === calls + 1);
 });
 
 // ─────────────────────────────────────────── F. history, trends, who sees what ───────────────────────────────────────────
