@@ -1106,6 +1106,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /monthly-reports/templates/:id': 'admin',
   'DELETE /monthly-reports/templates/:id': 'admin',
   'POST /monthly-reports/templates/:id/duplicate': 'admin',
+  'GET /monthly-reports/templates/ready': 'admin',
+  'POST /monthly-reports/templates/ready/import': 'admin',
+  'PUT /monthly-reports/templates/:id/draft': 'admin',
+  'POST /monthly-reports/templates/:id/draft/discard': 'admin',
+  'POST /monthly-reports/templates/:id/publish': 'admin',
+  'POST /monthly-reports/templates/:id/versions/:version/restore': 'admin',
   'POST /monthly-reports/templates/:id/archive': 'admin',
   'GET /monthly-reports/templates/:id/versions': 'admin',
   'GET /monthly-reports/assignments': 'admin',
@@ -1115,6 +1121,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /monthly-reports/options': 'admin',
   'GET /monthly-reports/settings/:scopeKey': 'admin',
   'PUT /monthly-reports/settings/:scopeKey': 'admin',
+  'POST /monthly-reports/settings/:scopeKey/preview': 'admin',
   // Monthly reports: one report (the service answers 404 to anyone not on its assignment).
   'GET /monthly-reports/access': 'own',
   'GET /monthly-reports': 'list',
@@ -1143,4 +1150,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /management-reports/:id/summary/regenerate': 'admin',
   'GET /management-reports/:id/pdf': 'object',
   'POST /management-reports/:id/send': 'admin',
+  // Improvements of 21 Dec 2026: the cards, the administrators' note, approval, and who would receive it.
+  'GET /management-reports/overview': 'admin',
+  'PUT /management-reports/:id/notes': 'admin',
+  'POST /management-reports/:id/approve': 'admin',
+  'GET /management-reports/:id/distribution': 'admin',
 };

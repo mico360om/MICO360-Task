@@ -2,8 +2,9 @@ import { useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 're
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
-import { MONTHLY_REPORT_KEYS, monthlyReportsApi, type Assignment, type ReportTemplate, type SetupOptions, type TemplateLang } from '../api/monthly-reports';
+import { MONTHLY_REPORT_KEYS, monthlyReportsApi, type Assignment, type ReportTemplate, READY_KEYS, type ReadyKey, type SetupOptions, type TemplateLang } from '../api/monthly-reports';
 import { AssignmentDialog } from '../components/monthly-reports/AssignmentDialog';
+import { ReadyTemplates } from '../components/monthly-reports/ReadyTemplates';
 import { SettingsCard } from '../components/monthly-reports/SettingsCard';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -13,11 +14,12 @@ import { FieldLabel, fieldClass } from '../components/ui/Field';
 import { LoadError } from '../components/ui/LoadError';
 import { ModalPortal } from '../components/ui/ModalPortal';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Segmented } from '../components/ui/Segmented';
 import { dialogLayer, dialogPanel } from '../components/ui/dialog-size';
 import { useDialog } from '../hooks/useDialog';
 import { ApiError } from '../lib/api-client';
 import { fmtList } from '../lib/i18n/format';
-import { plural, t } from '../lib/i18n';
+import { msg, plural, t } from '../lib/i18n';
 import { monthLabel } from '../lib/monthly-reports';
 
 type Tab = 'templates' | 'assignments' | 'settings';
@@ -29,17 +31,23 @@ const ACTION = `inline-flex min-h-8 items-center rounded-lg border border-line b
 const DANGER_ACTION = `${ACTION} !text-danger hover:!border-danger/40 hover:!bg-danger-soft`;
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Please try again.'));
 
-/** New template: a name and the language it is written in; it starts with the seven standard sections. */
+const READY_WORDS: Record<ReadyKey, string> = { hr: msg('HR'), finance: msg('Finance'), it: msg('IT'), operations: msg('Operations'), projects: msg('Projects'), hse: msg('HSE'), management: msg('Management') };
+
+/** New template: a name, its language and what it starts from (the standard sections, or a ready-made template). */
 function NewTemplateDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const ids = { title: useId(), name: useId(), lang: useId() };
+  const ids = { title: useId(), name: useId(), lang: useId(), from: useId() };
   const [name, setName] = useState('');
+  const [from, setFrom] = useState<ReadyKey | 'standard'>('standard');
   const [lang, setLang] = useState<TemplateLang>('en');
   const [problem, setProblem] = useState<string | null>(null);
   const dialogRef = useDialog(onClose);
   const make = useMutation({
-    mutationFn: () => monthlyReportsApi(apiClient).createTemplate({ name: name.trim(), lang }),
+    mutationFn: () => {
+      const api = monthlyReportsApi(apiClient);
+      return from === 'standard' ? api.createTemplate({ name: name.trim(), lang }) : api.importReady({ keys: [from], lang, name: name.trim() }).then((x) => x.made[0]!);
+    },
     onSuccess: (tpl) => {
       void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.templates });
       void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.options });
@@ -65,12 +73,21 @@ function NewTemplateDialog({ onClose }: { onClose: () => void }) {
               <input id={ids.name} value={name} onChange={(e) => setName(e.target.value)} maxLength={200} dir="auto" autoComplete="off" className={fieldClass(false)} />
             </div>
             <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor={ids.from}>{t('Start from')}</FieldLabel>
+              <select id={ids.from} value={from} onChange={(e) => setFrom(e.target.value as ReadyKey | 'standard')} className={fieldClass(false)}>
+                <option value="standard">{t('Standard')}</option>
+                {READY_KEYS.map((k) => (
+                  <option key={k} value={k}>{t(READY_WORDS[k])}</option>
+                ))}
+              </select>
+              <span className="text-xs text-ink-2">{from === 'standard' ? t('It starts with the standard sections: Achievements, Activities, Progress, Challenges, Pending matters, KPIs and Next month’s plan.') : t('It starts as a copy of the ready-made template: complete and ready to assign.')}</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <FieldLabel htmlFor={ids.lang}>{t('Written in')}</FieldLabel>
               <select id={ids.lang} value={lang} onChange={(e) => setLang(e.target.value as TemplateLang)} className={fieldClass(false)}>
                 <option value="en">{t('English')}</option>
                 <option value="ar">{t('Arabic')}</option>
               </select>
-              <span className="text-xs text-ink-2">{t('It starts with the standard sections: Achievements, Activities, Progress, Challenges, Pending matters, KPIs and Next month’s plan.')}</span>
             </div>
             {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -105,7 +122,7 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
   const archive = useMutation({
     mutationFn: (x: ReportTemplate) => api.archiveTemplate(x.id, x.status === 'ACTIVE'),
     onSuccess: (x) => {
-      onNotice(x.status === 'ARCHIVED' ? t('{name} is archived: it can’t be chosen for new assignments.', { name: x.name }) : t('{name} is active again.', { name: x.name }));
+      onNotice(x.status === 'ARCHIVED' ? t('{name} is not active now: it can’t be chosen for new assignments. Assignments that have it keep it.', { name: x.name }) : t('{name} is active again.', { name: x.name }));
       refresh();
     },
     onError: (err) => onNotice(problemOf(err)),
@@ -119,17 +136,30 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
     },
     onError: (err) => setDeleteProblem(problemOf(err)),
   });
+  const [search, setSearch] = useState('');
+  const [show, setShow] = useState<'all' | 'ACTIVE' | 'ARCHIVED'>('all');
+  const wanted = search.trim().toLocaleLowerCase('en');
+  const shown = templates.filter((x) => (show === 'all' || x.status === show) && (!wanted || x.name.toLocaleLowerCase('en').includes(wanted)));
   return (
     <>
+      <ReadyTemplates startOpen={!templates.some((x) => x.readyKey)} onNotice={onNotice} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-ink-2">{t('A template is the form each monthly report is written in. A change makes a new version; reports already written keep theirs.')}</p>
+        <p className="min-w-0 flex-1 basis-72 text-sm text-ink-2">{t('A template is the form each monthly report is written in. A change makes a new version; reports already written keep theirs.')}</p>
         <Button onClick={() => setCreating(true)} shortcut="new">{t('New template')}</Button>
       </div>
       {templates.length === 0 ? (
-        <EmptyState title={t('No templates yet.')} description={t('Make one with New template, then assign it to projects and departments.')} />
+        <EmptyState title={t('No templates yet.')} description={t('Import a ready-made one above, or make your own with New template. Then assign it to projects and departments.')} />
       ) : (
-        <ul data-templates-list className="grid gap-3 md:grid-cols-2">
-          {templates.map((x) => {
+        <>
+        {templates.length > 4 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search templates')} aria-label={t('Search templates')} className={fieldClass(false, 'min-w-0 flex-1 basis-48 sm:max-w-xs')} />
+            <Segmented label={t('Show')} value={show} options={[{ value: 'all', label: t('All') }, { value: 'ACTIVE', label: t('Active') }, { value: 'ARCHIVED', label: t('Not active') }]} onPick={setShow} />
+          </div>
+        ) : null}
+        {shown.length === 0 ? <p role="status" className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-sm text-ink-2">{t('No template matches.')}</p> : null}
+        <ul data-templates-list className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {shown.map((x) => {
             const used = !!x.usedAt;
             const inUse = (x.assignments ?? 0) > 0;
             return (
@@ -138,7 +168,8 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
                   <Link to={`/admin/monthly-reports/templates/${encodeURIComponent(x.id)}`} className="min-w-0 flex-1 truncate font-semibold text-ink hover:text-brand hover:underline">
                     <bdi>{x.name}</bdi>
                   </Link>
-                  {x.status === 'ARCHIVED' ? <Badge tone="warning">{t('Archived')}</Badge> : null}
+                  {x.status === 'ARCHIVED' ? <Badge tone="warning">{t('Not active')}</Badge> : null}
+                  {x.draft ? <Badge tone="info">{t('Draft changes')}</Badge> : null}
                 </div>
                 <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-2">
                   <Badge tone="neutral">{x.lang === 'ar' ? t('Arabic') : t('English')}</Badge>
@@ -147,7 +178,7 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
                 <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
                   <Link to={`/admin/monthly-reports/templates/${encodeURIComponent(x.id)}`} className={ACTION}>{t('Edit')}</Link>
                   <button type="button" className={ACTION} disabled={duplicate.isPending} onClick={() => duplicate.mutate(x)} aria-label={t('Duplicate {name}', { name: x.name })}>{t('Duplicate')}</button>
-                  <button type="button" className={ACTION} disabled={archive.isPending} onClick={() => archive.mutate(x)}>{x.status === 'ACTIVE' ? t('Archive') : t('Restore')}</button>
+                  <button type="button" className={ACTION} disabled={archive.isPending} onClick={() => archive.mutate(x)}>{x.status === 'ACTIVE' ? t('Deactivate') : t('Activate')}</button>
                   {!used && !inUse ? (
                     <button type="button" className={DANGER_ACTION} onClick={() => { setDeleteProblem(null); setDeleting(x); }} aria-label={t('Delete {name}', { name: x.name })}>{t('Delete')}</button>
                   ) : null}
@@ -156,11 +187,12 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
             );
           })}
         </ul>
+        </>
       )}
       {creating ? <NewTemplateDialog onClose={() => setCreating(false)} /> : null}
       {deleting ? (
         <ConfirmDialog title={t('Delete {name}?', { name: deleting.name })} confirmLabel={t('Delete')} busy={remove.isPending} error={deleteProblem} onConfirm={() => remove.mutate(deleting)} onClose={() => setDeleting(null)}>
-          {t('Only a template that has never been used and has no assignment can be deleted. Otherwise archive it.')}
+          {t('Only a template that has never been used and has no assignment can be deleted. Otherwise deactivate it.')}
         </ConfirmDialog>
       ) : null}
     </>
@@ -194,7 +226,7 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
       {assignments.length === 0 ? (
         <EmptyState title={t('No assignments yet.')} description={t('Nothing opens until there is one: no report, reminder or email.')} />
       ) : (
-        <ul data-assignments-list className="flex flex-col gap-3">
+        <ul data-assignments-list className="grid items-start gap-3 xl:grid-cols-2">
           {assignments.map((a) => (
             <li key={a.id} data-assignment={a.id} className={`card card-pad flex flex-col gap-2 ${a.active ? '' : '!bg-ground'}`}>
               <div className="flex flex-wrap items-center gap-2">

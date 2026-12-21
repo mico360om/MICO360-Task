@@ -81,6 +81,7 @@ const LOOKS: Record<string, KindLook> = {
   MONTHLY_REPORT_APPROVED: { id: 'monthly-report-approved', name: msg('Monthly report approved'), tone: 'text-success bg-success-soft', paths: report(<path d="m9 15 2 2 4-4" />) },
   MONTHLY_REPORT_REOPENED: { id: 'monthly-report-reopened', name: msg('Monthly report reopened'), tone: 'text-warning bg-warning-soft', paths: report(<path d="M9 15a3 3 0 1 0 1-2.2M9 12v1.5h1.5" />) },
   MANAGEMENT_REPORT_READY: { id: 'management-report', name: msg('Management report ready'), tone: 'text-brand bg-brand/10', paths: <><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></> },
+  MANAGEMENT_REPORT_APPROVAL: { id: 'management-report-approval', name: msg('Management report waiting for approval'), tone: 'text-warning bg-warning-soft', paths: <><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></> },
 };
 const OTHER: KindLook = { id: 'other', name: msg('Notification'), tone: 'text-ink-2 bg-ground', paths: <><path d="M18 8.5a6 6 0 1 0-12 0c0 6.5-2.5 7.5-2.5 7.5h17S18 15 18 8.5" /><path d="M10.3 20a2 2 0 0 0 3.4 0" /></> };
 

@@ -63,7 +63,7 @@ describe('the SMS notices’ icon (12 Dec 2026)', () => {
 
 describe('the monthly report notices’ icons (20 Dec 2026)', () => {
   it('every report notice has a name; returned and overdue in their colours; the management report its own icon', () => {
-    const TYPES = ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY'];
+    const TYPES = ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY', 'MANAGEMENT_REPORT_APPROVAL'];
     for (const type of TYPES) expect(notificationKindLook(type).id, type).not.toBe('other');
     expect(notificationKindLook('MONTHLY_REPORT_RETURNED')).toEqual({ id: 'monthly-report-returned', name: 'Monthly report returned' });
     expect(notificationKindLook('MANAGEMENT_REPORT_READY')).toEqual({ id: 'management-report', name: 'Management report ready' });

@@ -555,5 +555,7 @@
   "The {month} {year} report for {target} was reopened for changes.": "أُعيد فتح تقرير {month} {year} الخاص بـ {target} للتعديل.",
   "The {target} management report for {month} {year} is ready to read.": "تقرير الإدارة الخاص بـ {target} عن {month} {year} جاهز للقراءة.",
   "Please add your birthday 🎂": "يرجى إضافة تاريخ ميلادك 🎂",
-  "Your colleagues would like to wish you well on the day. The day and month are enough, and you choose whether they are told.": "يودّ زملاؤك تهنئتك في يومك. يكفي اليوم والشهر، وأنت تختار إن كانوا سيُخبَرون."
+  "Your colleagues would like to wish you well on the day. The day and month are enough, and you choose whether they are told.": "يودّ زملاؤك تهنئتك في يومك. يكفي اليوم والشهر، وأنت تختار إن كانوا سيُخبَرون.",
+  "Management report waiting for approval: {target} — {month} {year}": "تقرير الإدارة بانتظار الاعتماد: {target} — {month} {year}",
+  "The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.": "حان موعد إرسال تقرير الإدارة الخاص بـ {target} عن {month} {year}، لكنه لم يُعتمد بعد. سيُرسل تلقائيًا بعد أن يعتمده أحد المسؤولين."
 }

@@ -1,7 +1,8 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { SUMMARY_PARTS, type ManagementReportDetail, type SummaryItem, type SummaryPart, type TemplateLang } from '../../../api/monthly-reports';
 import { t } from '../../../lib/i18n';
-import { emptySummary, partWord, preparedWithAi, sourceKey, sourceWord, type SourceOption } from '../../../lib/management-reports';
+import { emptySummary, partWord, preparedWithAi, sourceKey, sourceWord, summaryHas, type SourceOption } from '../../../lib/management-reports';
+import { monthLabel } from '../../../lib/monthly-reports';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { fieldClass } from '../../ui/Field';
@@ -22,26 +23,49 @@ export function sourceOptions(d: ManagementReportDetail): SourceOption[] {
 
 const langWord = (l: TemplateLang) => (l === 'ar' ? t('Written in Arabic') : t('Written in English'));
 
+/** What the Executive summary shows: recurring problems and next month's priorities stand in their own sections. */
+const EXECUTIVE: readonly SummaryPart[] = ['highlights', 'attention', 'kpiChanges', 'challenges', 'risks', 'delays', 'recommendations'];
+/** A report built before the 12 sections: the five parts it had. */
+const BEFORE: readonly SummaryPart[] = ['highlights', 'challenges', 'risks', 'delays', 'recommendations'];
+/** An administrator edits every part but the KPI changes: those are the system's own figures. */
+const EDITABLE = SUMMARY_PARTS.filter((p) => p !== 'kpiChanges');
+const tag = 'whitespace-nowrap rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-medium text-ink-2';
+
+/** Summary items, each with where it came from (a recurring problem: every place, with its month when it isn't this one). */
+export function SummaryItems({ items, month }: { items: SummaryItem[]; month: string }) {
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {items.map((i, n) => (
+        <li key={n} className="text-sm text-ink">
+          <span dir="auto">{i.text}</span>{' '}
+          <span className="sr-only">{t('From:')} </span>
+          {i.places?.length ? (
+            <span className="inline-flex flex-wrap gap-1" data-places>
+              {i.places.map((p, k) => (
+                <span key={k} className={tag}><bdi>{sourceWord(p)}</bdi>{p.month !== month ? ` · ${monthLabel(p.month)}` : ''}</span>
+              ))}
+            </span>
+          ) : (
+            <span className={tag}><bdi>{sourceWord(i.source)}</bdi></span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SummaryView({ d }: { d: ManagementReportDetail }) {
   const s = d.summary;
   if (!s || d.summarySource === 'none') return <p className="text-sm text-ink-2">{t('There is no summary yet.')}</p>;
+  // The 12-section report shows only the parts with something in them.
+  const parts = d.content.sections ? EXECUTIVE.filter((p) => p === 'highlights' || summaryHas(s, p)) : BEFORE;
   return (
-    <div className="grid gap-4 md:grid-cols-2" lang={d.summaryLang} data-summary-view>
-      {SUMMARY_PARTS.map((p) => (
+    <div className="grid gap-x-8 gap-y-4 md:grid-cols-2" lang={d.summaryLang} data-summary-view>
+      {parts.map((p) => (
         <section key={p} aria-labelledby={`ms-part-${p}`} data-summary-part={p}>
           <h3 id={`ms-part-${p}`} className="mb-1.5 text-sm font-semibold text-ink">{partWord(p)}</h3>
           {(s[p] ?? []).length ? (
-            <ul className="flex flex-col gap-1.5">
-              {s[p].map((i, n) => (
-                <li key={n} className="text-sm text-ink">
-                  <span dir="auto">{i.text}</span>{' '}
-                  <span className="whitespace-nowrap rounded-md bg-ground px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
-                    <span className="sr-only">{t('From:')} </span>
-                    <bdi>{sourceWord(i.source)}</bdi>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <SummaryItems items={s[p]} month={d.month} />
           ) : (
             <p className="text-sm text-ink-2">{t('Nothing to note.')}</p>
           )}
@@ -57,12 +81,12 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
   const scope = options[0]!;
   const [draft, setDraft] = useState<Record<SummaryPart, SummaryItem[]>>(() => {
     const base = emptySummary();
-    for (const p of SUMMARY_PARTS) base[p] = (d.summary?.[p] ?? []).map((i) => ({ text: i.text, source: { ...i.source } }));
+    for (const p of SUMMARY_PARTS) base[p] = (d.summary?.[p] ?? []).map((i) => ({ ...i, source: { ...i.source } }));
     return base;
   });
   const change = (p: SummaryPart, n: number, item: SummaryItem | null) =>
     setDraft((x) => ({ ...x, [p]: item ? x[p].map((i, k) => (k === n ? item : i)) : x[p].filter((_, k) => k !== n) }));
-  const blank = SUMMARY_PARTS.some((p) => draft[p].some((i) => !i.text.trim()));
+  const blank = EDITABLE.some((p) => draft[p].some((i) => !i.text.trim()));
   const add = (p: SummaryPart) => setDraft((x) => ({ ...x, [p]: [...x[p], { text: '', source: { ...scope } }] }));
 
   return (
@@ -75,8 +99,10 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
         onSave(draft);
       }}
     >
-      {SUMMARY_PARTS.map((p) => (
-        <fieldset key={p} className="rounded-xl border border-line p-3" data-edit-part={p}>
+      <p className="text-sm text-ink-2">{t('The figures, the KPI changes and what the projects and departments wrote can’t be edited here.')}</p>
+      <div className="grid items-start gap-4 2xl:grid-cols-2">
+      {EDITABLE.map((p) => (
+        <fieldset key={p} className="min-w-0 rounded-xl border border-line p-3" data-edit-part={p}>
           <legend className="px-1 text-sm font-semibold text-ink">{partWord(p)}</legend>
           <ol className="flex flex-col gap-3">
             {draft[p].map((i, n) => {
@@ -86,6 +112,7 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
                 <li key={n} className="flex flex-col gap-1.5 sm:flex-row sm:items-start">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <label htmlFor={textId} className="sr-only">{t('{part}: item {n}', { part: partWord(p), n: n + 1 })}</label>
+                    {i.places?.length ? <span className="text-xs text-ink-2">{i.places.map((x) => `${sourceWord(x)} (${monthLabel(x.month)})`).join(' · ')}</span> : null}
                     <textarea id={textId} dir="auto" rows={2} maxLength={EDIT_ITEM_MAX} value={i.text} onChange={(e) => change(p, n, { ...i, text: e.target.value })} className={fieldClass(false, 'w-full')} />
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 sm:w-64 sm:flex-none">
@@ -118,6 +145,7 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
           </Button>
         </fieldset>
       ))}
+      </div>
       {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
       {blank ? <p id={`${uid}-blank`} className="text-sm text-ink-2">{t('Every item needs some words. Write them, or remove the item.')}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
@@ -141,6 +169,10 @@ export interface SummarySectionProps {
   note: string | null;
   /** The editor opens (the page clears an earlier problem). */
   onEditStart?: () => void;
+  /** Its heading ("1. Executive summary"); "Summary" in a report built before the 12 sections. */
+  title?: ReactNode;
+  /** Shown above the summary's parts: the management note and the figures. */
+  children?: ReactNode;
 }
 
 /**
@@ -148,14 +180,14 @@ export interface SummarySectionProps {
  * each pointing to the project or department it came from. "Prepared with AI" when the AI wrote it (or an
  * administrator edited the AI's words). Administrators edit it, or have it written again in English or Arabic.
  */
-export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onEditStart }: SummarySectionProps) {
+export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onEditStart, title, children }: SummarySectionProps) {
   const [editing, setEditing] = useState(false);
   const canEdit = d.can.edit;
   const plain = d.summarySource === 'plain' || d.summarySource === 'none';
   return (
-    <section className="card card-pad" aria-labelledby="ms-summary" data-summary>
+    <section className="card card-pad scroll-mt-20" id="mr-section-summary" aria-labelledby="ms-summary" data-summary tabIndex={-1}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 id="ms-summary" className="font-display text-base font-semibold text-ink">{t('Summary')}</h2>
+        <h2 id="ms-summary" className="font-display text-base font-semibold text-ink">{title ?? t('Summary')}</h2>
         {preparedWithAi(d) ? <Badge tone="brand" dot>{t('Prepared with AI')}</Badge> : null}
         {d.summarySource === 'edited' ? <Badge tone="info">{t('Edited')}</Badge> : null}
         {d.summarySource !== 'none' ? <Badge tone="neutral">{langWord(d.summaryLang)}</Badge> : null}
@@ -189,6 +221,7 @@ export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onE
       ) : (
         <>
           {error ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
+          {children}
           <SummaryView d={d} />
         </>
       )}

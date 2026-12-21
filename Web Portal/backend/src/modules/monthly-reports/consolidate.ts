@@ -11,6 +11,9 @@
  * condensed (its number fields compared with last month, the first 600 characters of each text field, and its key
  * figures), month-on-month totals, and what is missing. Counts only: no task or milestone titles and no names of
  * people; training and workload never leave the department's own report.
+ *
+ * Since 21 Dec 2026 also the 12 sections (management-sections.ts): `sections`, `companies`, `kpiChanges`, `recurring` and
+ * `earlier` are left out of versions made before, which are still shown the old way.
  */
 import { createHash } from 'node:crypto';
 import { parseRichHtml, richToPlain } from '../../lib/rich-text';
@@ -18,6 +21,7 @@ import { cutChars } from '../ai/ai-text';
 import { compareValue, ragOf, type Arrow, type Better } from './compare-rules';
 import { stripFigures, type HealthRag, type ReportFigures } from './report-figures';
 import type { ReportRow, ReportStatusValue, TargetKind } from './report-store';
+import { companyRows, fedSections, kpiChanges, recurringProblems, routedFields, type CompanyRow, type EarlierProblem, type FedSections, type KpiChange, type RecurringProblem } from './management-sections';
 import { showsOverdue } from './status-rules';
 import type { FieldType } from './template-rules';
 
@@ -93,6 +97,8 @@ export interface CondensedNumber {
   change: number | null;
   arrow: Arrow | null;
   good: boolean | null;
+  /** One of the 12 sections shows it: its own project or department needn't repeat it. */
+  routed?: boolean;
 }
 
 export interface CondensedText {
@@ -102,6 +108,7 @@ export interface CondensedText {
   text: string;
   /** The answer was longer. */
   cut: boolean;
+  routed?: boolean;
 }
 
 /** A report's figures as the consolidated report keeps them (training and workload never). */
@@ -148,6 +155,14 @@ export interface ManagementContent {
   departments: Condensed[];
   monthOnMonth: MonthOnMonthRow[];
   missing: MissingReport[];
+  /** What the approved reports gave to sections 3 to 12 (a section nobody gave anything to is left out). */
+  sections?: FedSections;
+  /** Company-wise performance: the scope's own companies only. */
+  companies?: CompanyRow[];
+  kpiChanges?: KpiChange[];
+  recurring?: RecurringProblem[];
+  /** What earlier months' approved reports said under Challenges: for the AI's facts, never sent to the page. */
+  earlier?: EarlierProblem[];
 }
 
 export interface ContentNames {
@@ -157,6 +172,11 @@ export interface ContentNames {
   targets: ReadonlyMap<string, string>;
   /** Today in the site's time zone (what "overdue" is measured against, and the cover's day). */
   today: string;
+  /** The scope's companies (a company's report: itself only), and each report's companies by report id. */
+  companies?: readonly { id: string; name: string }[];
+  companiesOf?: ReadonlyMap<string, readonly string[]>;
+  /** The approved reports of the month before last, for the problems that came back. */
+  before?: readonly ReportRow[];
 }
 
 const NUMERIC: ReadonlySet<FieldType> = new Set<FieldType>(['NUMBER', 'MONEY', 'PERCENT', 'RATING']);
@@ -191,6 +211,8 @@ export function keyFigures(raw: unknown): KeyFigures | null {
 function condense(r: ReportRow, last: ReportRow | undefined, name: string): Condensed {
   const numbers: CondensedNumber[] = [];
   const texts: CondensedText[] = [];
+  const routed = routedFields(r);
+  const mark = (id: string) => (routed.has(id) ? { routed: true } : {});
   for (const section of r.structure) {
     for (const f of section.fields) {
       if (NUMERIC.has(f.type)) {
@@ -198,10 +220,10 @@ function condense(r: ReportRow, last: ReportRow | undefined, name: string): Cond
         const before = last ? num(last.answers[f.id]) : null;
         const better = f.better ?? null;
         const cmp = compareValue(value, before, better ?? undefined);
-        numbers.push({ fieldId: f.id, label: f.label, type: f.type, value, last: before, target: f.target ?? null, better, rag: f.target !== undefined ? ragOf(value, f.target, better ?? 'HIGHER') : null, ...cmp });
+        numbers.push({ fieldId: f.id, label: f.label, type: f.type, value, last: before, target: f.target ?? null, better, rag: f.target !== undefined ? ragOf(value, f.target, better ?? 'HIGHER') : null, ...cmp, ...mark(f.id) });
       } else if (TEXTUAL.has(f.type)) {
         const full = plainOf(f.type, r.answers[f.id]);
-        if (full) texts.push({ fieldId: f.id, label: f.label, text: cutChars(full, TEXT_EXCERPT), cut: full.length > TEXT_EXCERPT });
+        if (full) texts.push({ fieldId: f.id, label: f.label, text: cutChars(full, TEXT_EXCERPT), cut: full.length > TEXT_EXCERPT, ...mark(f.id) });
       }
     }
   }
@@ -274,6 +296,9 @@ export function buildContent(scopeKey: string, month: string, reports: readonly 
     }))
     .sort((a, b) => byName({ name: a.target.name, targetKey: a.target.key }, { name: b.target.name, targetKey: b.target.key }));
 
+  const history = [...last.values(), ...(names.before ?? []).filter((r) => r.status === 'APPROVED')];
+  const problems = recurringProblems(month, [...approved.map((r, i) => ({ r, c: condensed[i]! })), ...history.map((r) => ({ r, c: condense(r, undefined, nameOf(r)) }))]);
+
   const now = totals(projects, departments);
   const lastCondensed = [...last.values()].map((r) => condense(r, undefined, nameOf(r)));
   const before = lastCondensed.length ? totals(lastCondensed.filter((c) => c.kind === 'PROJECT'), lastCondensed.filter((c) => c.kind === 'DEPARTMENT')) : null;
@@ -288,6 +313,11 @@ export function buildContent(scopeKey: string, month: string, reports: readonly 
       return { key, label: TILE_LABELS[key], now: now[key], last: before ? before[key] : null, change: cmp.change, good: cmp.good };
     }),
     missing,
+    sections: fedSections(approved, last, nameOf),
+    companies: companyRows(reports, projects, (r) => showsOverdue(r, names.today), names.companies ?? [], names.companiesOf ?? new Map(), scopeKey === ALL_SCOPE),
+    kpiChanges: kpiChanges([...projects, ...departments]),
+    recurring: problems.recurring,
+    earlier: problems.earlier,
   };
 }
 

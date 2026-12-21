@@ -34,6 +34,13 @@ const ROUTES: Array<[string, string, unknown?]> = [
   ['GET', '/monthly-reports/options'],
   ['GET', '/monthly-reports/settings/all'],
   ['PUT', '/monthly-reports/settings/all', {}],
+  ['POST', '/monthly-reports/settings/all/preview', {}],
+  ['GET', '/monthly-reports/templates/ready'],
+  ['POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }],
+  ['PUT', '/monthly-reports/templates/t1/draft', { rev: 0 }],
+  ['POST', '/monthly-reports/templates/t1/draft/discard', { rev: 0 }],
+  ['POST', '/monthly-reports/templates/t1/publish', { rev: 0 }],
+  ['POST', '/monthly-reports/templates/t1/versions/1/restore', { rev: 0 }],
 ];
 
 let mem: ReturnType<typeof createMemoryReportStore>;
@@ -100,6 +107,17 @@ describe('Monthly reports setup routes', () => {
       payload: { consolidationDay: 12, autoBuild: true, autoSend: false, distribution: { admins: false, managers: true, userIds: [] } },
     });
     expect(all.statusCode).toBe(400);
+  });
+
+  it('the settings preview takes the form without its switches, as the page sends it', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/monthly-reports/settings/all/preview',
+      headers: await bearer('admin', ['ADMIN']),
+      payload: { consolidationDay: 10, attachPdf: false, distribution: { admins: true, managers: false, userIds: [] }, cc: { userIds: [], emails: [] } },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().data.plan ?? res.json().data).toHaveProperty('people');
   });
 
   it('unknown fields are refused (400)', async () => {

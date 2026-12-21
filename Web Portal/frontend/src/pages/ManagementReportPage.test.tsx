@@ -39,20 +39,36 @@ const summary = (): ManagementSummary => ({
   challenges: [],
   risks: [{ text: 'No risks were flagged.', source: { kind: 'scope', id: 'company:co-c', name: 'Contoso' } }],
   delays: [],
+  recurring: [],
+  kpiChanges: [],
+  attention: [],
   recommendations: [],
+  priorities: [],
 });
 
 const detail = (over: Partial<ManagementReportDetail> = {}): ManagementReportDetail => ({
   id: 'm1', scopeKey: 'company:co-c', scopeName: 'Contoso', companyId: 'co-c', month: '2027-03', version: 2, builtAt: '2027-04-03T05:00:00.000Z', builtAuto: false, builtById: 'admin1',
   summarySource: 'ai', summaryLang: 'en', aiMarked: true, reports: 3, approved: 2, missing: 1,
-  builtBy: 'Acme Admin', newestVersion: 2, content: content(), summary: summary(), sends: [], can: { edit: true, build: true, send: true }, recipientCount: 3,
+  builtBy: 'Acme Admin', newestVersion: 2, content: content(), summary: summary(), sends: [], can: { edit: true, approve: true, build: true, send: false }, recipientCount: 3,
+  state: 'DRAFT', approvedAt: null, approvedBy: null, distribution: null, newestApproved: null, rev: 4, note: null, decisions: null,
   ...over,
 });
-const META_KEYS = ['id', 'scopeKey', 'scopeName', 'companyId', 'month', 'version', 'builtAt', 'builtAuto', 'builtById', 'summarySource', 'summaryLang', 'aiMarked', 'reports', 'approved', 'missing'] as const;
+const APPROVED = { state: 'APPROVED', approvedAt: '2027-04-04T05:00:00.000Z', approvedBy: 'Northwind Admin', newestApproved: 2, can: { edit: false, approve: false, build: true, send: true } } as const;
+const plan = (over: object = {}) => ({
+  scopeKey: 'company:co-c', scopeName: 'Contoso', month: '2027-03', version: 2, approved: true, attachPdf: false, tooLarge: false, key: 'k1',
+  people: [
+    { userId: 'u1', name: 'Acme Reader', email: 'reader@acme.test', role: 'TO', via: 'LINK' },
+    { userId: 'u2', name: 'Acme Copy', email: 'copy@acme.test', role: 'CC', via: 'LINK' },
+    { userId: null, name: 'Board', email: 'board@northwind.test', role: 'CC', via: 'PDF' },
+  ],
+  skipped: [{ userId: 'u3', name: 'Acme Mover', email: 'mover@acme.test', role: 'TO', via: 'NONE', reason: 'no_company' }],
+  ...over,
+});
+const META_KEYS = ['builtBy', 'state', 'approvedAt', 'approvedBy', 'distribution', 'id', 'scopeKey', 'scopeName', 'companyId', 'month', 'version', 'builtAt', 'builtAuto', 'builtById', 'summarySource', 'summaryLang', 'aiMarked', 'reports', 'approved', 'missing'] as const;
 const meta = (d: ManagementReportDetail): ManagementReportMeta => Object.fromEntries(META_KEYS.map((k) => [k, d[k]])) as unknown as ManagementReportMeta;
 
 let calls: Array<{ method: string; url: string; body: unknown }>;
-function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response; get?: () => ManagementReportDetail } = {}) {
+function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response; get?: () => ManagementReportDetail; plan?: () => Response; approve?: (body: unknown) => Response; notes?: (body: unknown) => Response } = {}) {
   calls = [];
   vi.stubGlobal(
     'fetch',
@@ -62,6 +78,9 @@ function server(d: ManagementReportDetail, handlers: { send?: () => Response; su
       const body = init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
       calls.push({ method, url: u, body });
       if (u.endsWith('/management-reports/m1/versions')) return json({ data: [meta(d)] });
+      if (u.endsWith('/management-reports/m1/distribution')) return handlers.plan ? handlers.plan() : json({ data: plan() });
+      if (u.endsWith('/management-reports/m1/approve')) return handlers.approve!(body);
+      if (u.endsWith('/management-reports/m1/notes')) return handlers.notes!(body);
       if (u.endsWith('/management-reports/m1/send') && method === 'POST') return handlers.send ? handlers.send() : json({ data: { version: 2, recipients: 3, emailed: 3, failed: 0, sentAt: '2027-04-03T06:00:00.000Z' } });
       if (u.endsWith('/management-reports/m1/summary') && method === 'PUT') return handlers.summary ? handlers.summary(body) : json({ data: d });
       if (u.endsWith('/management-reports/m1/summary/regenerate')) return handlers.regenerate ? handlers.regenerate(body) : json({ data: d });
@@ -95,7 +114,7 @@ afterEach(() => {
 
 describe('ManagementReportPage', () => {
   it('someone on the distribution list reads it and downloads the PDF, but sees no Build, Send, Edit or Regenerate', async () => {
-    const d = detail({ can: { edit: false, build: false, send: false } });
+    const d = detail({ can: { edit: false, approve: false, build: false, send: false } });
     delete d.recipientCount;
     server(d);
     renderPage();
@@ -113,33 +132,126 @@ describe('ManagementReportPage', () => {
     expect(within(row).getByText('+2')).toBeInTheDocument();
   });
 
-  it('Send to management: the confirm says how many people it goes to before anything is sent', async () => {
-    server(detail());
+  it('Send to management: the list as the server will send it, person by person, before anything is sent; then exactly that list is named', async () => {
+    server(detail({ ...APPROVED, can: { ...APPROVED.can } }));
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Send to management' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Send to management?' });
-    expect(within(dialog).getByText(/Version 2 goes to 3 people on the distribution list/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Send to management?' });
+    expect(await within(dialog).findByText('3 people receive it')).toBeInTheDocument();
+    const row = (email: string) => dialog.querySelector<HTMLElement>(`[data-recipient="${email}"]`)!;
+    expect(row('copy@acme.test')).toHaveTextContent(/CC.*Sign-in link/);
+    expect(row('board@northwind.test')).toHaveTextContent(/CC.*Outside address.*PDF attached/);
+    expect(dialog.querySelector('[data-skipped]')).toHaveTextContent(/Acme Mover.*No longer in this company/);
     expect(calls.some((c) => c.url.endsWith('/send'))).toBe(false);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Version 2 was sent to 3 people.')).toBeInTheDocument();
-    expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/management-reports/m1/send'))).toHaveLength(1);
+    expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/management-reports/m1/send')).map((c) => c.body)).toEqual([{ previewKey: 'k1' }]);
   });
 
-  it('Send: nobody on the list blocks the confirm; the server’s ALREADY_SENT words are shown', async () => {
-    server(detail({ recipientCount: 0 }));
+  it('Send: nobody on the list blocks the confirm; when the list changed meanwhile, the new one is shown', async () => {
+    server(detail({ ...APPROVED, can: { ...APPROVED.can } }), { plan: () => json({ data: plan({ people: [], skipped: [] }) }) });
     const view = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Send to management' }));
-    let dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText(/Nobody is on this report’s distribution list yet/)).toBeInTheDocument();
+    let dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/Nobody is on this report’s distribution list yet/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Send' })).toBeDisabled();
     view.unmount();
 
-    server(detail(), { send: () => fail(409, 'ALREADY_SENT', 'This version was sent a moment ago. Wait a minute before sending it again.') });
+    const words = 'Who receives this report changed since you looked. Check the list again, then send.';
+    server(detail({ ...APPROVED, can: { ...APPROVED.can } }), { send: () => fail(409, 'DISTRIBUTION_CHANGED', words) });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Send to management' }));
-    dialog = await screen.findByRole('alertdialog');
+    dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('3 people receive it');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
-    expect(await within(dialog).findByText('This version was sent a moment ago. Wait a minute before sending it again.')).toBeInTheDocument();
+    expect(await within(dialog).findByText(words)).toBeInTheDocument();
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/distribution'))).toHaveLength(2));
+  });
+
+  it('a draft: Approve asks first, names the copy that was read, and locks it; there is no Send before', async () => {
+    let now = detail();
+    server(now, { get: () => now, approve: () => json({ data: (now = detail({ ...APPROVED, can: { ...APPROVED.can } })) }) });
+    renderPage();
+    expect(await screen.findByText(/Check the report, then approve it/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send to management' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Approve this report?' });
+    expect(dialog).toHaveTextContent('1 report is still missing and is not part of it.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Approved. This version is locked and can be sent to management.')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/approve'))!.body).toEqual({ rev: 4 });
+    for (const name of ['Edit summary', 'Write again in English', 'Approve', 'Add note and decisions']) expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send to management' })).toBeInTheDocument();
+    expect(screen.getAllByText(/Approved by Northwind Admin on/).length).toBeGreaterThan(0);
+  });
+
+  it('two administrators at once: the second one is told, and sees the report as it is now', async () => {
+    let now = detail();
+    server(now, { get: () => now, approve: () => { now = detail({ ...APPROVED, can: { ...APPROVED.can } }); return fail(409, 'ALREADY_APPROVED', 'Northwind Admin already approved this version.'); } });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('Northwind Admin already approved this version.')).toBeInTheDocument();
+    expect(await screen.findByText(/Approved and locked/)).toBeInTheDocument();
+  });
+
+  it('the management note and the decisions asked: saved together with the copy they were written on', async () => {
+    server(detail(), { notes: (body) => json({ data: detail({ rev: 5, note: (body as { note: string }).note, decisions: null }) }) });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add note and decisions' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Management note and decisions' });
+    await userEvent.type(within(dialog).getByLabelText('Management note'), 'A good month.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText('A good month.')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/notes'))!.body).toEqual({ note: 'A good month.', decisions: null, rev: 4 });
+  });
+
+  it('the 12 sections: numbered, each with what its reports gave, an empty one naming what is missing, and nothing shown twice', async () => {
+    const c = content();
+    c.projects[0]!.texts[0]!.routed = true;
+    const from = { reportId: 'r1', targetKey: 'project:p1', kind: 'PROJECT' as const, id: 'p1', name: 'Contoso HQ' };
+    c.sections = {
+      projects: [{ ...from, title: 'Achievements', fields: [{ fieldId: 'f_done', type: 'LONG_TEXT', label: 'What was achieved', text: 'Level 3 handed over.' }] }],
+      hse: [{ ...from, title: 'Safety', fields: [{ fieldId: 'f_near', type: 'NUMBER', label: 'Near misses', number: { value: 2, last: 1, target: null, rag: null, change: 1, good: false } }, { fieldId: 'f_t', type: 'TABLE', label: 'Actions', table: { columns: ['Action', 'Days'], rows: [['Clean up', '3']], more: 2 } }] }],
+    };
+    c.companies = [{ companyId: 'co-c', name: 'Contoso', reports: 3, approved: 2, overdue: 0, tasksFinished: 5, tasksOverdue: 1, milestonesDue: 2, milestonesFinished: 1, healthGreen: 1, healthAmber: 0, healthRed: 0 }];
+    const s = { ...summary(), recurring: [{ text: 'Late deliveries.', source: { kind: 'project' as const, id: 'p1', name: 'Contoso HQ' }, places: [{ kind: 'project' as const, id: 'p1', name: 'Contoso HQ', month: '2027-03' }, { kind: 'project' as const, id: 'p1', name: 'Contoso HQ', month: '2027-02' }] }], priorities: [{ text: 'Finish level 4.', source: { kind: 'project' as const, id: 'p1', name: 'Contoso HQ' } }] };
+    server(detail({ content: c, summary: s, decisions: 'Approve the crane.' }));
+    const view = renderPage();
+    await screen.findByRole('heading', { name: '1. Executive summary' });
+    const section = (k: string) => view.container.querySelector<HTMLElement>(`[data-report-section="${k}"]`)!;
+    expect([...view.container.querySelectorAll('[data-report-section]')].map((x) => x.querySelector('h2')!.textContent)).toEqual([
+      '2. Company-wise performance', '3. Department achievements', '4. Project progress', '5. HR and manpower', '6. Finance', '7. Operations and activities', '8. HSE', '9. Challenges and risks', '10. Pending matters', '11. Management decisions required', '12. Plans and priorities for next month',
+    ]);
+    expect(screen.getAllByText('Level 3 handed over.')).toHaveLength(1);
+    expect(within(section('projects')).getByText('Level 3 handed over.')).toBeInTheDocument();
+    expect(within(section('companies')).getAllByText('2 of 3').length).toBeGreaterThan(0);
+    expect(within(section('hse')).getByText('Near misses')).toBeInTheDocument();
+    expect(within(section('hse')).getByText('2 more rows are in the report.')).toBeInTheDocument();
+    expect(section('finance')).toHaveTextContent('No approved report gave information for this section.');
+    expect(section('finance')).toHaveTextContent('Reports still missing: Fabrikam Tower.');
+    expect(section('challenges')).toHaveTextContent(/Late deliveries\..*Contoso HQ.*Contoso HQ · February 2027/);
+    expect(section('decisions')).toHaveTextContent('Approve the crane.');
+    expect(section('plans')).toHaveTextContent('Finish level 4.');
+    // The KPI changes are the system's own: not in the editor.
+    await userEvent.click(screen.getByRole('button', { name: 'Edit summary' }));
+    expect(view.container.querySelector('[data-edit-part="recurring"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-edit-part="kpiChanges"]')).toBeNull();
+  });
+
+  it('distribution history: every person, how, and what happened; “Sent” is explained', async () => {
+    server(detail({ ...APPROVED, state: 'SENT', can: { ...APPROVED.can }, sends: [{ sentAt: '2027-04-04T06:00:00.000Z', by: null, auto: true, recipients: 2, version: 2, people: [
+      { name: 'Acme Reader', email: 'reader@acme.test', role: 'TO', via: 'LINK', result: 'SENT', reason: null },
+      { name: 'Board', email: 'board@northwind.test', role: 'CC', via: 'PDF', result: 'SKIPPED', reason: 'file_too_large' },
+    ] }, { sentAt: '2027-04-04T05:30:00.000Z', by: 'Acme Admin', auto: false, recipients: 3, version: 2 }] }));
+    const view = renderPage();
+    await screen.findByRole('heading', { name: 'Distribution history' });
+    const sends = view.container.querySelectorAll<HTMLElement>('[data-send]');
+    expect(sends).toHaveLength(2);
+    expect(sends[0]).toHaveTextContent(/Automatic.*2 people/);
+    expect(within(sends[0]!).getByText('Board').closest('li')).toHaveTextContent(/CC · PDF attached · Not sent: file too large.*Not sent/);
+    expect(sends[1]!.querySelector('[data-send-people]')).toBeNull();
+    expect(screen.getByText(/our email service accepted it/)).toBeInTheDocument();
   });
 
   it('an administrator edits the summary: the edit is sent with each item’s source and the summary is marked Edited', async () => {
@@ -166,8 +278,13 @@ describe('ManagementReportPage', () => {
       challenges: [],
       risks: [{ text: 'No risks were flagged.', source: { kind: 'scope', id: 'company:co-c' } }],
       delays: [],
+      recurring: [],
+      kpiChanges: [],
+      attention: [],
       recommendations: [],
+      priorities: [],
     });
+    expect((put.body as { rev: number }).rev).toBe(4);
   });
 
   it('a blank item blocks Save; a refused edit shows the server’s words and keeps the editor open', async () => {
@@ -227,17 +344,5 @@ describe('ManagementReportPage', () => {
     expect(within(card.querySelector('[data-kpi="onTime"]') as HTMLElement).getByText('On target')).toBeInTheDocument();
     expect(within(card).getByText('Early warnings')).toBeInTheDocument();
     expect(within(card).getByText('2 milestones are late.')).toBeInTheDocument();
-  });
-
-  it('the Send confirm reads the report again as it opens and gives the count as it is now', async () => {
-    let current = detail({ recipientCount: 3 });
-    server(current, { get: () => current });
-    renderPage();
-    const button = await screen.findByRole('button', { name: 'Send to management' });
-    current = detail({ recipientCount: 5 });
-    await userEvent.click(button);
-    const dialog = await screen.findByRole('alertdialog');
-    expect(await within(dialog).findByText(/Version 2 goes to 5 people/)).toBeInTheDocument();
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Send' })).toBeEnabled());
   });
 });

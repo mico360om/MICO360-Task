@@ -765,6 +765,17 @@
     "components/birthdays/admin/parts.tsx",
     "lib/birthday-lists.ts",
     "lib/monthly-reports.ts",
+    "components/monthly-reports/CcFields.tsx",
+    "components/monthly-reports/management/EntryView.tsx",
+    "components/monthly-reports/management/History.tsx",
+    "components/monthly-reports/management/NotesDialog.tsx",
+    "components/monthly-reports/management/PlanDialog.tsx",
+    "components/monthly-reports/management/PlanList.tsx",
+    "components/monthly-reports/management/PrintPdfButton.tsx",
+    "components/monthly-reports/management/ReportSections.tsx",
+    "components/monthly-reports/management/StatusCard.tsx",
+    "components/monthly-reports/ReadyTemplates.tsx",
+    "components/monthly-reports/TemplateDialog.tsx",
     "components/monthly-reports/template-draft.ts",
     "components/monthly-reports/FieldPreview.tsx",
     "components/monthly-reports/FieldEditor.tsx",
@@ -801,6 +812,7 @@
     "components/profile-setup/ProfileProgress.tsx",
     "components/profile-setup/DesignationInput.tsx",
     "components/profile-setup/steps.tsx",
-    "lib/profile-setup.ts"
+    "lib/profile-setup.ts",
+    "lib/report-sections.ts"
   ]
 }

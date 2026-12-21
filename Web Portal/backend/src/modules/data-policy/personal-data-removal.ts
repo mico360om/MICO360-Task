@@ -133,6 +133,13 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       // stay, shown as "Removed person" (a report left with no active submitter is kept as it is).
       await tx.reportAssignmentPerson.deleteMany({ where: mine });
       await tx.reportDistribution.deleteMany({ where: mine });
+      // Off every CC list too, also where their address was typed in as an outside person's.
+      await tx.reportCc.deleteMany({ where: { OR: [{ userId }, { email: u.email }] } });
+      await tx.reportCc.updateMany({ where: { addedById: userId }, data: { addedById: null } });
+      // The record of each sending keeps how many it went to, not who they were.
+      await tx.managementReportRecipient.updateMany({ where: { OR: [{ userId }, { email: u.email }] }, data: { userId: null, name: formerName, email } });
+      await tx.managementReport.updateMany({ where: { approvedById: userId }, data: { approvedById: null } });
+      await tx.reportTemplate.updateMany({ where: { draftById: userId }, data: { draftById: null } });
       await tx.monthlyReport.updateMany({ where: { lockedById: userId }, data: { lockedById: null, lockedUntil: null } });
       await tx.monthlyReport.updateMany({ where: { submittedById: userId }, data: { submittedById: null } });
       await tx.monthlyReport.updateMany({ where: { approvedById: userId }, data: { approvedById: null } });

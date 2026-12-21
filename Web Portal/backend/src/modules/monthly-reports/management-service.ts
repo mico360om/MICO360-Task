@@ -12,12 +12,13 @@ import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type ManagementContent } from './consolidate';
-import type { ManagementHead, ManagementRow, ReportRow, ReportStore, ScopeSettingsRow, SummarySourceValue, TemplateLang } from './report-store';
+import type { ManagementHead, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
-import { AUTO_SEND_KEY, createDistribution, namedWithAccess, type DistributionNotice, type SendResult } from './distribution';
+import { AUTO_SEND_KEY, AWAITING_KEY, createDistribution, distributionPlan, namedWithAccess, needsPdf, PDF_ATTACH_MAX, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
 import { managementReportPdf } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
+import { showsOverdue } from './status-rules';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
 
 /**
@@ -33,6 +34,12 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
  * when "Add the AI summary to automatic builds" is on (off by default), for the administrator who switched it on;
  * otherwise plain only — unless the cache already has it for the same facts and language, or AI is off.
  *
+ * Approval (owner, 21 Dec 2026): a build is a draft only administrators see. Any administrator may edit its summary,
+ * management note and decisions, and approve it — the copy they read, by its `rev`. From then on it is locked in the
+ * store: no edit, no AI answer arriving late, no overwrite; a correction is a new version. Only an approved version is
+ * sent. The people on the list go on seeing the newest approved version while a newer draft waits. A version made
+ * before approvals (needsApproval false) stays readable by whoever could read it; it is sent again only once approved.
+ *
  * Who sees one: administrators (Manager View off) all; otherwise only the people its scope's distribution list
  * names — a named person (on a company's list, only while they still belong to that company: namedWithAccess), or
  * that company's Managers when the list says so (never on "All companies"). Everyone else gets 404. Clients never
@@ -40,7 +47,7 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
  */
 
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
-const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null } as const;
+const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** How far back the automatic build looks for a consolidated month whose report was reopened and approved again. */
 export const LOOK_BACK_MONTHS = 12;
@@ -72,7 +79,9 @@ export interface ManagementServiceDeps {
   /** The website's address (APP_URL): the distribution email's sign-in link. */
   appUrl?: string;
   /** Sends one prepared email (the mailer; a test outbox in tests). Throws when it couldn't go. */
-  mail?: (to: string, content: EmailContent, template: string, opts?: { fromName?: string }) => Promise<unknown>;
+  mail?: (to: string, content: EmailContent, template: string, opts?: MailOptions) => Promise<unknown>;
+  /** The largest PDF an email carries (default PDF_ATTACH_MAX). */
+  pdfMaxBytes?: number;
   /** The email's brand: the company's (null: the site's). */
   emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
   /** The MANAGEMENT_REPORT_READY bell notice (the notification service: each person's rules). */
@@ -134,7 +143,16 @@ export const SEND_CLAIM_KEYS = (id: string, at: Date): [string, string] => {
 };
 
 /** Bumped when the PDF's layout changes, so every cached PDF is made again. */
-const PDF_LAYOUT = 1;
+const PDF_LAYOUT = 2;
+
+/** An administrator's note and decisions: plain text. */
+export const NOTE_MAX = 4000;
+
+/** What a version is: a draft, approved, sent (approved and gone at least once), or made before approvals. */
+export type ManagementState = 'DRAFT' | 'APPROVED' | 'SENT' | 'LEGACY';
+const stateOf = (m: Pick<ManagementRow, 'needsApproval' | 'approvedAt'>, sends: number): ManagementState => (m.approvedAt ? (sends ? 'SENT' : 'APPROVED') : m.needsApproval ? 'DRAFT' : 'LEGACY');
+/** May the people on its list read it? (Administrators always.) */
+const published = (m: Pick<ManagementRow, 'needsApproval' | 'approvedAt'>) => !m.needsApproval || !!m.approvedAt;
 
 export function createManagementService(deps: ManagementServiceDeps) {
   const { store } = deps;
@@ -173,7 +191,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const ctx = await context(v);
     const m = await store.managementReport(id);
     if (!m) throw notFound();
-    if (!ctx.admin && !(await sees(ctx, m.scopeKey, (await store.distribution(m.scopeKey)).map((d) => ({ ...d, scopeKey: m.scopeKey }))))) throw notFound();
+    if (!ctx.admin && !(published(m) && (await sees(ctx, m.scopeKey, await store.allDistribution())))) throw notFound();
     return { ctx, m };
   }
 
@@ -181,6 +199,19 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function openAsAdmin(v: ReportViewer, id: string) {
     const o = await openRow(v, id);
     if (!o.ctx.admin) throw new ForbiddenError();
+    return o;
+  }
+
+  const locked = () => new ConflictError('This version is approved and locked. Build a new version to change it.', 'REPORT_LOCKED');
+  const changed = () => new ConflictError('This report changed since you opened it. Reload it to read the latest copy, then try again.', 'REPORT_CHANGED');
+  /** A write that didn't match: approved meanwhile (locked), gone, or changed by someone else (or the AI). */
+  async function refused(id: string) {
+    const m = await store.managementReport(id);
+    return !m ? notFound() : m.approvedAt ? locked() : changed();
+  }
+  async function openToEdit(v: ReportViewer, id: string) {
+    const o = await openAsAdmin(v, id);
+    if (o.m.approvedAt) throw locked();
     return o;
   }
 
@@ -266,9 +297,16 @@ export function createManagementService(deps: ManagementServiceDeps) {
   ): Promise<ManagementRow | null> {
     const scope = await scopeOf(scopeKey);
     const today = by.today;
-    const lastMonth = (await reportsIn(scopeKey, prevMonth(month))).filter((r) => r.status === 'APPROVED');
-    const targets = await store.targetCompanies([...new Set([...reports, ...lastMonth].map((r) => r.targetKey))]);
-    const content = buildContent(scopeKey, month, reports, lastMonth, { scope: scope.name, targets: new Map([...targets].map(([k, t]) => [k, t.name])), today });
+    const approvedIn = async (m: string) => (await reportsIn(scopeKey, m)).filter((r) => r.status === 'APPROVED');
+    const [lastMonth, before, scopes, all] = await Promise.all([approvedIn(prevMonth(month)), approvedIn(prevMonth(prevMonth(month))), scoped(reports), store.companies()]);
+    const targets = await store.targetCompanies([...new Set([...reports, ...lastMonth, ...before].map((r) => r.targetKey))]);
+    // The companies this report may name: a company's own report names itself only.
+    const companies = scope.companyId ? [{ id: scope.companyId, name: scope.name }] : all.filter((c) => c.active);
+    const companiesOf = new Map(scopes.map((x) => [x.r.id, x.scopes.map(companyOfScope).filter((c): c is string => !!c)]));
+    const content = buildContent(scopeKey, month, reports, lastMonth, { scope: scope.name, targets: new Map([...targets].map(([k, t]) => [k, t.name])), today, companies, companiesOf, before });
+    // The administrators' own words go on into the new draft: they are read again before it is approved.
+    const newest = (await store.managementHeads([month], [scopeKey])).sort((a, b) => b.version - a.version)[0];
+    const words = newest ? await store.managementReport(newest.id) : null;
     const start = await startingSummary(content, by.lang, by.requester);
     const row = await store.createManagement(
       {
@@ -282,6 +320,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
         inputsHash: inputsHash(reports),
         builtById: by.userId,
         builtAuto: by.auto,
+        needsApproval: true,
+        note: words?.note ?? null,
+        decisions: words?.decisions ?? null,
       },
       { onlyIfChanged: by.auto },
     );
@@ -328,7 +369,11 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const consolidated = new Set([...newest.values()].map((h) => h.month));
     const months = [last, ...earlier.filter((m) => consolidated.has(m))];
     const all = await scoped(await store.reports({ months }));
-    if (!all.length) return [];
+    if (!all.length) {
+      // Nothing to build; a version already approved still goes on its day.
+      await autoSend(today, last, new Map());
+      return [];
+    }
     const admins = new Set(await store.activeAdminIds());
     const settingsOf = new Map<string, ScopeSettingsRow>();
     const scopeOrder = (a: string, b: string) => (a === ALL_SCOPE ? 1 : b === ALL_SCOPE ? -1 : a.localeCompare(b));
@@ -366,8 +411,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
   }
 
   /**
-   * Automatic sending (off by default for each scope): last month's newest version, once per scope and month (claimed
-   * in reminder_logs), on or after the scope's consolidation day. A later version is sent only by an administrator's
+   * Automatic sending (off by default for each scope): last month's newest APPROVED version, once per scope and month
+   * (claimed in reminder_logs), on or after the scope's consolidation day. While none is approved, administrators get one
+   * notice (its own claim) and nothing else is claimed, so it goes by itself, once, after the approval. A later version is sent only by an administrator's
    * Send, and nothing goes when an administrator already sent the newest version. Not claimed while nobody is on the
    * list, so it goes once someone is added. Never before the company's working day starts (`workStart`, its
    * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start.
@@ -375,7 +421,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
     if (!deps.claimKey) return;
     const newest = new Map<string, ManagementHead>();
-    for (const h of await store.managementHeads([month])) if (!newest.has(h.scopeKey) || newest.get(h.scopeKey)!.version < h.version) newest.set(h.scopeKey, h);
+    const rank = (h: ManagementHead) => (h.approvedAt ? 1e6 : 0) + h.version;
+    const heads = await store.managementHeads([month]);
+    for (const h of heads) if (!newest.has(h.scopeKey) || rank(newest.get(h.scopeKey)!) < rank(h)) newest.set(h.scopeKey, h);
     for (const [scopeKey, head] of newest) {
       try {
         if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS });
@@ -384,16 +432,23 @@ export function createManagementService(deps: ManagementServiceDeps) {
         if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;
         const scope = await scopeOf(scopeKey);
         if (deps.workStart && zonedClock(now(), deps.zone).minutes < minutesOf(await deps.workStart(scope.companyId))) continue;
-        const people = await distribution.recipients(scopeKey, scope.companyId);
-        if (!people.length) continue;
+        const m = await store.managementReport(head.id);
+        if (!m) continue;
+        if (!m.approvedAt) {
+          // A version of the month went already (before approvals existed): nothing waits. Else ask, once.
+          if ((await store.sendsOf(heads.filter((h) => h.scopeKey === scopeKey).map((h) => h.id))).length) continue;
+          if (!(await planOf(m, scope, false)).plan.people.length) continue;
+          if (await deps.claimKey(AWAITING_KEY(scopeKey, month))) await distribution.askForApproval(m, scope);
+          continue;
+        }
+        const { plan, pdf } = await planOf(m, scope);
+        if (!plan.people.length) continue;
         if (!(await deps.claimKey(AUTO_SEND_KEY(scopeKey, month)))) continue;
         // An administrator already sent this version: the automatic sending is done (no second email).
         if ((await store.sends(head.id)).length) continue;
         // An administrator's Send of it is going out this very moment.
         if (!(await claimSend(head.id))) continue;
-        const m = await store.managementReport(head.id);
-        if (!m) continue;
-        const out = await distribution.deliver(m, scope, people, { userId: null, auto: true });
+        const out = await distribution.deliver(m, scope, plan, pdf, { userId: null, auto: true });
         await audit({ userId: null, ip: null, action: 'management.send', entityId: m.id, newValue: { scopeKey, month, version: m.version, auto: true, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
       } catch (err) {
         deps.logger?.error('Monthly reports: a consolidated report couldn’t be sent automatically', { err, scopeKey, month });
@@ -410,14 +465,32 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return true;
   }
 
-  /** An administrator's "Send to management": this version, to everyone on its scope's list (409 when nobody is). */
-  async function send(v: ReportViewer, id: string): Promise<SendResult> {
+  /** Whom this version goes to now, and the PDF when an email carries it: what the preview shows and what every sending uses. */
+  async function planOf(m: ManagementRow, scope: { name: string; companyId: string | null }, withPdf = true): Promise<{ plan: DistributionPlan; pdf: { file: Buffer; fileName: string } | null }> {
+    const [settings, rows, cc] = await Promise.all([store.settings(m.scopeKey), store.distribution(m.scopeKey), store.cc(m.scopeKey)]);
+    const attachPdf = settings?.attachPdf ?? false;
+    const made = withPdf && needsPdf(attachPdf, cc) ? await pdfOf(m) : null;
+    const plan = await distributionPlan(store, { scopeKey: m.scopeKey, companyId: scope.companyId, rows, cc, attachPdf, pdfBytes: made?.pdf.length ?? null, pdfMax: deps.pdfMaxBytes || PDF_ATTACH_MAX });
+    return { plan, pdf: made && !plan.tooLarge ? { file: made.pdf, fileName: made.fileName } : null };
+  }
+
+  /** Administrators: the distribution preview of a version (before "Send to management"). */
+  async function preview(v: ReportViewer, id: string) {
     const { m } = await openAsAdmin(v, id);
+    const { plan } = await planOf(m, await scopeOf(m.scopeKey));
+    return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, ...plan };
+  }
+
+  /** An administrator's "Send to management": this approved version, to everyone on its scope's list (409 when nobody is). */
+  async function send(v: ReportViewer, id: string, previewKey?: string): Promise<SendResult> {
+    const { m } = await openAsAdmin(v, id);
+    if (!m.approvedAt) throw new ConflictError('An administrator must approve this report before it can be sent.', 'NOT_APPROVED');
     const scope = await scopeOf(m.scopeKey);
-    const people = await distribution.recipients(m.scopeKey, scope.companyId);
-    if (!people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
+    const { plan, pdf } = await planOf(m, scope);
+    if (previewKey && previewKey !== plan.key) throw new ConflictError('Who receives this report changed since you looked. Check the list again, then send.', 'DISTRIBUTION_CHANGED');
+    if (!plan.people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
     if (!(await claimSend(m.id))) throw new ConflictError('This version was sent a moment ago. Wait a minute before sending it again.', 'ALREADY_SENT');
-    const out = await distribution.deliver(m, scope, people, { userId: v.id, auto: false });
+    const out = await distribution.deliver(m, scope, plan, pdf, { userId: v.id, auto: false });
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.send', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version, auto: false, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
     return out;
   }
@@ -429,11 +502,16 @@ export function createManagementService(deps: ManagementServiceDeps) {
    * served. The content of a version never changes.
    */
   async function pdf(v: ReportViewer, id: string): Promise<{ pdf: Buffer; fileName: string }> {
-    const { m } = await openRow(v, id);
+    return pdfOf((await openRow(v, id)).m);
+  }
+
+  async function pdfOf(m: ManagementRow): Promise<{ pdf: Buffer; fileName: string }> {
     const content = m.content as ManagementContent;
+    const by = await names([m.builtById, m.approvedById]);
+    const people = { preparedBy: m.builtById ? (by.get(m.builtById) ?? null) : null, approvedBy: m.approvedById ? (by.get(m.approvedById) ?? null) : null };
     const brand = deps.pdfBrand ? await deps.pdfBrand(m.companyId).catch(() => null) : null;
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ layout: PDF_LAYOUT, summary: m.summary, source: m.summarySource, ai: aiMarked(m), lang: m.summaryLang, company: brand?.companyName ?? null, logo: brand?.logo ? createHash('sha256').update(brand.logo).digest('hex') : null }))
+      .update(JSON.stringify({ layout: PDF_LAYOUT, summary: m.summary, source: m.summarySource, ai: aiMarked(m), lang: m.summaryLang, note: m.note, decisions: m.decisions, approvedAt: m.approvedAt, people, company: brand?.companyName ?? null, logo: brand?.logo ? createHash('sha256').update(brand.logo).digest('hex') : null }))
       .digest('hex')
       .slice(0, 16);
     const key = pdfCacheKey(m.id, fingerprint);
@@ -454,6 +532,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
       figuresAt: content.cover.builtOn,
       aiMarked: aiMarked(m),
       timeZone: deps.zone,
+      state: m.approvedAt ? 'APPROVED' : m.needsApproval ? 'DRAFT' : 'LEGACY',
+      preparedBy: m.builtAuto ? null : people.preparedBy,
+      builtAuto: m.builtAuto,
+      approvedBy: people.approvedBy,
+      approvedAt: m.approvedAt,
+      note: m.note,
+      decisions: m.decisions,
     });
     if (deps.files) {
       try {
@@ -474,47 +559,84 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return new Map((list.length ? await store.people(list) : []).map((p) => [p.id, p.name]));
   }
 
-  function meta(m: ManagementRow) {
-    const c = (m.content as ManagementContent | null)?.cover;
-    return {
-      id: m.id,
-      scopeKey: m.scopeKey,
-      scopeName: c?.scopeName ?? '',
-      companyId: m.companyId,
-      month: m.month,
-      version: m.version,
-      builtAt: m.createdAt.toISOString(),
-      builtAuto: m.builtAuto,
-      builtById: m.builtById,
-      summarySource: m.summarySource,
-      summaryLang: m.summaryLang,
-      aiMarked: aiMarked(m),
-      reports: c?.reports ?? 0,
-      approved: c?.approved ?? 0,
-      missing: c?.missing ?? 0,
-    };
+  /** How a version's sendings went, for the lists: the newest one's numbers (failed null: made before each person was kept). */
+  function sentOf(sends: ManagementSendRow[], people: SendPersonRow[]) {
+    const last = sends[0];
+    if (!last) return null;
+    const mine = people.filter((p) => p.sendId === last.id);
+    return { times: sends.length, at: last.sentAt.toISOString(), recipients: last.recipients, failed: mine.length ? mine.filter((p) => p.result === 'FAILED' || p.reason === 'file_too_large').length : null };
+  }
+
+  async function metas(rows: ManagementRow[]) {
+    const sends = await store.sendsOf(rows.map((m) => m.id));
+    const [people, by] = await Promise.all([store.sendPeople(sends.map((s) => s.id)), names(rows.flatMap((m) => [m.builtById, m.approvedById]))]);
+    const nameOf = (id: string | null) => (id ? (by.get(id) ?? 'Removed person') : null);
+    return rows.map((m) => {
+      const c = (m.content as ManagementContent | null)?.cover;
+      const mine = sends.filter((s) => s.reportId === m.id);
+      return {
+        id: m.id,
+        scopeKey: m.scopeKey,
+        scopeName: c?.scopeName ?? '',
+        companyId: m.companyId,
+        month: m.month,
+        version: m.version,
+        builtAt: m.createdAt.toISOString(),
+        builtAuto: m.builtAuto,
+        builtById: m.builtById,
+        builtBy: nameOf(m.builtById),
+        state: stateOf(m, mine.length),
+        approvedAt: m.approvedAt?.toISOString() ?? null,
+        approvedBy: m.approvedAt ? (nameOf(m.approvedById) ?? 'Removed person') : null,
+        distribution: sentOf(mine, people),
+        summarySource: m.summarySource,
+        summaryLang: m.summaryLang,
+        aiMarked: aiMarked(m),
+        reports: c?.reports ?? 0,
+        approved: c?.approved ?? 0,
+        missing: c?.missing ?? 0,
+      };
+    });
+  }
+
+  /** The versions of a scope's month this person may open, newest first (no content). */
+  async function headsFor(ctx: Ctx, scopeKey: string, month: string): Promise<ManagementHead[]> {
+    return (await store.managementHeads([month], [scopeKey])).filter((h) => ctx.admin || published(h)).sort((a, b) => b.version - a.version);
   }
 
   async function get(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
-    const all = await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month });
-    const sends = await store.sends(m.id);
-    const by = await names([m.builtById, ...sends.map((s) => s.sentById)]);
-    // Administrators: how many people "Send to management" would reach now (the same list send() uses), for its confirm.
-    const recipientCount = ctx.admin ? (await distribution.recipients(m.scopeKey, companyOfScope(m.scopeKey))).length : null;
+    const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([m])]);
+    const by = await names(sends.map((s) => s.sentById));
+    // Who received it, with their addresses: administrators only.
+    const people = ctx.admin ? await store.sendPeople(sends.map((s) => s.id)) : [];
+    const { earlier: _earlier, ...content } = m.content as ManagementContent;
+    // Administrators: how many people "Send to management" would reach now (the plan it sends by).
+    const recipientCount = ctx.admin ? (await planOf(m, { name: meta!.scopeName, companyId: companyOfScope(m.scopeKey) }, false)).plan.people.length : null;
     return {
       ...(recipientCount !== null ? { recipientCount } : {}),
-      ...meta(m),
-      builtBy: m.builtById ? (by.get(m.builtById) ?? 'Removed person') : null,
-      newestVersion: all[0]?.version ?? m.version,
-      content: m.content as ManagementContent,
+      ...meta!,
+      newestVersion: heads[0]?.version ?? m.version,
+      /** The newest approved version (a newer draft may be waiting for approval). */
+      newestApproved: heads.find((h) => h.approvedAt)?.version ?? null,
+      rev: m.rev,
+      note: m.note,
+      decisions: m.decisions,
+      content: content as ManagementContent,
       summary: m.summary,
-      sends: sends.map((s) => ({ sentAt: s.sentAt.toISOString(), by: s.sentById ? (by.get(s.sentById) ?? 'Removed person') : null, auto: s.auto, recipients: s.recipients, version: s.version })),
-      can: { edit: ctx.admin, build: ctx.admin, send: ctx.admin },
+      sends: sends.map((s) => ({
+        sentAt: s.sentAt.toISOString(),
+        by: s.sentById ? (by.get(s.sentById) ?? 'Removed person') : null,
+        auto: s.auto,
+        recipients: s.recipients,
+        version: s.version,
+        ...(ctx.admin ? { people: people.filter((p) => p.sendId === s.id).map((p) => ({ name: p.name, email: p.email, role: p.role, via: p.via, result: p.result, reason: p.reason })) } : {}),
+      })),
+      can: { edit: ctx.admin && !m.approvedAt, approve: ctx.admin && !m.approvedAt, build: ctx.admin, send: ctx.admin && !!m.approvedAt },
     };
   }
 
-  /** The newest version of each scope and month this person may see. */
+  /** The newest version of each scope and month this person may see (administrators: drafts too). */
   async function list(v: ReportViewer, q: { month?: string } = {}) {
     const ctx = await context(v);
     const dist = ctx.admin ? [] : await store.allDistribution();
@@ -528,45 +650,103 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const picked = v.pick ? [`company:${v.pick}`] : null;
     const wanted = picked ? (scopeKeys ? scopeKeys.filter((k) => picked.includes(k)) : picked) : scopeKeys;
     if (wanted && !wanted.length) return [];
-    const rows = await store.managementReports({ ...(wanted ? { scopeKeys: wanted } : {}), ...(q.month && MONTH.test(q.month) ? { month: q.month } : {}) });
-    const newest = new Map<string, { row: ManagementRow; versions: number }>();
-    for (const r of rows) {
-      const k = `${r.scopeKey}|${r.month}`;
+    // First which versions there are, then the newest ones only, with what they say.
+    const heads = (await store.managementHeads(q.month && MONTH.test(q.month) ? [q.month] : null, wanted)).filter((h) => ctx.admin || published(h));
+    const newest = new Map<string, { id: string; version: number; versions: number }>();
+    for (const h of heads) {
+      const k = `${h.scopeKey}|${h.month}`;
       const cur = newest.get(k);
-      if (!cur) newest.set(k, { row: r, versions: 1 });
-      else {
-        cur.versions += 1;
-        if (r.version > cur.row.version) cur.row = r;
-      }
+      newest.set(k, { ...(cur && cur.version > h.version ? cur : { id: h.id, version: h.version }), versions: (cur?.versions ?? 0) + 1 });
     }
-    return [...newest.values()].map(({ row, versions }) => ({ ...meta(row), versions }));
+    if (!newest.size) return [];
+    const rows = await store.managementReports({ ids: [...newest.values()].map((x) => x.id) });
+    return (await metas(rows)).map((m) => ({ ...m, versions: newest.get(`${m.scopeKey}|${m.month}`)!.versions }));
   }
 
   async function versions(v: ReportViewer, id: string) {
-    const { m } = await openRow(v, id);
-    return (await store.managementReports({ scopeKeys: [m.scopeKey], month: m.month })).map(meta);
+    const { ctx, m } = await openRow(v, id);
+    return metas(await store.managementReports({ ids: (await headsFor(ctx, m.scopeKey, m.month)).map((h) => h.id) }));
+  }
+
+  /**
+   * Administrators: a scope's month at a glance, from the monthly reports themselves. Submitted: handed in (submitted,
+   * under review or approved); pending: not handed in, a returned one included; overdue: the pending ones past their due
+   * day (a reopened report never is).
+   */
+  async function overview(v: ReportViewer, scopeKey: string, month: string) {
+    assertAdmin(v);
+    if (!MONTH.test(month)) throw new ValidationError('Choose a month.');
+    await scopeOf(scopeKey);
+    const rows = await reportsIn(scopeKey, month);
+    const today = todayKey(deps.zone, now());
+    const count = (f: (r: ReportRow) => boolean) => rows.filter(f).length;
+    const submitted = count((r) => ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'].includes(r.status));
+    return {
+      scopeKey,
+      month,
+      expected: rows.length,
+      projects: count((r) => r.kind === 'PROJECT'),
+      departments: count((r) => r.kind === 'DEPARTMENT'),
+      submitted,
+      pending: rows.length - submitted,
+      overdue: count((r) => showsOverdue(r, today)),
+      approved: count((r) => r.status === 'APPROVED'),
+      percent: rows.length ? Math.round((submitted / rows.length) * 100) : null,
+    };
+  }
+
+  // ---------------------------------------------------------------- editing and approving
+
+  const plainText = (x: string | null | undefined) => (typeof x === 'string' ? x.replace(/\r\n?/g, '\n').trim() || null : null);
+
+  /** The management note and the decisions asked from management: an administrator's words, on a draft. */
+  async function editNotes(v: ReportViewer, id: string, input: { note?: string | null; decisions?: string | null; rev: number }) {
+    const { m } = await openToEdit(v, id);
+    const change = { note: input.note === undefined ? m.note : plainText(input.note), decisions: input.decisions === undefined ? m.decisions : plainText(input.decisions) };
+    for (const x of [change.note, change.decisions]) if (x && x.length > NOTE_MAX) throw new ValidationError(`The text can have at most ${NOTE_MAX} characters.`);
+    const done = await store.updateManagementSummary(m.id, { rev: input.rev }, change);
+    if (!done) throw await refused(m.id);
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.notes.edit', entityId: m.id, newValue: change, oldValue: { note: m.note, decisions: m.decisions } });
+    return get(v, id);
+  }
+
+  /** Approve the copy that was read (`rev`). Any administrator may, also the one who prepared it. It is locked from then on. */
+  async function approve(v: ReportViewer, id: string, rev: number) {
+    const { m } = await openAsAdmin(v, id);
+    const taken = async (x: ManagementRow) => new ConflictError(`${(await names([x.approvedById])).get(x.approvedById ?? '') ?? 'An administrator'} already approved this version.`, 'ALREADY_APPROVED');
+    if (m.approvedAt) throw await taken(m);
+    const done = await store.approveManagement(m.id, rev, v.id, now());
+    if (!done) {
+      const x = await store.managementReport(id);
+      throw !x ? notFound() : x.approvedAt ? await taken(x) : changed();
+    }
+    // An AI answer still being written has nowhere to go any more.
+    await deps.jobs?.cancel?.(MONTHLY_SUMMARY_JOB, m.id)?.catch(() => undefined);
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.approve', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version } });
+    return get(v, id);
   }
 
   // ---------------------------------------------------------------- the summary
 
-  async function editSummary(v: ReportViewer, id: string, input: unknown) {
-    const { m } = await openAsAdmin(v, id);
+  async function editSummary(v: ReportViewer, id: string, input: unknown, rev?: number) {
+    const { m } = await openToEdit(v, id);
     const facts = summaryFacts(m.content as ManagementContent);
     const summary = checkEditedSummary(input, facts);
     const aiOrigin = aiMarked(m);
-    const done = await store.updateManagementSummary(m.id, {}, { summary: { ...summary, aiOrigin }, summarySource: 'edited', summaryLang: m.summaryLang });
-    if (!done) throw notFound();
+    // The significant KPI changes are the system's own figures: an edit leaves them as they are.
+    const done = await store.updateManagementSummary(m.id, rev === undefined ? {} : { rev }, { summary: { ...summary, kpiChanges: (m.summary as Partial<ManagementSummary> | null)?.kpiChanges ?? [], aiOrigin }, summarySource: 'edited', summaryLang: m.summaryLang });
+    if (!done) throw await refused(m.id);
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.summary.edit', entityId: m.id, newValue: { summarySource: 'edited', aiOrigin }, oldValue: { summarySource: m.summarySource } });
     return get(v, id);
   }
 
   /** Written again in a language: the plain (or cached) summary at once, the AI's wording as a new job. */
   async function regenerate(v: ReportViewer, id: string, lang: TemplateLang) {
-    const { m } = await openAsAdmin(v, id);
+    const { m } = await openToEdit(v, id);
     await deps.jobs?.cancel?.(MONTHLY_SUMMARY_JOB, m.id)?.catch(() => undefined);
     const start = await startingSummary(m.content as ManagementContent, lang, v.id);
     const done = await store.updateManagementSummary(m.id, {}, { summary: start.summary, summarySource: start.source, summaryLang: lang });
-    if (!done) throw notFound();
+    if (!done) throw await refused(m.id);
     if (start.source === 'plain') await queueSummary(done, start.facts, start.hash, lang, v.id);
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.summary.regenerate', entityId: m.id, newValue: { lang } });
     return get(v, id);
@@ -578,7 +758,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
       if (!deps.ai) throw new UnusableSummaryError();
       const input = job.input as unknown as SummaryJobInput;
       const text = await deps.ai.chat(
-        { system: summarySystem(input.lang), prompt: summaryFactsText(input.facts), maxTokens: 2500, json: true, schema: SUMMARY_SCHEMA, signal, idempotencyKey: `tasks-monthly-summary-${job.id}`, background: true, feature: 'Monthly reports' },
+        { system: summarySystem(input.lang), prompt: summaryFactsText(input.facts), maxTokens: 4000, json: true, schema: SUMMARY_SCHEMA, signal, idempotencyKey: `tasks-monthly-summary-${job.id}`, background: true, feature: 'Monthly reports' },
         { userId: job.requestedById },
       );
       const { summary, aiParts } = acceptSummary(parseJsonObject(text), input.facts, input.lang);
@@ -589,7 +769,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
       const input = job.input as unknown as SummaryJobInput;
       const { summary } = result as { summary: ManagementSummary };
       await store.saveSummaryCache(input.hash, input.lang, summary).catch((err) => deps.logger?.error('Monthly reports: the AI summary couldn’t be cached', { err }));
-      // Never over an administrator's edit, a newer regeneration in another language, or an AI summary already there.
+      // Never on an approved version (the store refuses), over an administrator's edit, a newer regeneration in another language, or an AI summary already there.
       const done = await store.updateManagementSummary(job.subjectId, { sources: ['plain'], lang: input.lang }, { summary, summarySource: 'ai', summaryLang: input.lang });
       return { outcome: done ? 'SAVED' : 'DISCARDED' };
     },
@@ -599,7 +779,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     },
   };
 
-  return { build, autoRun, list, get, versions, editSummary, regenerate, send, pdf, summaryJob };
+  return { build, autoRun, list, get, versions, overview, editSummary, editNotes, approve, regenerate, preview, send, pdf, summaryJob };
 }
 
 export type ManagementService = ReturnType<typeof createManagementService>;

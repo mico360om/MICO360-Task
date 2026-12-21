@@ -108,11 +108,13 @@ describe('monthly reports setup on the database', () => {
   it('settings saved twice keep ONE row per kind (the NULL-person rows are replaced, not doubled)', async () => {
     const scope = `company:${companyId}`;
     const body = { consolidationDay: 12, autoBuild: true, autoSend: true, distribution: { admins: true, managers: true, userIds: [pm] } };
-    await service.saveSettings(admin, scope, body);
+    // Automatic sending is switched on on the list that was previewed (21 Dec 2026).
+    const { key } = await service.previewSettings(admin, scope, body);
+    await service.saveSettings(admin, scope, { ...body, previewKey: key });
     await service.saveSettings(admin, scope, body);
     expect(await prisma.reportDistribution.count({ where: { scopeKey: scope } })).toBe(3);
     expect(await service.getSettings(admin, scope)).toMatchObject({ consolidationDay: 12, autoBuild: true, autoSend: true, autoById: admin.id, distribution: { admins: true, managers: true, userIds: [pm] } });
-    await service.saveSettings(admin, scope, { ...body, distribution: { admins: false, managers: false, userIds: [] } });
+    await service.saveSettings(admin, scope, { ...body, autoSend: false, distribution: { admins: false, managers: false, userIds: [] } });
     expect(await prisma.reportDistribution.count({ where: { scopeKey: scope } })).toBe(0);
   });
 

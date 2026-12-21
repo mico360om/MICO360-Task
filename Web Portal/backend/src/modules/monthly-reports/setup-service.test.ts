@@ -136,12 +136,12 @@ describe('Templates', () => {
     expect(audits).toEqual([]);
   });
 
-  it('delete only while never used and with no assignment; otherwise "Archive it instead"', async () => {
+  it('delete only while never used and with no assignment; otherwise "Deactivate it instead"', async () => {
     mem.markUsed('tpl');
-    await expect(service().removeTemplate(admin, 'tpl')).rejects.toMatchObject({ status: 409, message: 'This template has been used for reports. Archive it instead.' });
+    await expect(service().removeTemplate(admin, 'tpl')).rejects.toMatchObject({ status: 409, message: 'This template has been used for reports. Deactivate it instead.' });
     const fresh = await service().createTemplate(admin, { name: 'Spare' });
     await service().createAssignment(admin, assignment({ templateId: fresh.id }));
-    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Deactivate it instead.' });
     const other = await service().createTemplate(admin, { name: 'Unused' });
     await service().removeTemplate(admin, other.id);
     await expect(service().getTemplate(admin, other.id)).rejects.toMatchObject({ status: 404 });
@@ -157,7 +157,7 @@ describe('Templates', () => {
 
   it('archive and restore; an archived template can’t be given to a new assignment', async () => {
     expect((await service().archiveTemplate(admin, 'tpl', true)).status).toBe('ARCHIVED');
-    await expect(service().createAssignment(admin, assignment())).rejects.toMatchObject({ status: 400, message: 'That template is archived. Restore it first.' });
+    await expect(service().createAssignment(admin, assignment())).rejects.toMatchObject({ status: 400, message: 'That template is not active. Activate it first.' });
     expect((await service().archiveTemplate(admin, 'tpl', false)).status).toBe('ACTIVE');
   });
 });
@@ -263,7 +263,7 @@ describe('Options and settings', () => {
   });
 
   it('no settings row means the defaults; nothing on the list', async () => {
-    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] }, noAccess: [] });
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, attachPdf: false, distribution: { admins: false, managers: false, userIds: [] }, cc: { userIds: [], emails: [] }, noAccess: [], next: { month: '2026-11', on: '2026-12-10', due: true, version: null, approved: false } });
   });
 
   it('the AI switch for automatic builds: off by default; turning it on records (and audits) the administrator charged; off clears it', async () => {
@@ -306,7 +306,8 @@ describe('Options and settings', () => {
     await s.saveSettings(admin, 'company:co-c', { consolidationDay: 12, autoBuild: false, autoSend: false, distribution: { admins: true, managers: true, userIds: ['rev', 'rev', 'pm'] } });
     expect(await s.getSettings(admin, 'company:co-c')).toMatchObject({ consolidationDay: 12, autoBuild: false, autoById: null, distribution: { admins: true, managers: true, userIds: ['pm', 'rev'] } });
     const other: SetupViewer = { id: 'admin2', roles: ['ADMIN'], ip: null };
-    await s.saveSettings(other, 'company:co-c', { consolidationDay: 12, autoBuild: false, autoSend: true, distribution: { admins: true, managers: false, userIds: ['rev'] } });
+    const on = { consolidationDay: 12, autoBuild: false, autoSend: true, distribution: { admins: true, managers: false, userIds: ['rev'] } };
+    await s.saveSettings(other, 'company:co-c', { ...on, previewKey: (await s.previewSettings(other, 'company:co-c', on)).key });
     expect(await s.getSettings(admin, 'company:co-c')).toMatchObject({ autoSend: true, autoById: 'admin2', distribution: { admins: true, managers: false, userIds: ['rev'] } });
     // saving again with it still on keeps who turned it on
     await s.saveSettings(admin, 'company:co-c', { consolidationDay: 14, autoBuild: false, autoSend: true, distribution: { admins: true, managers: false, userIds: ['rev'] } });
@@ -384,6 +385,46 @@ describe('Review round 1', () => {
     mem.store.removeTemplate = async () => {
       throw Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' });
     };
-    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Deactivate it instead.' });
+  });
+});
+
+describe('CC list, Attach PDF and turning automatic sending on (owner, 21 Dec 2026)', () => {
+  const body = { consolidationDay: 10, autoBuild: true, autoSend: false, distribution: { admins: false, managers: false, userIds: ['rev'] } };
+  const cc = (userIds: string[], ...emails: string[]) => ({ userIds, emails: emails.map((email) => ({ email, name: '' })) });
+
+  it('keeps staff and outside addresses, each once; an active account’s address becomes that person', async () => {
+    const s = service();
+    const v = await s.saveSettings(admin, 'company:co-c', { ...body, attachPdf: true, cc: { userIds: ['pm'], emails: [{ email: ' Board@Northwind.test ', name: 'Board' }, { email: 'board@northwind.test', name: 'Twice' }, { email: 'head@contoso.test', name: 'x' }] } });
+    expect(v).toMatchObject({ attachPdf: true, cc: { userIds: ['head', 'pm'], emails: [{ email: 'board@northwind.test', name: 'Board' }] } });
+    // Settings saved without them keep them as they are.
+    expect(await s.saveSettings(admin, 'company:co-c', body)).toMatchObject({ attachPdf: true, cc: v.cc });
+    // Each scope has its own list.
+    expect((await s.getSettings(admin, 'all')).cc).toEqual({ userIds: [], emails: [] });
+  });
+
+  it('refuses a bad address, an account that isn’t active, a client account and more than 50', async () => {
+    const s = service();
+    for (const bad of ['nope', 'a@b', 'a b@c.test', '<x@y.test>', 'a@b.test, c@d.test']) await expect(s.saveSettings(admin, 'all', { ...body, cc: cc([], bad) }), bad).rejects.toMatchObject({ status: 400 });
+    await expect(s.saveSettings(admin, 'all', { ...body, cc: cc([], 'gone@contoso.test') })).rejects.toMatchObject({ status: 400 });
+    await expect(s.saveSettings(admin, 'all', { ...body, cc: cc(['cl']) })).rejects.toMatchObject({ status: 400 });
+    const many = (n: number) => cc([], ...Array.from({ length: n }, (_, i) => `p${i}@northwind.test`));
+    await expect(s.saveSettings(admin, 'all', { ...body, cc: many(51) })).rejects.toMatchObject({ status: 400, message: 'A CC list can have at most 50 people.' });
+    expect((await s.saveSettings(admin, 'all', { ...body, cc: many(50) })).cc.emails).toHaveLength(50);
+  });
+
+  it('automatic sending is turned on only on the preview that was confirmed, and never with nobody to send to', async () => {
+    const s = service();
+    const on = { ...body, autoSend: true };
+    await expect(s.saveSettings(admin, 'all', on)).rejects.toMatchObject({ status: 409, code: 'PREVIEW_NEEDED' });
+    await expect(s.saveSettings(admin, 'all', { ...on, distribution: { admins: false, managers: false, userIds: [] } })).rejects.toMatchObject({ status: 409, code: 'NO_RECIPIENTS' });
+    const p = await s.previewSettings(admin, 'all', on);
+    expect(p).toMatchObject({ people: [{ userId: 'rev', role: 'TO', via: 'LINK' }], next: { month: '2026-11', on: '2026-12-10' } });
+    await expect(s.saveSettings(admin, 'all', { ...on, cc: cc(['pm']), previewKey: p.key })).rejects.toMatchObject({ status: 409, code: 'DISTRIBUTION_CHANGED' });
+    expect((await s.getSettings(admin, 'all')).autoSend).toBe(false);
+    expect((await s.saveSettings(admin, 'all', { ...on, previewKey: p.key })).autoSend).toBe(true);
+    // Already on: other changes need no preview.
+    expect((await s.saveSettings(admin, 'all', { ...on, consolidationDay: 12 })).autoSend).toBe(true);
+    await expect(s.previewSettings({ id: 'm', roles: ['MANAGER'] }, 'all', on)).rejects.toMatchObject({ status: 403 });
   });
 });

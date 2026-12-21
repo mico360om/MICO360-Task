@@ -3959,10 +3959,11 @@ async function main(): Promise<void> {
     audit: (e) => auditService.record(e),
     logger,
     // Sending (design §4 "Distribution"): an email with a sign-in link to each account holder on the list — the delivery
-    // itself, never an attachment — and a MANAGEMENT_REPORT_READY bell notice; automatic sending (off by default) once
+    // itself, with the PDF when the scope attaches it or the person is outside — and a MANAGEMENT_REPORT_READY bell notice; automatic sending (off by default) once
     // per scope and month from its consolidation day. The PDF is cached in the private folder under pdf/.
     appUrl: env.APP_URL,
     mail: (to, content, template, opts) => emailService.sendPrepared(template, to, content, opts),
+    pdfMaxBytes: monthlyReportTestEnv('MONTHLY_REPORTS_PDF_MAX_KB', env.NODE_ENV) * 1024,
     emailOptions: async (companyId) => {
       const o = companyBranding.emailOptions(await companyBranding.forCompany(companyId));
       return Object.keys(o.brand).length || o.fromName ? o : undefined;

@@ -1,22 +1,27 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { MONTHLY_REPORT_KEYS, monthlyReportsApi, type ManagementReportDetail, type ManagementSendResult, type SummaryItem, type SummaryPart, type TemplateLang } from '../api/monthly-reports';
-import { CondensedList, KpiTiles, MissingList, MonthOnMonth } from '../components/monthly-reports/management/ReportContent';
+import { SendHistory, VersionList } from '../components/monthly-reports/management/History';
+import { NotesDialog } from '../components/monthly-reports/management/NotesDialog';
+import { PlanDialog } from '../components/monthly-reports/management/PlanDialog';
+import { PrintPdfButton } from '../components/monthly-reports/management/PrintPdfButton';
+import { CondensedList, KpiGrid, KpiTiles, MissingList, MonthOnMonth } from '../components/monthly-reports/management/ReportContent';
+import { ReportSections, SectionLinks } from '../components/monthly-reports/management/ReportSections';
+import { StatusCard } from '../components/monthly-reports/management/StatusCard';
 import { SummarySection } from '../components/monthly-reports/management/SummarySection';
-import { Badge } from '../components/ui/Badge';
 import { Breadcrumbs } from '../components/ui/Breadcrumbs';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
 import { PageHeader } from '../components/ui/PageHeader';
-import { LoadError } from '../components/ui/LoadError';
 import { PageProblem, isMissing } from '../components/ui/PageProblem';
 import { ApiError } from '../lib/api-client';
 import { useCompanyTimeZone } from '../lib/company-clock';
-import { dateTimeText, dayText } from '../lib/i18n/day-words-l10n';
 import { plural, t } from '../lib/i18n';
+import { fmtNumber } from '../lib/i18n/format';
+import { sectionNumber, sectionTitle } from '../lib/report-sections';
 import { sameSummary, scopeWord, summaryBody } from '../lib/management-reports';
 import { monthLabel } from '../lib/monthly-reports';
 
@@ -28,9 +33,10 @@ const AI_POLL_MS = 15_000;
 /**
  * One consolidated monthly management report (design "Consolidated monthly management report", "AI summary",
  * "Distribution"): the cover, the summary, KPIs at a glance, the projects' and departments' approved reports
- * condensed, month on month and what is missing; its versions and when it was sent. Administrators edit the summary
- * or have it written again, build a new version, and send it to management (a confirm with the number of people
- * first). Everyone who may see it downloads the PDF. The server decides who may do what (`can`).
+ * condensed, month on month and what is missing; its versions and when it was sent. Since 21 Dec 2026 its content
+ * stands in 12 sections (a report built before keeps its old layout). Administrators edit a draft's summary and note,
+ * approve it (it is then locked), build a new version, and send an approved one to management after looking at the
+ * distribution preview. Everyone who may see it downloads or prints the PDF. The server decides who may do what (`can`).
  */
 export function ManagementReportPage() {
   const { id = '' } = useParams();
@@ -60,8 +66,10 @@ function ManagementReportView({ id }: { id: string }) {
   const [summaryBusy, setSummaryBusy] = useState<'save' | TemplateLang | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryNote, setSummaryNote] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'send' | 'build' | null>(null);
+  const [asking, setAsking] = useState<'send' | 'build' | 'approve' | 'notes' | null>(null);
   const [sent, setSent] = useState<ManagementSendResult | null>(null);
+  const [printProblem, setPrintProblem] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
 
   const put = (next: ManagementReportDetail) => {
     qc.setQueryData(key, next);
@@ -69,14 +77,19 @@ function ManagementReportView({ id }: { id: string }) {
     void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.managementLists });
     void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.managementVersions(id) });
   };
+  /** Someone else changed or approved it: show it as it is now (the server's words say what happened). */
+  const movedOn = (err: unknown) => {
+    if (err instanceof ApiError && ['REPORT_CHANGED', 'REPORT_LOCKED', 'ALREADY_APPROVED'].includes(err.code ?? '')) void qc.invalidateQueries({ queryKey: key });
+  };
 
   async function saveSummary(s: Record<SummaryPart, SummaryItem[]>) {
     setSummaryBusy('save');
     setSummaryError(null);
     setSummaryNote(null);
     try {
-      put(await api.editSummary(id, summaryBody(s)));
+      put(await api.editSummary(id, summaryBody(s), d!.rev));
     } catch (err) {
+      movedOn(err);
       setSummaryError(problemOf(err));
       throw err;
     } finally {
@@ -101,19 +114,45 @@ function ManagementReportView({ id }: { id: string }) {
         setSummaryNote(t('Nothing changed: the figures and the language are the same, so the same wording was kept.'));
       }
     } catch (err) {
+      movedOn(err);
       setSummaryError(problemOf(err));
     } finally {
       setSummaryBusy(null);
     }
   }
 
+  // Who gets it, asked again each time the window opens: the same list the server then sends to.
+  const preview = useMutation({ mutationFn: () => api.sendPreview(id) });
   const send = useMutation({
-    mutationFn: () => api.send(id),
+    mutationFn: (planKey: string) => api.send(id, planKey),
     onSuccess: (r) => {
       setSent(r);
       setAsking(null);
       void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.managementLists });
     },
+    onError: (err) => {
+      // The list changed since it was shown: show it as it is now, to look at again.
+      if (err instanceof ApiError && err.code === 'DISTRIBUTION_CHANGED') preview.mutate();
+    },
+  });
+  const approve = useMutation({
+    mutationFn: () => api.approveManagement(id, d!.rev),
+    onSuccess: (next) => {
+      setAsking(null);
+      setSaved(t('Approved. This version is locked and can be sent to management.'));
+      put(next);
+    },
+    onError: movedOn,
+  });
+  const notes = useMutation({
+    mutationFn: (x: { note: string; decisions: string }) => api.editNotes(id, { note: x.note.trim() || null, decisions: x.decisions.trim() || null, rev: d!.rev }),
+    onSuccess: (next) => {
+      setAsking(null);
+      setSaved(t('Saved.'));
+      put(next);
+    },
+    onError: movedOn,
   });
   const build = useMutation({
     mutationFn: () => api.build(d!.scopeKey, d!.month),
@@ -146,7 +185,14 @@ function ManagementReportView({ id }: { id: string }) {
   const scope = scopeWord(d.scopeKey, d.scopeName);
   const c = d.content;
   const older = d.version < d.newestVersion;
-  const count = d.recipientCount ?? 0;
+  const sections = !!c.sections;
+  const link = d.can.build;
+  const openSend = () => {
+    send.reset();
+    setSent(null);
+    setAsking('send');
+    preview.mutate();
+  };
 
   return (
     <div className="flex w-full flex-col gap-4" data-management-report-page>
@@ -159,17 +205,20 @@ function ManagementReportView({ id }: { id: string }) {
           actions={
             <>
               <DownloadPdfButton make={() => api.pdf(id)} fallbackName={`management-report-${d.month}-v${d.version}.pdf`} />
+              <PrintPdfButton make={() => { setPrintProblem(null); return api.pdf(id); }} onProblem={(err) => setPrintProblem(problemOf(err))} />
               {d.can.build ? (
                 <Button variant="secondary" onClick={() => { build.reset(); setAsking('build'); }}>{t('Build a new version')}</Button>
               ) : null}
               {d.can.send ? (
-                <Button onClick={() => { send.reset(); setSent(null); setAsking('send'); void q.refetch(); }}>{t('Send to management')}</Button>
+                <Button onClick={openSend}>{t('Send to management')}</Button>
               ) : null}
             </>
           }
         />
       </div>
 
+      {printProblem ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t('Couldn’t make the PDF: {reason}', { reason: printProblem })}</p> : null}
+      {saved && !sent ? <p role="status" className="rounded-xl bg-success-soft px-3 py-2 text-sm text-ink" data-saved>{saved}</p> : null}
       {older ? (
         <p role="note" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink" data-older-version>
           {t('This is version {version}. A newer version ({newest}) exists.', { version: d.version, newest: d.newestVersion })}
@@ -182,81 +231,91 @@ function ManagementReportView({ id }: { id: string }) {
         </p>
       ) : null}
 
-      <section className="card card-pad" aria-labelledby="mr-cover" data-cover>
-        <h2 id="mr-cover" className="sr-only">{t('Cover')}</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral">{t('Version {version}', { version: d.version })}</Badge>
-          <Badge tone={c.cover.missing ? 'neutral' : 'success'} dot>{t('{approved} of {total} reports approved', { approved: c.cover.approved, total: c.cover.reports })}</Badge>
-          {c.cover.missing ? <Badge tone="warning" dot>{plural(c.cover.missing, { one: '{count} report missing', other: '{count} reports missing' })}</Badge> : null}
-        </div>
-        <p className="mt-2 text-sm text-ink-2">
-          {d.builtAuto
-            ? t('Built automatically on {when}. Figures as at {date}.', { when: dateTimeText(d.builtAt, timeZone), date: dayText(c.cover.builtOn) })
-            : t('Built by {name} on {when}. Figures as at {date}.', { name: d.builtBy ?? t('Removed person'), when: dateTimeText(d.builtAt, timeZone), date: dayText(c.cover.builtOn) })}
-        </p>
-      </section>
+      <StatusCard
+        d={d}
+        timeZone={timeZone}
+        actions={
+          d.can.edit || d.can.approve ? (
+            <>
+              {d.can.edit ? <Button variant="secondary" onClick={() => { notes.reset(); setSaved(null); setAsking('notes'); }}>{d.note || d.decisions ? t('Edit note and decisions') : t('Add note and decisions')}</Button> : null}
+              {d.can.approve ? <Button onClick={() => { approve.reset(); setSaved(null); setAsking('approve'); }} disabled={!!summaryBusy}>{t('Approve')}</Button> : null}
+            </>
+          ) : null
+        }
+      />
 
-      <SummarySection d={d} onSave={saveSummary} onRegenerate={regenerate} busy={summaryBusy} error={summaryError} note={summaryNote} onEditStart={() => { setSummaryError(null); setSummaryNote(null); }} />
-      <KpiTiles content={c} />
-      <CondensedList id="mr-projects" title={t('Projects')} empty={t('No approved project reports this month.')} reports={c.projects} linkReports={d.can.build} />
-      <CondensedList id="mr-departments" title={t('Departments')} empty={t('No approved department reports this month.')} reports={c.departments} linkReports={d.can.build} />
-      <MonthOnMonth rows={c.monthOnMonth} month={d.month} />
-      <MissingList missing={c.missing} linkReports={d.can.build} />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="card card-pad" aria-labelledby="mr-versions" data-versions>
-          <h2 id="mr-versions" className="mb-2 font-display text-base font-semibold text-ink">{t('Versions')}</h2>
-          {versions.isError ? <LoadError what={t('the versions')} onRetry={() => void versions.refetch()} /> : null}
-          {versions.isLoading ? <div className="skeleton h-16 rounded-lg" aria-hidden="true" /> : null}
-          <ul className="flex flex-col gap-1">
-            {(versions.data ?? []).map((v) => (
-              <li key={v.id} className="text-sm">
-                <Link
-                  to={`/management-reports/${encodeURIComponent(v.id)}`}
-                  aria-current={v.id === d.id ? 'page' : undefined}
-                  className={`flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-1.5 hover:bg-ground ${v.id === d.id ? 'bg-ground font-semibold text-ink' : 'text-ink-2'}`}
-                >
-                  <span>{t('Version {version}', { version: v.version })}</span>
-                  <span className="text-xs">· {dateTimeText(v.builtAt, timeZone)}</span>
-                  {v.builtAuto ? <span className="text-xs">· {t('Automatic')}</span> : null}
-                  {v.aiMarked ? <span className="text-xs">· {t('Prepared with AI')}</span> : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="card card-pad" aria-labelledby="mr-sends" data-sends>
-          <h2 id="mr-sends" className="mb-2 font-display text-base font-semibold text-ink">{t('Sent to management')}</h2>
-          {d.sends.length ? (
-            <ul className="flex flex-col gap-1.5 text-sm">
-              {d.sends.map((s, n) => (
-                <li key={n} className="text-ink">
-                  {dateTimeText(s.sentAt, timeZone)} · {s.auto ? t('Automatic') : <bdi>{s.by ?? t('Removed person')}</bdi>} · {plural(s.recipients, { one: '{count} person', other: '{count} people' })} · {t('Version {version}', { version: s.version })}
-                </li>
-              ))}
-            </ul>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {sections ? <SectionLinks missing={c.missing.length} side={false} /> : null}
+          <SummarySection
+            d={d}
+            onSave={saveSummary}
+            onRegenerate={regenerate}
+            busy={summaryBusy}
+            error={summaryError}
+            note={summaryNote}
+            onEditStart={() => { setSummaryError(null); setSummaryNote(null); setSaved(null); }}
+            {...(sections ? { title: <><span className="tabular-nums text-ink-2">{fmtNumber(sectionNumber('summary'))}.</span> {sectionTitle('summary')}</> } : {})}
+          >
+            {d.note ? (
+              <div className="mb-4 rounded-xl border border-brand/30 bg-brand/5 p-3" data-note>
+                <h3 className="mb-1 text-sm font-semibold text-ink">{t('Management note')}</h3>
+                <p className="max-w-[75ch] whitespace-pre-line text-sm text-ink [overflow-wrap:anywhere]" dir="auto">{d.note}</p>
+              </div>
+            ) : null}
+            {sections ? <div className="mb-4" data-kpis><KpiGrid content={c} /></div> : null}
+          </SummarySection>
+          {sections ? (
+            <ReportSections d={d} />
           ) : (
-            <p className="text-sm text-ink-2">{t('This version hasn’t been sent yet.')}</p>
+            <>
+              <KpiTiles content={c} />
+              <CondensedList id="mr-projects" title={t('Projects')} empty={t('No approved project reports this month.')} reports={c.projects} linkReports={link} />
+              <CondensedList id="mr-departments" title={t('Departments')} empty={t('No approved department reports this month.')} reports={c.departments} linkReports={link} />
+              <MonthOnMonth rows={c.monthOnMonth} month={d.month} />
+            </>
           )}
-        </section>
+          <MissingList missing={c.missing} linkReports={link} />
+        </div>
+        <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto" aria-label={t('Versions and history')}>
+          {sections ? <SectionLinks missing={c.missing.length} side /> : null}
+          <VersionList id={d.id} versions={versions.data ?? []} loading={versions.isLoading} failed={versions.isError} onRetry={() => void versions.refetch()} timeZone={timeZone} />
+          <SendHistory d={d} timeZone={timeZone} />
+        </aside>
       </div>
 
       {asking === 'send' ? (
-        <ConfirmDialog
+        <PlanDialog
           title={t('Send to management?')}
-          tone="primary"
+          facts={[
+            [t('Report'), <><bdi>{scope}</bdi> · {monthLabel(d.month)}</>],
+            [t('Version'), fmtNumber(d.version)],
+            [t('When'), t('Now')],
+          ]}
+          plan={preview.data}
+          loading={preview.isPending}
+          problem={send.isError ? problemOf(send.error) : preview.isError ? problemOf(preview.error) : preview.data && !preview.data.people.length ? t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.') : null}
           confirmLabel={t('Send')}
-          keepLabel={t('Cancel')}
           busy={send.isPending}
-          error={send.isError ? problemOf(send.error) : count === 0 ? t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.') : null}
-          // Read again as the dialog opens: the count must be the list as it is now.
-          confirmDisabled={count === 0 || q.isFetching}
-          onConfirm={() => send.mutate()}
+          onConfirm={() => preview.data && send.mutate(preview.data.key)}
+          onClose={() => setAsking(null)}
+          onRetry={() => preview.mutate()}
+        />
+      ) : null}
+      {asking === 'notes' ? <NotesDialog d={d} busy={notes.isPending} error={notes.isError ? problemOf(notes.error) : null} onSave={(note, decisions) => notes.mutate({ note, decisions })} onClose={() => setAsking(null)} /> : null}
+      {asking === 'approve' ? (
+        <ConfirmDialog
+          title={t('Approve this report?')}
+          tone="primary"
+          confirmLabel={t('Approve')}
+          keepLabel={t('Cancel')}
+          busy={approve.isPending}
+          error={approve.isError ? problemOf(approve.error) : null}
+          onConfirm={() => approve.mutate()}
           onClose={() => setAsking(null)}
         >
-          <span data-recipient-count={count}>
-            {plural(count, { one: 'Version {version} goes to {count} person on the distribution list: an email with a sign-in link, and a notice.', other: 'Version {version} goes to {count} people on the distribution list: an email with a sign-in link, and a notice each.' }, { version: d.version })}
-          </span>
+          {t('Version {version} is locked after this: its text can’t be edited or written again. A correction is made in a new version.', { version: d.version })}{' '}
+          {c.cover.missing ? plural(c.cover.missing, { one: '{count} report is still missing and is not part of it.', other: '{count} reports are still missing and are not part of it.' }) : ''}
         </ConfirmDialog>
       ) : null}
       {asking === 'build' ? (
@@ -270,7 +329,7 @@ function ManagementReportView({ id }: { id: string }) {
           onConfirm={() => build.mutate()}
           onClose={() => setAsking(null)}
         >
-          {t('It is made from the reports approved now, as version {version}. The versions before it are kept.', { version: d.newestVersion + 1 })}
+          {t('It is made from the reports approved now, as version {version}. It starts as a draft: until it is approved, management keeps seeing the last approved version.', { version: d.newestVersion + 1 })}
         </ConfirmDialog>
       ) : null}
     </div>

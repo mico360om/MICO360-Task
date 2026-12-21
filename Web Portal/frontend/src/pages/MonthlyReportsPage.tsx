@@ -121,10 +121,10 @@ export function MonthlyReportsPage() {
               />
             ) : null}
             {list.data && list.data.length ? (
-              <ul className="flex flex-col gap-2" data-reports-list>
+              <ul className="grid gap-2 xl:grid-cols-2" data-reports-list>
                 {list.data.map((r) => (
                   <li key={r.id} data-report={r.id}>
-                    <Link to={`/monthly-reports/${encodeURIComponent(r.id)}`} className="card card-pad flex flex-wrap items-center gap-x-3 gap-y-1 transition-colors hover:border-brand/40">
+                    <Link to={`/monthly-reports/${encodeURIComponent(r.id)}`} className="card card-pad flex h-full flex-wrap items-center gap-x-3 gap-y-1 transition-colors hover:border-brand/40">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold text-ink"><bdi>{r.name || t('Removed')}</bdi></span>
                         <span className="block text-xs text-ink-2">

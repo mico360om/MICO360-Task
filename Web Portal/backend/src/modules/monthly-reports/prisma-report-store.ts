@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { saveConflict, withoutSaveRetry } from '../../lib/save-retry';
 import { withSentinelLock } from '../../lib/sentinel-lock';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
+import { cutChars } from '../ai/ai-text';
 import { isClientRoles, STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { COMPANY_MANAGER_USER_WHERE, managerCompanyIds } from '../auth/company-manager';
 import { parseSections, type TemplateSection } from './template-rules';
@@ -18,6 +19,7 @@ import type {
   ReportRow,
   ReportStatusValue,
   ReportStore,
+  SendPersonRow,
   SummarySourceValue,
   TargetCompany,
   TargetKind,
@@ -31,7 +33,7 @@ export const MONTHLY_REPORT_SETUP_LOCK = 'monthly-reports-setup';
 
 type Tx = Prisma.TransactionClient;
 
-const TEMPLATE = { id: true, name: true, lang: true, sections: true, version: true, status: true, usedAt: true, createdById: true, createdAt: true, updatedAt: true } as const;
+const TEMPLATE = { id: true, name: true, lang: true, sections: true, version: true, status: true, usedAt: true, createdById: true, createdAt: true, updatedAt: true, draftName: true, draftLang: true, draftSections: true, draftById: true, draftAt: true, draftRev: true, readyKey: true } as const;
 const ASSIGNMENT = {
   id: true,
   templateId: true,
@@ -55,8 +57,16 @@ const sectionsOf = (raw: unknown): TemplateSection[] => {
 const langOf = (l: string): TemplateLang => (l === 'ar' ? 'ar' : 'en');
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
-type TemplateDb = { id: string; name: string; lang: string; sections: unknown; version: number; status: string; usedAt: Date | null; createdById: string | null; createdAt: Date; updatedAt: Date };
-const templateOf = (t: TemplateDb): TemplateRow => ({ ...t, lang: langOf(t.lang), sections: sectionsOf(t.sections), status: t.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE' });
+type TemplateDb = { id: string; name: string; lang: string; sections: unknown; version: number; status: string; usedAt: Date | null; createdById: string | null; createdAt: Date; updatedAt: Date; draftName: string | null; draftLang: string | null; draftSections: unknown; draftById: string | null; draftAt: Date | null; draftRev: number; readyKey: string | null };
+const templateOf = ({ draftName, draftLang, draftSections, draftById, draftAt, ...t }: TemplateDb): TemplateRow => ({
+  ...t,
+  lang: langOf(t.lang),
+  sections: sectionsOf(t.sections),
+  status: t.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  draft: draftAt ? { name: draftName ?? t.name, lang: langOf(draftLang ?? t.lang), sections: sectionsOf(draftSections), byId: draftById, at: draftAt } : null,
+});
+/** The draft columns, empty. */
+const NO_DRAFT = { draftName: null, draftLang: null, draftSections: Prisma.DbNull, draftById: null, draftAt: null } as const;
 
 type AssignmentDb = Omit<AssignmentRow, 'targets' | 'submitterIds' | 'reviewerIds'> & {
   targets: Array<{ kind: string; projectId: string | null; departmentId: string | null; targetKey: string }>;
@@ -183,7 +193,14 @@ const MANAGEMENT = {
   pdfKey: true,
   createdAt: true,
   updatedAt: true,
+  needsApproval: true,
+  approvedAt: true,
+  approvedById: true,
+  rev: true,
+  note: true,
+  decisions: true,
 } as const;
+const SEND = { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } as const;
 type ManagementDb = Prisma.ManagementReportGetPayload<{ select: typeof MANAGEMENT }>;
 const SUMMARY_SOURCES: readonly SummarySourceValue[] = ['none', 'plain', 'ai', 'edited'];
 const managementOf = (m: ManagementDb): ManagementRow => ({
@@ -218,19 +235,26 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       const t = await db.reportTemplate.findUnique({ where: { id }, select: TEMPLATE });
       return t ? templateOf(t) : null;
     },
-    async createTemplate(data, createdById) {
+    async createTemplate(data, createdById, readyKey = null) {
       return inTx(prisma, tx, async (t) => {
-        const made = await t.reportTemplate.create({ data: { name: data.name, lang: data.lang, sections: json(data.sections), version: 1, createdById }, select: TEMPLATE });
+        const made = await t.reportTemplate.create({ data: { name: data.name, lang: data.lang, sections: json(data.sections), version: 1, createdById, readyKey }, select: TEMPLATE });
         await t.reportTemplateVersion.create({ data: { templateId: made.id, version: 1, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
         return templateOf(made);
       });
     },
     async updateTemplate(id, data, version, createdById) {
       return inTx(prisma, tx, async (t) => {
-        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version }, select: TEMPLATE });
+        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: { increment: 1 } }, select: TEMPLATE });
         await t.reportTemplateVersion.create({ data: { templateId: id, version, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
         return templateOf(saved);
       });
+    },
+    async saveTemplateDraft(id, rev, draft) {
+      const { count } = await db.reportTemplate.updateMany({
+        where: { id, draftRev: rev },
+        data: { ...(draft ? { draftName: draft.name, draftLang: draft.lang, draftSections: json(draft.sections), draftById: draft.byId, draftAt: draft.at } : NO_DRAFT), draftRev: rev + 1 },
+      });
+      return count ? store.template(id) : null;
     },
     async setTemplateStatus(id, status: TemplateStatus) {
       return templateOf(await db.reportTemplate.update({ where: { id }, data: { status }, select: TEMPLATE }));
@@ -280,19 +304,34 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
 
     async settings(scopeKey) {
-      return db.reportScopeSettings.findUnique({ where: { scopeKey }, select: { scopeKey: true, consolidationDay: true, autoBuild: true, autoSend: true, autoById: true, autoAi: true, autoAiById: true } });
+      return db.reportScopeSettings.findUnique({ where: { scopeKey }, select: { scopeKey: true, consolidationDay: true, autoBuild: true, autoSend: true, autoById: true, autoAi: true, autoAiById: true, attachPdf: true } });
     },
     async distribution(scopeKey) {
       const rows = await db.reportDistribution.findMany({ where: { scopeKey }, select: { kind: true, userId: true } });
       return rows.map((r) => ({ kind: r.kind as DistributionKind, userId: r.userId }));
     },
-    async saveSettings(row, rows) {
+    async cc(scopeKey) {
+      return db.reportCc.findMany({ where: { scopeKey }, select: { userId: true, email: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
+    },
+    async saveSettings(row, rows, cc) {
       await inTx(prisma, tx, async (t) => {
         const { scopeKey, ...rest } = row;
         await t.reportScopeSettings.upsert({ where: { scopeKey }, create: row, update: rest });
         // ADMINS / MANAGERS rows have a NULL person, which the unique key doesn't dedupe: always replace them all.
         await t.reportDistribution.deleteMany({ where: { scopeKey } });
         if (rows.length) await t.reportDistribution.createMany({ data: rows.map((r) => ({ scopeKey, kind: r.kind, userId: r.userId })) });
+        if (!cc) return;
+        // Who added someone, and when, is kept for those who stay.
+        const same = (a: { userId: string | null; email: string | null }, b: { userId: string | null; email: string | null }) => (a.userId ? a.userId === b.userId : !b.userId && a.email === b.email);
+        const now = await t.reportCc.findMany({ where: { scopeKey }, select: { id: true, userId: true, email: true, name: true } });
+        const gone = now.filter((x) => !cc.rows.some((y) => same(x, y)));
+        if (gone.length) await t.reportCc.deleteMany({ where: { id: { in: gone.map((x) => x.id) } } });
+        const added = cc.rows.filter((y) => !now.some((x) => same(x, y)));
+        if (added.length) await t.reportCc.createMany({ data: added.map((y) => ({ scopeKey, userId: y.userId, email: y.email, name: y.name, addedById: cc.by })) });
+        for (const x of now) {
+          const y = cc.rows.find((z) => same(x, z));
+          if (y && y.name !== x.name) await t.reportCc.updateMany({ where: { id: x.id }, data: { name: y.name } });
+        }
       });
     },
 
@@ -501,9 +540,9 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       });
       return rows.map(managementOf);
     },
-    async managementHeads(months) {
-      if (!months.length) return [];
-      return db.managementReport.findMany({ where: { month: { in: [...months] } }, select: { id: true, scopeKey: true, month: true, version: true, inputsHash: true, createdAt: true } });
+    async managementHeads(months, scopeKeys) {
+      if ((months && !months.length) || (scopeKeys && !scopeKeys.length)) return [];
+      return db.managementReport.findMany({ where: { ...(months ? { month: { in: [...months] } } : {}), ...(scopeKeys ? { scopeKey: { in: [...scopeKeys] } } : {}) }, select: { id: true, scopeKey: true, month: true, version: true, inputsHash: true, createdAt: true, needsApproval: true, approvedAt: true } });
     },
     async managementReport(id) {
       const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
@@ -531,9 +570,23 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
     async updateManagementSummary(id, guard, change) {
       const done = await db.managementReport.updateMany({
-        where: { id, ...(guard.sources ? { summarySource: { in: [...guard.sources] } } : {}), ...(guard.lang ? { summaryLang: guard.lang } : {}) },
-        data: { summary: change.summary === null ? Prisma.DbNull : json(change.summary), summarySource: change.summarySource, summaryLang: change.summaryLang },
+        // An approved version is locked here: whatever is written, by whoever, it doesn't change.
+        where: { id, approvedAt: null, ...(guard.rev !== undefined ? { rev: guard.rev } : {}), ...(guard.sources ? { summarySource: { in: [...guard.sources] } } : {}), ...(guard.lang ? { summaryLang: guard.lang } : {}) },
+        data: {
+          ...(change.summary !== undefined ? { summary: change.summary === null ? Prisma.DbNull : json(change.summary) } : {}),
+          ...(change.summarySource ? { summarySource: change.summarySource } : {}),
+          ...(change.summaryLang ? { summaryLang: change.summaryLang } : {}),
+          ...(change.note !== undefined ? { note: change.note } : {}),
+          ...(change.decisions !== undefined ? { decisions: change.decisions } : {}),
+          rev: { increment: 1 },
+        },
       });
+      if (done.count !== 1) return null;
+      const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
+      return m ? managementOf(m) : null;
+    },
+    async approveManagement(id, rev, by, at) {
+      const done = await db.managementReport.updateMany({ where: { id, approvedAt: null, rev }, data: { approvedAt: at, approvedById: by } });
       if (done.count !== 1) return null;
       const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
       return m ? managementOf(m) : null;
@@ -544,6 +597,11 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
     async saveSummaryCache(hash, lang, summary) {
       await db.monthlySummaryCache.createMany({ data: [{ hash, lang, summary: json(summary) }], skipDuplicates: true });
+    },
+    async accountsByEmail(emails) {
+      if (!emails.length) return [];
+      const rows = await db.user.findMany({ where: { email: { in: [...emails] } }, select: { id: true, email: true, status: true, deletedAt: true, roles: { select: { role: { select: { name: true } } } } } });
+      return rows.map((u) => ({ id: u.id, email: (u.email ?? '').trim().toLowerCase(), active: u.status === 'ACTIVE' && u.deletedAt === null, client: isClientRoles(u.roles.map((r) => r.role.name)) }));
     },
     async mailContacts(ids) {
       if (!ids.length) return [];
@@ -559,13 +617,34 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         client: isClientRoles(u.roles.map((r) => r.role.name)),
       }));
     },
-    async recordSend(row) {
-      return db.managementReportSend.create({ data: row, select: { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } });
+    async openSend(row, people) {
+      return inTx(prisma, tx, async (t) => {
+        const made = await t.managementReportSend.create({ data: row, select: SEND });
+        const rows = people.map((p) => ({ id: randomUUID(), sendId: made.id, userId: p.userId, name: cutChars(p.name, 200), email: p.email, role: p.role, via: p.via, result: p.result, reason: p.reason }));
+        if (rows.length) await t.managementReportRecipient.createMany({ data: rows });
+        return { row: made, peopleIds: rows.map((x) => x.id) };
+      });
+    },
+    async setSendPerson(id, outcome) {
+      await db.managementReportRecipient.updateMany({ where: { id }, data: { ...outcome, at: new Date() } });
+    },
+    async sendPeople(sendIds) {
+      if (!sendIds.length) return [];
+      const rows = await db.managementReportRecipient.findMany({
+        where: { sendId: { in: [...sendIds] } },
+        select: { id: true, sendId: true, userId: true, name: true, email: true, role: true, via: true, result: true, reason: true },
+        orderBy: [{ role: 'desc' }, { name: 'asc' }, { id: 'asc' }],
+      });
+      return rows as SendPersonRow[];
+    },
+    async sendsOf(reportIds) {
+      if (!reportIds.length) return [];
+      return db.managementReportSend.findMany({ where: { reportId: { in: [...reportIds] } }, select: SEND, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }] });
     },
     async sends(reportId) {
       return db.managementReportSend.findMany({
         where: { reportId },
-        select: { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true },
+        select: SEND,
         orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       });
     },
@@ -575,7 +654,8 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
-      return rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId }));
+      const cc = await db.reportCc.findMany({ where: { userId: { not: null } }, select: { scopeKey: true, userId: true } });
+      return [...rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId })), ...cc.map((c) => ({ scopeKey: c.scopeKey, kind: 'USER' as const, userId: c.userId }))];
     },
   };
   return store;

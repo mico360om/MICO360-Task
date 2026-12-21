@@ -14,6 +14,7 @@ const options = { projects: [], departments: [], people: [{ id: 'u1', name: 'Nor
 let settings: Record<string, unknown>;
 const SETTINGS = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] } };
 
+const ready = (lang: string) => ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management'].map((key) => ({ key, lang, name: `${key} form ${lang}`, about: 'About it.', sections: [{ id: 's_x', title: 'Part', goesTo: 'hr', fields: [] }], imported: key === 'it' ? 1 : 0 }));
 let calls: Array<{ url: string; method: string; body?: unknown }>;
 function server(over: Record<string, unknown> = {}) {
   calls = [];
@@ -27,8 +28,19 @@ function server(over: Record<string, unknown> = {}) {
       calls.push({ url: u, method, body });
       if (u.endsWith('/config')) return json({ data: { timeZone: 'Asia/Muscat', productName: '', companyName: '', serverTime: new Date().toISOString() } });
       if (u.endsWith('/monthly-reports/templates')) return json({ data: [used, fresh] });
+      if (u.includes('/monthly-reports/templates/ready?lang=')) return json({ data: ready(u.slice(-2)) });
+      if (u.endsWith('/monthly-reports/templates/ready/import')) {
+        const keys = (body as { keys: string[]; missingOnly?: boolean }).keys;
+        const made = (body as { missingOnly?: boolean }).missingOnly ? keys.filter((k) => k !== 'it') : keys;
+        return json({ data: { made: made.map((k) => ({ ...fresh, id: `new-${k}`, name: `${k} made` })), already: keys.length - made.length } }, 201);
+      }
       if (u.endsWith('/monthly-reports/options')) return json({ data: options });
       if (u.endsWith('/monthly-reports/assignments')) return json({ data: [] });
+      if (u.endsWith('/monthly-reports/settings/company%3Ac1/preview')) {
+        const b = body as { distribution: { userIds: string[] }; cc: { emails: Array<{ email: string; name: string }> } };
+        const people = [...b.distribution.userIds.map((id) => ({ userId: id, name: 'Northwind Director', email: 'director@northwind.test', role: 'TO', via: 'LINK' })), ...b.cc.emails.map((x) => ({ userId: null, ...x, role: 'CC', via: 'PDF' }))];
+        return json({ data: { scopeKey: 'company:c1', people, skipped: [], attachPdf: false, tooLarge: false, key: `k${people.length}`, next: { month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false } } });
+      }
       if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'GET') return json({ data: settings });
       if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'PUT') return json({ data: { ...settings, ...body } });
       return json({ data: [] });
@@ -63,10 +75,43 @@ describe('MonthlyReportsSetupPage', () => {
     renderAt('/admin/monthly-reports');
     const usedCard = (await screen.findByText('Contoso monthly report')).closest('li')!;
     expect(within(usedCard).queryByRole('button', { name: /Delete/ })).toBeNull();
-    expect(within(usedCard).getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    expect(within(usedCard).getByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
     const freshCard = screen.getByText('Fabrikam draft').closest('li')!;
     expect(within(freshCard).getByRole('button', { name: 'Delete Fabrikam draft' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('ready-made templates: a preview, Import one, and Import all seven (the ones already there are left alone)', async () => {
+    server();
+    renderAt('/admin/monthly-reports');
+    const hr = (await screen.findByText('hr form en')).closest('li')!;
+    expect(document.querySelectorAll('[data-ready]')).toHaveLength(7);
+    expect(within(screen.getByText('it form en').closest('li')!).getByText('Imported')).toBeInTheDocument();
+    await userEvent.click(within(hr).getByRole('button', { name: 'Preview hr form en' }));
+    const dialog = await screen.findByRole('dialog', { name: 'hr form en' });
+    expect(within(dialog).getByText('Nothing is imported until you press Import.')).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('hr made imported. It is published and ready to assign.')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ keys: ['hr'], lang: 'en' });
+    calls.length = 0;
+    await userEvent.click(screen.getByRole('button', { name: 'Arabic' }));
+    await screen.findByText('hr form ar');
+    await userEvent.click(screen.getByRole('button', { name: 'Import all seven' }));
+    expect(await screen.findByText('6 templates imported. They are published and ready to assign. 1 was already there and was left as it is.')).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ lang: 'ar', missingOnly: true });
+  });
+
+  it('New template can start from a ready-made one, with its own name', async () => {
+    server();
+    renderAt('/admin/monthly-reports');
+    await screen.findByText('Contoso monthly report');
+    await userEvent.click(screen.getByRole('button', { name: /New template/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New template' });
+    await userEvent.type(within(dialog).getByLabelText(/Template name/), 'Site safety');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Start from'), 'hse');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create template' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ keys: ['hse'], lang: 'en', name: 'Site safety' }));
   });
 
   it('the tabs are one Tab stop; the arrow keys, Home and End move along them', async () => {
@@ -99,10 +144,59 @@ describe('MonthlyReportsSetupPage', () => {
     const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
     expect(await within(card).findByRole('switch', { name: 'Send automatically' })).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(within(card).getByRole('checkbox', { name: 'The company’s Managers' }));
-    await userEvent.click(within(card).getByRole('checkbox', { name: /Northwind Director/ }));
+    await userEvent.click(within(within(card).getByRole('group', { name: /^Named people/ })).getByRole('checkbox', { name: /Northwind Director/ }));
     await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ consolidationDay: 10, autoBuild: true, autoSend: false, autoAi: false, distribution: { admins: false, managers: true, userIds: ['u1'] } }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ consolidationDay: 10, autoBuild: true, autoSend: false, autoAi: false, attachPdf: false, cc: { userIds: [], emails: [] }, distribution: { admins: false, managers: true, userIds: ['u1'] } }));
     expect(await within(card).findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('automatic sending is switched on only after the list was shown and confirmed, and nobody on it blocks that', async () => {
+    server();
+    renderAt('/admin/monthly-reports?tab=settings');
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    const auto = await within(card).findByRole('switch', { name: 'Send automatically' });
+    await userEvent.click(auto);
+    let dialog = await screen.findByRole('dialog', { name: 'Turn on automatic sending?' });
+    expect(await within(dialog).findByText('Add someone to the list first: automatic sending needs at least one person.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Turn on and save' })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(auto).toHaveAttribute('aria-checked', 'false');
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+
+    await userEvent.click(within(within(card).getByRole('group', { name: /^Named people/ })).getByRole('checkbox', { name: /Northwind Director/ }));
+    await userEvent.click(auto);
+    dialog = await screen.findByRole('dialog', { name: 'Turn on automatic sending?' });
+    expect(await within(dialog).findByText('director@northwind.test')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(/March 2027.*10 Apr/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on and save' }));
+    expect(await within(card).findByText('Automatic sending is on, and the settings are saved.')).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([expect.objectContaining({ autoSend: true, previewKey: 'k1', distribution: { admins: false, managers: false, userIds: ['u1'] } })]);
+    expect(auto).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('an outside CC address is added only after the warning; a wrong or repeated one is refused', async () => {
+    server();
+    renderAt('/admin/monthly-reports?tab=settings');
+    const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    const box = await within(card).findByLabelText('Email address');
+    const add = within(card).getByRole('button', { name: 'Add address' });
+    await userEvent.type(box, 'board@northwind');
+    await userEvent.click(add);
+    expect(within(card).getByText('Write a full email address, like name@example.com.')).toBeInTheDocument();
+    await userEvent.type(box, '.test');
+    await userEvent.type(within(card).getByLabelText('Name (optional)'), 'Board');
+    await userEvent.click(add);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Add an outside address?' });
+    expect(dialog).toHaveTextContent(/board@northwind\.test.*outside your organisation.*as a PDF, without signing in/);
+    expect(card.querySelector('[data-cc-email]')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add address' }));
+    expect(card.querySelector('[data-cc-email="board@northwind.test"]')).not.toBeNull();
+    await userEvent.type(box, 'Board@Northwind.test');
+    await userEvent.click(add);
+    expect(within(card).getByText('This address is already on the list.')).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('switch', { name: 'Attach PDF' }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ attachPdf: true, cc: { userIds: [], emails: [{ email: 'board@northwind.test', name: 'Board' }] } }));
   });
 
   it('a named person who no longer has access is greyed “No longer has access — remove?”, and Remove takes them off the list', async () => {

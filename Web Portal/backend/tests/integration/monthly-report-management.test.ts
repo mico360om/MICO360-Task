@@ -54,6 +54,9 @@ const row = (over: Partial<NewManagement> = {}): NewManagement => ({
   inputsHash: 'a'.repeat(64),
   builtById: null,
   builtAuto: false,
+  needsApproval: false,
+  note: null,
+  decisions: null,
   ...over,
 });
 
@@ -172,6 +175,9 @@ describe('the consolidated reports on the database', () => {
     expect((await store.managementReports({ scopeKeys: [scopeA()] })).map((m) => m.version)).toEqual([2, 1]);
 
     const reader = { id: readerId, roles: ['EMPLOYEE'] };
+    // Both are drafts: the reader sees them once an administrator approves.
+    expect(await svc.list(reader)).toEqual([]);
+    for (const m of await store.managementReports({ scopeKeys: [scopeA(), scopeB()] })) await svc.approve({ id: adminId, roles: ['ADMIN'] }, m.id, m.rev);
     const list = await svc.list(reader);
     expect(list.map((r) => [r.scopeKey, r.version])).toEqual([[scopeA(), 2]]);
     expect((await svc.get(reader, list[0]!.id)).content.projects[0]!.numbers[0]!.value).toBe(1500);

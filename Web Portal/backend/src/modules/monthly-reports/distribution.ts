@@ -1,32 +1,44 @@
 /**
- * Monthly reports (design §4 "Distribution", §7 "Access and figures"): sending a consolidated report to management.
+ * Monthly reports (design §4 "Distribution", §7 "Access and figures"; improvements of 21 Dec 2026): sending a
+ * consolidated report to management.
  *
- * Who: the scope's distribution list — "all administrators", "the company's Managers" (a company's list only) and named
- * people — as account holders only: active staff with an email address, never a client. Each person once (an ADMINS row
- * and a named administrator are one person, one email), and one email to an address two accounts share.
+ * Who: `distributionPlan` answers it, and it is the only answer: the preview shows the plan, and Send and automatic
+ * sending deliver the same plan, so they can't disagree. The scope's distribution list — "all administrators", "the
+ * company's Managers" (a company's list only) and named people — and its CC list: staff, or an outside email address.
+ * Account holders are active staff who may read the report (namedWithAccess); whoever is skipped is listed with the
+ * reason. A person on both lists is on the first one only, and one email goes to an address two accounts share.
  *
- * What: one email each, through the mailer (the delivery itself, always sent), with a sign-in link to
- * /management-reports/:id — never the PDF attached, never a public link — and a MANAGEMENT_REPORT_READY bell notice,
- * which follows each person's notification rules for the bell and push but never emails (`noEmail`: the email already
- * went, so neither the policy's email now nor one held for after quiet hours is sent). Every sending is logged (management_report_sends) and audited.
+ * What: a separate email to each — nobody sees another person's address — with a sign-in link to
+ * /management-reports/:id, and the PDF when the scope attaches it (off by default). An outside person has no account:
+ * they always get the PDF and never a link. A PDF over PDF_ATTACH_MAX isn't attached: staff still get the link, an outside
+ * person is recorded "file too large" and gets nothing. Account holders also get a MANAGEMENT_REPORT_READY bell notice,
+ * which never emails (`noEmail`: the email already went). Every sending, and what happened to each person, is kept
+ * (management_report_sends, management_report_recipients). "Sent" means the email service accepted it.
  */
+import { createHash } from 'node:crypto';
 import { renderEmail, type Block } from '../email/email-layout';
 import type { EmailContent, TemplateOptions } from '../email/email-templates';
+import type { EmailAttachment } from '../email/mailer';
 import type { Logger } from '../../lib/logger';
 import { translator } from '../../lib/server-i18n';
+import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE } from './consolidate';
-import type { MailContact, ManagementRow, ReportStore, TemplateLang } from './report-store';
-import { MANAGEMENT_REPORT_READY, monthName, reportNotice } from './report-words';
+import type { CcRow, DistributionRow, ManagementRow, NewSendPerson, ReportStore, SendVia, SkipReason, TemplateLang } from './report-store';
+import { MANAGEMENT_REPORT_APPROVAL, MANAGEMENT_REPORT_READY, monthName, reportNotice } from './report-words';
 
 /** The claim (reminder_logs, kept a year) that a scope's month went automatically: once, ever. */
 export const AUTO_SEND_KEY = (scopeKey: string, month: string): string => `np:mr:send:${scopeKey}:${month}`;
+/** The claim that administrators were told a scope's month waits for approval: once. */
+export const AWAITING_KEY = (scopeKey: string, month: string): string => `np:mr:wait:${scopeKey}:${month}`;
 
 /** The email's template name in the email log. */
 export const DISTRIBUTION_TEMPLATE = 'management-report';
+/** The largest PDF an email carries: with the email's own coding it stays under the mail service's 15 MB. */
+export const PDF_ATTACH_MAX = 10 * 1024 * 1024;
 
 export interface DistributionNotice {
   userId: string;
-  type: typeof MANAGEMENT_REPORT_READY;
+  type: typeof MANAGEMENT_REPORT_READY | typeof MANAGEMENT_REPORT_APPROVAL;
   title: string;
   body: string;
   entityType: 'management-report';
@@ -34,12 +46,17 @@ export interface DistributionNotice {
   projectId: null;
 }
 
+export interface MailOptions {
+  fromName?: string;
+  attachments?: EmailAttachment[];
+}
+
 export interface DistributionDeps {
   store: ReportStore;
   /** The website's address (APP_URL): the email's sign-in link. */
   appUrl?: string;
-  /** Sends one prepared email (the mailer; the test outbox in tests). Throws when it couldn't go. */
-  mail?: (to: string, content: EmailContent, template: string, opts?: { fromName?: string }) => Promise<unknown>;
+  /** Sends one prepared email (the mailer; the test outbox in tests). Throws when it couldn't go; 'suppressed': a blocked address. */
+  mail?: (to: string, content: EmailContent, template: string, opts?: MailOptions) => Promise<unknown>;
   /** The email's brand: the company's (null: the site's). */
   emailOptions?: (companyId: string | null) => Promise<TemplateOptions | undefined>;
   notify?: (n: DistributionNotice, opts?: { noEmail?: boolean }) => Promise<unknown>;
@@ -51,9 +68,9 @@ export interface SendResult {
   version: number;
   /** The people it went to. */
   recipients: number;
-  /** Emails the mailer took. */
+  /** Emails the mail service took. */
   emailed: number;
-  /** Emails that couldn't go (each person still got the bell notice). */
+  /** Emails that couldn't go. */
   failed: number;
   sentAt: string;
 }
@@ -61,30 +78,39 @@ export interface SendResult {
 const base = (url: string | undefined) => (url ?? '').replace(/\/+$/, '');
 
 /** The scope's name as the reader reads it: "All companies" translated; a company's own name as it is. */
-const scopeWords = (scopeKey: string, scopeName: string, lang: TemplateLang) => (scopeKey === ALL_SCOPE ? translator(lang).t('All companies') : scopeName);
+export const scopeWords = (scopeKey: string, scopeName: string, lang: TemplateLang) => (scopeKey === ALL_SCOPE ? translator(lang).t('All companies') : scopeName);
 
-/** The email: who it is for, a sign-in link, no attachment. */
+/** The email: who it is for, a sign-in link for an account holder, and the PDF when it is attached. */
 export function distributionEmail(
-  r: { id: string; scopeKey: string; scopeName: string; month: string; version: number; appUrl: string | undefined },
+  r: { id: string; scopeKey: string; scopeName: string; month: string; version: number; appUrl: string | undefined; via?: SendVia; cc?: boolean; tooLarge?: boolean },
   lang: TemplateLang,
   opts?: TemplateOptions,
 ): EmailContent {
   const tr = translator(lang);
+  const via = r.via ?? 'LINK';
   const vars = { company: scopeWords(r.scopeKey, r.scopeName, lang), month: monthName(r.month, lang), version: r.version };
   const link = `${base(r.appUrl)}/management-reports/${encodeURIComponent(r.id)}`;
   const subject = tr.t('{company} management report — {month} (version {version})', vars, 'mrMail');
-  const blocks: Block[] = [
-    { kind: 'text', text: tr.t('The {company} management report for {month} (version {version}) is ready.', vars, 'mrMail') },
-    { kind: 'button', label: tr.t('Sign in to read the report', undefined, 'mrMail'), href: link },
-    { kind: 'text', text: tr.t('The report is not attached: it opens after you sign in, for the people on its distribution list.', undefined, 'mrMail') },
-  ];
-  const { html, text } = renderEmail({ preheader: subject, heading: tr.t('Management report ready', undefined, 'mrMail'), blocks, ...(opts?.brand ? { brand: opts.brand } : {}), locale: lang });
-  return { subject, html, text };
+  const text = (key: string): Block => ({ kind: 'text', text: tr.t(key, vars, 'mrMail') });
+  const blocks: Block[] = [text('The {company} management report for {month} (version {version}) is ready.')];
+  if (r.cc) blocks.push(text('You receive this copy (CC) for your information.'));
+  if (via !== 'PDF') blocks.push({ kind: 'button', label: tr.t('Sign in to read the report', undefined, 'mrMail'), href: link });
+  blocks.push(
+    via === 'PDF'
+      ? text('The report is attached to this email as a PDF.')
+      : via === 'LINK_PDF'
+        ? text('It is also attached to this email as a PDF.')
+        : r.tooLarge
+          ? text('The PDF is too large to attach: sign in to read or download it.')
+          : text('The report is not attached: it opens after you sign in, for the people on its distribution list.'),
+  );
+  const { html, text: plain } = renderEmail({ preheader: subject, heading: tr.t('Management report ready', undefined, 'mrMail'), blocks, ...(opts?.brand ? { brand: opts.brand } : {}), locale: lang });
+  return { subject, html, text: plain };
 }
 
 /**
  * Who of a scope's named people (USER rows) may read its consolidated report. One rule for GET
- * /management-reports/:id, the list, the Send count and every sending (coordinator ruling 21 Dec): on "All companies",
+ * /management-reports/:id, the list, the preview and every sending (coordinator ruling 21 Dec): on "All companies",
  * anyone named; on a company's list (`companyId`), an active administrator or someone who still belongs to that
  * company. A person who moved to another company can't open it and is never sent it (no email, no notice); the
  * settings list shows them greyed, to remove.
@@ -96,62 +122,162 @@ export async function namedWithAccess(store: Pick<ReportStore, 'activeAdminIds' 
   return new Set([...members, ...ids.filter((id) => admin.has(id))]);
 }
 
+export interface PlanPerson {
+  userId: string | null;
+  name: string;
+  email: string;
+  role: 'TO' | 'CC';
+  /** NONE: no email of their own (see `reason`). */
+  via: SendVia;
+  reason?: SkipReason;
+}
+export interface DistributionPlan {
+  /** Everyone it goes to, first the list, then the CC, each by name. */
+  people: PlanPerson[];
+  /** On a list, but left out, and why. */
+  skipped: PlanPerson[];
+  attachPdf: boolean;
+  /** The PDF is over the limit, so it isn't attached. */
+  tooLarge: boolean;
+  /** Names this plan: a send that names the preview it was confirmed on is refused when the plan has changed. */
+  key: string;
+}
+
+export interface PlanInput {
+  scopeKey: string;
+  companyId: string | null;
+  rows: readonly DistributionRow[];
+  cc: readonly CcRow[];
+  attachPdf: boolean;
+  /** The PDF's size, when there is a report (null: not known yet). */
+  pdfBytes?: number | null;
+  pdfMax?: number;
+}
+
+/** Whom a consolidated report goes to, how, and who is left out: the preview and every sending. */
+export async function distributionPlan(store: ReportStore, input: PlanInput): Promise<DistributionPlan> {
+  const { companyId, rows, cc } = input;
+  const tooLarge = (input.pdfBytes ?? 0) > (input.pdfMax ?? PDF_ATTACH_MAX);
+  const everyone: string[] = [];
+  if (rows.some((r) => r.kind === 'ADMINS')) everyone.push(...(await store.activeAdminIds()));
+  // "The company's Managers" exists on a company's list only.
+  if (companyId && rows.some((r) => r.kind === 'MANAGERS')) everyone.push(...(await store.companyManagers(companyId)));
+  const named = [...new Set(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!))];
+  const ccStaff = [...new Set(cc.map((c) => c.userId).filter((x): x is string => !!x))];
+  const allowed = await namedWithAccess(store, companyId, [...new Set([...named, ...ccStaff])]);
+  const to = [...new Set([...everyone, ...named])];
+  const contacts = new Map((await store.mailContacts([...new Set([...to, ...ccStaff])])).map((p) => [p.id, p]));
+
+  const people: PlanPerson[] = [];
+  const skipped: PlanPerson[] = [];
+  const addresses = new Set<string>();
+  const via = input.attachPdf && !tooLarge ? ('LINK_PDF' as const) : ('LINK' as const);
+  const account = (ids: string[], role: 'TO' | 'CC') => {
+    const list = ids.map((id) => ({ id, p: contacts.get(id) })).sort((a, b) => (a.p?.name ?? '').localeCompare(b.p?.name ?? '') || a.id.localeCompare(b.id));
+    for (const { id, p } of list) {
+      const who = { userId: id, name: p?.name ?? '', email: p?.email ?? '', role };
+      const byGroup = role === 'TO' && everyone.includes(id);
+      const reason: SkipReason | null = !p || !p.active || p.client ? 'left' : !byGroup && !allowed.has(id) ? 'no_company' : !p.email ? 'no_email' : null;
+      if (reason) {
+        skipped.push({ ...who, via: 'NONE', reason });
+        continue;
+      }
+      const address = p!.email!.trim().toLowerCase();
+      // One email to an address, even when two accounts share it (each person still gets the bell notice).
+      if (addresses.has(address)) people.push({ ...who, via: 'NONE', reason: 'same_address' });
+      else {
+        addresses.add(address);
+        people.push({ ...who, via });
+      }
+    }
+  };
+  account(to, 'TO');
+  // On both lists: the first one only.
+  account(ccStaff.filter((id) => !to.includes(id)), 'CC');
+  for (const c of [...cc].filter((x) => !x.userId && x.email).sort((a, b) => a.name.localeCompare(b.name) || a.email!.localeCompare(b.email!))) {
+    const email = c.email!.trim();
+    if (addresses.has(email.toLowerCase())) continue;
+    addresses.add(email.toLowerCase());
+    const who = { userId: null, name: c.name, email, role: 'CC' as const };
+    if (tooLarge) skipped.push({ ...who, via: 'NONE', reason: 'file_too_large' });
+    else people.push({ ...who, via: 'PDF' });
+  }
+  const key = createHash('sha256')
+    .update(JSON.stringify([...people, ...skipped].map((p) => [p.userId, p.email.toLowerCase(), p.role, p.via, p.reason ?? ''])))
+    .digest('hex')
+    .slice(0, 24);
+  return { people, skipped, attachPdf: input.attachPdf, tooLarge, key };
+}
+
+/** Does this plan's email carry the PDF for anyone? */
+export const needsPdf = (attachPdf: boolean, cc: readonly CcRow[]): boolean => attachPdf || cc.some((c) => !c.userId);
+
+/** The next automatic sending of a scope: last month's report while it hasn't gone, else this month's. */
+export async function nextSending(store: ReportStore, scopeKey: string, consolidationDay: number, today: string): Promise<{ month: string; on: string; due: boolean; version: number | null; approved: boolean }> {
+  const dayOf = (month: string) => `${nextMonth(month)}-${String(consolidationDay).padStart(2, '0')}`;
+  const last = prevMonth(today.slice(0, 7));
+  const heads = (await store.managementHeads([last], [scopeKey])).sort((a, b) => b.version - a.version);
+  const m = heads.find((h) => h.approvedAt) ?? heads[0];
+  // Gone: automatically, or this version by hand (nothing waits either while an older version went and the newer is a draft).
+  const sends = await store.sendsOf(heads.map((h) => h.id));
+  const gone = sends.some((s) => s.auto || s.reportId === m?.id) || (!m?.approvedAt && sends.length > 0);
+  if (gone) return { month: today.slice(0, 7), on: dayOf(today.slice(0, 7)), due: false, version: null, approved: false };
+  return { month: last, on: dayOf(last), due: today >= dayOf(last), version: m?.version ?? null, approved: !!m?.approvedAt };
+}
+
 export function createDistribution(deps: DistributionDeps) {
   const { store } = deps;
 
-  /**
-   * The account holders on a scope's list who may read it (`companyId`: the company of a `company:` scope; null for
-   * "All companies"): the Send count, Send and automatic sending all use this.
-   */
-  async function recipients(scopeKey: string, companyId: string | null): Promise<MailContact[]> {
-    const rows = await store.distribution(scopeKey);
-    const ids: string[] = [];
-    if (rows.some((r) => r.kind === 'ADMINS')) ids.push(...(await store.activeAdminIds()));
-    // "The company's Managers" exists on a company's list only.
-    if (companyId && rows.some((r) => r.kind === 'MANAGERS')) ids.push(...(await store.companyManagers(companyId)));
-    // Named people: only while they may read it (someone who moved to another company is skipped).
-    const named = [...new Set(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!))];
-    const allowed = await namedWithAccess(store, companyId, named);
-    ids.push(...named.filter((id) => allowed.has(id)));
-    const unique = [...new Set(ids)];
-    if (!unique.length) return [];
-    return (await store.mailContacts(unique)).filter((p) => p.active && !p.client && !!p.email).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  }
-
-  /** Sends one version to these people: an email each and a bell notice each, then logs it. */
-  async function deliver(m: ManagementRow, scope: { name: string; companyId: string | null }, people: MailContact[], by: { userId: string | null; auto: boolean }): Promise<SendResult> {
+  /** Sends one version as planned: an email and a bell notice each. The sending is written first, then each person's outcome. */
+  async function deliver(m: ManagementRow, scope: { name: string; companyId: string | null }, plan: DistributionPlan, pdf: { file: Buffer; fileName: string } | null, by: { userId: string | null; auto: boolean }): Promise<SendResult> {
     const options = deps.emailOptions ? await deps.emailOptions(scope.companyId).catch(() => undefined) : undefined;
-    const sender = options?.fromName ? { fromName: options.fromName } : undefined;
     const words = reportNotice(MANAGEMENT_REPORT_READY, { target: scopeWords(m.scopeKey, scope.name, 'en'), month: monthName(m.month, 'en') });
+    const attachments: EmailAttachment[] | undefined = pdf ? [{ filename: pdf.fileName, contentType: 'application/pdf', content: pdf.file }] : undefined;
+    const rows: NewSendPerson[] = [...plan.people, ...plan.skipped].map((p) => ({ userId: p.userId, name: p.name, email: p.email, role: p.role, via: p.via, result: p.via === 'NONE' ? 'SKIPPED' : 'SENDING', reason: p.reason ?? null }));
+    const sending = await store.openSend({ reportId: m.id, sentById: by.userId, auto: by.auto, recipients: plan.people.length, version: m.version }, rows);
     let emailed = 0;
     let failed = 0;
-    const addresses = new Set<string>();
-    for (const p of people) {
-      // One email to an address, even when two accounts share it (each person still gets the bell notice).
-      const address = p.email!.trim().toLowerCase();
-      if (!addresses.has(address)) {
-        addresses.add(address);
+    for (const [i, p] of plan.people.entries()) {
+      if (p.via !== 'NONE') {
+        let outcome: { result: 'SENT' | 'QUEUED' | 'FAILED'; reason: SkipReason | null } = { result: 'SENT', reason: null };
         try {
           if (!deps.mail) throw new Error('No mailer');
-          const lang = await deps.langOf(p.id).catch(() => 'en' as const);
-          await deps.mail(p.email!, distributionEmail({ id: m.id, scopeKey: m.scopeKey, scopeName: scope.name, month: m.month, version: m.version, appUrl: deps.appUrl }, lang, options), DISTRIBUTION_TEMPLATE, sender);
-          emailed++;
+          // An outside person has no language of their own here: the report's.
+          const lang = p.userId ? await deps.langOf(p.userId).catch(() => 'en' as const) : m.summaryLang;
+          const content = distributionEmail({ id: m.id, scopeKey: m.scopeKey, scopeName: scope.name, month: m.month, version: m.version, appUrl: deps.appUrl, via: p.via, cc: p.role === 'CC', tooLarge: plan.attachPdf && plan.tooLarge }, lang, options);
+          const withPdf = p.via !== 'LINK';
+          if (withPdf && !attachments) throw new Error('No PDF');
+          const sent = await deps.mail(p.email, content, DISTRIBUTION_TEMPLATE, options?.fromName || withPdf ? { ...(options?.fromName ? { fromName: options.fromName } : {}), ...(withPdf ? { attachments } : {}) } : undefined);
+          if (sent === 'suppressed') outcome = { result: 'FAILED', reason: 'blocked' };
+          else if (sent === 'queued') outcome = { result: 'QUEUED', reason: null };
         } catch (err) {
-          failed++;
-          deps.logger?.error('Monthly reports: a management report email couldn’t be sent', { err, managementReportId: m.id, userId: p.id });
+          outcome = { result: 'FAILED', reason: 'not_accepted' };
+          deps.logger?.error('Monthly reports: a management report email couldn’t be sent', { err, managementReportId: m.id, userId: p.userId });
         }
+        if (outcome.result === 'FAILED') failed++;
+        else emailed++;
+        await store.setSendPerson(sending.peopleIds[i]!, outcome).catch((err) => deps.logger?.error('Monthly reports: a sending’s outcome couldn’t be kept', { err, managementReportId: m.id }));
       }
+      if (!p.userId) continue;
       await deps.notify?.(
-        { userId: p.id, type: MANAGEMENT_REPORT_READY, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null },
+        { userId: p.userId, type: MANAGEMENT_REPORT_READY, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null },
         // The email was the delivery itself: no second one from the person's email rule, now or after quiet hours.
         { noEmail: true },
-      )?.catch((err) => deps.logger?.error('Monthly reports: a management report notice couldn’t be sent', { err, managementReportId: m.id, userId: p.id }));
+      )?.catch((err) => deps.logger?.error('Monthly reports: a management report notice couldn’t be sent', { err, managementReportId: m.id, userId: p.userId }));
     }
-    const row = await store.recordSend({ reportId: m.id, sentById: by.userId, auto: by.auto, recipients: people.length, version: m.version });
-    return { version: m.version, recipients: people.length, emailed, failed, sentAt: row.sentAt.toISOString() };
+    return { version: m.version, recipients: plan.people.length, emailed, failed, sentAt: sending.row.sentAt.toISOString() };
   }
 
-  return { recipients, deliver };
+  /** Automatic sending is due but no version is approved: one notice to every administrator (their own rules say how). */
+  async function askForApproval(m: Pick<ManagementRow, 'id' | 'scopeKey' | 'month'>, scope: { name: string }): Promise<void> {
+    const words = reportNotice(MANAGEMENT_REPORT_APPROVAL, { target: scopeWords(m.scopeKey, scope.name, 'en'), month: monthName(m.month, 'en') });
+    for (const userId of await store.activeAdminIds())
+      await deps.notify?.({ userId, type: MANAGEMENT_REPORT_APPROVAL, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null })?.catch((err) =>
+        deps.logger?.error('Monthly reports: an approval notice couldn’t be sent', { err, managementReportId: m.id, userId }),
+      );
+  }
+
+  return { deliver, askForApproval };
 }
 
 export type Distribution = ReturnType<typeof createDistribution>;
