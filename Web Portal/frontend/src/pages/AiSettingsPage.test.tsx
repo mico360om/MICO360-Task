@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { AiSettingsPage } from './AiSettingsPage';
 
 function json(body: unknown, status = 200): Response {
@@ -85,24 +86,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderPage() {
+/** The address, and the browser's Back. */
+function Where() {
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <span data-testid="hash">{hash}</span>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+    </>
+  );
+}
+
+/** `hash`: the page's part (#ai-models); none opens Providers. */
+function renderPage(hash = '') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <AiSettingsPage />
+      <MemoryRouter initialEntries={[`/admin/ai${hash}`]}>
+        <AiSettingsPage />
+        <Where />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 describe('AI Management: a change that fails says so', () => {
   it('turning a model off', async () => {
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('switch', { name: 'Use acme-large' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn’t save that change/i);
   });
 
   it('removing a model', async () => {
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('button', { name: 'Remove acme-large' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn’t remove/i);
   });
@@ -114,7 +133,7 @@ describe('AI Management: a change that fails says so', () => {
   });
 
   it('the message goes away once the change works', async () => {
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('switch', { name: 'Use acme-large' }));
     await screen.findByRole('alert');
     failWrites = false;
@@ -126,7 +145,7 @@ describe('AI Management: a change that fails says so', () => {
 describe('AI Management: concurrency limit', () => {
   it('shows the value that is really stored: a number above the limit is brought down to 64', async () => {
     failWrites = false;
-    renderPage();
+    renderPage('#ai-models');
     const box = await screen.findByLabelText('Concurrency limit for acme-large');
     fireEvent.change(box, { target: { value: '999' } });
     fireEvent.blur(box);
@@ -268,7 +287,7 @@ describe('AI Management: the provider card', () => {
 describe('AI Management: choosing models', () => {
   it('shows the switched-on and recommended models first and folds the rest away', async () => {
     current = longList;
-    renderPage();
+    renderPage('#ai-models');
     const list = await screen.findByRole('list', { name: 'Acme AI models' });
     expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('[data-model-name]')?.textContent)).toEqual(['Acme Large', 'Acme Mini']);
     expect(within(list).getByText('Recommended')).toBeInTheDocument();
@@ -278,7 +297,7 @@ describe('AI Management: choosing models', () => {
 
   it('finds models by name and filters them by what they can do', async () => {
     current = longList;
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Search Acme AI models' }), { target: { value: 'mini' } });
     const list = screen.getByRole('list', { name: 'Acme AI models' });
     expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('[data-model-name]')?.textContent)).toEqual(['Acme Mini', 'Acme Mini (2024)']);
@@ -291,14 +310,14 @@ describe('AI Management: choosing models', () => {
 
   it('tests a model and shows the answer time', async () => {
     answers['POST /ai/models/m1/test'] = () => json({ data: { ok: true, ms: 912, reply: 'OK' } });
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('button', { name: 'Test acme-large' }));
     expect(await screen.findByText('Works · answered in 0.9 s')).toBeInTheDocument();
   });
 
   it('shows why a model test failed', async () => {
     answers['POST /ai/models/m1/test'] = () => json({ data: { ok: false, message: 'HTTP 429: You exceeded your current quota.' } });
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('button', { name: 'Test acme-large' }));
     expect(await screen.findByText('HTTP 429: You exceeded your current quota.')).toBeInTheDocument();
   });
@@ -308,7 +327,7 @@ describe('AI Management: default models', () => {
   it('offers Automatic first, saying which model it uses now', async () => {
     current = longList;
     failWrites = false;
-    renderPage();
+    renderPage('#ai-defaults');
     const chat = await screen.findByRole('combobox', { name: 'Default Chat model' });
     expect(within(chat).getAllByRole('option')[0]).toHaveTextContent('Automatic — Acme Large');
     fireEvent.change(chat, { target: { value: 'm1' } });
@@ -321,7 +340,7 @@ describe('AI Management: default models', () => {
       models: longList.models.map((m) => (m.id === 'm6' ? { ...m, enabled: true } : m)), // Acme Old: on, but no longer offered
       defaults: { chat: 'm6' },
     };
-    renderPage();
+    renderPage('#ai-defaults');
     expect(await screen.findByText('Acme Old isn’t available now, so Automatic’s choice (Acme Large) is used until it’s back.')).toBeInTheDocument();
     const inUse = screen.getByText('In use for chat').closest('li')!;
     expect(inUse.querySelector('[data-model-name]')).toHaveTextContent('Acme Large');
@@ -329,7 +348,7 @@ describe('AI Management: default models', () => {
 
   it('says when nothing can be used yet', async () => {
     current = { ...config, automatic: { ...config.automatic, embedding: null } };
-    renderPage();
+    renderPage('#ai-defaults');
     const emb = await screen.findByRole('combobox', { name: 'Default Embeddings model' });
     expect(within(emb).getAllByRole('option')[0]).toHaveTextContent('Automatic — no model switched on');
   });
@@ -417,9 +436,114 @@ describe('AI Management: MICO360 AI’s own facts', () => {
   it('b5: Test names the model that answered, and says when another stood in', async () => {
     answers['POST /ai/models/m1/test'] = () =>
       json({ data: { ok: true, ms: 1500, reply: 'OK', model: 'qwen2.5:0.5b', substituted: "Requested model 'acme-large' is unavailable; processing on 'qwen2.5:0.5b' instead." } });
-    renderPage();
+    renderPage('#ai-models');
     fireEvent.click(await screen.findByRole('button', { name: 'Test acme-large' }));
     expect(await screen.findByText('Works · answered in 1.5 s by qwen2.5:0.5b')).toBeInTheDocument();
     expect(screen.getByText(/processing on 'qwen2\.5:0\.5b' instead/)).toBeInTheDocument();
+  });
+});
+
+describe('AI Management: at a glance, and the parts', () => {
+  const fact = (part: string) => document.querySelector(`[data-ai-fact="${part}"]`) as HTMLElement;
+  const problem = (id: string) => document.querySelector(`[data-ai-problem="${id}"]`) as HTMLElement | null;
+
+  it('says what is connected, on and in use, and opens the part', async () => {
+    current = longList;
+    renderPage();
+    await screen.findByRole('list', { name: 'AI at a glance' });
+    expect(fact('providers')).toHaveTextContent(/Providers connected1Working/);
+    expect(fact('models')).toHaveTextContent(/Models people can use1of 8 models offered/);
+    expect(fact('defaults')).toHaveTextContent(/Chat model nowAcme LargeAcme AI · chosen automatically/);
+    expect(document.querySelector('[data-ai-notices]')).toBeNull();
+    fireEvent.click(fact('models'));
+    expect(screen.getByRole('tab', { name: 'Models' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('list', { name: 'Acme AI models' })).toBeInTheDocument();
+    expect(screen.getByTestId('hash')).toHaveTextContent('#ai-models');
+  });
+
+  it('keeps the part in the address: Back returns to the one before, and a half-typed key is still there', async () => {
+    renderPage();
+    fireEvent.change(await screen.findByLabelText(/^API key/), { target: { value: 'sk-half' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Defaults' }));
+    expect(screen.getByRole('combobox', { name: 'Default Chat model' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Service' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }));
+    expect(screen.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText(/^API key/)).toHaveValue('sk-half');
+  });
+
+  it('the link System Settings uses still opens the AI features', async () => {
+    renderPage('#ai-features');
+    expect(await screen.findByRole('heading', { name: 'AI features' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Early warnings' })).toBeInTheDocument();
+  });
+
+  it('the arrow keys move between the parts', async () => {
+    renderPage();
+    const tab = await screen.findByRole('tab', { name: 'Providers' });
+    fireEvent.keyDown(tab, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Models' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Models' }), { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Features' })).toHaveFocus();
+  });
+
+  it('a provider that fails is named, with the way to its card', async () => {
+    current = { ...config, providers: [{ ...acme, lastSyncError: 'Could not reach the AI provider.' }] };
+    renderPage('#ai-defaults');
+    await screen.findByRole('list', { name: 'AI at a glance' });
+    expect(fact('providers')).toHaveTextContent('1 problem');
+    fireEvent.click(within(problem('provider-pr1')!).getByRole('button', { name: 'See the provider' }));
+    expect(screen.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById('ai-provider-pr1')).toHaveFocus();
+  });
+
+  it('no chat model on: says so, and leads to the models', async () => {
+    current = { ...config, models: [model('m1', 'acme-large')], automatic: { ...config.automatic, chat: null as unknown as string } };
+    renderPage();
+    await screen.findByRole('list', { name: 'AI at a glance' });
+    expect(fact('defaults')).toHaveTextContent('AI can’t answer without one');
+    fireEvent.click(within(problem('no-chat')!).getByRole('button', { name: 'Choose a model' }));
+    expect(screen.getByRole('switch', { name: 'Use acme-large' })).toBeInTheDocument();
+  });
+
+  it('nothing connected yet: one clear first step, from any part', async () => {
+    current = { providers: [], models: [], defaults: {}, automatic: {} } as unknown as typeof config;
+    renderPage('#ai-models');
+    expect(await screen.findByRole('heading', { name: 'No models yet' })).toBeInTheDocument();
+    fireEvent.click(within(problem('no-provider')!).getByRole('button', { name: 'Connect a provider' }));
+    expect(screen.getByRole('heading', { name: 'Connect your first AI provider' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Service')).toHaveFocus();
+    expect(problem('no-provider')).toBeNull(); // the part says it itself
+  });
+});
+
+describe('AI Management: models of several providers', () => {
+  const two = {
+    ...longList,
+    providers: [...longList.providers, { ...acme, id: 'pr2', name: 'Contoso AI', recommendedModelId: null as unknown as string }],
+    models: [...longList.models, model('c1', 'contoso-mini', { providerId: 'pr2', displayName: 'Contoso Mini' })],
+  };
+
+  it('one search looks through every provider', async () => {
+    current = two;
+    renderPage('#ai-models');
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search models' }), { target: { value: 'mini' } });
+    expect(within(screen.getByRole('list', { name: 'Contoso AI models' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Acme AI models' })).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'contoso' } });
+    expect(screen.queryByRole('list', { name: 'Acme AI models' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'nothing like it' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Show all models' }));
+    expect(screen.getByRole('list', { name: 'Acme AI models' })).toBeInTheDocument();
+  });
+
+  it('a provider’s card opens only its own models', async () => {
+    current = two;
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'See the models of Contoso AI' }));
+    expect(screen.getByRole('list', { name: 'Contoso AI models' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Acme AI models' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show models from' }), { target: { value: '' } });
+    expect(screen.getByRole('list', { name: 'Acme AI models' })).toBeInTheDocument();
   });
 });

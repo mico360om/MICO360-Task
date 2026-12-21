@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { AiSettingsPage } from './AiSettingsPage';
 import { useAuthStore } from '../stores/auth-store';
 import type { AiConfig } from '../api/ai';
@@ -12,7 +13,7 @@ function json(body: unknown, status = 200): Response {
 
 function withQuery(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
 }
 
 const config: AiConfig = {
@@ -51,7 +52,10 @@ afterEach(() => {
 /** The provider card (its address also appears in the Connect form, for the OpenAI preset). */
 const card = async () => within((await screen.findByText('…9999')).closest('[data-provider]') as HTMLElement);
 /** Unfold the switched-off models. */
-const showAll = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: /show 1 more model/i }));
+const showAll = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('tab', { name: 'Models' }));
+  await user.click(await screen.findByRole('button', { name: /show 1 more model/i }));
+};
 
 describe('AiSettingsPage', () => {
   it('lists providers and models, showing only the redacted key hint', async () => {

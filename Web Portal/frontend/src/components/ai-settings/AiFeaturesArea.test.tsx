@@ -49,9 +49,9 @@ describe('AI Management → AI features (1.41.0: one area for every AI switch)',
   it('groups the switches by Daily work, Projects, Meetings, Rooms and Language & files', async () => {
     renderIt();
     expect(await screen.findByRole('heading', { name: 'AI features' })).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Meetings' }); // its card loads on its own
     const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(titles).toEqual(['Daily work', 'Projects', 'Rooms', 'Language & files']);
-    expect(await screen.findByText('Meetings')).toBeInTheDocument();
+    expect(titles).toEqual(['Daily work', 'Projects', 'Meetings', 'Rooms', 'Language & files']);
     // Every key once, across all the groups.
     const keys = AI_FEATURE_GROUPS.flatMap((g) => g.rows.map((r) => r.key));
     expect(new Set(keys).size).toBe(keys.length);
@@ -70,5 +70,18 @@ describe('AI Management → AI features (1.41.0: one area for every AI switch)',
     expect(puts[0]!.url).toContain('/system-settings/aiFeature.translate');
     expect(puts[0]!.body).toEqual({ value: false });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Translate with AI' })).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('counts what is on in each group, and finds a switch by its name or what it does', async () => {
+    renderIt();
+    const daily = (await screen.findByRole('heading', { name: 'Daily work' })).closest('section')!;
+    expect(await within(daily).findByText('3 of 4 on')).toBeInTheDocument();
+    const search = screen.getByRole('searchbox', { name: 'Search AI features' });
+    await userEvent.type(search, 'handwritten');
+    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Inbox to tasks']);
+    await userEvent.clear(search);
+    await userEvent.type(search, 'zzz');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByRole('switch', { name: 'Morning brief' })).toBeInTheDocument();
   });
 });
