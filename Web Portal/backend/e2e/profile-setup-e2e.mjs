@@ -385,8 +385,8 @@ await block('C. User Management', async () => {
   await shot(page, 'C2-new-user-designation');
   check('…suggesting the ones already used', (await form.locator('datalist option').count()) > 0);
   await page.keyboard.press('Escape');
-  const refused = await api(admin, 'POST', '/users', { firstName: 'Lena', lastName: 'Fabrikam', username: 'lena.f', email: 'lena.f@fabrikam.test', password: 'Kite-Mango-Fern-Ripple-472', roleNames: ['EMPLOYEE'], companyIds: [companyId], primaryCompanyId: companyId });
-  check('the server refuses a staff account without one, in words', refused.status === 400 && /designation/i.test(JSON.stringify(refused.body)), JSON.stringify(refused.body));
+  const refused = await api(admin, 'POST', '/users', { firstName: 'Lena', lastName: 'Fabrikam', username: 'lena.f', email: 'lena.f@fabrikam.test', password: 'Kite-Mango-Fern-Ripple-472', roleNames: ['EMPLOYEE'], companyIds: [companyId], primaryCompanyId: companyId, jobTitle: ' ' });
+  check('the server refuses an empty one, in words', refused.status === 400 && /designation/i.test(JSON.stringify(refused.body)), JSON.stringify(refused.body));
   await page.goto(`${BASE}/admin/users`);
   await page.getByRole('button', { name: /^Edit sara$/ }).first().click();
   const edit = page.getByRole('dialog');

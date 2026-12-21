@@ -88,7 +88,7 @@ function startServer(hh, { keep, sweepMs = 3000 } = {}) {
     /* nothing to stop */
   }
   const env = { ...process.env, BDAY_HP: String(PORT), ...(keep ? { BDAY_KEEP_DB: '1' } : {}) };
-  const extra = [`BIRTHDAY_CLOCK_OFFSET_MS=${offsetTo(hh)}`, `BIRTHDAY_SWEEP_MS=${sweepMs}`, 'BIRTHDAY_SPREAD_MS=0', 'ADMIN_TWO_STEP=off'];
+  const extra = [`BIRTHDAY_CLOCK_OFFSET_MS=${offsetTo(hh)}`, `BIRTHDAY_SWEEP_MS=${sweepMs}`, 'BIRTHDAY_SPREAD_MS=0', 'ADMIN_TWO_STEP=off', 'TRAINING_TOUR_AUTO=off'] /* no first-sign-in windows over the pages */;
   // The mail folder survives a restart (bday-srv.sh clears it): keep a copy of what was sent.
   const saved = keep && fs.existsSync(MAIL) ? fs.readdirSync(MAIL).map((f) => [f, fs.readFileSync(path.join(MAIL, f))]) : [];
   console.log(execFileSync('bash', [SRV, NAME, DBP, ...extra], { env, encoding: 'utf8', timeout: 400_000 }).trim());

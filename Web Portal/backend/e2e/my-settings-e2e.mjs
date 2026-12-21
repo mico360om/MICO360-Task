@@ -167,7 +167,7 @@ await block('Profile header and Edit profile', async () => {
   const header = page.getByRole('region', { name: 'Your profile' });
   await header.getByRole('button', { name: 'Edit profile' }).waitFor();
   check('header shows the full name, not the username', await until(async () => (await header.textContent()).includes(`${omarMe.firstName} ${omarMe.lastName}`)), await header.textContent());
-  check('header asks for a photo', (await header.getByText('Add a photo so people recognise you').count()) === 1);
+  check('header asks for a photo', !!(await until(async () => (await header.getByText('Add your photo').count()) === 1)));
   await header.getByRole('button', { name: 'Edit profile' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit profile' });
   await dialog.waitFor();
