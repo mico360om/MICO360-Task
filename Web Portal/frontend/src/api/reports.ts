@@ -10,6 +10,8 @@ export interface ProjectPerformanceRow {
   completionPct: number;
   /** 1.23.5: how the project counts its completion (an older server sends none: by number). */
   completionBy?: 'COUNT' | 'WEIGHT';
+  /** Activity count: the changes recorded in the project (an older server sends none). */
+  activity?: number;
 }
 
 export interface UserWorkloadRow {
@@ -20,6 +22,8 @@ export interface UserWorkloadRow {
   assigned: number;
   completed: number;
   overdue: number;
+  /** Activity count: the changes this person made (an older server sends none). */
+  activity?: number;
 }
 
 export interface CompletionStats {
@@ -99,6 +103,9 @@ export function reportsApi(client: ApiClient) {
       client.get<{ data: UserWorkloadRow[] }>(`/reports/workload${queryString(filterParams(f))}`).then((r) => r.data),
     completion: (f: ReportFilters = {}) =>
       client.get<{ data: CompletionStats }>(`/reports/completion${queryString(filterParams(f))}`).then((r) => r.data),
+    /** Activity count (21 Dec 2026): how many changes the Activity page has for these filters and period. */
+    activity: (f: ReportFilters = {}) =>
+      client.get<{ data: { total: number } }>(`/reports/activity${queryString(filterParams(f))}`).then((r) => r.data),
     /** Daily time series: completion, overdue trend, burndown + weekly velocity over a date range. */
     timeSeries: (params: TimeSeriesParams = {}) =>
       client

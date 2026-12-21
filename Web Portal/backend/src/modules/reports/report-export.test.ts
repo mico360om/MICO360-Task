@@ -91,7 +91,7 @@ describe('reportSheets', () => {
       expect(s.notes?.join(' ')).toContain('Generated 1 Oct 2026, 10:00 (Asia/Muscat) by Aisha Khan');
     }
     const projects = sheets.find((s) => s.name === 'Projects')!;
-    expect(projects.columns.map((c) => c.header)).toEqual(['Project', 'Tasks', 'Completed', 'Overdue', 'Completion']);
+    expect(projects.columns.map((c) => c.header)).toEqual(['Project', 'Tasks', 'Completed', 'Overdue', 'Completion', 'Activity']);
     expect(projects.columns[4]!.kind).toBe('percent');
     // Alphabetical, Latin names before Arabic ones.
     expect(projects.rows.map((r) => r[0])).toEqual(['Rig inspection', 'مشروع الإطلاق']);

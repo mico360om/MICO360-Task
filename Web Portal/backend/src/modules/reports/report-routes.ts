@@ -84,7 +84,7 @@ const REPORTS: ReportDef[] = [
     title: 'Project Performance',
     file: 'project-performance',
     section: 'projects',
-    columns: ['projectId', 'projectName', 'total', 'completed', 'overdue', 'completionPct'],
+    columns: ['projectId', 'projectName', 'total', 'completed', 'overdue', 'completionPct', 'activity'],
     load: async (svc, filter) => (await svc.projectPerformanceReport(filter)) as unknown as Record<string, unknown>[],
   },
   {
@@ -92,7 +92,7 @@ const REPORTS: ReportDef[] = [
     title: 'User Workload',
     file: 'user-workload',
     section: 'workload',
-    columns: ['userId', 'username', 'name', 'assigned', 'completed', 'overdue'],
+    columns: ['userId', 'username', 'name', 'assigned', 'completed', 'overdue', 'activity'],
     load: async (svc, filter) => (await svc.workloadReport(filter)) as unknown as Record<string, unknown>[],
   },
 ];
@@ -329,6 +329,9 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   app.get('/reports/projects', adminOnly, async (req) => ({ data: await reportService.projectPerformanceReport(await filterOf(req)) }));
   app.get('/reports/workload', adminOnly, async (req) => ({ data: await reportService.workloadReport(await filterOf(req)) }));
   app.get('/reports/completion', adminOnly, async (req) => ({ data: await reportService.completionReport(await filterOf(req)) }));
+
+  // Activity count (owner, 21 Dec 2026): how many changes the Activity page has for these filters and period.
+  app.get('/reports/activity', adminOnly, async (req) => ({ data: await reportService.activityReport(await filterOf(req)) }));
 
   // Time series (completion / overdue trend, burndown, velocity) over a ?from&to[&projectId&userId] range.
   app.get('/reports/timeseries', adminOnly, async (req) => ({ data: await reportService.timeSeriesReport(await rangeOf(req)) }));

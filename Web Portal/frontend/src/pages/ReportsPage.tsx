@@ -220,6 +220,8 @@ export function ReportsPage() {
   const statusQ = useQuery({ queryKey: ['report-status', filters], queryFn: () => reportsApi(apiClient).status(filters), ...keep });
   const workloadQ = useQuery({ queryKey: ['report-workload', filters], queryFn: () => reportsApi(apiClient).workload(filters), ...keep });
   const completionQ = useQuery({ queryKey: ['report-completion', filters], queryFn: () => reportsApi(apiClient).completion(filters), ...keep });
+  // Activity count (owner, 21 Dec 2026): what the Activity page recorded, for the same period and filters.
+  const activityQ = useQuery({ queryKey: ['report-activity', filters], queryFn: () => reportsApi(apiClient).activity(filters), ...keep });
   // Speed (Dec 2026, audit fix 5): the project picker lists the projects the viewer can see (the project list). The people
   // picker lists the scoped workload's people — exactly whom the reports accept (a company Manager's colleagues, a picked
   // company's people) — read for the same period and project but without the person filter (no person filter: the
@@ -429,13 +431,14 @@ export function ReportsPage() {
               {tx('Include archived')}</label>
           </div>
 
-          {/* Summary tiles: two to a row on a phone, four on a wide screen (as on Management). */}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {/* Summary tiles: two to a row on a phone, five on a wide screen (the last one fills its row on a phone). */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5 [&>*:last-child]:max-lg:col-span-2">
             <StatTile label={tx('Total tasks')} value={totals.total} tone="brand" hint={plural(rows.length, { one: '{count} project', other: '{count} projects' })} />
             <StatTile label={tx('Completed')} value={totals.completed} tone="done" hint={tx('{percent}% completion', { percent: completionPct })} />
             <StatTile label={tx('Overdue')} value={totals.overdue} tone="overdue" hint={totals.total ? tx('{percent}% of tasks', { percent: Math.round((totals.overdue / totals.total) * 100) }) : '—'} />
             {/* A rate needs something to rate: "—" until a task with a due date is done, not a 0% that reads as a failure. */}
             <StatTile label={tx('On-time rate')} value={rated ? `${completion.onTimeRate}%` : '—'} tone="info" hint={rated ? tx('{onTime} on time · {late} late', { onTime: completion.onTime, late: completion.late }) : completion ? tx('Nothing delivered yet') : undefined} />
+            <StatTile label={tx('Activity')} value={activityQ.data?.total ?? '—'} tone="brand" hint={tx('Changes recorded in this period')} />
           </div>
 
           {/* Status breakdown + completion timeliness */}
@@ -542,6 +545,7 @@ export function ReportsPage() {
                     <th className="p-3 text-end">{tx('Pending')}</th>
                     <th className="p-3 text-end">{tx('Overdue')}</th>
                     <th className="p-3">{tx('Completion')}</th>
+                    <th className="p-3 text-end">{tx('Activity')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -556,6 +560,7 @@ export function ReportsPage() {
                         <PctBar pct={r.completionPct} />
                         {r.completionBy === 'WEIGHT' ? <span className="mt-0.5 block text-[11px] text-ink-2">{tx('by weight')}</span> : null}
                       </td>
+                      <td className="p-3 text-end tabular-nums">{r.activity ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -586,6 +591,7 @@ export function ReportsPage() {
                     <th className="p-3 text-end">{tx('Completed')}</th>
                     <th className="p-3 text-end">{tx('Overdue')}</th>
                     <th className="p-3">{tx('Completion')}</th>
+                    <th className="p-3 text-end">{tx('Activity')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -601,6 +607,7 @@ export function ReportsPage() {
                       <td className={`p-3 text-end tabular-nums ${STATUS_CLASS.DONE.text}`}>{w.completed}</td>
                       <td className={`p-3 text-end tabular-nums ${OVERDUE_CLASS.text}`}>{w.overdue}</td>
                       <td className="p-3"><PctBar pct={w.assigned ? Math.round((w.completed / w.assigned) * 100) : 0} /></td>
+                      <td className="p-3 text-end tabular-nums">{w.activity ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>

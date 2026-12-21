@@ -24,9 +24,9 @@ const svc = createReportService({ data: { getTasks: async () => tasks, getUsers:
 describe('department figures (Reports → Departments)', () => {
   it('per group of projects: open, overdue, done and the on-time rate, inside the filter’s scope', async () => {
     const out = await svc.groupFigures({}, new Map([['eng', new Set(['pa'])], ['ops', new Set(['pa', 'pb'])], ['empty', new Set<string>()]]));
-    expect(out.get('eng')).toEqual({ total: 3, open: 1, overdue: 1, done: 2, onTimeRate: 50 });
-    expect(out.get('ops')).toEqual({ total: 4, open: 2, overdue: 1, done: 2, onTimeRate: 50 });
-    expect(out.get('empty')).toEqual({ total: 0, open: 0, overdue: 0, done: 0, onTimeRate: 0 });
+    expect(out.get('eng')).toEqual({ total: 3, open: 1, overdue: 1, done: 2, onTimeRate: 50, activity: 0 });
+    expect(out.get('ops')).toEqual({ total: 4, open: 2, overdue: 1, done: 2, onTimeRate: 50, activity: 0 });
+    expect(out.get('empty')).toEqual({ total: 0, open: 0, overdue: 0, done: 0, onTimeRate: 0, activity: 0 });
     const scoped = await svc.groupFigures({ projectIds: ['pb'] }, new Map([['ops', new Set(['pa', 'pb'])]]));
     expect(scoped.get('ops')!.total).toBe(1); // a project outside the viewer's scope never counts
   });

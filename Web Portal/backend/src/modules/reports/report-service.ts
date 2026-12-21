@@ -79,6 +79,8 @@ export interface GroupFigures {
   overdue: number;
   done: number;
   onTimeRate: number;
+  /** Activity count (21 Dec 2026): the changes recorded in the group's projects. */
+  activity: number;
 }
 
 /** Department Management: a set to keep (only) or to leave out (except). */
@@ -154,6 +156,18 @@ export function statusBreakdown(tasks: ReportTask[]): Record<string, number> {
   return out;
 }
 
+/**
+ * Activity count (owner, 21 Dec 2026): how many lines of the Activity page fall in the report — grouped by project and
+ * person. `userId` is null for what an automatic rule did (the Activity page names the rule, not the administrator).
+ */
+export interface ActivityCount {
+  projectId: string | null;
+  userId: string | null;
+  count: number;
+}
+
+const sumActivity = (rows: ActivityCount[]) => rows.reduce((n, r) => n + r.count, 0);
+
 export interface ProjectPerformance {
   projectId: string;
   projectName: string;
@@ -164,6 +178,8 @@ export interface ProjectPerformance {
   completionPct: number;
   /** 1.23.5: how it is counted (absent: by number). */
   completionBy?: 'COUNT' | 'WEIGHT';
+  /** Activity count: the changes recorded in the project. */
+  activity?: number;
 }
 
 export function projectPerformance(tasks: ReportTask[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date(), rules: PeriodRules = allTime(timeZone, now)): ProjectPerformance[] {
@@ -201,6 +217,8 @@ export interface UserWorkload {
   assigned: number;
   completed: number;
   overdue: number;
+  /** Activity count: the changes this person made. */
+  activity?: number;
 }
 
 export function userWorkload(tasks: ReportTask[], users: ReportUser[], timeZone: string = defaultCompanyTimeZone(), now: Date = new Date(), rules: PeriodRules = allTime(timeZone, now)): UserWorkload[] {
@@ -267,7 +285,20 @@ export interface ReportScope {
   doneSince?: Date;
 }
 
+/** Activity count: which lines of the Activity page to count (exact, not a superset). */
+export interface ActivityCountScope {
+  /** Only these projects (then nothing outside a project either). */
+  projectIds?: string[] | null;
+  /** Only what this person did. */
+  userId?: string;
+  from?: Date;
+  /** Exclusive. */
+  before?: Date;
+}
+
 export interface ReportDataSource {
+  /** Activity count; absent (some tests): none. */
+  getActivity?(scope: ActivityCountScope): Promise<ActivityCount[]>;
   getTasks(scope?: ReportScope): Promise<ReportTask[]>;
   getUsers(): Promise<ReportUser[]>;
 }
@@ -308,20 +339,46 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
   const tasksFor = async (filter?: ReportFilter, rules: PeriodRules = rulesFor(filter)) =>
     applyReportFilter(await data.getTasks(scopeOf(filter)), filter).filter(rules.counts);
 
+  /**
+   * Activity count (owner, 21 Dec 2026): the lines of the Activity page in the report's period, projects and departments;
+   * with a team member, only what they did. An archived task's lines count too: they happened.
+   */
+  async function activityFor(filter: ReportFilter = {}): Promise<ActivityCount[]> {
+    if (!data.getActivity) return [];
+    const { projectIds, userId } = scopeOf(filter) ?? {};
+    const one = filter.projectId;
+    const only = one ? (projectIds && !projectIds.includes(one) ? [] : [one]) : projectIds;
+    const period = periodOf(filter);
+    const rows = await data.getActivity({
+      ...(only ? { projectIds: only } : {}),
+      ...(userId ? { userId } : {}),
+      ...(period ? { from: zonedStartOfDay(period.from, timeZone), before: zonedStartOfDay(shiftDayKey(period.to, 1), timeZone) } : {}),
+    });
+    const dept = filter.departmentProjects;
+    return dept ? rows.filter((r) => r.projectId !== null && keptBy(dept, r.projectId)) : rows;
+  }
+  async function activityReport(filter?: ReportFilter): Promise<{ total: number }> {
+    return { total: sumActivity(await activityFor(filter)) };
+  }
+
   async function taskStatusReport(filter?: ReportFilter): Promise<Record<string, number>> {
     return statusBreakdown(await tasksFor(filter));
   }
   async function projectPerformanceReport(filter?: ReportFilter): Promise<ProjectPerformance[]> {
     const rules = rulesFor(filter);
-    return projectPerformance(await tasksFor(filter, rules), timeZone, now(), rules);
+    const [tasks, activity] = await Promise.all([tasksFor(filter, rules), activityFor(filter)]);
+    return projectPerformance(tasks, timeZone, now(), rules).map((p) => ({ ...p, activity: sumActivity(activity.filter((a) => a.projectId === p.projectId)) }));
   }
   async function workloadReport(filter?: ReportFilter): Promise<UserWorkload[]> {
     const rules = rulesFor(filter);
-    const [tasks, users] = await Promise.all([tasksFor(filter, rules), data.getUsers()]);
+    const [tasks, users, activity] = await Promise.all([tasksFor(filter, rules), data.getUsers(), activityFor(filter)]);
     // companies: with a picked company, its people and whoever has a task in its projects.
     const shown = filter?.peopleIds ? new Set([...filter.peopleIds, ...tasks.flatMap((t) => t.assigneeIds)]) : null;
     const rows = (shown ? users.filter((u) => shown.has(u.id)) : users).filter((u) => keptBy(filter?.departmentPeople, u.id));
-    return userWorkload(tasks, filter?.userId ? rows.filter((u) => u.id === filter.userId) : rows, timeZone, now(), rules);
+    return userWorkload(tasks, filter?.userId ? rows.filter((u) => u.id === filter.userId) : rows, timeZone, now(), rules).map((w) => ({
+      ...w,
+      activity: sumActivity(activity.filter((a) => a.userId === w.userId)),
+    }));
   }
   async function completionReport(filter?: ReportFilter): Promise<CompletionStats> {
     const rules = rulesFor(filter);
@@ -377,16 +434,16 @@ export function createReportService({ data, timeZone = defaultCompanyTimeZone(),
    */
   async function groupFigures(filter: ReportFilter, groups: ReadonlyMap<string, ReadonlySet<string>>): Promise<Map<string, GroupFigures>> {
     const rules = rulesFor(filter);
-    const all = await tasksFor(filter, rules);
+    const [all, activity] = await Promise.all([tasksFor(filter, rules), activityFor(filter)]);
     const out = new Map<string, GroupFigures>();
     for (const [key, projects] of groups) {
       const ts = all.filter((t) => projects.has(t.projectId));
       const c = completionStats(ts, timeZone, rules);
-      out.set(key, { total: ts.length, open: ts.length - c.completed, overdue: ts.filter(rules.overdue).length, done: c.completed, onTimeRate: c.onTimeRate });
+      out.set(key, { total: ts.length, open: ts.length - c.completed, overdue: ts.filter(rules.overdue).length, done: c.completed, onTimeRate: c.onTimeRate, activity: sumActivity(activity.filter((a) => a.projectId !== null && projects.has(a.projectId))) });
     }
     return out;
   }
-  return { taskStatusReport, projectPerformanceReport, workloadReport, completionReport, timeSeriesReport, taskListReport, groupFigures, timeZone };
+  return { taskStatusReport, projectPerformanceReport, workloadReport, completionReport, timeSeriesReport, taskListReport, activityReport, groupFigures, timeZone };
 }
 
 export type ReportService = ReturnType<typeof createReportService>;

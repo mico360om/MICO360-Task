@@ -31,7 +31,7 @@ export interface DepartmentReportMeta {
 
 const headers = (lang: Lang) => {
   const { t } = words(lang);
-  return [t('Department'), t('Company'), t('Heads'), t('People'), t('Projects'), t('Open'), t('Overdue'), t('Done'), t('On time')];
+  return [t('Department'), t('Company'), t('Heads'), t('People'), t('Projects'), t('Open'), t('Overdue'), t('Done'), t('On time'), t('Activity')];
 };
 
 const cells = (r: DepartmentReportRow, lang: Lang) => {
@@ -52,7 +52,7 @@ export function departmentReportXlsx(rows: DepartmentReportRow[], meta: Departme
   const { t } = words(lang);
   const h = headers(lang);
   const columns: XlsxColumn[] = h.map((header, i) => ({ header, ...(i >= 3 ? { kind: i === 8 ? ('percent' as const) : ('integer' as const) } : {}) }));
-  const data: XlsxValue[][] = rows.map((r) => [...cells(r, lang), r.people, r.projects, r.open, r.overdue, r.done, r.onTimeRate]);
+  const data: XlsxValue[][] = rows.map((r) => [...cells(r, lang), r.people, r.projects, r.open, r.overdue, r.done, r.onTimeRate, r.activity]);
   return buildXlsx([{ name: t('Departments'), title: t('Departments report'), notes: notes(meta, lang), columns, rows: data }], { title: t('Departments report'), brand: BRAND, ...(lang === 'ar' ? { lang } : {}) }, meta.generatedAt);
 }
 
@@ -67,7 +67,7 @@ export function departmentReportPdf(rows: DepartmentReportRow[], meta: Departmen
   doc.heading(t('Departments report'));
   for (const line of notes(meta, lang)) doc.text(line);
   const columns: TableColumn[] = headers(lang).map((header, i) => ({ header, ...(i >= 3 ? { align: 'right' as const, nowrap: true } : {}) }));
-  if (rows.length) doc.table(columns, rows.map((r) => [...cells(r, lang), String(r.people), String(r.projects), String(r.open), String(r.overdue), String(r.done), `${r.onTimeRate}%`]), { wide: 0 });
+  if (rows.length) doc.table(columns, rows.map((r) => [...cells(r, lang), String(r.people), String(r.projects), String(r.open), String(r.overdue), String(r.done), `${r.onTimeRate}%`, String(r.activity)]), { wide: 0 });
   else doc.text(t('No departments yet.'));
   return doc.build();
 }

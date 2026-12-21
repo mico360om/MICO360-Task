@@ -81,8 +81,8 @@ describe('Report routes (admin only)', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="project-performance-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = csvLines(res.body);
-    expect(lines[0]).toBe('projectId,projectName,total,completed,overdue,completionPct');
-    expect(lines[1]).toBe('p1,MICO,2,1,0,50');
+    expect(lines[0]).toBe('projectId,projectName,total,completed,overdue,completionPct,activity');
+    expect(lines[1]).toBe('p1,MICO,2,1,0,50,0');
   });
 
   it('applies the on-screen project and team filters to reports and every export', async () => {
@@ -91,12 +91,12 @@ describe('Report routes (admin only)', () => {
     expect(projects.json().data.map((r: { projectId: string }) => r.projectId)).toEqual(['p2']);
 
     const csv = await app.inject({ method: 'GET', url: '/api/v1/reports/projects.csv?projectId=p2', headers: admin });
-    expect(csvLines(csv.body).filter(Boolean).slice(1)).toEqual(['p2,RIG,1,0,0,0']);
+    expect(csvLines(csv.body).filter(Boolean).slice(1)).toEqual(['p2,RIG,1,0,0,0,0']);
 
     const workload = await app.inject({ method: 'GET', url: '/api/v1/reports/workload.csv?userId=u2', headers: admin });
     // The person's name is in the file, as it is in the Excel version (a username alone says little).
-    expect(csvLines(workload.body).filter(Boolean)[0]).toBe('userId,username,name,assigned,completed,overdue');
-    expect(csvLines(workload.body).filter(Boolean).slice(1)).toEqual(['u2,omar,Omar Ahmed,1,0,0']);
+    expect(csvLines(workload.body).filter(Boolean)[0]).toBe('userId,username,name,assigned,completed,overdue,activity');
+    expect(csvLines(workload.body).filter(Boolean).slice(1)).toEqual(['u2,omar,Omar Ahmed,1,0,0,0']);
 
     const status = await app.inject({ method: 'GET', url: '/api/v1/reports/status.xls?projectId=p1&userId=u1', headers: admin });
     expect(status.statusCode).toBe(200);
@@ -324,7 +324,7 @@ describe('Department Management: the Department filter and the Departments tab',
     const workload = await a.inject({ method: 'GET', url: '/api/v1/reports/workload?departmentIds=none', headers: await admin() });
     expect(workload.json().data.map((r: { userId: string }) => r.userId)).toEqual(['u2']);
     const csv = await a.inject({ method: 'GET', url: '/api/v1/reports/projects.csv?departmentIds=none', headers: await admin() });
-    expect(csvLines(csv.body).filter(Boolean).slice(1)).toEqual(['p2,RIG,1,0,0,0']);
+    expect(csvLines(csv.body).filter(Boolean).slice(1)).toEqual(['p2,RIG,1,0,0,0,0']);
     expect((await a.inject({ method: 'GET', url: '/api/v1/reports/projects?departmentIds=%3Cscript%3E', headers: await admin() })).statusCode).toBe(400);
   });
 

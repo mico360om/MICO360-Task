@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { ReportDataSource, ReportScope } from './report-service';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { effectiveWeight, weightDefaultsOf } from '../project-health/completion';
@@ -70,6 +70,28 @@ export function createPrismaReportDataSource(prisma: PrismaClient): ReportDataSo
         categories: t.categories.map((c) => c.category).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en')).map((c) => c.name),
         fields: t.fieldValues.map((v) => ({ ...v.field, value: v.value })),
       }));
+    },
+    /**
+     * Activity count (21 Dec 2026): the Activity page's lines (never a deleted project's), counted in the database by
+     * project and person. A rule's lines have no person: the page names the rule, not the administrator it acted as.
+     */
+    async getActivity(scope) {
+      if (scope.projectIds && scope.projectIds.length === 0) return [];
+      const and: Prisma.Sql[] = [scope.projectIds ? Prisma.sql`p.id IN (${Prisma.join(scope.projectIds)}) AND p.deletedAt IS NULL` : Prisma.sql`(a.projectId IS NULL OR p.deletedAt IS NULL)`];
+      if (scope.userId) and.push(Prisma.sql`a.userId = ${scope.userId}`);
+      if (scope.from) and.push(Prisma.sql`a.createdAt >= ${scope.from}`);
+      if (scope.before) and.push(Prisma.sql`a.createdAt < ${scope.before}`);
+      const rows = await prisma.$queryRaw<Array<{ projectId: string | null; userId: string; byRule: number | bigint; n: number | bigint }>>`
+        SELECT x.projectId, x.userId, x.byRule, COUNT(*) AS n
+        FROM (
+          SELECT a.projectId, a.userId, (JSON_EXTRACT(a.meta, '$.byRule.id') IS NOT NULL) AS byRule
+          FROM task_activity a LEFT JOIN projects p ON p.id = a.projectId
+          WHERE ${Prisma.join(and, ' AND ')}
+        ) x
+        GROUP BY x.projectId, x.userId, x.byRule`;
+      return rows
+        .map((r) => ({ projectId: r.projectId, userId: Number(r.byRule) ? null : r.userId, count: Number(r.n) }))
+        .filter((r) => !scope.userId || r.userId !== null);
     },
     async getUsers() {
       // 1.23: client accounts are never a row of the staff reports.

@@ -93,6 +93,8 @@ export interface DepartmentReportRow {
   overdue: number;
   done: number;
   onTimeRate: number;
+  /** Activity count (an older server sends none). */
+  activity?: number;
 }
 
 export interface DepartmentInput {

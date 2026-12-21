@@ -57,6 +57,7 @@ export function DepartmentReport({ filters }: { filters: ReportFilters }) {
               <th className="p-3 text-end">{t('Overdue')}</th>
               <th className="p-3 text-end">{t('Done')}</th>
               <th className="p-3 text-end">{t('On-time rate')}</th>
+              <th className="p-3 text-end">{t('Activity')}</th>
             </tr>
           </thead>
           <tbody>
@@ -74,6 +75,7 @@ export function DepartmentReport({ filters }: { filters: ReportFilters }) {
                 <td className="p-3 text-end tabular-nums">{r.overdue}</td>
                 <td className="p-3 text-end tabular-nums">{r.done}</td>
                 <td className="p-3 text-end tabular-nums">{r.done ? `${r.onTimeRate}%` : '—'}</td>
+                <td className="p-3 text-end tabular-nums">{r.activity ?? '—'}</td>
               </tr>
             ))}
           </tbody>

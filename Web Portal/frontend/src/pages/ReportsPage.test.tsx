@@ -447,13 +447,33 @@ describe('ReportsPage exports', () => {
 });
 
 describe('ReportsPage layout', () => {
-  it('sets the four summary tiles two to a row on a phone (four on a wide screen), as Management does', async () => {
+  it('sets the five summary tiles two to a row on a phone (five on a wide screen), the last one filling its row', async () => {
     renderPage();
     const tile = await screen.findByText('Total tasks');
     const grid = tile.closest('.grid')!;
     expect(grid).toHaveTextContent('On-time rate');
     expect(grid.className).toMatch(/(^|\s)grid-cols-2(\s|$)/);
-    expect(grid.className).toMatch(/lg:grid-cols-4/);
+    expect(grid.className).toMatch(/lg:grid-cols-5/);
+  });
+
+  it('shows the activity count: a tile, and a column for each project and each person', async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const u = String(input);
+      const json = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (u.includes('/reports/activity')) return json({ total: 342 });
+      if (u.includes('/reports/projects')) return json([{ projectId: 'p1', projectName: 'Contoso', total: 4, completed: 1, overdue: 0, completionPct: 25, activity: 57 }]);
+      if (u.includes('/reports/workload')) return json([{ userId: 'u1', username: 'amal', assigned: 2, completed: 1, overdue: 0, activity: 23 }]);
+      return real(input, init);
+    }));
+    renderPage();
+    const tile = (await screen.findByText('Changes recorded in this period')).parentElement!.parentElement!;
+    await waitFor(() => expect(tile).toHaveTextContent('342'));
+    for (const [table, count] of [['Project progress', '57'], ['Employee workload', '23']] as const) {
+      const region = screen.getByLabelText(table);
+      expect(within(region).getByRole('columnheader', { name: 'Activity' })).toBeInTheDocument();
+      expect(within(region).getByRole('cell', { name: count })).toBeInTheDocument();
+    }
   });
 
   it('on a phone sets the two filters side by side under their label instead of a ragged wrap', async () => {

@@ -25,6 +25,8 @@ export interface ReportBundle {
   workload: UserWorkload[];
   series: TimeSeriesResult;
   tasks: TaskListRow[];
+  /** Activity count (21 Dec 2026): the changes recorded in the report's period and filters. */
+  activity?: { total: number };
 }
 
 export interface ReportMeta {
@@ -83,15 +85,16 @@ function withoutMarks(sheets: XlsxSheet[]): XlsxSheet[] {
 
 /** Load everything a report needs, with one set of filters. */
 export async function loadReportBundle(svc: ReportService, opts: { filter: ReportFilter; from: string; to: string }): Promise<ReportBundle> {
-  const [completion, status, projects, workload, series, tasks] = await Promise.all([
+  const [completion, status, projects, workload, series, tasks, activity] = await Promise.all([
     svc.completionReport(opts.filter),
     svc.taskStatusReport(opts.filter),
     svc.projectPerformanceReport(opts.filter),
     svc.workloadReport(opts.filter),
     svc.timeSeriesReport({ ...opts.filter, from: opts.from, to: opts.to }),
     svc.taskListReport(opts.filter),
+    svc.activityReport(opts.filter),
   ]);
-  return { completion, status, projects, workload, series, tasks };
+  return { completion, status, projects, workload, series, tasks, activity };
 }
 
 /** Sections whose numbers depend on the trend period (the rest cover all time). */
@@ -187,6 +190,7 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
           [L('Completed late'), b.completion.late],
           [L('On-time completion (%)'), b.completion.onTimeRate],
           [L('Average completed per week'), b.series.velocityPerWeek],
+          [L('Activity'), b.activity?.total ?? 0],
         ],
       });
     } else if (section === 'status') {
@@ -204,16 +208,16 @@ export function reportSheets(b: ReportBundle, meta: ReportMeta, sections: Report
         name: L('Projects'),
         title: titled('projects'),
         notes,
-        columns: [{ header: L('Project') }, { header: L('Tasks'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }, { header: L('Completion'), kind: 'percent' }],
-        rows: byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, p.total, p.completed, p.overdue, p.completionPct]),
+        columns: [{ header: L('Project') }, { header: L('Tasks'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }, { header: L('Completion'), kind: 'percent' }, { header: L('Activity'), kind: 'integer' }],
+        rows: byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, p.total, p.completed, p.overdue, p.completionPct, p.activity ?? 0]),
       });
     } else if (section === 'workload') {
       sheets.push({
         name: L('Team workload'),
         title: titled('workload'),
         notes,
-        columns: [{ header: L('Team member') }, { header: L('Username') }, { header: L('Assigned'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Open'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }],
-        rows: byName(b.workload, (w) => w.name).map((w) => [w.name, w.username, w.assigned, w.completed, w.assigned - w.completed, w.overdue]),
+        columns: [{ header: L('Team member') }, { header: L('Username') }, { header: L('Assigned'), kind: 'integer' }, { header: L('Completed'), kind: 'integer' }, { header: L('Open'), kind: 'integer' }, { header: L('Overdue'), kind: 'integer' }, { header: L('Activity'), kind: 'integer' }],
+        rows: byName(b.workload, (w) => w.name).map((w) => [w.name, w.username, w.assigned, w.completed, w.assigned - w.completed, w.overdue, w.activity ?? 0]),
       });
     } else if (section === 'trend') {
       sheets.push({
@@ -327,6 +331,7 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
           { label: L('Open'), value: String(total - b.completion.completed), tone: 'muted' },
           { label: L('Overdue'), value: String(overdue), tone: overdue ? 'danger' : 'muted' },
           { label: L('On-time completion'), value: `${b.completion.onTimeRate}%`, note: L('{onTime} on time · {late} late', { onTime: b.completion.onTime, late: b.completion.late }), tone: 'brand' },
+          { label: L('Activity'), value: String(b.activity?.total ?? 0), tone: 'muted' },
         ]);
         doc.keyValue(L('Average completed per week'), `${b.series.velocityPerWeek} (${day(b.series.from)} – ${day(b.series.to)})`);
       });
@@ -339,16 +344,16 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
         else doc.barList(rows.map((r) => ({ label: `${categoryLabel(r.category, lang)} · ${pct(r.count, sum)}%`, value: r.count, color: CATEGORY_COLOR[r.category] ?? BRAND })));
       });
     } else if (section === 'projects') {
-      const cols: TableColumn[] = [{ header: L('Project') }, { header: L('Tasks'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Overdue'), align: 'right' }, { header: L('Completion'), align: 'right' }];
-      const rows = byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, String(p.total), String(p.completed), String(p.overdue), `${p.completionPct}%`]);
+      const cols: TableColumn[] = [{ header: L('Project') }, { header: L('Tasks'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Overdue'), align: 'right' }, { header: L('Completion'), align: 'right' }, { header: L('Activity'), align: 'right' }];
+      const rows = byName(b.projects, (p) => p.projectName).map((p) => [p.projectName, String(p.total), String(p.completed), String(p.overdue), `${p.completionPct}%`, String(p.activity ?? 0)]);
       doc.section(() => {
         heading('projects', doc.tableHeight(cols, rows, { firstRows: 2 }));
         if (rows.length === 0) empty();
         else doc.table(cols, rows, { cellColor: (r, c) => (c === 3 && rows[r]![3] !== '0' ? DANGER : null) });
       });
     } else if (section === 'workload') {
-      const cols: TableColumn[] = [{ header: L('Team member') }, { header: L('Assigned'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Open'), align: 'right' }, { header: L('Overdue'), align: 'right' }];
-      const rows = byName(b.workload, (w) => w.name).map((w) => [w.name, String(w.assigned), String(w.completed), String(w.assigned - w.completed), String(w.overdue)]);
+      const cols: TableColumn[] = [{ header: L('Team member') }, { header: L('Assigned'), align: 'right' }, { header: L('Completed'), align: 'right' }, { header: L('Open'), align: 'right' }, { header: L('Overdue'), align: 'right' }, { header: L('Activity'), align: 'right' }];
+      const rows = byName(b.workload, (w) => w.name).map((w) => [w.name, String(w.assigned), String(w.completed), String(w.assigned - w.completed), String(w.overdue), String(w.activity ?? 0)]);
       doc.section(() => {
         heading('workload', doc.tableHeight(cols, rows, { firstRows: 2 }));
         if (rows.length === 0) empty();

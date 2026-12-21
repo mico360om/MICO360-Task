@@ -605,5 +605,6 @@
     "few": "{shown} من {count} مشاريع",
     "many": "{shown} من {count} مشروعًا",
     "other": "{shown} من {count} مشروع"
-  }
+  },
+  "Changes recorded in this period": "التغييرات المسجلة في هذه الفترة"
 }
