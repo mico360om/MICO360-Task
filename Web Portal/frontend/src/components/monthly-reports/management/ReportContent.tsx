@@ -230,18 +230,18 @@ export function MonthOnMonth({ rows, month, inside = false }: { rows: MonthOnMon
         <thead>
           <tr className="border-b border-line text-xs text-ink-2">
             <th scope="col" className="py-1 text-start font-medium">{t('Figure')}</th>
-            <th scope="col" className="py-1 text-end font-medium">{now}</th>
-            <th scope="col" className="py-1 text-end font-medium">{prev}</th>
-            <th scope="col" className="py-1 text-end font-medium">{t('Change')}</th>
+            <th scope="col" className="py-1 ps-3 text-end align-bottom font-medium">{now}</th>
+            <th scope="col" className="py-1 ps-3 text-end align-bottom font-medium">{prev}</th>
+            <th scope="col" className="py-1 ps-3 text-end align-bottom font-medium">{t('Change')}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-line/60" data-mom-row={r.key}>
               <th scope="row" className="py-1 text-start font-normal text-ink">{tileWord(r.key, r.label)}</th>
-              <td className="py-1 text-end tabular-nums" dir="ltr">{fmtNumber(r.now)}</td>
-              <td className="py-1 text-end tabular-nums text-ink-2" dir="ltr">{r.last === null ? '—' : fmtNumber(r.last)}</td>
-              <td className={`py-1 text-end tabular-nums ${r.good === true ? 'text-success' : r.good === false ? 'text-danger' : 'text-ink-2'}`}>
+              <td className="py-1 ps-3 text-end tabular-nums"><span dir="ltr">{fmtNumber(r.now)}</span></td>
+              <td className="py-1 ps-3 text-end tabular-nums text-ink-2"><span dir="ltr">{r.last === null ? '—' : fmtNumber(r.last)}</span></td>
+              <td className={`py-1 ps-3 text-end tabular-nums ${r.good === true ? 'text-success' : r.good === false ? 'text-danger' : 'text-ink-2'}`}>
                 <span dir="ltr">{changeText(r)}</span>
                 {r.good !== null ? <span className="sr-only"> ({r.good ? t('better') : t('worse')})</span> : null}
               </td>
