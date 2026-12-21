@@ -90,6 +90,7 @@ export function createMemoryReportStore(seed: {
   const assignments: AssignmentRow[] = [];
   const settings = new Map<string, ScopeSettingsRow>();
   const distribution = new Map<string, DistributionRow[]>();
+  const claims = new Set<string>();
   const reports: MemoryReport[] = clone(seed.reports ?? []).map((r) => ({ ...REPORT_DEFAULTS(at), ...r }));
   const events: Array<ReportEventRow & { at: Date }> = [];
   const files: ReportFileRow[] = [];
@@ -415,6 +416,9 @@ export function createMemoryReportStore(seed: {
     async sends(rid) {
       return clone(sends.filter((s) => s.reportId === rid).reverse());
     },
+    async claimedKeys(prefix) {
+      return [...claims].filter((k) => k.startsWith(prefix));
+    },
     async setManagementPdfKey(mid, pdfKey) {
       const m = management.find((x) => x.id === mid);
       if (m) m.pdfKey = pdfKey;
@@ -434,6 +438,8 @@ export function createMemoryReportStore(seed: {
 
   return {
     store,
+    /** The once-only claims (reminder_logs), for a test's claimKey. */
+    claims,
     /** Test helpers: what was written. */
     reports: () => clone(reports),
     events: () => clone(events),

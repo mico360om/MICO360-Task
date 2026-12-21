@@ -72,7 +72,7 @@ function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxB
   const mails: Array<{ to: string; content: EmailContent; template: string; opts?: MailOptions }> = [];
   const notices: Array<{ userId: string; type: string; entityType: string; entityId: string; title: string; noEmail: boolean }> = [];
   const audits: Array<{ action: string; userId: string | null; newValue?: unknown }> = [];
-  const claimed = new Set<string>();
+  const claimed = mem.claims;
   let failFor: string | null = null;
   let renders = 0;
   const deps: ManagementServiceDeps = {
@@ -480,6 +480,58 @@ describe('approval before sending (owner, 21 Dec 2026)', () => {
     expect(await w.mem.store.sends(m.id)).toHaveLength(1);
   });
 
+  it('a month approved after the next one began still goes, once; the setup page shows it waits', async () => {
+    const w = world();
+    const co = 'company:co-c';
+    await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.autoRun('2027-04-10');
+    const m = w.mem.management().find((x) => x.scopeKey === co)!;
+    // May: March is not last month any more, and was never approved.
+    await w.svc.autoRun('2027-05-12');
+    expect(w.mails).toEqual([]);
+    expect(await nextSending(w.mem.store, co, 10, '2027-05-12')).toMatchObject({ month: '2027-04', waiting: [{ month: '2027-03', version: 1, approved: false }] });
+    await w.svc.approve(ADMIN, m.id, m.rev);
+    expect((await nextSending(w.mem.store, co, 10, '2027-05-12')).waiting).toEqual([{ month: '2027-03', version: 1, approved: true }]);
+    // Switched off meanwhile: it stays.
+    await w.settings(co, { autoSend: false, consolidationDay: 10 });
+    await w.svc.autoRun('2027-05-12');
+    expect(w.mails).toEqual([]);
+    await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+    await Promise.all([w.svc.autoRun('2027-05-13'), w.svc.autoRun('2027-05-13')]);
+    await w.svc.autoRun('2027-05-14');
+    expect(w.mails.map((x) => x.content.subject)).toEqual(['Contoso management report — March 2027 (version 1)']);
+    expect((await nextSending(w.mem.store, co, 10, '2027-05-14')).waiting).toEqual([]);
+  });
+
+  it('an older month goes only when it was announced as waiting, was never sent, and is a year old at most', async () => {
+    const co = 'company:co-c';
+    const start = async (today: string, meanwhile: (w: ReturnType<typeof world>, m: { id: string; rev: number }) => Promise<unknown> = async () => undefined, announced = true) => {
+      const w = world();
+      await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+      // Not announced: built, but its day hadn't come (automatic sending was switched on later, say).
+      await w.svc.autoRun(announced ? '2027-04-10' : '2027-04-03');
+      const m = w.mem.management().find((x) => x.scopeKey === co)!;
+      await meanwhile(w, m);
+      if (!w.mem.management().find((x) => x.id === m.id)!.approvedAt) await w.svc.approve(ADMIN, m.id, m.rev);
+      const before = w.mails.length;
+      await w.svc.autoRun(today);
+      return w.mails.length - before;
+    };
+    expect(await start('2027-06-01')).toBe(1);
+    expect(await start('2028-03-20')).toBe(1);
+    expect(await start('2028-04-20')).toBe(0);
+    expect(await start('2027-06-01', undefined, false)).toBe(0);
+    // Sent by hand since: not again, not even a newer version of it.
+    expect(
+      await start('2027-06-01', async (w, m) => {
+        await w.svc.approve(ADMIN, m.id, m.rev);
+        await w.svc.send(ADMIN, m.id);
+        const v2 = await w.svc.build(ADMIN, co, '2027-03');
+        await w.svc.approve(ADMIN, v2.id, v2.rev);
+      }),
+    ).toBe(0);
+  });
+
   it('nobody on the list: administrators aren’t asked for anything', async () => {
     const w = world();
     await w.settings('company:co-c', { autoSend: true }, []);
@@ -673,9 +725,9 @@ describe('CC, the PDF switch and the preview (owner, 21 Dec 2026)', () => {
 
   it('the next automatic sending: last month’s until it went, then this month’s', async () => {
     const w = world();
-    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-03')).toEqual({ month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false });
+    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-03')).toEqual({ month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false, waiting: [] });
     const m = await w.build('company:co-c');
-    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toEqual({ month: '2027-03', on: '2027-04-10', due: true, version: 1, approved: true });
+    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toEqual({ month: '2027-03', on: '2027-04-10', due: true, version: 1, approved: true, waiting: [] });
     await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
     await w.svc.send(ADMIN, m.id);
     expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toMatchObject({ month: '2027-04', on: '2027-05-10', due: false });

@@ -202,6 +202,8 @@ export interface NextSending {
   due: boolean;
   version: number | null;
   approved: boolean;
+  /** Earlier months that still go by themselves once approved. */
+  waiting?: Array<{ month: string; version: number; approved: boolean }>;
 }
 
 export type SendVia = 'LINK' | 'PDF' | 'LINK_PDF' | 'NONE';

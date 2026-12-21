@@ -649,6 +649,9 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       });
     },
+    async claimedKeys(prefix) {
+      return (await db.reminderLog.findMany({ where: { dedupeKey: { startsWith: prefix } }, select: { dedupeKey: true } })).map((r) => r.dedupeKey);
+    },
     async setManagementPdfKey(id, pdfKey) {
       // updateMany: a version deleted meanwhile is not an error (its PDF is simply not remembered).
       await db.managementReport.updateMany({ where: { id }, data: { pdfKey } });

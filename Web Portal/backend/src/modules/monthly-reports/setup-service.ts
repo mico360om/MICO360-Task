@@ -6,7 +6,7 @@ import { defaultSections, parseSections, type TemplateSection } from './template
 import { READY_KEYS, readyId, readyTemplate, type ReadyKey, type ReadyTemplate } from './ready-templates';
 import { monthName } from './report-words';
 import { companyOfScope } from './consolidate';
-import { distributionPlan, namedWithAccess, nextSending, type DistributionPlan } from './distribution';
+import { distributionPlan, namedWithAccess, nextSending, type DistributionPlan, type NextSending } from './distribution';
 import type {
   AssignmentData,
   AssignmentRow,
@@ -100,7 +100,7 @@ export interface SettingsInput {
 /** Who a scope's report would go to with these settings, and when the next automatic sending is. */
 export interface SettingsPreview extends DistributionPlan {
   scopeKey: string;
-  next: { month: string; on: string; due: boolean; version: number | null; approved: boolean };
+  next: NextSending;
 }
 
 export interface SettingsView extends ScopeSettingsRow {

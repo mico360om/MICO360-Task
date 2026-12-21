@@ -473,6 +473,8 @@ export interface ReportStore {
   sends(reportId: string): Promise<ManagementSendRow[]>;
   /** The same for several versions at once. */
   sendsOf(reportIds: readonly string[]): Promise<ManagementSendRow[]>;
+  /** The once-only claims (reminder_logs) that begin with this. */
+  claimedKeys(prefix: string): Promise<string[]>;
   /** Where its PDF is cached in the private folder (null: none). Never changes anything else. */
   setManagementPdfKey(id: string, pdfKey: string | null): Promise<void>;
 }

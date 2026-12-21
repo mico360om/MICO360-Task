@@ -15,7 +15,7 @@ import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type Man
 import type { ManagementHead, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
-import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, needsPdf, PDF_ATTACH_MAX, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
+import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, LOOK_BACK_MONTHS, needsPdf, PDF_ATTACH_MAX, waitingMonths, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
 import { managementReportPdf } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { showsOverdue } from './status-rules';
@@ -49,8 +49,6 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
 const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-/** How far back the automatic build looks for a consolidated month whose report was reopened and approved again. */
-export const LOOK_BACK_MONTHS = 12;
 
 export interface ManagementAudit {
   userId: string | null;
@@ -374,7 +372,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const all = await scoped(await store.reports({ months }));
     if (!all.length) {
       // Nothing to build; a version already approved still goes on its day.
-      await autoSend(today, last, new Map());
+      await autoSendAll(today, last, new Map());
       return [];
     }
     const admins = new Set(await store.activeAdminIds());
@@ -409,23 +407,31 @@ export function createManagementService(deps: ManagementServiceDeps) {
         }
       }
     }
-    await autoSend(today, last, settingsOf);
+    await autoSendAll(today, last, settingsOf);
     return built;
   }
 
+  /** Last month's, then the earlier months that were announced as waiting for approval and never went (see waitingMonths). */
+  async function autoSendAll(today: string, last: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
+    if (!deps.claimKey) return;
+    await autoSend(today, last, settingsOf);
+    const waiting = await waitingMonths(store, today);
+    for (const month of new Set(waiting.map((w) => w.month))) await autoSend(today, month, settingsOf, new Set(waiting.filter((w) => w.month === month).map((w) => w.scopeKey)));
+  }
+
   /**
-   * Automatic sending (off by default for each scope): last month's newest APPROVED version, once per scope and month
+   * Automatic sending (off by default for each scope): a month's newest APPROVED version, once per scope and month
    * (claimed in reminder_logs), on or after the scope's consolidation day. While none is approved, administrators get one
    * notice (its own claim) and nothing else is claimed, so it goes by itself, once, after the approval. A later version is sent only by an administrator's
    * Send, and nothing goes when an administrator already sent the newest version. Not claimed while nobody is on the
    * list, so it goes once someone is added. Never before the company's working day starts (`workStart`, its
-   * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start.
+   * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start. `waiting`: an earlier month, only these scopes of it, and only while no version of it was ever sent.
    */
-  async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
+  async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>, waiting?: ReadonlySet<string>): Promise<void> {
     if (!deps.claimKey) return;
     const newest = new Map<string, ManagementHead>();
     const rank = (h: ManagementHead) => (h.approvedAt ? 1e6 : 0) + h.version;
-    const heads = await store.managementHeads([month]);
+    const heads = await store.managementHeads([month], waiting ? [...waiting] : undefined);
     for (const h of heads) if (!newest.has(h.scopeKey) || rank(newest.get(h.scopeKey)!) < rank(h)) newest.set(h.scopeKey, h);
     for (const [scopeKey, head] of newest) {
       try {
@@ -433,6 +439,10 @@ export function createManagementService(deps: ManagementServiceDeps) {
         const settings = settingsOf.get(scopeKey)!;
         if (!settings.autoSend) continue;
         if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;
+        if (waiting && (!head.approvedAt || (await store.sendsOf(heads.filter((h) => h.scopeKey === scopeKey).map((h) => h.id))).length)) continue;
+        const company = companyOfScope(scopeKey);
+        // Its company isn't active any more: nothing goes out for it.
+        if (company && !(await store.companies()).some((c) => c.id === company && c.active)) continue;
         const scope = await scopeOf(scopeKey);
         if (deps.workStart && zonedClock(now(), deps.zone).minutes < minutesOf(await deps.workStart(scope.companyId))) continue;
         const m = await store.managementReport(head.id);
