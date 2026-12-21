@@ -35,7 +35,7 @@ export function MyTrainingPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={t('Workspace')} title={t('Learning Hub')} subtitle={t('Your training, one part at a time.')} learn="training" />
+      <PageHeader eyebrow={t('People')} title={t('Learning Hub')} subtitle={t('Your training, one part at a time.')} learn="training" />
       <LearningHubTabs current={tab} />
       <div className="mt-4">{tab === 'mine' ? <MinePanel onCatalogue={() => navigate('/training?tab=catalogue')} /> : <CataloguePanel />}</div>
     </div>

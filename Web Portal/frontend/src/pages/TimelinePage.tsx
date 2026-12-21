@@ -266,7 +266,7 @@ export function TimelinePage() {
     >
       {/* 1.23.8: the one page header (components/ui/PageHeader), as on every list page. */}
       <PageHeader
-        eyebrow={t('Workspace')}
+        eyebrow={t('Projects')}
         title={t('Timeline')}
         actions={
         <>

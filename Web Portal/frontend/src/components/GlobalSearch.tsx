@@ -12,7 +12,9 @@ import { ProjectAvatar } from './ProjectAvatar';
 import { columnsApi } from '../api/columns';
 import { tasksApi } from '../api/tasks';
 import { assigneesApi } from '../api/assignees';
-import { commandTaskKeys, matchNavCommands, parseCommand } from '../lib/commands';
+import { useRoomsEnabled } from '../lib/rooms-enabled';
+import { useMyAppreciations } from './appreciation/useMyAppreciations';
+import { canOpenNav, commandTaskKeys, matchNavCommands, parseCommand } from '../lib/commands';
 import { pickByTaskNumber } from '../lib/task-number';
 import { useManagementAccess } from '../lib/useManagementAccess';
 import { useMonthlyMenu } from '../lib/monthly-reports-access';
@@ -69,7 +71,10 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
   const companyManager = useAuthStore((s) => s.isCompanyManager());
   // Manager View (owner, 10 Nov): no way to the Admin menu's pages while it is on (Reports stays).
   const settingsAdmin = useEffectiveAdmin();
-  const settingsOk = (to: string) => settingsAdmin || !to.startsWith('/admin/');
+  const roomsEnabled = useRoomsEnabled();
+  const appreciations = useMyAppreciations().data?.canManage === true;
+  // Only pages this person can open, by the menu's own rules (lib/commands).
+  const settingsOk = (to: string) => canOpenNav(to, { settingsAdmin, companyManager, roomsEnabled, appreciations });
   // The Management page is offered to administrators and the people who run a project.
   const { allowed: canLead } = useManagementAccess();
   // Monthly reports (20 Dec 2026): offered to the people who write or review one (the menu's rule).
@@ -314,7 +319,7 @@ export function GlobalSearch({ debounceMs = 250 }: { debounceMs?: number }) {
       out.push({ id: 'ask-mico-ai', group: 'MICO AI', primary: withWords(tx('Ask MICO AI: “{words}”'), raw), run: () => { navigate('/mico-ai', { state: { ask: raw } }); reset(); } });
     }
     return out;
-  }, [raw, isAdmin, companyManager, settingsAdmin, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data, monthly]);
+  }, [raw, isAdmin, companyManager, settingsAdmin, roomsEnabled, appreciations, canLead, myId, q.data, lookupQ.data, searchEnabled, projectsQ.data, aiReady, debounced, savedQ.all, savedQ.pinned, savedCounts.data, monthly]);
 
   useEffect(() => { setActive(0); }, [items.length]);
 

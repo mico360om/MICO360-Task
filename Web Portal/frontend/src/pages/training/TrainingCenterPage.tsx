@@ -53,7 +53,7 @@ export function TrainingCenterPage() {
 
   const header = (
     <>
-      <PageHeader eyebrow={tx('Workspace')} title={tx('Learning Hub')} subtitle={reports ? tx('Who has done what, quiz results, and what is overdue') : tx('Courses, who has them, certificates and feedback')} />
+      <PageHeader eyebrow={tx('People')} title={tx('Learning Hub')} subtitle={reports ? tx('Who has done what, quiz results, and what is overdue') : tx('Courses, who has them, certificates and feedback')} />
       <LearningHubTabs current={a && !a.manager && !a.teamReports ? null : reports ? 'reports' : 'manage'} />
     </>
   );

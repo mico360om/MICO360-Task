@@ -13,6 +13,7 @@ import { useFrameOffset } from '../lib/useFrameOffset';
 import { useDateSettings } from '../lib/useDatePrefs';
 import { chatTitle, copyTextOf, keepSlidOut, suggestedQuestions } from '../lib/mico-ai';
 import { useAuthStore } from '../stores/auth-store';
+import { useEffectiveAdmin } from '../lib/manager-view';
 import { useDialog } from '../hooks/useDialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ModalPortal } from '../components/ui/ModalPortal';
@@ -158,7 +159,8 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
     [setParams],
   );
   const myId = useAuthStore((s) => s.user?.id);
-  const isAdmin = useAuthStore((s) => (s.user?.roles ?? []).includes('ADMIN'));
+  // AI Management is an Admin page: no link to it while Manager View is on (it closes the page).
+  const settingsAdmin = useEffectiveAdmin();
   const { timeZone } = useDateSettings();
 
   const [query, setQuery] = useState('');
@@ -634,7 +636,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                   </span>
                   <div className="min-w-0 space-y-1">
                     <p>{statusQ.data?.message ? t(statusQ.data.message) : t('MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.')}</p>
-                    {isAdmin ? (
+                    {settingsAdmin ? (
                       <Link to="/admin/ai" className="tap font-semibold text-brand underline-offset-2 hover:underline">
                         {t('Open AI Management')}
                       </Link>

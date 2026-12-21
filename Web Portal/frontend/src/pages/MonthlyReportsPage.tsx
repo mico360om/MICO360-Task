@@ -69,7 +69,7 @@ export function MonthlyReportsPage() {
 
   return (
     <div className="w-full" data-monthly-reports-page>
-      <PageHeader title={t('Monthly reports')} eyebrow={t('Workspace')} subtitle={t('The monthly reports you write and review.')} />
+      <PageHeader title={t('Monthly reports')} eyebrow={t('Reporting')} subtitle={t('The monthly reports you write and review.')} />
       {access.isError ? <LoadError what={t('your monthly reports')} onRetry={() => void access.refetch()} /> : null}
       {access.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}
       {access.data && !tab ? <EmptyState title={t('You have no monthly reports.')} description={t('An administrator chooses who writes and who reviews each project’s and department’s monthly report.')} /> : null}

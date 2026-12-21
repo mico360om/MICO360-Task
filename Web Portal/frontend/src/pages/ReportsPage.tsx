@@ -314,7 +314,7 @@ export function ReportsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow={tx('Admin')}
+        eyebrow={tx('Reporting')}
         title={tx('Reports')}
         learn="reports"
         subtitle={tx('Task delivery, project progress and team workload — with exports.')}

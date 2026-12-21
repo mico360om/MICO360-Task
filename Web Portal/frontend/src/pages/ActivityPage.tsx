@@ -159,7 +159,7 @@ export function ActivityPage() {
     // The full content width, like the other list pages (owner, 19 Nov: "increase width"); the
     // page frame already caps it at 1680px, and the calendar view gets room for its days.
     <div>
-      <PageHeader eyebrow={t('Workspace')} title={t('Activity')} subtitle={t('Who did what, across your tasks and projects.')} />
+      <PageHeader eyebrow={t('Communication')} title={t('Activity')} subtitle={t('Who did what, across your tasks and projects.')} />
 
       {nothingYet ? null : (
         <>

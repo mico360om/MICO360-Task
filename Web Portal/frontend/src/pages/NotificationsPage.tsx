@@ -263,7 +263,7 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
     // and the other list pages; the time and actions stay at each row's end, as in a mail inbox.
     <div className={selectedIds.length > 0 ? 'pb-28 sm:pb-20' : undefined}>
       <PageHeader
-        eyebrow={t('Workspace')}
+        eyebrow={t('Communication')}
         title={t('Notifications')}
         subtitle={t('Mentions, assignments and updates across your work.')}
         actions={

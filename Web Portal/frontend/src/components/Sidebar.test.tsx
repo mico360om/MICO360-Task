@@ -28,17 +28,17 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: 'Workload' })).toHaveAttribute('href', '/workload');
   });
 
-  it('1.25.0: shows Bookmarks in the Workspace group to every user, right after My Tasks', () => {
+  it('1.25.0: shows Bookmarks in the Workspace group to every user, after My Action Items', () => {
     renderSidebar(false);
     const names = screen.getAllByRole('link').map((l) => l.textContent);
-    expect(names[names.indexOf('My Tasks') + 1]).toBe('Bookmarks');
+    expect(names[names.indexOf('My Action Items') + 1]).toBe('Bookmarks');
     expect(screen.getByRole('link', { name: 'Bookmarks' })).toHaveAttribute('href', '/bookmarks');
   });
 
-  it('shows Templates in the Workspace group to every user, after My Action Items', () => {
+  it('shows Templates in the Projects group to every user, after Workload', () => {
     renderSidebar(false);
     const names = screen.getAllByRole('link').map((l) => l.textContent);
-    expect(names[names.indexOf('My Action Items') + 1]).toBe('Templates');
+    expect(names[names.indexOf('Workload') + 1]).toBe('Templates');
     expect(screen.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '/templates');
   });
 
@@ -225,7 +225,7 @@ describe('Sidebar on a short screen', () => {
 });
 
 describe('Sidebar: the Learning Hub', () => {
-  it('is in the Workspace group for everyone, after My performance, opening My learning', () => {
+  it('is in the People group for everyone, after My performance, opening My learning', () => {
     render(
       <MemoryRouter>
         <Sidebar isAdmin={false} />
@@ -290,13 +290,15 @@ describe('Sidebar: an administrator’s birthdays and reports are inside the Adm
     expect(screen.getByRole('button', { name: 'Reporting' })).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('Manager View (no Admin group) and a company Manager keep them in the main list', () => {
+  it('a company Manager has them in Manage; Manager View has all but Birthdays, whose page it closes', () => {
     const { unmount } = show({ adminMenu: false });
-    expect(links()).toEqual(expect.arrayContaining(INSIDE));
+    expect(links()).toEqual(expect.arrayContaining(INSIDE.filter((n) => n !== 'Birthdays')));
+    expect(links()).not.toContain('Birthdays');
     unmount();
     show({ isAdmin: false, companyManager: true });
     expect(links()).toEqual(expect.arrayContaining(INSIDE));
-    expect(screen.queryByRole('button', { name: 'Reporting' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reporting' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('button', { name: 'Celebrations' })).toBeNull();
   });
 });
 
@@ -308,7 +310,7 @@ describe('Sidebar: Appreciations', () => {
         <Sidebar isAdmin={isAdmin} adminMenu={adminMenu} appreciations={appreciations} />
       </MemoryRouter>,
     );
-  it('an Appreciation manager (not an administrator) sees the Admin group with Appreciations alone', () => {
+  it('an Appreciation manager (not an administrator) sees Appreciations in Manage, and no Admin group', () => {
     show(false, true);
     expect(screen.getByRole('link', { name: 'Appreciations' })).toHaveAttribute('href', '/admin/appreciations');
     expect(screen.queryByRole('link', { name: 'User Management' })).not.toBeInTheDocument();

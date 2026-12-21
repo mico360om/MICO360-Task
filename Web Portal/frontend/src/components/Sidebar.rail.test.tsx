@@ -44,7 +44,7 @@ describe('the menu as a slim rail on a tablet (768–1023px), or folded on a des
   it('hides the group labels visually (a thin line separates the groups instead)', () => {
     renderSidebar();
     expect(screen.getByText('Communication')).toHaveClass('rail:sr-only');
-    expect(document.querySelectorAll('[data-rail-divider]').length).toBe(2);
+    expect(document.querySelectorAll('[data-rail-divider]').length).toBe(5);
   });
 
   it('keeps the Chat count on the icon', () => {
@@ -122,7 +122,7 @@ describe('the menu as a slim rail on a tablet (768–1023px), or folded on a des
       </MemoryRouter>,
     );
     const nav = screen.getByRole('navigation', { name: 'Phone menu' });
-    expect(within(nav).getByText('Projects')).not.toHaveClass('rail:sr-only');
+    expect(within(nav).getByText('Communication')).not.toHaveClass('rail:sr-only');
     expect(nav.querySelectorAll('[data-rail-divider]')).toHaveLength(0);
     expect(nav.querySelector('[data-rail-mark]')).toBeNull();
   });

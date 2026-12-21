@@ -27,8 +27,9 @@ import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } fro
  * sign-in. Every lesson that was there keeps its title, so everyone's progress stays.
  * 8 (Manager role, 10 Dec 2026): the people lessons name the new Manager role.
  * 9 (12 Dec 2026): two-step sign-in is for admins and Managers (the sign-in and admin lessons say so).
+ * 10 (21 Dec 2026): the side menu in its new groups, and the new AI Management page (words and pictures).
  */
-export const STARTER_REVISION = 9;
+export const STARTER_REVISION = 10;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -117,9 +118,9 @@ const gettingStarted: StarterLesson[] = [
       },
       {
         title: 'The side menu',
-        body: '<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Meetings, Rooms, Learning Hub and more) and <strong>Communication</strong> (Chat, MICO AI, Notifications, Activity). Administrators also see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>',
+        body: '<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> for your own work, <strong>Projects</strong>, <strong>Meetings</strong>, <strong>People</strong> and <strong>Communication</strong>. If you manage projects or reports, you also see <strong>Manage</strong>; administrators see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>',
         image: 'start-menu.webp',
-        alt: 'The side menu: Workspace (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Timeline, Workload, Meetings, Rooms and more) and Communication (Chat, MICO AI, Notifications, Activity).',
+        alt: 'The side menu in its groups: Workspace, Projects, Meetings, People and Communication, with Dashboard open.',
       },
       {
         title: 'Search',
@@ -1239,9 +1240,9 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'AI Management',
-        body: '<p>In <strong>AI Management</strong> you connect an AI provider and choose the default models. MICO AI and the AI buttons around the site use them.</p>',
+        body: '<p>In <strong>AI Management</strong> you connect an AI provider (<strong>Providers</strong>), choose the models people can use (<strong>Models</strong>) and the ones used first (<strong>Defaults</strong>), and turn AI features on or off (<strong>Features</strong>). MICO AI and the AI buttons around the site use them.</p>',
         image: 'admin-ai.webp',
-        alt: 'AI Management: Providers & API access, and Connect a provider with the Service (here MICO360 AI), the name, the API key and Connect & load models.',
+        alt: 'AI Management: the four cards, the Providers, Models, Defaults and Features parts, and Connect a provider with the Service (here MICO360 AI), its name, API key and Connect & load models.',
       },
       {
         title: 'Check what happened',

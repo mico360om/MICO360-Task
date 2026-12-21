@@ -52,10 +52,10 @@ export const STARTER_AR: Record<string, string> = {
     "قسم أولوياتي اليوم في لوحة المعلومات: مجموعتا اليوم والمتأخرة، وكل مهمة بمشروعها وموعد استحقاقها والأشخاص المعنيين وقائمة ⋯، وزر نقل الكل إلى اليوم.",
   "The side menu":
     "القائمة الجانبية",
-  "<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Meetings, Rooms, Learning Hub and more) and <strong>Communication</strong> (Chat, MICO AI, Notifications, Activity). Administrators also see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>":
-    "<p>تضم القائمة الجانبية أجزاء الموقع الرئيسية، في مجموعات: <strong>مساحة العمل</strong> (لوحة المعلومات، ومهامي، والإشارات المرجعية، ولوحة المهام، والمشاريع، والتقويم، والاجتماعات، والقاعات، ومركز التعلّم وغيرها) و<strong>التواصل</strong> (المحادثات، وMICO AI، والإشعارات، والنشاط). ويرى مسؤولو النظام أيضًا <strong>الإدارة العامة</strong>. على الهاتف، افتحها بزر ☰.</p>",
-  "The side menu: Workspace (Dashboard, My Tasks, Bookmarks, Kanban Board, Projects, Calendar, Timeline, Workload, Meetings, Rooms and more) and Communication (Chat, MICO AI, Notifications, Activity).":
-    "القائمة الجانبية: مساحة العمل (لوحة المعلومات، ومهامي، والإشارات المرجعية، ولوحة المهام، والمشاريع، والتقويم، والمخطط الزمني، وعبء العمل، والاجتماعات، والقاعات وغيرها) والتواصل (المحادثات، وMICO AI، والإشعارات، والنشاط).",
+  "<p>The menu on the left has the main parts of the site, in groups: <strong>Workspace</strong> for your own work, <strong>Projects</strong>, <strong>Meetings</strong>, <strong>People</strong> and <strong>Communication</strong>. If you manage projects or reports, you also see <strong>Manage</strong>; administrators see <strong>Admin</strong>. On a phone, open it with the ☰ button.</p>":
+    "<p>تضم القائمة الجانبية أجزاء الموقع الرئيسية، في مجموعات: <strong>مساحة العمل</strong> لعملك الخاص، و<strong>المشاريع</strong>، و<strong>الاجتماعات</strong>، و<strong>الأشخاص</strong>، و<strong>التواصل</strong>. إذا كنت تدير مشاريع أو تقارير فسترى أيضًا <strong>أدوات الإدارة</strong>، ويرى مسؤولو النظام <strong>الإدارة العامة</strong>. على الهاتف، افتحها بزر ☰.</p>",
+  "The side menu in its groups: Workspace, Projects, Meetings, People and Communication, with Dashboard open.":
+    "القائمة الجانبية بمجموعاتها: مساحة العمل، والمشاريع، والاجتماعات، والأشخاص، والتواصل، ولوحة المعلومات مفتوحة.",
   "Search":
     "البحث",
   "<p>Click the search box at the top, or press <strong>Ctrl+K</strong>, and type a few letters to find a task, a project or a person. Type a page’s name to go there.</p>":
@@ -1564,10 +1564,10 @@ export const STARTER_AR: Record<string, string> = {
     "نافذة عميل جديد (الأطراف الخارجية ← العملاء): اسم العميل وبريده الإلكتروني ومؤسسته، وطريقة دخوله، والوصول إلى المشاريع بمشروع واحد وما يُسمح له به فيه.",
   "AI Management":
     "إدارة الذكاء الاصطناعي",
-  "<p>In <strong>AI Management</strong> you connect an AI provider and choose the default models. MICO AI and the AI buttons around the site use them.</p>":
-    "<p>في <strong>إدارة الذكاء الاصطناعي</strong> تربط مزوّد ذكاء اصطناعي وتختار النماذج الافتراضية. ويستخدمها MICO AI وأزرار الذكاء الاصطناعي في أنحاء الموقع.</p>",
-  "AI Management: Providers & API access, and Connect a provider with the Service (here MICO360 AI), the name, the API key and Connect & load models.":
-    "إدارة الذكاء الاصطناعي: المزوّدون والوصول عبر API، وربط مزوّد بالخدمة (هنا MICO360 AI)، والاسم، ومفتاح API، وزر الربط وتحميل النماذج.",
+  "<p>In <strong>AI Management</strong> you connect an AI provider (<strong>Providers</strong>), choose the models people can use (<strong>Models</strong>) and the ones used first (<strong>Defaults</strong>), and turn AI features on or off (<strong>Features</strong>). MICO AI and the AI buttons around the site use them.</p>":
+    "<p>في <strong>إدارة الذكاء الاصطناعي</strong> تربط مزوّد ذكاء اصطناعي (<strong>المزوّدون</strong>)، وتختار النماذج المتاحة للأشخاص (<strong>النماذج</strong>) والنماذج المستخدمة أولًا (<strong>الافتراضيات</strong>)، وتشغّل ميزات الذكاء الاصطناعي أو توقفها (<strong>الميزات</strong>). ويستخدمها MICO AI وأزرار الذكاء الاصطناعي في الموقع.</p>",
+  "AI Management: the four cards, the Providers, Models, Defaults and Features parts, and Connect a provider with the Service (here MICO360 AI), its name, API key and Connect & load models.":
+    "إدارة الذكاء الاصطناعي: البطاقات الأربع في الأعلى، وأقسام المزوّدون والنماذج والافتراضيات والميزات، وقسم ربط مزوّد بالخدمة (هنا MICO360 AI) والاسم ومفتاح API وزر الربط وتحميل النماذج.",
   "Check what happened":
     "اعرف ما حدث",
   "<p>Click your picture at the top right: the account menu under your name has <strong>Audit Logs</strong>, who did what and when; <strong>Error Log</strong>, problems in people’s browsers and on the server, kept for 30 days; and the <strong>Recycle Bin</strong>, deleted tasks kept for 60 days, which you can restore.</p>":

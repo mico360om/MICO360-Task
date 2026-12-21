@@ -15,6 +15,7 @@ import { useTourStore } from './training/tour-store';
 import { openProfileGuide, useProfileState } from '../lib/profile-setup';
 import { offlineMode } from '../lib/offline/mode';
 import { openSyncPanel } from './offline/sync-panel-store';
+import { roleLabel } from '../lib/roles';
 import { t } from '../lib/i18n';
 
 /** The account menu's small icons (16 px, the menu's own stroke). */
@@ -134,7 +135,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
               <p dir="auto" className="truncate text-sm font-semibold text-ink">{user?.username}</p>
               <p className="truncate text-xs text-ink-2">{user?.email}</p>
               <span className="mt-0.5 inline-block rounded bg-ground px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
-                {admin ? t('Administrator') : t('Employee')}
+                {t(roleLabel(user?.roles))}
               </span>
             </div>
           </div>

@@ -163,7 +163,7 @@ export function ManagementPage() {
   return (
     <div data-page="management">
       <PageHeader
-        eyebrow={tx('Workspace')}
+        eyebrow={tx('Reporting')}
         title={tx('Management')}
         learn="management"
         subtitle={tx('Every project’s health, inspections, people and trends.')}
@@ -285,7 +285,7 @@ export function ManagementRoute() {
   if (hadIt.current) {
     return (
       <div>
-        <PageHeader eyebrow={tx('Workspace')} title={tx('Management')} learn="management" />
+        <PageHeader eyebrow={tx('Reporting')} title={tx('Management')} learn="management" />
         <NoLongerRuns />
       </div>
     );

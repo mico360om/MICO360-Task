@@ -1053,7 +1053,7 @@ export function CalendarPage() {
     >
       {/* The title, the period and its controls on one line; the filters, Show and the legend on the next. */}
       <div className="relative z-20 flex flex-none flex-wrap items-center gap-x-4 gap-y-2 animate-fade-in-up">
-        <PageTitle eyebrow={t('Workspace')} title={t('Calendar')} learn="calendar" className="flex-none" />
+        <PageTitle eyebrow={t('Projects')} title={t('Calendar')} learn="calendar" className="flex-none" />
         <CalendarToolbar
           view={view}
           onView={(v) => navigate({ view: v, ...(v === 'day' && chosen ? { date: selected } : {}) })}

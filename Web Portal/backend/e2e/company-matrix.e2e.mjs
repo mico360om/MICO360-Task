@@ -84,6 +84,8 @@ const QUERY = {
   // 1.23.6: a saved search's count (an id no one has: nothing to count, the pick still checked first).
   '/search/saved/counts': '?ids=x',
   '/chat/search': '?q=ZZ',
+  '/activity/summary': `?from=${shift(-29)}&to=${today}`,
+  '/activity/tasks': `?from=${shift(-29)}&to=${today}`,
   '/reports/timeseries': `?from=${shift(-60)}&to=${today}`,
   // Final test (19 Dec 2026): lists that need their dates — without them the request was refused as invalid (400)
   // before the picked company was looked at, so (a) read nothing and (c) never reached the company check.

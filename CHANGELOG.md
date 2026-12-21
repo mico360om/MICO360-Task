@@ -24,8 +24,15 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Activity has a new Tasks view: each task that changed, its latest change, and all its changes in the period. The list can now go back to older changes.
 
 ### Improvements
+- **Clearer menu for every role:** the side menu now has short sections, Workspace, Projects, Meetings, People and Communication, with the same pages as before. Managers, project managers and people who look after reports or appreciations have their pages together under Manage, and the lines sit a little closer so more of the menu shows at once.
+- The search (Ctrl+K) offers every page of your own menu, by its English or Arabic name, and no page you can’t open.
+- Learning Hub: the side menu and AI Management steps show the new screens.
 - **AI Management:** four cards at the top show the providers connected, the models people can use, the chat model in use now and how many AI features are on. A “Needs attention” box appears only when something has to be done, with a button to the right place.
 - AI Management has four parts, Providers, Models, Defaults and Features, each with its own link. One search covers the models of every provider, and there is a search for the AI features. The Defaults part says which model each kind of work uses now.
+
+### Bug fixes
+- The account menu calls a Manager “Manager” (it said “Employee”).
+- With Manager View on, the menu, Rooms and MICO AI no longer offer pages that are closed in that view.
 
 ## [1.49.0] - 2026-12-21
 

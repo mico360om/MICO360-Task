@@ -43,7 +43,7 @@ describe('the Manager role in words', () => {
 describe('the menu for a Manager', () => {
   const names = () => screen.getAllByRole('link').map((l) => l.textContent);
 
-  it('Management, Reports and Room approvals in Workspace — no Admin group', () => {
+  it('Management, Reports and Room approvals in Manage — no Admin group', () => {
     render(
       <MemoryRouter>
         <Sidebar isAdmin={false} companyManager />

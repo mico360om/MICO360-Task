@@ -18,6 +18,7 @@ import { LoadError } from '../components/ui/LoadError';
 import { Button, buttonClass } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuthStore } from '../stores/auth-store';
+import { useEffectiveAdmin } from '../lib/manager-view';
 import { shiftDayKey, todayKey } from '../lib/due-date';
 import { blockOf, dayRange, defaultSlot, timeRange } from '../lib/room-day';
 import { bookingStartFor, hhmm, nowMinutes } from '../lib/room-slot';
@@ -76,6 +77,8 @@ export function RoomsPage() {
   const [freeNow, setFreeNow] = useState(false);
   // Room AI (16 Dec 2026): Insights for administrators and company Managers; `?tab=` and `?check=` from a bell.
   const isAdmin = useAuthStore((st) => st.isAdmin());
+  // Manage rooms is an Admin page: no link to it while Manager View is on (it closes the page).
+  const settingsAdmin = useEffectiveAdmin();
   const isManager = useAuthStore((st) => st.isCompanyManager());
   const seesInsights = isAdmin || isManager;
   const wanted = params.get('tab');
@@ -214,7 +217,7 @@ export function RoomsPage() {
                 </button>
               ))}
             </div>
-            {isAdmin ? (
+            {settingsAdmin ? (
               <Link to="/admin/rooms" className={buttonClass('secondary', 'md', TOUCH_TALL)}>
                 {tx('Manage rooms')}</Link>
             ) : null}
@@ -296,12 +299,12 @@ export function RoomsPage() {
                   description={
                     freeNow
                       ? tx('Untick “Free now” to see when they free up.')
-                      : isAdmin
+                      : settingsAdmin
                         ? tx('Add the meeting rooms people can book.')
                         : tx('Ask an administrator to add the meeting rooms (Admin › Manage rooms).')
                   }
                   action={
-                    !freeNow && isAdmin ? (
+                    !freeNow && settingsAdmin ? (
                       <Link to="/admin/rooms" className={buttonClass('primary', 'sm', TOUCH_TALL)}>
                         {tx('Add rooms')}</Link>
                     ) : undefined

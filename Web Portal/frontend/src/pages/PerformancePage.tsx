@@ -84,7 +84,7 @@ export function PerformancePage() {
 
   return (
     <div data-page="performance">
-      <PageHeader eyebrow={tx('Workspace')} title={self ? tx('My performance') : (data?.person.name ?? tx('Performance'))} subtitle={self ? tx('Your KPIs: on time, days late, workload and more. Only you, the managers of your projects and administrators see them.') : tx('Their KPIs, as their manager or an administrator sees them.')}
+      <PageHeader eyebrow={tx('People')} title={self ? tx('My performance') : (data?.person.name ?? tx('Performance'))} subtitle={self ? tx('Your KPIs: on time, days late, workload and more. Only you, the managers of your projects and administrators see them.') : tx('Their KPIs, as their manager or an administrator sees them.')}
         // 1.24.3: the period shown; the server reads the same KPIs as this page, as you.
         actions={<DownloadPdfButton make={() => pagePdfApi(apiClient).performance(userId, period)} fallbackName={self ? tx('My performance.pdf') : tx('Performance.pdf')} disabled={!data || refused} />}
       />

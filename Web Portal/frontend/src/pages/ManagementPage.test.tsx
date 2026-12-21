@@ -186,7 +186,7 @@ describe('ManagementPage', () => {
   it('shows the headline numbers and every project’s mark in words, with its reasons and Arabic names set to their own direction', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { level: 1, name: 'Management' })).toBeInTheDocument();
-    expect(screen.getByText('Workspace')).toBeInTheDocument();
+    expect(screen.getByText('Reporting')).toBeInTheDocument();
     const health = await screen.findByRole('region', { name: 'Project health' });
     const rows = within(health).getAllByRole('row');
     expect(rows[1]).toHaveTextContent('Red');

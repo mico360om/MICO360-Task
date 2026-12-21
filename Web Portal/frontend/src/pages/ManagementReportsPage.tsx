@@ -184,7 +184,7 @@ export function ManagementReportsPage() {
 
   return (
     <div className="w-full" data-management-reports-page>
-      <PageHeader title={t('Management reports')} eyebrow={t('Workspace')} subtitle={t('Each month’s consolidated report for management.')} />
+      <PageHeader title={t('Management reports')} eyebrow={t('Reporting')} subtitle={t('Each month’s consolidated report for management.')} />
       {admin ? <StatusPanel /> : null}
       <section aria-labelledby="mrs-records">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">

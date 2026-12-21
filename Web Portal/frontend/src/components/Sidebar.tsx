@@ -37,8 +37,8 @@ interface NavItem {
   monthly?: keyof MonthlyMenu;
   /** Owner, 13 Nov: a sub-menu (Third Party): an item that opens to show these links (it has no page of its own). */
   children?: NavItem[];
-  /** Owner, 21 Dec 2026: with the Admin group on screen, this page is inside it — not in Workspace as well. */
-  inAdmin?: boolean;
+  /** 21 Dec 2026: a small group that is open to begin with (Manage's Reporting: its pages were one click away before). */
+  startOpen?: boolean;
   /** Employee Appreciation: shown to the people who manage appreciations. */
   appreciations?: boolean;
   /**
@@ -298,40 +298,38 @@ const MONTHLY_SETUP_ICON = (
   </>
 );
 
-// Grouped so the rail reads as a few short sections rather than one long list.
+/**
+ * Owner, 21 Dec 2026 ("Short sections"): the menu in short sections — Workspace (the person's own work), Projects,
+ * Meetings, People, Communication — then Manage (the tools of a company Manager, a project runner, or someone with a
+ * monthly report) and Admin. The same pages as before, each once; names and addresses unchanged.
+ */
 const WORKSPACE: NavItem[] = [
   { label: msg('Dashboard'), to: '/dashboard', icon: I.dashboard },
   { label: msg('My Tasks'), to: '/my-tasks', icon: I.tasks, tour: 'my-tasks' },
+  { label: msg('My Action Items'), to: '/my-action-items', icon: I.actionItems },
   // 1.25.0: the person's own bookmarked tasks and comments.
   { label: msg('Bookmarks'), to: '/bookmarks', icon: BOOKMARK_ICON },
   // Starred items: the person's own starred projects and tasks.
   { label: msg('Starred'), to: '/starred', icon: STARRED_ICON },
-  { label: msg('Kanban Board'), to: '/board', icon: I.board, tour: 'board' },
+];
+const PROJECTS: NavItem[] = [
   { label: msg('Projects'), to: '/projects', icon: I.projects },
-  { label: msg('Departments'), to: '/departments', icon: DEPARTMENTS_ICON },
+  { label: msg('Kanban Board'), to: '/board', icon: I.board, tour: 'board' },
   { label: msg('Calendar'), to: '/calendar', icon: I.calendar },
   { label: msg('Timeline'), to: '/timeline', icon: I.timeline },
   { label: msg('Workload'), to: '/workload', icon: I.workload },
+  { label: msg('Templates'), to: '/templates', icon: I.templates },
+];
+const MEETINGS: NavItem[] = [
   { label: msg('Meetings'), to: '/meetings', icon: I.meetings },
   // 1.28: find and book a meeting room.
   { label: msg('Rooms'), to: '/rooms', icon: ROOMS_ICON, rooms: true },
-  { label: msg('My Action Items'), to: '/my-action-items', icon: I.actionItems },
-  { label: msg('Templates'), to: '/templates', icon: I.templates },
+];
+const PEOPLE: NavItem[] = [
+  { label: msg('Departments'), to: '/departments', icon: DEPARTMENTS_ICON },
   { label: msg('My performance'), to: '/performance', icon: PERFORMANCE_ICON, end: true },
   // The Learning Hub (the owner's name for the Training Center, 11 Nov).
   { label: msg('Learning Hub'), to: '/training', icon: TRAINING_ICON, tour: 'training' },
-  { label: msg('Management'), to: '/management', icon: I.management, leadsOnly: true, inAdmin: true },
-  { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true, inAdmin: true },
-  // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings (not in an Admin group).
-  { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
-  // Owner, 15 Dec 2026: a company Manager manages their companies' automatic rules (administrators: System Settings).
-  { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
-  // Birthdays (20 Dec 2026): administrators (every company) and company Managers (their companies'), as Reports.
-  { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, companyLeads: true, inAdmin: true },
-  // Monthly reports (20 Dec 2026): the reports I write or review, and the consolidated reports sent to me (the server says which).
-  { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports', inAdmin: true },
-  { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management', inAdmin: true },
-  // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [
   { label: msg('Chat'), to: '/chat', icon: I.chat },
@@ -400,7 +398,7 @@ const MEETING_ROOMS_ICON = (
  *
  * Owner, 21 Dec 2026 ("keep it inside, no need on the main menu"): an administrator's Birthdays, Reports, Management
  * and monthly reports are here too, in small groups that open and close. Everyone without the Admin group (a company
- * Manager, a project runner, an administrator in Manager View) keeps them in Workspace.
+ * Manager, a project runner, an administrator in Manager View) has theirs in Manage.
  */
 const ADMIN: NavItem[] = [
   { label: msg('User Management'), to: '/admin/users', icon: I.users },
@@ -448,10 +446,65 @@ const ADMIN: NavItem[] = [
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
 
+/**
+ * Owner, 21 Dec 2026: Manage — for people without the Admin group: a company Manager (Reporting, Room approvals,
+ * Automatic rules, Birthdays: their companies'), someone who runs a project (Management), a report's writer, reviewer
+ * or reader (Monthly reports, Management reports), an Appreciation manager (Appreciations), and an administrator in
+ * Manager View (Management and Reports: the pages it leaves open). Not on screen for anyone with none of these.
+ */
+const MANAGE: NavItem[] = [
+  {
+    label: msg('Reporting'),
+    to: 'group:reporting',
+    icon: REPORTING_ICON,
+    startOpen: true,
+    children: [
+      { label: msg('Management'), to: '/management', icon: I.management, leadsOnly: true },
+      { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true },
+      { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports' },
+      { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management' },
+    ],
+  },
+  // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings.
+  { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
+  // Owner, 15 Dec 2026: a company Manager manages their companies' automatic rules (administrators: System Settings).
+  { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
+  // Birthdays (20 Dec 2026): their companies'. Not for an administrator in Manager View, which closes the page.
+  { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, managersOnly: true },
+  { ...APPRECIATIONS_PAGE, appreciations: true },
+];
+
+/** Who the menu is for: what each item's own rule asks. */
+interface MenuPerson {
+  isAdmin: boolean;
+  canLead: boolean;
+  companyManager: boolean;
+  roomsEnabled: boolean;
+  monthlyMenu: MonthlyMenu;
+  appreciations: boolean;
+}
+
+/** Is this item this person's? (The server decides again on the page itself.) */
+const isTheirs = (p: MenuPerson) => (i: NavItem): boolean =>
+  (p.companyManager || !i.managersOnly) &&
+  (p.isAdmin || p.companyManager || !i.companyLeads) &&
+  (p.isAdmin || p.companyManager || p.canLead || !i.leadsOnly) &&
+  (p.roomsEnabled || !i.rooms) &&
+  (!i.monthly || p.monthlyMenu[i.monthly]) &&
+  (p.appreciations || !i.appreciations);
+
 /** The Admin group's items for this person: no rooms while rooms are off, and only the pages the server says are theirs. */
-function adminItems({ roomsEnabled, monthlyMenu, appreciations }: { roomsEnabled: boolean; monthlyMenu: MonthlyMenu; appreciations: boolean }): NavItem[] {
-  const shown = (i: NavItem) => (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]) && (appreciations || !i.appreciations);
-  return ADMIN.filter(shown).map((i) => (i.children ? { ...i, children: i.children.filter(shown) } : i));
+function adminItems(p: MenuPerson): NavItem[] {
+  return ADMIN.filter(isTheirs(p)).map((i) => (i.children ? { ...i, children: i.children.filter(isTheirs(p)) } : i));
+}
+
+/** Manage's items for this person; a small group with one page left in it is that page itself (never a menu of one). */
+function manageItems(p: MenuPerson): NavItem[] {
+  return MANAGE.filter(isTheirs(p)).flatMap((i) => {
+    if (!i.children) return [i];
+    const children = i.children.filter(isTheirs(p));
+    return children.length > 1 ? [{ ...i, children }] : children;
+  });
 }
 
 /** Recycle Bin: a bin — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
@@ -515,7 +568,7 @@ export interface SidebarProps {
   adminMenu?: boolean;
   /** Runs a project (or is an admin): the Management page is theirs to see. */
   canLead?: boolean;
-  /** Manager role (10 Dec 2026): a company Manager (not an administrator) — Reports and Room approvals in Workspace. */
+  /** Manager role (10 Dec 2026): a company Manager (not an administrator) — Reports, Room approvals and their other tools in Manage. */
   companyManager?: boolean;
   /** Unread chat messages, shown on the Chat icon (none at 0). */
   chatUnread?: number;
@@ -523,8 +576,8 @@ export interface SidebarProps {
   trainingOverdue?: number;
   /**
    * 1.24.0 Employee Appreciation: may manage appreciations (administrators outside Manager View and Appreciation
-   * managers — the server's answer). Adds Appreciations to the Admin group, which an Appreciation manager then sees
-   * with that page alone.
+   * managers — the server's answer). Adds Appreciations to the Admin group; an Appreciation manager without
+   * that group has it in Manage.
    */
   appreciations?: boolean;
   /** Dec 2026 System Settings → Meeting rooms on/off: false hides Rooms, Manage rooms and Room approvals. Default: on. */
@@ -561,7 +614,7 @@ const linkClass =
   (rail: boolean, inner = false) =>
   ({ isActive }: { isActive: boolean }) =>
     [
-      `group flex items-center rounded-lg ${inner ? 'gap-2 px-2' : 'gap-3 px-3'} py-2 text-sm font-medium transition-colors duration-150 touch-wide:min-h-11`,
+      `group flex items-center rounded-lg ${inner ? 'gap-2 px-2' : 'gap-3 px-3'} py-1.5 text-sm font-medium transition-colors duration-150 rail:py-2 touch-wide:min-h-11`,
       rail ? 'rail:justify-center rail:gap-0 rail:px-0' : '',
       isActive ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink',
     ].join(' ');
@@ -570,7 +623,7 @@ const linkClass =
 const labelClass = (rail: boolean) => (rail ? 'truncate rail:sr-only' : 'truncate');
 
 function SectionLabel({ children, rail }: { children: ReactNode; rail: boolean }) {
-  return <div className={`px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-3 ${rail ? 'rail:sr-only' : ''}`}>{children}</div>;
+  return <div className={`px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-ink-3 ${rail ? 'rail:sr-only' : ''}`}>{children}</div>;
 }
 
 /**
@@ -593,6 +646,14 @@ function ChatBadge({ count, active }: { count: number; active: boolean }) {
     </span>
   );
 }
+
+/** 21 Dec 2026: Manage's icon on the rail — a briefcase (kept out of `I`, as below). */
+const MANAGE_GROUP_ICON = (
+  <>
+    <rect x="3" y="7" width="18" height="13" rx="2" />
+    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12.5h18M12 11.5v2" />
+  </>
+);
 
 /** 1.23.8 The Admin group's icon on the rail (kept out of `I`, the icon set the Android app copies). */
 const ADMIN_GROUP_ICON = (
@@ -976,7 +1037,7 @@ function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean;
   const { state } = useLocation();
   const cameFrom = kpiMenuOrigin(pathname, state);
   const here = (item.children ?? []).some((c) => isHere(pathname, c.to) || cameFrom === c.to);
-  const [open, setOpen] = useState(here);
+  const [open, setOpen] = useState(here || item.startOpen === true);
   useEffect(() => {
     if (here) setOpen(true);
   }, [here]);
@@ -1380,6 +1441,9 @@ export function SidebarBody({
   /** 1.23.8: the menu over the page (a tablet) closes with its own "Collapse the menu". */
   onCollapse?: () => void;
 }) {
+  const person: MenuPerson = { isAdmin, canLead, companyManager, roomsEnabled, monthlyMenu, appreciations };
+  // Manage is for people without the Admin group, whose pages are all in there.
+  const manage = adminMenu ? [] : manageItems(person);
   // The Settings link's "Go to" keys (G then S), in its tooltip off the rail and in its rail label.
   const settingsKeys = useGoToKeys()('/settings');
   const settingsOnRail = useOnRail();
@@ -1424,12 +1488,14 @@ export function SidebarBody({
           there is more, and the current page's link is scrolled into view (above). */}
       {/* Design pass (10 Dec 2026): 8px sides on the rail, so its links are a full 44px wide (they were 43). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => !(adminMenu && i.inAdmin) && (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label={tx('Workspace')} items={WORKSPACE} onNavigate={onNavigate} rail={rail} first />
+        <NavGroup label={tx('Projects')} items={PROJECTS} onNavigate={onNavigate} rail={rail} />
+        <NavGroup label={tx('Meetings')} items={MEETINGS.filter(isTheirs(person))} onNavigate={onNavigate} rail={rail} />
+        <NavGroup label={tx('People')} items={PEOPLE} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label={tx('Communication')} items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
-        {adminMenu || appreciations ? (
-          <NavGroup label={tx('Admin')} items={adminMenu ? adminItems({ roomsEnabled, monthlyMenu, appreciations }) : [APPRECIATIONS_PAGE]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
-        ) : null}
+        {manage.length ? <NavGroup label={tx('Manage')} items={manage} onNavigate={onNavigate} rail={rail} flyout={manage.length > 1 ? MANAGE_GROUP_ICON : undefined} /> : null}
+        {adminMenu ? <NavGroup label={tx('Admin')} items={adminItems(person)} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} /> : null}
       </div>
 
       <div className={`border-t border-line px-3 py-2 ${rail ? 'rail:px-2' : ''}`}>

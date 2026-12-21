@@ -193,7 +193,7 @@ export function WorkloadPage() {
   return (
     <div>
       <div className="relative z-20 mb-1 flex items-start justify-between gap-3 animate-fade-in-up">
-        <PageTitle eyebrow={t('Workspace')} title={t('Workload')} />
+        <PageTitle eyebrow={t('Projects')} title={t('Workload')} />
         {/* 1.24.3: the week, project and "Find a person" words shown. */}
         <DownloadPdfButton make={() => pagePdfApi(apiClient).workload({ week, projectId: projectId || undefined, q })} fallbackName={`Workload ${week}.pdf`} disabled={!data} />
       </div>

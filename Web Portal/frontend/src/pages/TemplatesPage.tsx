@@ -35,7 +35,7 @@ export function TemplatesPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={tx('Workspace')} title={tx('Templates')} subtitle={tx('Start projects, tasks and inspections the same way every time')} />
+      <PageHeader eyebrow={tx('Projects')} title={tx('Templates')} subtitle={tx('Start projects, tasks and inspections the same way every time')} />
       <div role="tablist" aria-label={tx('Templates')} onKeyDown={onKeyDown} className="-mb-px flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
           const selected = t.key === current.key;
