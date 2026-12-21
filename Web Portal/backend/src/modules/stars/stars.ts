@@ -102,7 +102,7 @@ const projectInSight = (p: ProjectRow) => p.deletedAt === null && p.status !== '
 const taskInSight = (t: TaskRow) => t.deletedAt === null && t.archivedAt === null && projectInSight(t.project);
 /** A merged task: hidden like a deleted one, its record pointing at the task it was merged into. */
 const mergedAway = (t: TaskRow) => t.deletedAt !== null && t.mergedIntoId !== null;
-const notAvailable = (kind: StarKind) => new NotFoundError(`That ${kind} is not available.`);
+const notAvailable = (kind: StarKind) => new NotFoundError(kind === 'task' ? 'That task is not available.' : 'That project is not available.');
 
 /** Newest star first; the same moment: by id, so a page never splits a tie. */
 const newestFirst = <T extends { id: string }>(a: Starred<T>, b: Starred<T>) => b.at.getTime() - a.at.getTime() || (a.item.id < b.item.id ? 1 : a.item.id > b.item.id ? -1 : 0);
@@ -275,7 +275,12 @@ export function createStars(deps: StarDeps) {
 
   function underLimit(kind: StarKind, count: number): void {
     if (count < STAR_LIMIT) return;
-    throw new ConflictError(`You have ${STAR_LIMIT.toLocaleString('en-GB')} starred ${kind === 'task' ? 'tasks' : 'projects'}, the most you can keep. Remove some stars to add more.`, 'STAR_LIMIT');
+    throw new ConflictError(
+      kind === 'task'
+        ? 'You have 1,000 starred tasks, the most you can keep. Remove some stars to add more.'
+        : 'You have 1,000 starred projects, the most you can keep. Remove some stars to add more.',
+      'STAR_LIMIT',
+    );
   }
 
   /** Two taps at once: the other request made it first, or the item was erased meanwhile. */

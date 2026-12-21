@@ -26,7 +26,9 @@ import { useCompanyTimeZone } from '../../lib/company-clock';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { invalidateTaskQueries } from '../../lib/task-cache';
 import { approvalNotice } from '../../lib/approvals';
-import type { ProjectReadOnly } from '../../lib/project-archive';
+import { projectReadOnly, type ProjectReadOnly } from '../../lib/project-archive';
+import { STARRED_ROW, StarButton } from '../stars/StarButton';
+import { useStars } from '../stars/stars-context';
 import { useAuthStore } from '../../stores/auth-store';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { DayPickerButton } from '../ui/DateTimeField';
@@ -170,6 +172,7 @@ export function TaskTable({
   const detailed = useDensity() === 'detailed';
   const setShown = onShownChange ?? memory.setShown;
   const remembered = filterBar ? memory.filters : EMPTY_TABLE_FILTERS;
+  const stars = useStars();
   const [notice, setNotice] = useState<string | null>(null);
   const edits = useRowEdits<ApiTask>();
 
@@ -346,6 +349,26 @@ export function TaskTable({
                   className="h-4 w-4 cursor-pointer accent-brand"
                 />
               </label>
+            ),
+          },
+        ]
+      : []),
+    // Starred items: each row's star (every screen: it sits before the number, or the title on a phone).
+    ...(stars
+      ? [
+          {
+            id: 'star',
+            label: tx('Starred'),
+            hideLabel: true,
+            className: 'w-px !px-1 text-center',
+            cell: (t: ApiTask) => (
+              <StarButton
+                kind="task"
+                id={t.id}
+                name={tx('{key}: {title}', { key: t.key, title: t.title })}
+                // (A project it doesn't know: the server judges.)
+                locked={readOnly === 'archived' || (projectById.has(t.projectId) && projectReadOnly(projectById.get(t.projectId)!) === 'archived')}
+              />
             ),
           },
         ]
@@ -620,7 +643,7 @@ export function TaskTable({
       rows={rows}
       rowKey={(t) => t.id}
       rowProps={(t) => ({ 'data-task-key': t.key })}
-      rowClassName={(t) => `${selection?.selected.has(t.id) ? 'is-selected bg-brand/5' : ''} ${t.priority === 'SUPER_URGENT' ? SUPER_URGENT_ROW_EDGE : ''}`}
+      rowClassName={(t) => `${selection?.selected.has(t.id) ? 'is-selected bg-brand/5' : ''} ${t.priority === 'SUPER_URGENT' ? SUPER_URGENT_ROW_EDGE : ''} ${stars?.has('task', t.id) ? STARRED_ROW : ''}`}
       sort={shownSort}
       onSort={setSort}
       paged={paged}

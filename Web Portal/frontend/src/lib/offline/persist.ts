@@ -36,6 +36,7 @@ export const PERSISTED_KEY_ROOTS: readonly string[] = [
   'assignees',
   'task-activity',
   'bookmarks',
+  'starred',
   // Custom task fields (15 Dec 2026): each project's field list, so the form and panel show them offline.
   'task-fields',
 ];
@@ -68,7 +69,7 @@ export const SAVE_EVERY_MS = 20_000;
 /** Final review I6: a copy bigger than this leaves out its least important parts (SKIP_FIRST). */
 export const MAX_SAVED_BYTES = 25 * 1024 * 1024;
 /** What is left out first when the copy is too big (least important first); the task lists and tasks never. */
-const SKIP_FIRST: readonly string[] = ['task-activity', 'activity', 'notifications', 'notif-unread', 'bookmarks', 'directory', 'dashboard-priorities', 'dashboard-layout', 'my-action-items', 'calendar', 'members', 'comments', 'attachments', 'meeting', 'meetings', 'checklist', 'assignees'];
+const SKIP_FIRST: readonly string[] = ['task-activity', 'activity', 'notifications', 'notif-unread', 'bookmarks', 'starred', 'directory', 'dashboard-priorities', 'dashboard-layout', 'my-action-items', 'calendar', 'members', 'comments', 'attachments', 'meeting', 'meetings', 'checklist', 'assignees'];
 export const RESTORE_WAIT_MS = 1500;
 
 interface SavedCache {

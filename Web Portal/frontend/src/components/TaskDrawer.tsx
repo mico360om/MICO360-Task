@@ -44,6 +44,7 @@ import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { archivedBannerText } from '../lib/task-archive';
 import { ArchivedBadge } from './task-archive/ArchivedBadge';
 import { ArchivedBanner } from './task-archive/ArchivedBanner';
+import { StarButton } from './stars/StarButton';
 import { TaskBookmarkButton, type TaskBookmarks } from './bookmarks/TaskBookmarks';
 import { NeedsInternetArea } from './offline/NeedsInternet';
 import { AiTranslate } from './ai-files/ai-files';
@@ -735,6 +736,8 @@ export function TaskDrawer({
                 {t('Comments')}
               </button>
             ) : null}
+            {/* Starred items: this person's own star, apart from Bookmark. (An archived task has none.) */}
+            {task.archivedAt ? null : <StarButton kind="task" id={task.id} name={t('{key}: {title}', { key: task.key, title: task.title })} words />}
             {bookmarks ? <TaskBookmarkButton bm={bookmarks} /> : null}
             {onToggleWatch ? <WatchButton watching={Boolean(watching)} count={watcherCount} onToggle={onToggleWatch} className="hidden sm:inline-flex" /> : null}
             {onExport ? <ExportMenu onExport={onExport} className="hidden sm:block" /> : null}

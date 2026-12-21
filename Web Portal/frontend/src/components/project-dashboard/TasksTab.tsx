@@ -34,6 +34,9 @@ import { SelectAllBox, TaskSelectBox } from '../bulk/select-boxes';
 import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../task-fields/FieldFilters';
 import { fieldColumns, matchesFieldFilters } from '../../lib/task-field-columns';
 import { useTaskFieldsOf } from '../../lib/useProjectTaskFields';
+import { STARRED_ROW, StarButton } from '../stars/StarButton';
+import { NO_STARRED_FILTER, StarredEmpty, StarredFilterButton, type StarredFilterState } from '../stars/StarredFilter';
+import { useStars } from '../stars/stars-context';
 import { msg, t } from '../../lib/i18n';
 import { columnName } from '../../lib/column-words';
 
@@ -60,7 +63,7 @@ export interface TaskGroup {
 /** The list's last group: the tasks waiting for a later start day (tasks scheduled for the future). */
 const UPCOMING_GROUP = 'upcoming';
 
-function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected, onToggleSelect }: { task: ApiTask; statusName: string; phase: TaskPhase; dueText: string; startsOn?: string | null; onOpen: () => void; selected?: boolean; onToggleSelect?: (shift: boolean) => void }) {
+function TaskRow({ task, starLocked = false, statusName, phase, dueText, startsOn, onOpen, selected, onToggleSelect }: { task: ApiTask; starLocked?: boolean; statusName: string; phase: TaskPhase; dueText: string; startsOn?: string | null; onOpen: () => void; selected?: boolean; onToggleSelect?: (shift: boolean) => void }) {
   const assignees = task.assignees ?? [];
   // Detailed (1.23.8, lib/density): the title wraps; its description's first line, tags and everyone on it.
   const density = useDensity();
@@ -118,10 +121,12 @@ function TaskRow({ task, statusName, phase, dueText, startsOn, onOpen, selected,
       </span>
     </button>
   );
-  // Bulk changes: the row's box sits beside its button (never inside it).
-  return onToggleSelect ? (
-    <div className={`flex items-start sm:items-center ${selected ? 'bg-brand/5' : ''}`}>
-      <TaskSelectBox task={task} checked={!!selected} onChange={onToggleSelect} className="ms-2 mt-1.5 sm:mt-0" />
+  const stars = useStars();
+  // Bulk changes: the row's box sits beside its button (never inside it) — and so does its star.
+  return onToggleSelect || stars ? (
+    <div className={`flex items-start sm:items-center ${selected ? 'bg-brand/5' : ''} ${stars?.has('task', task.id) ? STARRED_ROW : ''}`}>
+      {onToggleSelect ? <TaskSelectBox task={task} checked={!!selected} onChange={onToggleSelect} className="ms-2 mt-1.5 sm:mt-0" /> : null}
+      {stars ? <StarButton kind="task" id={task.id} name={t('{key}: {title}', { key: task.key, title: task.title })} locked={starLocked} className="ms-1.5 mt-1.5 phone:me-1 sm:mt-0" /> : null}
       {row}
     </div>
   ) : (
@@ -153,6 +158,7 @@ export function TasksTab({
   project,
   columns,
   readOnly = null,
+  starred = NO_STARRED_FILTER,
 }: {
   groups: TaskGroup[];
   today: string;
@@ -169,6 +175,8 @@ export function TasksTab({
   columns?: ApiColumn[];
   /** Archived or completed: the table is to look at. */
   readOnly?: ProjectReadOnly | null;
+  /** The page's "Starred" filter (useStarredFilter); none: no filter button. */
+  starred?: StarredFilterState;
 }) {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<GuestCategoryFilterState>(EMPTY_GUEST_CATEGORY_FILTERS);
@@ -180,20 +188,24 @@ export function TasksTab({
   const fieldsByProject = useTaskFieldsOf(useMemo(() => [...new Set(all.map((t) => t.projectId))], [all]));
   const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
   const fieldAsk = activeFieldFilters(fieldFilter);
+  // Starred items: only the tasks this person starred (the page keeps it in its address), under every other filter (the chips count them too).
+  const { ids: starredIds } = starred;
+  const counted = useMemo(() => (starredIds ? all.filter((t) => starredIds.has(t.id)) : all), [all, starredIds]);
   const counts = useMemo(() => {
-    const c: Record<TaskFilter, number> = { all: all.length, ongoing: 0, pending: 0, upcoming: 0, overdue: 0, completed: 0, milestones: 0 };
-    for (const t of all) {
+    const c: Record<TaskFilter, number> = { all: counted.length, ongoing: 0, pending: 0, upcoming: 0, overdue: 0, completed: 0, milestones: 0 };
+    for (const t of counted) {
       c[taskPhase(t, today, timeZone)] += 1;
       if (t.isMilestone) c.milestones += 1;
     }
     return c;
-  }, [all, today, timeZone]);
+  }, [counted, today, timeZone]);
   const words = q.trim().toLocaleLowerCase('en');
-  const keep = (t: ApiTask) =>
+  const matches = (t: ApiTask) =>
     (filter === 'all' || (filter === 'milestones' ? !!t.isMilestone : taskPhase(t, today, timeZone) === filter)) &&
     (!words || t.title.toLocaleLowerCase('en').includes(words) || t.key.toLocaleLowerCase('en').includes(words) || guestsMatchWords(t, words) || matchesTaskNumber(words, t.key, t.formerKeys)) &&
     matchesGuestCategory(t, picked) &&
     matchesFieldFilters(t, fieldCols, fieldAsk);
+  const keep = (t: ApiTask) => starred.passes(t.id) && matches(t);
   // Tasks scheduled for the future: the waiting ones leave their columns for a last "Upcoming" group,
   // soonest start first (each row keeps its column's name).
   const columnOf = new Map(groups.flatMap((g) => g.tasks.map((t) => [t.id, g.name] as const)));
@@ -211,7 +223,9 @@ export function TasksTab({
   const shownIds = shownTasks.map((t) => t.id);
   const shownRefs = shownTasks.map(taskRef);
   const allState = sel.allState(shownIds);
-  const narrowed = filter !== 'all' || Boolean(words) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
+  /** Nothing is left because none of the tasks the other filters keep is starred. */
+  const noneStarred = starred.on && shownTasks.length === 0 && (starred.waiting || starred.failed || all.some(matches));
+  const narrowed = starred.on || filter !== 'all' || Boolean(words) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
 
   // The bulk bar and a change's summary stay put whatever the tab shows: a change that empties the
   // project (all of it moved, archived or deleted) keeps its summary and Undo.
@@ -257,10 +271,17 @@ export function TasksTab({
       </div>
       {/* 1.24: Guest, Guest company and Category — each only when the project's tasks give it a choice. */}
       <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {starred === NO_STARRED_FILTER ? null : <StarredFilterButton filter={starred} />}
         <GuestCategoryFilterBoxes rows={all} value={picked} onChange={setPicked} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-48" />
         <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
-        {guestCategoryFiltersActive(picked) > 0 ? (
-          <button type="button" onClick={() => setPicked(EMPTY_GUEST_CATEGORY_FILTERS)} className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
+        {guestCategoryFiltersActive(picked) > 0 || starred.on ? (
+          <button
+            type="button"
+            onClick={() => {
+              setPicked(EMPTY_GUEST_CATEGORY_FILTERS);
+              if (starred.on) starred.setOn(false);
+            }}
+            className={`rounded-lg px-2 py-1 text-xs font-medium text-ink-2 transition-colors hover:bg-ground hover:text-ink ${TOUCH_TALL}`}>
             {t('Clear')}
           </button>
         ) : null}
@@ -281,7 +302,9 @@ export function TasksTab({
           <span>{READ_ONLY_NOTICE[readOnly]}</span>
         </p>
       ) : null}
-      {view === 'table' && project && columns ? (
+      {noneStarred ? (
+        <StarredEmpty kind="task" filter={starred} />
+      ) : view === 'table' && project && columns ? (
         // The tab's phase chips and words apply; the rows as the list has them, column by column.
         <TaskTable
           page="project-tasks"
@@ -319,6 +342,7 @@ export function TasksTab({
                   <TaskRow
                     key={t.id}
                     task={t}
+                    starLocked={readOnly === 'archived'}
                     statusName={columnName(columnOf.get(t.id) ?? g.name)}
                     phase={taskPhase(t, today, timeZone)}
                     dueText={dueDayText(t.dueDate, timeZone)}

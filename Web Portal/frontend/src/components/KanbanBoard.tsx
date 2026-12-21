@@ -15,7 +15,7 @@ import {
   type DragStartEvent,
   type Over,
 } from '@dnd-kit/core';
-import { KanbanColumn, type BoardSelect, type KanbanColumnData } from './KanbanColumn';
+import { KanbanColumn, type BoardSelect, type CardStar, type KanbanColumnData } from './KanbanColumn';
 import type { CardMenuItem } from './board/CardMenu';
 import { TaskCard } from './TaskCard';
 import { dropIndex, afterLastShown } from '../lib/board';
@@ -42,6 +42,8 @@ export interface KanbanBoardProps {
   onAddTask?: (columnId: string) => void;
   /** Each card's "⋯" menu, by task key (e.g. "Move to another project…"). */
   cardMenu?: (taskKey: string) => CardMenuItem[] | null;
+  /** Starred items: each card's task, for the star beside it (none: no stars). */
+  starOf?: (taskKey: string) => CardStar | null;
   /** The board fills the height it is given and each column scrolls by itself (see BOARD_FIT_QUERY in lib/board). */
   fit?: boolean;
   /** Bulk changes' Select mode: a box on each card and each column's header (the cards don't drag meanwhile). */
@@ -73,7 +75,7 @@ function isBelow(active: Active, over: Over): boolean {
  * in a body-level portal so it stays visible over the columns' `overflow-hidden` edges and the
  * board's horizontal scroll. The container persists the change via the API (broadcast over realtime).
  */
-export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone, onAddTask, cardMenu, fit = false, select, lockedReason, pageSize = BOARD_PAGE }: KanbanBoardProps) {
+export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone, onAddTask, cardMenu, starOf, fit = false, select, lockedReason, pageSize = BOARD_PAGE }: KanbanBoardProps) {
   const canDrag = Boolean(onMove || onReorder);
   // Board speed (18 Dec 2026): each column draws its first 50 cards ("Show more" adds 50); the card just moved
   // or reordered always shows, wherever it landed. Moves, counts and search still use every card.
@@ -257,6 +259,7 @@ export function KanbanBoard({ columns, onTaskClick, onMove, onReorder, timeZone,
             onShowMore={() => setLimits((was) => ({ ...was, [column.id]: nextShown(was[column.id] ?? pageSize, column.tasks.length, pageSize) }))}
             timeZone={timeZone}
             cardMenu={menuFor}
+            starOf={starOf}
             dragging={activeKey !== null}
             fit={fit}
             canDrag={canDrag}

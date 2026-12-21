@@ -59,6 +59,8 @@ import { MonthBar, PERIODS } from './MonthBar';
 import { useBoardPeriod } from './useBoardPeriod';
 import { nearestMonth, type MonthClock } from '../../lib/board-month';
 import { countCards, currentMonth, emptyMonthText, hideCards, monthCards, monthTitle, monthWord, undatedKeys, withMonthDates } from '../../lib/month-view';
+import { StarredEmpty, StarredFilterButton, useStarredFilter } from '../stars/StarredFilter';
+import { useStars } from '../stars/stars-context';
 import { taskRef, useBulkSelection } from '../../lib/bulk-selection';
 import { taskIdsOfLiveEvent } from '../../lib/bulk-words';
 import type { BoardSelect } from '../KanbanColumn';
@@ -532,10 +534,15 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   // Custom task fields (15 Dec 2026): a filter per field of the board's projects.
   const [fieldFilter, setFieldFilter] = useState<FieldFilterState>({});
   const fieldAsk = useMemo(() => activeFieldFilters(fieldFilter), [fieldFilter]);
-  const filtering = Boolean(picked.guest || picked.guestCompany.trim() || picked.category) || Object.keys(fieldAsk).length > 0;
+  // Starred items: only the cards this person starred, on top of every other filter (kept in the address).
+  const starred = useStarredFilter('task');
+  const { ids: starredIds, setOn: setStarredOn } = starred;
+  const hasStars = useStars() !== null;
+  const filtering = starred.on || Boolean(picked.guest || picked.guestCompany.trim() || picked.category) || Object.keys(fieldAsk).length > 0;
   const clearFilters = () => {
     setPicked(EMPTY_GUEST_CATEGORY_FILTERS);
     setFieldFilter({});
+    if (starred.on) setStarredOn(false);
   };
   // Categories are each project's own: another project (or All projects) lets go of the one picked.
   const [pickedFor, setPickedFor] = useState(projectId);
@@ -573,12 +580,21 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const boardProjectIds = useMemo(() => [...new Set(fullColumns.flatMap((c) => c.tasks.map((t) => t.projectId ?? '')))].filter(Boolean), [fullColumns]);
   const fieldsByProject = useTaskFieldsOf(boardProjectIds);
   const fieldCols = useMemo(() => fieldColumns(fieldsByProject), [fieldsByProject]);
-  const filteredColumns = useMemo(() => {
+  const idByKey = useMemo(
+    () => (isAll ? Object.fromEntries((allQ.data ?? []).map((t) => [t.key, t.id])) : boardQ.data?.idByKey ?? {}),
+    [isAll, allQ.data, boardQ.data],
+  );
+  const onlyStarred = useCallback(
+    (columns: KanbanColumnData[]) => (starredIds ? columns.map((c) => ({ ...c, tasks: c.tasks.filter((t) => starredIds.has(idByKey[t.key] ?? '')) })) : columns),
+    [starredIds, idByKey],
+  );
+  const matchingColumns = useMemo(() => {
     const byFields = Object.keys(fieldAsk).length
       ? filterBoard(periodColumns, picked).map((c) => ({ ...c, tasks: c.tasks.filter((t) => !!t.projectId && matchesFieldFilters({ projectId: t.projectId, fields: t.fields }, fieldCols, fieldAsk)) }))
       : filterBoard(periodColumns, picked);
     return markCardFields(markNeedsCategory(byFields, needsOne), (id) => fieldsByProject.get(id) ?? []);
   }, [periodColumns, picked, needsOne, fieldsByProject, fieldCols, fieldAsk]);
+  const filteredColumns = useMemo(() => onlyStarred(matchingColumns), [onlyStarred, matchingColumns]);
   // Board search (10 Nov): over what the board is showing (its day or month, the filters), in
   // memory. Each card's text is read once per load of the board, not on every key.
   const words = useBoardSearchWords();
@@ -592,15 +608,11 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const boardColumns = useLeavingCards(filteredColumns, searched.columns, search);
   // "No date (12)": the cards it would add (the filters and the search apply to them too).
   const undatedCount = useMemo(
-    () => (isMonth ? countCards(searchBoard(filterBoard(fullColumns, picked), search, { project: searchProject, docs: searchDocs, marks: false }).columns, noDate) : 0),
-    [isMonth, fullColumns, picked, search, searchProject, searchDocs, noDate],
+    () => (isMonth ? countCards(searchBoard(onlyStarred(filterBoard(fullColumns, picked)), search, { project: searchProject, docs: searchDocs, marks: false }).columns, noDate) : 0),
+    [isMonth, fullColumns, picked, onlyStarred, search, searchProject, searchDocs, noDate],
   );
   /** The cards shown, column by column (Previous / Next, the Table), none fading out. */
   const shownCards = useMemo(() => boardColumns.flatMap((c) => c.tasks.filter((t) => !t.leaving)), [boardColumns]);
-  const idByKey = useMemo(
-    () => (isAll ? Object.fromEntries((allQ.data ?? []).map((t) => [t.key, t.id])) : boardQ.data?.idByKey ?? {}),
-    [isAll, allQ.data, boardQ.data],
-  );
 
   // The Table view's rows: the board's cards in its order, as the server sent them (the search applied).
   const tableTasks = useMemo(() => {
@@ -754,6 +766,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   const emptyDay = !locked && !loading && !error && Boolean(projectId) && periodColumns.length > 0 && periodColumns.every((c) => c.tasks.length === 0);
   // The filters leave no card on a board that has some.
   const noneMatch = !emptyDay && filtering && filteredColumns.length > 0 && filteredColumns.every((c) => c.tasks.length === 0);
+  // …because none of the cards that match is starred (or the stars aren't read yet): said in its own words.
+  const noneStarred = noneMatch && starred.on && (starred.waiting || starred.failed || matchingColumns.some((c) => c.tasks.length > 0));
   // The search finds nothing here: it says so, and offers the top-bar search's results for the same words.
   // (Not while the month keeps some found cards behind "No date (2)": the chip says so.)
   const noneFound = !loading && !error && Boolean(projectId) && search !== null && searched.shown === 0 && undatedCount === 0 && !noneMatch;
@@ -835,6 +849,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       {selectButton}
       {/* 1.23.8: how wide the columns are, the person's own (board view only). */}
       {view === 'board' ? <ColumnWidthButton /> : null}
+      <StarredFilterButton filter={starred} />
       {/* 1.24: Guest, Guest company and Category — each only when the board has a choice for it. */}
       <GuestCategoryFilterBoxes rows={filterRows} value={picked} onChange={setPicked} categories={categoryChoices} box="min-w-0 max-sm:flex-[1_1_calc(50%-0.25rem)] sm:w-44" />
       <FieldFilters columns={fieldCols} value={fieldFilter} onChange={setFieldFilter} />
@@ -1036,7 +1051,8 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
             <span>{isMonth ? emptyMonthText(month, thisMonth) : emptyDayText(boardDate, todayKey)}</span>
           </p>
         ) : null}
-        {noneMatch ? (
+        {noneStarred ? <StarredEmpty kind="task" filter={starred} /> : null}
+        {noneMatch && !noneStarred ? (
           <p role="status" className="mb-3 flex flex-none items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink-2">
             <span>{tx('No cards on this board match these filters.')}</span>
             <button type="button" onClick={clearFilters} className={`flex-none text-xs font-semibold text-brand underline ${TOUCH_TALL}`}>
@@ -1104,6 +1120,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
           lockedReason={locked && readOnly ? READ_ONLY_NOTICE[readOnly] : selecting ? tx('Turn off Select to move cards.') : undefined}
           onAddTask={locked ? undefined : (columnId) => openAddTask(columnId)}
           cardMenu={locked ? undefined : cardMenu}
+          starOf={hasStars ? (key) => (idByKey[key] ? { id: idByKey[key]!, locked: readOnly === 'archived' } : null) : undefined}
           onTaskClick={(key) => {
             const id = idByKey[key];
             // The board as shown is its list for Previous / Next: column by column, top to bottom.

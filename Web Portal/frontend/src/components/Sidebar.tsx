@@ -269,6 +269,8 @@ export const ROOMS_ICON = (
 );
 
 const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />;
+/** Starred items (21 Dec 2026): a star. Kept out of `I`, as above. */
+const STARRED_ICON = <path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" />;
 
 /** Department Management (20 Dec 2026): a building — kept out of `I`, the icon set the Android app copies. */
 const DEPARTMENTS_ICON = <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01" />;
@@ -302,6 +304,8 @@ const WORKSPACE: NavItem[] = [
   { label: msg('My Tasks'), to: '/my-tasks', icon: I.tasks, tour: 'my-tasks' },
   // 1.25.0: the person's own bookmarked tasks and comments.
   { label: msg('Bookmarks'), to: '/bookmarks', icon: BOOKMARK_ICON },
+  // Starred items: the person's own starred projects and tasks.
+  { label: msg('Starred'), to: '/starred', icon: STARRED_ICON },
   { label: msg('Kanban Board'), to: '/board', icon: I.board, tour: 'board' },
   { label: msg('Projects'), to: '/projects', icon: I.projects },
   { label: msg('Departments'), to: '/departments', icon: DEPARTMENTS_ICON },

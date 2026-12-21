@@ -19,6 +19,7 @@ import { useTaskSteps } from '../lib/task-steps';
 import { SystemClock } from './SystemClock';
 import { NotificationsBell } from './NotificationsBell';
 import { NewTaskButton } from './NewTaskButton';
+import { StarsProvider } from './stars/StarsProvider';
 import { CurrentProjectProvider } from './CurrentProject';
 import { SyncIndicator, SyncPanelSlot } from './offline/LazyOffline';
 import { OnlineOnlyGate } from './offline/NeedsInternet';
@@ -266,6 +267,8 @@ export function AppShell() {
     <CurrentProjectProvider>
     {/* AI lane D: which AI buttons (Translate, Read this file) this person has. */}
     <AiFilesProvider>
+    {/* Starred items: this person's own stars, read once for every card and row. */}
+    <StarsProvider>
     <div className="flex min-h-screen">
       <ChatSoundNotifier />
       <a
@@ -400,6 +403,7 @@ export function AppShell() {
       <UpdateToast />
       <AddToHomeScreenGuide />
     </div>
+    </StarsProvider>
     </AiFilesProvider>
     </CurrentProjectProvider>
     </ShortcutProvider>

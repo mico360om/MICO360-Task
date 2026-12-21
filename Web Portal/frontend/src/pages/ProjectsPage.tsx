@@ -40,6 +40,7 @@ import { revealInRow, useScrollRow } from '../lib/scroll-row';
 import { useMyProjectsOnly, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
 import { MY_PROJECTS_WORDS } from '../components/settings/MyProjectsSettings';
 import { MyProjectsLine } from '../components/projects/MyProjectsLine';
+import { StarredEmpty, StarredFilterButton, useStarredState } from '../components/stars/StarredFilter';
 import { msg, t } from '../lib/i18n';
 
 // AI for projects (Dec 2026): "Plan with AI" — a new project from a sentence, in its own chunk.
@@ -115,15 +116,18 @@ export function ProjectsPage() {
   const { q, client } = state;
   // Department Management: the Department filter (remembered on this device), on top of the others.
   const dept = useDepartmentFilter('projects');
-  const filtered = useMemo(
+  // Starred items: only the projects this person starred, on top of every other filter (the tabs' counts too).
+  const starred = useStarredState('project', state.starred, (on) => update({ starred: on }));
+  const matching = useMemo(
     () => filterProjects(all, { ...DEFAULT_LIST_STATE, q, owner, client }).filter((p) => projectMatches(dept.value, (p.departments ?? []).map((d) => d.id))),
     [all, q, owner, client, dept.value],
   );
+  const filtered = starred.on ? matching.filter((p) => starred.passes(p.id)) : matching;
   const counts = tabCounts(filtered);
   const visible = sortProjects(filtered.filter((p) => inTab(p, state.status)), state.sort, today, timeZone);
   // The order as shown, handed on to the project opened (its Previous / Next project, 1.22).
   const order = visible.map((p) => p.id);
-  const filtersOn = Boolean(q.trim() || owner || client || isFiltering(dept.value));
+  const filtersOn = Boolean(q.trim() || owner || client || isFiltering(dept.value) || starred.on);
 
   // …and taken out of the address, in place.
   useEffect(() => {
@@ -214,7 +218,7 @@ export function ProjectsPage() {
   }
 
   function clearFilters() {
-    update({ q: '', owner: '', mine: false, client: '' });
+    update({ q: '', owner: '', mine: false, client: '', starred: false });
     dept.change(EMPTY_DEPARTMENT_FILTER);
     searchRef.current?.focus();
   }
@@ -350,6 +354,7 @@ export function ProjectsPage() {
           </select>
         </div>
         <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
+        <StarredFilterButton filter={starred} className="h-10" />
         {admin ? (
           <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-sm text-ink-2 hover:text-ink touch-wide:h-11">
             <input
@@ -444,6 +449,8 @@ export function ProjectsPage() {
               </button>
             ) : null}
           </div>
+        ) : starred.on && (starred.waiting || starred.failed || matching.some((p) => inTab(p, state.status))) ? (
+          <StarredEmpty kind="project" filter={starred} />
         ) : filtersOn ? (
           <EmptyState
             title={t('No projects match')}

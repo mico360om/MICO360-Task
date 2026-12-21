@@ -54,6 +54,8 @@ import { isTaskDone } from '../lib/due-display';
 import { ArchiveIcon } from '../components/task-archive/ArchivedBadge';
 import { NeedsInternet, NeedsInternetArea } from '../components/offline/NeedsInternet';
 import { useNeedsInternet } from '../lib/offline/online-only';
+import { StarButton } from '../components/stars/StarButton';
+import { useStarredFilter } from '../components/stars/StarredFilter';
 import { msg, t } from '../lib/i18n';
 
 type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'team';
@@ -95,6 +97,8 @@ export function ProjectDetailPage() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab') as Tab | null;
   const tab: Tab = TABS.some((t) => t.v === tabParam) ? tabParam! : 'overview';
+  // Starred items: the Tasks tab's filter (its Board tab reads the same one from the address).
+  const starred = useStarredFilter('task');
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('all');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const openTask = useOpenTask();
@@ -371,6 +375,8 @@ export function ProjectDetailPage() {
               {project.name}
             </h1>
             <Badge tone={PROJECT_STATUS_TONE[archived ? 'ARCHIVED' : project.status] ?? 'neutral'} dot>{statusLabel(archived ? 'ARCHIVED' : project.status)}</Badge>
+            {/* Starred items: this person's own star on the project. */}
+            <StarButton kind="project" id={project.id} name={project.name} words locked={archived} />
           </div>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
               <span className="font-mono">{project.code}</span>
@@ -556,6 +562,7 @@ export function ProjectDetailPage() {
 
         {tab === 'tasks' ? (
           <TasksTab
+            starred={starred}
             groups={fullGroups}
             today={today}
             timeZone={timeZone}

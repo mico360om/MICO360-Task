@@ -27,7 +27,7 @@ export function DraggableTaskCard({
   task: TaskCardTask;
   onClick?: () => void;
   timeZone?: string;
-  menuSpace?: boolean;
+  menuSpace?: boolean | 'both';
   disabled?: boolean;
   lockedHintId?: string;
   onLockedKey?: () => void;

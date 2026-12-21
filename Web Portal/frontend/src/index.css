@@ -203,6 +203,8 @@
   --c-health-risk: 184 118 17; --c-health-risk-text: 143 91 11; --c-health-risk-soft: 251 241 225;
   --c-health-late: 203 70 50; --c-health-late-text: 184 62 43; --c-health-late-soft: 251 237 234;
   --c-meeting: 122 90 168; /* meetings on the timeline (#7A5AA8) */
+  /* Starred items: the star's gold, and the darker line that keeps it clear on white (5.9:1). */
+  --c-star: 245 180 20; --c-star-line: 138 90 0;
 }
 
 /* Dark palette — warm near-black grounds, lifted text, brightened accents. Applied both when the
@@ -255,6 +257,7 @@
     --c-health-risk: 220 158 66; --c-health-risk-text: 230 178 102; --c-health-risk-soft: 73 56 36;
     --c-health-late: 224 100 79; --c-health-late-text: 238 140 121; --c-health-late-soft: 74 45 39;
     --c-meeting: 178 150 222;
+    --c-star: 250 194 56; --c-star-line: 250 194 56;
   }
 }
 :root[data-theme='dark'] {
@@ -304,6 +307,7 @@
   --c-health-risk: 220 158 66; --c-health-risk-text: 230 178 102; --c-health-risk-soft: 73 56 36;
   --c-health-late: 224 100 79; --c-health-late-text: 238 140 121; --c-health-late-soft: 74 45 39;
   --c-meeting: 178 150 222;
+  --c-star: 250 194 56; --c-star-line: 250 194 56;
 }
 
 @layer base {
@@ -482,6 +486,12 @@
   }
   .cat-swatch {
     background-color: var(--cat-light-fill);
+  }
+  /* Starred items: a starred row's soft gold wash and edge (its own colours, stripe and selection stay). */
+  .starred-row {
+    background-image: linear-gradient(rgb(var(--c-star) / 0.08), rgb(var(--c-star) / 0.08));
+    outline: 1px solid rgb(var(--c-star) / 0.6);
+    outline-offset: -1px;
   }
   /* The Projects page's cards: as many columns of at least 21rem as fit the full width (owner,
      10 Dec 2026). Where subgrid works, each card's four parts (name, progress, figures, people)
