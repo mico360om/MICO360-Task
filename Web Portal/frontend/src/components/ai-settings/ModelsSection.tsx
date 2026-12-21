@@ -256,7 +256,7 @@ function ModelRow({
           />
         </label>
 
-        <span className="phone:ms-auto">
+        <span className="inline-flex phone:ms-auto">
           <Switch on={m.enabled} label={t('Use {name}', { name: m.displayName })} disabled={mEnabled.isPending} onChange={(v) => mEnabled.mutate(v)} />
         </span>
 
