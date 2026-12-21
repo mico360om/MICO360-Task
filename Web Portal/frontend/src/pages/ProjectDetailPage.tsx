@@ -91,6 +91,15 @@ const statusLabel = (s: string) => (STATUS_WORD[s] ? t(STATUS_WORD[s]!) : s.char
  * its people (Team). Everything is this project's own, and it updates live as tasks and meetings
  * change anywhere.
  */
+/** On a small screen the row of tabs scrolls sideways: the chosen tab is brought into sight (the page itself never moves). */
+function tabInSight(el: HTMLButtonElement | null) {
+  const row = el?.parentElement;
+  if (!el || !row) return;
+  const a = el.getBoundingClientRect();
+  const b = row.getBoundingClientRect();
+  if (a.left < b.left || a.right > b.right) row.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
+}
+
 export function ProjectDetailPage() {
   const { id = '' } = useParams();
   // New task (the header button too) starts in this project.
@@ -505,6 +514,7 @@ export function ProjectDetailPage() {
           {TABS.filter((one) => one.v !== 'reports' || showsReports).map((one) => (
             <button
               key={one.v}
+              ref={tab === one.v ? tabInSight : undefined}
               type="button"
               role="tab"
               aria-selected={tab === one.v}

@@ -280,6 +280,13 @@ describe('Assignments: where the reports are (owner, 21 Dec 2026)', () => {
     expect(screen.getAllByText(/The next report opens on/)).toHaveLength(2);
   });
 
+  it('the same person writing and reviewing is told that someone else must approve', async () => {
+    server();
+    assignments = [a({ reviewerIds: ['me'] }), a({ id: 'a2' }), a({ id: 'a3', reviewerIds: ['me'], reviewManagers: true }), a({ id: 'a4', reviewerIds: ['me', 'u1'] })];
+    renderAt('/admin/monthly-reports?tab=assignments');
+    expect(await screen.findAllByText(/Add another reviewer/)).toHaveLength(1);
+  });
+
   it('nothing open yet: when it opens and where it will be; a paused one says neither', async () => {
     server();
     const none = [{ kind: 'PROJECT', id: 'p1', targetKey: 'project:p1', name: 'Northwind Fit-out' }];

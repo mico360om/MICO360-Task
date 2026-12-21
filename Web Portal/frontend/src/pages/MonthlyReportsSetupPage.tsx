@@ -20,7 +20,7 @@ import { useDialog } from '../hooks/useDialog';
 import { ApiError } from '../lib/api-client';
 import { fmtList } from '../lib/i18n/format';
 import { msg, plural, t } from '../lib/i18n';
-import { OWED, monthLabel, statusTone, statusWord } from '../lib/monthly-reports';
+import { OWED, monthLabel, sameWriterAndReviewer, statusTone, statusWord } from '../lib/monthly-reports';
 import { dayText } from '../lib/i18n/day-words-l10n';
 import { useAuthStore } from '../stores/auth-store';
 
@@ -289,6 +289,7 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
                 <div><dt className="inline text-ink-2">{t('From')}: </dt><dd className="inline text-ink">{monthLabel(a.startMonth)}</dd></div>
                 <div><dt className="inline text-ink-2">{t('Opens · due')}: </dt><dd className="inline text-ink">{t('day {open} · day {due} of the next month', { open: a.openDay, due: a.dueDay })}</dd></div>
               </dl>
+              {a.active && sameWriterAndReviewer(a) ? <p role="note" className="text-xs text-ink-2">{t('Add another reviewer: the person who submits a report can’t approve it.')}</p> : null}
               <AssignmentReports assignment={a} writer={!!me && a.submitterIds.includes(me)} />
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <button type="button" className={ACTION} onClick={() => setEditing(a)}>{t('Edit')}</button>

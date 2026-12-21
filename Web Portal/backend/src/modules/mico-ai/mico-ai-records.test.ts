@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { createMicoAiTools, TOOL_NAMES } from './mico-ai-tools';
 import { company, createMemoryMicoAiData, NOW, ADMIN, OMAR, SARA } from './mico-ai-data.fixture';
-import { RECORD_TOOL_NAMES, type AiReportRec, type MicoAiRecordsPort } from './mico-ai-records';
+import AR_MAIN from '../../locales/ar/f-exports.json';
+import AR_A from '../../locales/ar/f-exports-a.json';
+import AR_B from '../../locales/ar/f-exports-b.json';
+import { RECORD_TOOL_NAMES, REPORT_STATUS_WORDS, type AiReportRec, type MicoAiRecordsPort } from './mico-ai-records';
 import type { StoredResult } from './mico-ai-types';
 
+const AR: Record<string, unknown> = { ...AR_MAIN, ...AR_A, ...AR_B };
 const rig = company().projects.find((p) => p.code === 'RIG')!;
 const rec = (over: Partial<AiReportRec>): AiReportRec => ({ id: 'mr1', kind: 'PROJECT', name: rig.name, month: '2026-10', status: 'DRAFT', dueOn: '2026-11-05', overdue: false, role: { submitter: true, reviewer: false }, ...over });
 
@@ -61,6 +65,13 @@ describe('MICO AI: monthly reports and departments', () => {
     expect((await t.run(ADMIN, 'departments', { name: 'eng' })).rows.map((x) => x.values)).toEqual([{ name: 'Engineering', company: 'Contoso', heads: 'Omar Said', people: 4, projects: 2 }]);
     expect((await t.run(ADMIN, 'departments', {})).total).toBe(2);
     expect((await t.run(ADMIN, 'monthly_reports', { month: 'December' })).error).toMatch(/Check the arguments: month/);
+  });
+
+  it('its headings and words have Arabic for the PDF report', async () => {
+    const { t } = setup();
+    const results = [await t.run(ADMIN, 'monthly_reports', {}), await t.run(ADMIN, 'departments', {})];
+    const words = [...results.flatMap((r) => [r.title, ...r.columns.map((c) => c.label)]), ...Object.values(REPORT_STATUS_WORDS)];
+    expect(words.filter((w) => !(w in AR))).toEqual([]);
   });
 
   it('kept results are never reused: a status or a part may have changed', async () => {

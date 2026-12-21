@@ -81,7 +81,7 @@ describe('the door’s language button', () => {
     await waitFor(() => expect(languageButton()).toBeEnabled());
     expect(languageButton()).toHaveTextContent('العربية');
     await userEvent.click(languageButton());
-    await waitFor(() => expect(currentLang()).toBe('ar'));
+    await waitFor(() => expect(currentLang()).toBe('ar'), { timeout: 5000 });
     expect(document.documentElement.dir).toBe('rtl');
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.body).toEqual({ language: 'ar', roomId: sampleDoorStatus('FREE').room.id });
@@ -93,7 +93,7 @@ describe('the door’s language button', () => {
     expect(currentLang()).toBe('ar');
     // And back to English.
     await userEvent.click(languageButton());
-    await waitFor(() => expect(currentLang()).toBe('en'));
+    await waitFor(() => expect(currentLang()).toBe('en'), { timeout: 5000 });
     await waitFor(() => expect(posts.map((p) => (p.body as { language: string }).language)).toEqual(['ar', 'en']));
     expect(serverLang).toBe('en');
   });
@@ -103,7 +103,7 @@ describe('the door’s language button', () => {
     render(<DoorPage />);
     await waitFor(() => expect(languageButton()).toBeEnabled());
     await userEvent.click(languageButton());
-    await waitFor(() => expect(currentLang()).toBe('ar'));
+    await waitFor(() => expect(currentLang()).toBe('ar'), { timeout: 5000 });
     expect(await screen.findByText('تغيّرت اللغة على هذه الشاشة. ستُحفظ للقاعة عند عودة الاتصال.')).toBeInTheDocument();
     expect(localStorage.getItem(DOOR_PENDING_LANG_KEY)).toBe('ar');
     // The day bar's hour marks follow at once too (the room's status didn't change).

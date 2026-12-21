@@ -151,3 +151,7 @@ export function reportAction(r: { status: ReportStatus; role: { submitter: boole
   if (r.role.reviewer && (r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW')) return 'review';
   return 'open';
 }
+
+/** One person writes it and is the only one named to review it: whoever submits can't approve their own report. */
+export const sameWriterAndReviewer = (a: { submitterIds: string[]; reviewerIds: string[]; reviewManagers: boolean }) =>
+  a.submitterIds.length === 1 && a.reviewerIds.length === 1 && !a.reviewManagers && a.submitterIds[0] === a.reviewerIds[0];

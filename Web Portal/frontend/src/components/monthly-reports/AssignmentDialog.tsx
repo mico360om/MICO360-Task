@@ -6,7 +6,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { ApiError } from '../../lib/api-client';
 import { todayKey } from '../../lib/due-date';
 import { plural, t } from '../../lib/i18n';
-import { monthLabel } from '../../lib/monthly-reports';
+import { monthLabel, sameWriterAndReviewer } from '../../lib/monthly-reports';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
 import { Button } from '../ui/Button';
 import { FieldLabel, fieldClass } from '../ui/Field';
@@ -170,6 +170,9 @@ export function AssignmentDialog({ assignment, options, templates, onClose, onSa
               <PeopleMultiPicker legend={t('Who writes the report')} items={people} value={submitterIds} onChange={setSubmitterIds} note={t('Each project’s managers or each department’s heads are added when you choose it. Change them as you like.')} />
               <div className="flex flex-col gap-3">
                 <PeopleMultiPicker legend={t('Who reviews it')} items={people} value={reviewerIds} onChange={setReviewerIds} />
+                {sameWriterAndReviewer({ submitterIds, reviewerIds, reviewManagers: reviewManagers && !sharedChosen.length }) ? (
+                  <p role="note" className="rounded-lg border border-line bg-ground px-3 py-2 text-xs text-ink">{t('The same person writes and reviews this report. Nobody can approve a report they submitted, so add another reviewer (or another administrator approves it).')}</p>
+                ) : null}
                 <label className={`inline-flex min-h-10 items-start gap-2 text-sm ${sharedChosen.length ? 'text-ink-3' : 'text-ink'}`}>
                   <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand" checked={reviewManagers && !sharedChosen.length} disabled={sharedChosen.length > 0} onChange={(e) => setReviewManagers(e.target.checked)} />
                   <span>
