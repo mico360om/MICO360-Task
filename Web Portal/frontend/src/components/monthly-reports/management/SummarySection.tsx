@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SUMMARY_PARTS, type ManagementReportDetail, type SummaryItem, type SummaryPart, type TemplateLang } from '../../../api/monthly-reports';
 import { t } from '../../../lib/i18n';
 import { emptySummary, partWord, preparedWithAi, sourceKey, sourceWord, summaryHas, type SourceOption } from '../../../lib/management-reports';
@@ -6,6 +6,7 @@ import { monthLabel } from '../../../lib/monthly-reports';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { fieldClass } from '../../ui/Field';
+import { ChangedMeanwhile } from './ChangedMeanwhile';
 
 /** The summary editor's limits (summary-ai.ts: ITEMS_MAX × 2 items a part, EDITED_ITEM_MAX characters an item). */
 export const EDIT_ITEMS_MAX = 16;
@@ -75,7 +76,7 @@ function SummaryView({ d }: { d: ManagementReportDetail }) {
   );
 }
 
-function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementReportDetail; busy: boolean; error: string | null; onSave: (s: Record<SummaryPart, SummaryItem[]>) => void; onCancel: () => void }) {
+function SummaryEditor({ d, busy, error, changed, onSave, onReload, onCancel }: { d: ManagementReportDetail; busy: boolean; error: string | null; changed: boolean; onSave: (s: Record<SummaryPart, SummaryItem[]>) => void; onReload: () => Promise<void>; onCancel: () => void }) {
   const uid = useId();
   const options = useMemo(() => sourceOptions(d), [d]);
   const scope = options[0]!;
@@ -96,7 +97,7 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
       data-summary-editor
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(draft);
+        if (!changed) onSave(draft);
       }}
     >
       <p className="text-sm text-ink-2">{t('The figures, the KPI changes and what the projects and departments wrote can’t be edited here.')}</p>
@@ -146,11 +147,11 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
         </fieldset>
       ))}
       </div>
-      {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
+      {changed ? <ChangedMeanwhile onLoad={onReload} /> : error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
       {blank ? <p id={`${uid}-blank`} className="text-sm text-ink-2">{t('Every item needs some words. Write them, or remove the item.')}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>{t('Cancel')}</Button>
-        <Button type="submit" loading={busy} disabled={blank} aria-describedby={blank ? `${uid}-blank` : undefined}>{t('Save summary')}</Button>
+        {changed ? null : <Button type="submit" loading={busy} disabled={blank} aria-describedby={blank ? `${uid}-blank` : undefined}>{t('Save summary')}</Button>}
       </div>
     </form>
   );
@@ -158,8 +159,12 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
 
 export interface SummarySectionProps {
   d: ManagementReportDetail;
-  /** Save an administrator's edit (throws with the server's words). */
-  onSave: (s: Record<SummaryPart, SummaryItem[]>) => Promise<void>;
+  /** Save an administrator's edit of the copy `rev`, the one the editor opened on (throws with the server's words). */
+  onSave: (s: Record<SummaryPart, SummaryItem[]>, rev: number) => Promise<void>;
+  /** The last save was refused: somebody changed the report since the editor opened. */
+  changed: boolean;
+  /** Reads the report again: the newest copy (null: it couldn't be read). */
+  onNewest: () => Promise<ManagementReportDetail | null>;
   /** Write it again in a language (throws with the server's words). */
   onRegenerate: (lang: TemplateLang) => Promise<void>;
   /** What is under way: a save, or writing it again in English or Arabic. */
@@ -167,8 +172,10 @@ export interface SummarySectionProps {
   error: string | null;
   /** What the last regeneration did, in words. */
   note: string | null;
-  /** The editor opens (the page clears an earlier problem). */
-  onEditStart?: () => void;
+  /** The editor opens, or starts again on the newest copy (the page clears an earlier problem). */
+  onEditStart: () => void;
+  /** The editor closes. */
+  onEditEnd: () => void;
   /** Its heading ("1. Executive summary"); "Summary" in a report built before the 12 sections. */
   title?: ReactNode;
   /** Shown above the summary's parts: the management note and the figures. */
@@ -180,12 +187,22 @@ export interface SummarySectionProps {
  * each pointing to the project or department it came from. "Prepared with AI" when the AI wrote it (or an
  * administrator edited the AI's words). Administrators edit it, or have it written again in English or Arabic.
  */
-export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onEditStart, title, children }: SummarySectionProps) {
-  const [editing, setEditing] = useState(false);
+export function SummarySection({ d, onSave, onRegenerate, busy, error, note, changed, onNewest, onEditStart, onEditEnd, title, children }: SummarySectionProps) {
+  // The copy the editor opened on: what is typed belongs to it, whatever the page reads meanwhile.
+  const [editing, setEditing] = useState<ManagementReportDetail | null>(null);
+  const section = useRef<HTMLElement>(null);
+  const edit = (copy: ManagementReportDetail) => {
+    onEditStart();
+    setEditing(copy);
+  };
+  const close = () => {
+    setEditing(null);
+    onEditEnd();
+  };
   const canEdit = d.can.edit;
   const plain = d.summarySource === 'plain' || d.summarySource === 'none';
   return (
-    <section className="card card-pad scroll-mt-20" id="mr-section-summary" aria-labelledby="ms-summary" data-summary tabIndex={-1}>
+    <section ref={section} className="card card-pad scroll-mt-20" id="mr-section-summary" aria-labelledby="ms-summary" data-summary tabIndex={-1}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 id="ms-summary" className="font-display text-base font-semibold text-ink">{title ?? t('Summary')}</h2>
         {preparedWithAi(d) ? <Badge tone="brand" dot>{t('Prepared with AI')}</Badge> : null}
@@ -193,7 +210,7 @@ export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onE
         {d.summarySource !== 'none' ? <Badge tone="neutral">{langWord(d.summaryLang)}</Badge> : null}
         {canEdit && !editing ? (
           <span className="ms-auto flex flex-wrap gap-1.5">
-            <Button variant="secondary" size="sm" onClick={() => { onEditStart?.(); setEditing(true); }} disabled={!!busy}>{t('Edit summary')}</Button>
+            <Button variant="secondary" size="sm" onClick={() => edit(d)} disabled={!!busy}>{t('Edit summary')}</Button>
             {plain ? (
               // A plain summary (an automatic build with the AI switch off, or AI was off): ask the AI now, in its language,
               // counted against this administrator's AI limits.
@@ -207,16 +224,20 @@ export function SummarySection({ d, onSave, onRegenerate, busy, error, note, onE
       {note ? <p role="status" className="mb-3 rounded-lg bg-info-soft px-3 py-2 text-sm text-ink">{note}</p> : null}
       {editing && canEdit ? (
         <SummaryEditor
-          d={d}
+          key={editing.rev}
+          d={editing}
           busy={busy === 'save'}
           error={error}
-          onCancel={() => setEditing(false)}
-          onSave={(s) =>
-            void onSave(s).then(
-              () => setEditing(false),
-              () => undefined,
-            )
-          }
+          changed={changed}
+          onCancel={close}
+          onReload={async () => {
+            const newest = await onNewest();
+            if (!newest) return;
+            edit(newest);
+            // The button that was pressed goes: the text it brought is next.
+            requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('[data-summary-editor] textarea')?.focus());
+          }}
+          onSave={(s) => void onSave(s, editing.rev).then(close, () => undefined)}
         />
       ) : (
         <>

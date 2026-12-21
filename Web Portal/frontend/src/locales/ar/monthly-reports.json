@@ -573,6 +573,18 @@
     "many": "استُبعد {count} شخصًا",
     "other": "استُبعد {count} شخصًا"
   },
+  "Already sent on {when} to {count} people.": {
+    "zero": "أُرسل من قبل في {when} ولم يصل إلى أحد.",
+    "one": "أُرسل من قبل في {when} إلى شخص واحد.",
+    "two": "أُرسل من قبل في {when} إلى شخصين.",
+    "few": "أُرسل من قبل في {when} إلى {count} أشخاص.",
+    "many": "أُرسل من قبل في {when} إلى {count} شخصًا.",
+    "other": "أُرسل من قبل في {when} إلى {count} شخص."
+  },
+  "This version is being sent right now. Wait until that is finished before sending it again.": "يجري إرسال هذا الإصدار الآن. انتظر حتى ينتهي قبل إرساله مرة أخرى.",
+  "Save or cancel the summary first.": "احفظ الملخص أو ألغِ تعديله أولًا.",
+  "Load the newest text": "تحميل أحدث نص",
+  "Somebody changed this report while you were writing, so your text was not saved. Copy what you need, then load the newest text and add it there.": "غيّر شخص آخر هذا التقرير أثناء كتابتك، لذلك لم يُحفظ نصك. انسخ ما تحتاج إليه، ثم حمّل أحدث نص وأضفه إليه.",
   "{count} people receive it": {
     "zero": "لا يتسلّمه أحد",
     "one": "يتسلّمه شخص واحد",

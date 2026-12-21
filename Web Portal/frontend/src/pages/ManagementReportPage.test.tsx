@@ -239,6 +239,145 @@ describe('ManagementReportPage', () => {
     expect(view.container.querySelector('[data-edit-part="kpiChanges"]')).toBeNull();
   });
 
+  it('Send says when this version already went, and to how many', async () => {
+    server(detail({ ...APPROVED, can: { ...APPROVED.can } }), { plan: () => json({ data: plan({ lastSent: { at: '2027-04-05T05:00:00.000Z', recipients: 7, sending: false } }) }) });
+    const view = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to management' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/^Already sent on .*2027.* to 7 people\.$/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Send' })).toBeEnabled();
+    view.unmount();
+    // Still going out (another administrator pressed Send): not a second time.
+    server(detail({ ...APPROVED, can: { ...APPROVED.can } }), { plan: () => json({ data: plan({ lastSent: { at: '2027-04-05T05:00:00.000Z', recipients: 7, sending: true } }) }) });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Send to management' }));
+    expect(await screen.findByText('This version is being sent right now. Wait until that is finished before sending it again.')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+
+  describe('someone else changes the report while a window is open', () => {
+    const CHANGED = 'This report changed since you opened it. Reload it to read the latest copy, then try again.';
+    /** A server that refuses an old `rev`, like the real one; `elsewhere` changes the report behind the page's back. */
+    function shared() {
+      let now = detail({ note: 'First words', summarySource: 'plain', aiMarked: false });
+      const write = (body: unknown, next: (b: Record<string, unknown>) => Partial<ManagementReportDetail>) => {
+        const b = body as Record<string, unknown> & { rev: number };
+        if (b.rev !== now.rev) return fail(409, 'REPORT_CHANGED', CHANGED);
+        now = { ...now, ...next(b), rev: now.rev + 1 };
+        return json({ data: now });
+      };
+      server(now, {
+        get: () => now,
+        notes: (b) => write(b, (x) => ({ note: x.note as string })),
+        approve: (b) => write(b, () => ({ ...APPROVED, can: { ...APPROVED.can } })),
+        summary: (b) => write(b, (x) => ({ summary: x.summary as ManagementSummary, summarySource: 'edited' })),
+        regenerate: () => json({ data: now }),
+      });
+      return { now: () => now, elsewhere: (over: Partial<ManagementReportDetail>) => (now = { ...now, ...over, rev: now.rev + 1 }) };
+    }
+    /** The page reads the report again by itself (as it does when its window is looked at again). */
+    const readAgain = async (words: string) => {
+      window.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(document.body).toHaveTextContent(words));
+    };
+    const revs = (path: string) => calls.filter((c) => c.method !== 'GET' && c.url.endsWith(path)).map((c) => (c.body as { rev: number }).rev);
+
+    it('the note: the copy that was opened is named, though the page has read a newer one; the newest words are loaded before saving again', async () => {
+      const s = shared();
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit note and decisions' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Management note and decisions' });
+      const box = () => within(dialog).getByLabelText('Management note');
+      await userEvent.type(box(), ' and mine');
+      s.elsewhere({ note: 'Words by a colleague' });
+      await readAgain('Words by a colleague');
+      expect(box()).toHaveValue('First words and mine');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save note' }));
+      expect(await within(dialog).findByText(/Somebody changed this report while you were writing/)).toBeInTheDocument();
+      expect(revs('/notes')).toEqual([4]);
+      expect(s.now().note).toBe('Words by a colleague');
+      // My words stay to be copied, but can't be saved over theirs.
+      expect(box()).toHaveValue('First words and mine');
+      expect(within(dialog).queryByRole('button', { name: 'Save note' })).toBeNull();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Load the newest text' }));
+      await waitFor(() => expect(box()).toHaveValue('Words by a colleague'));
+      expect(box()).toHaveFocus();
+      await userEvent.type(box(), ' and mine');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save note' }));
+      await waitFor(() => expect(s.now().note).toBe('Words by a colleague and mine'));
+      expect(revs('/notes')).toEqual([4, 5]);
+    });
+
+    it('Approve: names the copy that was read when the question opened; refused, it closes and says why', async () => {
+      const s = shared();
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Approve this report?' });
+      s.elsewhere({ note: 'Words by a colleague' });
+      await readAgain('Words by a colleague');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
+      expect(await screen.findByText(CHANGED)).toBeInTheDocument();
+      expect(revs('/approve')).toEqual([4]);
+      expect(s.now().state).toBe('DRAFT');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      // Read, and asked again: now it is that copy.
+      await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Approve' }));
+      expect(await screen.findByText(/Approved and locked/)).toBeInTheDocument();
+      expect(revs('/approve')).toEqual([4, 5]);
+    });
+
+    it('the summary: an old copy can’t replace a colleague’s; the newest is loaded first', async () => {
+      const s = shared();
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit summary' }));
+      await userEvent.type(screen.getByLabelText('Highlights: item 1'), ' Mine.');
+      // The note and the approval wait for it: they would change the copy under the editor.
+      expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Edit note and decisions' })).toBeDisabled();
+      s.elsewhere({ builtBy: 'Northwind Admin', summary: { ...summary(), highlights: [{ text: 'Theirs.', source: { kind: 'project', id: 'p1', name: 'Contoso HQ' } }] }, summarySource: 'edited' });
+      await readAgain('Prepared by Northwind Admin');
+      await userEvent.click(screen.getByRole('button', { name: 'Save summary' }));
+      expect(await screen.findByText(/Somebody changed this report while you were writing/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Highlights: item 1')).toHaveValue('Contoso HQ finished 5 tasks. Mine.');
+      expect(screen.queryByRole('button', { name: 'Save summary' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Load the newest text' }));
+      await waitFor(() => expect(screen.getByLabelText('Highlights: item 1')).toHaveValue('Theirs.'));
+      await waitFor(() => expect(screen.getByLabelText('Highlights: item 1')).toHaveFocus());
+      await userEvent.type(screen.getByLabelText('Highlights: item 1'), ' And mine.');
+      await userEvent.click(screen.getByRole('button', { name: 'Save summary' }));
+      await waitFor(() => expect(s.now().summary?.highlights[0]?.text).toBe('Theirs. And mine.'));
+      expect(revs('/summary')).toEqual([4, 5]);
+      expect(await screen.findByRole('button', { name: 'Approve' })).toBeEnabled();
+    });
+
+    it('the page doesn’t look for the AI’s wording while a window or the editor is open, and does again after', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        shared();
+        renderPage();
+        await userEvent.click(await screen.findByRole('button', { name: 'Write AI summary' }));
+        expect(await screen.findByText(/The plain summary is shown now/)).toBeInTheDocument();
+        const gets = () => calls.filter((c) => c.method === 'GET' && c.url.endsWith('/management-reports/m1')).length;
+        const quietThenAgain = async (open: string, close: string) => {
+          await userEvent.click(screen.getByRole('button', { name: open }));
+          const before = gets();
+          // Longer than the page would have looked at all (3 minutes).
+          await vi.advanceTimersByTimeAsync(200_000);
+          expect(gets()).toBe(before);
+          await userEvent.click(screen.getByRole('button', { name: close }));
+          await vi.advanceTimersByTimeAsync(16_000);
+          await waitFor(() => expect(gets()).toBeGreaterThan(before));
+        };
+        await quietThenAgain('Edit summary', 'Cancel');
+        await quietThenAgain('Edit note and decisions', 'Cancel');
+        await quietThenAgain('Approve', 'Cancel');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('distribution history: every person, how, and what happened; “Sent” is explained', async () => {
     server(detail({ ...APPROVED, state: 'SENT', can: { ...APPROVED.can }, sends: [{ sentAt: '2027-04-04T06:00:00.000Z', by: null, auto: true, recipients: 2, version: 2, people: [
       { name: 'Acme Reader', email: 'reader@acme.test', role: 'TO', via: 'LINK', result: 'SENT', reason: null },

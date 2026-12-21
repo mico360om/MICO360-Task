@@ -234,6 +234,8 @@ export interface SendPreview extends DistributionPlan {
   month: string;
   version: number;
   approved: boolean;
+  /** This version's newest sending (null: it never went); `sending`: one is still going out. */
+  lastSent?: { at: string; recipients: number; sending: boolean } | null;
 }
 
 export interface SettingsInput {

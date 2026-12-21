@@ -11,7 +11,7 @@ import { PlanList } from './PlanList';
  * The distribution preview: which report, when it goes, and everyone it goes to, as worked out by the code that sends
  * it. Opened by Send to management and when automatic sending is switched on; nothing happens before the confirm.
  */
-export function PlanDialog({ title, facts, plan, loading, problem, confirmLabel, busy, onConfirm, onClose, onRetry }: { title: string; facts: Array<[string, ReactNode]>; plan: DistributionPlan | undefined; loading: boolean; problem: string | null; confirmLabel: string; busy: boolean; onConfirm: () => void; onClose: () => void; onRetry?: () => void }) {
+export function PlanDialog({ title, facts, note, blocked = false, plan, loading, problem, confirmLabel, busy, onConfirm, onClose, onRetry }: { title: string; facts: Array<[string, ReactNode]>; /** Something to know before confirming (it went already). */ note?: ReactNode; /** It can't be confirmed now (the note says why). */ blocked?: boolean; plan: DistributionPlan | undefined; loading: boolean; problem: string | null; confirmLabel: string; busy: boolean; onConfirm: () => void; onClose: () => void; onRetry?: () => void }) {
   const id = useId();
   const ref = useDialog(busy ? () => {} : onClose);
   return (
@@ -31,6 +31,7 @@ export function PlanDialog({ title, facts, plan, loading, problem, confirmLabel,
                 ))}
               </dl>
             ) : null}
+            {note ? <p role="note" className="mt-3 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm text-ink" data-plan-note>{note}</p> : null}
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40" tabIndex={0} role="region" aria-label={t('Who receives it')} aria-busy={loading}>
             {plan ? <PlanList plan={plan} /> : loading ? <div className="skeleton h-40 rounded-xl" aria-hidden="true" /> : null}
@@ -44,7 +45,7 @@ export function PlanDialog({ title, facts, plan, loading, problem, confirmLabel,
             ) : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={onClose} disabled={busy} shortcut="cancel">{t('Cancel')}</Button>
-              <Button onClick={onConfirm} loading={busy} disabled={!plan || loading || !plan.people.length}>{confirmLabel}</Button>
+              <Button onClick={onConfirm} loading={busy} disabled={!plan || loading || blocked || !plan.people.length}>{confirmLabel}</Button>
             </div>
           </footer>
         </div>
