@@ -23,6 +23,8 @@
 //   H. (21 Dec 2026) A ready-made template, imported and used with no editing; the cards' numbers; the 12 sections; one
 //      company never seeing another's; the PDF in both languages; automatic sending switched on through its preview, due
 //      before the approval (one notice, no email) and sent once after it; the history; a PDF too large to attach.
+//      Sending again says it already went; two administrators can't replace each other's words.
+//   I. A report approved after the next month began still goes by itself, once.
 //   G. The pages in English and Arabic at 390, 768 and 1440 px: axe (no serious or critical), no sideways scrolling,
 //      screenshots named <page>-<lang>-<width>-<MR_SHOT_TAG>.png (default "before"; MR_SHOT_TAG=after for the design pass).
 //
@@ -412,6 +414,7 @@ await block('B. Two more assignments are made for later, paused', async () => {
   later.hr = must(await assign({ templateId: readyTemplates.find((x) => /^hr\b/.test(x.readyKey)).id, targets: [{ kind: 'DEPARTMENT', id: hrDept.id }] }), 'assign HR');
   const other = must(await api(S.admin, 'POST', '/companies', { name: `Fabrikam ${stamp}`, code: `FB${stamp}` }), 'second company');
   const prj = must(await api(S.admin, 'POST', '/projects', { name: `Fabrikam Depot ${stamp}`, code: `FD${stamp}`, color: '#7A3E9D', status: 'ACTIVE', companyIds: [other.id] }), 'its project');
+  later.fabrikamCompany = other.id;
   later.fabrikam = must(await assign({ templateId: template.id, targets: [{ kind: 'PROJECT', id: prj.id }], submitterIds: [ids.admin] }), 'assign Fabrikam');
   await sleep(4000);
   check('paused assignments open nothing', must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all').length === 2);
@@ -984,6 +987,58 @@ await block('H. A PDF too large to attach: staff get the link, the outside copy 
 });
 
 
+await block('H. Sending again: the window says it already went, and to how many', async () => {
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/management-reports/${rich.id}`);
+  await page.getByRole('button', { name: 'Send to management' }).click();
+  const note = page.locator('[data-plan-note]');
+  await note.waitFor({ timeout: 20000 });
+  check('“Already sent on … to 3 people.”', /^Already sent on .+ to 3 people\.$/.test(await note.innerText()), await note.innerText());
+  await shot(page, 'H4-already-sent');
+  await ctx.close();
+});
+
+await block('H. Two administrators: words written on an old copy never replace a colleague’s', async () => {
+  const get = async () => must(await api(S.admin, 'GET', `/management-reports/${draftId}`), 'draft');
+  const elsewhere = async (note) => must(await api(S.admin, 'PUT', `/management-reports/${draftId}/notes`, { note, rev: (await get()).rev }), 'a colleague');
+  await elsewhere('First words.');
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/management-reports/${draftId}`);
+  await page.getByRole('button', { name: 'Edit note and decisions' }).click();
+  const dlg = page.locator('[data-notes-dialog]');
+  const box = dlg.getByLabel('Management note');
+  await box.fill('First words, and mine.');
+  await elsewhere('Words by a colleague.');
+  await dlg.getByRole('button', { name: 'Save note' }).click();
+  await dlg.locator('[data-changed-meanwhile]').waitFor({ timeout: 20000 });
+  check('refused: the colleague’s words stay, mine are still there to copy', (await get()).note === 'Words by a colleague.' && (await box.inputValue()) === 'First words, and mine.' && (await dlg.getByRole('button', { name: 'Save note' }).count()) === 0);
+  await shot(page, 'H5-changed-meanwhile');
+  await axeCheck(page, 'changed-meanwhile', '[data-notes-dialog]');
+  await dlg.getByRole('button', { name: 'Load the newest text' }).click();
+  check('the newest text is loaded', !!(await until(async () => (await box.inputValue()) === 'Words by a colleague.')));
+  await box.fill('Words by a colleague. And mine.');
+  await dlg.getByRole('button', { name: 'Save note' }).click();
+  check('…and saved on top of it', !!(await until(async () => (await get()).note === 'Words by a colleague. And mine.')));
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  const ask = page.getByRole('alertdialog');
+  await ask.waitFor();
+  await elsewhere('Changed after the question opened.');
+  await ask.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.locator('[data-approve-problem]').waitFor({ timeout: 20000 });
+  check('Approve is refused too: the question closes, and the page shows the report as it is now', (await get()).state === 'DRAFT' && (await ask.count()) === 0 && !!(await until(async () => (await page.locator('[data-note]').innerText()).includes('Changed after the question opened.'))));
+  await ctx.close();
+});
+
+let late;
+await block('H. Fabrikam: automatic sending on, its report waits for approval', async () => {
+  const scope = `company:${later.fabrikamCompany}`;
+  const body = { consolidationDay: SEND_DAY, autoBuild: true, autoSend: true, attachPdf: false, distribution: { admins: true, managers: false, userIds: [] }, cc: { userIds: [], emails: [] } };
+  const plan = must(await api(S.admin, 'POST', `/monthly-reports/settings/${scope}/preview`, body), 'preview');
+  must(await api(S.admin, 'PUT', `/monthly-reports/settings/${scope}`, { ...body, previewKey: plan.key }), 'on');
+  late = await until(async () => (must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === scope)), 30000);
+  check('administrators are told', !!(await until(async () => (await notices(S.admin, 'MANAGEMENT_REPORT_APPROVAL')).some((x) => x.entityId === late.id), 30000)));
+});
+
 // ─────────────────────────────────────────── G. the pages in two languages and three widths ───────────────────────────────────────────
 await block('G. The pages in English and Arabic at 390, 768, 1440 and 1920 px', async () => {
   const pages = [
@@ -1025,6 +1080,34 @@ await block('G. The pages in English and Arabic at 390, 768, 1440 and 1920 px', 
     }
   }
   for (const u of ['admin', 'omar', 'sara', 'hana']) await setLocale(S[u], 'en');
+});
+
+// ─────────────────────────────────────────── I. approved a month late ───────────────────────────────────────────
+const [lateY, lateM] = nextM === 12 ? [nextY + 1, 1] : [nextY, nextM + 1];
+startServer(offsetTo(lateY, lateM, 3), { keep: true });
+await signInAll();
+await block('I. A report approved after the next month began still goes by itself, once', async () => {
+  const before = mails().length;
+  const sent = () => mails().slice(before).filter((x) => x.includes(`/management-reports/${late.id}`));
+  await sleep(9000);
+  check('not approved: nothing goes', sent().length === 0);
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
+  await pickScope(page, late.scopeKey);
+  const lines = page.locator(`[data-settings-card="${late.scopeKey}"] [data-next-sending]`);
+  await lines.waitFor({ timeout: 20000 });
+  check('the setup page shows the month that waits', /due, waiting for approval/.test(await lines.innerText()), await lines.innerText());
+  await shot(page, 'I1-waiting-month');
+  must(await api(S.admin, 'POST', `/management-reports/${late.id}/approve`, { rev: must(await api(S.admin, 'GET', `/management-reports/${late.id}`), 'late').rev }), 'approve');
+  check('approved: it goes', !!(await until(async () => sent().length >= 1, 30000)));
+  const n = sent().length;
+  await sleep(9000);
+  check('…once, to each administrator', sent().length === n && new Set(sent().map((m) => m.split('\n')[0])).size === n, sent().map((m) => m.split('\n')[0]).join());
+  await page.reload();
+  await pickScope(page, late.scopeKey);
+  await lines.waitFor({ timeout: 20000 });
+  check('and the setup page doesn’t show it any more', !/waiting for approval/.test(await lines.innerText()), await lines.innerText());
+  await ctx.close();
 });
 
 check('no page errors in the browser', errors.length === 0, errors.join(' | '));

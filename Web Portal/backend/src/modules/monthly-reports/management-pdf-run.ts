@@ -16,7 +16,8 @@ import type { ManagementSummary } from './summary-ai';
  * As for calendars (calendar-links/ical-run.ts): the built server runs management-pdf-worker.js; a development server or
  * a test (TypeScript sources) runs management-pdf-worker.ts through tsx.
  */
-export const PDF_TIME_LIMIT_MS = 60_000;
+/** Generous: a year-end report on a busy server is slow, and once made it is kept (whoever gave up waiting gets it on the next try). */
+export const PDF_TIME_LIMIT_MS = 180_000;
 /** A worker that hasn't started within this long is given up (the server is too busy). */
 const START_LIMIT_MS = 30_000;
 /** How many may wait; more are told to try again. */
