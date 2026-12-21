@@ -14,6 +14,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Birthdays page: summary cards (Today, Next 7 days, Next 30 days, Greeted this year, No birthday yet, Kept private) that open their list; lists with search, company, department and month filters, sorting, status badges and 25 people to a page; the next 7, 30 or 90 days; and the age someone turns, for administrators only and only when the year is known.
+- While birthdays are missing, the page shows how many are added, with a progress bar and the ways to add them: Add beside each name, Ask for it, and Import from Excel. Ask for it sends one quiet notice in the bell that opens the person’s own birthday setting. It goes only when an administrator presses and confirms it, and at most once in 7 days per person. Someone who prefers not to say can be taken off the list, and is never asked.
+- Birthday settings for administrators, per company: who is told (the close circle only, or the whole company), with a different choice for a department if needed, and one line with an example of what will happen; phone and email on or off; and your own greetings in English and Arabic that take turns, with {name} and {company} filled in and a preview of the bell, phone and email. A language that is not written uses the built-in greeting.
+- Birthday card: an optional card with the company’s logo and colours, in the greeting email and on the person’s Dashboard. It is off at the start.
+- Birthday history: every person told, by which channel (bell, phone, email) and how it went. Names are kept for 12 months, then only the number. Greetings from before this version show the number only. Changes to birthday settings are listed on the page as Activity.
+
+### Improvements
+- Birthdays: when “close circle only” is on, which it is unless your company turned it off, only the person’s manager, department and project teams are told. Other colleagues no longer get the daily notice, but can still open Today’s birthdays. When it is off, the whole company is told in the bell only, as before. Only administrators can change this now; company Managers see the page for their own companies, with the number of private birthdays but no names.
+- The Birthdays pages use the full width of the window, and every time on them follows the company time zone.
+
 ## [1.48.1] - 2026-12-21
 
 ### Improvements
