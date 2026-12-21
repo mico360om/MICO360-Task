@@ -13,7 +13,8 @@ export type ReviewAction = 'submit' | 'recall' | 'startReview' | 'return' | 'app
 /** The reason a report is returned or reopened (3–2000 characters, as the server). */
 export const REASON = { min: 3, max: 2000 } as const;
 
-function ReasonDialog({ title, intro, confirm, busy, problem, onSend, onClose }: { title: string; intro: string; confirm: string; busy: boolean; problem: string | null; onSend: (reason: string) => void; onClose: () => void }) {
+/** `stale`: the report changed since it was opened — the dialog stays, with the reason as typed, and offers Reload. */
+function ReasonDialog({ title, intro, confirm, busy, problem, stale, onSend, onClose }: { title: string; intro: string; confirm: string; busy: boolean; problem: string | null; stale?: { onReload: () => void } | null; onSend: (reason: string) => void; onClose: () => void }) {
   const ids = { title: useId(), reason: useId(), help: useId() };
   const ref = useDialog(busy ? () => {} : onClose);
   const [reason, setReason] = useState('');
@@ -38,7 +39,12 @@ function ReasonDialog({ title, intro, confirm, busy, problem, onSend, onClose }:
               <FieldLabel htmlFor={ids.reason} required>{t('Reason')}</FieldLabel>
               <textarea id={ids.reason} value={reason} onChange={(e) => setReason(e.target.value)} rows={4} maxLength={REASON.max} dir="auto" aria-describedby={ids.help} aria-invalid={!!error || undefined} className={fieldClass(!!error, 'w-full')} />
             </div>
-            {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
+            {stale && !tooShort ? (
+              <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink" data-dialog-stale>
+                <p className="min-w-0 flex-1">{t('This report changed since you opened it. Reload to read the latest copy before you approve or return it.')}</p>
+                <Button size="sm" variant="secondary" type="button" onClick={stale.onReload} disabled={busy}>{t('Reload')}</Button>
+              </div>
+            ) : error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" type="button" onClick={onClose} disabled={busy} shortcut="cancel">{t('Cancel')}</Button>
               <Button type="submit" loading={busy}>{confirm}</Button>
@@ -55,7 +61,7 @@ function ReasonDialog({ title, intro, confirm, busy, problem, onSend, onClose }:
  * reviewers; Reopen for an administrator. The server's `can` decides which appear. Approve says why it can't be pressed
  * — before day 2 of the next month, or because this person submitted it (someone else must approve it).
  */
-export function ReviewBar({ detail, busy, problem, onAction, onProblemSeen }: { detail: MonthlyReportDetail; busy: ReviewAction | null; problem: string | null; onAction: (action: ReviewAction, reason?: string) => Promise<boolean>; onProblemSeen: () => void }) {
+export function ReviewBar({ detail, busy, problem, onAction, onProblemSeen, stale = false, onReload }: { detail: MonthlyReportDetail; busy: ReviewAction | null; problem: string | null; onAction: (action: ReviewAction, reason?: string) => Promise<boolean>; onProblemSeen: () => void; stale?: boolean; onReload?: () => void }) {
   const { can } = detail;
   const [asking, setAsking] = useState<'return' | 'reopen' | null>(null);
   const approve = approveState(detail);
@@ -99,6 +105,7 @@ export function ReviewBar({ detail, busy, problem, onAction, onProblemSeen }: { 
           confirm={t('Return')}
           busy={busy === 'return'}
           problem={problem}
+          stale={stale && onReload ? { onReload } : null}
           onSend={(r) => void ask('return', r)}
           onClose={close}
         />

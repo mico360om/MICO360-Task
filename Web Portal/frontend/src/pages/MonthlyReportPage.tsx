@@ -226,7 +226,8 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
   /**
    * Move the report. Submit, return and approve name the copy on the screen (its version — after Submit's own save,
    * the copy that save made): when someone changed it meanwhile the server refuses (409 REPORT_VERSION) and the page
-   * offers Reload, so nobody approves or returns words they never saw. True: done (or refused that way), the dialog closes.
+   * offers Reload, so nobody approves or returns words they never saw. True: done (or an approve refused that way), the
+   * dialog closes; a stale Return keeps its dialog and the reviewer's reason.
    */
   const act = async (action: ReviewAction, reason?: string): Promise<boolean> => {
     setActionProblem(null);
@@ -264,10 +265,11 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
       if (c?.kind === 'locked') setConflict(c);
       if (c?.kind === 'version') {
         // A writer's submit: the same banner as a save on an old copy. A reviewer's approve or return: read it again first.
+        // Return keeps its dialog open (with the reason as typed), which then says so and offers Reload itself.
         if (action === 'submit') setConflict(c);
         else {
           setConflict({ kind: 'stale' });
-          return true;
+          return action !== 'return';
         }
       }
       setActionProblem(problemOf(err));
@@ -494,7 +496,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
             </div>
             {hasActions ? (
               <div className="card card-pad sticky bottom-2 z-10">
-                <ReviewBar detail={d} busy={busy} problem={actionProblem} onAction={act} onProblemSeen={() => setActionProblem(null)} />
+                <ReviewBar detail={d} busy={busy} problem={actionProblem} onAction={act} onProblemSeen={() => setActionProblem(null)} stale={conflict?.kind === 'stale'} onReload={() => void reload()} />
               </div>
             ) : null}
             <CommentsPanel comments={d.comments} canComment={canComment} onSend={sendComment(null)} busy={comment.isPending && !commentField} problem={!commentField && comment.isError ? problemOf(comment.error) : null} timeZone={timeZone} />
