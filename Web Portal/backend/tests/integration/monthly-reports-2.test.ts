@@ -198,6 +198,6 @@ describe('CC and the record of each sending', () => {
     expect([await keyOf(m.id), await keyOf(prepared.id)]).toEqual([null, null]);
     expect([...files.files.keys()]).toEqual([await keyOf(other.id)]);
     expect(await server().get(admin2, m.id)).toMatchObject({ state: 'SENT', approvedBy: 'Removed person' });
-    expect(readPdfText((await withFiles.pdf(admin2, m.id)).pdf).text).toContain('Management report');
+    expect(readPdfText((await withFiles.pdf(admin2, m.id)).pdf).text).not.toContain(name);
   });
 });

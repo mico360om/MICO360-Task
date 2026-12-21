@@ -177,14 +177,13 @@ const guardWhere = (id: string, g: ReportGuard): Prisma.MonthlyReportWhereInput 
   ...(g.lockFree ? { OR: [{ lockedById: null }, { lockedById: g.lockFree.by }, { lockedUntil: null }, { lockedUntil: { lte: g.lockFree.now } }] } : {}),
 });
 
-const MANAGEMENT = {
+/** A version without its content and summary. */
+const MANAGEMENT_META = {
   id: true,
   scopeKey: true,
   companyId: true,
   month: true,
   version: true,
-  content: true,
-  summary: true,
   summarySource: true,
   summaryLang: true,
   inputsHash: true,
@@ -200,8 +199,8 @@ const MANAGEMENT = {
   note: true,
   decisions: true,
 } as const;
+const MANAGEMENT = { ...MANAGEMENT_META, content: true, summary: true } as const;
 const SEND = { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } as const;
-const { content: _content, summary: _summary, ...MANAGEMENT_META } = MANAGEMENT;
 type ManagementDb = Prisma.ManagementReportGetPayload<{ select: typeof MANAGEMENT }>;
 const SUMMARY_SOURCES: readonly SummarySourceValue[] = ['none', 'plain', 'ai', 'edited'];
 const sourceOf = (s: string): SummarySourceValue => ((SUMMARY_SOURCES as readonly string[]).includes(s) ? (s as SummarySourceValue) : 'none');
