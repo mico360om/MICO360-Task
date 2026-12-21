@@ -85,6 +85,8 @@ export interface StarDeps {
   prisma: PrismaClient;
   /** As every list: with `pick` (null = all my companies) a list's projects; without it, all the person may open. */
   accessibleProjectIds(userId: string, roles: string[], pick?: string | null): Promise<string[] | null>;
+  /** The projects a list of the person's own things reaches ("Show my projects only" never hides their stars). */
+  ownProjectIds(userId: string, roles: string[], pick: string | null): Promise<string[] | null>;
   canViewProject(userId: string, roles: string[], projectId: string): Promise<boolean>;
   canViewTask(userId: string, roles: string[], taskId: string): Promise<boolean>;
   /** The person's own open pages read their stars again (never anyone else's). */
@@ -221,8 +223,8 @@ export function createStars(deps: StarDeps) {
     const [projects, tasks, inPick, everywhere] = await Promise.all([
       projectsOf(v.id),
       tasksOf(v.id),
-      deps.accessibleProjectIds(v.id, v.roles, pick).then(allowed),
-      pick ? deps.accessibleProjectIds(v.id, v.roles, null).then(allowed) : null,
+      deps.ownProjectIds(v.id, v.roles, pick).then(allowed),
+      pick ? deps.ownProjectIds(v.id, v.roles, null).then(allowed) : null,
     ]);
     const myProjects = projects.filter((r) => inPick(r.item.id));
     const myTasks = tasks.filter((r) => inPick(r.item.projectId));

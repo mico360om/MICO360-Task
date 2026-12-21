@@ -91,7 +91,7 @@ export const BIRTHDAY_FILL: FillField = {
   },
   data: (value) => {
     const b = value as Birthday;
-    return { birthMonth: b.month, birthDay: b.day, birthYear: b.year ?? null };
+    return { birthMonth: b.month, birthDay: b.day, birthYear: b.year ?? null, birthdayDeclined: false };
   },
   // The audit line says the day and month only (the year is the person's).
   audit: (value) => ({ key: 'birthday', value: `${(value as Birthday).day}/${(value as Birthday).month}` }),

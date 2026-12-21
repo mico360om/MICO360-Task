@@ -244,6 +244,11 @@ export function createPrismaBirthdayStore(prisma: PrismaClient): BirthdayStore &
       if (count === 1) return true;
       return (await prisma.birthdayAsk.updateMany({ where: { userId, askedAt: { lte: before } }, data: { askedAt: now, askedById, times: { increment: 1 } } })).count === 1;
     },
+    async releaseAsk(userId, at, previous) {
+      // Only the ask that was just taken: another administrator's later one stays.
+      if (previous) await prisma.birthdayAsk.updateMany({ where: { userId, askedAt: at }, data: { askedAt: previous, times: { decrement: 1 } } });
+      else await prisma.birthdayAsk.deleteMany({ where: { userId, askedAt: at } });
+    },
     async asks() {
       return new Map((await prisma.birthdayAsk.findMany({ select: { userId: true, askedAt: true } })).map((a) => [a.userId, a.askedAt]));
     },

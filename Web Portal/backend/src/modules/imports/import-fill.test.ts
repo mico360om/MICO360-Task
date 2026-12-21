@@ -48,7 +48,8 @@ describe('planFill: Birthday (20 Dec 2026)', () => {
   it('fills an empty birthday (day and month, the year optional) beside an empty department', () => {
     const p = planFill(amal, cells({ department: 'ENG', birthday: '15 March 1990' }), now);
     expect(p.fills.map((f) => [f.field.key, f.value])).toEqual([['department', 'eng'], ['birthday', { month: 3, day: 15, year: 1990 }]]);
-    expect(p.fills[1]!.field.data(p.fills[1]!.value)).toEqual({ birthMonth: 3, birthDay: 15, birthYear: 1990 });
+    // As when the person saves it: a birthday ends "Prefers not to say".
+    expect(p.fills[1]!.field.data(p.fills[1]!.value)).toEqual({ birthMonth: 3, birthDay: 15, birthYear: 1990, birthdayDeclined: false });
     expect(p.fills[1]!.field.audit(p.fills[1]!.value, now)).toEqual({ key: 'birthday', value: '15/3' });
   });
   it('never overwrites a birthday they already have; a cell that isn’t a date is a problem; clients have none', () => {

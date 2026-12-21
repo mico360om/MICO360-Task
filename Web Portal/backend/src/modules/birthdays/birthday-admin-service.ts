@@ -36,8 +36,12 @@ export interface BirthdayAdminData {
   addWording(companyId: string, w: Wording): Promise<WordingRow>;
   saveWording(id: string, w: Wording): Promise<boolean>;
   removeWording(id: string): Promise<boolean>;
+  /** When each person was last asked. */
+  asks(): Promise<Map<string, Date>>;
   /** Take the right to ask this person now: only one press wins, and never when they were asked after `before`. */
   claimAsk(userId: string, askedById: string, now: Date, before: Date): Promise<boolean>;
+  /** Nothing was sent after all: the ask of exactly `at` is undone, back to the one before it (null: none). */
+  releaseAsk(userId: string, at: Date, previous: Date | null): Promise<void>;
   /** Mark "Prefers not to say" (or undo it); false when they have a birthday. */
   setDeclined(userId: string, declined: boolean): Promise<boolean>;
   managerCompanyIds(v: BirthdayViewer): Promise<string[]>;
@@ -234,6 +238,9 @@ export function createBirthdayAdminService(d: BirthdayAdminDeps) {
       adminOnly(v);
       const at = now();
       const people = new Map((await d.store.people()).map((p) => [p.id, p]));
+      const lastAsked = await d.data.asks();
+      // The seven days count from a notice that went out, so one that didn't can be tried again.
+      const undo = (id: string) => d.data.releaseAsk(id, at, lastAsked.get(id) ?? null).catch(() => undefined);
       let asked = 0;
       const skipped: { id: string; reason: SkipReason }[] = [];
       for (const id of new Set(userIds)) {
@@ -251,9 +258,12 @@ export function createBirthdayAdminService(d: BirthdayAdminDeps) {
         try {
           await d.notify({ userId: id, type: BIRTHDAY_ASK, title: ASK_NOTICE.title, body: ASK_NOTICE.body, entityType: 'birthday-settings', entityId: id }, { noPush: true, noEmail: true, track: (o) => void outcomes.push(o) });
           // A person who turned these notices off is not told, and the administrator learns it.
-          if ((await outcomes[0])?.bell === 'OFF') skipped.push({ id, reason: 'off' });
-          else asked++;
+          if ((await outcomes[0])?.bell === 'OFF') {
+            await undo(id);
+            skipped.push({ id, reason: 'off' });
+          } else asked++;
         } catch {
+          await undo(id);
           skipped.push({ id, reason: 'failed' });
         }
       }

@@ -4289,6 +4289,7 @@ async function main(): Promise<void> {
     stars: createStars({
       prisma,
       accessibleProjectIds: (userId, roles, pick) => projectAccess.accessibleProjectIds(userId, roles, pick),
+      ownProjectIds: (userId, roles, pick) => projectAccess.ownProjectIds(userId, roles, pick),
       canViewProject: (userId, roles, projectId) => projectAccess.canViewProject(userId, roles, projectId),
       canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
       onChanged: (userId, change) => broadcastToUser(userId, 'stars:changed', change),

@@ -30,7 +30,10 @@ const canViewTask = async (userId: string, roles: string[], taskId: string) => {
   return !!t && canViewProject(userId, roles, t.projectId);
 };
 const told: { userId: string; kind: string }[] = [];
-const svc = createStars({ prisma, accessibleProjectIds, canViewProject, canViewTask, onChanged: (userId, c) => told.push({ userId, kind: c.kind }) });
+/** "Show my projects only": a list (a named pick) that isn't the person's own then reaches none of the projects. */
+let myProjectsOnly = false;
+const scoped = (userId: string, roles: string[], pick?: string | null) => (myProjectsOnly && pick !== undefined ? Promise.resolve([]) : accessibleProjectIds(userId, roles, pick));
+const svc = createStars({ prisma, accessibleProjectIds: scoped, ownProjectIds: accessibleProjectIds, canViewProject, canViewTask, onChanged: (userId, c) => told.push({ userId, kind: c.kind }) });
 
 let A: StarViewer;
 let B: StarViewer;
@@ -239,6 +242,20 @@ describe('the Starred page', () => {
     expect(picked.otherCompanies).toBe(1);
     // The ids aren't narrowed by the pick: a task opened by its link shows its star.
     expect((await svc.ids(A)).tasks).toHaveLength(2);
+  });
+
+  it('an administrator with "Show my projects only" still finds every star on the page', async () => {
+    const admin = { id: (await w.user(true)).id, roles: ['ADMIN'] };
+    const { p } = await w.project(admin.id);
+    await svc.star(admin, 'project', p.id);
+    myProjectsOnly = true;
+    try {
+      const page = await svc.list(admin, { type: 'project' });
+      expect(page.items.map((x) => x.id)).toEqual([p.id]);
+      expect(page).toMatchObject({ total: 1, otherCompanies: 0 });
+    } finally {
+      myProjectsOnly = false;
+    }
   });
 
   it('searches number, title, project (Arabic too); the counts stay those of the whole list', async () => {

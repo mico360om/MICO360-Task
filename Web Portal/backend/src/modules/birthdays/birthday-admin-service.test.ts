@@ -50,6 +50,12 @@ function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]
       asks.set(id, at.getTime());
       return true;
     },
+    asks: async () => new Map([...asks].map(([id, at]) => [id, new Date(at)])),
+    releaseAsk: async (id, at, previous) => {
+      if (asks.get(id) !== at.getTime()) return;
+      if (previous) asks.set(id, previous.getTime());
+      else asks.delete(id);
+    },
     setDeclined: async (id, declined) => {
       const p = people.find((x) => x.id === id)!;
       if (p.month !== null) return false;
@@ -193,6 +199,13 @@ describe('“Ask for it” and “Prefers not to say”', () => {
     expect(r).toEqual({ asked: 1, skipped: [{ id: 'has', reason: 'has' }, { id: 'shy', reason: 'declined' }, { id: 'quiet', reason: 'off' }, { id: 'down', reason: 'failed' }, { id: 'left-or-client', reason: 'unknown' }] });
     expect(s.sent[0]).toMatchObject({ n: { userId: 'boss', type: 'BIRTHDAY_ASK', entityType: 'birthday-settings' }, o: { noPush: true, noEmail: true } });
     expect(s.audits).toEqual([expect.objectContaining({ action: 'birthday.ask', newValue: { asked: 1 } })]);
+  });
+
+  it('a notice that did not go out does not start the 7 days: it can be tried again', async () => {
+    const s = setup(people(), { bellOff: ['quiet'], fail: ['down'] });
+    for (let i = 0; i < 2; i++) {
+      expect((await s.service.ask(ADMIN, ['quiet', 'down'])).skipped).toEqual([{ id: 'quiet', reason: 'off' }, { id: 'down', reason: 'failed' }]);
+    }
   });
 
   it('once in 7 days a person, whoever presses, also at the same moment', async () => {
