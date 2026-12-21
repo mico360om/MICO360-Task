@@ -1,5 +1,5 @@
 import { clockText, dateTimeText } from '../lib/i18n/day-words-l10n';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -80,18 +80,20 @@ export function ActivityPage() {
 
   // The period and the filters are in the address: a reload or a shared link keeps them.
   const [params, setParams] = useSearchParams();
-  const setParam = (changes: Record<string, string>) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        for (const [k, v] of Object.entries(changes)) {
-          if (v) next.set(k, v);
-          else next.delete(k);
-        }
-        return next;
-      },
-      { replace: true },
-    );
+  // Two changes close together (a chip taken off, then the search's short pause ending) build on each other.
+  const latest = useRef(params);
+  useEffect(() => {
+    latest.current = params;
+  }, [params]);
+  const setParam = (changes: Record<string, string>) => {
+    const next = new URLSearchParams(latest.current);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    latest.current = next;
+    setParams(next, { replace: true });
+  };
   const { period, range } = periodFromParams(params, today);
 
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });

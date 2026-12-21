@@ -147,7 +147,7 @@ function Bars({ title, name, rows, unit, total, footer, className = '' }: { titl
             const body = (
               <>
                 {r.icon ?? <span aria-hidden="true" className={`h-2.5 w-2.5 flex-none rounded-full ${r.dot}`} />}
-                <span dir="auto" title={r.label} className="w-24 flex-none truncate text-start text-xs font-medium text-ink sm:w-28">{r.label}</span>
+                <span dir="auto" title={r.label} className={`${r.icon ? 'w-36 sm:w-40' : 'w-24 sm:w-28'} flex-none truncate text-start text-xs font-medium text-ink`}>{r.label}</span>
                 <span className="relative h-2 min-w-8 flex-1 overflow-hidden rounded-full bg-ground" aria-hidden="true">
                   <span className={`absolute inset-y-0 start-0 rounded-full ${r.dot}`} style={{ width: `${(r.value / max) * 100}%` }} />
                 </span>

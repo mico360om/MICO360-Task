@@ -125,7 +125,7 @@ function TaskRow({ row, range, filters, onOpen }: { row: ActivityTaskRow; range:
               title={task.title}
               aria-label={t('{key}: {title}', { key: task.key, title: task.title })}
               onClick={onOpen}
-              className={`min-w-0 flex-1 truncate text-start text-sm font-semibold outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand/60 ${isTaskDone(state) ? 'text-ink-2' : 'text-ink'}`}
+              className={`min-w-0 truncate text-start text-sm font-semibold outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand/60 ${isTaskDone(state) ? 'text-ink-2' : 'text-ink'}`}
             >
               {task.title}
             </button>

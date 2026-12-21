@@ -89,7 +89,7 @@ describe('Activity — figures for a period', () => {
     expect(await tile(/^Overdue: 2 of the tasks worked on\./)).toBeInTheDocument();
     expect(asked('/activity/summary')).toEqual([{ from: '2026-12-15', to: '2026-12-21' }]);
     expect(asked('/activity/feed')).toEqual([{ from: '2026-12-15', to: '2026-12-21' }]);
-    expect(screen.getByText(/Before: 8 Dec – 14 Dec 2026\./)).toHaveTextContent('Completed leaves out reopenings. Overdue is as of today.');
+    expect(screen.getByText(/Before: 8 Dec – 14 Dec 2026\./)).toHaveTextContent('Completed leaves out reopenings. Overdue counts only the tasks worked on.');
   });
 
   it('the period drives the figures and the list, and stays in the address', async () => {
@@ -150,6 +150,14 @@ describe('Activity — filters', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(where().toString()).toBe('');
     expect(screen.getByRole('searchbox', { name: 'Search activity' })).toHaveValue('');
+  });
+
+  it('two changes close together both hold: a chip taken off while a search is typed', async () => {
+    renderPage('/activity?kind=MOVED');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Moved' }));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search activity' }), 'crane');
+    await waitFor(() => expect(where().get('q')).toBe('crane'));
+    expect(where().get('kind')).toBeNull();
   });
 
   it('a project or a person not on this reader’s lists is no filter', async () => {

@@ -901,6 +901,7 @@
   "As it would be sent now — not a copy of the one they got. The server keeps no copy of sent emails.": "As it would be sent now — not a copy of the one they got. The server keeps no copy of sent emails.",
   "As it would be sent now, from their tasks and day as they are now.": "As it would be sent now, from their tasks and day as they are now.",
   "As it would be sent to you now, from your tasks and day as they are. Nothing is sent; links don’t open here.": "As it would be sent to you now, from your tasks and day as they are. Nothing is sent; links don’t open here.",
+  "As of today": "As of today",
   "As sent, with “MICO360:” and the link: about {n} of {limit} characters (two SMS) — it will be shortened with “...”.": "As sent, with “MICO360:” and the link: about {n} of {limit} characters (two SMS) — it will be shortened with “...”.",
   "As sent, with “MICO360:” and the link: about {n} of {limit} characters (two SMS).": "As sent, with “MICO360:” and the link: about {n} of {limit} characters (two SMS).",
   "As soon as every report of the month is approved, or on the day above.": "As soon as every report of the month is approved, or on the day above.",
@@ -1755,7 +1756,7 @@
   "Completed": "Completed",
   "Completed hidden": "Completed hidden",
   "Completed in range": "Completed in range",
-  "Completed leaves out reopenings. Overdue is as of today.": "Completed leaves out reopenings. Overdue is as of today.",
+  "Completed leaves out reopenings. Overdue counts only the tasks worked on.": "Completed leaves out reopenings. Overdue counts only the tasks worked on.",
   "Completed yesterday": "Completed yesterday",
   "Completed yesterday (old email)": "Completed yesterday (old email)",
   "Completed {day}": "Completed {day}",
@@ -5729,7 +5730,6 @@
   "Ocean": "Ocean",
   "Oct": "Oct",
   "October": "October",
-  "Of the tasks worked on": "Of the tasks worked on",
   "Of these, {count} people already here get missing details filled in.": {
     "one": "Of these, {count} person already here gets missing details filled in.",
     "other": "Of these, {count} people already here get missing details filled in."

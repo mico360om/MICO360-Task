@@ -56,10 +56,10 @@ export function ActivityFigures({
             actionLabel={t('{kind}: {count}. {compared}. Show only these changes', { kind: t(k.label), count: f[k.of], compared: versus(k.of) })}
           />
         ))}
-        <StatTile label={t('Overdue')} value={f.overdue} hint={t('Of the tasks worked on')} tone="overdue" pressed={overdueOn} onClick={onOverdue} actionLabel={t('Overdue: {count} of the tasks worked on. Show these tasks', { count: f.overdue })} />
+        <StatTile label={t('Overdue')} value={f.overdue} hint={t('As of today')} tone="overdue" pressed={overdueOn} onClick={onOverdue} actionLabel={t('Overdue: {count} of the tasks worked on. Show these tasks', { count: f.overdue })} />
       </div>
       <p className="mt-2 text-xs text-ink-2">
-        {t('Before: {period}.', { period: rangeWords(rangeBefore(range)) })} {t('Completed leaves out reopenings. Overdue is as of today.')}
+        {t('Before: {period}.', { period: rangeWords(rangeBefore(range)) })} {t('Completed leaves out reopenings. Overdue counts only the tasks worked on.')}
       </p>
     </div>
   );
