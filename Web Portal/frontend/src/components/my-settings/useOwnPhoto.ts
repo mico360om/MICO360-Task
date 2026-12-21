@@ -11,6 +11,8 @@ export function useOwnPhoto() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The upload under way (or the last one): true when the photo was saved. */
+  const last = useRef<Promise<boolean> | null>(null);
   const took = (updated: ApiUser) => {
     // Only what changed: their name stays (the header's initials are the name's), and it shows at once.
     updateOwnUser({ id: updated.id, email: updated.email, username: updated.username, roles: updated.roles, avatarUrl: updated.avatarUrl, ...(updated.firstName !== undefined ? { firstName: updated.firstName, lastName: updated.lastName } : {}) });
@@ -21,13 +23,18 @@ export function useOwnPhoto() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    await (last.current = upload(file));
+  }
+  async function upload(file: File): Promise<boolean> {
     setBusy(true);
     setProblem(null);
     try {
       took(await usersApi(apiClient).uploadAvatar(file));
+      return true;
     } catch (err) {
       // A refused file (not a picture, too large) says so.
       setProblem(photoUploadProblem(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -43,5 +50,5 @@ export function useOwnPhoto() {
       setBusy(false);
     }
   }
-  return { inputRef, busy, problem, onPick, remove, choose: () => inputRef.current?.click() };
+  return { inputRef, busy, problem, onPick, remove, choose: () => inputRef.current?.click(), saved: () => last.current };
 }

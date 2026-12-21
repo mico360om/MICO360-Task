@@ -255,9 +255,12 @@ export function PhotoStep({ leave, missing }: { leave: LeaveRef; missing: boolea
   const photo = useOwnPhoto();
   const [problem, setProblem] = useState<string | null>(null);
   leave.current = async () => {
+    // Next while it uploads (a slow phone): wait for it, then go on. A refused photo says why and stays here.
+    const upload = photo.saved();
+    if (upload) return (await upload) || !missing;
     const none = missing && !user?.avatarUrl;
     setProblem(none ? t('Choose a photo, or skip this step.') : null);
-    return !none && !photo.busy;
+    return !none;
   };
   const says = photo.problem ? t(photo.problem) : problem;
   return (

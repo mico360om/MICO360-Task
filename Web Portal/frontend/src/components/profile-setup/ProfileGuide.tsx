@@ -57,6 +57,7 @@ export function ProfileGuide({ state, start, onClose }: { state: ProfileState; s
   const heading = useRef<HTMLHeadingElement>(null);
   const leave: LeaveRef = useRef<() => Promise<boolean>>(async () => true);
   const [busy, setBusy] = useState(false);
+  const turn = useRef(0);
   const titleId = useId();
   const index = at === 'end' ? PROFILE_DETAILS.length : PROFILE_DETAILS.indexOf(at);
   useEffect(() => {
@@ -65,13 +66,16 @@ export function ProfileGuide({ state, start, onClose }: { state: ProfileState; s
 
   /** Save this step (its own problem shows when it can't), then go there. */
   async function go(to: ProfileDetail | 'end', checked = true) {
-    if (busy) return;
+    if (busy && checked) return;
+    // Back, Skip or another step while Next still waits (a photo uploading): the later choice counts.
+    const mine = ++turn.current;
     if (checked && !offline) {
       setBusy(true);
       const ok = await leave.current().catch(() => false);
+      if (mine !== turn.current) return;
       setBusy(false);
       if (!ok) return;
-    }
+    } else setBusy(false);
     leave.current = async () => true;
     setAt(to);
   }

@@ -242,6 +242,49 @@ describe('Complete your profile: the window', () => {
     expect(await within(dialog).findByRole('heading', { name: 'What is your designation?' })).toBeInTheDocument();
   });
 
+  /** The upload answers when the test says so. */
+  const slowUpload = () => {
+    let answer!: (r: Response) => void;
+    const plain = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (/avatar/.test(String(url)) ? new Promise<Response>((r) => { answer = r; }) : plain(url, init))));
+    return { ok: () => ((server.me.avatarUrl = '/a.png'), answer(json({ data: { ...server.me } }))), refuse: () => answer(json({ error: { code: 'BAD', message: 'That file isn’t a picture.' } }, 400)) };
+  };
+  const pick = (dialog: HTMLElement) => fireEvent.change(dialog.querySelector('[data-guide-photo]')!, { target: { files: [new File(['x'], 'me.png', { type: 'image/png' })] } });
+
+  it('photo: Next while it is still uploading waits, then goes on', async () => {
+    show();
+    const dialog = await openAt('photo');
+    await within(dialog).findByText('A clear picture of your face works best.');
+    const upload = slowUpload();
+    pick(dialog);
+    await within(dialog).findByText('Uploading…');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    expect(within(dialog).queryByText('Choose a photo, or skip this step.')).not.toBeInTheDocument();
+    expect(dialog.querySelector('[data-step-panel="photo"]')).not.toBeNull();
+    await act(async () => upload.ok());
+    await waitFor(() => expect(dialog.querySelector('[data-step-panel="birthday"]')).not.toBeNull());
+  });
+
+  it('photo: a refused upload stays on the step; Skip works while Next waits', async () => {
+    show();
+    const dialog = await openAt('photo');
+    await within(dialog).findByText('A clear picture of your face works best.');
+    let upload = slowUpload();
+    pick(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    await act(async () => upload.refuse());
+    await within(dialog).findByRole('button', { name: 'Next' });
+    expect(dialog.querySelector('[data-step-panel="photo"]')).not.toBeNull();
+    upload = slowUpload();
+    pick(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Skip this step' }));
+    await waitFor(() => expect(dialog.querySelector('[data-step-panel="birthday"]')).not.toBeNull());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Back' }));
+    await act(async () => upload.ok());
+    expect(dialog.querySelector('[data-step-panel="photo"]')).not.toBeNull();
+  });
+
   it('a name can’t be emptied; a changed one saves itself', async () => {
     show();
     const dialog = await openAt('name');
