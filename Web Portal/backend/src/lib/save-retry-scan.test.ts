@@ -19,6 +19,7 @@ const OPTED_OUT: Record<string, string> = {
   'modules/training/training-starter.ts': 'own loop: a starter course, 3 tries (its files are copied again per try)',
   'modules/training/training-starter-pdfs.ts': 'own loop: the old how-to PDFs, 3 tries (and P2028 / lock wait)',
   'modules/notify-policy/policy-service.ts': 'own loop: a company’s first notification set-up, 3 tries (and unique clashes)',
+  'modules/monthly-reports/prisma-report-store.ts': 'own loop: a consolidated report’s next version number, 5 tries (a number taken by another build, or a deadlock)',
   'modules/backups/sql-runner.ts': 'effects: a backup writes its table files during the transaction; a restore reads its upload stream once and DROP TABLE commits on its own',
 };
 

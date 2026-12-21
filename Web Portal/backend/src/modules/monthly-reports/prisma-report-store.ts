@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { withoutSaveRetry } from '../../lib/save-retry';
 import { withSentinelLock } from '../../lib/sentinel-lock';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import { isClientRoles, STAFF_ONLY_WHERE } from '../clients/client-kind';
@@ -506,7 +507,8 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     async createManagement(data, opts = {}) {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await inTx(prisma, tx, async (t) => {
+          // Its tries are its own: the server's retry layer stays out (lib/save-retry; never 5 × 3).
+          return await withoutSaveRetry(() => inTx(prisma, tx, async (t) => {
             const top = await t.managementReport.findFirst({ where: { scopeKey: data.scopeKey, month: data.month }, select: { version: true, inputsHash: true }, orderBy: { version: 'desc' } });
             if (opts.onlyIfChanged && top && top.inputsHash === data.inputsHash) return null;
             const made = await t.managementReport.create({
@@ -514,7 +516,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
               select: MANAGEMENT,
             });
             return managementOf(made);
-          });
+          }));
         } catch (err) {
           // Two builds read the same newest version: the one that lost takes the next number (or finds it was the same).
           if (!isUniqueClash(err) || attempt >= VERSION_TRIES || tx) throw err;

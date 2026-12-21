@@ -1,7 +1,8 @@
 /* global process, console */
 // A stand-in OpenAI-compatible AI for the e2e scripts (never a real provider): GET /v1/models and
 // POST /v1/chat/completions. It answers the Team update and Plan from a sentence (AI for projects) with fixed,
-// number-free wording; anything else gets a short "OK". GET /calls says how many chat calls it answered.
+// number-free wording, and the monthly management report's summary (with one invented figure and one unknown source, which
+// the server must replace); anything else gets a short "OK". GET /calls says how many chat calls it answered.
 //
 //   node "Web Portal/backend/e2e/fake-ai-server.mjs" --port 4895
 import http from 'node:http';
@@ -31,6 +32,24 @@ const PLAN = {
     { title: 'Handover', startDay: 20, days: 10, tasks: [{ title: 'Snag list', description: '', startDay: 20, days: 5, priority: 'HIGH' }, { title: 'Client walk-through', description: '', startDay: 26, days: 2, priority: 'NORMAL' }] },
   ],
 };
+
+// Monthly reports (Dec 2026): the consolidated report's summary. The first item of each part names the first project in
+// the facts, number-free; then one item with an invented figure and one pointing at a source that isn't there — the
+// server must replace both with its plain items (design §7 "AI safeguards").
+function monthlySummary(body, arabic) {
+  const user = (body.messages ?? []).filter((m) => m.role === 'user').map((m) => String(m.content)).join('\n');
+  const project = /\[source project:([^\]\s]+)\]/.exec(user)?.[1] ?? null;
+  const scope = /\[source scope:([^\]\s]+)\]/.exec(user)?.[1] ?? 'all';
+  const src = project ? { kind: 'project', id: project } : { kind: 'scope', id: scope };
+  const say = (en, ar) => ({ text: arabic ? ar : en, ...src });
+  return {
+    highlights: [say('Fake AI: the month went well on site.', 'الذكاء التجريبي: كان الشهر جيدًا في الموقع.'), { text: 'Revenue rose 42% this month.', ...src }],
+    challenges: [say('Fake AI: a few handovers took longer than planned.', 'الذكاء التجريبي: تأخرت بعض عمليات التسليم.'), { text: 'Fake AI: a project that does not exist.', kind: 'project', id: 'no-such-project' }],
+    risks: [say('Fake AI: keep an eye on the remaining snags.', 'الذكاء التجريبي: متابعة الملاحظات المتبقية.')],
+    delays: [],
+    recommendations: [say('Fake AI: agree the next steps with the client.', 'الذكاء التجريبي: الاتفاق مع العميل على الخطوات التالية.')],
+  };
+}
 
 const reply = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -62,6 +81,9 @@ http
         } else if (system.includes('You plan projects')) {
           kind = 'plan';
           content = JSON.stringify(PLAN);
+        } else if (system.includes('consolidated monthly management report')) {
+          kind = 'monthly-summary';
+          content = JSON.stringify(monthlySummary(body, /Modern Standard Arabic/.test(system)));
         }
         kinds[kind] = (kinds[kind] ?? 0) + 1;
         return reply(res, 200, {

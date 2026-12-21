@@ -438,6 +438,7 @@ import { createReportService as createMonthlyReportService } from './modules/mon
 import { createPrismaFiguresSource as createMonthlyReportFigures } from './modules/monthly-reports/prisma-report-figures-source';
 import { createReportFileStore as createMonthlyReportFileStore, monthlyReportFilesDirFor } from './modules/monthly-reports/report-files';
 import { createManagementService as createMonthlyManagementService, MONTHLY_SUMMARY_JOB } from './modules/monthly-reports/management-service';
+import { monthlyReportClock, monthlyReportSpreadMs, monthlyReportTestEnv } from './modules/monthly-reports/test-env';
 import { todayKey as monthlyReportDay } from './lib/due-date';
 import { createPrismaTargetStore as createKpiTargetStore } from './modules/kpis/kpi-stores';
 import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
@@ -3853,9 +3854,7 @@ async function main(): Promise<void> {
   // Monthly reports (owner, 20 Dec 2026; design §7): the administrators' setup — templates, assignments and each
   // consolidated report's settings. "This month" is the site's (COMPANY_TIMEZONE). MONTHLY_REPORTS_CLOCK_OFFSET_MS
   // is for a TEST server only (ignored in production).
-  const monthlyReportTestEnv = (name: string) => (env.NODE_ENV !== 'production' ? Number(process.env[name] ?? 0) || 0 : 0);
-  const monthlyReportClockOffset = monthlyReportTestEnv('MONTHLY_REPORTS_CLOCK_OFFSET_MS');
-  const monthlyReportNow = () => new Date(Date.now() + monthlyReportClockOffset);
+  const monthlyReportNow = monthlyReportClock(env.NODE_ENV);
   const monthlyReportStore = createPrismaReportStore(prisma);
   // The private folder for report files and the consolidated reports' cached PDFs (never under /uploads).
   const monthlyReportFiles = createMonthlyReportFileStore(monthlyReportFilesDirFor(env, process.cwd()));
@@ -3927,7 +3926,7 @@ async function main(): Promise<void> {
     zone: companyTz,
     now: monthlyReportNow,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    spreadMs: env.NODE_ENV !== 'production' && process.env.MONTHLY_REPORTS_SPREAD_MS !== undefined ? monthlyReportTestEnv('MONTHLY_REPORTS_SPREAD_MS') : 120_000,
+    spreadMs: monthlyReportSpreadMs(env.NODE_ENV),
     stopping: () => jobs.stopping,
     claimKey: monthlyReportClaim,
     // Then the automatic consolidation of last month (today in the site's time zone), and its automatic sending.
@@ -3938,7 +3937,7 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'monthly-reports-sweep', SWEEP_LEASE_MS, () => new Date(), async () => {
       await monthlyReportSweep.run();
     }).catch(sweepFailed('monthly-reports-sweep', 'monthly reports sweep'));
-  const monthlyReportSweepMs = monthlyReportTestEnv('MONTHLY_REPORTS_SWEEP_MS');
+  const monthlyReportSweepMs = monthlyReportTestEnv('MONTHLY_REPORTS_SWEEP_MS', env.NODE_ENV);
   jobs.every(monthlyReportSweepMs || 15 * 60_000, runMonthlyReportSweep, { firstAfterMs: monthlyReportSweepMs || 3 * 60_000 });
 
   // Department Management (owner, 20 Dec 2026): shared and company-only departments, their Heads and project
