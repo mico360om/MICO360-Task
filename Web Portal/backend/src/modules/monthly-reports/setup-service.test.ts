@@ -263,7 +263,7 @@ describe('Options and settings', () => {
   });
 
   it('no settings row means the defaults; nothing on the list', async () => {
-    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, attachPdf: false, distribution: { admins: false, managers: false, userIds: [] }, cc: { userIds: [], emails: [] }, noAccess: [], next: { month: '2026-11', on: '2026-12-10', due: true, version: null, approved: false } });
+    expect(await service().getSettings(admin, 'all')).toEqual({ scopeKey: 'all', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, attachPdf: false, distribution: { admins: false, managers: false, userIds: [] }, cc: { userIds: [], emails: [] }, noAccess: [], next: { month: '2026-11', on: '2026-12-10', due: true, version: null, approved: false, waiting: [] } });
   });
 
   it('the AI switch for automatic builds: off by default; turning it on records (and audits) the administrator charged; off clears it', async () => {

@@ -90,6 +90,7 @@ export function createMemoryReportStore(seed: {
   const assignments: AssignmentRow[] = [];
   const settings = new Map<string, ScopeSettingsRow>();
   const distribution = new Map<string, DistributionRow[]>();
+  const claims = new Set<string>();
   const reports: MemoryReport[] = clone(seed.reports ?? []).map((r) => ({ ...REPORT_DEFAULTS(at), ...r }));
   const events: Array<ReportEventRow & { at: Date }> = [];
   const files: ReportFileRow[] = [];
@@ -140,9 +141,10 @@ export function createMemoryReportStore(seed: {
       versions.push({ templateId: t.id, version: 1, ...clone(data), createdById, createdAt: at });
       return clone(t);
     },
-    async updateTemplate(tid, data, version, createdById) {
+    async updateTemplate(tid, rev, data, version, createdById) {
       if (versions.some((v) => v.templateId === tid && v.version === version)) throw new Error('Unique constraint failed: (templateId, version)');
-      const t = templates.find((x) => x.id === tid)!;
+      const t = templates.find((x) => x.id === tid);
+      if (!t || t.draftRev !== rev) return null;
       Object.assign(t, clone(data), { version, updatedAt: at, draft: null, draftRev: t.draftRev + 1 });
       versions.push({ templateId: tid, version, ...clone(data), createdById, createdAt: at });
       return clone(t);
@@ -346,6 +348,13 @@ export function createMemoryReportStore(seed: {
           .sort((a, b) => b.month.localeCompare(a.month) || a.scopeKey.localeCompare(b.scopeKey) || b.version - a.version),
       );
     },
+    async managementMetas(ids) {
+      return (await store.managementReports({ ids: [...ids] })).map(({ content, summary, ...m }) => ({
+        ...m,
+        cover: (content as { cover?: unknown } | null)?.cover ?? null,
+        aiOrigin: (summary as { aiOrigin?: unknown } | null)?.aiOrigin === true,
+      }));
+    },
     async managementHeads(months, scopeKeys) {
       return management.filter((m) => (!months || months.includes(m.month)) && (!scopeKeys || scopeKeys.includes(m.scopeKey))).map((m) => ({ needsApproval: m.needsApproval, approvedAt: m.approvedAt, id: m.id, scopeKey: m.scopeKey, month: m.month, version: m.version, inputsHash: m.inputsHash, createdAt: m.createdAt }));
     },
@@ -398,12 +407,12 @@ export function createMemoryReportStore(seed: {
     async openSend(row, people) {
       const s: ManagementSendRow = { ...row, id: id('s'), sentAt: clock() };
       sends.push(s);
-      const made = people.map((p) => ({ ...clone(p), id: id('sp'), sendId: s.id }));
+      const made = people.map((p) => ({ ...clone(p), id: id('sp'), sendId: s.id, at: clock() }));
       sendPeople.push(...made);
       return { row: clone(s), peopleIds: made.map((p) => p.id) };
     },
     async setSendPerson(pid, outcome) {
-      Object.assign(sendPeople.find((p) => p.id === pid) ?? {}, outcome);
+      Object.assign(sendPeople.find((p) => p.id === pid) ?? {}, outcome, { at: clock() });
     },
     async sendPeople(ids) {
       return clone(sendPeople.filter((p) => ids.includes(p.sendId)));
@@ -414,6 +423,9 @@ export function createMemoryReportStore(seed: {
     async sends(rid) {
       return clone(sends.filter((s) => s.reportId === rid).reverse());
     },
+    async claimedKeys(prefix) {
+      return [...claims].filter((k) => k.startsWith(prefix));
+    },
     async setManagementPdfKey(mid, pdfKey) {
       const m = management.find((x) => x.id === mid);
       if (m) m.pdfKey = pdfKey;
@@ -421,13 +433,20 @@ export function createMemoryReportStore(seed: {
     async allDistribution() {
       return [
         ...[...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey }))),
-        ...[...ccLists].flatMap(([scopeKey, rows]) => rows.filter((r) => r.userId).map((r) => ({ scopeKey, kind: 'USER' as const, userId: r.userId }))),
+        ...[...ccLists].flatMap(([scopeKey, rows]) =>
+          rows
+            .map((r) => r.userId ?? (seed.people ?? []).find((p) => p.active && !p.client && (p.email === undefined ? `${p.id}@contoso.test` : p.email)?.toLowerCase() === r.email?.toLowerCase())?.id)
+            .filter((u) => !!u)
+            .map((userId) => ({ scopeKey, kind: 'USER' as const, userId: userId! })),
+        ),
       ];
     },
   };
 
   return {
     store,
+    /** The once-only claims (reminder_logs), for a test's claimKey. */
+    claims,
     /** Test helpers: what was written. */
     reports: () => clone(reports),
     events: () => clone(events),

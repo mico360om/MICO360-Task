@@ -18,6 +18,9 @@ const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !
 const inputOf = (s: ScopeSettings): Form => ({ consolidationDay: s.consolidationDay, autoBuild: s.autoBuild, autoSend: s.autoSend, autoAi: s.autoAi ?? false, attachPdf: s.attachPdf ?? false, cc: { userIds: [...(s.cc?.userIds ?? [])], emails: [...(s.cc?.emails ?? [])] }, distribution: { ...s.distribution, userIds: [...s.distribution.userIds] } });
 type Form = SettingsInput & { attachPdf: boolean; cc: CcList };
 
+/** A month whose day has come: it goes with the next run, or waits for its approval. */
+const waitWords = (w: { month: string; approved: boolean }) => (w.approved ? t('{month}: goes out with the next daily run.', { month: monthLabel(w.month) }) : t('{month}: due, waiting for approval.', { month: monthLabel(w.month) }));
+
 /**
  * Who pays for automatic AI summaries (coordinator ruling 21 Dec): nobody while "Add the AI summary to automatic
  * builds" is off (the default: automatic builds are plain); the administrator who switched it on; you, once you save
@@ -137,10 +140,9 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
                 <span className="mt-0.5 block text-xs font-normal text-ink-2">{t('On the day above, to the list below, once an administrator has approved the report. Off: an administrator presses Send to management.')}</span>
                 {q.data?.autoSend && form.autoSend && q.data.next ? (
                   <span className="mt-1 block text-xs font-medium text-ink" data-next-sending>
+                    {(q.data.next.waiting ?? []).map((w) => <span key={w.month} className="block">{waitWords(w)}</span>)}
                     {q.data.next.due
-                      ? q.data.next.approved
-                        ? t('{month}: goes out with the next daily run.', { month: monthLabel(q.data.next.month) })
-                        : t('{month}: due, waiting for approval.', { month: monthLabel(q.data.next.month) })
+                      ? waitWords(q.data.next)
                       : t('Next: {month}, on {date}.', { month: monthLabel(q.data.next.month), date: dayText(q.data.next.on) })}
                   </span>
                 ) : null}
@@ -218,6 +220,7 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
                   [t('Report'), <><bdi>{scopeName}</bdi> · {monthLabel(preview.data.next.month)}</>],
                   [t('Version'), preview.data.next.version === null ? t('Not built yet') : preview.data.next.approved ? t('{n}, approved', { n: preview.data.next.version }) : t('{n}, not approved yet', { n: preview.data.next.version })],
                   [t('Goes out'), preview.data.next.due ? (preview.data.next.approved ? t('With the next daily run') : t('Once it is approved')) : t('{date}, once it is approved', { date: dayText(preview.data.next.on) })],
+                  ...((preview.data.next.waiting ?? []).length ? [[t('Also waiting'), (preview.data.next.waiting ?? []).map(waitWords).join(' ')] as [string, string]] : []),
                 ]
               : []
           }

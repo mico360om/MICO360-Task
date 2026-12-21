@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
@@ -19,6 +19,7 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { PageProblem, isMissing } from '../components/ui/PageProblem';
 import { ApiError } from '../lib/api-client';
 import { useCompanyTimeZone } from '../lib/company-clock';
+import { dateTimeText } from '../lib/i18n/day-words-l10n';
 import { plural, t } from '../lib/i18n';
 import { fmtNumber } from '../lib/i18n/format';
 import { sectionNumber, sectionTitle } from '../lib/report-sections';
@@ -53,12 +54,23 @@ function ManagementReportView({ id }: { id: string }) {
   const location = useLocation();
   // Just built here: the AI's wording may follow.
   const [aiUntil, setAiUntil] = useState(() => ((location.state as { builtNow?: boolean } | null)?.builtNow ? Date.now() + AI_WAIT_MS : 0));
+  const [asking, setAsking] = useState<'send' | 'build' | 'approve' | 'notes' | null>(null);
+  /** The copy the open window was opened on: a save or an approval is of that one, whatever the page reads meanwhile. */
+  const [opened, setOpened] = useState<ManagementReportDetail | null>(null);
+  const [editing, setEditing] = useState(false);
+  const paused = asking !== null || editing;
+  // While a window or the editor is open the page doesn't look for the AI's wording; the time left goes on after.
+  useEffect(() => {
+    if (!paused) return;
+    const from = Date.now();
+    return () => setAiUntil((until) => (until > from ? until + (Date.now() - from) : until));
+  }, [paused]);
   const q = useQuery({
     queryKey: key,
     queryFn: () => api.managementReport(id),
     enabled: !!id,
     // After a build or regeneration, the AI's wording may follow as a background job: look again for a few minutes.
-    refetchInterval: (query) => (aiUntil > Date.now() && query.state.data?.summarySource === 'plain' ? AI_POLL_MS : false),
+    refetchInterval: (query) => (!paused && aiUntil > Date.now() && query.state.data?.summarySource === 'plain' ? AI_POLL_MS : false),
   });
   const versions = useQuery({ queryKey: MONTHLY_REPORT_KEYS.managementVersions(id), queryFn: () => api.managementVersions(id), enabled: !!q.data });
   const d = q.data;
@@ -66,7 +78,9 @@ function ManagementReportView({ id }: { id: string }) {
   const [summaryBusy, setSummaryBusy] = useState<'save' | TemplateLang | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryNote, setSummaryNote] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'send' | 'build' | 'approve' | 'notes' | null>(null);
+  /** The summary's save was refused: somebody changed the report since the editor opened. */
+  const [summaryChanged, setSummaryChanged] = useState(false);
+  const [approveProblem, setApproveProblem] = useState<string | null>(null);
   const [sent, setSent] = useState<ManagementSendResult | null>(null);
   const [printProblem, setPrintProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -77,19 +91,28 @@ function ManagementReportView({ id }: { id: string }) {
     void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.managementLists });
     void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.managementVersions(id) });
   };
+  const isChanged = (err: unknown) => err instanceof ApiError && err.code === 'REPORT_CHANGED';
   /** Someone else changed or approved it: show it as it is now (the server's words say what happened). */
-  const movedOn = (err: unknown) => {
-    if (err instanceof ApiError && ['REPORT_CHANGED', 'REPORT_LOCKED', 'ALREADY_APPROVED'].includes(err.code ?? '')) void qc.invalidateQueries({ queryKey: key });
+  const movedOn = (err: unknown): boolean => {
+    if (!(err instanceof ApiError) || !['REPORT_CHANGED', 'REPORT_LOCKED', 'ALREADY_APPROVED'].includes(err.code ?? '')) return false;
+    void qc.invalidateQueries({ queryKey: key });
+    return true;
+  };
+  /** The report as it is now (null: it couldn't be read). */
+  const newest = async () => {
+    const x = await q.refetch();
+    return x.isError ? null : (x.data ?? null);
   };
 
-  async function saveSummary(s: Record<SummaryPart, SummaryItem[]>) {
+  async function saveSummary(s: Record<SummaryPart, SummaryItem[]>, rev: number) {
     setSummaryBusy('save');
     setSummaryError(null);
     setSummaryNote(null);
     try {
-      put(await api.editSummary(id, summaryBody(s), d!.rev));
+      put(await api.editSummary(id, summaryBody(s), rev));
     } catch (err) {
       movedOn(err);
+      setSummaryChanged(isChanged(err));
       setSummaryError(problemOf(err));
       throw err;
     } finally {
@@ -137,22 +160,27 @@ function ManagementReportView({ id }: { id: string }) {
     },
   });
   const approve = useMutation({
-    mutationFn: () => api.approveManagement(id, d!.rev),
+    mutationFn: (rev: number) => api.approveManagement(id, rev),
     onSuccess: (next) => {
       setAsking(null);
       setSaved(t('Approved. This version is locked and can be sent to management.'));
       put(next);
     },
-    onError: movedOn,
+    // Not the copy that was read any more: the question closes, so it is read before it is asked again.
+    onError: (err) => {
+      if (!movedOn(err)) return;
+      setAsking(null);
+      setApproveProblem(problemOf(err));
+    },
   });
   const notes = useMutation({
-    mutationFn: (x: { note: string; decisions: string }) => api.editNotes(id, { note: x.note.trim() || null, decisions: x.decisions.trim() || null, rev: d!.rev }),
+    mutationFn: (x: { note: string; decisions: string; rev: number }) => api.editNotes(id, { note: x.note.trim() || null, decisions: x.decisions.trim() || null, rev: x.rev }),
     onSuccess: (next) => {
       setAsking(null);
       setSaved(t('Saved.'));
       put(next);
     },
-    onError: movedOn,
+    onError: (err) => void movedOn(err),
   });
   const build = useMutation({
     mutationFn: () => api.build(d!.scopeKey, d!.month),
@@ -165,7 +193,8 @@ function ManagementReportView({ id }: { id: string }) {
     },
   });
 
-  if (q.isError || (!q.isLoading && !d)) {
+  // A later read that fails keeps the page (and what is being typed), unless the report is gone.
+  if ((q.isError && (!d || isMissing(q.error))) || (!q.isLoading && !d)) {
     return isMissing(q.error) ? (
       <PageProblem title={t('This management report isn’t available')} message={t('It doesn’t exist, or you aren’t on its distribution list.')} backTo="/management-reports" backLabel={t('Back to Management reports')} />
     ) : (
@@ -187,6 +216,13 @@ function ManagementReportView({ id }: { id: string }) {
   const older = d.version < d.newestVersion;
   const sections = !!c.sections;
   const link = d.can.build;
+  const open = (what: 'approve' | 'notes') => {
+    setSaved(null);
+    setApproveProblem(null);
+    setOpened(d);
+    setAsking(what);
+  };
+  const went = preview.data?.lastSent;
   const openSend = () => {
     send.reset();
     setSent(null);
@@ -218,6 +254,7 @@ function ManagementReportView({ id }: { id: string }) {
       </div>
 
       {printProblem ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t('Couldn’t make the PDF: {reason}', { reason: printProblem })}</p> : null}
+      {approveProblem ? <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger" data-approve-problem>{approveProblem}</p> : null}
       {saved && !sent ? <p role="status" className="rounded-xl bg-success-soft px-3 py-2 text-sm text-ink" data-saved>{saved}</p> : null}
       {older ? (
         <p role="note" className="rounded-xl border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-ink" data-older-version>
@@ -237,8 +274,9 @@ function ManagementReportView({ id }: { id: string }) {
         actions={
           d.can.edit || d.can.approve ? (
             <>
-              {d.can.edit ? <Button variant="secondary" onClick={() => { notes.reset(); setSaved(null); setAsking('notes'); }}>{d.note || d.decisions ? t('Edit note and decisions') : t('Add note and decisions')}</Button> : null}
-              {d.can.approve ? <Button onClick={() => { approve.reset(); setSaved(null); setAsking('approve'); }} disabled={!!summaryBusy}>{t('Approve')}</Button> : null}
+              {d.can.edit ? <Button variant="secondary" onClick={() => { notes.reset(); open('notes'); }} disabled={!!summaryBusy || editing}>{d.note || d.decisions ? t('Edit note and decisions') : t('Add note and decisions')}</Button> : null}
+              {d.can.approve ? <Button onClick={() => { approve.reset(); open('approve'); }} disabled={!!summaryBusy || editing}>{t('Approve')}</Button> : null}
+              {editing ? <span className="text-xs text-ink-2 max-sm:basis-full" data-finish-first>{t('Save or cancel the summary first.')}</span> : null}
             </>
           ) : null
         }
@@ -254,7 +292,10 @@ function ManagementReportView({ id }: { id: string }) {
             busy={summaryBusy}
             error={summaryError}
             note={summaryNote}
-            onEditStart={() => { setSummaryError(null); setSummaryNote(null); setSaved(null); }}
+            changed={summaryChanged}
+            onNewest={newest}
+            onEditStart={() => { setSummaryError(null); setSummaryChanged(false); setSummaryNote(null); setSaved(null); setApproveProblem(null); setEditing(true); }}
+            onEditEnd={() => { setSummaryError(null); setSummaryChanged(false); setEditing(false); }}
             {...(sections ? { title: <><span className="tabular-nums text-ink-2">{fmtNumber(sectionNumber('summary'))}.</span> {sectionTitle('summary')}</> } : {})}
           >
             {d.note ? (
@@ -292,6 +333,14 @@ function ManagementReportView({ id }: { id: string }) {
             [t('Version'), fmtNumber(d.version)],
             [t('When'), t('Now')],
           ]}
+          note={
+            went
+              ? went.sending
+                ? t('This version is being sent right now. Wait until that is finished before sending it again.')
+                : plural(went.recipients, { one: 'Already sent on {when} to {count} person.', other: 'Already sent on {when} to {count} people.' }, { when: dateTimeText(went.at, timeZone) })
+              : null
+          }
+          blocked={!!went?.sending}
           plan={preview.data}
           loading={preview.isPending}
           problem={send.isError ? problemOf(send.error) : preview.isError ? problemOf(preview.error) : preview.data && !preview.data.people.length ? t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.') : null}
@@ -302,8 +351,25 @@ function ManagementReportView({ id }: { id: string }) {
           onRetry={() => preview.mutate()}
         />
       ) : null}
-      {asking === 'notes' ? <NotesDialog d={d} busy={notes.isPending} error={notes.isError ? problemOf(notes.error) : null} onSave={(note, decisions) => notes.mutate({ note, decisions })} onClose={() => setAsking(null)} /> : null}
-      {asking === 'approve' ? (
+      {asking === 'notes' && opened ? (
+        <NotesDialog
+          d={opened}
+          busy={notes.isPending}
+          error={notes.isError ? problemOf(notes.error) : null}
+          changed={notes.isError && isChanged(notes.error)}
+          onSave={(note, decisions) => notes.mutate({ note, decisions, rev: opened.rev })}
+          onReload={async () => {
+            const x = await newest();
+            if (x) {
+              notes.reset();
+              setOpened(x);
+            }
+            return x;
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+      {asking === 'approve' && opened ? (
         <ConfirmDialog
           title={t('Approve this report?')}
           tone="primary"
@@ -311,7 +377,7 @@ function ManagementReportView({ id }: { id: string }) {
           keepLabel={t('Cancel')}
           busy={approve.isPending}
           error={approve.isError ? problemOf(approve.error) : null}
-          onConfirm={() => approve.mutate()}
+          onConfirm={() => approve.mutate(opened.rev)}
           onClose={() => setAsking(null)}
         >
           {t('Version {version} is locked after this: its text can’t be edited or written again. A correction is made in a new version.', { version: d.version })}{' '}

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { Prisma } from '@prisma/client';
 import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
 import { createPrismaReportStore } from '../../src/modules/monthly-reports/prisma-report-store';
@@ -122,6 +123,15 @@ describe('the consolidated reports on the database', () => {
     const listed = await store.managementReports({ scopeKeys: [testScope], month: '2027-03' });
     expect(listed.map((m) => m.version)).toEqual([4, 3, 2, 1]);
     expect(await store.managementReports({ scopeKeys: [] })).toEqual([]);
+    // The lists read the cover only, the same on MySQL and MariaDB: Arabic, quotes and the AI's mark included.
+    for (const [i, m] of listed.entries())
+      await prisma.managementReport.update({ where: { id: m.id }, data: { content: { cover: { scopeName: 'شركة "كونتوسو" \\ 1', reports: 3, missing: 0 }, projects: ['x'.repeat(5000)] }, summary: i === 0 ? { highlights: [], aiOrigin: true } : Prisma.DbNull } });
+    const whole = await store.managementReports({ ids: listed.map((m) => m.id) });
+    expect(await store.managementMetas(listed.map((m) => m.id))).toEqual(
+      whole.map(({ content, summary, ...m }) => ({ ...m, cover: (content as { cover: unknown }).cover, aiOrigin: (summary as { aiOrigin?: boolean } | null)?.aiOrigin === true })),
+    );
+    expect(whole[0]!.summary).toMatchObject({ aiOrigin: true });
+    expect(await store.managementMetas([])).toEqual([]);
     expect((await store.managementReport(next!.id))!.id).toBe(next!.id);
   });
 

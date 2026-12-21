@@ -49,3 +49,25 @@ describe('createManagement', () => {
     expect(f.tries()).toBe(1);
   });
 });
+
+describe('managementMetas', () => {
+  it('reads what the cards and the list show, never the whole content or summary', async () => {
+    const asked: Array<{ select: Record<string, unknown> }> = [];
+    const sql: string[] = [];
+    const prisma = {
+      managementReport: { findMany: async (q: { select: Record<string, unknown> }) => (asked.push(q), [{ id: 'm2', summarySource: 'edited', summaryLang: 'en' }, { id: 'm1', summarySource: 'plain', summaryLang: 'ar' }]) },
+      $queryRaw: async (q: { sql: string }) => (sql.push(q.sql), [{ id: 'm1', cover: '{"scopeName":"كونتوسو","reports":3}', aiOrigin: null }, { id: 'm2', cover: '{"scopeName":"Contoso"}', aiOrigin: 'true' }]),
+    };
+    const rows = await createPrismaReportStore(prisma as unknown as PrismaClient).managementMetas(['m1', 'm2']);
+    expect(rows).toEqual([
+      { id: 'm2', summarySource: 'edited', summaryLang: 'en', cover: { scopeName: 'Contoso' }, aiOrigin: true },
+      { id: 'm1', summarySource: 'plain', summaryLang: 'ar', cover: { scopeName: 'كونتوسو', reports: 3 }, aiOrigin: false },
+    ]);
+    expect(asked[0]!.select).not.toHaveProperty('content');
+    expect(asked[0]!.select).not.toHaveProperty('summary');
+    expect(sql).toHaveLength(1);
+    expect(sql[0]).toContain("JSON_EXTRACT(content, '$.cover')");
+    expect(await createPrismaReportStore(prisma as unknown as PrismaClient).managementMetas([])).toEqual([]);
+    expect(sql).toHaveLength(1);
+  });
+});

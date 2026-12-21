@@ -15,6 +15,8 @@ import { hashPassword as defaultHashPassword } from '../../lib/password';
  *    the email log, minutes "Sent" logs, meeting reminder sends, training certificates, SMS records) are rewritten
  *    to the placeholders; the rows themselves stay.
  *  - Their tasks, comments, files and meeting records stay as they are, now shown as "Former user NNNN".
+ *  - The cached PDFs of the management reports they prepared or approved (their name is on the cover) are deleted;
+ *    a PDF is made again, without it, when someone next asks.
  * Text people typed themselves (a comment that names them, a task description) is not rewritten.
  */
 export const FORMER_FIRST_NAME = 'Former user';
@@ -32,6 +34,8 @@ export interface PersonalDataRemoverDeps {
   prisma: PrismaClient;
   /** Their tasks are indexed again for search (their name is in the index). */
   onRenamed?: (userId: string) => Promise<void>;
+  /** Deletes one cached PDF of a management report from the private folder. */
+  removeReportPdf?: (key: string) => Promise<void>;
   hashPassword?: (plain: string) => Promise<string>;
 }
 
@@ -43,7 +47,7 @@ export interface PersonalDataRemoval {
 
 const likeOf = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
-export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = defaultHashPassword }: PersonalDataRemoverDeps) {
+export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, hashPassword = defaultHashPassword }: PersonalDataRemoverDeps) {
   /** A free "Former user NNNN" (4 digits, more if the 4-digit ones are taken). */
   async function freeNumber(): Promise<string> {
     for (let i = 0; i < 40; i++) {
@@ -74,7 +78,7 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
     const passwordHash = await hashPassword(randomBytes(32).toString('base64url'));
     const fullName = `${u.firstName} ${u.lastName}`.trim();
 
-    await prisma.$transaction(async (tx) => {
+    const pdfKeys = await prisma.$transaction(async (tx) => {
       // Re-read inside: a reactivation meanwhile stops it.
       const now = await tx.user.updateMany({
         where: { id: userId, status: 'INACTIVE', email: u.email },
@@ -138,6 +142,10 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.reportCc.updateMany({ where: { addedById: userId }, data: { addedById: null } });
       // The record of each sending keeps how many it went to, not who they were.
       await tx.managementReportRecipient.updateMany({ where: { OR: [{ userId }, { email: u.email }] }, data: { userId: null, name: formerName, email } });
+      // Their name is on the cover of the PDFs of the reports they prepared or approved: no cached one stays.
+      const covers = { pdfKey: { not: null }, OR: [{ builtById: userId }, { approvedById: userId }] };
+      const pdfs = await tx.managementReport.findMany({ where: covers, select: { pdfKey: true } });
+      await tx.managementReport.updateMany({ where: covers, data: { pdfKey: null } });
       await tx.managementReport.updateMany({ where: { approvedById: userId }, data: { approvedById: null } });
       await tx.reportTemplate.updateMany({ where: { draftById: userId }, data: { draftById: null } });
       await tx.monthlyReport.updateMany({ where: { lockedById: userId }, data: { lockedById: null, lockedUntil: null } });
@@ -163,7 +171,9 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.meetingAttendee.updateMany({ where: { externalEmail: u.email }, data: { externalEmail: email, externalName: formerName } });
       await tx.emailLog.updateMany({ where: { toAddress: u.email }, data: { toAddress: email } });
       await tx.clientShare.updateMany({ where: { email: u.email }, data: { email } });
+      return pdfs.map((p) => p.pdfKey!);
     });
+    for (const key of pdfKeys) await removeReportPdf?.(key);
 
     // Copies inside text and JSON (outside the transaction: these scan whole tables). First the rows about them,
     // where any of their values can be rewritten exactly as a JSON string; then everywhere, their email, full name

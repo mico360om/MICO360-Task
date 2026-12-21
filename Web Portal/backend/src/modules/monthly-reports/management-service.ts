@@ -12,11 +12,12 @@ import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type ManagementContent } from './consolidate';
-import type { ManagementHead, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
+import type { ManagementHead, ManagementMetaRow, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
-import { AUTO_SEND_KEY, AWAITING_KEY, createDistribution, distributionPlan, namedWithAccess, needsPdf, PDF_ATTACH_MAX, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
-import { managementReportPdf } from './management-report-pdf';
+import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, LOOK_BACK_MONTHS, needsPdf, PDF_ATTACH_MAX, waitingMonths, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
+import { createPdfRunner, type RenderManagementPdf } from './management-pdf-run';
+import type { ManagementPdfMeta } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { showsOverdue } from './status-rules';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
@@ -49,8 +50,6 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
 const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-/** How far back the automatic build looks for a consolidated month whose report was reopened and approved again. */
-export const LOOK_BACK_MONTHS = 12;
 
 export interface ManagementAudit {
   userId: string | null;
@@ -95,6 +94,8 @@ export interface ManagementServiceDeps {
   claimKey?: (key: string) => Promise<boolean>;
   /** The private monthly-report files folder: the PDFs are cached there under pdf/ (none: made each time). */
   files?: ReportFileStore;
+  /** Makes the PDF (default: in a worker thread, management-pdf-run.ts). */
+  renderPdf?: RenderManagementPdf;
   /** The PDF's company name and logo (null company: the site's). */
   pdfBrand?: (companyId: string | null) => Promise<{ companyName: string | null; logo: Buffer | null }>;
 }
@@ -129,7 +130,8 @@ class UnusableSummaryError extends HttpError {
 const notFound = () => new NotFoundError('That management report doesn’t exist.');
 const summaryOf = (m: ManagementRow) => (m.summary ?? null) as (ManagementSummary & { aiOrigin?: boolean }) | null;
 /** "Prepared with AI": the AI's words, or an administrator's edit of them. */
-const aiMarked = (m: ManagementRow) => m.summarySource === 'ai' || (m.summarySource === 'edited' && summaryOf(m)?.aiOrigin === true);
+const markedAi = (source: SummarySourceValue, aiOrigin: boolean) => source === 'ai' || (source === 'edited' && aiOrigin);
+const aiMarked = (m: ManagementRow) => markedAi(m.summarySource, summaryOf(m)?.aiOrigin === true);
 
 /**
  * One sending of a version at a time, across servers: a send claims the minute it starts in and the next one
@@ -141,6 +143,9 @@ export const SEND_CLAIM_KEYS = (id: string, at: Date): [string, string] => {
   const w = Math.floor(at.getTime() / SEND_WINDOW_MS);
   return [`np:mr:sendv:${id}:${w}`, `np:mr:sendv:${id}:${w + 1}`];
 };
+
+/** A sending with emails still to go is under way while one went (or it began) this recently; else its server stopped half-way. */
+export const SENDING_LIMIT_MS = 10 * 60_000;
 
 /** Bumped when the PDF's layout changes, so every cached PDF is made again. */
 const PDF_LAYOUT = 2;
@@ -167,6 +172,10 @@ export function createManagementService(deps: ManagementServiceDeps) {
     ...(deps.notify ? { notify: deps.notify } : {}),
     ...(deps.logger ? { logger: deps.logger } : {}),
   });
+
+  const renderPdf = deps.renderPdf ?? createPdfRunner({ onError: (err) => deps.logger?.error('Monthly reports: a management report PDF couldn’t be made', { err }) });
+  /** The PDFs being made now, by key: whoever asks meanwhile gets the same one. */
+  const making = new Map<string, Promise<Buffer>>();
 
   // ---------------------------------------------------------------- access
 
@@ -371,7 +380,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const all = await scoped(await store.reports({ months }));
     if (!all.length) {
       // Nothing to build; a version already approved still goes on its day.
-      await autoSend(today, last, new Map());
+      await autoSendAll(today, last, new Map());
       return [];
     }
     const admins = new Set(await store.activeAdminIds());
@@ -406,23 +415,31 @@ export function createManagementService(deps: ManagementServiceDeps) {
         }
       }
     }
-    await autoSend(today, last, settingsOf);
+    await autoSendAll(today, last, settingsOf);
     return built;
   }
 
+  /** Last month's, then the earlier months that were announced as waiting for approval and never went (see waitingMonths). */
+  async function autoSendAll(today: string, last: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
+    if (!deps.claimKey) return;
+    await autoSend(today, last, settingsOf);
+    const waiting = await waitingMonths(store, today);
+    for (const month of new Set(waiting.map((w) => w.month))) await autoSend(today, month, settingsOf, new Set(waiting.filter((w) => w.month === month).map((w) => w.scopeKey)));
+  }
+
   /**
-   * Automatic sending (off by default for each scope): last month's newest APPROVED version, once per scope and month
+   * Automatic sending (off by default for each scope): a month's newest APPROVED version, once per scope and month
    * (claimed in reminder_logs), on or after the scope's consolidation day. While none is approved, administrators get one
    * notice (its own claim) and nothing else is claimed, so it goes by itself, once, after the approval. A later version is sent only by an administrator's
    * Send, and nothing goes when an administrator already sent the newest version. Not claimed while nobody is on the
    * list, so it goes once someone is added. Never before the company's working day starts (`workStart`, its
-   * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start.
+   * notification hours): a run at 00:30 on the consolidation day leaves it for a run after the start. `waiting`: an earlier month, only these scopes of it, and only while no version of it was ever sent.
    */
-  async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>): Promise<void> {
+  async function autoSend(today: string, month: string, settingsOf: Map<string, ScopeSettingsRow>, waiting?: ReadonlySet<string>): Promise<void> {
     if (!deps.claimKey) return;
     const newest = new Map<string, ManagementHead>();
     const rank = (h: ManagementHead) => (h.approvedAt ? 1e6 : 0) + h.version;
-    const heads = await store.managementHeads([month]);
+    const heads = await store.managementHeads([month], waiting ? [...waiting] : undefined);
     for (const h of heads) if (!newest.has(h.scopeKey) || rank(newest.get(h.scopeKey)!) < rank(h)) newest.set(h.scopeKey, h);
     for (const [scopeKey, head] of newest) {
       try {
@@ -430,6 +447,10 @@ export function createManagementService(deps: ManagementServiceDeps) {
         const settings = settingsOf.get(scopeKey)!;
         if (!settings.autoSend) continue;
         if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;
+        if (waiting && (!head.approvedAt || (await store.sendsOf(heads.filter((h) => h.scopeKey === scopeKey).map((h) => h.id))).length)) continue;
+        const company = companyOfScope(scopeKey);
+        // Its company isn't active any more: nothing goes out for it.
+        if (company && !(await store.companies()).some((c) => c.id === company && c.active)) continue;
         const scope = await scopeOf(scopeKey);
         if (deps.workStart && zonedClock(now(), deps.zone).minutes < minutesOf(await deps.workStart(scope.companyId))) continue;
         const m = await store.managementReport(head.id);
@@ -467,18 +488,31 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   /** Whom this version goes to now, and the PDF when an email carries it: what the preview shows and what every sending uses. */
   async function planOf(m: ManagementRow, scope: { name: string; companyId: string | null }, withPdf = true): Promise<{ plan: DistributionPlan; pdf: { file: Buffer; fileName: string } | null }> {
-    const [settings, rows, cc] = await Promise.all([store.settings(m.scopeKey), store.distribution(m.scopeKey), store.cc(m.scopeKey)]);
+    const [settings, rows, cc] = await Promise.all([store.settings(m.scopeKey), store.distribution(m.scopeKey), store.cc(m.scopeKey).then((x) => ccNow(store, x))]);
     const attachPdf = settings?.attachPdf ?? false;
     const made = withPdf && needsPdf(attachPdf, cc) ? await pdfOf(m) : null;
     const plan = await distributionPlan(store, { scopeKey: m.scopeKey, companyId: scope.companyId, rows, cc, attachPdf, pdfBytes: made?.pdf.length ?? null, pdfMax: deps.pdfMaxBytes || PDF_ATTACH_MAX });
     return { plan, pdf: made && !plan.tooLarge ? { file: made.pdf, fileName: made.fileName } : null };
   }
 
+  /** The version's newest sending: when, to how many, and whether any sending of it is still under way. */
+  async function lastSending(id: string): Promise<{ at: string; recipients: number; sending: boolean } | null> {
+    const sends = await store.sends(id);
+    if (!sends[0]) return null;
+    const people = await store.sendPeople(sends.map((s) => s.id));
+    const sending = sends.some((s) => {
+      const mine = people.filter((p) => p.sendId === s.id);
+      const moved = Math.max(s.sentAt.getTime(), ...mine.map((p) => p.at.getTime()));
+      return mine.some((p) => p.result === 'SENDING') && now().getTime() - moved < SENDING_LIMIT_MS;
+    });
+    return { at: sends[0].sentAt.toISOString(), recipients: sends[0].recipients, sending };
+  }
+
   /** Administrators: the distribution preview of a version (before "Send to management"). */
   async function preview(v: ReportViewer, id: string) {
     const { m } = await openAsAdmin(v, id);
     const { plan } = await planOf(m, await scopeOf(m.scopeKey));
-    return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, ...plan };
+    return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, lastSent: await lastSending(m.id), ...plan };
   }
 
   /** An administrator's "Send to management": this approved version, to everyone on its scope's list (409 when nobody is). */
@@ -489,6 +523,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const { plan, pdf } = await planOf(m, scope);
     if (previewKey && previewKey !== plan.key) throw new ConflictError('Who receives this report changed since you looked. Check the list again, then send.', 'DISTRIBUTION_CHANGED');
     if (!plan.people.length) throw new ConflictError('Nobody is on this report’s distribution list yet. Add people in its settings first.', 'NO_RECIPIENTS');
+    if ((await lastSending(m.id))?.sending) throw new ConflictError('This version is still being sent. Wait until that is finished before sending it again.', 'STILL_SENDING');
     if (!(await claimSend(m.id))) throw new ConflictError('This version was sent a moment ago. Wait a minute before sending it again.', 'ALREADY_SENT');
     const out = await distribution.deliver(m, scope, plan, pdf, { userId: v.id, auto: false });
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.send', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version, auto: false, recipients: out.recipients, emailed: out.emailed, failed: out.failed } });
@@ -523,7 +558,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
         // Gone from the folder: made again below.
       }
     }
-    const file = managementReportPdf(content, summaryOf(m), {
+    const already = making.get(key);
+    if (already) return { pdf: await already, fileName };
+    const file = makePdf(m, key, content, {
       lang: m.summaryLang,
       companyName: brand?.companyName ?? null,
       logo: brand?.logo ?? null,
@@ -539,7 +576,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
       approvedAt: m.approvedAt,
       note: m.note,
       decisions: m.decisions,
-    });
+    }).finally(() => making.delete(key));
+    making.set(key, file);
+    return { pdf: await file, fileName };
+  }
+
+  async function makePdf(m: ManagementRow, key: string, content: ManagementContent, meta: ManagementPdfMeta): Promise<Buffer> {
+    const file = await renderPdf(content, summaryOf(m), meta);
     if (deps.files) {
       try {
         await deps.files.put(key, file);
@@ -549,7 +592,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
         deps.logger?.error('Monthly reports: a management report PDF couldn’t be cached', { err, managementReportId: m.id });
       }
     }
-    return { pdf: file, fileName };
+    return file;
   }
 
   // ---------------------------------------------------------------- reading
@@ -567,12 +610,12 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { times: sends.length, at: last.sentAt.toISOString(), recipients: last.recipients, failed: mine.length ? mine.filter((p) => p.result === 'FAILED' || p.reason === 'file_too_large').length : null };
   }
 
-  async function metas(rows: ManagementRow[]) {
+  async function metas(rows: ManagementMetaRow[]) {
     const sends = await store.sendsOf(rows.map((m) => m.id));
     const [people, by] = await Promise.all([store.sendPeople(sends.map((s) => s.id)), names(rows.flatMap((m) => [m.builtById, m.approvedById]))]);
     const nameOf = (id: string | null) => (id ? (by.get(id) ?? 'Removed person') : null);
     return rows.map((m) => {
-      const c = (m.content as ManagementContent | null)?.cover;
+      const c = m.cover as ManagementContent['cover'] | null;
       const mine = sends.filter((s) => s.reportId === m.id);
       return {
         id: m.id,
@@ -591,7 +634,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
         distribution: sentOf(mine, people),
         summarySource: m.summarySource,
         summaryLang: m.summaryLang,
-        aiMarked: aiMarked(m),
+        aiMarked: markedAi(m.summarySource, m.aiOrigin),
         reports: c?.reports ?? 0,
         approved: c?.approved ?? 0,
         missing: c?.missing ?? 0,
@@ -606,7 +649,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   async function get(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
-    const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([m])]);
+    const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([{ ...m, cover: (m.content as ManagementContent).cover, aiOrigin: summaryOf(m)?.aiOrigin === true }])]);
     const by = await names(sends.map((s) => s.sentById));
     // Who received it, with their addresses: administrators only.
     const people = ctx.admin ? await store.sendPeople(sends.map((s) => s.id)) : [];
@@ -659,13 +702,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
       newest.set(k, { ...(cur && cur.version > h.version ? cur : { id: h.id, version: h.version }), versions: (cur?.versions ?? 0) + 1 });
     }
     if (!newest.size) return [];
-    const rows = await store.managementReports({ ids: [...newest.values()].map((x) => x.id) });
+    const rows = await store.managementMetas([...newest.values()].map((x) => x.id));
     return (await metas(rows)).map((m) => ({ ...m, versions: newest.get(`${m.scopeKey}|${m.month}`)!.versions }));
   }
 
   async function versions(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
-    return metas(await store.managementReports({ ids: (await headsFor(ctx, m.scopeKey, m.month)).map((h) => h.id) }));
+    return metas(await store.managementMetas((await headsFor(ctx, m.scopeKey, m.month)).map((h) => h.id)));
   }
 
   /**

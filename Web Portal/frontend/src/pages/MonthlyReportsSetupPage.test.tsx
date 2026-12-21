@@ -39,7 +39,7 @@ function server(over: Record<string, unknown> = {}) {
       if (u.endsWith('/monthly-reports/settings/company%3Ac1/preview')) {
         const b = body as { distribution: { userIds: string[] }; cc: { emails: Array<{ email: string; name: string }> } };
         const people = [...b.distribution.userIds.map((id) => ({ userId: id, name: 'Northwind Director', email: 'director@northwind.test', role: 'TO', via: 'LINK' })), ...b.cc.emails.map((x) => ({ userId: null, ...x, role: 'CC', via: 'PDF' }))];
-        return json({ data: { scopeKey: 'company:c1', people, skipped: [], attachPdf: false, tooLarge: false, key: `k${people.length}`, next: { month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false } } });
+        return json({ data: { scopeKey: 'company:c1', people, skipped: [], attachPdf: false, tooLarge: false, key: `k${people.length}`, next: (settings as { next?: object }).next ?? { month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false } } });
       }
       if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'GET') return json({ data: settings });
       if (u.includes('/monthly-reports/settings/company%3Ac1') && method === 'PUT') return json({ data: { ...settings, ...body } });
@@ -172,6 +172,27 @@ describe('MonthlyReportsSetupPage', () => {
     expect(await within(card).findByText('Automatic sending is on, and the settings are saved.')).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([expect.objectContaining({ autoSend: true, previewKey: 'k1', distribution: { admins: false, managers: false, userIds: ['u1'] } })]);
     expect(auto).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('an earlier month still waiting for approval is shown, and named before automatic sending is switched on', async () => {
+    const next = { month: '2027-04', on: '2027-05-10', due: false, version: null, approved: false, waiting: [{ month: '2027-02', version: 3, approved: true }, { month: '2027-03', version: 1, approved: false }] };
+    server({ autoSend: true, next });
+    const view = renderAt('/admin/monthly-reports?tab=settings');
+    let card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    const lines = await waitFor(() => card.querySelector<HTMLElement>('[data-next-sending]') ?? expect.fail('not shown'));
+    expect(lines).toHaveTextContent('February 2027: goes out with the next daily run.');
+    expect(lines).toHaveTextContent('March 2027: due, waiting for approval.');
+    expect(lines).toHaveTextContent(/Next: April 2027, on 10 May/);
+    view.unmount();
+
+    server({ autoSend: false, next });
+    renderAt('/admin/monthly-reports?tab=settings');
+    card = await screen.findByRole('region', { name: 'Settings for Contoso' });
+    expect(card.querySelector('[data-next-sending]')).toBeNull();
+    await userEvent.click(await within(card).findByRole('switch', { name: 'Send automatically' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn on automatic sending?' });
+    expect(await within(dialog).findByText('Also waiting')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('February 2027: goes out with the next daily run. March 2027: due, waiting for approval.');
   });
 
   it('an outside CC address is added only after the warning; a wrong or repeated one is refused', async () => {

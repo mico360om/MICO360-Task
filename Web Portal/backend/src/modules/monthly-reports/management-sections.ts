@@ -260,6 +260,11 @@ export const RECURRING_MAX = 12;
 /** How many months before this one are looked at. */
 export const RECURRING_MONTHS = 2;
 export const PROBLEM_TEXT = 200;
+/** Comparing the problems stays quick however long the reports are: at most this many of each report, and of each its first words. */
+export const PROBLEMS_PER_REPORT = 30;
+const PROBLEM_READ = 1000;
+/** The different problems of one month that are followed. */
+export const PROBLEM_GROUPS = 1500;
 const PLACES_MAX = 12;
 
 const STOP = new Set(
@@ -291,8 +296,8 @@ export function sameProblem(a: Set<string>, b: Set<string>): boolean {
   return common / (a.size + b.size - common) >= 0.4 || (common >= 3 && common / small >= 0.6);
 }
 
-/** The problems a report writes under Challenges and risks: each line of its texts, and each table row's first words. */
-function writtenProblems(r: ReportRow): string[] {
+/** The first PROBLEMS_PER_REPORT problems a report writes under Challenges and risks: each line of its texts, and each table row's first words. */
+function writtenProblems(r: ReportRow): Array<{ text: string; words: Set<string> }> {
   const out: string[] = [];
   for (const s of r.structure) {
     if (sectionOf(r.kind, s) !== 'challenges') continue;
@@ -305,7 +310,14 @@ function writtenProblems(r: ReportRow): string[] {
       }
     }
   }
-  return out.map((x) => x.replace(/^[\s•\-–*\d.)]+/, '').trim()).filter((x) => problemWords(x).size >= 2);
+  const found: Array<{ text: string; words: Set<string> }> = [];
+  for (const line of out) {
+    if (found.length >= PROBLEMS_PER_REPORT) break;
+    const text = line.replace(/^[\s•\-–*\d.)]+/, '').trim();
+    const words = problemWords(text.slice(0, PROBLEM_READ));
+    if (words.size >= 2) found.push({ text, words });
+  }
+  return found;
 }
 
 const placeKey = (p: ProblemPlace) => `${p.targetKey}|${p.month}`;
@@ -326,6 +338,20 @@ export function recurringProblems(month: string, reports: ReadonlyArray<{ r: Rep
   // This month's words first: a group is named by them.
   const ordered = [...reports].sort((a, b) => b.r.month.localeCompare(a.r.month) || byName(a.c, b.c));
   const groups: Array<{ text: string; words: Set<string>; places: ProblemPlace[] }> = [];
+  // Which groups a word is in: only those can be the same problem.
+  const byWord = new Map<string, number[]>();
+  const sameAs = (words: Set<string>) => {
+    let first = -1;
+    const looked = new Set<number>();
+    for (const w of words)
+      for (const i of byWord.get(w) ?? []) {
+        if (first >= 0 && i >= first) break;
+        if (looked.has(i)) continue;
+        looked.add(i);
+        if (sameProblem(groups[i]!.words, words)) first = i;
+      }
+    return groups[first];
+  };
   const earlier: EarlierProblem[] = [];
   const figures = new Map<string, { code: ProblemCode; text: string; places: ProblemPlace[] }>();
   const add = (list: ProblemPlace[], p: ProblemPlace) => {
@@ -333,11 +359,14 @@ export function recurringProblems(month: string, reports: ReadonlyArray<{ r: Rep
   };
   for (const x of ordered) {
     const p = place(x);
-    for (const text of writtenProblems(x.r)) {
-      const words = problemWords(text);
-      const g = groups.find((y) => sameProblem(y.words, words));
+    for (const { text, words } of writtenProblems(x.r)) {
+      const g = sameAs(words);
       if (g) add(g.places, p);
-      else groups.push({ text: cutChars(text, PROBLEM_TEXT), words, places: [p] });
+      // One that isn't in this month's reports can't be a problem that came back: only this month's start a group.
+      else if (x.r.month === month && groups.length < PROBLEM_GROUPS) {
+        for (const w of words) byWord.set(w, [...(byWord.get(w) ?? []), groups.length]);
+        groups.push({ text: cutChars(text, PROBLEM_TEXT), words, places: [p] });
+      }
       if (x.r.month !== month) earlier.push({ ...p, text: cutChars(text, PROBLEM_TEXT) });
     }
     const seen = (code: ProblemCode, text = '') => {

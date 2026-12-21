@@ -5,6 +5,8 @@ import type { EmailContent } from '../email/email-templates';
 import { createManagementService, type ManagementServiceDeps } from './management-service';
 import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
 import { createMemoryReportFileStore } from './report-files';
+import { managementReportPdf } from './management-report-pdf';
+import { PdfFailedError, type RenderManagementPdf } from './management-pdf-run';
 import type { ReportFigures } from './report-figures';
 import type { ReportViewer } from './report-service';
 import type { TemplateSection } from './template-rules';
@@ -43,7 +45,7 @@ const rep = (id: string, projectId: string, status: MemoryReportSeed['status'] =
 const ADMIN: ReportViewer = { id: 'admin1', roles: ['ADMIN'] };
 const at = (day: string) => new Date(`${day}T04:00:00Z`);
 
-function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxBytes?: number } = {}) {
+function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxBytes?: number; renderPdf?: RenderManagementPdf } = {}) {
   let now = at('2027-04-03');
   const mem = createMemoryReportStore({
     companies: [
@@ -72,7 +74,7 @@ function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxB
   const mails: Array<{ to: string; content: EmailContent; template: string; opts?: MailOptions }> = [];
   const notices: Array<{ userId: string; type: string; entityType: string; entityId: string; title: string; noEmail: boolean }> = [];
   const audits: Array<{ action: string; userId: string | null; newValue?: unknown }> = [];
-  const claimed = new Set<string>();
+  const claimed = mem.claims;
   let failFor: string | null = null;
   let renders = 0;
   const deps: ManagementServiceDeps = {
@@ -83,6 +85,8 @@ function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxB
     audit: async (e) => void audits.push({ action: e.action, userId: e.userId, newValue: e.newValue }),
     appUrl: 'https://tasks.contoso.test/',
     files,
+    // Made here, not in a worker (management-pdf-run.test.ts and the database tests use the real one).
+    renderPdf: opts.renderPdf ?? (async (c, s, m) => managementReportPdf(c, s, m)),
     pdfBrand: async (companyId) => {
       renders++;
       return { companyName: companyId === 'co-c' ? 'Contoso' : null, logo: null };
@@ -434,6 +438,34 @@ describe('the PDF (private folder, access-checked, cached)', () => {
     expect([...w.files.files.keys()]).toHaveLength(1);
   });
 
+  it('asked for by several people at the same moment, it is made once', async () => {
+    let made = 0;
+    let go = () => {};
+    const gate = new Promise<void>((r) => (go = r));
+    const w = world({ renderPdf: async (c, s, m) => (made++, await gate, managementReportPdf(c, s, m)) });
+    const built = await w.build('company:co-c');
+    const all = Promise.all([w.svc.pdf(ADMIN, built.id), w.svc.pdf(ADMIN, built.id), w.svc.pdf(ADMIN, built.id)]);
+    await vi.waitFor(() => expect(made).toBe(1));
+    go();
+    const [a, b, c] = await all;
+    expect(made).toBe(1);
+    expect(a.pdf.equals(b.pdf) && a.pdf.equals(c.pdf)).toBe(true);
+  });
+
+  it('it can’t be made: a plain error and nothing is sent; the next try makes it', async () => {
+    let broken = true;
+    const w = world({ renderPdf: async (c, s, m) => { if (broken) throw new PdfFailedError(); return managementReportPdf(c, s, m); } });
+    const built = await w.build('company:co-c');
+    await w.settings('company:co-c', { attachPdf: true, autoSend: true }, [{ kind: 'USER', userId: 'user1' }]);
+    for (const go of [() => w.svc.pdf(ADMIN, built.id), () => w.svc.preview(ADMIN, built.id), () => w.svc.send(ADMIN, built.id)]) await expect(go()).rejects.toMatchObject({ status: 503, code: 'PDF_FAILED' });
+    await w.svc.autoRun('2027-04-10');
+    expect(w.mails).toEqual([]);
+    expect(w.claimed.size).toBe(0);
+    broken = false;
+    await w.svc.autoRun('2027-04-10');
+    expect(w.mails[0]!.opts!.attachments).toHaveLength(1);
+  });
+
   it('a cached file that went missing is made again', async () => {
     const w = world();
     const built = await w.build('company:co-c');
@@ -478,6 +510,58 @@ describe('approval before sending (owner, 21 Dec 2026)', () => {
     await w.svc.autoRun('2027-04-13');
     expect(w.mails.map((x) => x.to)).toEqual(['user1@contoso.test']);
     expect(await w.mem.store.sends(m.id)).toHaveLength(1);
+  });
+
+  it('a month approved after the next one began still goes, once; the setup page shows it waits', async () => {
+    const w = world();
+    const co = 'company:co-c';
+    await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.autoRun('2027-04-10');
+    const m = w.mem.management().find((x) => x.scopeKey === co)!;
+    // May: March is not last month any more, and was never approved.
+    await w.svc.autoRun('2027-05-12');
+    expect(w.mails).toEqual([]);
+    expect(await nextSending(w.mem.store, co, 10, '2027-05-12')).toMatchObject({ month: '2027-04', waiting: [{ month: '2027-03', version: 1, approved: false }] });
+    await w.svc.approve(ADMIN, m.id, m.rev);
+    expect((await nextSending(w.mem.store, co, 10, '2027-05-12')).waiting).toEqual([{ month: '2027-03', version: 1, approved: true }]);
+    // Switched off meanwhile: it stays.
+    await w.settings(co, { autoSend: false, consolidationDay: 10 });
+    await w.svc.autoRun('2027-05-12');
+    expect(w.mails).toEqual([]);
+    await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+    await Promise.all([w.svc.autoRun('2027-05-13'), w.svc.autoRun('2027-05-13')]);
+    await w.svc.autoRun('2027-05-14');
+    expect(w.mails.map((x) => x.content.subject)).toEqual(['Contoso management report — March 2027 (version 1)']);
+    expect((await nextSending(w.mem.store, co, 10, '2027-05-14')).waiting).toEqual([]);
+  });
+
+  it('an older month goes only when it was announced as waiting, was never sent, and is a year old at most', async () => {
+    const co = 'company:co-c';
+    const start = async (today: string, meanwhile: (w: ReturnType<typeof world>, m: { id: string; rev: number }) => Promise<unknown> = async () => undefined, announced = true) => {
+      const w = world();
+      await w.settings(co, { autoSend: true, consolidationDay: 10 }, [{ kind: 'USER', userId: 'user1' }]);
+      // Not announced: built, but its day hadn't come (automatic sending was switched on later, say).
+      await w.svc.autoRun(announced ? '2027-04-10' : '2027-04-03');
+      const m = w.mem.management().find((x) => x.scopeKey === co)!;
+      await meanwhile(w, m);
+      if (!w.mem.management().find((x) => x.id === m.id)!.approvedAt) await w.svc.approve(ADMIN, m.id, m.rev);
+      const before = w.mails.length;
+      await w.svc.autoRun(today);
+      return w.mails.length - before;
+    };
+    expect(await start('2027-06-01')).toBe(1);
+    expect(await start('2028-03-20')).toBe(1);
+    expect(await start('2028-04-20')).toBe(0);
+    expect(await start('2027-06-01', undefined, false)).toBe(0);
+    // Sent by hand since: not again, not even a newer version of it.
+    expect(
+      await start('2027-06-01', async (w, m) => {
+        await w.svc.approve(ADMIN, m.id, m.rev);
+        await w.svc.send(ADMIN, m.id);
+        const v2 = await w.svc.build(ADMIN, co, '2027-03');
+        await w.svc.approve(ADMIN, v2.id, v2.rev);
+      }),
+    ).toBe(0);
   });
 
   it('nobody on the list: administrators aren’t asked for anything', async () => {
@@ -607,11 +691,75 @@ describe('CC, the PDF switch and the preview (owner, 21 Dec 2026)', () => {
     expect((await w.svc.preview(ADMIN, m.id)).skipped).toMatchObject([{ userId: 'mgrF', reason: 'no_company' }]);
   });
 
+  it('the preview says when this version already went, and to how many', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    await w.settings('company:co-c', {}, TO);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toBeNull();
+    await w.svc.send(ADMIN, m.id);
+    w.setNow('2027-04-05');
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.send(ADMIN, m.id);
+    w.setNow('2027-04-06');
+    // The newest sending, not the list as it is now.
+    await w.settings('company:co-c', {}, TO);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toEqual({ at: at('2027-04-05').toISOString(), recipients: 1, sending: false });
+  });
+
+  it('while a sending is still going out a second one is refused; one that stopped half-way doesn’t block for ever', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    await w.settings('company:co-c', {}, TO);
+    const minutes = (n: number) => w.setNowAt(new Date(at('2027-04-03').getTime() + n * 60_000));
+    // The first person's email went after 8 minutes (a slow email service); the others are still to go.
+    const person = (email: string) => ({ userId: null, name: email, email, role: 'TO' as const, via: 'LINK' as const, result: 'SENDING' as const, reason: null });
+    const s = await w.mem.store.openSend({ reportId: m.id, sentById: 'admin2', auto: false, recipients: 2, version: 1 }, [person('a@contoso.test'), person('b@contoso.test')]);
+    minutes(8);
+    await w.mem.store.setSendPerson(s.peopleIds[0]!, { result: 'SENT', reason: null });
+    minutes(15);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toMatchObject({ recipients: 2, sending: true });
+    await expect(w.svc.send(ADMIN, m.id)).rejects.toMatchObject({ status: 409, code: 'STILL_SENDING' });
+    expect(w.mails).toEqual([]);
+    // Nothing moved for ten minutes: the server stopped in the middle.
+    minutes(19);
+    expect((await w.svc.preview(ADMIN, m.id)).lastSent).toMatchObject({ sending: false });
+    expect(await w.svc.send(ADMIN, m.id)).toMatchObject({ emailed: 3 });
+  });
+
+  it('an outside address that now belongs to a staff account follows the staff rules when it is sent', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    w.mem.setMembers('co-c', ['user1', 'member', 'gone']);
+    // Added as outside addresses; since then each got an account here. The client's stays outside.
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }], [outside('Member@contoso.test'), outside('gone@contoso.test'), outside('mgrF@contoso.test'), outside('user1@contoso.test'), outside('client1@contoso.test')]);
+    const p = await w.svc.preview(ADMIN, m.id);
+    expect(p.people.map((x) => [x.userId, x.email.toLowerCase(), x.role, x.via])).toEqual([
+      ['user1', 'user1@contoso.test', 'TO', 'LINK'],
+      ['member', 'member@contoso.test', 'CC', 'LINK'],
+      [null, 'client1@contoso.test', 'CC', 'PDF'],
+    ]);
+    expect(p.skipped.map((x) => [x.userId, x.reason])).toEqual([['gone', 'left'], ['mgrF', 'no_company']]);
+    await w.svc.send(ADMIN, m.id, p.key);
+    expect(w.mails.map((x) => x.to.toLowerCase())).toEqual(['user1@contoso.test', 'member@contoso.test', 'client1@contoso.test']);
+    // Whoever gets the link may open it; the others still may not.
+    expect((await w.svc.get({ id: 'member', roles: ['EMPLOYEE'] }, m.id)).id).toBe(m.id);
+    for (const id of ['mgrF', 'client1']) await expect(w.svc.get({ id, roles: [id === 'client1' ? 'CLIENT' : 'EMPLOYEE'] }, m.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('…and no PDF is made for it', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    w.mem.setMembers('co-c', ['member']);
+    await w.settings('company:co-c', {}, [], [outside('member@contoso.test')]);
+    await w.svc.preview(ADMIN, m.id);
+    expect(w.files.files.size).toBe(0);
+  });
+
   it('the next automatic sending: last month’s until it went, then this month’s', async () => {
     const w = world();
-    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-03')).toEqual({ month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false });
+    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-03')).toEqual({ month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false, waiting: [] });
     const m = await w.build('company:co-c');
-    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toEqual({ month: '2027-03', on: '2027-04-10', due: true, version: 1, approved: true });
+    expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toEqual({ month: '2027-03', on: '2027-04-10', due: true, version: 1, approved: true, waiting: [] });
     await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
     await w.svc.send(ADMIN, m.id);
     expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-12')).toMatchObject({ month: '2027-04', on: '2027-05-10', due: false });

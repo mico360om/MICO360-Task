@@ -5,6 +5,8 @@ import { createPrismaReportStore } from '../../src/modules/monthly-reports/prism
 import { createManagementService } from '../../src/modules/monthly-reports/management-service';
 import { createSetupService, type SetupViewer } from '../../src/modules/monthly-reports/setup-service';
 import { createPersonalDataRemover } from '../../src/modules/data-policy/personal-data-removal';
+import { createMemoryReportFileStore } from '../../src/modules/monthly-reports/report-files';
+import { readPdfText } from '../../src/lib/pdf-read-text';
 import { createPrismaDataExporter } from '../../src/modules/users/data-export';
 import type { NewManagement, ReportStore } from '../../src/modules/monthly-reports/report-store';
 
@@ -182,7 +184,20 @@ describe('CC and the record of each sending', () => {
     // An administrator who approved it leaves: the report stays approved.
     await prisma.user.update({ where: { id: admin.id }, data: { status: 'INACTIVE' } });
     const email = (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).email;
-    await createPersonalDataRemover({ prisma }).remove(admin.id, email);
+    // Its PDF carries their name, as does one they prepared: neither stays, in the row or in the folder.
+    const files = createMemoryReportFileStore();
+    const withFiles = createManagementService({ store, zone: 'Asia/Muscat', files });
+    const prepared = (await store.createManagement(row({ month: '2026-11', builtById: admin.id })))!;
+    const other = (await store.createManagement(row({ month: '2026-10', builtById: admin2.id })))!;
+    const name = `${(await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).firstName}`;
+    for (const x of [m, prepared]) expect(readPdfText((await withFiles.pdf(admin2, x.id)).pdf).text).toContain(name);
+    await withFiles.pdf(admin2, other.id);
+    expect(files.files.size).toBe(3);
+    await createPersonalDataRemover({ prisma, removeReportPdf: (key) => files.remove(key) }).remove(admin.id, email);
+    const keyOf = async (id: string) => (await store.managementReport(id))!.pdfKey;
+    expect([await keyOf(m.id), await keyOf(prepared.id)]).toEqual([null, null]);
+    expect([...files.files.keys()]).toEqual([await keyOf(other.id)]);
     expect(await server().get(admin2, m.id)).toMatchObject({ state: 'SENT', approvedBy: 'Removed person' });
+    expect(readPdfText((await withFiles.pdf(admin2, m.id)).pdf).text).not.toContain(name);
   });
 });

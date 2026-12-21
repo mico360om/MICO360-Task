@@ -141,6 +141,23 @@ describe('significant KPI changes', () => {
 describe('recurring problems', () => {
   const prob = (id: string, target: string, month: string, text: string) => report(id, target, { prob: `<p>${text}</p>` }, { month });
 
+  it('a very big month stays quick, and still finds what came back', () => {
+    // 60 projects in each of three months, each with 200 different problems and one they share.
+    const lines = (p: number, m: number) => ['Cement deliveries arrive late', ...Array.from({ length: 200 }, (_, i) => `alpha${p}x${i} beta${m}y${p}z${i} gamma${p}q${i} delta${i} epsilon${p}`)].join('</p><p>');
+    const month = (key: string, m: number) => Array.from({ length: 60 }, (_, p) => prob(`r${m}-${p}`, `project:p${p}`, key, lines(p, m)));
+    const [now, last, before] = [month('2027-03', 3), month('2027-02', 2), month('2027-01', 1)];
+    const at = performance.now();
+    const c = build(now, last, before);
+    expect(performance.now() - at).toBeLessThan(3000);
+    expect(c.recurring![0]).toMatchObject({ code: 'written', text: 'Cement deliveries arrive late' });
+  });
+
+  it('a report’s first 30 problems are compared', () => {
+    const after = (n: number) => [...Array.from({ length: n }, (_, i) => `alpha${i} beta${i} gamma${i}`), 'Cement deliveries arrive late'].join('</p><p>');
+    const found = (n: number) => build([prob('a', 'project:p1', '2027-03', after(n))], [prob('b', 'project:p1', '2027-02', 'Cement deliveries arrive late')]).recurring!.length;
+    expect([found(29), found(30)]).toEqual([1, 0]);
+  });
+
   it('the same words in two months, or in two projects in one month; each says where it came from', () => {
     const c = build(
       [prob('a', 'project:p1', '2027-03', 'Cement deliveries arrive late'), prob('b', 'project:p2', '2027-03', 'Lift permit refused by city')],

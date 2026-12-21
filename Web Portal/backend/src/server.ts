@@ -4229,6 +4229,7 @@ async function main(): Promise<void> {
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
       prisma,
+      removeReportPdf: (key) => monthlyReportFiles.remove(key).catch((err) => logger.error('Monthly reports: a removed person’s cached PDF couldn’t be deleted', { err, key })),
       onRenamed: (userId) => taskSearchIndex.refreshForUser(userId).then(() => undefined, (err) => logger.error('task search: indexing a removed person’s tasks failed', { err, userId })),
     }),
     notificationService,

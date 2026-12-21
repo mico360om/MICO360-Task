@@ -202,6 +202,8 @@ export interface NextSending {
   due: boolean;
   version: number | null;
   approved: boolean;
+  /** Earlier months that still go by themselves once approved. */
+  waiting?: Array<{ month: string; version: number; approved: boolean }>;
 }
 
 export type SendVia = 'LINK' | 'PDF' | 'LINK_PDF' | 'NONE';
@@ -234,6 +236,8 @@ export interface SendPreview extends DistributionPlan {
   month: string;
   version: number;
   approved: boolean;
+  /** This version's newest sending (null: it never went); `sending`: one is still going out. */
+  lastSent?: { at: string; recipients: number; sending: boolean } | null;
 }
 
 export interface SettingsInput {

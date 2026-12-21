@@ -327,6 +327,14 @@ export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'c
 /** A consolidated version without its content (what the automatic build compares with). */
 export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt' | 'needsApproval' | 'approvedAt'>;
 
+/** What the lists and cards show of a version: its cover, not its whole content or summary. */
+export type ManagementMetaRow = Omit<ManagementRow, 'content' | 'summary'> & {
+  /** content.cover as it was stored (null: none). */
+  cover: unknown;
+  /** The summary is an administrator's edit of the AI's words. */
+  aiOrigin: boolean;
+};
+
 export interface ManagementQuery {
   ids?: string[];
   scopeKeys?: string[];
@@ -354,8 +362,8 @@ export interface ReportStore {
   template(id: string): Promise<TemplateRow | null>;
   /** Makes the template at version 1, and its version 1 row. */
   createTemplate(data: TemplateData, createdById: string | null, readyKey?: string | null): Promise<TemplateRow>;
-  /** Saves the template at `version`, and writes that version's row (one transaction). Its draft goes; draftRev counts. */
-  updateTemplate(id: string, data: TemplateData, version: number, createdById: string | null): Promise<TemplateRow>;
+  /** Saves the template at `version`, and writes that version's row (one transaction). Its draft goes; draftRev counts. Only while draftRev is still `rev`: null (nothing written) when someone changed it meanwhile. */
+  updateTemplate(id: string, rev: number, data: TemplateData, version: number, createdById: string | null): Promise<TemplateRow | null>;
   /** Keeps (or, null, removes) the draft while draftRev is still `rev`, and counts it. Null: someone changed it meanwhile. */
   saveTemplateDraft(id: string, rev: number, draft: TemplateDraft | null): Promise<TemplateRow | null>;
   setTemplateStatus(id: string, status: TemplateStatus): Promise<TemplateRow>;
@@ -421,8 +429,10 @@ export interface ReportStore {
   companyManagers(companyId: string): Promise<string[]>;
   /** Which of these people belong to this company (company_members). */
   companyMemberIds(companyId: string, userIds: string[]): Promise<string[]>;
-  /** Every distribution row (all scopes): who is on which consolidated report's list. */
-  /** Everyone any scope's report may go to, as rows; staff on a CC list as USER rows (they may open it too). */
+  /**
+   * Everyone any scope's report may go to, as rows; staff on a CC list as USER rows (they may open it too), also one
+   * whose address was added as an outside one.
+   */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
   /**
    * Opens a report unless one exists for this target and month (UNIQUE(targetKey, month), createMany skipDuplicates):
@@ -433,8 +443,10 @@ export interface ReportStore {
   activeAdminIds(): Promise<string[]>;
 
   // Consolidated reports (management-service)
-  /** Newest month first, then scope, newest version first. */
+  /** Newest month first, then scope, newest version first. Whole contents: for a list, use managementMetas. */
   managementReports(q: ManagementQuery): Promise<ManagementRow[]>;
+  /** The same order, with only what the lists and cards show. */
+  managementMetas(ids: readonly string[]): Promise<ManagementMetaRow[]>;
   managementReport(id: string): Promise<ManagementRow | null>;
   /** Every version of these months (null: every month) and, when given, these scopes, without content: a light read. */
   managementHeads(months: readonly string[] | null, scopeKeys?: readonly string[]): Promise<ManagementHead[]>;
@@ -471,6 +483,8 @@ export interface ReportStore {
   sends(reportId: string): Promise<ManagementSendRow[]>;
   /** The same for several versions at once. */
   sendsOf(reportIds: readonly string[]): Promise<ManagementSendRow[]>;
+  /** The once-only claims (reminder_logs) that begin with this. */
+  claimedKeys(prefix: string): Promise<string[]>;
   /** Where its PDF is cached in the private folder (null: none). Never changes anything else. */
   setManagementPdfKey(id: string, pdfKey: string | null): Promise<void>;
 }
@@ -502,6 +516,8 @@ export interface NewSendPerson {
 export interface SendPersonRow extends NewSendPerson {
   id: string;
   sendId: string;
+  /** When it was written, then when its outcome was known. */
+  at: Date;
 }
 
 /** One sending of a consolidated report's version. */

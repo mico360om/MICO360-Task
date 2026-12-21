@@ -177,14 +177,13 @@ const guardWhere = (id: string, g: ReportGuard): Prisma.MonthlyReportWhereInput 
   ...(g.lockFree ? { OR: [{ lockedById: null }, { lockedById: g.lockFree.by }, { lockedUntil: null }, { lockedUntil: { lte: g.lockFree.now } }] } : {}),
 });
 
-const MANAGEMENT = {
+/** A version without its content and summary. */
+const MANAGEMENT_META = {
   id: true,
   scopeKey: true,
   companyId: true,
   month: true,
   version: true,
-  content: true,
-  summary: true,
   summarySource: true,
   summaryLang: true,
   inputsHash: true,
@@ -200,14 +199,16 @@ const MANAGEMENT = {
   note: true,
   decisions: true,
 } as const;
+const MANAGEMENT = { ...MANAGEMENT_META, content: true, summary: true } as const;
 const SEND = { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } as const;
 type ManagementDb = Prisma.ManagementReportGetPayload<{ select: typeof MANAGEMENT }>;
 const SUMMARY_SOURCES: readonly SummarySourceValue[] = ['none', 'plain', 'ai', 'edited'];
+const sourceOf = (s: string): SummarySourceValue => ((SUMMARY_SOURCES as readonly string[]).includes(s) ? (s as SummarySourceValue) : 'none');
 const managementOf = (m: ManagementDb): ManagementRow => ({
   ...m,
   content: m.content ?? null,
   summary: m.summary ?? null,
-  summarySource: (SUMMARY_SOURCES as readonly string[]).includes(m.summarySource) ? (m.summarySource as SummarySourceValue) : 'none',
+  summarySource: sourceOf(m.summarySource),
   summaryLang: langOf(m.summaryLang),
 });
 /** A unique key was taken meanwhile (another build of the same version number), or the two writes deadlocked. */
@@ -242,11 +243,12 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         return templateOf(made);
       });
     },
-    async updateTemplate(id, data, version, createdById) {
+    async updateTemplate(id, rev, data, version, createdById) {
       return inTx(prisma, tx, async (t) => {
-        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: { increment: 1 } }, select: TEMPLATE });
+        const { count } = await t.reportTemplate.updateMany({ where: { id, draftRev: rev }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: rev + 1 } });
+        if (!count) return null;
         await t.reportTemplateVersion.create({ data: { templateId: id, version, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
-        return templateOf(saved);
+        return templateOf(await t.reportTemplate.findUniqueOrThrow({ where: { id }, select: TEMPLATE }));
       });
     },
     async saveTemplateDraft(id, rev, draft) {
@@ -540,6 +542,27 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       });
       return rows.map(managementOf);
     },
+    async managementMetas(ids) {
+      if (!ids.length) return [];
+      const [rows, read] = await Promise.all([
+        db.managementReport.findMany({ where: { id: { in: [...ids] } }, select: MANAGEMENT_META, orderBy: [{ month: 'desc' }, { scopeKey: 'asc' }, { version: 'desc' }] }),
+        // Only the cover leaves the database, however long the reports are. As text: MySQL and MariaDB give JSON back differently.
+        db.$queryRaw<Array<{ id: string; cover: string | null; aiOrigin: string | null }>>(
+          Prisma.sql`SELECT id, CAST(JSON_EXTRACT(content, '$.cover') AS CHAR) AS cover, CAST(JSON_EXTRACT(summary, '$.aiOrigin') AS CHAR) AS aiOrigin FROM management_reports WHERE id IN (${Prisma.join([...ids])})`,
+        ),
+      ]);
+      const of = new Map(read.map((x) => [x.id, x]));
+      return rows.map((m) => {
+        const x = of.get(m.id);
+        return {
+          ...m,
+          summarySource: sourceOf(m.summarySource),
+          summaryLang: langOf(m.summaryLang),
+          cover: x?.cover ? (JSON.parse(x.cover) as unknown) : null,
+          aiOrigin: x?.aiOrigin === 'true',
+        };
+      });
+    },
     async managementHeads(months, scopeKeys) {
       if ((months && !months.length) || (scopeKeys && !scopeKeys.length)) return [];
       return db.managementReport.findMany({ where: { ...(months ? { month: { in: [...months] } } : {}), ...(scopeKeys ? { scopeKey: { in: [...scopeKeys] } } : {}) }, select: { id: true, scopeKey: true, month: true, version: true, inputsHash: true, createdAt: true, needsApproval: true, approvedAt: true } });
@@ -632,7 +655,7 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       if (!sendIds.length) return [];
       const rows = await db.managementReportRecipient.findMany({
         where: { sendId: { in: [...sendIds] } },
-        select: { id: true, sendId: true, userId: true, name: true, email: true, role: true, via: true, result: true, reason: true },
+        select: { id: true, sendId: true, userId: true, name: true, email: true, role: true, via: true, result: true, reason: true, at: true },
         orderBy: [{ role: 'desc' }, { name: 'asc' }, { id: 'asc' }],
       });
       return rows as SendPersonRow[];
@@ -648,14 +671,21 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       });
     },
+    async claimedKeys(prefix) {
+      return (await db.reminderLog.findMany({ where: { dedupeKey: { startsWith: prefix } }, select: { dedupeKey: true } })).map((r) => r.dedupeKey);
+    },
     async setManagementPdfKey(id, pdfKey) {
       // updateMany: a version deleted meanwhile is not an error (its PDF is simply not remembered).
       await db.managementReport.updateMany({ where: { id }, data: { pdfKey } });
     },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
-      const cc = await db.reportCc.findMany({ where: { userId: { not: null } }, select: { scopeKey: true, userId: true } });
-      return [...rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId })), ...cc.map((c) => ({ scopeKey: c.scopeKey, kind: 'USER' as const, userId: c.userId }))];
+      const cc = await db.reportCc.findMany({ select: { scopeKey: true, userId: true, email: true } });
+      const address = (c: { email: string | null }) => c.email?.trim().toLowerCase() ?? '';
+      const accounts = await store.accountsByEmail([...new Set(cc.filter((c) => !c.userId && c.email).map(address))]);
+      const staff = new Map(accounts.filter((a) => a.active && !a.client).map((a) => [a.email, a.id]));
+      const ccStaff = cc.map((c) => ({ scopeKey: c.scopeKey, kind: 'USER' as const, userId: c.userId ?? staff.get(address(c)) ?? null })).filter((c) => c.userId);
+      return [...rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId })), ...ccStaff];
     },
   };
   return store;

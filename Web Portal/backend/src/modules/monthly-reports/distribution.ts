@@ -31,6 +31,35 @@ export const AUTO_SEND_KEY = (scopeKey: string, month: string): string => `np:mr
 /** The claim that administrators were told a scope's month waits for approval: once. */
 export const AWAITING_KEY = (scopeKey: string, month: string): string => `np:mr:wait:${scopeKey}:${month}`;
 
+/** A scope and month, waiting to go by itself: administrators were told it waits for approval, and it never went automatically. */
+export interface WaitingMonth {
+  scopeKey: string;
+  month: string;
+}
+/** How many months back a waiting report still goes by itself. */
+export const LOOK_BACK_MONTHS = 12;
+
+/**
+ * The months before last month still waiting (last month has its own rules): announced to administrators, never sent
+ * automatically, and at most LOOK_BACK_MONTHS old. A month nobody was told about is never here, so nothing old goes
+ * out by surprise.
+ */
+export async function waitingMonths(store: Pick<ReportStore, 'claimedKeys'>, today: string): Promise<WaitingMonth[]> {
+  const last = prevMonth(today.slice(0, 7));
+  let oldest = last;
+  for (let i = 1; i < LOOK_BACK_MONTHS; i++) oldest = prevMonth(oldest);
+  const WAIT = AWAITING_KEY('', '').slice(0, -1);
+  const SENT = AUTO_SEND_KEY('', '').slice(0, -1);
+  const [announced, gone] = await Promise.all([store.claimedKeys(WAIT), store.claimedKeys(SENT)]);
+  const went = new Set(gone.map((k) => k.slice(SENT.length)));
+  return announced
+    .map((k) => k.slice(WAIT.length))
+    .filter((k) => /^.+:\d{4}-\d{2}$/.test(k) && !went.has(k))
+    .map((k) => ({ scopeKey: k.slice(0, -8), month: k.slice(-7) }))
+    .filter((w) => w.month < last && w.month >= oldest)
+    .sort((a, b) => a.month.localeCompare(b.month) || a.scopeKey.localeCompare(b.scopeKey));
+}
+
 /** The email's template name in the email log. */
 export const DISTRIBUTION_TEMPLATE = 'management-report';
 /** The largest PDF an email carries: with the email's own coding it stays under the mail service's 15 MB. */
@@ -154,9 +183,26 @@ export interface PlanInput {
   pdfMax?: number;
 }
 
+/**
+ * A CC list as it stands now: an outside address that has since become (or been) a staff account's is that person, as
+ * when the list is saved — so the staff rules decide, a deactivated account included. A client's address stays outside.
+ */
+export async function ccNow(store: Pick<ReportStore, 'accountsByEmail'>, cc: readonly CcRow[]): Promise<CcRow[]> {
+  const address = (c: CcRow) => (c.userId ? null : (c.email?.trim().toLowerCase() ?? null));
+  const outside = [...new Set(cc.map(address).filter((x): x is string => !!x))];
+  if (!outside.length) return [...cc];
+  const staff = new Map<string, string>();
+  for (const a of await store.accountsByEmail(outside)) if (!a.client && !staff.has(a.email)) staff.set(a.email, a.id);
+  return cc.map((c) => {
+    const userId = staff.get(address(c) ?? '');
+    return userId ? { userId, email: null, name: c.name } : c;
+  });
+}
+
 /** Whom a consolidated report goes to, how, and who is left out: the preview and every sending. */
 export async function distributionPlan(store: ReportStore, input: PlanInput): Promise<DistributionPlan> {
-  const { companyId, rows, cc } = input;
+  const { companyId, rows } = input;
+  const cc = await ccNow(store, input.cc);
   const tooLarge = (input.pdfBytes ?? 0) > (input.pdfMax ?? PDF_ATTACH_MAX);
   const everyone: string[] = [];
   if (rows.some((r) => r.kind === 'ADMINS')) everyone.push(...(await store.activeAdminIds()));
@@ -212,8 +258,30 @@ export async function distributionPlan(store: ReportStore, input: PlanInput): Pr
 /** Does this plan's email carry the PDF for anyone? */
 export const needsPdf = (attachPdf: boolean, cc: readonly CcRow[]): boolean => attachPdf || cc.some((c) => !c.userId);
 
-/** The next automatic sending of a scope: last month's report while it hasn't gone, else this month's. */
-export async function nextSending(store: ReportStore, scopeKey: string, consolidationDay: number, today: string): Promise<{ month: string; on: string; due: boolean; version: number | null; approved: boolean }> {
+export interface NextSending {
+  month: string;
+  on: string;
+  due: boolean;
+  version: number | null;
+  approved: boolean;
+  /** Earlier months that still go by themselves once approved (see waitingMonths). */
+  waiting: Array<{ month: string; version: number; approved: boolean }>;
+}
+
+/** The next automatic sending of a scope: last month's report while it hasn't gone, else this month's; and the earlier months still waiting. */
+export async function nextSending(store: ReportStore, scopeKey: string, consolidationDay: number, today: string): Promise<NextSending> {
+  const waiting: NextSending['waiting'] = [];
+  const months = (await waitingMonths(store, today)).filter((w) => w.scopeKey === scopeKey).map((w) => w.month);
+  const old = months.length ? await store.managementHeads(months, [scopeKey]) : [];
+  const sentOld = new Set((await store.sendsOf(old.map((h) => h.id))).map((s) => s.reportId));
+  for (const month of months) {
+    const versions = old.filter((h) => h.month === month).sort((a, b) => Number(!!b.approvedAt) - Number(!!a.approvedAt) || b.version - a.version);
+    if (versions[0] && !versions.some((h) => sentOld.has(h.id))) waiting.push({ month, version: versions[0].version, approved: !!versions[0].approvedAt });
+  }
+  return { ...(await nextOf(store, scopeKey, consolidationDay, today)), waiting };
+}
+
+async function nextOf(store: ReportStore, scopeKey: string, consolidationDay: number, today: string): Promise<Omit<NextSending, 'waiting'>> {
   const dayOf = (month: string) => `${nextMonth(month)}-${String(consolidationDay).padStart(2, '0')}`;
   const last = prevMonth(today.slice(0, 7));
   const heads = (await store.managementHeads([last], [scopeKey])).sort((a, b) => b.version - a.version);
