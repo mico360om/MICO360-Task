@@ -348,7 +348,7 @@ try {
 
   await block('a feature switched off in AI Management → AI features → Projects', async () => {
     const pg = await newPage('admin');
-    await pg.goto(`${BASE}/admin/ai`);
+    await pg.goto(`${BASE}/admin/ai#ai-features`);
     const section = pg.locator('[data-ai-projects-switches]');
     await section.waitFor({ timeout: 30000 });
     await shot(pg, '09-ai-settings');

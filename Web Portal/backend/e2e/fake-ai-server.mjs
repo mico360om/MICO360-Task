@@ -2,7 +2,8 @@
 // A stand-in OpenAI-compatible AI for the e2e scripts (never a real provider): GET /v1/models and
 // POST /v1/chat/completions. It answers the Team update and Plan from a sentence (AI for projects) with fixed,
 // number-free wording, and the monthly management report's summary (with one invented figure and one unknown source, which
-// the server must replace); anything else gets a short "OK". GET /calls says how many chat calls it answered.
+// the server must replace); anything else gets a short "OK". Two more addresses for the AI Management page:
+// /many/v1 offers a longer list of models, /broken/v1 fails to list any. GET /calls says how many chat calls it answered.
 //
 //   node "Web Portal/backend/e2e/fake-ai-server.mjs" --port 4895
 import http from 'node:http';
@@ -51,6 +52,8 @@ function monthlySummary(body, arabic) {
   };
 }
 
+const MANY = ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'fabrikam-chat-large', 'fabrikam-chat-small', 'fabrikam-coder', 'fabrikam-draft', 'fabrikam-reader', 'text-embedding-3-small', 'text-embedding-3-large'];
+
 const reply = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
@@ -62,6 +65,8 @@ http
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       const url = (req.url || '').replace(/\?.*$/, '');
+      if (req.method === 'GET' && url.startsWith('/broken/')) return reply(res, 500, { error: { message: 'Fake AI: the model list is not available.' } });
+      if (req.method === 'GET' && url === '/many/v1/models') return reply(res, 200, { object: 'list', data: MANY.map((id) => ({ id, object: 'model', owned_by: 'e2e' })) });
       if (req.method === 'GET' && url.endsWith('/models')) return reply(res, 200, { object: 'list', data: [{ id: 'fake-chat', object: 'model', owned_by: 'e2e' }] });
       if (req.method === 'GET' && url === '/calls') return reply(res, 200, { calls, kinds });
       if (req.method === 'POST' && url.endsWith('/chat/completions')) {
