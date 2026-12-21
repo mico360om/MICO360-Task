@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.49.0] - 2026-12-21
+
 ### New features
 - **Complete your profile:** the first time a new person signs in, after the short tour, one window asks for what is missing: name, designation, mobile number, photo and birthday (or “I’d rather not say”), one question at a time. Each answer is saved by itself, and “Later” closes it. It opens by itself only once. Nothing in the site waits for it: everyone can use everything, whatever is missing.
 - The Dashboard, Settings → Profile and the account menu show how complete your profile is (“3 of 5 done”) and what is missing, until it is complete. The Dashboard notice can be hidden for today.
