@@ -61,6 +61,10 @@ import { FieldFilters, activeFieldFilters, type FieldFilterState } from '../comp
 import { fieldColumns, matchesFieldFilters } from '../lib/task-field-columns';
 import { useTaskFieldsOf } from '../lib/useProjectTaskFields';
 import { isPhone } from '../lib/phone';
+import { isProjectArchived } from '../lib/project-archive';
+import { STARRED_ROW, StarButton, StarredEdge } from '../components/stars/StarButton';
+import { StarredEmpty, StarredFilterButton, useStarredFilter } from '../components/stars/StarredFilter';
+import { useIsStarred } from '../components/stars/stars-context';
 import { msg, plural, t as tx } from '../lib/i18n';
 
 const CheckIcon = (
@@ -117,6 +121,8 @@ interface Enriched {
   project: ProjectLook | null;
   /** Tasks scheduled for the future: the day it waits for (on a later day's board), else null — under "Upcoming". */
   waits: string | null;
+  /** Starred items: its star can be seen, not changed (an archived project). */
+  starLocked: boolean;
 }
 
 /** A remembered My Tasks list: a list of tasks (each with an id, key and title) — anything else is not used. */
@@ -209,7 +215,8 @@ export function MyTasksPage() {
       const dueToday = !!dueKey && dueKey === tKey;
       const dueTomorrow = !!dueKey && dueKey === shiftDayKey(tKey, 1);
       const dueLabel = formatDueDay(task.dueDate, timeZone, { month: 'short', day: 'numeric' });
-      return { task, cat, done, overdue, dueToday, dueTomorrow, dueKey, dueLabel, projectName: projectById.get(task.projectId)?.name ?? null, project: projectById.get(task.projectId) ?? null, waits };
+      const at = projectById.get(task.projectId);
+      return { task, cat, done, overdue, dueToday, dueTomorrow, dueKey, dueLabel, projectName: at?.name ?? null, project: at ?? null, waits, starLocked: at ? isProjectArchived(at) : false };
     });
   }, [tasks, projectById, timeZone]);
 
@@ -249,7 +256,10 @@ export function MyTasksPage() {
     return [{ value: '', label: msg('Anyone') }, ...[...m].map(([value, label]) => ({ value, label }))];
   }, [tasks]);
 
-  const filtered = useMemo(() => {
+  // Starred items: only the tasks this person starred, on top of every other filter (kept in the address).
+  const starred = useStarredFilter('task');
+  const { ids: starredIds } = starred;
+  const matching = useMemo(() => {
     const tK = companyTodayKey(timeZone);
     const wK = shiftDayKey(tK, 7);
     return enriched.filter((e) => {
@@ -267,6 +277,7 @@ export function MyTasksPage() {
       return true;
     });
   }, [enriched, project, status, priority, assignee, due, picked, timeZone, fieldCols, fieldAsk]);
+  const filtered = useMemo(() => (starredIds ? matching.filter((e) => starredIds.has(e.task.id)) : matching), [matching, starredIds]);
 
   // The Sort menu's choice — or a table header's (the same sort): due date with undated last, priority
   // most urgent first, progress most done first, title A–Z, and each the other way round.
@@ -308,8 +319,8 @@ export function MyTasksPage() {
     return { total: enriched.length, open, overdue, upcoming, done, dueToday };
   }, [enriched]);
 
-  const filtersActive = !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
-  const clearFilters = () => { setProject(''); setStatus(''); setPriority(''); setAssignee(''); setDue(''); setPicked(EMPTY_GUEST_CATEGORY_FILTERS); setFieldFilter({}); };
+  const filtersActive = starred.on || !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
+  const clearFilters = () => { setProject(''); setStatus(''); setPriority(''); setAssignee(''); setDue(''); setPicked(EMPTY_GUEST_CATEGORY_FILTERS); setFieldFilter({}); if (starred.on) starred.setOn(false); };
 
   // Saved views: snapshot the filter state and apply a preset back onto it — 1.23.0: with the table's
   // columns (a view saved before keeps the columns as they are).
@@ -327,7 +338,7 @@ export function MyTasksPage() {
   // Speed check (18 Dec 2026, item 7): 50 rows drawn at a time (an administrator's list drew 81,000 screen elements);
   // the count, Select all, the PDF and the panel's Previous / Next still use every task. A new filter or sort starts over.
   const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [project, status, priority, assignee, due, picked, fieldFilter, sort]);
+  useEffect(() => setLimit(PAGE), [project, status, priority, assignee, due, picked, fieldFilter, sort, starred.on]);
   const todayDrawn = useMemo(() => todayRows.slice(0, limit), [todayRows, limit]);
   const upcomingDrawn = useMemo(() => upcomingRows.slice(0, Math.max(0, limit - todayRows.length)), [upcomingRows, limit, todayRows.length]);
   const notDrawn = shownRows.length - todayDrawn.length - upcomingDrawn.length;
@@ -487,7 +498,7 @@ export function MyTasksPage() {
       {counts.total > 0 && topSettled ? (
         phone ? (
           <div className="card mb-3 p-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setFiltersOpen((o) => !o)}
@@ -498,6 +509,7 @@ export function MyTasksPage() {
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z" /></svg>
                 {tx('Filters')}{activeFilters ? ` (${activeFilters})` : ''}
               </button>
+              <StarredFilterButton filter={starred} />
               {clearButton}
               <div className="ms-auto">{viewSwitch}</div>
             </div>
@@ -514,6 +526,7 @@ export function MyTasksPage() {
         ) : (
           <div className="card mb-4 flex flex-wrap items-center gap-2 p-2.5">
             {filterBoxes('min-w-0 flex-[1_1_9rem] sm:max-w-[13rem]')}
+            <StarredFilterButton filter={starred} />
             {clearButton}
 
             <div className="ms-auto flex items-center gap-2">
@@ -553,6 +566,8 @@ export function MyTasksPage() {
             action={<Link to="/board" className={buttonClass('secondary', 'md', TOUCH_TALL)}>{tx('Open the board')}</Link>}
           />
         )
+      ) : starred.on && sorted.length === 0 && (starred.waiting || starred.failed || matching.length > 0) ? (
+        <StarredEmpty kind="task" filter={starred} />
       ) : sorted.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 p-10 text-center">
           <p className="text-sm font-semibold text-ink">{tx('No tasks match these filters')}</p>
@@ -711,8 +726,12 @@ function MyTaskCard({ e, today, onOpen, selected, onToggleSelect }: { e: Enriche
             </span>
           ) : <span />}
         </div>
-        <PriorityBadge priority={t.priority} />
+        <span className="flex flex-none items-center gap-1">
+          <PriorityBadge priority={t.priority} />
+          <StarButton kind="task" id={t.id} name={tx('{key}: {title}', { key: t.key, title: t.title })} locked={e.starLocked} className="relative z-10 -my-1 -me-1.5 touch-wide:-my-2.5" />
+        </span>
       </div>
+      <StarredEdge kind="task" id={t.id} className="rounded-2xl" />
       <div className="flex items-center gap-2">
         <TaskKey value={t.key} dense="compact" />
         <StatusPill category={e.cat} />
@@ -757,6 +776,7 @@ function MyTaskCard({ e, today, onOpen, selected, onToggleSelect }: { e: Enriche
 function MyTaskRow({ e, today, onOpen, selected, onToggleSelect }: { e: Enriched; today: string; onOpen: () => void; selected?: boolean; onToggleSelect?: (shift: boolean) => void }) {
   const t = e.task;
   const m = statusMeta(e.cat);
+  const isStarred = useIsStarred('task', t.id);
   // Detailed (1.23.8): the title wraps, and the description's first line, tags and everyone on it go under it.
   const density = useDensity();
   const detailed = density === 'detailed';
@@ -764,9 +784,10 @@ function MyTaskRow({ e, today, onOpen, selected, onToggleSelect }: { e: Enriched
     <div
       data-task-key={t.key}
       // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-      className={`relative flex items-center gap-3 px-4 py-2.5 transition-colors compact:py-1.5 hover:bg-ground/60 ${selected ? 'bg-brand/5' : ''} ${e.task.priority === 'SUPER_URGENT' ? 'border-s-[3px] border-s-prio-super' : e.overdue ? 'border-s-2 border-s-overdue' : 'border-s-2 border-s-transparent'}`}
+      className={`relative flex items-center gap-3 px-4 py-2.5 transition-colors compact:py-1.5 hover:bg-ground/60 ${selected ? 'bg-brand/5' : ''} ${isStarred ? STARRED_ROW : ''} ${e.task.priority === 'SUPER_URGENT' ? 'border-s-[3px] border-s-prio-super' : e.overdue ? 'border-s-2 border-s-overdue' : 'border-s-2 border-s-transparent'}`}
     >
       {onToggleSelect ? <TaskSelectBox task={t} checked={!!selected} onChange={onToggleSelect} className="-m-1.5 touch-wide:-m-2.5" /> : null}
+      <StarButton kind="task" id={t.id} name={tx('{key}: {title}', { key: t.key, title: t.title })} locked={e.starLocked} className="relative z-10 -mx-1.5 -my-1.5 phone:mx-0.5 touch-wide:-my-2.5" />
       {/* The status: a named dot (its word on the phone line below, and in a column on a wide screen). */}
       <span role="img" aria-label={tx(m.label)} title={tx(m.label)} className="hidden h-2.5 w-2.5 flex-none rounded-full sm:block 2xl:hidden" style={{ background: m.color }} />
       {/* At least the usual width, so the titles line up; a longer number widens its row's column, never cut. */}

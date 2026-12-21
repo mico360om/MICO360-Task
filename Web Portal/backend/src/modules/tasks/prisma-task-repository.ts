@@ -250,6 +250,7 @@ function changedSinceWhere(t: Date): Prisma.TaskWhereInput {
 /** The rows `list(filter)` reads — scope and the simple filters, in the database. */
 function listWhere(filter: TaskListFilter): Prisma.TaskWhereInput {
   const and: Prisma.TaskWhereInput[] = [];
+  if (filter.ids) and.push({ id: { in: filter.ids } });
   if (filter.projectId) and.push({ projectId: filter.projectId });
   if (filter.projectIds) and.push({ projectId: { in: filter.projectIds } });
   if (filter.columnId) and.push({ columnId: filter.columnId });

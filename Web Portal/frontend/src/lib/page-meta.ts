@@ -95,6 +95,7 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   // 1.34.1 (10 Dec 2026): pages that had no title of their own (the tab showed only the product name).
   // page-meta.test.ts checks every route in App.tsx has one.
   [/^\/bookmarks$/, 'Bookmarks'],
+  [/^\/starred$/, 'Starred'],
   [/^\/recycle-bin$/, 'Recycle Bin'],
   [/^\/performance$/, 'My performance'],
   [/^\/performance\/[^/]+$/, 'Performance'],

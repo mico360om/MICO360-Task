@@ -9,6 +9,7 @@ import { ActionMenu, type ActionMenuItem } from '../meeting/ActionMenu';
 import { ProjectStatusMenu } from './ProjectStatusMenu';
 import { nextDueLabel, progressOf, targetLabel, updatedLabel } from '../../lib/project-list';
 import { HealthBadge } from './HealthBadge';
+import { StarButton, StarredEdge } from '../stars/StarButton';
 import { HEALTH_CLASS, healthClass } from '../../lib/colour-classes';
 
 import { plural, t } from '../../lib/i18n';
@@ -88,6 +89,7 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
       className="relative flex flex-col rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-brand/30 hover:shadow-lift focus-within:z-20"
     >
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 rounded-t-2xl" style={{ background: p.color }} />
+      <StarredEdge kind="project" id={p.id} className="rounded-2xl" />
 
       <div className="flex items-start gap-3 px-4 pb-3 pt-5">
         {/* Initials as large text (19px bold): white then reads at 3:1 or more on every colour the
@@ -126,7 +128,8 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
             <DepartmentChips departments={p.departments} className="relative z-10 w-full" />
           </div>
         </div>
-        <div className="relative z-10 -me-1 flex flex-none items-center">
+        <div className="relative z-10 -me-1 flex flex-none items-center gap-1 max-md:gap-3">
+          {p.status !== 'ARCHIVED' ? <StarButton kind="project" id={p.id} name={p.name} /> : null}
           <ActionMenu label={t('More actions for {name}', { name: p.name })} items={actions} buttonClassName={MORE_BUTTON} />
         </div>
       </div>

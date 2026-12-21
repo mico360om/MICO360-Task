@@ -4,6 +4,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { DraggableTaskCard } from './DraggableTaskCard';
 import { TaskCard, type TaskCardTask } from './TaskCard';
 import { CardMenu, type CardMenuItem } from './board/CardMenu';
+import { StarButton, StarredEdge } from './stars/StarButton';
 import { SelectAllBox, TaskSelectBox } from './bulk/select-boxes';
 import { t } from '../lib/i18n';
 import { columnName } from '../lib/column-words';
@@ -29,6 +30,13 @@ export interface KanbanColumnData {
   total?: number;
 }
 
+/** The task a card's star is for. */
+export interface CardStar {
+  id: string;
+  /** It can be seen, not changed (an archived project's board). */
+  locked?: boolean;
+}
+
 export interface KanbanColumnProps {
   column: KanbanColumnData;
   onTaskClick?: (taskKey: string) => void;
@@ -37,6 +45,8 @@ export interface KanbanColumnProps {
   timeZone?: string;
   /** Each card's "⋯" menu (none: no menu). */
   cardMenu?: (taskKey: string) => CardMenuItem[] | null;
+  /** Starred items: a card's task (its star beside the card, its gold edge); none: no stars. */
+  starOf?: (taskKey: string) => CardStar | null;
   /** A card is being dragged: the menus step aside (they don't travel with the cards). */
   dragging?: boolean;
   /** The board fits the window: the cards scroll inside the column, under its header. */
@@ -97,7 +107,7 @@ function AddTaskButton({ name, onAddTask }: { name: string; onAddTask: () => voi
   );
 }
 
-export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, dragging = false, fit = false, canDrag = true, select, lockedHintId, onLockedKey, limit, pinnedKey, pageSize = 50, onShowMore }: KanbanColumnProps) {
+export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMenu, starOf, dragging = false, fit = false, canDrag = true, select, lockedHintId, onLockedKey, limit, pinnedKey, pageSize = 50, onShowMore }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [collapsed, setCollapsed] = useState(false);
   // Board search (10 Nov): the cards found, of all the column's ("3 of 12"); a card fading out (no longer
@@ -185,13 +195,27 @@ export function KanbanColumn({ column, onTaskClick, onAddTask, timeZone, cardMen
               );
             }
             const items = cardMenu?.(task.key) ?? null;
+            const star = starOf?.(task.key) ?? null;
+            const menu = items && items.length > 0 ? items : null;
             const card =
-              !items || items.length === 0 ? (
+              !menu && !star ? (
                 <DraggableTaskCard key={task.key} task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} disabled={!canDrag} lockedHintId={lockedHintId} onLockedKey={() => onLockedKey?.(task.key)} />
               ) : (
                 <div key={task.key} className="group/card relative">
-                  <DraggableTaskCard task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} menuSpace disabled={!canDrag} lockedHintId={lockedHintId} onLockedKey={() => onLockedKey?.(task.key)} />
-                  {dragging ? null : <CardMenu taskKey={task.key} items={items} />}
+                  <DraggableTaskCard task={task} timeZone={timeZone} onClick={() => onTaskClick?.(task.key)} menuSpace={menu && star ? 'both' : true} disabled={!canDrag} lockedHintId={lockedHintId} onLockedKey={() => onLockedKey?.(task.key)} />
+                  {star && !dragging ? (
+                    <>
+                      <StarredEdge kind="task" id={star.id} />
+                      <StarButton
+                        kind="task"
+                        id={star.id}
+                        name={t('{key}: {title}', { key: task.key, title: task.title })}
+                        locked={star.locked}
+                        className={`absolute top-1.5 z-[2] ${menu ? 'end-9 phone:end-[3.1rem] touch-wide:end-[3.1rem]' : 'end-1.5'}`}
+                      />
+                    </>
+                  ) : null}
+                  {dragging || !menu ? null : <CardMenu taskKey={task.key} items={menu} />}
                 </div>
               );
             if (!select) return card;

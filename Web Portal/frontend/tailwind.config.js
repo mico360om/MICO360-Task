@@ -42,6 +42,8 @@ export default {
           3: 'rgb(var(--c-ink-3) / <alpha-value>)',
         },
         line: { DEFAULT: 'rgb(var(--c-line) / <alpha-value>)', 2: 'rgb(var(--c-line-2) / <alpha-value>)' },
+        // A starred project or task: its gold, and the line round the star (readable on a light ground).
+        star: { DEFAULT: 'rgb(var(--c-star) / <alpha-value>)', line: 'rgb(var(--c-star-line) / <alpha-value>)' },
         surface: { DEFAULT: 'rgb(var(--c-surface) / <alpha-value>)', 2: 'rgb(var(--c-surface-2) / <alpha-value>)' },
         ground: { DEFAULT: 'rgb(var(--c-ground) / <alpha-value>)', 2: 'rgb(var(--c-ground-2) / <alpha-value>)' },
         danger: { DEFAULT: 'rgb(var(--c-danger) / <alpha-value>)', soft: 'rgb(var(--c-danger-soft) / <alpha-value>)' },

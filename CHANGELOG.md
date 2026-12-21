@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Starred projects and tasks:** press the star on any project or task you can open to keep it close at hand. The star is on project cards and pages, board cards, task lists and tables, My Tasks and the task panel, and a starred item has a gold star and a soft gold edge. A new “Starred” filter on Projects, the Kanban Board, a project’s Board and Tasks tabs and My Tasks shows only what you starred, together with the other filters. The new Starred page (in the menu, right after Bookmarks) lists your starred projects and tasks, the newest star first, with search. Your stars are only yours: nobody else sees them, nobody is notified, and they never appear in reports, exports or emails. Bookmarks stay as they are.
+
 ### Improvements
 - **Shorter left menu for administrators:** Birthdays, Appreciations, Management, Reports, monthly reports and the room pages are now inside Admin, in three groups that open and close: Celebrations, Reporting and Meeting rooms. Everyone else’s menu is unchanged.
 - **Full width everywhere:** Birthdays, Departments, Monthly and Management reports, Search, Inspections, KPI targets, Notification & Scheduling and Settings now use the full width of the window, like the other pages.

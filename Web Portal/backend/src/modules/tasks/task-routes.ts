@@ -82,6 +82,8 @@ const listQuerySchema = z.object({
   dated: queryBoolean.optional(),
   /** Only tasks not waiting for a later start day (My Tasks' Upcoming ones are left out). */
   started: queryBoolean.optional(),
+  /** Starred items (21 Dec 2026): only the tasks the caller starred — with every other filter, the page and its total. */
+  starred: queryBoolean.optional(),
   /** Speed (Dec 2026): `summary` = only the fields the project page's Overview reads (task-summary-view.ts). */
   view: z.enum(['summary', 'calendar']).optional(),
 });
@@ -265,6 +267,8 @@ export interface TaskRouteDeps {
   mergedFrom?: (taskId: string) => Promise<{ id: string; key: string; mergeId: string }[]>;
   /** Duplicate Task: the task this one was copied from, and its own copies (live tasks; additive `duplicatedFrom`, `copies`). */
   duplicateLinks?: (taskId: string) => Promise<DuplicateLinks>;
+  /** Starred items: the caller's own starred tasks they can open now (GET /tasks?starred=true). */
+  starredTaskIds?: (viewer: { id: string; roles: string[] }) => Promise<string[]>;
   /** 1.23.3: dated checklist items for the calendar, in the caller's scope (see prisma-checklist-queries). */
   checklistDue?: (opts: { from: string; to: string; userId: string; ownIds: string[] | null; listIds: string[] | null }) => Promise<unknown[]>;
   /**
@@ -381,7 +385,9 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     };
     // Month view: the database narrows to the month's window, the month rule decides (board-month.ts).
     const monthClock = params.month ? { timeZone: taskService.timeZone, today: todayKey(taskService.timeZone) } : null;
+    const starredIds = params.starred ? ((await deps.starredTaskIds?.({ id: req.user!.id, roles: req.user!.roles ?? [] })) ?? []) : null;
     const filter: TaskListFilter = {
+      ...(starredIds ? { ids: starredIds } : {}),
       projectId: params.projectId,
       ...(allowedIds ? { projectIds: allowedIds } : {}),
       columnId: params.columnId,
@@ -412,7 +418,8 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     // Scope and the simple filters run in the database; keyword (Arabic-aware) and overdue
     // (company calendar day) run in memory on the already-narrowed rows.
     const tasks = await taskService.listTasks(filter);
-    const scoped = allowedIds ? tasks.filter((t) => allowedIds.includes(t.projectId)) : tasks;
+    const inScope = allowedIds ? tasks.filter((t) => allowedIds.includes(t.projectId)) : tasks;
+    const scoped = starredIds ? inScope.filter((t) => starredIds.includes(t.id)) : inScope;
     const sorted = filterAndSortTasks(scoped, criteria);
     // The Archived tasks list: newest archived first unless a sort was asked for.
     const filtered = archivedOnly && !params.sort ? [...sorted].sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0)) : sorted;

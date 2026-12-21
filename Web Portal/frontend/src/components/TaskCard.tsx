@@ -90,8 +90,11 @@ export interface TaskCardProps {
    * element — the card then renders as plain content so there is one tab stop per card.
    */
   interactive?: boolean;
-  /** Leave room in the top corner for the card's "⋯" menu (drawn beside the card, over this corner). */
-  menuSpace?: boolean;
+  /**
+   * Leave room in the top corner for what is drawn beside the card, over this corner: its "⋯" menu or its star
+   * (true), or both.
+   */
+  menuSpace?: boolean | 'both';
   /**
    * Task dependencies (review, 18 Dec): the "Waiting on" badge's id, when the wrapper (the draggable card) is the
    * button and is described by it (waitingDescribedBy). Absent: the card's own id.
@@ -149,6 +152,8 @@ function CountBadge({ label, value, children }: { label: string; value: string; 
   );
 }
 
+const cornerSpace = (space: boolean | 'both') => (space === 'both' ? 'pe-[3.4rem] phone:pe-[4.2rem] touch-wide:pe-[5.25rem]' : space ? 'pe-7 touch-wide:pe-11' : '');
+
 export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interactive = true, menuSpace = false, waitingId }: TaskCardProps) {
   const ownWaitingId = useId();
   const waitId = waitingId ?? ownWaitingId;
@@ -201,7 +206,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
       <span data-card-stripe data-super-urgent={task.priority === 'SUPER_URGENT' || undefined} className={`absolute inset-y-0 start-0 w-1 ${task.priority === 'SUPER_URGENT' ? PRIORITY_CLASS.SUPER_URGENT.dot : ''}`} style={task.priority === 'SUPER_URGENT' ? undefined : { background: task.accentColor ?? 'transparent' }} aria-hidden="true" />
 
       {task.project ? (
-        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${menuSpace ? 'pe-7 touch-wide:pe-11' : ''}`}>
+        <span data-testid="card-project" className={`flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-ink-2 ${cornerSpace(menuSpace)}`}>
           <ProjectAvatar project={task.project} size="xs" />
           <span dir="auto" title={task.project.name} className="truncate">
             {found?.project.length ? <Highlighted text={task.project.name} ranges={found.project} /> : task.project.name}
@@ -211,7 +216,7 @@ export function TaskCard({ task, onClick, timeZone = DEFAULT_TIME_ZONE, interact
 
       {/* The number never shrinks under the flags (a long one, e.g. TN2FF00336-2, once ran under the
           milestone flag): in a narrow column the flags and the priority wrap to the next line instead. */}
-      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${menuSpace && !task.project ? 'pe-7 touch-wide:pe-11' : ''}`}>
+      <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${task.project ? '' : cornerSpace(menuSpace)}`}>
         <TaskKey value={task.key} dense="compact" marked={found?.key === true} />
         <div className="flex flex-none items-center gap-1.5">
           {task.blocked ? (

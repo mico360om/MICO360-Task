@@ -23,6 +23,8 @@ export interface ProjectListState {
   mine: boolean;
   /** 1.23.6: the projects of one client (as a search result named it; case and spaces don't matter); '' = any. */
   client: string;
+  /** Starred items: only the projects this person starred. */
+  starred: boolean;
 }
 
 /** The tabs in order. "All" is every project except the archived ones, which only show under their own tab. */
@@ -43,12 +45,12 @@ export const PROJECT_SORTS: { value: ProjectSort; label: string; phrase: string 
   { value: 'progress', label: msg('Progress'), phrase: msg('least done first') },
 ];
 
-export const DEFAULT_LIST_STATE: ProjectListState = { status: 'all', q: '', owner: '', sort: 'attention', mine: false, client: '' };
+export const DEFAULT_LIST_STATE: ProjectListState = { status: 'all', q: '', owner: '', sort: 'attention', mine: false, client: '', starred: false };
 
 const isTab = (v: string | null): v is StatusTab => STATUS_TABS.some((t) => t.value === v);
 const isSort = (v: string | null): v is ProjectSort => PROJECT_SORTS.some((s) => s.value === v);
 
-/** The list's state from the address (`?status=…&q=…&owner=…&sort=…&mine=1`); unknown values fall back to the defaults. */
+/** The list's state from the address (`?status=…&q=…&owner=…&sort=…&mine=1&starred=1`); unknown values fall back to the defaults. */
 export function readListState(params: URLSearchParams): ProjectListState {
   const status = params.get('status');
   const sort = params.get('sort');
@@ -59,6 +61,7 @@ export function readListState(params: URLSearchParams): ProjectListState {
     sort: isSort(sort) ? sort : 'attention',
     mine: params.get('mine') === '1',
     client: (params.get('client') ?? '').slice(0, 200),
+    starred: params.get('starred') === '1',
   };
 }
 
@@ -66,7 +69,7 @@ export function readListState(params: URLSearchParams): ProjectListState {
 export function writeListState(prev: URLSearchParams, changes: Partial<ProjectListState>): URLSearchParams {
   const next = new URLSearchParams(prev);
   for (const [key, value] of Object.entries(changes) as [keyof ProjectListState, ProjectListState[keyof ProjectListState]][]) {
-    const text = key === 'mine' ? (value ? '1' : '') : String(value ?? '');
+    const text = key === 'mine' || key === 'starred' ? (value ? '1' : '') : String(value ?? '');
     if (!text || value === DEFAULT_LIST_STATE[key]) next.delete(key);
     else next.set(key, text);
   }

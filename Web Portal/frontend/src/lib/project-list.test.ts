@@ -49,7 +49,7 @@ function project(extra: Partial<Omit<ProjectOverview, 'stats'>> & { stats?: Part
 
 describe('the list’s state in the address', () => {
   it('starts on All, unsearched, anyone’s, needing attention first', () => {
-    expect(readListState(new URLSearchParams())).toEqual({ status: 'all', q: '', owner: '', sort: 'attention', mine: false, client: '' });
+    expect(readListState(new URLSearchParams())).toEqual({ status: 'all', q: '', owner: '', sort: 'attention', mine: false, client: '', starred: false });
   });
 
   it('reads the tab, search, owner, sort and “only mine” back', () => {
@@ -60,6 +60,7 @@ describe('the list’s state in the address', () => {
       sort: 'name',
       mine: true,
       client: '',
+      starred: false,
     });
   });
 
@@ -144,10 +145,10 @@ describe('owner and “only my projects”', () => {
     const b = project({ name: 'Rig Mobile', ownerId: 'u2' });
     const c = project({ name: 'Falcon', ownerId: 'u1', mine: true });
     const list = [a, b, c];
-    expect(filterProjects(list, { status: 'all', q: 'rig', owner: '', sort: 'attention', mine: false, client: '' })).toEqual([a, b]);
-    expect(filterProjects(list, { status: 'all', q: '', owner: 'u1', sort: 'attention', mine: false, client: '' })).toEqual([a, c]);
-    expect(filterProjects(list, { status: 'all', q: 'rig', owner: '', sort: 'attention', mine: true, client: '' })).toEqual([a]);
-    expect(filterProjects(list, { status: 'all', q: '', owner: '', sort: 'attention', mine: true, client: '' })).toEqual([a, c]);
+    expect(filterProjects(list, { status: 'all', q: 'rig', owner: '', sort: 'attention', mine: false, client: '', starred: false })).toEqual([a, b]);
+    expect(filterProjects(list, { status: 'all', q: '', owner: 'u1', sort: 'attention', mine: false, client: '', starred: false })).toEqual([a, c]);
+    expect(filterProjects(list, { status: 'all', q: 'rig', owner: '', sort: 'attention', mine: true, client: '', starred: false })).toEqual([a]);
+    expect(filterProjects(list, { status: 'all', q: '', owner: '', sort: 'attention', mine: true, client: '', starred: false })).toEqual([a, c]);
   });
 
   it('1.23.6: the projects of one client — case and spaces don’t matter; read from the address', () => {

@@ -790,6 +790,10 @@
     "components/monthly-reports/management/SummarySection.tsx",
     "components/monthly-reports/management/ReportContent.tsx",
     "pages/ManagementReportsPage.tsx",
-    "pages/ManagementReportPage.tsx"
+    "pages/ManagementReportPage.tsx",
+    "components/stars/StarsProvider.tsx",
+    "components/stars/StarButton.tsx",
+    "components/stars/StarredFilter.tsx",
+    "pages/StarredPage.tsx"
   ]
 }

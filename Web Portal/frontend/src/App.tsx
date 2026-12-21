@@ -77,6 +77,7 @@ const NotificationSchedulingPage = lazyPage(() => import('./pages/NotificationSc
 const AiSettingsPage = lazyPage(() => import('./pages/AiSettingsPage'), 'AiSettingsPage');
 const ActivityPage = lazyPage(() => import('./pages/ActivityPage'), 'ActivityPage');
 const BookmarksPage = lazyPage(() => import('./pages/BookmarksPage'), 'BookmarksPage');
+const StarredPage = lazyPage(() => import('./pages/StarredPage'), 'StarredPage');
 // Excel/CSV import (3 Dec 2026): tasks (whoever runs the project), users / guests / projects (administrators).
 const ImportPage = lazyPage(() => import('./pages/ImportPage'), 'ImportPage');
 const SearchPage = lazyPage(() => import('./pages/SearchPage'), 'SearchPage');
@@ -289,6 +290,7 @@ export function App() {
             <Route path="/mico-ai" element={<MicoAiPage />} />
             <Route path="/activity" element={<ActivityPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
+            <Route path="/starred" element={<StarredPage />} />
             <Route path="/import" element={<ImportPage />} />
             {/* 1.28 Meeting rooms: find and book a room (staff). */}
             <Route path="/rooms" element={<RoomsGate><RoomsPage /></RoomsGate>} />

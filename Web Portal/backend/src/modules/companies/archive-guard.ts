@@ -99,6 +99,11 @@ export const ARCHIVE_REFUSED: Readonly<Record<string, ArchiveTarget>> = {
   // 1.23.7: "Show to client" on one of the task's files.
   'PUT /tasks/:id/attachments/:attachmentId/client-visible': 'task',
   'POST /tasks/:id/external-contacts': 'task',
+  // Starred items (21 Dec 2026): an archived project's or company's stars are seen, not changed.
+  'PUT /starred/projects/:id': 'project',
+  'DELETE /starred/projects/:id': 'project',
+  'PUT /starred/tasks/:id': 'task',
+  'DELETE /starred/tasks/:id': 'task',
   'PUT /external-contacts/:contactId': 'externalContact',
   // Moving a task to another project: out of an archived one, or INTO one.
   'POST /tasks/:id/move-to-project': 'taskToProject',

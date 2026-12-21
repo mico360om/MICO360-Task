@@ -21,6 +21,7 @@ import values from './e-values.json';
 import weather from './g-weather.json';
 import calendar from './g-calendar.json';
 import remind from './g-remind.json';
+import starred from './g-starred.json';
 import departments from './g-departments.json';
 import birthdays from './g-birthdays.json';
 import monthlyReports from './g-monthly-reports.json';
@@ -39,6 +40,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'g-weather.json': weather as Catalog,
   'g-calendar.json': calendar as Catalog,
   'g-remind.json': remind as Catalog,
+  'g-starred.json': starred as Catalog,
   'g-departments.json': departments as Catalog,
   'g-birthdays.json': birthdays as Catalog,
   'g-monthly-reports.json': monthlyReports as Catalog,

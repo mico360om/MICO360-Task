@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { PROJECTS_OVERVIEW_KEY } from '../api/projects';
 import { TIMELINE_ROOT } from '../api/planning';
 import { BOOKMARKS_KEY } from '../api/bookmarks';
+import { STARRED_KEY } from '../api/starred';
 
 /**
  * Every cached query that shows task data somewhere in the app: the board, My Tasks, the calendar,
@@ -51,7 +52,8 @@ export const TASK_QUERY_ROOTS = [
 /** Views under another root that count tasks: the Projects page's card figures (open, overdue, next due…) and the Timeline's. */
 // 1.34.1 (review 7 Dec 2026, row 28): the Bookmarks lists show a task's title and status. A task's own bookmark
 // ids (['bookmarks', 'ids', …]) don't change with the task, so only the lists are named.
-export const TASK_FIGURE_KEYS: readonly (readonly string[])[] = [PROJECTS_OVERVIEW_KEY, TIMELINE_ROOT, [...BOOKMARKS_KEY, 'list']];
+// Starred items: the ids too — a merge moves a star to the kept task, a task put back shows it again.
+export const TASK_FIGURE_KEYS: readonly (readonly string[])[] = [PROJECTS_OVERVIEW_KEY, TIMELINE_ROOT, [...BOOKMARKS_KEY, 'list'], [...STARRED_KEY]];
 
 /** Refresh every task-related view after any task mutation (create, edit, move, assign, delete…). */
 export function invalidateTaskQueries(qc: QueryClient): Promise<void> {
