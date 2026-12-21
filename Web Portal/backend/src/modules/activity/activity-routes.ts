@@ -1,6 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ActivityService } from './activity-service';
-import { NO_ACTIVITY, type ActivityRecord, type ActivityScope } from './activity-repository';
+import type { ActivityRecord, ActivityScope, ActivityStatus } from './activity-repository';
+import { NO_OVERVIEW } from './activity-service';
+import { parseDepartmentFilter } from '../departments/department-rules';
+import { parseTaskQuery } from '../search/task-search-query';
+import { todayKey, zonedStartOfDay } from '../../lib/due-date';
 import { withoutHiddenBlockers } from './hidden-blockers';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
@@ -46,9 +50,21 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
     return deps.accessibleProjectIds ? await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? [], pick) : null;
   };
   /** What the person asking may see, narrowed by the page's filters; null = nothing at all (nothing is read). */
-  const within = (allowed: string[] | null, only: { projectId?: string; userId?: string; taskId?: string; kind?: ActivityKind }): ActivityScope | null => {
+  const within = (allowed: string[] | null, only: { projectId?: string; userId?: string; taskId?: string; kind?: ActivityKind; departmentIds?: string; status?: ActivityStatus; q?: string }): ActivityScope | null => {
+    const departments = parseDepartmentFilter(only.departmentIds);
     if (allowed !== null && (allowed.length === 0 || (only.projectId && !allowed.includes(only.projectId)))) return null;
-    return { projectIds: only.projectId ? [only.projectId] : allowed, actions: actionsOfKind(only.kind), userId: only.userId ?? null, taskId: only.taskId ?? null };
+    const today = todayKey(timeZone);
+    return {
+      projectIds: allowed,
+      projectId: only.projectId ?? null,
+      actions: actionsOfKind(only.kind),
+      userId: only.userId ?? null,
+      taskId: only.taskId ?? null,
+      departments,
+      status: only.status ?? null,
+      terms: only.q ? parseTaskQuery(only.q).terms : null,
+      today: { utcStart: new Date(`${today}T00:00:00Z`), zonedStart: zonedStartOfDay(today, timeZone) },
+    };
   };
 
   app.get('/tasks/:id/activity', { preHandler: guard.authenticate }, async (req, reply) => {
@@ -110,7 +126,7 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
   app.get('/activity/summary', { preHandler: guard.authenticate }, async (req) => {
     const q = summaryQuery.parse(req.query ?? {});
     const scope = within(await allowedFor(req), q);
-    return { data: scope ? await activityService.summary(q.from, q.to, timeZone, scope) : NO_ACTIVITY };
+    return { data: scope ? await activityService.summary(q.from, q.to, timeZone, scope) : NO_OVERVIEW };
   });
 
   app.get('/activity/tasks', { preHandler: guard.authenticate }, async (req) => {

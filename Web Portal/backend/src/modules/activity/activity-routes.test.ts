@@ -21,6 +21,9 @@ const activities: ActivityRepository = {
   async timesBetween() { return []; },
   async listBetween() { return []; },
   async summarize() { return NO_ACTIVITY; },
+  async breakdown() { return { statuses: [], projects: [] }; },
+  async quartersBetween() { return []; },
+  async quietProjects() { return { count: 0, of: 0, names: [] }; },
   async tasksBetween() { return { rows: [], total: 0 }; },
   async peopleSince() { return []; },
 };

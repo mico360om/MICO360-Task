@@ -14,13 +14,26 @@ type Figures = { changes: number; tasks: number; created: number; completed: num
 type TaskRow = { task: { id: string; key: string; status: { name: string; category: string }; project: { id: string }; assignees: { name: string }[]; archived: boolean }; changes: number; latest: { action: string; actor: { name: string } | null } };
 type Tasks = { data: TaskRow[]; next: string | null; total: number };
 type Feed = { data: { id: string; action: string; projectId: string }[]; next: string | null };
-const figures = async (v: Viewer, q = '', h?: Record<string, string>) => (await api.get(v, `/activity/summary?${PERIOD}${q}`, h)) as Figures;
+type Overview = {
+  figures: Figures & { reopened: number; other: number; overdue: number };
+  previous: Figures;
+  days: { day: string; count: number }[];
+  statuses: { category: string; tasks: number }[];
+  projects: { project: { id: string; name: string } | null; changes: number }[];
+  insights: { code: string; count?: number; of?: number; names?: string[] }[];
+};
+const overview = async (v: Viewer, q = '', h?: Record<string, string>, period = PERIOD) => (await api.get(v, `/activity/summary?${period}${q}`, h)) as Overview;
+const figures = async (v: Viewer, q = '', h?: Record<string, string>): Promise<Figures> => {
+  const { changes, tasks, created, completed, moved, assigned } = (await overview(v, q, h)).figures;
+  return { changes, tasks, created, completed, moved, assigned };
+};
 const tasksPage = async (v: Viewer, q = '', h?: Record<string, string>) => (await api.getRaw(v, `/activity/tasks?${PERIOD}${q}`, h)).json() as Tasks;
 const feed = async (v: Viewer, q = '', h?: Record<string, string>) => (await api.getRaw(v, `/activity/feed?${q}`, h)).json() as Feed;
 const f = (changes: number, tasks: number, created = 0, completed = 0, moved = 0, assigned = 0): Figures => ({ changes, tasks, created, completed, moved, assigned });
 const none = f(0, 0);
 let deletedTask = '';
 let gone = '';
+let department = '';
 
 beforeAll(async () => {
   await prisma.$connect();
@@ -51,12 +64,18 @@ beforeAll(async () => {
       line(projects.PA, tasks.TB2, people.cat, 'MOVED', '2032-03-12T09:00:00Z'),
     ],
   });
+  // TA2 is under way, late and in Arabic; Project PAB belongs to a department.
+  const doing = await prisma.kanbanColumn.create({ data: { projectId: projects.PA, name: 'Doing', category: 'IN_PROGRESS', position: 1 } });
+  await prisma.task.update({ where: { id: tasks.TA2 }, data: { columnId: doing.id, dueDate: new Date('2024-05-01T00:00:00Z'), title: 'مراجعة الإضاءة 50% done' } });
+  department = (await prisma.department.create({ data: { name: `Site ${w.tag}`, companyId: w.companies.A, scopeKey: w.companies.A, projects: { create: { projectId: projects.PAB } } } })).id;
   api = await buildCompanyApp(prisma);
 });
 afterAll(async () => {
   await api?.close();
   await prisma.activity.deleteMany({ where: { projectId: { in: [...Object.values(w.projects), gone] } } });
   await prisma.task.deleteMany({ where: { id: deletedTask } });
+  await prisma.projectDepartment.deleteMany({ where: { departmentId: department } });
+  await prisma.department.deleteMany({ where: { id: department } });
   await prisma.project.deleteMany({ where: { id: gone } });
   await dropCompanyWorld(prisma, w);
   await prisma.$disconnect();
@@ -85,6 +104,109 @@ describe('figures for a period', () => {
     expect(await figures(w.as.ana, `&projectId=${w.projects.PAB}`)).toEqual(f(1, 1, 0, 0, 1, 0));
     expect(await figures(w.as.ana, `&userId=${w.people.cat}`)).toEqual(f(4, 2, 0, 1, 1, 1));
     expect(await figures(w.as.ana, `&projectId=${w.projects.PB}`)).toEqual(none);
+  });
+});
+
+/** Every line of the list, page after page. */
+const wholeList = async (v: Viewer, q: string, h?: Record<string, string>) => {
+  const all: Feed['data'] = [];
+  let before: string | null = null;
+  do {
+    const page = await feed(v, `${PERIOD}${q}${before ? `&before=${before}` : ''}`, h);
+    all.push(...page.data);
+    before = page.next;
+  } while (before);
+  return all;
+};
+const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+
+describe('tiles, chart, breakdowns and lists agree', () => {
+  it('under every filter, for every reader', async () => {
+    const readers: [string, Viewer, Record<string, string>?][] = [['ana', w.as.ana], ['cat', w.as.cat], ['cat in Beta', w.as.cat, { 'x-company-id': w.companies.B }], ['admin in Alpha', w.as.admin, { 'x-company-id': w.companies.A }], ['admin', w.as.admin], ['gus', w.as.gus], ['amy', w.as.amy]];
+    const filters = ['', '&kind=COMPLETED', '&kind=MOVED', '&status=TODO', '&status=IN_PROGRESS', '&status=OVERDUE', `&projectId=${w.projects.PA}`, `&userId=${w.people.cat}`, `&departmentIds=${department}`, '&departmentIds=none', '&q=zzalpha', `&q=cat&kind=MOVED`, `&status=TODO&userId=${w.people.ana}&projectId=${w.projects.PA}`];
+    for (const [name, v, h] of readers) {
+      for (const q of filters) {
+        const at = `${name} ${q}`;
+        const o = await overview(v, q, h);
+        const list = await wholeList(v, q, h);
+        const page = await tasksPage(v, q, h);
+        const count = (...actions: string[]) => list.filter((l) => actions.includes(l.action)).length;
+        expect(list, at).toHaveLength(o.figures.changes);
+        expect(sum(o.days.map((d) => d.count)), at).toBe(o.figures.changes);
+        expect(page.total, at).toBe(o.figures.tasks);
+        if (!q.includes('kind=')) {
+          expect([o.figures.created, o.figures.completed, o.figures.reopened, o.figures.moved, o.figures.assigned], at).toEqual([count('CREATED'), count('COMPLETED', 'APPROVED'), count('REOPENED'), count('MOVED'), count('ASSIGNED')]);
+          expect(o.figures.created + o.figures.completed + o.figures.reopened + o.figures.moved + o.figures.assigned + o.figures.other, at).toBe(o.figures.changes);
+        }
+        if (!q.includes('status=')) {
+          expect(sum(o.statuses.map((s) => s.tasks)), at).toBe(o.figures.tasks);
+          for (const s of o.statuses) expect((await overview(v, `${q}&status=${s.category}`, h)).figures.tasks, `${at} ${s.category}`).toBe(s.tasks);
+          expect((await tasksPage(v, `${q}&status=OVERDUE`, h)).total, at).toBe(o.figures.overdue);
+        }
+        if (!q.includes('projectId=')) {
+          expect(sum(o.projects.map((p) => p.changes)), at).toBe(o.figures.changes);
+          for (const p of o.projects) if (p.project) expect((await overview(v, `${q}&projectId=${p.project.id}`, h)).figures.changes, `${at} ${p.project.name}`).toBe(p.changes);
+        }
+      }
+    }
+  }, 120_000);
+
+  it('the days are the company’s, and the comparison is the same number of days just before', async () => {
+    const o = await overview(w.as.ana);
+    expect(o.days[0]).toEqual({ day: '2032-03-10', count: 1 });
+    expect(o.days.at(-1)).toEqual({ day: '2032-03-16', count: 1 });
+    expect(o.previous).toMatchObject({ changes: 1, created: 1 }); // the line of 9 March, 23:59:59
+    expect((await overview(w.as.ana, '', undefined, 'from=2032-03-17&to=2032-03-23')).previous).toMatchObject({ changes: 10, completed: 2 });
+  });
+
+  it('search: task number and title, project and person, in any case, with Arabic letter forms; % and _ are themselves; a rule is nobody', async () => {
+    const found = async (q: string, v = w.as.ana) => (await overview(v, `&q=${encodeURIComponent(q)}`)).figures.changes;
+    expect(await found(`ta1${w.tag}-1`)).toBe(4);
+    expect(await found('ZZshared')).toBe(1);
+    expect(await found(`project pab ${w.tag}`)).toBe(1);
+    expect(await found('cat both')).toBe(4);
+    expect(await found('مراجعه الاضاءة')).toBe(2);
+    expect(await found('الإضَاءة')).toBe(2);
+    expect(await found('50%')).toBe(2);
+    expect(await found('5_%')).toBe(0);
+    expect(await found('%')).toBe(2);
+    // Someone else's project, task and person: not found, not counted.
+    expect(await found('zzgamma')).toBe(0);
+    expect(await found('gammaonly')).toBe(0);
+    expect(await found('zzgamma', w.as.admin)).toBe(1);
+  });
+
+  it('what a person may not see is not named or counted, whatever they filter by', async () => {
+    const ana = await overview(w.as.ana);
+    expect(ana.projects.map((p) => p.project!.id).sort()).toEqual([w.projects.PA, w.projects.PAB].sort());
+    for (const q of [`&projectId=${w.projects.PC}`, `&userId=${w.people.gus}`]) {
+      const o = await overview(w.as.ana, q);
+      expect(o.figures.changes, q).toBe(0);
+      expect(o.statuses, q).toEqual([]);
+      expect(o.insights, q).toEqual([]);
+      if (q.includes('projectId')) expect(o.projects).toEqual([]);
+    }
+    // A quiet project is only ever one of the reader's own.
+    const quiet = await overview(w.as.ana, '', undefined, 'from=2032-08-01&to=2032-08-02');
+    expect(quiet.insights).toEqual([{ code: 'QUIET_PROJECTS', count: 2, of: 2, names: [`Project PA ${w.tag}`, `Project PAB ${w.tag}`] }]);
+    expect((await overview(w.as.ana, `&departmentIds=${department}`, undefined, 'from=2032-08-01&to=2032-08-02')).insights).toEqual([{ code: 'QUIET_PROJECTS', count: 1, of: 1, names: [`Project PAB ${w.tag}`] }]);
+  });
+
+  it('overdue is the site’s own rule: not once it is done, waiting for approval or archived', async () => {
+    const late = async () => (await overview(w.as.ana)).figures.overdue;
+    expect(await late()).toBe(1);
+    const where = { id: w.tasks.TA2 };
+    for (const [set, back] of [[{ completedAt: new Date() }, { completedAt: null }], [{ approvalRequestedAt: new Date() }, { approvalRequestedAt: null }], [{ archivedAt: new Date() }, { archivedAt: null }]]) {
+      await prisma.task.update({ where, data: set! });
+      expect(await late(), JSON.stringify(set)).toBe(0);
+      await prisma.task.update({ where, data: back! });
+    }
+    // Due today: not late yet; yesterday: late.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date());
+    await prisma.task.update({ where, data: { dueDate: new Date(`${today}T00:00:00Z`) } });
+    expect(await late()).toBe(0);
+    await prisma.task.update({ where, data: { dueDate: new Date(Date.parse(`${today}T00:00:00Z`) - 864e5) } });
+    expect(await late()).toBe(1);
   });
 });
 

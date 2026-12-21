@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildApp } from '../../app';
-import { createActivityService } from './activity-service';
+import { createActivityService, NO_OVERVIEW } from './activity-service';
 import { NO_ACTIVITY, type ActivityRecord, type ActivityRepository, type ActivityScope, type ActivityTaskRow } from './activity-repository';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
@@ -26,7 +26,10 @@ const activities: ActivityRepository = {
   async listRecent() { return []; },
   async timesBetween(from, to, scope) { asked.push({ what: 'times', from, to, scope }); return []; },
   async listBetween(from, to, scope, page) { asked.push({ what: 'list', from, to, scope, page }); return lines.slice(0, page.limit); },
-  async summarize(from, to, scope) { asked.push({ what: 'summary', from, to, scope }); return { ...NO_ACTIVITY, changes: 7, tasks: 3 }; },
+  async summarize(from, to, scope) { asked.push({ what: 'summary', from, to, scope }); return { ...NO_ACTIVITY, changes: 7, tasks: 3, overdue: 1 }; },
+  async breakdown(from, to, scope) { asked.push({ what: 'breakdown', from, to, scope }); return { statuses: [{ category: 'TODO', tasks: 3 }], projects: [{ project: null, changes: 7 }] }; },
+  async quartersBetween(from, to, scope) { asked.push({ what: 'quarters', from, to, scope }); return [{ at: new Date('2026-12-19T19:45:00Z'), count: 2 }, { at: new Date('2026-12-19T20:00:00Z'), count: 5 }]; },
+  async quietProjects(from, to, scope) { asked.push({ what: 'quiet', from, to, scope }); return { count: 1, of: 2, names: ['Fabrikam'] }; },
   async tasksBetween(from, to, scope, page) { asked.push({ what: 'tasks', from, to, scope, page }); return { rows: taskRows.slice(0, page.limit), total: taskRows.length }; },
   async peopleSince(_from, scope) { asked.push({ what: 'people', scope }); return [{ id: 'u1', name: 'Omar Ahmed' }]; },
 };
@@ -59,17 +62,39 @@ const PERIOD = 'from=2026-12-15&to=2026-12-21';
 describe('GET /activity/summary', () => {
   it('asks for the company’s days, in the person’s projects', async () => {
     const res = await get(`/activity/summary?${PERIOD}`);
-    expect(res.json()).toEqual({ data: { ...NO_ACTIVITY, changes: 7, tasks: 3 } });
-    expect(asked).toHaveLength(1);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { overdue: _now, ...before } = { ...NO_ACTIVITY, changes: 7, tasks: 3 };
+    expect(res.json()).toEqual({
+      data: {
+        figures: { ...before, overdue: 1 },
+        previous: before,
+        // 19:45 UTC on the 19th is still the 19th in Muscat; 20:00 is the 20th.
+        days: [{ day: '2026-12-19', count: 2 }, { day: '2026-12-20', count: 5 }],
+        statuses: [{ category: 'TODO', tasks: 3 }],
+        projects: [{ project: null, changes: 7 }],
+        insights: [{ code: 'OVERDUE', count: 1, of: 3 }, { code: 'QUIET_PROJECTS', count: 1, of: 2, names: ['Fabrikam'] }, { code: 'BUSIEST_DAY', day: '2026-12-20', count: 5 }],
+      },
+    });
+    // The seven days just before, for the comparison.
+    expect(asked.filter((a) => a.what === 'summary').map((a) => [a.from!.toISOString(), a.to!.toISOString()])).toEqual([
+      ['2026-12-14T20:00:00.000Z', '2026-12-21T20:00:00.000Z'],
+      ['2026-12-07T20:00:00.000Z', '2026-12-14T20:00:00.000Z'],
+    ]);
     expect(asked[0]!.from!.toISOString()).toBe('2026-12-14T20:00:00.000Z');
     expect(asked[0]!.to!.toISOString()).toBe('2026-12-21T20:00:00.000Z');
     expect(asked[0]!.scope).toMatchObject({ projectIds: ['p1', 'p3'], actions: null, userId: null });
   });
   it('narrows to one of their projects and to a person; an administrator’s is every project', async () => {
     await get(`/activity/summary?${PERIOD}&projectId=p3&userId=u9`);
-    expect(asked[0]!.scope).toMatchObject({ projectIds: ['p3'], userId: 'u9' });
+    expect(asked[0]!.scope).toMatchObject({ projectIds: ['p1', 'p3'], projectId: 'p3', userId: 'u9' });
+    expect(asked.map((a) => a.what)).not.toContain('quiet'); // a filter would make a busy project look quiet
     await get(`/activity/summary?${PERIOD}`, ADMIN);
     expect(asked[0]!.scope.projectIds).toBeNull();
+  });
+  it('departments, a status (or overdue) and search words, read as the site’s search reads them', async () => {
+    await get(`/activity/summary?${PERIOD}&departmentIds=d1,none&status=OVERDUE&q=${encodeURIComponent(' Kitchen 100%  "أحمد علي" ')}`);
+    expect(asked[0]!.scope).toMatchObject({ departments: { ids: ['d1'], none: true }, status: 'OVERDUE', terms: ['kitchen', '100%', 'احمد علي'] });
+    expect(asked[0]!.scope.today!.zonedStart).toBeInstanceOf(Date);
   });
 });
 
@@ -113,7 +138,7 @@ describe('GET /activity/feed', () => {
 describe('Activity page access and questions', () => {
   const URLS = [`/activity/summary?${PERIOD}`, `/activity/tasks?${PERIOD}`, '/activity/feed', '/activity/people'];
   it('someone on no project, or asking for a project they can’t see: nothing, and nothing is read', async () => {
-    for (const [url, empty] of [[URLS[0], { data: NO_ACTIVITY }], [URLS[1], { data: [], next: null, total: 0 }], [URLS[2], { data: [], next: null }], [URLS[3], { data: [] }]] as const) {
+    for (const [url, empty] of [[URLS[0], { data: NO_OVERVIEW }], [URLS[1], { data: [], next: null, total: 0 }], [URLS[2], { data: [], next: null }], [URLS[3], { data: [] }]] as const) {
       expect((await get(url!, LONER)).json(), url).toEqual(empty);
       expect(asked, url).toEqual([]);
       if (url === URLS[3]) continue;
@@ -123,7 +148,7 @@ describe('Activity page access and questions', () => {
   });
   it('the calendar takes the same project and person filters', async () => {
     await get(`/activity?${PERIOD}&projectId=p3&userId=u9`);
-    expect(asked[0]).toMatchObject({ what: 'times', scope: { projectIds: ['p3'], userId: 'u9' } });
+    expect(asked[0]).toMatchObject({ what: 'times', scope: { projectId: 'p3', userId: 'u9' } });
     expect((await get('/activity?day=2026-12-20&projectId=p2')).json()).toEqual({ data: [], next: null });
   });
   it('refuses a question it can’t answer (400), and anyone not signed in (401)', async () => {
@@ -135,6 +160,9 @@ describe('Activity page access and questions', () => {
       `/activity/tasks?${PERIOD}&cursor=nonsense`,
       `/activity/tasks?${PERIOD}&kind=EVERYTHING`,
       '/activity/feed?from=2026-12-01',
+      `/activity/summary?${PERIOD}&status=LATE`,
+      `/activity/summary?${PERIOD}&departmentIds=a%20b`,
+      `/activity/feed?q=${'x'.repeat(201)}`,
     ]) expect((await get(url)).statusCode, url).toBe(400);
     expect((await get('/activity/summary?from=2025-12-21&to=2026-12-21')).statusCode).toBe(200); // 366 days
     const a = await app();

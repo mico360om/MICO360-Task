@@ -34,6 +34,9 @@ function inMemory(): ActivityRepository {
       const start = page.before ? day.findIndex((a) => a.id === page.before) + 1 : 0;
       return day.slice(start, start + page.limit);
     },
+    async breakdown() { return { statuses: [], projects: [] }; },
+    async quartersBetween() { return []; },
+    async quietProjects() { return { count: 0, of: 0, names: [] }; },
     async summarize() {
       return NO_ACTIVITY;
     },

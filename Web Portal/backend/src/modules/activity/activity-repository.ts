@@ -43,10 +43,26 @@ export interface ActivityScope {
   userId?: string | null;
   /** Only this task's changes. */
   taskId?: string | null;
+  /** Only this project's (one of `projectIds`: the routes check it). */
+  projectId?: string | null;
+  /** Only projects in one of these departments and, with `none`, those in no department. */
+  departments?: { ids: string[]; none: boolean } | null;
+  /** Only changes to tasks that are in this status now ('OVERDUE': late now), as the Tasks view may list them. */
+  status?: ActivityStatus | null;
+  /** Search words (already normalised): each one somewhere in the task's number or title, the project's or the person's name. */
+  terms?: string[] | null;
+  /** Today, in the company's time zone, for what is overdue. */
+  today?: { utcStart: Date; zonedStart: Date };
 }
 
-/** The Activity page's figures for a period (21 Dec 2026): counted by the database, over the feed's own lines. */
-export interface ActivitySummary {
+export const ACTIVITY_STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE', 'OVERDUE'] as const;
+export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
+
+/**
+ * The Activity page's figures for a period (21 Dec 2026): counted by the database, over the feed's own lines. Changes,
+ * tasks and overdue follow every filter; the counts by kind leave the kind filter out, so the page can offer the others.
+ */
+export interface ActivityFigures {
   /** Every line. */
   changes: number;
   /** Different tasks with at least one line — the Tasks view's rows (never a deleted task). */
@@ -56,8 +72,29 @@ export interface ActivitySummary {
   completed: number;
   moved: number;
   assigned: number;
+  reopened: number;
+  /** Every other kind of change (edits, comments, files…). */
+  other: number;
+  /** Of `tasks`, those overdue now (the site's one late rule: not done, not waiting for approval, not archived). */
+  overdue: number;
 }
-export const NO_ACTIVITY: Readonly<ActivitySummary> = { changes: 0, tasks: 0, created: 0, completed: 0, moved: 0, assigned: 0 };
+export const NO_ACTIVITY: Readonly<ActivityFigures> = { changes: 0, tasks: 0, created: 0, completed: 0, moved: 0, assigned: 0, reopened: 0, other: 0, overdue: 0 };
+
+export interface ActivityProject {
+  id: string;
+  name: string;
+  code: string;
+  icon: string | null;
+  color: string;
+  imageUrl: string | null;
+}
+/** What the period's figures are made of. Each breakdown leaves its own filter out, so it can offer the other choices. */
+export interface ActivityBreakdown {
+  /** The tasks worked on, by the status they are in now (only those with a task). */
+  statuses: { category: string; tasks: number }[];
+  /** Changes per project, most first (null: changes on no project, administrators only). */
+  projects: { project: ActivityProject | null; changes: number }[];
+}
 
 /** A task that changed in a period, as the Tasks view shows it. */
 export interface ActivityTask {
@@ -71,7 +108,7 @@ export interface ActivityTask {
   archived: boolean;
   status: { name: string; category: string };
   assignees: PersonSummary[];
-  project: { id: string; name: string; code: string; icon: string | null; color: string; imageUrl: string | null };
+  project: ActivityProject;
 }
 export interface ActivityTaskRow {
   task: ActivityTask;
@@ -104,7 +141,12 @@ export interface ActivityRepository {
    */
   listBetween(from: Date | null, to: Date | null, scope: ActivityScope, page: { limit: number; before?: string | null }): Promise<ActivityRecord[]>;
   /** The figures for a period. */
-  summarize(from: Date, to: Date, scope: ActivityScope): Promise<ActivitySummary>;
+  summarize(from: Date, to: Date, scope: ActivityScope): Promise<ActivityFigures>;
+  breakdown(from: Date, to: Date, scope: ActivityScope): Promise<ActivityBreakdown>;
+  /** How many changes each quarter of an hour had (the start of it), counted by the database: a year at most. */
+  quartersBetween(from: Date, to: Date, scope: ActivityScope): Promise<{ at: Date; count: number }[]>;
+  /** The scope's active projects (there before `to`) and those of them with no change in the period, up to `names` named. */
+  quietProjects(from: Date, to: Date, scope: ActivityScope, names: number): Promise<{ count: number; of: number; names: string[] }>;
   /**
    * The tasks with a change in the scope, the latest change first (ties by task id), at most `limit`, after `after`;
    * and how many there are in all. Never a deleted (or merged) task, nor one that is now in a project outside the scope.
