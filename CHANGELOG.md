@@ -20,6 +20,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - The Operations, Projects and Management ready-made templates now come with a risk matrix, a responsibility matrix or a performance matrix. Templates already imported stay exactly as they are; import one again to get a second copy with the new parts.
 - Admin → Reports shows the number of activities (changes made to tasks) for the chosen dates: the total, and one count for each project and each person.
 
+### Improvements
+- **AI Management:** four cards at the top show the providers connected, the models people can use, the chat model in use now and how many AI features are on. A “Needs attention” box appears only when something has to be done, with a button to the right place.
+- AI Management has four parts, Providers, Models, Defaults and Features, each with its own link. One search covers the models of every provider, and there is a search for the AI features. The Defaults part says which model each kind of work uses now.
+
 ## [1.49.0] - 2026-12-21
 
 ### New features
