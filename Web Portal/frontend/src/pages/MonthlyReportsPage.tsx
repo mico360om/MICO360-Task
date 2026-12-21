@@ -68,7 +68,7 @@ export function MonthlyReportsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl" data-monthly-reports-page>
+    <div className="w-full" data-monthly-reports-page>
       <PageHeader title={t('Monthly reports')} eyebrow={t('Workspace')} subtitle={t('The monthly reports you write and review.')} />
       {access.isError ? <LoadError what={t('your monthly reports')} onRetry={() => void access.refetch()} /> : null}
       {access.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}

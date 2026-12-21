@@ -92,14 +92,23 @@ export interface ScopeSettingsRow {
   autoAi: boolean;
   /** Who switched autoAi on: automatic AI summaries count against their AI limits. Null while it is off. */
   autoAiById: string | null;
+  /** Attach the PDF to account holders' emails (off by default; an outside address always gets it). */
+  attachPdf: boolean;
 }
 
-/** What saveSettings writes: the AI switch may be left out (a new row: off; an existing one: kept). */
-export type ScopeSettingsWrite = Omit<ScopeSettingsRow, 'autoAi' | 'autoAiById'> & Partial<Pick<ScopeSettingsRow, 'autoAi' | 'autoAiById'>>;
+/** What saveSettings writes: the AI and PDF switches may be left out (a new row: off; an existing one: kept). */
+export type ScopeSettingsWrite = Omit<ScopeSettingsRow, 'autoAi' | 'autoAiById' | 'attachPdf'> & Partial<Pick<ScopeSettingsRow, 'autoAi' | 'autoAiById' | 'attachPdf'>>;
 
 export interface DistributionRow {
   kind: DistributionKind;
   userId: string | null;
+}
+
+/** One person on a scope's CC list: an account (userId) or an outside address (email). */
+export interface CcRow {
+  userId: string | null;
+  email: string | null;
+  name: string;
 }
 
 /** A person as the setup pages need them. */
@@ -302,12 +311,21 @@ export interface ManagementRow {
   pdfKey: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /** False: made before approvals (v1.48.1 or earlier): readable as it was. True: a draft until approvedAt is set. */
+  needsApproval: boolean;
+  /** Set once: from then on nothing writes to it. */
+  approvedAt: Date | null;
+  approvedById: string | null;
+  /** Counts the edits: an approval names the copy that was read. */
+  rev: number;
+  note: string | null;
+  decisions: string | null;
 }
 
-export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt'>;
+export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt' | 'approvedAt' | 'approvedById' | 'rev'>;
 
 /** A consolidated version without its content (what the automatic build compares with). */
-export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt'>;
+export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt' | 'needsApproval' | 'approvedAt'>;
 
 export interface ManagementQuery {
   ids?: string[];
@@ -315,10 +333,13 @@ export interface ManagementQuery {
   month?: string;
 }
 
-export interface ManagementSummaryChange {
-  summary: unknown;
-  summarySource: SummarySourceValue;
-  summaryLang: TemplateLang;
+/** What may be written on a version that isn't approved. */
+export interface ManagementChange {
+  summary?: unknown;
+  summarySource?: SummarySourceValue;
+  summaryLang?: TemplateLang;
+  note?: string | null;
+  decisions?: string | null;
 }
 
 export interface ReportStore {
@@ -353,8 +374,10 @@ export interface ReportStore {
   // A scope's settings and distribution list
   settings(scopeKey: string): Promise<ScopeSettingsRow | null>;
   distribution(scopeKey: string): Promise<DistributionRow[]>;
-  /** Writes the settings and REPLACES the scope's distribution rows, in one transaction. */
-  saveSettings(row: ScopeSettingsWrite, distribution: DistributionRow[]): Promise<void>;
+  /** The scope's CC list, by name. */
+  cc(scopeKey: string): Promise<CcRow[]>;
+  /** Writes the settings and REPLACES the scope's distribution rows — and its CC list, when given — in one transaction. */
+  saveSettings(row: ScopeSettingsWrite, distribution: DistributionRow[], cc?: { rows: readonly CcRow[]; by: string }): Promise<void>;
 
   // What the pickers offer, and what the checks look up
   projects(ids?: string[]): Promise<SetupProject[]>;
@@ -399,6 +422,7 @@ export interface ReportStore {
   /** Which of these people belong to this company (company_members). */
   companyMemberIds(companyId: string, userIds: string[]): Promise<string[]>;
   /** Every distribution row (all scopes): who is on which consolidated report's list. */
+  /** Everyone any scope's report may go to, as rows; staff on a CC list as USER rows (they may open it too). */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
   /**
    * Opens a report unless one exists for this target and month (UNIQUE(targetKey, month), createMany skipDuplicates):
@@ -412,27 +436,41 @@ export interface ReportStore {
   /** Newest month first, then scope, newest version first. */
   managementReports(q: ManagementQuery): Promise<ManagementRow[]>;
   managementReport(id: string): Promise<ManagementRow | null>;
-  /** Every version of these months, without content (one light read for the automatic build). */
-  managementHeads(months: readonly string[]): Promise<ManagementHead[]>;
+  /** Every version of these months (null: every month) and, when given, these scopes, without content: a light read. */
+  managementHeads(months: readonly string[] | null, scopeKeys?: readonly string[]): Promise<ManagementHead[]>;
   /**
    * Adds the next version of a scope's month (UNIQUE(scopeKey, month, version): two builds at once never share a
    * number). `onlyIfChanged`: not when the newest version was made from the same inputs (null then).
    */
   createManagement(data: NewManagement, opts?: { onlyIfChanged?: boolean }): Promise<ManagementRow | null>;
-  /** Writes the summary only while its source and language still are one of these (an AI answer never overwrites an edit). Null: it no longer matched. */
-  updateManagementSummary(id: string, guard: { sources?: readonly SummarySourceValue[]; lang?: TemplateLang }, change: ManagementSummaryChange): Promise<ManagementRow | null>;
+  /**
+   * Writes a version while it isn't approved (always: an approved one is locked here, not only in the page) and still is
+   * what the guard says: its summary's source and language (an AI answer never overwrites an edit), or its `rev`. Counts
+   * the edit. Null: it no longer matched.
+   */
+  updateManagementSummary(id: string, guard: { sources?: readonly SummarySourceValue[]; lang?: TemplateLang; rev?: number }, change: ManagementChange): Promise<ManagementRow | null>;
+  /** Approves it once, while it isn't approved and still is the copy that was read. Null: someone was first, or it changed. */
+  approveManagement(id: string, rev: number, by: string, at: Date): Promise<ManagementRow | null>;
   /** The AI summary cached for these facts and language (monthly_summary_cache). */
   summaryCache(hash: string): Promise<unknown | null>;
   /** Keeps it (the first one written for a hash stays). */
   saveSummaryCache(hash: string, lang: TemplateLang, summary: unknown): Promise<void>;
 
   // Distribution (Task 8)
+  /** The accounts that use these email addresses (lower case), whatever their state. */
+  accountsByEmail(emails: readonly string[]): Promise<Array<{ id: string; email: string; active: boolean; client: boolean }>>;
   /** People with their email address, for the distribution email (whoever of `ids` exists). */
   mailContacts(ids: string[]): Promise<MailContact[]>;
-  /** Logs one sending of a version (management_report_sends). */
-  recordSend(row: Omit<ManagementSendRow, 'id' | 'sentAt'>): Promise<ManagementSendRow>;
+  /** Writes one sending of a version and everyone on it, before the first email goes (management_report_sends, _recipients). */
+  openSend(row: Omit<ManagementSendRow, 'id' | 'sentAt'>, people: readonly NewSendPerson[]): Promise<{ row: ManagementSendRow; peopleIds: string[] }>;
+  /** What happened to one person's email. */
+  setSendPerson(id: string, outcome: { result: SendPersonResult; reason: SkipReason | null }): Promise<void>;
+  /** The people of these sendings, as they were written. A sending made before 21 Dec 2026 has none. */
+  sendPeople(sendIds: readonly string[]): Promise<SendPersonRow[]>;
   /** The sendings of one version, newest first. */
   sends(reportId: string): Promise<ManagementSendRow[]>;
+  /** The same for several versions at once. */
+  sendsOf(reportIds: readonly string[]): Promise<ManagementSendRow[]>;
   /** Where its PDF is cached in the private folder (null: none). Never changes anything else. */
   setManagementPdfKey(id: string, pdfKey: string | null): Promise<void>;
 }
@@ -445,6 +483,25 @@ export interface MailContact {
   /** ACTIVE and not deleted. */
   active: boolean;
   client: boolean;
+}
+
+/** LINK: a sign-in link; PDF: the file only (an outside person); LINK_PDF: both; NONE: no email. */
+export type SendVia = 'LINK' | 'PDF' | 'LINK_PDF' | 'NONE';
+/** SENT: the email service accepted it. SENDING: the server stopped before it could tell. */
+export type SendPersonResult = 'SENDING' | 'SENT' | 'QUEUED' | 'FAILED' | 'SKIPPED';
+export type SkipReason = 'left' | 'no_email' | 'no_company' | 'same_address' | 'file_too_large' | 'blocked' | 'not_accepted';
+export interface NewSendPerson {
+  userId: string | null;
+  name: string;
+  email: string;
+  role: 'TO' | 'CC';
+  via: SendVia;
+  result: SendPersonResult;
+  reason: SkipReason | null;
+}
+export interface SendPersonRow extends NewSendPerson {
+  id: string;
+  sendId: string;
 }
 
 /** One sending of a consolidated report's version. */

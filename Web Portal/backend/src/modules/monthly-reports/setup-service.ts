@@ -6,11 +6,12 @@ import { defaultSections, parseSections, type TemplateSection } from './template
 import { READY_KEYS, readyId, readyTemplate, type ReadyKey, type ReadyTemplate } from './ready-templates';
 import { monthName } from './report-words';
 import { companyOfScope } from './consolidate';
-import { namedWithAccess } from './distribution';
+import { distributionPlan, namedWithAccess, nextSending, type DistributionPlan } from './distribution';
 import type {
   AssignmentData,
   AssignmentRow,
   AssignmentTarget,
+  CcRow,
   DistributionRow,
   OpenReport,
   ReportStore,
@@ -87,11 +88,24 @@ export interface SettingsInput {
   autoSend: boolean;
   /** "Add the AI summary to automatic builds" (off by default). Left out: kept as it is. */
   autoAi?: boolean;
+  /** Attach the PDF to account holders' emails. Left out: kept as it is. */
+  attachPdf?: boolean;
   distribution: { admins: boolean; managers: boolean; userIds: string[] };
+  /** The CC list: staff, and outside addresses. Left out: kept as it is. */
+  cc?: { userIds: string[]; emails: Array<{ email: string; name: string }> };
+  /** Turning automatic sending on: the preview it was confirmed on (previewSettings `key`). */
+  previewKey?: string;
+}
+
+/** Who a scope's report would go to with these settings, and when the next automatic sending is. */
+export interface SettingsPreview extends DistributionPlan {
+  scopeKey: string;
+  next: { month: string; on: string; due: boolean; version: number | null; approved: boolean };
 }
 
 export interface SettingsView extends ScopeSettingsRow {
   distribution: { admins: boolean; managers: boolean; userIds: string[] };
+  cc: { userIds: string[]; emails: Array<{ email: string; name: string }> };
   /**
    * The administrator who switched "Add the AI summary to automatic builds" on: automatic AI summaries count against
    * their AI limits. `active` false: no longer an active administrator, so automatic summaries are plain. Null: the
@@ -103,6 +117,8 @@ export interface SettingsView extends ScopeSettingsRow {
    * staff): never sent it, shown greyed "No longer has access — remove?". Name order.
    */
   noAccess: Array<{ id: string; name: string }>;
+  /** The next automatic sending (whether the switch is on or not). */
+  next: SettingsPreview['next'];
 }
 
 /** `draftBy`: who saved the draft last (null: no draft, or an account that is gone). */
@@ -114,10 +130,11 @@ export type ReadyView = ReadyTemplate & { imported: number };
 export type AssignmentView = Omit<AssignmentRow, 'targets'> & { targets: Array<AssignmentTarget & { name: string; replacedFrom?: string }> };
 
 export const MODULE = 'monthly-reports';
-export const SETUP_LIMITS = { name: 200, targets: 200, people: 100, distribution: 200 } as const;
+export const SETUP_LIMITS = { name: 200, targets: 200, people: 100, distribution: 200, cc: 50 } as const;
+const EMAIL = /^[^\s@<>"(),;:\\[\]]+@[^\s@<>"(),;:\\[\]]+\.[^\s@<>"(),;:\\[\].]{2,}$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const COPY: Record<TemplateLang, string> = { en: ' (copy)', ar: ' (نسخة)' };
-const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null } as const;
+const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
 
 export const targetKeyOf = (kind: TargetKind, id: string): string => `${kind === 'PROJECT' ? 'project' : 'department'}:${id}`;
 
@@ -614,7 +631,7 @@ export function createSetupService(deps: SetupServiceDeps) {
   async function getSettings(v: SetupViewer, scopeKey: string): Promise<SettingsView> {
     assertAdmin(v);
     await checkScope(scopeKey);
-    const [row, rows] = await Promise.all([store.settings(scopeKey), store.distribution(scopeKey)]);
+    const [row, rows, cc] = await Promise.all([store.settings(scopeKey), store.distribution(scopeKey), store.cc(scopeKey)]);
     const aiById = row?.autoAi ? (row.autoAiById ?? null) : null;
     let aiBy: SettingsView['aiBy'] = null;
     if (aiById) {
@@ -623,32 +640,87 @@ export function createSetupService(deps: SetupServiceDeps) {
       aiBy = { id: aiById, name: person?.name ?? 'Removed person', active: !!person && admins.includes(aiById) };
     }
     const userIds = uniq(rows.filter((r) => r.kind === 'USER' && r.userId).map((r) => r.userId!)).sort();
+    const ccIds = cc.filter((c) => c.userId).map((c) => c.userId!).sort();
     return {
       ...(row ?? { scopeKey, ...DEFAULT_SETTINGS }),
       aiBy,
+      cc: { userIds: ccIds, emails: cc.filter((c) => !c.userId && c.email).map((c) => ({ email: c.email!, name: c.name })) },
+      next: await nextSending(store, scopeKey, row?.consolidationDay ?? DEFAULT_SETTINGS.consolidationDay, todayKey(deps.zone, now())),
       distribution: {
         admins: rows.some((r) => r.kind === 'ADMINS'),
         managers: rows.some((r) => r.kind === 'MANAGERS'),
         userIds,
       },
-      noAccess: await withoutAccess(scopeKey, userIds),
+      noAccess: await withoutAccess(scopeKey, uniq([...userIds, ...ccIds]).sort()),
     };
+  }
+
+  /** The lists as they are kept: checked, each person and address once (an address of an active staff account is that person). */
+  async function listsOf(scopeKey: string, input: Pick<SettingsInput, 'distribution' | 'cc'>): Promise<{ rows: DistributionRow[]; cc: CcRow[] | null }> {
+    const scope = await checkScope(scopeKey);
+    if (scope === 'all' && input.distribution.managers) throw new ValidationError('The company Managers option is only for one company’s report.');
+    const userIds = uniq(input.distribution.userIds).sort();
+    if (userIds.length > SETUP_LIMITS.distribution) throw new ValidationError(`Choose at most ${SETUP_LIMITS.distribution} people.`);
+    await staffOnly(userIds);
+    // ADMINS / MANAGERS rows have no person: the whole list is replaced (never inserted twice).
+    const rows: DistributionRow[] = [
+      ...(input.distribution.admins ? [{ kind: 'ADMINS' as const, userId: null }] : []),
+      ...(input.distribution.managers ? [{ kind: 'MANAGERS' as const, userId: null }] : []),
+      ...userIds.map((userId) => ({ kind: 'USER' as const, userId })),
+    ];
+    if (!input.cc) return { rows, cc: null };
+    const emails = new Map<string, { email: string; name: string }>();
+    for (const x of input.cc.emails) {
+      const email = x.email.trim().toLowerCase();
+      if (!EMAIL.test(email) || email.length > 254) throw new ValidationError(`“${x.email.trim().slice(0, 100)}” isn’t a valid email address.`);
+      if (!emails.has(email)) emails.set(email, { email, name: x.name.trim().slice(0, 200) });
+    }
+    const accounts = await store.accountsByEmail([...emails.keys()]);
+    const ids = new Set(input.cc.userIds);
+    for (const a of accounts) {
+      if (a.client) continue;
+      if (!a.active) throw new ValidationError(`“${a.email}” belongs to a staff account that isn’t active.`);
+      ids.add(a.id);
+      emails.delete(a.email);
+    }
+    const staff = [...ids].sort();
+    await staffOnly(staff);
+    if (staff.length + emails.size > SETUP_LIMITS.cc) throw new ValidationError(`A CC list can have at most ${SETUP_LIMITS.cc} people.`);
+    const named = new Map((staff.length ? await store.people(staff) : []).map((p) => [p.id, p.name]));
+    return { rows, cc: [...staff.map((userId) => ({ userId, email: null, name: named.get(userId) ?? '' })), ...[...emails.values()].map((e) => ({ userId: null, email: e.email, name: e.name || e.email }))] };
+  }
+
+  async function planFor(scopeKey: string, lists: { rows: DistributionRow[]; cc: CcRow[] | null }, attachPdf: boolean | undefined): Promise<DistributionPlan> {
+    const [row, cc] = await Promise.all([store.settings(scopeKey), lists.cc ?? store.cc(scopeKey)]);
+    return distributionPlan(store, { scopeKey, companyId: companyOfScope(scopeKey), rows: lists.rows, cc, attachPdf: attachPdf ?? row?.attachPdf ?? false });
+  }
+
+  /** Who the report would go to with these settings (nothing is saved): the same plan every sending uses. */
+  async function previewSettings(v: SetupViewer, scopeKey: string, input: Pick<SettingsInput, 'consolidationDay' | 'attachPdf' | 'distribution' | 'cc'>): Promise<SettingsPreview> {
+    assertAdmin(v);
+    const plan = await planFor(scopeKey, await listsOf(scopeKey, input), input.attachPdf);
+    const day = Number.isInteger(input.consolidationDay) && input.consolidationDay >= 1 && input.consolidationDay <= 28 ? input.consolidationDay : DEFAULT_SETTINGS.consolidationDay;
+    return { scopeKey, ...plan, next: await nextSending(store, scopeKey, day, todayKey(deps.zone, now())) };
   }
 
   async function saveSettings(v: SetupViewer, scopeKey: string, input: SettingsInput): Promise<SettingsView> {
     assertAdmin(v);
     const scope = await checkScope(scopeKey);
     if (!Number.isInteger(input.consolidationDay) || input.consolidationDay < 1 || input.consolidationDay > 28) throw new ValidationError('The day the report is put together must be from 1 to 28.');
-    if (scope === 'all' && input.distribution.managers) throw new ValidationError('The company Managers option is only for one company’s report.');
-    const userIds = uniq(input.distribution.userIds).sort();
-    if (userIds.length > SETUP_LIMITS.distribution) throw new ValidationError(`Choose at most ${SETUP_LIMITS.distribution} people.`);
-    await staffOnly(userIds);
+    const lists = await listsOf(scopeKey, input);
 
     const before = await getSettings(v, scopeKey);
     let aiChange: { autoAi: boolean; chargedTo: string | null } | null = null;
     // What it was is read inside the same lock and transaction as the save (who turned automatic on stays right).
     await store.withSetupLock(async (s) => {
       const prev = await s.settings(scopeKey);
+      // Turning automatic sending on: only on the preview the administrator confirmed, and never with nobody to send to.
+      if (input.autoSend && !prev?.autoSend) {
+        const plan = await planFor(scopeKey, lists, input.attachPdf);
+        if (!plan.people.length) throw new ConflictError('Nobody would receive this report. Add people before you turn on automatic sending.', 'NO_RECIPIENTS');
+        if (!input.previewKey) throw new ConflictError('Check who will receive the report before you turn on automatic sending. Reload the page and try again.', 'PREVIEW_NEEDED');
+        if (input.previewKey !== plan.key) throw new ConflictError('Who receives this report changed since you looked. Check the list again.', 'DISTRIBUTION_CHANGED');
+      }
       // "Turning on" automatic building or sending records who did; a first save with it on counts as turning it on.
       const turnedOn = (input.autoBuild && (!prev || !prev.autoBuild)) || (input.autoSend && (!prev || !prev.autoSend));
       // The AI switch: turning it on makes this administrator the one charged; it stays theirs while it stays on; off
@@ -665,14 +737,9 @@ export function createSetupService(deps: SetupServiceDeps) {
         autoById: turnedOn ? v.id : (prev?.autoById ?? null),
         autoAi,
         autoAiById,
+        attachPdf: input.attachPdf ?? prev?.attachPdf ?? false,
       };
-      // ADMINS / MANAGERS rows have no person: the whole list is replaced (never inserted twice).
-      const rows: DistributionRow[] = [
-        ...(input.distribution.admins ? [{ kind: 'ADMINS' as const, userId: null }] : []),
-        ...(input.distribution.managers ? [{ kind: 'MANAGERS' as const, userId: null }] : []),
-        ...userIds.map((userId) => ({ kind: 'USER' as const, userId })),
-      ];
-      await s.saveSettings(row, rows);
+      await s.saveSettings(row, lists.rows, lists.cc ? { rows: lists.cc, by: v.id } : undefined);
     });
     const after = await getSettings(v, scopeKey);
     await audit(v, 'settings.update', scopeKey, after, before);
@@ -703,6 +770,7 @@ export function createSetupService(deps: SetupServiceDeps) {
     assignmentFor,
     options,
     getSettings,
+    previewSettings,
     saveSettings,
   };
 }

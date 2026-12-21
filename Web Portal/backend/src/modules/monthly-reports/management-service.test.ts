@@ -436,6 +436,7 @@ describe('who sees a consolidated report', () => {
     await w.settings('company:co-f', {}, [{ kind: 'MANAGERS', userId: null }, { kind: 'ADMINS', userId: null }]);
     await w.settings('all', {}, [{ kind: 'USER', userId: 'user2' }]);
     await w.svc.autoRun('2027-04-03');
+    for (const m of w.mem.management()) await w.svc.approve(ADMIN, m.id, m.rev);
     const id = (k: string) => w.mem.management().find((m) => m.scopeKey === k)!.id;
     return { w, c: id('company:co-c'), f: id('company:co-f'), all: id('all') };
   }
@@ -469,11 +470,18 @@ describe('who sees a consolidated report', () => {
   it('the list shows the newest version per scope and month; versions lists them all', async () => {
     const { w, c } = await seen();
     const v2 = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    // Version 2 is a draft: only administrators see it; the list goes on reading version 1.
+    expect((await w.svc.list(staff('user1'))).map((r) => [r.id, r.version, r.versions])).toEqual([[c, 1, 1]]);
+    expect((await w.svc.list(ADMIN)).filter((r) => r.scopeKey === 'company:co-c').map((r) => [r.version, r.state])).toEqual([[2, 'DRAFT']]);
+    await expect(w.svc.get(staff('user1'), v2.id)).rejects.toMatchObject({ status: 404 });
+    expect((await w.svc.versions(staff('user1'), c)).map((r) => r.version)).toEqual([1]);
+    expect(await w.svc.get(ADMIN, v2.id)).toMatchObject({ newestVersion: 2, newestApproved: 1 });
+    await w.svc.approve(ADMIN, v2.id, v2.rev);
     const list = await w.svc.list(staff('user1'));
     expect(list.map((r) => [r.id, r.version, r.versions])).toEqual([[v2.id, 2, 2]]);
     expect((await w.svc.versions(staff('user1'), c)).map((r) => r.version)).toEqual([2, 1]);
     const one = await w.svc.get(staff('user1'), c);
-    expect(one.can).toEqual({ edit: false, build: false, send: false });
+    expect(one.can).toEqual({ edit: false, approve: false, build: false, send: false });
     expect(one.newestVersion).toBe(2);
     expect(JSON.stringify(one.content)).not.toContain('workload');
   });
@@ -488,5 +496,96 @@ describe('who sees a consolidated report', () => {
     expect('recipientCount' in (await w.svc.get(manager('mgrF'), f))).toBe(false);
     await w.settings('company:co-c', {}, []);
     expect((await w.svc.get(ADMIN, c)).recipientCount).toBe(0);
+  });
+});
+
+describe('approve and lock (owner, 21 Dec 2026)', () => {
+  const EDIT = { highlights: [{ text: 'A strong month for Contoso HQ.', source: { kind: 'project', id: 'p1' } }] };
+  async function draft() {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    const m = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    return { w, m };
+  }
+
+  it('an approved version refuses every change, a late AI answer included; a correction is a new draft with the same note', async () => {
+    const { w, m } = await draft();
+    const noted = await w.svc.editNotes(ADMIN, m.id, { note: '  Read page 4 first. ', decisions: 'Approve the crane.', rev: m.rev });
+    expect(noted).toMatchObject({ state: 'DRAFT', note: 'Read page 4 first.', decisions: 'Approve the crane.' });
+    const a = await w.svc.approve({ id: 'admin2', roles: ['ADMIN'] }, m.id, noted.rev);
+    expect(a).toMatchObject({ state: 'APPROVED', approvedBy: 'Acme admin2', builtBy: 'Acme admin1', can: { edit: false, approve: false, send: true } });
+    expect(w.cancelled).toContain(m.id);
+    const before = structuredClone(await w.mem.store.managementReport(m.id));
+    const LOCKED = { status: 409, code: 'REPORT_LOCKED' };
+    await expect(w.svc.editSummary(ADMIN, m.id, EDIT, a.rev)).rejects.toMatchObject(LOCKED);
+    await expect(w.svc.editNotes(ADMIN, m.id, { note: 'x', rev: a.rev })).rejects.toMatchObject(LOCKED);
+    await expect(w.svc.regenerate(ADMIN, m.id, 'ar')).rejects.toMatchObject(LOCKED);
+    w.setAnswer({ highlights: [{ text: 'Contoso HQ finished 5 tasks.', kind: 'project', id: 'p1' }] });
+    expect(await w.runJob(w.jobs[0]!)).toEqual({ outcome: 'DISCARDED' });
+    expect(await w.mem.store.managementReport(m.id)).toEqual(before);
+    const v2 = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    expect(v2).toMatchObject({ version: 2, state: 'DRAFT', note: 'Read page 4 first.', decisions: 'Approve the crane.' });
+    expect(await w.mem.store.managementReport(m.id)).toEqual(before);
+  });
+
+  it('two administrators approve at once: one does, the other is told who did', async () => {
+    const { w, m } = await draft();
+    const both = await Promise.allSettled([w.svc.approve(ADMIN, m.id, m.rev), w.svc.approve({ id: 'admin2', roles: ['ADMIN'] }, m.id, m.rev)]);
+    expect(both.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect((both[1] as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: 'ALREADY_APPROVED', message: 'Acme admin1 already approved this version.' });
+    expect(w.audits.filter((x) => x.action === 'management.approve')).toHaveLength(1);
+  });
+
+  it('only the copy that was read is approved or changed', async () => {
+    const { w, m } = await draft();
+    const e = await w.svc.editSummary(ADMIN, m.id, EDIT, m.rev);
+    expect(e.rev).toBeGreaterThan(m.rev);
+    const STALE = { status: 409, code: 'REPORT_CHANGED' };
+    await expect(w.svc.approve(ADMIN, m.id, m.rev)).rejects.toMatchObject(STALE);
+    await expect(w.svc.editSummary(ADMIN, m.id, EDIT, m.rev)).rejects.toMatchObject(STALE);
+    await expect(w.svc.editNotes(ADMIN, m.id, { note: 'x', rev: m.rev })).rejects.toMatchObject(STALE);
+    await expect(w.svc.editNotes(ADMIN, m.id, { note: 'x'.repeat(4001), rev: e.rev })).rejects.toMatchObject({ status: 400 });
+    await expect(w.svc.approve(staff('user1'), m.id, e.rev)).rejects.toMatchObject({ status: 404 });
+    expect((await w.svc.approve(ADMIN, m.id, e.rev)).state).toBe('APPROVED');
+  });
+
+  it('a report made before approvals stays readable by its list, and may be approved', async () => {
+    const { w, m } = await draft();
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    w.mem.patchManagement(m.id, { needsApproval: false });
+    expect(await w.svc.get(staff('user1'), m.id)).toMatchObject({ state: 'LEGACY', approvedAt: null });
+    await expect(w.svc.send(ADMIN, m.id)).rejects.toMatchObject({ code: 'NOT_APPROVED' });
+    expect((await w.svc.approve(ADMIN, m.id, m.rev)).state).toBe('APPROVED');
+  });
+});
+
+describe('the cards (overview)', () => {
+  it('counts what is handed in, pending, overdue and approved, as the reports are', async () => {
+    const w = world({
+      reports: [
+        rep('a', 'project:p1', 'APPROVED'),
+        rep('b', 'department:eng', 'UNDER_REVIEW'),
+        rep('c', 'department:hr', 'RETURNED', { dueOn: '2027-04-01' }),
+        // Reopened after it was approved: pending again, never overdue.
+        rep('d', 'project:p2', 'RETURNED', { dueOn: '2027-04-01', reopenCount: 1 }),
+      ],
+    });
+    expect(await w.svc.overview(ADMIN, 'all', '2027-03')).toEqual({ scopeKey: 'all', month: '2027-03', expected: 4, projects: 2, departments: 2, submitted: 2, pending: 2, overdue: 1, approved: 1, percent: 50 });
+    // A company's cards count its own reports only (the shared department is on "All companies").
+    expect(await w.svc.overview(ADMIN, 'company:co-c', '2027-03')).toMatchObject({ expected: 2, projects: 1, departments: 1, submitted: 2, pending: 0, percent: 100 });
+    expect(await w.svc.overview(ADMIN, 'all', '2027-01')).toMatchObject({ expected: 0, percent: null });
+    await expect(w.svc.overview(manager('mgrC'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.overview(ADMIN, 'company:nope', '2027-03')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('company separation in the 12 sections', () => {
+  it('a company’s report never holds another company’s name or words', async () => {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED', { answers: { f_done: '<p>Joint site.</p>' } }), rep('ft', 'project:p2', 'APPROVED', { answers: { f_done: '<p>Secret of Fabrikam Tower.</p>' } }), rep('old', 'project:p2', 'APPROVED', { month: '2027-02', answers: { f_done: '<p>Secret of Fabrikam Tower.</p>' } })] });
+    const c = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    expect(JSON.stringify(c)).not.toMatch(/Fabrikam/);
+    expect(c.content.companies!.map((x) => x.name)).toEqual(['Contoso']);
+    const all = await w.svc.build(ADMIN, 'all', '2027-03');
+    expect(all.content.companies!.map((x) => [x.name, x.approved])).toEqual([['Contoso', 1], ['Fabrikam', 2]]);
+    expect(all.content).not.toHaveProperty('earlier');
   });
 });

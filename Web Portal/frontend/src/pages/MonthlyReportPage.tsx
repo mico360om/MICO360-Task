@@ -365,7 +365,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
   }
   if (!d) {
     return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3" aria-hidden="true">
+      <div className="flex w-full flex-col gap-3" aria-hidden="true">
         <div className="skeleton h-10 w-2/3 rounded-lg" />
         <div className="skeleton h-10 w-64 rounded-full" />
         <div className="skeleton h-56 rounded-xl" />
@@ -392,7 +392,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
     : '';
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3" data-monthly-report-page>
+    <div className="flex w-full flex-col gap-3" data-monthly-report-page>
       <Breadcrumbs items={[{ label: t('Monthly reports'), to: '/monthly-reports' }, { label: <bdi>{r.name}</bdi> }]} />
       <header className="flex flex-col gap-2">
         <PageHeader wrap title={<><bdi>{r.name || t('Monthly report')}</bdi> · <span className="whitespace-nowrap">{monthLabel(r.month)}</span></>} />

@@ -66,7 +66,7 @@ describe('policy kinds', () => {
   });
 
   it('monthly reports (20 Dec 2026): one kind of nine types, bell and push on, email off (and not barred), not required', () => {
-    expect(KIND_TYPES.monthlyReports).toEqual(['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY']);
+    expect(KIND_TYPES.monthlyReports).toEqual(['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY', 'MANAGEMENT_REPORT_APPROVAL']);
     for (const t of KIND_TYPES.monthlyReports) expect(policyKindOfType(t)).toBe('monthlyReports');
     expect(DEFAULT_POLICY.channels.monthlyReports).toEqual({ bell: true, push: true, email: false });
     expect(DEFAULT_POLICY.required).not.toContain('monthlyReports');

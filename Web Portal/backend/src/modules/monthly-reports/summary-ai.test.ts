@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { buildContent } from './consolidate';
 import type { ReportFigures } from './report-figures';
 import type { ReportRow } from './report-store';
-import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_PARTS, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem } from './summary-ai';
+import { acceptSummary, AI_PARTS, checkEditedSummary, plainSummary, SUMMARY_PARTS, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem } from './summary-ai';
 import type { TemplateSection } from './template-rules';
 
 const SECTIONS: TemplateSection[] = [
@@ -163,6 +163,6 @@ describe('checkEditedSummary', () => {
 describe('the AI’s instructions', () => {
   it('ask for JSON in the language, with a simple schema', () => {
     expect(summarySystem('ar')).toContain('Arabic');
-    expect(Object.keys((SUMMARY_SCHEMA.schema as { properties: object }).properties)).toEqual([...SUMMARY_PARTS]);
+    expect(Object.keys((SUMMARY_SCHEMA.schema as { properties: object }).properties)).toEqual([...AI_PARTS]);
   });
 });

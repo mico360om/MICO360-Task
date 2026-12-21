@@ -183,7 +183,7 @@ export function ReportTemplateBuilderPage() {
 
   return (
     <AnnounceProvider>
-    <div className="mx-auto w-full max-w-7xl" data-template-builder>
+    <div className="w-full" data-template-builder>
       <Breadcrumbs items={[{ label: t('Monthly reports setup'), to: '/admin/monthly-reports' }, { label: tpl ? <bdi>{tpl.name}</bdi> : t('Template') }]} className="mb-2" />
       {q.isError ? (
         q.error instanceof ApiError && q.error.status === 404 ? <PageProblem title={t('This template isn’t here.')} message={t('It may have been deleted, or the link is wrong.')} backTo="/admin/monthly-reports" backLabel={t('Back to Monthly reports setup')} /> : <LoadError what={t('the template')} onRetry={() => void q.refetch()} />

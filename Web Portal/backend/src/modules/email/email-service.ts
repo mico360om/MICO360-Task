@@ -413,8 +413,8 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
      * An email already built elsewhere (the daily task emails), logged under its own template name.
      * 'suppressed': the address is blocked after a bounce or spam complaint, so nothing was sent.
      */
-    sendPrepared: (template: string, email: string, content: EmailContent, opts?: { fromName?: string }): Promise<DeliveryResult> =>
-      deliverResult(template, email, content, { ...sender(opts), retry: false }),
+    sendPrepared: (template: string, email: string, content: EmailContent, opts?: { fromName?: string; attachments?: EmailAttachment[] }): Promise<DeliveryResult> =>
+      deliverResult(template, email, content, { ...sender(opts), ...(opts?.attachments?.length ? { attachments: opts.attachments } : {}), retry: false }),
 
     // Meetings — invitations, reminders, cancellations, minutes (with .ics / PDF attachments)
     sendMeetingInvite: async (email: string, params: MeetingEmailParams, ics: EmailAttachment, opts?: TemplateOptions) =>

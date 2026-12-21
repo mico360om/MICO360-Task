@@ -98,7 +98,7 @@ export function ManagementReportsPage() {
   const admin = !!access.data?.admin;
 
   return (
-    <div className="mx-auto w-full max-w-6xl" data-management-reports-page>
+    <div className="w-full" data-management-reports-page>
       <PageHeader title={t('Management reports')} eyebrow={t('Workspace')} subtitle={t('Each month’s consolidated report for management.')} />
       {admin ? <BuildCard /> : null}
       <div className="mb-3 flex flex-wrap items-end justify-end gap-2">

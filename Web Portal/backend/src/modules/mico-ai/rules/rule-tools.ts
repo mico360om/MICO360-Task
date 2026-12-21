@@ -87,7 +87,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   readyToStart: 'the last earlier task of a task assigned to you was finished, so it is ready to start',
   birthdayGreeting: 'your own birthday greeting, on your birthday',
   birthdays: 'the daily list of colleagues’ birthdays in your companies (your close circle first)',
-  monthlyReports: 'a monthly report notice: a report opened, due, overdue, submitted, waiting for your review, returned, approved or reopened, or a management report ready',
+  monthlyReports: 'a monthly report notice: a report opened, due, overdue, submitted, waiting for your review, returned, approved or reopened, or a management report ready, or (administrators) waiting for approval before it can be sent',
 };
 const OTHER_TYPES: Record<string, string> = {
   CHAT_MESSAGE: 'a direct chat message to you',

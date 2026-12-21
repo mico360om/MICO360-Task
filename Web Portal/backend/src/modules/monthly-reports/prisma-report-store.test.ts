@@ -14,7 +14,7 @@ const raw1020 = Object.assign(new Error("Raw query failed. Code: `1020`. Message
 const notFound = Object.assign(new Error('Record not found'), { name: 'PrismaClientKnownRequestError', code: 'P2025' });
 
 const at = new Date('2027-04-10T06:00:00Z');
-const row = { scopeKey: 'company:co-c', companyId: 'co-c', month: '2027-03', content: { cover: {} }, summary: null, summarySource: 'plain' as const, summaryLang: 'en' as const, inputsHash: 'a'.repeat(64), builtById: null, builtAuto: true };
+const row = { scopeKey: 'company:co-c', companyId: 'co-c', month: '2027-03', content: { cover: {} }, summary: null, summarySource: 'plain' as const, summaryLang: 'en' as const, inputsHash: 'a'.repeat(64), builtById: null, needsApproval: true, note: null, decisions: null, builtAuto: true };
 
 function fakePrisma(failures: unknown[]) {
   let tries = 0;

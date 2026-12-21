@@ -15,6 +15,8 @@ export const MONTHLY_REPORT_RETURNED = 'MONTHLY_REPORT_RETURNED';
 export const MONTHLY_REPORT_APPROVED = 'MONTHLY_REPORT_APPROVED';
 export const MONTHLY_REPORT_REOPENED = 'MONTHLY_REPORT_REOPENED';
 export const MANAGEMENT_REPORT_READY = 'MANAGEMENT_REPORT_READY';
+/** To administrators: automatic sending is due, but nobody has approved the report. */
+export const MANAGEMENT_REPORT_APPROVAL = 'MANAGEMENT_REPORT_APPROVAL';
 
 export const REPORT_NOTICE_TYPES = [
   MONTHLY_REPORT_OPEN,
@@ -26,6 +28,7 @@ export const REPORT_NOTICE_TYPES = [
   MONTHLY_REPORT_APPROVED,
   MONTHLY_REPORT_REOPENED,
   MANAGEMENT_REPORT_READY,
+  MANAGEMENT_REPORT_APPROVAL,
 ] as const;
 export type ReportNoticeType = (typeof REPORT_NOTICE_TYPES)[number];
 
@@ -84,5 +87,7 @@ export function reportNotice(type: ReportNoticeType, ctx: ReportNoticeContext): 
       return { title: title('Monthly report reopened'), body: pick(ctx.by, 'The {month} {year} report for {target} was reopened by {by} for changes.', 'The {month} {year} report for {target} was reopened for changes.') };
     case MANAGEMENT_REPORT_READY:
       return { title: title('Management report ready'), body: fill('The {target} management report for {month} {year} is ready to read.', v) };
+    case MANAGEMENT_REPORT_APPROVAL:
+      return { title: title('Management report waiting for approval'), body: fill('The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.', v) };
   }
 }

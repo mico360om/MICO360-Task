@@ -26,6 +26,8 @@ export interface UserDataExport {
   micoAiChats: unknown[];
   /** Monthly reports this person submitted or approved: month, target and status only. */
   monthlyReports: unknown[];
+  /** Management reports this person prepared, approved or was sent: month and version only (never the other people). */
+  managementReports: unknown[];
 }
 
 export type DataExporter = (userId: string) => Promise<UserDataExport | null>;
@@ -148,6 +150,13 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         orderBy: [{ month: 'desc' }, { id: 'desc' }],
       }),
     ]);
+    // Prepared or approved by them, or sent to them (their own row of the sending only).
+    const managementReports = await prisma.managementReport.findMany({
+      where: { OR: [{ builtById: userId }, { approvedById: userId }, { sends: { some: { people: { some: { userId } } } } }] },
+      select: { month: true, version: true, builtById: true, approvedById: true, sends: { where: { people: { some: { userId } } }, select: { sentAt: true, people: { where: { userId }, select: { role: true, email: true, via: true, result: true } } }, orderBy: { sentAt: 'desc' } } },
+      take: MAX_ROWS,
+      orderBy: [{ month: 'desc' }, { id: 'desc' }],
+    });
     const [projectNames, departmentNames] = await Promise.all([
       prisma.project.findMany({ where: { id: { in: monthlyReports.map((r) => r.projectId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
       prisma.department.findMany({ where: { id: { in: monthlyReports.map((r) => r.departmentId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
@@ -176,6 +185,13 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         status: r.status,
         iSubmitted: r.submittedById === userId,
         iApproved: r.approvedById === userId,
+      })),
+      managementReports: managementReports.map((r) => ({
+        month: r.month,
+        version: r.version,
+        iPrepared: r.builtById === userId,
+        iApproved: r.approvedById === userId,
+        sentToMe: r.sends.flatMap((s) => s.people.map((p) => ({ sentAt: s.sentAt, ...p }))),
       })),
     };
   };

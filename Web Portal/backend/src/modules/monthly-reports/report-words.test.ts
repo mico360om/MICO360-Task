@@ -16,7 +16,7 @@ describe('monthly report notices', () => {
     expect(monthName('nonsense')).toBe('nonsense');
   });
 
-  it('the nine types are the policy kind’s types', () => {
+  it('the types are the policy kind’s types', () => {
     expect([...REPORT_NOTICE_TYPES]).toEqual([...KIND_TYPES.monthlyReports]);
   });
 

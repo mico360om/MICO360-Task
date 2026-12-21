@@ -30,7 +30,8 @@ import type { SetupService, SetupViewer } from './setup-service';
  *   PUT    /monthly-reports/assignments/:id           change one
  *   GET    /monthly-reports/options                   the pickers: live projects, active departments, staff, templates, companies
  *   GET    /monthly-reports/settings/:scopeKey        a consolidated report's settings and distribution list
- *   PUT    /monthly-reports/settings/:scopeKey        save them (the list is replaced)
+ *   PUT    /monthly-reports/settings/:scopeKey        save them (the lists are replaced)
+ *   POST   /monthly-reports/settings/:scopeKey/preview  who the report would go to with these settings (nothing is saved)
  *
  * Clients (and guests, who never sign in) are refused everywhere.
  */
@@ -76,7 +77,10 @@ const settingsBody = z
     autoBuild: z.boolean(),
     autoSend: z.boolean(),
     autoAi: z.boolean().optional(),
+    attachPdf: z.boolean().optional(),
     distribution: z.object({ admins: z.boolean(), managers: z.boolean(), userIds: ids }).strict(),
+    cc: z.object({ userIds: ids, emails: z.array(z.object({ email: z.string().max(400), name: z.string().max(400) }).strict()).max(200) }).strict().optional(),
+    previewKey: z.string().max(64).optional(),
   })
   .strict();
 
@@ -121,5 +125,6 @@ export async function registerMonthlyReportSetupRoutes(app: FastifyInstance, dep
 
   app.get('/monthly-reports/options', admin, async (req) => ({ data: await service.options(viewer(req)) }));
   app.get('/monthly-reports/settings/:scopeKey', admin, async (req) => ({ data: await service.getSettings(viewer(req), scopeParam.parse(req.params).scopeKey) }));
+  app.post('/monthly-reports/settings/:scopeKey/preview', admin, async (req) => ({ data: await service.previewSettings(viewer(req), scopeParam.parse(req.params).scopeKey, settingsBody.parse(req.body ?? {})) }));
   app.put('/monthly-reports/settings/:scopeKey', admin, async (req) => ({ data: await service.saveSettings(viewer(req), scopeParam.parse(req.params).scopeKey, settingsBody.parse(req.body ?? {})) }));
 }

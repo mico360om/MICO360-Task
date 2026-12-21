@@ -1,5 +1,5 @@
 import type { ApiClient } from '../lib/api-client';
-import type { GoesTo } from '../lib/report-sections';
+import type { GoesTo, ReportSectionKey } from '../lib/report-sections';
 import { MONTHLY_ACCESS_KEY, fetchMonthlyAccess } from './monthly-access';
 
 export { MONTHLY_ACCESS_KEY, fetchMonthlyAccess, type MonthlyAccess } from './monthly-access';
@@ -181,8 +181,59 @@ export interface ScopeSettings {
    */
   aiBy?: { id: string; name: string; active: boolean } | null;
   distribution: Distribution;
-  /** Named people who no longer have access (moved to another company, or no longer active): never sent it. */
+  /** Named people (the list's and the CC's) who no longer have access: never sent it. */
   noAccess?: Array<{ id: string; name: string }>;
+  /** Copies: staff, and outside email addresses (always the PDF, never a sign-in link). */
+  cc?: CcList;
+  /** Attach the PDF to the emails (off by default: a sign-in link only). */
+  attachPdf?: boolean;
+  /** The next automatic sending, whether the switch is on or not. */
+  next?: NextSending;
+}
+
+export interface CcList {
+  userIds: string[];
+  emails: Array<{ email: string; name: string }>;
+}
+/** The month that would go next by itself: its day (`due`: the day has come), and its version (null: not built yet). */
+export interface NextSending {
+  month: string;
+  on: string;
+  due: boolean;
+  version: number | null;
+  approved: boolean;
+}
+
+export type SendVia = 'LINK' | 'PDF' | 'LINK_PDF' | 'NONE';
+export type SkipReason = 'left' | 'no_email' | 'no_company' | 'same_address' | 'file_too_large' | 'blocked' | 'not_accepted';
+export interface PlanPerson {
+  userId: string | null;
+  name: string;
+  email: string;
+  role: 'TO' | 'CC';
+  via: SendVia;
+  reason?: SkipReason;
+}
+/** Who a report goes to: worked out by the code that sends it (distribution.ts distributionPlan). */
+export interface DistributionPlan {
+  people: PlanPerson[];
+  skipped: PlanPerson[];
+  attachPdf: boolean;
+  /** The PDF is over the limit, so it isn't attached. */
+  tooLarge: boolean;
+  /** Names this list: a confirm on an older one is refused (409 DISTRIBUTION_CHANGED). */
+  key: string;
+}
+export interface SettingsPreview extends DistributionPlan {
+  scopeKey: string;
+  next: NextSending;
+}
+export interface SendPreview extends DistributionPlan {
+  scopeKey: string;
+  scopeName: string;
+  month: string;
+  version: number;
+  approved: boolean;
 }
 
 export interface SettingsInput {
@@ -191,6 +242,11 @@ export interface SettingsInput {
   autoSend: boolean;
   autoAi: boolean;
   distribution: Distribution;
+  /** Left out: they stay as they are. */
+  cc?: CcList;
+  attachPdf?: boolean;
+  /** Turning automatic sending on names the preview it was confirmed on. */
+  previewKey?: string;
 }
 
 export const REPORT_STATUSES = ['PENDING', 'DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED', 'APPROVED'] as const;
@@ -403,6 +459,8 @@ export interface CondensedNumber {
   change: number | null;
   arrow: 'up' | 'down' | 'same' | null;
   good: boolean | null;
+  /** One of the 12 sections shows it already. */
+  routed?: boolean;
 }
 
 export interface CondensedText {
@@ -412,6 +470,47 @@ export interface CondensedText {
   text: string;
   /** The answer was longer. */
   cut: boolean;
+  /** One of the 12 sections shows it already. */
+  routed?: boolean;
+}
+
+/** One answer as a section shows it: exactly one of text, day, yes, items, number or table (management-sections.ts). */
+export interface EntryField {
+  fieldId: string;
+  type: FieldType;
+  label: string;
+  text?: string;
+  cut?: boolean;
+  day?: string;
+  yes?: boolean;
+  items?: string[];
+  number?: { value: number; last: number | null; target: number | null; rag: 'green' | 'amber' | 'red' | null; change: number | null; good: boolean | null; currency?: string };
+  table?: { columns: string[]; rows: string[][]; more: number };
+}
+/** What one template section of one approved report gave. */
+export interface SectionEntry {
+  reportId: string;
+  targetKey: string;
+  kind: TargetKind;
+  id: string;
+  name: string;
+  title: string;
+  fields: EntryField[];
+}
+export interface CompanyRow {
+  /** Null: the departments every company shares. */
+  companyId: string | null;
+  name: string;
+  reports: number;
+  approved: number;
+  overdue: number;
+  tasksFinished: number;
+  tasksOverdue: number;
+  milestonesDue: number;
+  milestonesFinished: number;
+  healthGreen: number;
+  healthAmber: number;
+  healthRed: number;
 }
 
 /** A report's figures as the consolidated report keeps them (training and workload never). */
@@ -458,9 +557,14 @@ export interface ManagementContent {
   departments: CondensedReport[];
   monthOnMonth: MonthOnMonthRow[];
   missing: MissingReport[];
+  /** What the approved reports gave to sections 3 to 12 (absent: built before the 12 sections). */
+  sections?: Partial<Record<ReportSectionKey, SectionEntry[]>>;
+  /** Company-wise performance: the scope's own companies only. */
+  companies?: CompanyRow[];
 }
 
-export const SUMMARY_PARTS = ['highlights', 'challenges', 'risks', 'delays', 'recommendations'] as const;
+/** A summary saved before 21 Dec 2026 has only five of these: read a part with `?? []`. */
+export const SUMMARY_PARTS = ['highlights', 'challenges', 'risks', 'delays', 'recurring', 'kpiChanges', 'attention', 'recommendations', 'priorities'] as const;
 export type SummaryPart = (typeof SUMMARY_PARTS)[number];
 export type SummarySourceKind = 'project' | 'department' | 'scope';
 
@@ -468,13 +572,20 @@ export interface SummaryItem {
   text: string;
   /** What it came from: a project, a department, or the whole report (kind 'scope', id = the scope key). */
   source: { kind: SummarySourceKind; id: string; name: string };
+  /** A recurring problem: every report it came from. */
+  places?: Array<{ kind: SummarySourceKind; id: string; name: string; month: string }>;
 }
+/** An item as PUT /summary wants it. */
+export type SummaryBody = Record<SummaryPart, Array<{ text: string; source: { kind: SummarySourceKind; id: string }; places?: Array<{ kind: SummarySourceKind; id: string; month: string }> }>>;
 
 /** The summary; `aiOrigin` on an administrator's edit of the AI's wording. */
 export type ManagementSummary = Record<SummaryPart, SummaryItem[]> & { aiOrigin?: boolean };
 
 /** none: no summary yet; plain: worked out by the server; ai: the AI's wording; edited: an administrator's edit. */
 export type SummarySourceValue = 'none' | 'plain' | 'ai' | 'edited';
+
+/** LEGACY: made before approvals existed (it may still be approved). */
+export type ManagementState = 'DRAFT' | 'APPROVED' | 'SENT' | 'LEGACY';
 
 /** One version of a consolidated report, as lists show it. */
 export interface ManagementReportMeta {
@@ -487,6 +598,13 @@ export interface ManagementReportMeta {
   builtAt: string;
   builtAuto: boolean;
   builtById: string | null;
+  /** Who prepared it (null: automatic). */
+  builtBy: string | null;
+  state: ManagementState;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  /** Null: not sent. `failed` null: a sending made before each person was recorded. */
+  distribution: { times: number; at: string; recipients: number; failed: number | null } | null;
   summarySource: SummarySourceValue;
   summaryLang: TemplateLang;
   /** "Prepared with AI": the AI's wording, or an administrator's edit of it. */
@@ -508,15 +626,35 @@ export interface ManagementSend {
   auto: boolean;
   recipients: number;
   version: number;
+  /** Administrators only: each person, and what happened. */
+  people?: Array<{ name: string; email: string; role: 'TO' | 'CC'; via: SendVia; result: 'SENDING' | 'SENT' | 'QUEUED' | 'FAILED' | 'SKIPPED'; reason: SkipReason | null }>;
+}
+
+/** The administrators' cards for one company and month (GET /management-reports/overview). */
+export interface ReportingOverview {
+  scopeKey: string;
+  month: string;
+  expected: number;
+  projects: number;
+  departments: number;
+  submitted: number;
+  pending: number;
+  overdue: number;
+  approved: number;
+  percent: number | null;
 }
 
 export interface ManagementReportDetail extends ManagementReportMeta {
-  builtBy: string | null;
   newestVersion: number;
+  newestApproved: number | null;
+  /** The save counter: an edit or approval names the copy it was made on (409 REPORT_CHANGED). */
+  rev: number;
+  note: string | null;
+  decisions: string | null;
   content: ManagementContent;
   summary: ManagementSummary | null;
   sends: ManagementSend[];
-  can: { edit: boolean; build: boolean; send: boolean };
+  can: { edit: boolean; approve: boolean; build: boolean; send: boolean };
   /** Administrators only: how many people "Send to management" would reach now. */
   recipientCount?: number;
 }
@@ -549,6 +687,7 @@ export const MONTHLY_REPORT_KEYS = {
   managementList: (month?: string) => ['management-reports', 'list', month ?? ''] as const,
   managementReport: (id: string) => ['management-reports', 'report', id] as const,
   managementVersions: (id: string) => ['management-reports', 'report', id, 'versions'] as const,
+  overview: (scopeKey: string, month: string) => ['management-reports', 'list', 'overview', scopeKey, month] as const,
 };
 
 const enc = encodeURIComponent;
@@ -586,6 +725,8 @@ export function monthlyReportsApi(client: ApiClient) {
     settings: (scopeKey: string) => client.get<{ data: ScopeSettings }>(`/monthly-reports/settings/${enc(scopeKey)}`).then((r) => r.data),
     saveSettings: (scopeKey: string, input: SettingsInput) => client.put<{ data: ScopeSettings }>(`/monthly-reports/settings/${enc(scopeKey)}`, input).then((r) => r.data),
 
+    previewSettings: (scopeKey: string, input: Pick<SettingsInput, 'consolidationDay' | 'attachPdf' | 'distribution' | 'cc'>) => client.post<{ data: SettingsPreview }>(`/monthly-reports/settings/${enc(scopeKey)}/preview`, input).then((r) => r.data),
+
     // ---------------------------------------------------------------- one report
     list: (q: { month?: string; status?: ReportStatus; scope?: ListScope } = {}) => client.get<{ data: MonthlyReportListItem[] }>(`/monthly-reports${query(q)}`).then((r) => r.data),
     report: (id: string) => client.get<{ data: MonthlyReportDetail }>(rep(id)).then((r) => r.data),
@@ -617,9 +758,13 @@ export function monthlyReportsApi(client: ApiClient) {
     managementReport: (id: string) => client.get<{ data: ManagementReportDetail }>(mgmt(id)).then((r) => r.data),
     managementVersions: (id: string) => client.get<{ data: ManagementReportMeta[] }>(`${mgmt(id)}/versions`).then((r) => r.data),
     build: (scopeKey: string, month: string) => client.post<{ data: ManagementReportDetail }>('/management-reports/build', { scopeKey, month }).then((r) => r.data),
-    editSummary: (id: string, summary: Record<SummaryPart, Array<{ text: string; source: { kind: SummarySourceKind; id: string } }>>) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary`, { summary }).then((r) => r.data),
+    overview: (scopeKey: string, month: string) => client.get<{ data: ReportingOverview }>(`/management-reports/overview${query({ scopeKey, month })}`).then((r) => r.data),
+    editSummary: (id: string, summary: SummaryBody, rev: number) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary`, { summary, rev }).then((r) => r.data),
+    editNotes: (id: string, input: { note?: string | null; decisions?: string | null; rev: number }) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/notes`, input).then((r) => r.data),
+    approveManagement: (id: string, rev: number) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/approve`, { rev }).then((r) => r.data),
+    sendPreview: (id: string) => client.get<{ data: SendPreview }>(`${mgmt(id)}/distribution`).then((r) => r.data),
     regenerate: (id: string, lang: TemplateLang) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary/regenerate`, { lang }).then((r) => r.data),
     pdf: (id: string) => client.getBlob(`${mgmt(id)}/pdf`),
-    send: (id: string) => client.post<{ data: ManagementSendResult }>(`${mgmt(id)}/send`, {}).then((r) => r.data),
+    send: (id: string, previewKey: string) => client.post<{ data: ManagementSendResult }>(`${mgmt(id)}/send`, { previewKey }).then((r) => r.data),
   };
 }

@@ -1,9 +1,10 @@
 /**
  * Monthly reports (design §4 "Distribution", §7 "Access and figures"): a consolidated monthly management report as a
- * PDF, in the house style — the cover (the company's logo), a contents page with page numbers, the summary ("Prepared
- * with AI" when it is the AI's wording or an administrator's edit of it), KPIs at a glance, each approved project and
- * department report condensed, the month-on-month table and bars, and what is missing; "Figures as at {date}" on the
- * cover. Pure: the caller gives the content, the summary and the brand.
+ * PDF, in the house style — the cover (the company's logo; draft or approved, by whom), a contents page with page
+ * numbers, the 12 sections (section-targets.ts) and what is missing; "Figures as at {date}" on the cover. A report made
+ * before 21 Dec 2026 has no 12 sections and keeps its own six (summary, KPIs, projects, departments, month on month,
+ * missing). "Prepared with AI" when the summary is the AI's wording or an administrator's edit of it. Pure: the caller
+ * gives the content, the summary and the brand.
  *
  * The words: the labels the content stores in English (tile labels, "All companies", status words) are translated by
  * key here; what people wrote (names, field labels and answers) is printed as written. Counts only: the content has
@@ -22,7 +23,9 @@ import { ALL_SCOPE, type Condensed, type ManagementContent } from './consolidate
 import type { HealthRag } from './report-figures';
 import type { ReportStatusValue, TemplateLang } from './report-store';
 import { monthName } from './report-words';
-import { SUMMARY_PARTS, STATUS_WORD, type ManagementSummary, type SummaryPart } from './summary-ai';
+import type { EntryField, SectionEntry } from './management-sections';
+import { REPORT_SECTIONS, SECTION_TITLES, type FedSection, type ReportSectionKey } from './section-targets';
+import { SUMMARY_PARTS, STATUS_WORD, type ManagementSummary, type SummaryItem, type SummaryPart } from './summary-ai';
 
 export interface ManagementPdfMeta {
   /** The language the PDF is made in (the report's summary language). */
@@ -40,11 +43,20 @@ export interface ManagementPdfMeta {
   aiMarked: boolean;
   /** The site's time zone, for the build time (default UTC). */
   timeZone?: string;
+  /** DRAFT: not approved yet (said on the cover and every page). LEGACY: made before approvals. */
+  state?: 'DRAFT' | 'APPROVED' | 'LEGACY';
+  preparedBy?: string | null;
+  builtAuto?: boolean;
+  approvedBy?: string | null;
+  approvedAt?: Date | null;
+  /** The administrators' own words. */
+  note?: string | null;
+  decisions?: string | null;
 }
 
-export type PdfSectionKey = 'summary' | 'kpis' | 'projects' | 'departments' | 'monthOnMonth' | 'missing';
+export type PdfSectionKey = ReportSectionKey | 'kpis' | 'departments' | 'monthOnMonth' | 'missing';
 
-/** The sections after the cover and the contents page, in order, with their English titles (catalog keys, context mrPdf). */
+/** A report made before the 12 sections: its sections after the contents page, with their English titles (catalog keys, context mrPdf). */
 export const PDF_SECTIONS: ReadonlyArray<{ key: PdfSectionKey; title: string }> = [
   { key: 'summary', title: 'Summary' },
   { key: 'kpis', title: 'KPIs at a glance' },
@@ -54,12 +66,21 @@ export const PDF_SECTIONS: ReadonlyArray<{ key: PdfSectionKey; title: string }> 
   { key: 'missing', title: 'What is missing' },
 ];
 
+/** The 12 sections, numbered, and what is missing. */
+export const PDF_SECTIONS_12: ReadonlyArray<{ key: PdfSectionKey; title: string }> = [...REPORT_SECTIONS.map((key) => ({ key, title: SECTION_TITLES[key] })), { key: 'missing', title: 'What is missing' }];
+/** The sections this report has. */
+export const pdfSections = (c: ManagementContent) => (c.sections ? PDF_SECTIONS_12 : PDF_SECTIONS);
+
 const PART_TITLE: Record<SummaryPart, string> = {
   highlights: 'Highlights',
   challenges: 'Challenges',
   risks: 'Risks',
   delays: 'Delays',
+  recurring: 'Recurring problems',
+  kpiChanges: 'Significant KPI changes',
+  attention: 'Matters for management',
   recommendations: 'Recommendations',
+  priorities: 'Priorities for next month',
 };
 
 const RAG_WORD: Record<HealthRag, string> = { GREEN: 'On track', AMBER: 'At risk', RED: 'In trouble' };
@@ -110,9 +131,15 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
     ...(meta.logo ? { logo: meta.logo } : {}),
     ...(meta.lang === 'ar' ? { lang: 'ar' as const } : {}),
   });
+  const sections = pdfSections(content);
+  const titleOf = (key: PdfSectionKey) => {
+    const i = sections.findIndex((s) => s.key === key);
+    const word = W.w(sections[i]!.title);
+    return content.sections && key !== 'missing' ? `${i + 1}. ${word}` : word;
+  };
   const pages: Partial<Record<PdfSectionKey, number>> = {};
   const section = (key: PdfSectionKey) => {
-    doc.heading(W.w(PDF_SECTIONS.find((s) => s.key === key)!.title), { topGap: 14 });
+    doc.heading(titleOf(key), { topGap: 14 });
     pages[key] = doc.pageCount;
   };
 
@@ -120,11 +147,13 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   const c = content.cover;
   doc.reportHeader({
     title,
-    subtitle: month,
+    subtitle: meta.state === 'DRAFT' ? `${month} — ${W.w('Draft, not approved yet')}` : month,
     details: [
       W.w('Version {version}', { version: meta.version }),
       W.w('Built {when}', { when: formatDateTime(meta.builtAt, tz, meta.lang) }),
       W.w('Figures as at {date}', { date: W.day(meta.figuresAt) }),
+      ...(meta.builtAuto ? [W.w('Prepared automatically')] : meta.preparedBy ? [W.w('Prepared by {name}', { name: W.own(meta.preparedBy) })] : []),
+      ...(meta.approvedAt ? [W.w('Approved by {name} on {when}', { name: W.own(meta.approvedBy ?? W.w('an administrator')), when: formatDateTime(meta.approvedAt, tz, meta.lang) })] : []),
     ],
   });
   doc.statTiles([
@@ -140,46 +169,118 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   doc.heading(W.w('Contents'), { topGap: 0 });
   doc.table(
     [{ header: W.w('Section') }, { header: W.w('Page'), align: 'right', nowrap: true }],
-    PDF_SECTIONS.map((s) => [W.w(s.title), pageNumbers?.[s.key] !== undefined ? String(pageNumbers[s.key]) : '0']),
+    sections.map((s) => [titleOf(s.key), pageNumbers?.[s.key] !== undefined ? String(pageNumbers[s.key]) : '0']),
     { wide: 0 },
   );
   doc.pageBreak();
 
-  // ── The summary ─────────────────────────────────────────────────────────────────────────────
-  section('summary');
-  if (meta.aiMarked) doc.text(W.w('Prepared with AI. Checked against the figures: every number and every project named comes from the approved reports.'), { size: 8, gap: 4, ...dir });
-  const parts = summary ? SUMMARY_PARTS.filter((p) => (summary[p] ?? []).length) : [];
-  if (!parts.length) doc.text(W.w('No summary.'), dir);
-  for (const p of parts) {
+  const ai = () => {
+    if (meta.aiMarked) doc.text(W.w('Prepared with AI. Checked against the figures: every number and every project named comes from the approved reports.'), { size: 8, gap: 4, ...dir });
+  };
+  const items = (list: readonly SummaryItem[]) => {
+    for (const item of list) doc.bullet(item.places?.length ? `${item.text} — ${placesText(item, content.cover.month, W)}` : item.text, dir);
+  };
+  const part = (p: SummaryPart) => {
+    if (!(summary?.[p] ?? []).length) return;
     doc.subheading(W.w(PART_TITLE[p]));
-    for (const item of summary![p]) doc.bullet(item.text, dir);
-  }
+    items(summary![p]);
+  };
+  const kpis = () => {
+    const tiles: StatTile[] = content.kpis.map((t) => ({ label: W.tile(t.label), value: String(t.value), tone: 'brand' }));
+    for (let i = 0; i < tiles.length; i += 4) doc.statTiles(tiles.slice(i, i + 4)).spacer(4);
+    doc.text(W.w('Totals over the approved project reports, each project counted once.'), { size: 8, ...dir });
+  };
+  const monthOnMonth = () => {
+    doc.table(
+      [{ header: W.w('Figure') }, { header: W.w('This month'), align: 'right', nowrap: true }, { header: W.w('Last month'), align: 'right', nowrap: true }, { header: W.w('Change'), align: 'right', nowrap: true }],
+      content.monthOnMonth.map((r) => [W.tile(r.label), num(r.now), num(r.last), signed(r.change)]),
+      { wide: 0 },
+    );
+    const bars = content.monthOnMonth.filter((r) => r.key !== 'projects' && r.key !== 'departments');
+    if (bars.some((r) => r.now > 0)) {
+      doc.subheading(W.w('This month'));
+      doc.barList(bars.map((r) => ({ label: W.tile(r.label), value: r.now })));
+    }
+  };
 
-  // ── KPIs at a glance ────────────────────────────────────────────────────────────────────────
-  section('kpis');
-  const tiles: StatTile[] = content.kpis.map((t) => ({ label: W.tile(t.label), value: String(t.value), tone: 'brand' }));
-  for (let i = 0; i < tiles.length; i += 4) doc.statTiles(tiles.slice(i, i + 4)).spacer(4);
-  doc.text(W.w('Totals over the approved project reports, each project counted once.'), { size: 8, ...dir });
+  if (!content.sections) {
+    // ── Made before the 12 sections ───────────────────────────────────────────────────────────
+    section('summary');
+    ai();
+    if (!SUMMARY_PARTS.some((p) => (summary?.[p] ?? []).length)) doc.text(W.w('No summary.'), dir);
+    for (const p of SUMMARY_PARTS) part(p);
+    section('kpis');
+    kpis();
+    section('projects');
+    if (!content.projects.length) doc.text(W.w('No approved project reports.'), dir);
+    for (const r of content.projects) condensedBlock(doc, r, W, dir);
+    section('departments');
+    if (!content.departments.length) doc.text(W.w('No approved department reports.'), dir);
+    for (const r of content.departments) condensedBlock(doc, r, W, dir);
+    section('monthOnMonth');
+    monthOnMonth();
+  } else {
+    // ── The 12 sections ───────────────────────────────────────────────────────────────────────
+    const missing = content.missing.map((m) => W.own(m.target.name)).filter(Boolean);
+    const nothing = () => {
+      doc.text(W.w('No approved report gave information for this section.'), dir);
+      if (missing.length) doc.text(W.w('Reports still missing: {names}.', { names: missing.join(W.lang === 'ar' ? '، ' : ', ') }), { size: 8, ...dir });
+    };
+    const given = (key: FedSection) => {
+      const list = content.sections![key] ?? [];
+      for (const e of list) entryBlock(doc, e, W, dir, true);
+      return list.length > 0;
+    };
+    const plain = (key: FedSection) => {
+      section(key);
+      if (!given(key)) nothing();
+    };
 
-  // ── Projects and departments ────────────────────────────────────────────────────────────────
-  section('projects');
-  if (!content.projects.length) doc.text(W.w('No approved project reports.'), dir);
-  for (const r of content.projects) condensedBlock(doc, r, W, dir);
-  section('departments');
-  if (!content.departments.length) doc.text(W.w('No approved department reports.'), dir);
-  for (const r of content.departments) condensedBlock(doc, r, W, dir);
+    section('summary');
+    if (meta.note) {
+      doc.subheading(W.w('Management note'));
+      doc.text(meta.note, { gap: 6 });
+    }
+    kpis();
+    ai();
+    for (const p of ['highlights', 'attention', 'kpiChanges', 'challenges', 'risks', 'delays', 'recommendations'] as const) part(p);
 
-  // ── Month on month ──────────────────────────────────────────────────────────────────────────
-  section('monthOnMonth');
-  doc.table(
-    [{ header: W.w('Figure') }, { header: W.w('This month'), align: 'right', nowrap: true }, { header: W.w('Last month'), align: 'right', nowrap: true }, { header: W.w('Change'), align: 'right', nowrap: true }],
-    content.monthOnMonth.map((r) => [W.tile(r.label), num(r.now), num(r.last), signed(r.change)]),
-    { wide: 0 },
-  );
-  const bars = content.monthOnMonth.filter((r) => r.key !== 'projects' && r.key !== 'departments');
-  if (bars.some((r) => r.now > 0)) {
-    doc.subheading(W.w('This month'));
-    doc.barList(bars.map((r) => ({ label: W.tile(r.label), value: r.now })));
+    section('companies');
+    const rows = content.companies ?? [];
+    if (rows.length)
+      doc.table(
+        [{ header: W.w('Company') }, ...['Reports approved', 'Tasks finished', 'Tasks overdue', 'Milestones finished', 'On track', 'At risk', 'In trouble'].map((h) => ({ header: W.w(h), align: 'right' as const }))],
+        rows.map((c) => [c.companyId ? W.own(c.name) : W.w('Shared departments'), W.w('{a} of {b}', { a: c.approved, b: c.reports }), String(c.tasksFinished), String(c.tasksOverdue), W.w('{a} of {b}', { a: c.milestonesFinished, b: c.milestonesDue }), String(c.healthGreen), String(c.healthAmber), String(c.healthRed)]),
+        { wide: 0 },
+      );
+    if (rows.length > 1) doc.text(W.w('A project shared by two companies counts for each of them.'), { size: 8, ...dir });
+    doc.subheading(W.w('Month on month'));
+    monthOnMonth();
+
+    section('achievements');
+    if (!content.departments.length) nothing();
+    for (const r of content.departments) ownBlock(doc, r, (content.sections.achievements ?? []).filter((e) => e.reportId === r.reportId), W, dir);
+    section('projects');
+    const others = (content.sections.projects ?? []).filter((e) => !content.projects.some((p) => p.reportId === e.reportId));
+    if (!content.projects.length && !others.length) nothing();
+    for (const r of content.projects) ownBlock(doc, r, (content.sections.projects ?? []).filter((e) => e.reportId === r.reportId), W, dir);
+    for (const e of others) entryBlock(doc, e, W, dir, true);
+    for (const key of ['hr', 'finance', 'operations', 'hse'] as const) plain(key);
+
+    section('challenges');
+    if ((summary?.recurring ?? []).length) part('recurring');
+    if (!given('challenges')) nothing();
+    plain('pending');
+
+    section('decisions');
+    if (meta.decisions) {
+      doc.subheading(W.w('Decisions asked from management'));
+      doc.text(meta.decisions, { gap: 6 });
+    }
+    if (!given('decisions') && !meta.decisions) nothing();
+    section('plans');
+    if ((summary?.priorities ?? []).length) part('priorities');
+    if (!given('plans')) nothing();
   }
 
   // ── What is missing ─────────────────────────────────────────────────────────────────────────
@@ -195,10 +296,51 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   return { pdf: doc.build(), pages: pages as Record<PdfSectionKey, number> };
 }
 
+/** Where a recurring problem was reported: the names, with the month when it isn't this one. */
+function placesText(item: SummaryItem, month: string, W: Words): string {
+  return (item.places ?? []).map((p) => (p.month === month ? W.own(p.name) : `${W.own(p.name)} (${monthName(p.month, W.lang)})`)).join(W.lang === 'ar' ? '، ' : ', ');
+}
+
+/** What one template section gave: whose it is, its title, then each answer. `named` false: under its own heading already. */
+function entryBlock(doc: PdfDocument, e: SectionEntry, W: Words, dir: { direction?: 'rtl' }, named: boolean) {
+  if (named) doc.subheading(W.own(e.name), { keepWith: 60 });
+  doc.text(W.own(e.title), { size: 8, gap: 2 });
+  const numbers = e.fields.filter((f) => f.number);
+  if (numbers.length)
+    doc.table(
+      [{ header: W.w('Field') }, { header: W.w('This month'), align: 'right', nowrap: true }, { header: W.w('Last month'), align: 'right', nowrap: true }, { header: W.w('Change'), align: 'right', nowrap: true }, { header: W.w('Target'), align: 'right', nowrap: true }],
+      numbers.map((f) => [W.own(f.number!.currency ? `${f.label} (${f.number!.currency})` : f.label), withUnit(f, f.number!.value), withUnit(f, f.number!.last), signed(f.number!.change), withUnit(f, f.number!.target)]),
+      { wide: 0 },
+    );
+  for (const f of e.fields) {
+    if (f.number) continue;
+    if (f.table) {
+      doc.text(W.own(f.label), { bold: true, gap: 2 });
+      doc.table(f.table.columns.map((c) => ({ header: W.own(c) })), f.table.rows.map((r) => r.map(W.own)), { wide: 0 });
+      if (f.table.more) doc.text(W.w('{count} more rows are in the report.', { count: f.table.more }), { size: 8, ...dir });
+      continue;
+    }
+    const value = f.text !== undefined ? `${f.text}${f.cut ? '…' : ''}` : f.day ? W.day(f.day) : f.yes !== undefined ? W.w(f.yes ? 'Yes' : 'No') : (f.items ?? []).join(W.lang === 'ar' ? '، ' : ', ');
+    if (f.type === 'LONG_TEXT') {
+      doc.text(W.own(f.label), { bold: true, gap: 2 });
+      doc.text(value, { gap: 6 });
+    } else doc.text(`${W.own(f.label)}: ${W.own(value)}`, { gap: 4, ...dir });
+  }
+}
+const withUnit = (f: EntryField, n: number | null) => (n !== null && f.type === 'PERCENT' ? `${num(n)}%` : num(n));
+
+/** A project or department under its own name: what its sections gave here, then its figures and the answers no section shows. */
+function ownBlock(doc: PdfDocument, r: Condensed, entries: readonly SectionEntry[], W: Words, dir: { direction?: 'rtl' }) {
+  condensedBlock(doc, { ...r, numbers: r.numbers.filter((n) => !n.routed), texts: r.texts.filter((t) => !t.routed) }, W, dir, () => {
+    for (const e of entries) entryBlock(doc, e, W, dir, false);
+  });
+}
+
 /** One approved report, condensed: its numbers against last month, its key figures, its risks and project KPIs, its texts. */
-function condensedBlock(doc: PdfDocument, r: Condensed, W: Words, dir: { direction?: 'rtl' }) {
+function condensedBlock(doc: PdfDocument, r: Condensed, W: Words, dir: { direction?: 'rtl' }, first?: () => void) {
   doc.subheading(W.own(r.name), { keepWith: 60 });
   if (r.approvedAt) doc.text(W.w('Approved; figures as at {date}', { date: W.day(r.approvedAt.slice(0, 10)) }), { size: 8, gap: 2, ...dir });
+  first?.();
   if (r.numbers.length)
     doc.table(
       [{ header: W.w('Field') }, { header: W.w('This month'), align: 'right', nowrap: true }, { header: W.w('Last month'), align: 'right', nowrap: true }, { header: W.w('Change'), align: 'right', nowrap: true }, { header: W.w('Target'), align: 'right', nowrap: true }],
@@ -247,7 +389,7 @@ export function layoutManagementReportPdf(content: ManagementContent, summary: M
   let out = render(content, summary, meta, null);
   for (let i = 0; i < 3; i++) {
     const next = render(content, summary, meta, out.pages);
-    const same = PDF_SECTIONS.every((s) => next.pages[s.key] === out.pages[s.key]);
+    const same = pdfSections(content).every((s) => next.pages[s.key] === out.pages[s.key]);
     out = next;
     if (same) break;
   }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readPdfText } from '../../lib/pdf-read-text';
 import { TILE_KEYS, TILE_LABELS, type Condensed, type ManagementContent } from './consolidate';
-import { layoutManagementReportPdf, managementReportPdf, PDF_SECTIONS, type ManagementPdfMeta } from './management-report-pdf';
+import { layoutManagementReportPdf, managementReportPdf, PDF_SECTIONS, PDF_SECTIONS_12, type ManagementPdfMeta } from './management-report-pdf';
 import type { ManagementSummary } from './summary-ai';
 
 const LONG = 'Level 3 slab poured and the façade survey finished; the next pour waits for the crane inspection. '.repeat(6).trim();
@@ -48,6 +48,10 @@ const summary: ManagementSummary = {
   risks: [{ text: 'No risks were flagged.', source: { kind: 'scope', id: 'company:co-c', name: 'Contoso' } }],
   delays: [{ text: 'Report overdue: Northwind Depot (being written).', source: { kind: 'project', id: 'p9', name: 'Northwind Depot' } }],
   recommendations: [{ text: 'Keep the current pace.', source: { kind: 'scope', id: 'company:co-c', name: 'Contoso' } }],
+  recurring: [{ text: 'Cement deliveries arrive late', source: { kind: 'project', id: 't1', name: 'Contoso Tower 1' }, places: [{ kind: 'project', id: 't1', name: 'Contoso Tower 1', month: '2027-03' }, { kind: 'project', id: 't2', name: 'Contoso Tower 2', month: '2027-02' }] }],
+  kpiChanges: [{ text: 'Contoso Tower 1 — Revenue: 1201, 20% more than last month (1000).', source: { kind: 'project', id: 't1', name: 'Contoso Tower 1' } }],
+  attention: [{ text: 'Contoso Tower 1 asks for a decision: approve the crane.', source: { kind: 'project', id: 't1', name: 'Contoso Tower 1' } }],
+  priorities: [{ text: 'Contoso Tower 1: finish the roof.', source: { kind: 'project', id: 't1', name: 'Contoso Tower 1' } }],
 };
 
 const meta = (over: Partial<ManagementPdfMeta> = {}): ManagementPdfMeta => ({
@@ -138,5 +142,47 @@ describe('the consolidated report as a PDF (design §4 "Distribution")', () => {
     expect(text).toContain('No approved project reports');
     expect(text).toContain('No approved department reports');
     expect(text).not.toContain('Prepared with AI');
+  });
+});
+
+describe('the 12 sections (owner, 21 Dec 2026)', () => {
+  const entry = (id: string, name: string, title: string, fields: object[]) => ({ reportId: 'rPROJECT1', targetKey: 'project:t1', kind: 'PROJECT' as const, id, name, title, fields }) as never;
+  const twelve = (): ManagementContent => {
+    const c = content(1, 1);
+    const p = c.projects[0]!;
+    return {
+      ...c,
+      projects: [{ ...p, texts: [{ ...p.texts[0]!, text: 'Shown once only.', cut: false, routed: true }, { fieldId: 'f_x', label: 'Own words', text: 'Stays with the project.', cut: false }] as never }],
+      companies: [{ companyId: 'co-c', name: 'Contoso', reports: 2, approved: 1, overdue: 1, tasksFinished: 5, tasksOverdue: 1, milestonesDue: 2, milestonesFinished: 1, healthGreen: 0, healthAmber: 1, healthRed: 0 }],
+      sections: {
+        projects: [entry('t1', 'Contoso Tower 1', 'Achievements', [{ fieldId: 'f_done', type: 'LONG_TEXT', label: 'What was achieved', text: 'Shown once only.' }])],
+        finance: [entry('t1', 'Contoso Tower 1', 'Money', [
+          { fieldId: 'm', type: 'MONEY', label: 'Cost', number: { value: 900, last: 1000, target: 950, rag: 'green', change: -100, arrow: 'down', good: true, currency: 'OMR' } },
+          { fieldId: 't', type: 'TABLE', label: 'Bills', table: { columns: ['Bill', 'Amount'], rows: [['Steel', '700']], more: 3 } },
+        ])],
+      },
+    };
+  };
+
+  it('twelve numbered sections, the note and decisions, who prepared and approved it; an empty section says so and names what is missing', () => {
+    const { pdf, pages } = layoutManagementReportPdf(twelve(), summary, meta({ state: 'APPROVED', preparedBy: 'Acme Admin', approvedBy: 'Acme Second', approvedAt: new Date('2027-04-11T05:00:00Z'), note: 'Please read section 6 first.', decisions: 'Approve the second crane.' }));
+    const text = upTo(pdf, 99);
+    PDF_SECTIONS_12.forEach((s, i) => {
+      expect(text, s.title).toContain(i < 12 ? `${i + 1}. ${s.title}` : s.title);
+      expect(pages[s.key], s.key).toBeGreaterThan(2);
+    });
+    for (const x of ['Prepared by Acme Admin', 'Approved by Acme Second', 'Please read section 6 first.', 'Approve the second crane.', 'Cost (OMR)', 'Steel', '3 more rows', 'Recurring problems', 'Contoso Tower 2 (February 2027)', 'Priorities for next month']) expect(text).toContain(x);
+    expect(text).toContain('No approved report gave information for this section. Reports still missing: Northwind Depot.');
+    // An answer a section shows isn't repeated under its project.
+    expect(text.split('Shown once only.').length - 1).toBe(1);
+    expect(text).toContain('Stays with the project.');
+    expect(text).not.toContain('Draft, not approved yet');
+  });
+
+  it('a draft says so on its cover; the Arabic one is Arabic', () => {
+    expect(upTo(managementReportPdf(twelve(), summary, meta({ state: 'DRAFT' })), 1)).toContain('Draft, not approved yet');
+    const ar = upTo(managementReportPdf(twelve(), summary, meta({ lang: 'ar', state: 'DRAFT', builtAuto: true })), 99);
+    for (const x of ['الملخص التنفيذي', 'أداء الشركات', 'المالية', 'مسودة', 'فبراير 2027']) expect(ar).toContain(x);
+    for (const x of ['Executive summary', 'Finance', 'Draft', 'Prepared automatically']) expect(ar).not.toContain(x);
   });
 });

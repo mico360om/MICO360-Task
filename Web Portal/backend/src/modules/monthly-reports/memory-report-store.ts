@@ -1,6 +1,7 @@
 import type { TemplateSection } from './template-rules';
 import type {
   AssignmentRow,
+  CcRow,
   DistributionRow,
   ManagementRow,
   ManagementSendRow,
@@ -12,6 +13,7 @@ import type {
   ReportRow,
   ReportStore,
   ScopeSettingsRow,
+  SendPersonRow,
   SetupCompany,
   SetupDepartment,
   SetupPerson,
@@ -94,6 +96,8 @@ export function createMemoryReportStore(seed: {
   const management: ManagementRow[] = [];
   const summaryCache = new Map<string, unknown>();
   const sends: ManagementSendRow[] = [];
+  const sendPeople: SendPersonRow[] = [];
+  const ccLists = new Map<string, CcRow[]>();
   /** Test hook: runs inside createManagement after the newest version was read (a build racing this one). */
   let beforeCreateManagement: (() => void) | undefined;
   const eventOf = (e: ReportEventData): ReportEventRow & { at: Date } => {
@@ -197,9 +201,13 @@ export function createMemoryReportStore(seed: {
     async distribution(scopeKey) {
       return clone(distribution.get(scopeKey) ?? []);
     },
-    async saveSettings(row, rows) {
+    async cc(scopeKey) {
+      return clone(ccLists.get(scopeKey) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async saveSettings(row, rows, cc) {
       const prev = settings.get(row.scopeKey);
-      settings.set(row.scopeKey, { ...row, autoAi: row.autoAi ?? prev?.autoAi ?? false, autoAiById: row.autoAiById !== undefined ? row.autoAiById : (prev?.autoAiById ?? null) });
+      settings.set(row.scopeKey, { ...row, autoAi: row.autoAi ?? prev?.autoAi ?? false, autoAiById: row.autoAiById !== undefined ? row.autoAiById : (prev?.autoAiById ?? null), attachPdf: row.attachPdf ?? prev?.attachPdf ?? false });
+      if (cc) ccLists.set(row.scopeKey, clone([...cc.rows]));
       distribution.set(row.scopeKey, clone(rows));
     },
 
@@ -338,8 +346,8 @@ export function createMemoryReportStore(seed: {
           .sort((a, b) => b.month.localeCompare(a.month) || a.scopeKey.localeCompare(b.scopeKey) || b.version - a.version),
       );
     },
-    async managementHeads(months) {
-      return management.filter((m) => months.includes(m.month)).map((m) => ({ id: m.id, scopeKey: m.scopeKey, month: m.month, version: m.version, inputsHash: m.inputsHash, createdAt: m.createdAt }));
+    async managementHeads(months, scopeKeys) {
+      return management.filter((m) => (!months || months.includes(m.month)) && (!scopeKeys || scopeKeys.includes(m.scopeKey))).map((m) => ({ needsApproval: m.needsApproval, approvedAt: m.approvedAt, id: m.id, scopeKey: m.scopeKey, month: m.month, version: m.version, inputsHash: m.inputsHash, createdAt: m.createdAt }));
     },
     async managementReport(mid) {
       const m = management.find((x) => x.id === mid);
@@ -356,16 +364,23 @@ export function createMemoryReportStore(seed: {
       const top = newest();
       if (opts.onlyIfChanged && top && top.inputsHash === data.inputsHash) return null;
       const when = clock();
-      const m: ManagementRow = { ...clone(data), id: id('m'), version: (top?.version ?? 0) + 1, pdfKey: null, createdAt: when, updatedAt: when };
+      const m: ManagementRow = { ...clone(data), id: id('m'), version: (top?.version ?? 0) + 1, pdfKey: null, createdAt: when, updatedAt: when, approvedAt: null, approvedById: null, rev: 0 };
       management.push(m);
       return clone(m);
     },
     async updateManagementSummary(mid, guard, change) {
       const m = management.find((x) => x.id === mid);
-      if (!m) return null;
+      if (!m || m.approvedAt) return null;
+      if (guard.rev !== undefined && m.rev !== guard.rev) return null;
       if (guard.sources && !guard.sources.includes(m.summarySource)) return null;
       if (guard.lang && m.summaryLang !== guard.lang) return null;
-      Object.assign(m, clone(change), { updatedAt: clock() });
+      Object.assign(m, clone(change), { updatedAt: clock(), rev: m.rev + 1 });
+      return clone(m);
+    },
+    async approveManagement(mid, rev, by, when) {
+      const m = management.find((x) => x.id === mid);
+      if (!m || m.approvedAt || m.rev !== rev) return null;
+      Object.assign(m, { approvedAt: when, approvedById: by, updatedAt: clock() });
       return clone(m);
     },
     async summaryCache(hash) {
@@ -374,13 +389,27 @@ export function createMemoryReportStore(seed: {
     async saveSummaryCache(hash, _lang, summary) {
       if (!summaryCache.has(hash)) summaryCache.set(hash, clone(summary));
     },
+    async accountsByEmail(emails) {
+      return (seed.people ?? []).map((p) => ({ id: p.id, email: (p.email === undefined ? `${p.id}@contoso.test` : (p.email ?? '')).toLowerCase(), active: p.active, client: p.client })).filter((p) => emails.includes(p.email));
+    },
     async mailContacts(ids) {
       return (seed.people ?? []).filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, name: p.name, email: p.email === undefined ? `${p.id}@contoso.test` : p.email, active: p.active, client: p.client }));
     },
-    async recordSend(row) {
+    async openSend(row, people) {
       const s: ManagementSendRow = { ...row, id: id('s'), sentAt: clock() };
       sends.push(s);
-      return clone(s);
+      const made = people.map((p) => ({ ...clone(p), id: id('sp'), sendId: s.id }));
+      sendPeople.push(...made);
+      return { row: clone(s), peopleIds: made.map((p) => p.id) };
+    },
+    async setSendPerson(pid, outcome) {
+      Object.assign(sendPeople.find((p) => p.id === pid) ?? {}, outcome);
+    },
+    async sendPeople(ids) {
+      return clone(sendPeople.filter((p) => ids.includes(p.sendId)));
+    },
+    async sendsOf(ids) {
+      return clone(sends.filter((s) => ids.includes(s.reportId)).reverse());
     },
     async sends(rid) {
       return clone(sends.filter((s) => s.reportId === rid).reverse());
@@ -390,7 +419,10 @@ export function createMemoryReportStore(seed: {
       if (m) m.pdfKey = pdfKey;
     },
     async allDistribution() {
-      return [...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey })));
+      return [
+        ...[...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey }))),
+        ...[...ccLists].flatMap(([scopeKey, rows]) => rows.filter((r) => r.userId).map((r) => ({ scopeKey, kind: 'USER' as const, userId: r.userId }))),
+      ];
     },
   };
 
@@ -432,6 +464,10 @@ export function createMemoryReportStore(seed: {
     },
     files: () => clone(files),
     management: () => clone(management),
+    /** Change a stored version directly (a test's 'meanwhile', or one made before approvals). */
+    patchManagement(mid: string, change: Partial<ManagementRow>) {
+      Object.assign(management.find((m) => m.id === mid)!, change);
+    },
     summaryCacheSize: () => summaryCache.size,
     /** Simulate another build of the same scope and month landing between the read and the write (once). */
     raceNextManagement(work: () => void) {

@@ -77,9 +77,18 @@ describe('management report routes', () => {
     const built = await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } });
     expect(built.statusCode).toBe(201);
     const id = built.json().data.id as string;
-    expect(built.json().data).toMatchObject({ version: 1, summarySource: 'plain', can: { edit: true } });
+    expect(built.json().data).toMatchObject({ version: 1, summarySource: 'plain', state: 'DRAFT', can: { edit: true, approve: true, send: false } });
 
     const reader = await bearer('reader');
+    // A draft is for administrators; once approved, the list reads it.
+    expect((await app.inject({ method: 'GET', url: url(''), headers: reader })).json().data).toEqual([]);
+    expect((await app.inject({ method: 'GET', url: url('/' + id), headers: reader })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: url('/' + id + '/approve'), headers: reader, payload: { rev: 0 } })).statusCode).toBe(403);
+    const approved = await app.inject({ method: 'POST', url: url('/' + id + '/approve'), headers: admin, payload: { rev: built.json().data.rev } });
+    expect(approved.json().data).toMatchObject({ state: 'APPROVED', approvedBy: 'Acme admin', can: { edit: false, approve: false, send: true } });
+    const cards = await app.inject({ method: 'GET', url: url('/overview?scopeKey=company:co-c&month=2027-03'), headers: admin });
+    expect(cards.json().data).toMatchObject({ expected: 1, projects: 1, departments: 0, submitted: 1, pending: 0, overdue: 0, approved: 1, percent: 100 });
+    expect((await app.inject({ method: 'GET', url: url('/overview?scopeKey=company:co-c&month=2027-03'), headers: reader })).statusCode).toBe(403);
     expect((await app.inject({ method: 'GET', url: url(''), headers: reader })).json().data.map((r: { id: string }) => r.id)).toEqual([id]);
     expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: reader })).json().data.content.projects[0].name).toBe('Contoso HQ');
     expect((await app.inject({ method: 'GET', url: url(`/${id}/versions`), headers: reader })).json().data).toHaveLength(1);
@@ -123,6 +132,7 @@ describe('management report routes', () => {
   it('the PDF: a person on the list downloads it; everyone else gets 404', async () => {
     const admin = await bearer('admin', ['ADMIN']);
     const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
+    await app.inject({ method: 'POST', url: url(`/${id}/approve`), headers: admin, payload: { rev: 0 } });
     for (const h of [admin, await bearer('reader')]) {
       const res = await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: h });
       expect(res.statusCode).toBe(200);
@@ -144,6 +154,13 @@ describe('management report routes', () => {
     const admin = await bearer('admin', ['ADMIN']);
     const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
     expect((await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: await bearer('reader') })).statusCode).toBe(403);
+    const early = await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: admin });
+    expect([early.statusCode, early.json().error.code]).toEqual([409, 'NOT_APPROVED']);
+    expect(translateText(early.json().error.message, 'ar')).not.toMatch(/[A-Za-z]/);
+    await app.inject({ method: 'POST', url: url(`/${id}/approve`), headers: admin, payload: { rev: 0 } });
+    const preview = await app.inject({ method: 'GET', url: url(`/${id}/distribution`), headers: admin });
+    expect(preview.json().data).toMatchObject({ version: 1, people: [{ email: 'reader@contoso.test', role: 'TO', via: 'LINK' }], skipped: [] });
+    expect((await app.inject({ method: 'GET', url: url(`/${id}/distribution`), headers: await bearer('reader') })).statusCode).toBe(403);
     // The Send confirm's count: administrators only, the same list Send uses.
     expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: admin })).json().data.recipientCount).toBe(1);
     expect((await app.inject({ method: 'GET', url: url(`/${id}`), headers: await bearer('reader') })).json().data).not.toHaveProperty('recipientCount');
