@@ -6,7 +6,7 @@ import { BIRTHDAY_KEYS, birthdaysApi, type AskResult, type BirthdaysPage, type M
 import { useDialog } from '../../../hooks/useDialog';
 import { birthdayText } from '../../../lib/birthday';
 import { canAsk, daysUntil, within } from '../../../lib/birthday-lists';
-import { dayText, instantDayText } from '../../../lib/day-words';
+import { dayKeyIn } from '../../../lib/day-words';
 import { downloadBlob } from '../../../lib/download';
 import { plural, t } from '../../../lib/i18n';
 import { Badge } from '../../ui/Badge';
@@ -17,7 +17,7 @@ import { ModalPortal } from '../../ui/ModalPortal';
 import { Segmented } from '../../ui/Segmented';
 import { dialogLayer, dialogPanel } from '../../ui/dialog-size';
 import { BirthdayDateFields, FormButtons, useBirthdayForm } from '../BirthdayFields';
-import { LIST_GRID, ListTools, Pager, PersonLine, TOUCH, problemText, useBirthdayList } from './parts';
+import { LIST_GRID, ListTools, Pager, PersonLine, TOUCH, dayWords, problemText, useBirthdayList } from './parts';
 
 /** At most this many people are asked in one press (the server's own limit). */
 const ASK_AT_ONCE = 500;
@@ -260,7 +260,7 @@ export function MissingTab({ d, onNotice }: { d: BirthdaysPage; onNotice: (text:
                       {t('Ask for it')}
                     </Button>
                   ) : (
-                    <span className="px-1 text-xs text-ink-2">{t('Asked on {day}', { day: instantDayText(p.askedAt!, d.zone, { year: false }) })}</span>
+                    <span className="px-1 text-xs text-ink-2">{t('Asked on {day}', { day: dayWords(dayKeyIn(new Date(p.askedAt!), d.zone)) })}</span>
                   )}
                   <Button size="sm" variant="ghost" className={`!px-2 ${TOUCH}`} aria-label={t('{name} prefers not to say', { name: p.name })} onClick={() => setDeclining(p)}>
                     {t('Prefers not to say')}
@@ -379,7 +379,7 @@ export function TodayStrip({ d }: { d: BirthdaysPage }) {
       <h2 id="bday-now-title" className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
         <span aria-hidden="true">🎂</span>
         {t('Celebrating today')}
-        <span className="font-normal text-ink-2">{dayText(d.today, { year: false })}</span>
+        <span className="font-normal text-ink-2">{dayWords(d.today)}</span>
       </h2>
       <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
         {today.slice(0, 12).map((p) => (

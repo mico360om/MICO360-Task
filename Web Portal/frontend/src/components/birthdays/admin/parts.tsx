@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { BirthdayPlace, ChannelOutcome, Channels } from '../../../api/birthdays';
 import { ApiError } from '../../../lib/api-client';
-import { BIRTHDAY_MONTHS } from '../../../lib/birthday';
+import { BIRTHDAY_MONTHS, birthdayText } from '../../../lib/birthday';
+import { clockText, dayKeyIn } from '../../../lib/day-words';
 import { filterRows, pageOf, sortRows, type Filters, type ListRow, type SortBy } from '../../../lib/birthday-lists';
 import { msg, t } from '../../../lib/i18n';
 import { Avatar } from '../../ui/Avatar';
@@ -13,6 +14,14 @@ import { SearchableSelect } from '../../ui/SearchableSelect';
 export const TOUCH = 'touch-wide:!min-h-11';
 /** The lists' cards: more beside each other the wider the window. */
 export const LIST_GRID = 'grid gap-2.5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4';
+
+/** '2026-12-21' as "21 December" (with the year: "21 December 2026"), in the reader's language. */
+export function dayWords(day: string, withYear = false): string {
+  const [year, month, d] = day.slice(0, 10).split('-').map(Number);
+  return birthdayText({ year, month: month!, day: d! }, withYear);
+}
+/** A moment in the company's time zone: "21 December 2026, 08:00". */
+export const momentWords = (iso: string, zone: string, withYear = true) => t('{day}, {time}', { day: dayWords(dayKeyIn(new Date(iso), zone), withYear), time: clockText(iso, zone) }, 'birthday');
 
 /** The server's own words for a refusal, else ours. */
 export const problemText = (e: unknown, fallback = t('Couldn’t save. Try again.')) => (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.message ? e.message : fallback);
@@ -54,7 +63,7 @@ export type BirthdayList<T extends ListRow> = ReturnType<typeof useBirthdayList<
 export function ListTools<T extends ListRow>({ list, places, sorts, months = false, before, after, name }: { list: BirthdayList<T>; places: Places; sorts: SortBy[]; months?: boolean; before?: ReactNode; after?: ReactNode; name: string }) {
   const { f, set } = list;
   const departments = places.departments.filter((d) => !f.company || !d.companyId || d.companyId === f.company);
-  const box = 'w-full sm:w-52';
+  const box = 'w-full sm:w-44';
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2" data-birthday-tools>
       {before}
@@ -65,7 +74,7 @@ export function ListTools<T extends ListRow>({ list, places, sorts, months = fal
         placeholder={t('Find a person…')}
         aria-label={t('Find a person in {list}', { list: name })}
         data-page-search
-        className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink sm:w-64 touch-wide:!min-h-11"
+        className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink sm:w-56 touch-wide:!min-h-11"
       />
       {places.companies.length > 1 ? (
         <SearchableSelect className={box} ariaLabel={t('Company')} value={f.company} onChange={(company) => set({ company, department: '' })} options={[{ value: '', label: t('All companies') }, ...places.companies.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -74,7 +83,7 @@ export function ListTools<T extends ListRow>({ list, places, sorts, months = fal
         <SearchableSelect className={box} ariaLabel={t('Department')} value={f.department} onChange={(department) => set({ department })} options={[{ value: '', label: t('All departments') }, ...departments.map((d) => ({ value: d.id, label: d.name }))]} />
       ) : null}
       {months ? (
-        <SearchableSelect className="w-full sm:w-40" ariaLabel={t('Month')} value={f.month} onChange={(month) => set({ month })} options={[{ value: '', label: t('Any month') }, ...BIRTHDAY_MONTHS.map((m, i) => ({ value: String(i + 1), label: t(m) }))]} />
+        <SearchableSelect className="w-full sm:w-36" ariaLabel={t('Month')} value={f.month} onChange={(month) => set({ month })} options={[{ value: '', label: t('Any month') }, ...BIRTHDAY_MONTHS.map((m, i) => ({ value: String(i + 1), label: t(m) }))]} />
       ) : null}
       <SearchableSelect className={box} ariaLabel={t('Sort by')} value={f.sort} onChange={(sort) => set({ sort: sort as SortBy })} options={sorts.map((s) => ({ value: s, label: t(SORT_WORDS[s]) }))} />
       {after ? <div className="flex w-full flex-wrap items-center gap-2 lg:ms-auto lg:w-auto">{after}</div> : null}

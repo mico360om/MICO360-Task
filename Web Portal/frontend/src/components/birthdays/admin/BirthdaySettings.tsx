@@ -5,9 +5,8 @@ import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayActivity, type BirthdaySettin
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { plainText } from '../../../lib/birthday-lists';
 import { auditActionWords } from '../../../lib/audit-words';
-import { dateTimeText } from '../../../lib/day-words';
 import { EMAIL_PREVIEW_SANDBOX, emailPreviewDoc } from '../../../lib/email-preview';
-import { plural, t } from '../../../lib/i18n';
+import { currentLang, plural, t } from '../../../lib/i18n';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -17,7 +16,7 @@ import { LoadError } from '../../ui/LoadError';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 import { Segmented } from '../../ui/Segmented';
 import { Toggle } from '../../ui/Toggle';
-import { Pager, TOUCH, problemText } from './parts';
+import { Pager, TOUCH, momentWords, problemText } from './parts';
 
 /** What to write, in the language of the field (never translated: each field is for one language). */
 const SAMPLE_TITLE = { en: 'Happy birthday, {name}!', ar: 'عيد ميلاد سعيد يا {name}!' } as const;
@@ -198,7 +197,7 @@ function NoticeLook({ where, g, lang, off }: { where: string; g: GreetingPreview
 }
 
 function PreviewPanel({ c, wording }: { c: CompanyBirthdaySettings; wording: Wording | null }) {
-  const [lang, setLang] = useState<'en' | 'ar'>('en');
+  const [lang, setLang] = useState<'en' | 'ar'>(currentLang);
   const q = useQuery({
     queryKey: [...BIRTHDAY_KEYS.settings, 'preview', c.id, c.card, c.phone, c.email, wording],
     queryFn: () => birthdaysApi(apiClient).preview(c.id, wording ? { wording } : { builtIn: 0 }),
@@ -208,7 +207,7 @@ function PreviewPanel({ c, wording }: { c: CompanyBirthdaySettings; wording: Wor
   const p = q.data;
   const g = p?.[lang];
   return (
-    <Section name="preview" title={t('Preview')} hint={t('With a made-up name. Nothing is sent.')} className="md:col-span-2 2xl:col-span-1">
+    <Section name="preview" title={t('Preview')} hint={t('With a made-up name. Nothing is sent.')}>
       <Segmented<'en' | 'ar'>
         label={t('Preview language')}
         value={lang}
@@ -224,7 +223,7 @@ function PreviewPanel({ c, wording }: { c: CompanyBirthdaySettings; wording: Wor
           {problemText(q.error, t('Couldn’t make the preview. Try again.'))}
         </p>
       ) : p && g ? (
-        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-1" data-birthday-preview={lang}>
+        <div className="grid gap-3" data-birthday-preview={lang}>
           <div className="flex min-w-0 flex-col gap-3">
             {wording && g.builtIn ? <p className="text-xs text-warning">{lang === 'ar' ? t('Not written in Arabic: people who read Arabic get a built-in greeting.') : t('Not written in English: people who read English get a built-in greeting.')}</p> : null}
             <NoticeLook where={t('Bell')} g={g} lang={lang} off={false} />
@@ -314,7 +313,8 @@ function LanguageFields({ lang, w, onChange, limits, idPrefix }: { lang: 'en' | 
   );
 }
 
-const firstOf = (w: Wording) => (w.titleEn ? { title: w.titleEn, body: w.bodyEn } : { title: w.titleAr, body: w.bodyAr });
+/** A greeting in the list: in the reader's language when it is written in it. */
+const firstOf = (w: Wording) => (w.titleEn && (currentLang() === 'en' || !w.titleAr) ? { title: w.titleEn, body: w.bodyEn } : { title: w.titleAr, body: w.bodyAr });
 
 function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdaySettings; onNotice: Notice }) {
   const api = birthdaysApi(apiClient);
@@ -352,8 +352,9 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
   const whole = !!((settled.titleEn.trim() && settled.bodyEn.trim() && !settled.titleAr.trim() === !settled.bodyAr.trim()) || (settled.titleAr.trim() && settled.bodyAr.trim() && !settled.titleEn.trim() === !settled.bodyEn.trim()));
   const picked = c.wordings.find((w) => w.id === looking) ?? c.wordings[0];
   const previewed: Wording | null = editing ? (whole ? settled : null) : picked ? { titleEn: picked.titleEn, bodyEn: picked.bodyEn, titleAr: picked.titleAr, bodyAr: picked.bodyAr } : null;
+  // Beside "Who is told": the greeting with its preview under it; on a very wide window the preview has its own column.
   return (
-    <>
+    <div className="flex min-w-0 flex-col gap-4 2xl:contents">
       <Section
         name="greeting"
         title={t('Birthday greeting')}
@@ -444,7 +445,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
           {c.wordings.length === 1 ? t('It is the only one: the built-in greetings are used again.') : t('The other greetings go on taking turns.')}
         </ConfirmDialog>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -488,7 +489,7 @@ function Activity() {
                   {detail ? <span className="text-ink-2"> · <bdi>{detail}</bdi></span> : null}
                 </p>
                 <p className="text-xs text-ink-2">
-                  <bdi>{r.who ?? t('Someone who left')}</bdi> · {dateTimeText(r.at, d.zone)}
+                  <bdi>{r.who ?? t('Someone who left')}</bdi> · {momentWords(r.at, d.zone)}
                 </p>
               </li>
             );

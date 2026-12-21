@@ -53,16 +53,16 @@ export function filterRows<T extends ListRow>(rows: readonly T[], f: Pick<Filter
 }
 
 export function sortRows<T extends ListRow>(rows: readonly T[], sort: SortBy): T[] {
-  const name = (a: T, b: T) => a.name.localeCompare(b.name);
+  const name = (a: T, b: T) => a.name.localeCompare(b.name, 'en');
   const by: Record<SortBy, (a: T, b: T) => number> = {
-    date: (a, b) => (a.on ?? '').localeCompare(b.on ?? '') || name(a, b),
+    date: (a, b) => (a.on ?? '').localeCompare(b.on ?? '', 'en') || name(a, b),
     name,
     nameDown: (a, b) => name(b, a),
-    newest: (a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? '') || name(a, b),
-    oldest: (a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? '') || name(a, b),
+    newest: (a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? '', 'en') || name(a, b),
+    oldest: (a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? '', 'en') || name(a, b),
     told: (a, b) => (b.toldCount ?? 0) - (a.toldCount ?? 0) || name(a, b),
     // Never asked first, then the longest ago.
-    asked: (a, b) => (a.askedAt ?? '').localeCompare(b.askedAt ?? '') || name(a, b),
+    asked: (a, b) => (a.askedAt ?? '').localeCompare(b.askedAt ?? '', 'en') || name(a, b),
   };
   return [...rows].sort(by[sort]);
 }

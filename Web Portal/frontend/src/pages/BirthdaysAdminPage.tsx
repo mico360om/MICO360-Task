@@ -109,7 +109,7 @@ export function BirthdaysAdminPage() {
             ))}
           </div>
           {notice ? (
-            <p role={notice.problem ? 'alert' : 'status'} className={`mb-3 rounded-lg border px-3 py-2 text-sm ${notice.problem ? 'border-danger/30 bg-danger-soft text-danger' : 'border-success/30 bg-success-soft text-ink'}`} data-birthday-notice>
+            <p role={notice.problem ? 'alert' : 'status'} className={`sticky top-16 z-10 mb-3 rounded-lg border px-3 py-2 text-sm ${notice.problem ? 'border-danger/30 bg-danger-soft text-danger' : 'border-success/30 bg-success-soft text-ink'}`} data-birthday-notice>
               {notice.text}
             </p>
           ) : null}

@@ -245,7 +245,7 @@
   "the greetings": "التهاني",
   "the people told": "من أُخبروا",
   "{count} couldn’t be asked. Try again later.": {
-    "zero": "",
+    "zero": "لم يتعذّر الطلب من أحد.",
     "one": "تعذّر الطلب من شخص واحد. حاول لاحقًا.",
     "two": "تعذّر الطلب من شخصين. حاول لاحقًا.",
     "few": "تعذّر الطلب من {count} أشخاص. حاول لاحقًا.",
@@ -305,5 +305,9 @@
   "{name} is off the list and won’t be asked.": "أُزيل {name} من القائمة ولن يُطلب منه.",
   "{name} prefers not to say": "{name} يفضّل عدم الإفصاح",
   "{name} prefers not to say?": "هل يفضّل {name} عدم الإفصاح؟",
-  "“Sent” means it was handed to the bell, phone or email service, not that it was read.": "«أُرسل» تعني أنه سُلّم إلى خدمة الجرس أو الجوال أو البريد، لا أنه قُرئ."
+  "“Sent” means it was handed to the bell, phone or email service, not that it was read.": "«أُرسل» تعني أنه سُلّم إلى خدمة الجرس أو الجوال أو البريد، لا أنه قُرئ.",
+  "birthday|{day}, {time}": "{day}، {time}",
+  "Their manager": "مديره",
+  "Same project team": "فريق المشروع نفسه",
+  "Same department": "القسم نفسه"
 }

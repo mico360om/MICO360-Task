@@ -14,7 +14,7 @@ const SHOWN = 4;
 function CompanyCard({ c }: { c: MyBirthdayCard }) {
   return (
     <section aria-labelledby="bday-greeting-title" className="card relative overflow-hidden border-2 border-brand/40 bg-gradient-to-br from-warning-soft via-surface to-brand/10 px-5 py-6" data-birthday-greeting="card">
-      <span aria-hidden="true" className="pointer-events-none absolute -end-2 -top-3 rotate-12 select-none text-7xl opacity-20">🎈</span>
+      <span aria-hidden="true" className="pointer-events-none absolute -top-3 end-1 rotate-12 sm:end-1/4 select-none text-7xl opacity-20">🎈</span>
       <div className="relative flex flex-col items-center gap-4 text-center sm:flex-row sm:gap-6 sm:text-start">
         <span aria-hidden="true" className="text-6xl leading-none">🎂</span>
         <div className="min-w-0 flex-1">

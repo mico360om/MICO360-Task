@@ -1,12 +1,10 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
-import { BIRTHDAY_KEYS, birthdaysApi, type BirthdaysPage, type HistoryRow } from '../../../api/birthdays';
+import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayMark, type BirthdaysPage, type HistoryRow } from '../../../api/birthdays';
 import { useDialog } from '../../../hooks/useDialog';
-import { MARK_WORDS } from '../../../lib/birthday';
 import { pageOf, plainText } from '../../../lib/birthday-lists';
-import { dateTimeText, dayText } from '../../../lib/day-words';
-import { plural, t } from '../../../lib/i18n';
+import { msg, plural, t } from '../../../lib/i18n';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
@@ -14,7 +12,10 @@ import { LoadError } from '../../ui/LoadError';
 import { ModalPortal } from '../../ui/ModalPortal';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 import { dialogLayer, dialogPanel } from '../../ui/dialog-size';
-import { ChannelBadges, LIST_GRID, ListTools, Pager, PersonLine, TOUCH, useBirthdayList } from './parts';
+import { ChannelBadges, LIST_GRID, ListTools, Pager, PersonLine, TOUCH, dayWords, momentWords, useBirthdayList } from './parts';
+
+/** How the person told knows the one celebrating (seen from outside: not "your team"). */
+const HOW: Record<BirthdayMark, string> = { reportsToYou: msg('Their manager'), team: msg('Same project team'), department: msg('Same department') };
 
 /** Who was told about one person's birthday that year, by which channel and how it went. */
 function RecipientsDialog({ of, year, onClose }: { of: HistoryRow; year: number; onClose: () => void }) {
@@ -59,9 +60,9 @@ function RecipientsDialog({ of, year, onClose }: { of: HistoryRow; year: number;
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-ink">
                         <bdi>{r.name}</bdi>
-                        {r.mark ? <span className="ms-1.5 text-xs font-normal text-ink-2">({t(MARK_WORDS[r.mark])})</span> : null}
+                        {r.mark ? <span className="ms-1.5 text-xs font-normal text-ink-2">({t(HOW[r.mark])})</span> : null}
                       </p>
-                      <p className="text-xs text-ink-2">{dateTimeText(r.sentAt, q.data!.zone)}</p>
+                      <p className="text-xs text-ink-2">{momentWords(r.sentAt, q.data!.zone)}</p>
                     </div>
                     <ChannelBadges of={r} />
                   </li>
@@ -117,7 +118,7 @@ export function HistoryTab({ d }: { d: BirthdaysPage }) {
                   <Badge tone="success" className="flex-none">{t('Greeted', undefined, 'birthday')}</Badge>
                 </PersonLine>
               </div>
-              <p className="text-xs text-ink-2">{t('Birthday {day} · greeted {time}', { day: dayText(r.day, { year: false }), time: dateTimeText(r.sentAt, h.zone, { year: false }) })}</p>
+              <p className="text-xs text-ink-2">{t('Birthday {day} · greeted {time}', { day: dayWords(r.day), time: momentWords(r.sentAt, h.zone, false) })}</p>
               {r.greeting ? <ChannelBadges of={r.greeting} /> : null}
               <div className="mt-auto">
                 {r.recipients > 0 ? (
