@@ -320,6 +320,7 @@ function entryBlock(doc: PdfDocument, e: SectionEntry, W: Words, dir: { directio
       doc.text(W.own(f.label), { bold: true, gap: 2 });
       doc.table(f.table.columns.map((c) => ({ header: W.own(c) })), f.table.rows.map((r) => r.map(W.own)), { wide: 0 });
       if (f.table.more) doc.text(W.w('{count} more rows are in the report.', { count: f.table.more }), { size: 8, ...dir });
+      doc.spacer(6);
       continue;
     }
     const value = f.text !== undefined ? `${f.text}${f.cut ? '…' : ''}` : f.day ? W.day(f.day) : f.yes !== undefined ? W.w(f.yes ? 'Yes' : 'No') : (f.items ?? []).join(W.lang === 'ar' ? '، ' : ', ');
