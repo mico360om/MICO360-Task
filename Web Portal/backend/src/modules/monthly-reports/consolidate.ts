@@ -18,7 +18,7 @@ import { cutChars } from '../ai/ai-text';
 import { compareValue, ragOf, type Arrow, type Better } from './compare-rules';
 import { stripFigures, type HealthRag, type ReportFigures } from './report-figures';
 import type { ReportRow, ReportStatusValue, TargetKind } from './report-store';
-import { OWED } from './status-rules';
+import { showsOverdue } from './status-rules';
 import type { FieldType } from './template-rules';
 
 export const ALL_SCOPE = 'all';
@@ -270,7 +270,7 @@ export function buildContent(scopeKey: string, month: string, reports: readonly 
       reportId: r.id,
       status: r.status,
       dueOn: r.dueOn,
-      overdue: OWED.includes(r.status) && names.today > r.dueOn,
+      overdue: showsOverdue(r, names.today),
     }))
     .sort((a, b) => byName({ name: a.target.name, targetKey: a.target.key }, { name: b.target.name, targetKey: b.target.key }));
 

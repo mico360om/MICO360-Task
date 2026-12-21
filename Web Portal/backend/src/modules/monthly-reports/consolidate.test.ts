@@ -112,6 +112,14 @@ describe('buildContent', () => {
     expect(c.missing).toEqual([{ target: { key: 'project:p2', kind: 'PROJECT', id: 'p2', name: 'Fabrikam Tower' }, reportId: 'tower', status: 'DRAFT', dueOn: '2027-04-05', overdue: true }]);
   });
 
+  it('missing list: a reopened report is never flagged overdue (the same rule as the page, showsOverdue)', () => {
+    const reopened = report({ id: 'back', targetKey: 'project:p2', projectId: 'p2', status: 'RETURNED', dueOn: '2027-04-05', reopenCount: 1 });
+    const late = report({ id: 'late', targetKey: 'project:p3', projectId: 'p3', status: 'RETURNED', dueOn: '2027-04-05' });
+    const c = buildContent('all', '2027-03', [reopened, late], [], names({}, '2027-04-20'));
+    expect(c.missing.find((m) => m.reportId === 'back')!.overdue).toBe(false);
+    expect(c.missing.find((m) => m.reportId === 'late')!.overdue).toBe(true);
+  });
+
   it('never carries training or workload, and KPI tiles count project reports only, each project once', () => {
     const dept = report({ id: 'dep', targetKey: 'department:eng', kind: 'DEPARTMENT', projectId: null, departmentId: 'eng', figures: figures({ training: { completionPct: 50 }, workload: { openTasks: 9, people: 3 }, projects: 2 }) });
     const p1 = report({ id: 'p1r' });
