@@ -49,7 +49,7 @@ describe('activity count (database)', () => {
   it('is as many as the Activity page has, for everything and for a scope', async () => {
     const feed = createPrismaActivityRepository(prisma);
     for (const projectIds of [undefined, P]) {
-      const lines = await feed.timesBetween(FROM, BEFORE, { projectIds });
+      const lines = await feed.timesBetween(FROM, BEFORE, { projectIds: projectIds ?? null });
       const counted = await source.getActivity!({ projectIds, from: FROM, before: BEFORE });
       expect(counted.reduce((n, r) => n + r.count, 0)).toBe(lines.length);
       expect(lines.length).toBeGreaterThan(0);

@@ -32,17 +32,71 @@ const dayKey = z
 const kind = z.enum(Object.keys(ACTIVITY_KINDS) as [ActivityKind, ...ActivityKind[]]);
 const spanDays = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
 
+const id = z.string().trim().min(1).max(64);
+/** One project's changes, and the changes one person made (a rule's line is nobody's). */
+const only = { projectId: id.optional(), userId: id.optional() };
+
 /** `?from=&to=`: changes per day over these days (both included). */
 export const daysQuery = z
-  .object({ from: dayKey, to: dayKey, kind: kind.optional() })
+  .object({ from: dayKey, to: dayKey, kind: kind.optional(), ...only })
   .refine((q) => q.from <= q.to, { message: '`from` must be on or before `to`', path: ['from'] })
   .refine((q) => spanDays(q.from, q.to) <= MAX_CALENDAR_DAYS, { message: `At most ${MAX_CALENDAR_DAYS} days at a time`, path: ['to'] });
 
 /** `?day=`: that day's changes, newest first; `before` = the last one already shown. */
-export const dayQuery = z.object({ day: dayKey, before: z.string().trim().min(1).max(64).optional(), kind: kind.optional() });
+export const dayQuery = z.object({ day: dayKey, before: id.optional(), kind: kind.optional(), ...only });
 
 /** One day's page of changes. */
 export const DAY_PAGE = 100;
+
+/** Activity page figures and Tasks view (21 Dec 2026): the longest period one question may cover, a year. */
+export const MAX_PERIOD_DAYS = 366;
+/** The list, and a task's changes in the Tasks view: this many at a time. */
+export const FEED_PAGE = 50;
+/** The Tasks view: this many tasks at a time. */
+export const TASKS_PAGE = 25;
+
+type Period = { from?: string; to?: string };
+const inOrder = (q: Period) => !q.from || !q.to || q.from <= q.to;
+const IN_ORDER = { message: '`from` must be on or before `to`', path: ['from'] };
+const aYear = (q: Period) => !q.from || !q.to || spanDays(q.from, q.to) <= MAX_PERIOD_DAYS;
+const A_YEAR = { message: `At most ${MAX_PERIOD_DAYS} days at a time`, path: ['to'] };
+
+/** `GET /activity/summary`: a period's figures. */
+export const summaryQuery = z.object({ from: dayKey, to: dayKey, ...only }).refine(inOrder, IN_ORDER).refine(aYear, A_YEAR);
+
+/** Where a page of tasks carries on: the last one shown, by its latest change ("<ms>_<task id>"). */
+const TASK_CURSOR = /^(\d{1,15})_(.{1,64})$/;
+export interface TaskCursor {
+  at: Date;
+  taskId: string;
+}
+export const taskCursorText = (c: TaskCursor): string => `${c.at.getTime()}_${c.taskId}`;
+
+/** `GET /activity/tasks`: the tasks that changed in a period, 25 at a time. */
+export const tasksQuery = z
+  .object({
+    from: dayKey,
+    to: dayKey,
+    kind: kind.optional(),
+    ...only,
+    cursor: z
+      .string()
+      .regex(TASK_CURSOR, 'Not a place in this list')
+      .transform((c): TaskCursor => {
+        const m = TASK_CURSOR.exec(c)!;
+        return { at: new Date(Number(m[1])), taskId: m[2]! };
+      })
+      .optional(),
+  })
+  .refine(inOrder, IN_ORDER)
+  .refine(aYear, A_YEAR);
+
+/** `GET /activity/feed`: the list, 50 at a time — all of it, or one task's changes in a period (the Tasks view). */
+export const feedQuery = z
+  .object({ kind: kind.optional(), ...only, taskId: id.optional(), before: id.optional(), from: dayKey.optional(), to: dayKey.optional() })
+  .refine((q) => (q.from === undefined) === (q.to === undefined), { message: 'Give both `from` and `to`, or neither', path: ['to'] })
+  .refine(inOrder, IN_ORDER)
+  .refine(aYear, A_YEAR);
 
 /** The instants from the start of `fromDay` to the start of the day after `toDay`, in the zone. */
 export function dayBounds(fromDay: string, toDay: string, timeZone: string): { from: Date; to: Date } {

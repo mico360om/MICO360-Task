@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildApp } from '../../app';
 import { createActivityService } from './activity-service';
-import type { ActivityRecord, ActivityRepository } from './activity-repository';
+import { NO_ACTIVITY, type ActivityRecord, type ActivityRepository } from './activity-repository';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
 
@@ -20,6 +20,9 @@ const activities: ActivityRepository = {
   },
   async timesBetween() { return []; },
   async listBetween() { return []; },
+  async summarize() { return NO_ACTIVITY; },
+  async tasksBetween() { return { rows: [], total: 0 }; },
+  async peopleSince() { return []; },
 };
 
 const tokenService = createTokenService({
@@ -214,8 +217,8 @@ describe('Activity routes — the calendar: changes per day, and one day’s cha
       return calendarRows.filter((r) => inScope(r, from, to, scope)).map((r) => r.createdAt);
     },
     async listBetween(from, to, scope, page) {
-      asked.push({ from: from.toISOString(), to: to.toISOString(), projectIds: scope.projectIds, actions: scope.actions ?? null, before: page.before ?? null, limit: page.limit });
-      const sorted = calendarRows.filter((r) => inScope(r, from, to, scope)).sort(newestFirst);
+      asked.push({ from: from!.toISOString(), to: to!.toISOString(), projectIds: scope.projectIds, actions: scope.actions ?? null, before: page.before ?? null, limit: page.limit });
+      const sorted = calendarRows.filter((r) => inScope(r, from!, to!, scope)).sort(newestFirst);
       const start = page.before ? sorted.findIndex((r) => r.id === page.before) + 1 : 0;
       return sorted.slice(start, start + page.limit);
     },
