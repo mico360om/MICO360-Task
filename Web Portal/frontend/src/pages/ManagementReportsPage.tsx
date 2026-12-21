@@ -11,18 +11,15 @@ import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ApiError } from '../lib/api-client';
 import { useCompanyTimeZone } from '../lib/company-clock';
-import { dateTimeText } from '../lib/i18n/day-words-l10n';
+import { dateTimeText, dayKeyIn } from '../lib/i18n/day-words-l10n';
 import { plural, t } from '../lib/i18n';
 import { scopeWord } from '../lib/management-reports';
 import { addMonths, monthLabel } from '../lib/monthly-reports';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Please try again.'));
-/** Last month in this browser's calendar (the usual month to put together). */
-const lastMonth = () => {
-  const now = new Date();
-  return addMonths(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, -1);
-};
+/** Last month in the company's time zone (the usual month to put together). */
+const lastMonth = (timeZone: string) => addMonths(dayKeyIn(new Date(), timeZone).slice(0, 7), -1);
 
 /** Months newest first; within a month, the companies by name and "All companies" last. */
 function byMonth(rows: ManagementListItem[]): Array<[string, ManagementListItem[]]> {
@@ -41,7 +38,8 @@ function BuildCard() {
   const ids = { scope: useId(), month: useId() };
   const options = useQuery({ queryKey: MONTHLY_REPORT_KEYS.options, queryFn: () => api.options() });
   const [scopeKey, setScopeKey] = useState('');
-  const [month, setMonth] = useState(lastMonth);
+  const timeZone = useCompanyTimeZone();
+  const [month, setMonth] = useState(() => lastMonth(timeZone));
   const build = useMutation({
     mutationFn: () => api.build(scopeKey, month),
     onSuccess: (next) => {

@@ -52,7 +52,7 @@ const META_KEYS = ['id', 'scopeKey', 'scopeName', 'companyId', 'month', 'version
 const meta = (d: ManagementReportDetail): ManagementReportMeta => Object.fromEntries(META_KEYS.map((k) => [k, d[k]])) as unknown as ManagementReportMeta;
 
 let calls: Array<{ method: string; url: string; body: unknown }>;
-function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response } = {}) {
+function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response; get?: () => ManagementReportDetail } = {}) {
   calls = [];
   vi.stubGlobal(
     'fetch',
@@ -65,7 +65,7 @@ function server(d: ManagementReportDetail, handlers: { send?: () => Response; su
       if (u.endsWith('/management-reports/m1/send') && method === 'POST') return handlers.send ? handlers.send() : json({ data: { version: 2, recipients: 3, emailed: 3, failed: 0, sentAt: '2027-04-03T06:00:00.000Z' } });
       if (u.endsWith('/management-reports/m1/summary') && method === 'PUT') return handlers.summary ? handlers.summary(body) : json({ data: d });
       if (u.endsWith('/management-reports/m1/summary/regenerate')) return handlers.regenerate ? handlers.regenerate(body) : json({ data: d });
-      if (u.endsWith('/management-reports/m1')) return json({ data: d });
+      if (u.endsWith('/management-reports/m1')) return json({ data: handlers.get ? handlers.get() : d });
       return json({ data: [] });
     }),
   );
@@ -170,13 +170,17 @@ describe('ManagementReportPage', () => {
     });
   });
 
-  it('a refused edit shows the server’s words and keeps the editor open', async () => {
-    server(detail(), { summary: () => fail(400, 'VALIDATION', 'Every item of the summary needs some words.') });
+  it('a blank item blocks Save; a refused edit shows the server’s words and keeps the editor open', async () => {
+    server(detail(), { summary: () => fail(400, 'VALIDATION', 'Every item of the summary must point to a project or department of this report.') });
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit summary' }));
-    await userEvent.clear(screen.getByLabelText('Highlights: item 1'));
+    await userEvent.click(screen.getByRole('button', { name: 'Add to Delays' }));
+    expect(screen.getByRole('button', { name: 'Save summary' })).toBeDisabled();
+    expect(screen.getByText('Every item needs some words. Write them, or remove the item.')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Delays: item 1'), 'Fabrikam Tower is late.');
+    expect(screen.getByRole('button', { name: 'Save summary' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Save summary' }));
-    expect(await screen.findByText('Every item of the summary needs some words.')).toBeInTheDocument();
+    expect(await screen.findByText('Every item of the summary must point to a project or department of this report.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save summary' })).toBeInTheDocument();
   });
 
@@ -187,5 +191,49 @@ describe('ManagementReportPage', () => {
     expect(await screen.findByText(/Nothing changed: the figures and the language are the same/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Write again in Arabic' }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/summary/regenerate') && (c.body as { lang: string }).lang === 'ar')).toBe(true));
+  });
+
+  it('regenerate back to the same plain summary: the AI was asked again, so the page says so and looks for its wording', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const plain = detail({ summarySource: 'plain', aiMarked: false });
+      server(plain, { regenerate: () => json({ data: plain }) });
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: 'Write again in English' }));
+      expect(await screen.findByText(/The plain summary is shown now/)).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing changed/)).toBeNull();
+      const gets = () => calls.filter((c) => c.method === 'GET' && c.url.endsWith('/management-reports/m1')).length;
+      const before = gets();
+      await vi.advanceTimersByTimeAsync(16_000);
+      await waitFor(() => expect(gets()).toBeGreaterThan(before));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a project’s report condensed: the target colour of a number, its target, the KPI lights and the early warnings', async () => {
+    const c = content();
+    c.projects[0]!.numbers[0] = { ...c.projects[0]!.numbers[0]!, target: 1500, rag: 'amber' };
+    c.projects[0]!.figures = { ...c.projects[0]!.figures!, kpis: [{ metric: 'onTime', value: 80, light: 'green' }], risks: [{ code: 'LATE_MILESTONES', text: '2 milestones are late.' }] };
+    server(detail({ content: c }));
+    renderPage();
+    const card = (await screen.findByText('Revenue')).closest('li')!;
+    expect(within(card).getByText('Close')).toBeInTheDocument();
+    expect(within(card).getByText('Target: 1,500')).toBeInTheDocument();
+    expect(within(card.querySelector('[data-kpi="onTime"]') as HTMLElement).getByText('On target')).toBeInTheDocument();
+    expect(within(card).getByText('Early warnings')).toBeInTheDocument();
+    expect(within(card).getByText('2 milestones are late.')).toBeInTheDocument();
+  });
+
+  it('the Send confirm reads the report again as it opens and gives the count as it is now', async () => {
+    let current = detail({ recipientCount: 3 });
+    server(current, { get: () => current });
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Send to management' });
+    current = detail({ recipientCount: 5 });
+    await userEvent.click(button);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(await within(dialog).findByText(/Version 2 goes to 5 people/)).toBeInTheDocument();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Send' })).toBeEnabled());
   });
 });

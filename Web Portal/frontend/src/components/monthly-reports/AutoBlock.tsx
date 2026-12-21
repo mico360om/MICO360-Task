@@ -13,6 +13,12 @@ const ragWord = (r: HealthRag) => (r === 'GREEN' ? t('On track') : r === 'AMBER'
 const LIGHT: Record<string, string> = { green: 'On target', amber: 'Close', red: 'Off target', none: 'No target', nodata: 'No data yet' };
 const LIGHT_TONE: Record<string, BadgeTone> = { green: 'success', amber: 'warning', red: 'danger' };
 
+/** A KPI light (or a field's target colour) in the KPI pages' words: On target, Close, Off target, No target. */
+export function KpiLightBadge({ light }: { light: string | null | undefined }) {
+  if (!light || !LIGHT[light]) return null;
+  return <Badge tone={LIGHT_TONE[light] ?? 'neutral'}>{kpiWord(LIGHT[light]!)}</Badge>;
+}
+
 /** One count with last month's beside it. */
 function Count({ figures, last, block, name }: { figures: ReportFigures; last: ReportFigures | null; block: keyof ReportFigures; name: string }) {
   const def = FIGURE_KEYS.find((k) => k.block === block && k.name === name);
@@ -108,7 +114,7 @@ export function AutoBlock({ block, label, figures, last }: { block: Block; label
                   <dt className="text-xs text-ink-2">{def ? kpiWord(def.label) : k.metric}</dt>
                   <dd className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-ink">{kpiValueText(k.metric, unit, k.value)}</span>
-                    {k.light && LIGHT[k.light] ? <Badge tone={LIGHT_TONE[k.light] ?? 'neutral'}>{kpiWord(LIGHT[k.light]!)}</Badge> : null}
+                    <KpiLightBadge light={k.light} />
                     <CompareChip now={k.value} last={prev.get(k.metric)} better={def?.better} format={fmt} />
                   </dd>
                 </div>

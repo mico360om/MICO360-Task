@@ -91,11 +91,13 @@ function ManagementReportView({ id }: { id: string }) {
     try {
       const next = await api.regenerate(id, lang);
       put(next);
-      // The same facts in the same language give the same (cached) wording: say so rather than seem to do nothing.
-      if (next.summaryLang === d.summaryLang && next.summarySource === d.summarySource && sameSummary(next.summary, d.summary)) setSummaryNote(t('Nothing changed: the figures and the language are the same, so the same wording was kept.'));
-      else if (next.summarySource === 'plain') {
+      // A plain summary back: the server has asked the AI again (when it is on) — look for its wording.
+      if (next.summarySource === 'plain') {
         setSummaryNote(t('The plain summary is shown now. When AI is switched on, its wording replaces it in a minute or two.'));
         setAiUntil(Date.now() + AI_WAIT_MS);
+      } else if (next.summaryLang === d.summaryLang && next.summarySource === d.summarySource && sameSummary(next.summary, d.summary)) {
+        // The same facts in the same language give the same (cached) AI wording: say so rather than seem to do nothing.
+        setSummaryNote(t('Nothing changed: the figures and the language are the same, so the same wording was kept.'));
       }
     } catch (err) {
       setSummaryError(problemOf(err));
@@ -152,7 +154,7 @@ function ManagementReportView({ id }: { id: string }) {
                 <Button variant="secondary" onClick={() => { build.reset(); setAsking('build'); }}>{t('Build a new version')}</Button>
               ) : null}
               {d.can.send ? (
-                <Button onClick={() => { send.reset(); setSent(null); setAsking('send'); }}>{t('Send to management')}</Button>
+                <Button onClick={() => { send.reset(); setSent(null); setAsking('send'); void q.refetch(); }}>{t('Send to management')}</Button>
               ) : null}
             </>
           }
@@ -237,7 +239,8 @@ function ManagementReportView({ id }: { id: string }) {
           keepLabel={t('Cancel')}
           busy={send.isPending}
           error={send.isError ? problemOf(send.error) : count === 0 ? t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.') : null}
-          confirmDisabled={count === 0}
+          // Read again as the dialog opens: the count must be the list as it is now.
+          confirmDisabled={count === 0 || q.isFetching}
           onConfirm={() => send.mutate()}
           onClose={() => setAsking(null)}
         >

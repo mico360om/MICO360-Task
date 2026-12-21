@@ -4,9 +4,12 @@ import { BarChart } from '../../BarChart';
 import { dayText } from '../../../lib/i18n/day-words-l10n';
 import { fmtNumber } from '../../../lib/i18n/format';
 import { t } from '../../../lib/i18n';
+import { kpiValueText, kpiWord } from '../../../lib/kpi-words';
+import { REPORT_METRICS } from '../../../lib/monthly-report-page';
 import { tileWord } from '../../../lib/management-reports';
 import { monthLabel, statusTone, statusWord, addMonths } from '../../../lib/monthly-reports';
 import { Badge } from '../../ui/Badge';
+import { KpiLightBadge } from '../AutoBlock';
 import { CompareChip } from '../CompareChip';
 import { HealthChip, OverdueChip } from '../ReportChips';
 
@@ -65,6 +68,35 @@ function Figures({ f }: { f: KeyFigures }) {
           </div>
         ))}
       </dl>
+      {f.kpis.length ? (
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label={t('Key figures')} data-condensed-kpis>
+          {f.kpis.map((k) => {
+            const def = REPORT_METRICS[k.metric];
+            return (
+              <div key={k.metric} className="flex flex-wrap items-center gap-1.5" data-kpi={k.metric}>
+                <dt className="text-ink-2">{def ? kpiWord(def.label) : k.metric}</dt>
+                <dd className="flex items-center gap-1.5">
+                  <span className="font-semibold text-ink">{kpiValueText(k.metric, def?.unit ?? 'items', k.value)}</span>
+                  <KpiLightBadge light={k.light} />
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      ) : null}
+      {f.risks.length ? (
+        <div data-condensed-risks>
+          <p className="text-xs font-medium text-ink-2">{t('Early warnings')}</p>
+          <ul className="list-disc ps-5 text-xs text-ink">
+            {f.risks.map((x, i) => (
+              <li key={`${x.code}-${i}`} dir="auto">
+                {x.project ? <><bdi className="font-medium">{x.project}</bdi>: </> : null}
+                {x.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -88,6 +120,8 @@ function Condensed({ r, linkReports }: { r: CondensedReport; linkReports: boolea
               <dt className="text-ink-2" dir="auto">{n.label}</dt>
               <dd className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold text-ink" dir="ltr">{n.value === null ? '—' : numberText(n, n.value)}</span>
+                {n.rag ? <KpiLightBadge light={n.rag} /> : null}
+                {n.target !== null ? <span className="text-xs text-ink-2">{t('Target: {target}', { target: numberText(n, n.target) })}</span> : null}
                 <CompareChip now={n.value} last={n.last} better={n.better ?? undefined} format={(v) => numberText(n, v)} />
               </dd>
             </div>

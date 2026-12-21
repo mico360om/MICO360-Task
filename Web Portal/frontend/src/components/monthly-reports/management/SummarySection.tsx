@@ -62,6 +62,7 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
   });
   const change = (p: SummaryPart, n: number, item: SummaryItem | null) =>
     setDraft((x) => ({ ...x, [p]: item ? x[p].map((i, k) => (k === n ? item : i)) : x[p].filter((_, k) => k !== n) }));
+  const blank = SUMMARY_PARTS.some((p) => draft[p].some((i) => !i.text.trim()));
   const add = (p: SummaryPart) => setDraft((x) => ({ ...x, [p]: [...x[p], { text: '', source: { ...scope } }] }));
 
   return (
@@ -118,9 +119,10 @@ function SummaryEditor({ d, busy, error, onSave, onCancel }: { d: ManagementRepo
         </fieldset>
       ))}
       {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
+      {blank ? <p id={`${uid}-blank`} className="text-sm text-ink-2">{t('Every item needs some words. Write them, or remove the item.')}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>{t('Cancel')}</Button>
-        <Button type="submit" loading={busy}>{t('Save summary')}</Button>
+        <Button type="submit" loading={busy} disabled={blank} aria-describedby={blank ? `${uid}-blank` : undefined}>{t('Save summary')}</Button>
       </div>
     </form>
   );

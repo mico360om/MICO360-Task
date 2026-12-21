@@ -101,5 +101,6 @@
     "other": "{count} نسخة"
   },
   "{now} against {last}.": "{now} مقارنةً بـ{last}.",
-  "{part}: item {n}": "{part}: البند {n}"
+  "{part}: item {n}": "{part}: البند {n}",
+  "Every item needs some words. Write them, or remove the item.": "كل بند يحتاج إلى كلمات. اكتبها، أو أزِل البند."
 }
