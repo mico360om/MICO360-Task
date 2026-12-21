@@ -450,7 +450,7 @@ describe('EditUserModal: the wider design (12 Dec 2026)', () => {
     expect(col('access')).toContainElement(screen.getByRole('region', { name: 'Projects' }));
     expect(col('more')).toContainElement(screen.getByRole('button', { name: 'Make a temporary password' }));
     expect(col('more')).toContainElement(screen.getByRole('heading', { name: 'SMS' }));
-    expect(col('more')).toContainElement(screen.getByLabelText('Job title'));
+    expect(col('profile')).toContainElement(screen.getByLabelText(/^Designation/));
     // Access comes before Companies in its column.
     expect(screen.getByLabelText('Account status').compareDocumentPosition(companies) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Each section has a heading.
@@ -838,12 +838,21 @@ describe('EditUserModal: training (Reports to, Department, Training manager)', (
   });
 });
 
-describe('EditUserModal: job title (Excel import, 3 Dec 2026)', () => {
+describe('EditUserModal: designation (Excel import, 3 Dec 2026; owner, 21 Dec 2026)', () => {
+  it('an empty one is said, and never stops the save', async () => {
+    const server = companyServer({ companies: [alpha] });
+    open(apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca', jobTitle: null } as ListedUser));
+    expect(await screen.findByLabelText(/^Designation/)).toHaveAccessibleDescription('Everyone needs a designation. Add one, or save without it for now.');
+    await save();
+    await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));
+    expect(server.lastBody('PUT', '/users/u-sam')).not.toHaveProperty('jobTitle');
+  });
+
   it('shows the saved job title and sends it only when changed (empty clears it)', async () => {
     const server = companyServer({ companies: [alpha] });
     const one = apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca', jobTitle: 'Site Engineer' } as ListedUser);
     open(one);
-    const field = await screen.findByLabelText('Job title');
+    const field = await screen.findByLabelText(/^Designation/);
     expect(field).toHaveValue('Site Engineer');
     await save();
     await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));
@@ -853,7 +862,7 @@ describe('EditUserModal: job title (Excel import, 3 Dec 2026)', () => {
   it('a changed job title is sent trimmed; an emptied one as null', async () => {
     const server = companyServer({ companies: [alpha] });
     open(apiUser({ ...sam, companies: [ref(alpha)], primaryCompanyId: 'ca', jobTitle: 'Site Engineer' } as ListedUser));
-    const field = await screen.findByLabelText('Job title');
+    const field = await screen.findByLabelText(/^Designation/);
     await userEvent.clear(field);
     await save();
     await waitFor(() => expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1));

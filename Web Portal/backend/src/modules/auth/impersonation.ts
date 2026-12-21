@@ -87,6 +87,11 @@ export const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   'DELETE /starred/projects/:id',
   'PUT /starred/tasks/:id',
   'DELETE /starred/tasks/:id',
+  // Complete your profile (21 Dec 2026): the window and what it saves are the person's own.
+  'POST /users/me/profile-setup/shown',
+  'PUT /users/me/profile-setup/birthday-declined',
+  'PUT /users/me/profile-setup/designation',
+  'PUT /sms/me/phone',
 ]);
 
 /**

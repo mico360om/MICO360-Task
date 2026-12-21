@@ -50,6 +50,8 @@ import { OnboardingStatusCell } from '../components/onboarding/OnboardingCells';
 import { AccountStatusDialog } from '../components/onboarding/AccountStatusDialog';
 import { EMAIL_OFF_BANNER, invitedText, matchesStatusFilter, NO_ONE_WITH_STATUS, ONBOARDING_FILTERS, type StatusFilter } from '../lib/onboarding';
 import { t, plural, msg, currentLang } from '../lib/i18n';
+import { DETAIL_WORDS, knownDetails } from '../lib/profile-setup';
+import { PROFILE_DETAILS, type ProfileDetail } from '../api/profile-setup';
 
 /** The server's reason for a rejected change (e.g. "the last administrator can't be removed"), else our fallback. */
 function reason(err: unknown, fallback: string): string {
@@ -138,6 +140,15 @@ const NO_ONE_WITH_ROLE: Record<Exclude<RoleFilter, ''>, string> = {
   MANAGER: msg('No one is a manager. Give someone the Manager role in Edit user.'),
   EMPLOYEE: msg('No one is an employee.'),
   CLIENT: msg('No client accounts yet. Make one with New user and Role “Client”.'),
+};
+/** The Profile filter (owner, 21 Dec 2026): complete, something missing, or one missing detail. */
+type ProfileFilter = '' | 'complete' | 'missing' | ProfileDetail;
+const matchesProfile = (u: ApiUser, f: ProfileFilter): boolean => {
+  if (!f) return true;
+  // Never asked (clients, inactive people) or an older server: in neither list.
+  if (!u.profileMissing) return false;
+  if (f === 'complete') return u.profileMissing.length === 0;
+  return f === 'missing' ? u.profileMissing.length > 0 : u.profileMissing.includes(f);
 };
 /** Said by the company bulk buttons (1.23): clients never belong to a company. */
 const CLIENTS_NO_COMPANY = msg('Clients don’t belong to companies');
@@ -255,7 +266,8 @@ export function UsersPage() {
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('');
   // Onboarding: the status filter (Invited / Invite expired / Active / Locked / Deactivated).
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
-  const withRole = (roleFilter ? users.filter((u) => u.roles.includes(roleFilter)) : users).filter((u) => matchesStatusFilter(u, statusFilter) && personMatches(dept.value, u.departmentId));
+  const [profileFilter, setProfileFilter] = useState<ProfileFilter>('');
+  const withRole = (roleFilter ? users.filter((u) => u.roles.includes(roleFilter)) : users).filter((u) => matchesStatusFilter(u, statusFilter) && matchesProfile(u, profileFilter) && personMatches(dept.value, u.departmentId));
   const shown = sortBySignIn(show === 'never' ? withRole.filter((u) => !u.lastLoginAt) : withRole, sort);
 
   // People picked for "Send welcome emails" (kept in the list's own order when sent).
@@ -407,6 +419,16 @@ export function UsersPage() {
     );
   };
   // Onboarding: Invited · 3 days ago / Invite expired / Active / Locked / Deactivated, and email verified or not.
+  // Complete your profile (21 Dec 2026): "Profile complete", or the names of what is missing (never the values).
+  const profileLine = (u: ApiUser) => {
+    if (!u.profileMissing) return null;
+    const missing = knownDetails(u.profileMissing);
+    return missing.length === 0 ? (
+      <span data-profile-line="complete" className="block text-xs text-success">{t('Profile complete')}</span>
+    ) : (
+      <span data-profile-line="missing" className="block text-xs md:min-w-[12rem] text-warning">{t('Missing: {details}', { details: missing.map((d) => t(DETAIL_WORDS[d].name)).join(t(', ', undefined, 'list separator')) })}</span>
+    );
+  };
   const statusBadges = (u: ApiUser) => <OnboardingStatusCell person={u} />;
   const lastSignIn = (u: ApiUser) => {
     const invited = invitedText(u, timeZone);
@@ -622,6 +644,17 @@ export function UsersPage() {
             ))}
           </select>
         </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="users-profile" className="text-xs font-medium text-ink-2">{t('Profile')}</label>
+          <select id="users-profile" value={profileFilter} onChange={(e) => setProfileFilter(e.target.value as ProfileFilter)} className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">
+            <option value="">{t('All profiles')}</option>
+            <option value="complete">{t('Profile complete')}</option>
+            <option value="missing">{t('Something missing')}</option>
+            {PROFILE_DETAILS.map((d) => (
+              <option key={d} value={d}>{t('Missing: {details}', { details: t(DETAIL_WORDS[d].name) })}</option>
+            ))}
+          </select>
+        </div>
         {dept.departments.length ? (
           <div className="flex flex-col gap-1">
             <span className="text-xs font-medium text-ink-2" aria-hidden="true">{t('Department')}</span>
@@ -682,6 +715,8 @@ export function UsersPage() {
           </p>
         ) : roleFilter && withRole.length === 0 ? (
           <p className="p-4 text-ink-2">{t(NO_ONE_WITH_ROLE[roleFilter])}</p>
+        ) : profileFilter && withRole.length === 0 ? (
+          <p className="p-4 text-ink-2">{profileFilter === 'complete' ? t('No one here has a complete profile yet.') : t('No one here is missing this.')}</p>
         ) : statusFilter && withRole.length === 0 ? (
           <p className="p-4 text-ink-2">{t(NO_ONE_WITH_STATUS[statusFilter])}</p>
         ) : show === 'never' && shown.length === 0 ? (
@@ -705,6 +740,7 @@ export function UsersPage() {
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink [overflow-wrap:anywhere] [&_bdi]:whitespace-normal">{who(u)}</div>
                       <p className="mt-0.5 truncate text-sm text-ink-2" title={u.email} dir="auto">{u.email}</p>
+                      {profileLine(u)}
                       {u.departmentName ? <p data-user-department className="truncate text-xs text-ink-2"><bdi>{u.departmentName}</bdi>{misfitNote(u)}</p> : null}
                     </div>
                     <div className="flex-none">{statusBadges(u)}</div>
@@ -766,7 +802,7 @@ export function UsersPage() {
                   </td>
                   <td className="p-3 text-ink-2">{roleWords(u)}</td>
                   {multi ? <td className="min-w-[10rem] p-3"><CompanyNames user={u} archived={archivedIds} /></td> : null}
-                  <td className="p-3">{statusBadges(u)}</td>
+                  <td className="p-3">{statusBadges(u)}{profileLine(u)}</td>
                   <td className="whitespace-nowrap p-3 text-ink-2">{lastSignIn(u)}</td>
                   <td className="p-3">
                     <div className="flex items-center justify-end gap-2">{actionsFor(u)}</div>

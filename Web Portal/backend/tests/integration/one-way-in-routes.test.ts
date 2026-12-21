@@ -109,7 +109,7 @@ async function expectExactlyAnInvitation(res: Awaited<ReturnType<typeof post>>, 
 describe('the Android app’s default: an invitation and a typed password together', () => {
   it('POST /users: exactly an invitation; the typed password is ignored, said and audited', async () => {
     const email = `sara${DOMAIN}`;
-    const res = await post('/users', { email, username: 'owi-sara', firstName: 'Sara', lastName: 'K', roleNames: ['EMPLOYEE'], sendWelcome: true, password: TYPED });
+    const res = await post('/users', { email, username: 'owi-sara', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'K', roleNames: ['EMPLOYEE'], sendWelcome: true, password: TYPED });
     await expectExactlyAnInvitation(res, email);
   });
 
@@ -121,8 +121,8 @@ describe('the Android app’s default: an invitation and a typed password togeth
 
   it('what can’t be resolved that way (a password made here together with anything else) is still refused, nothing made', async () => {
     for (const [url, extra] of [
-      ['/users', { roleNames: ['EMPLOYEE'], sendWelcome: true, generatePassword: 'words' }],
-      ['/users', { roleNames: ['EMPLOYEE'], password: TYPED, generatePassword: 'characters' }],
+      ['/users', { jobTitle: 'Site Engineer', roleNames: ['EMPLOYEE'], sendWelcome: true, generatePassword: 'words' }],
+      ['/users', { jobTitle: 'Site Engineer', roleNames: ['EMPLOYEE'], password: TYPED, generatePassword: 'characters' }],
       ['/clients', { organisation: 'Acme', sendWelcome: true, generatePassword: 'words' }],
     ] as const) {
       const res = await post(url, { email: `x${DOMAIN}`, username: 'owi-x', firstName: 'X', lastName: 'Y', ...extra });

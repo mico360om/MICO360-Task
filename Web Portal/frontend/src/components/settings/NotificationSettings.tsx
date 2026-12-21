@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ME_KEY } from '../../lib/own-user';
 import { apiClient } from '../../api/client';
 import { notificationsApi, type NotificationPreferences, type NotificationPreferencesSave, type PersonQuietHours } from '../../api/notifications';
 import { notificationSettingsApi, PERSON_POLICY_KEY, type Channels, type PersonPolicy, type PolicyKind } from '../../api/notification-settings';
@@ -175,7 +176,11 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
     scope: { id: 'sms-me' },
     mutationFn: (input: SmsPersonInput) => smsApi(apiClient).saveMe(input),
     onMutate: () => setProblem(null),
-    onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v),
+    onSuccess: (v) => {
+      qc.setQueryData(SMS_ME_KEY, v);
+      // Complete your profile: a number added (or removed) here counts at once.
+      void qc.invalidateQueries({ queryKey: ME_KEY });
+    },
     onError: () => setProblem(tx('Couldn’t save that change. Please try again.')),
   });
   const test = useMutation({ meta: { quiet: true }, mutationFn: () => notificationsApi(apiClient).sendTest() });

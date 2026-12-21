@@ -43,6 +43,8 @@ export const POLICY_KINDS = [
   'birthdays',
   // Monthly management reporting (20 Dec 2026): the report notices — opening, reminders, review and the management report.
   'monthlyReports',
+  // Complete your profile (21 Dec 2026): what is still missing from the person's own profile (bell; push off by default).
+  'profileReminders',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
@@ -74,6 +76,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   // BIRTHDAY_ASK (21 Dec 2026): an administrator asks the person to add their own birthday (bell only).
   birthdays: ['BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK'],
   monthlyReports: ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY'],
+  profileReminders: ['PROFILE_REMINDER'],
 };
 
 /**
@@ -88,7 +91,8 @@ export type ReminderKind = (typeof REMINDER_KINDS)[number];
 
 /** Kinds whose email the company's other settings decide (meeting reminder times have their own "also by email"). */
 // Birthdays: the daily list of colleagues' birthdays is never emailed (no daily email to the whole company).
-export const NO_EMAIL_CHANNEL: readonly PolicyKind[] = ['meetings', 'birthdays'];
+// Profile reminders: the bell only (owner: no emails and no texts).
+export const NO_EMAIL_CHANNEL: readonly PolicyKind[] = ['meetings', 'birthdays', 'profileReminders'];
 
 const KIND_OF_TYPE = new Map<string, PolicyKind>(POLICY_KINDS.flatMap((k) => KIND_TYPES[k].map((t) => [t, k] as const)));
 
@@ -140,7 +144,7 @@ const defaultChannels = (): Record<PolicyKind, Channels> =>
     // Email is new for task notices (the daily email covers them): on only for escalation step 2 —
     // rare, to admins — and @mentions, whose email people get today.
     // Birthdays: the person's own greeting is emailed too; the company's daily list is bell only (owner's final review).
-    POLICY_KINDS.map((k) => [k, { bell: true, push: k !== 'birthdays', email: k === 'escalationAdmin' || k === 'mentions' || k === 'birthdayGreeting' }]),
+    POLICY_KINDS.map((k) => [k, { bell: true, push: k !== 'birthdays' && k !== 'profileReminders', email: k === 'escalationAdmin' || k === 'mentions' || k === 'birthdayGreeting' }]),
   ) as Record<PolicyKind, Channels>;
 
 /**

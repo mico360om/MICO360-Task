@@ -15,9 +15,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ## [Unreleased]
 
 ### New features
+- **Complete your profile:** the first time a new person signs in, after the short tour, one window asks for what is missing: name, designation, mobile number, photo and birthday (or “I’d rather not say”), one question at a time. Each answer is saved by itself, and “Later” closes it. It opens by itself only once. Nothing in the site waits for it: everyone can use everything, whatever is missing.
+- The Dashboard, Settings → Profile and the account menu show how complete your profile is (“3 of 5 done”) and what is missing, until it is complete. The Dashboard notice can be hidden for today.
+- **Profile reminders:** one notice in the bell, naming what is missing, after 3 days and then once a week until the profile is complete. It comes at the start of a working day, never on days off, holidays or in quiet hours, and can be switched off in Settings → Notifications. No emails or texts.
+- User Management shows “Profile complete” or what is missing for each person, with a filter. It never shows the phone number or the birthday.
 - **Starred projects and tasks:** press the star on any project or task you can open to keep it close at hand. The star is on project cards and pages, board cards, task lists and tables, My Tasks and the task panel, and a starred item has a gold star and a soft gold edge. A new “Starred” filter on Projects, the Kanban Board, a project’s Board and Tasks tabs and My Tasks shows only what you starred, together with the other filters. The new Starred page (in the menu, right after Bookmarks) lists your starred projects and tasks, the newest star first, with search. Your stars are only yours: nobody else sees them, nobody is notified, and they never appear in reports, exports or emails. Bookmarks stay as they are.
 
+### Bug fixes
+- Dark look: the words on the red “Super Urgent” label are now dark, so they are easy to read.
+
 ### Improvements
+- **Every staff member has a designation:** “Job title” is now called “Designation” everywhere. It is required for a new user, and the site suggests the ones already used. People without one can type their own once; after that only an administrator changes it. An existing person without one can still be saved, and a users import without one still works, with a note. A user made in the current Android app has none at first, so the person is asked for it.
 - **Shorter left menu for administrators:** Birthdays, Appreciations, Management, Reports, monthly reports and the room pages are now inside Admin, in three groups that open and close: Celebrations, Reporting and Meeting rooms. Everyone else’s menu is unchanged.
 - **Full width everywhere:** Birthdays, Departments, Monthly and Management reports, Search, Inspections, KPI targets, Notification & Scheduling and Settings now use the full width of the window, like the other pages.
 ### New features

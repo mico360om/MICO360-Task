@@ -70,6 +70,8 @@ const LOOKS: Record<string, KindLook> = {
   BIRTHDAYS: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
   BIRTHDAY_ASK: { id: 'birthdays', name: msg('Add your birthday'), tone: 'text-brand bg-brand/10', paths: CAKE },
   BIRTHDAYS_TEAM: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
+  // Complete your profile (21 Dec 2026).
+  PROFILE_REMINDER: { id: 'profile', name: msg('Complete your profile'), tone: 'text-warning bg-warning-soft', paths: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 10-6.3M18 14v6M15 17h6" /></> },
   MONTHLY_REPORT_OPEN: { id: 'monthly-report', name: msg('Monthly report open'), tone: 'text-info bg-info-soft', paths: report(<path d="M8 13h8M8 17h5" />) },
   MONTHLY_REPORT_DUE: { id: 'monthly-report-due', name: msg('Monthly report due'), tone: DUE_SOON_CLASS.chip, paths: report(<path d="M12 12v3l2 1" />) },
   MONTHLY_REPORT_OVERDUE: { id: 'monthly-report-overdue', name: msg('Monthly report overdue'), tone: OVERDUE_CLASS.chip, paths: report(<path d="M12 11v4M12 18h.01" />) },

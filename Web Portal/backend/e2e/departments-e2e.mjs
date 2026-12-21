@@ -131,7 +131,7 @@ await block('Rules on the server', async () => {
 
 await block('Import: fill in only an empty Department', async () => {
   const email = `fill${stamp.toLowerCase()}@mico360.test`;
-  must(await api(admin, 'POST', '/users', { email, username: `fill${stamp.toLowerCase()}`, firstName: 'Northwind', lastName: 'Tester', password: 'Kite-Mango-Fern-Ripple-472', roleNames: ['EMPLOYEE'], companyIds: [companyId] }), 'user without a department');
+  must(await api(admin, 'POST', '/users', { email, username: `fill${stamp.toLowerCase()}`, jobTitle: 'Site Engineer', firstName: 'Northwind', lastName: 'Tester', password: 'Kite-Mango-Fern-Ripple-472', roleNames: ['EMPLOYEE'], companyIds: [companyId] }), 'user without a department');
   const req = (fill) => ({ fileName: 'people.csv', headers: ['Email', 'First name', 'Last name', 'Department'], matches: ['email', 'firstName', 'lastName', 'department'], rows: [{ rowNumber: 2, cells: [email, 'Northwind', 'Tester', `CF${stamp}`] }, { rowNumber: 3, cells: ['omar@mico360.test', 'Omar', 'Ahmed', `CF${stamp}`] }], ...(fill ? { fillMissing: true } : {}) });
   const plain = must(await api(admin, 'POST', '/imports/users/preview', req(false)), 'preview');
   check('without the tick, people already here are skipped', plain.rows.every((r) => r.status === 'skipped'), JSON.stringify(plain.rows));

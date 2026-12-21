@@ -17,7 +17,7 @@ describe('Super Urgent on the website', () => {
     render(<PriorityBadge priority="SUPER_URGENT" />);
     const badge = screen.getByText('Super Urgent');
     expect(badge).toHaveAttribute('data-priority', 'SUPER_URGENT');
-    expect(badge).toHaveClass('bg-prio-super', 'text-white');
+    expect(badge).toHaveClass('bg-prio-super', 'text-prio-super-ink');
     expect(badge.querySelector('svg')).not.toBeNull();
   });
 

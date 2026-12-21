@@ -12,6 +12,7 @@ import { MANAGER_VIEW_WORDS, useEffectiveAdmin, useManagerView, useSetManagerVie
 import { ACCOUNT_MENU_PAGES } from './Sidebar';
 import { FaceStar, useSpecialDayStore } from './appreciation/special-day-store';
 import { useTourStore } from './training/tour-store';
+import { openProfileGuide, useProfileState } from '../lib/profile-setup';
 import { offlineMode } from '../lib/offline/mode';
 import { openSyncPanel } from './offline/sync-panel-store';
 import { t } from '../lib/i18n';
@@ -84,6 +85,9 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
   }, [open]);
 
   // 1.27.0: on the day they were appreciated, the gold star on their own face here too.
+  // Complete your profile (21 Dec 2026): a small dot while something is missing (nothing when it isn't known).
+  const profile = useProfileState();
+  const incomplete = !!profile && profile.missing.length > 0;
   const starred = useSpecialDayStore((s) => s.day !== null);
   const avatar = (size: string) => (
     <span className="relative inline-flex flex-none">
@@ -108,14 +112,19 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('Account menu')}
+        aria-describedby={incomplete ? 'account-profile-incomplete' : undefined}
         className="flex items-center justify-center gap-2 rounded-full py-0.5 pe-1 ps-0.5 transition-colors hover:bg-ground sm:pe-2 touch-wide:!min-h-11 touch-wide:!min-w-11"
       >
-        {avatar('h-8 w-8')}
+        <span className="relative inline-flex flex-none">
+          {avatar('h-8 w-8')}
+          {incomplete ? <span aria-hidden="true" data-profile-dot className="absolute -end-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-surface bg-warning" /> : null}
+        </span>
         <span dir="auto" className="hidden text-sm font-medium text-ink xl:inline">{user?.username}</span>
         <svg className="hidden text-ink-2 xl:block" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
+      {incomplete ? <span id="account-profile-incomplete" className="sr-only">{t('Your profile isn’t complete')}</span> : null}
 
       {open ? (
         <div role="menu" className="absolute end-0 z-40 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface shadow-lift animate-scale-in">
@@ -130,6 +139,22 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
             </div>
           </div>
           <div className="p-1.5">
+            {incomplete ? (
+              <button
+                type="button"
+                role="menuitem"
+                data-menu-complete-profile
+                onClick={() => {
+                  setOpen(false);
+                  openProfileGuide();
+                }}
+                className={`${itemClass} w-full text-start`}
+              >
+                <span aria-hidden="true" className="grid h-4 w-4 flex-none place-items-center"><span className="h-2.5 w-2.5 rounded-full bg-warning" /></span>
+                <span className="min-w-0 flex-1 font-semibold">{t('Complete your profile')}</span>
+                <span className="flex-none text-xs tabular-nums text-ink-2">{t('{done} of {total}', { done: profile.total - profile.missing.length, total: profile.total })}</span>
+              </button>
+            ) : null}
             <Link to="/profile" role="menuitem" onClick={() => setOpen(false)} className={itemClass}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="8" r="3.2" /><path d="M5 20a7 7 0 0 1 14 0" />

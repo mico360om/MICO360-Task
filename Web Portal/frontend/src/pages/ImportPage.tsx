@@ -259,6 +259,9 @@ function MatchStep({ file, matches, onChange, onBack, onPreview, busy, error, ex
   );
 }
 
+/** The server's note about a row without a designation, for the extract script; shown with t(). */
+export const NO_DESIGNATION_NOTE = msg('No designation: the profile will show it as missing.');
+
 type Filter = 'all' | 'ready' | 'skipped' | 'problem';
 
 function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
@@ -283,6 +286,7 @@ function RowsTable({ rows, filter }: { rows: RowResult[]; filter: Filter }) {
               <td className="px-3 py-2">
                 {r.status === 'ready' ? <span className="font-medium text-success">{t('Ready')}</span> : null}
                 {r.status === 'ready' && r.reason ? <span className="block text-xs text-ink-2" dir="auto">{r.reason}</span> : null}
+                {r.status === 'ready' ? (r.warnings ?? []).map((w) => <span key={w} data-import-warning className="block text-xs font-medium text-warning" dir="auto">{t(w)}</span>) : null}
                 {r.status === 'filled' ? <span className="font-medium text-success">{t('Filled in')}</span> : null}
                 {r.status === 'filled' && r.reason ? <span className="block text-xs text-ink-2" dir="auto">{r.reason}</span> : null}
                 {r.status === 'added' ? <span className="font-medium text-success">{t('Added')}</span> : null}

@@ -16,4 +16,7 @@ describe('shared account detail rules', () => {
     expect(existsSync(copy), 'the website keeps a copy of the server’s account rules').toBe(true);
     expect(read(copy)).toBe(read(server));
   });
+  it.skipIf(!existsSync(server))('src/lib/designation.ts matches the server’s', () => {
+    expect(read(resolve(here, 'designation.ts'))).toBe(read(resolve(here, '../../../backend/src/lib/designation.ts')));
+  });
 });

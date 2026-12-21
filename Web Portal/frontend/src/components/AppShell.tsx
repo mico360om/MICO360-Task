@@ -61,6 +61,7 @@ import { useAppearanceSync } from '../lib/appearance';
 import { useThemeSync } from '../lib/theme';
 import { useTrainingAccess } from './training/training-queries';
 import { useMonthlyMenu, type MonthlyMenu } from '../lib/monthly-reports-access';
+import { ProfileGuideHost } from './profile-setup/ProfileGuideHost';
 import { StaffTour } from './training/Tour';
 import { ManagerViewBadge } from './ManagerViewBadge';
 import { LazyAppreciationLayer, LazyBirthdayLayer, LazySpecialDayChip, LazySpecialDayRibbon } from './appreciation/LazyAppreciation';
@@ -390,6 +391,8 @@ export function AppShell() {
       <TaskNoticeToast />
       {/* Training Center: the first-time tour (by itself once for a new account; again from My training). */}
       <StaffTour />
+      {/* Complete your profile (21 Dec 2026): by itself once after a first sign-in (and its tour); otherwise when asked for. */}
+      <ProfileGuideHost />
       {/* Recycle Bin: "RIG-12 moved to the Recycle Bin · Undo" for a few seconds after a delete. */}
       <BinUndoToast />
       {/* Task archive: "RIG-12 archived · Undo" after an archive (the panel has closed). */}

@@ -68,6 +68,7 @@ async function fill() {
   await userEvent.type(screen.getByLabelText(/first name/i), 'Sara');
   await userEvent.type(screen.getByLabelText(/last name/i), 'K');
   await userEvent.type(screen.getByLabelText(/username/i), 'sara');
+  await userEvent.type(screen.getByLabelText(/^designation/i), 'Site Engineer');
   await userEvent.type(screen.getByRole('textbox', { name: /^email/i }), 'sara@x.test');
   await userEvent.click(screen.getByRole('button', { name: /create user/i }));
 }
@@ -75,6 +76,29 @@ const linkChoice = () => screen.findByRole('radio', { name: /email an invitation
 const temporaryChoice = () => screen.getByRole('radio', { name: 'Give them a temporary password yourself' });
 
 describe('CreateUserModal', () => {
+  it('a staff account needs a designation; it goes with the account, tidied (owner, 21 Dec 2026)', async () => {
+    renderModal();
+    await userEvent.type(screen.getByLabelText(/first name/i), 'Sara');
+    await userEvent.type(screen.getByLabelText(/last name/i), 'K');
+    await userEvent.type(screen.getByLabelText(/username/i), 'sara');
+    await userEvent.type(screen.getByRole('textbox', { name: /^email/i }), 'sara@x.test');
+    const field = screen.getByLabelText(/^designation/i);
+    expect(field).toHaveAttribute('aria-required', 'true');
+    await userEvent.click(screen.getByRole('button', { name: /create user/i }));
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveFocus();
+    expect(field).toHaveAccessibleDescription(/Enter a designation, such as Site Engineer\./);
+    expect(posted).toBeNull();
+    await userEvent.type(field, '  Site   Engineer ');
+    await userEvent.click(screen.getByRole('button', { name: /create user/i }));
+    await waitFor(() => expect(posted).toMatchObject({ jobTitle: 'Site Engineer' }));
+  });
+  it('a client has no designation field', async () => {
+    renderModal();
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'CLIENT');
+    expect(screen.queryByLabelText(/^designation/i)).toBeNull();
+  });
+
   it('1.23.6: no password box — one way in, an invitation link (the default) or a temporary password made for them', async () => {
     renderModal();
     expect(await linkChoice()).toBeChecked();
@@ -148,7 +172,7 @@ describe('CreateUserModal — "How will they get in?" (1.23.6)', () => {
     expect(screen.getByText('They get their username and a one-time link to set their own password.')).toBeInTheDocument();
     expect(screen.getByLabelText('The link works for')).toHaveValue('7');
     await fill();
-    await waitFor(() => expect(posted).toEqual({ firstName: 'Sara', lastName: 'K', username: 'sara', email: 'sara@x.test', roleNames: ['EMPLOYEE'], sendWelcome: true, inviteDays: 7 }));
+    await waitFor(() => expect(posted).toEqual({ firstName: 'Sara', lastName: 'K', jobTitle: 'Site Engineer', username: 'sara', email: 'sara@x.test', roleNames: ['EMPLOYEE'], sendWelcome: true, inviteDays: 7 }));
   });
 
   it('a lifetime for this one invitation: 1, 3, 7 or 14 days', async () => {
@@ -182,7 +206,7 @@ describe('CreateUserModal — "How will they get in?" (1.23.6)', () => {
     await userEvent.click(screen.getByRole('radio', { name: '16 characters' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Four words and a number' }));
     await fill();
-    await waitFor(() => expect(posted).toEqual({ firstName: 'Sara', lastName: 'K', username: 'sara', email: 'sara@x.test', roleNames: ['EMPLOYEE'], generatePassword: 'words', inviteDays: 7 }));
+    await waitFor(() => expect(posted).toEqual({ firstName: 'Sara', lastName: 'K', jobTitle: 'Site Engineer', username: 'sara', email: 'sara@x.test', roleNames: ['EMPLOYEE'], generatePassword: 'words', inviteDays: 7 }));
     const shown = await screen.findByLabelText('Temporary password');
     expect(shown).toHaveTextContent('Kite-Mango-Fern-Ripple-472');
     expect(screen.getByText(/Give it to them yourself — not by email\. It works until 14 Nov/)).toBeInTheDocument();
@@ -265,6 +289,7 @@ describe('CreateUserModal: companies', () => {
     await userEvent.type(screen.getByLabelText(/first name/i), 'Sara');
     await userEvent.type(screen.getByLabelText(/last name/i), 'K');
     await userEvent.type(screen.getByLabelText(/username/i), 'sara');
+    await userEvent.type(screen.getByLabelText(/^designation/i), 'Site Engineer');
     await userEvent.type(screen.getByRole('textbox', { name: /^email/i }), 'sara@x.test');
   };
   const create = () => userEvent.click(screen.getByRole('button', { name: /create user/i }));

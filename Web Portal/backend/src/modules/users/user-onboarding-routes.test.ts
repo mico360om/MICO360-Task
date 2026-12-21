@@ -89,7 +89,7 @@ async function makeApp() {
 }
 const adminHeaders = async (id = 'admin') => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles: ['ADMIN'] })).accessToken}` });
 const employeeHeaders = async () => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id: 'emp', roles: ['EMPLOYEE'] })).accessToken}` });
-const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', firstName: 'Sara', lastName: 'A' };
+const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'A' };
 
 let app: Awaited<ReturnType<typeof makeApp>>;
 beforeEach(async () => {

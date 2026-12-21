@@ -127,6 +127,8 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       // …who was told about them, what they were told about others, and when they were asked for it.
       await tx.birthdayNotice.deleteMany({ where: { OR: [{ userId }, { recipientId: userId }] } });
       await tx.birthdayAsk.deleteMany({ where: mine });
+      // Complete your profile: when the window was shown and the reminders.
+      await tx.profileSetup.deleteMany({ where: mine });
       // Monthly reports: they stop being a submitter or reviewer and drop off every distribution list. Their past entries
       // stay, shown as "Removed person" (a report left with no active submitter is kept as it is).
       await tx.reportAssignmentPerson.deleteMany({ where: mine });

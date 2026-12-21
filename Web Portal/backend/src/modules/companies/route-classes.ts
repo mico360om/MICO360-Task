@@ -1068,6 +1068,13 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // with); the Birthdays page and its "no birthday" Excel (administrators: every company ∩ the pick; company
   // Managers: their companies ∩ the pick, any other pick 403).
   'GET /users/me/birthday': 'own',
+  // Complete your profile (21 Dec 2026): the window shown once, “Prefers not to say”, their designation while it is
+  // empty, the mobile number alone; the designations already used in the person's own companies (text only).
+  'POST /users/me/profile-setup/shown': 'own',
+  'PUT /users/me/profile-setup/birthday-declined': 'own',
+  'PUT /users/me/profile-setup/designation': 'own',
+  'PUT /sms/me/phone': 'own',
+  'GET /users/designations': 'people',
   'PUT /users/me/birthday': 'own',
   'GET /users/:id/birthday': 'admin',
   'PUT /users/:id/birthday': 'admin',

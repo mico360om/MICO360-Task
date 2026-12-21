@@ -28,7 +28,7 @@ export function mySettingsAnswers(role: MySettingsRole, over: Record<string, unk
     ],
     '/users/me/calendar-feed': { url: null },
     // My settings v2: the profile header's facts.
-    '/users/me': { id: 'u1', email: 'ada@acme.test', username: 'ada', firstName: 'Ada', lastName: 'Lovelace', roles: [role], avatarUrl: null, jobTitle: 'Site engineer', companyName: 'Acme Projects', departmentName: null },
+    '/users/me': { id: 'u1', email: 'ada@acme.test', username: 'ada', firstName: 'Ada', lastName: 'Lovelace', roles: [role], avatarUrl: null, jobTitle: 'Site engineer', companyName: 'Acme Projects', departmentName: null, profile: { missing: ['phone', 'photo', 'birthday'], total: 5, complete: false, guideDue: false, birthdayDeclined: false } },
     ...over,
   };
 }

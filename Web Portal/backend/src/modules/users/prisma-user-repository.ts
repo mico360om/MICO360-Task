@@ -4,6 +4,8 @@ import { isLocked } from '../../lib/lockout';
 import { randomBytes } from 'node:crypto';
 import { hashPassword } from '../../lib/password';
 import { withSentinelLock } from '../../lib/sentinel-lock';
+import { CLIENT_ROLE } from '../clients/client-kind';
+import { missingDetails } from '../profile-setup/missing-details';
 import type { AdminHeldUsers, CreateUserData, TemporaryPasswordMark, UserListFilter, UserRepository, UserSummary } from './user-repository';
 import { liveInvitation, onboardingStatus } from './onboarding-status';
 
@@ -80,6 +82,8 @@ function toSummary(u: UserWithRoles): UserSummary {
     departmentCompanyId: u.department?.companyId ?? null,
     departmentActive: u.department ? u.department.active : null,
     jobTitle: u.jobTitle ?? null,
+    // Complete your profile (21 Dec 2026): the names of the missing details, never the values.
+    profileMissing: u.status === 'ACTIVE' && !u.roles.some((r) => r.role.name === CLIENT_ROLE) ? missingDetails(u) : null,
   };
 }
 

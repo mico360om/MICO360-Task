@@ -76,7 +76,7 @@ async function makeApp() {
 }
 
 const bearer = async (id: string, roles: string[]) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
-const newUser = { email: 'sara@x.co', username: 'sara', firstName: 'Sara', lastName: 'K' };
+const newUser = { email: 'sara@x.co', username: 'sara', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'K' };
 
 let app: Awaited<ReturnType<typeof makeApp>>;
 let admin: Record<string, string>;

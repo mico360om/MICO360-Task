@@ -794,6 +794,13 @@
     "components/stars/StarsProvider.tsx",
     "components/stars/StarButton.tsx",
     "components/stars/StarredFilter.tsx",
-    "pages/StarredPage.tsx"
+    "pages/StarredPage.tsx",
+    "components/profile-setup/ProfileGuide.tsx",
+    "components/profile-setup/ProfileGuideHost.tsx",
+    "components/profile-setup/ProfileNotice.tsx",
+    "components/profile-setup/ProfileProgress.tsx",
+    "components/profile-setup/DesignationInput.tsx",
+    "components/profile-setup/steps.tsx",
+    "lib/profile-setup.ts"
   ]
 }

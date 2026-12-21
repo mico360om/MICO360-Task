@@ -135,7 +135,7 @@ async function account(first, opts = {}) {
   const email = `${first.toLowerCase()}.${tag}@acme.test`;
   const r = opts.client
     ? await call(admin, 'POST', '/clients', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, firstName: first, lastName: `Acme ${tag}`, organisation: 'Northwind' })
-    : await call(admin, 'POST', '/users', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, firstName: first, lastName: `Acme ${tag}`, roleNames: opts.roles ?? ['EMPLOYEE'], companyIds: opts.companies ?? [CONTOSO] });
+    : await call(admin, 'POST', '/users', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, jobTitle: 'Site Engineer', firstName: first, lastName: `Acme ${tag}`, roleNames: opts.roles ?? ['EMPLOYEE'], companyIds: opts.companies ?? [CONTOSO] });
   const id = r.body?.data?.id;
   if (!id) throw new Error(`${first}: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
   await call(admin, 'POST', `/users/${id}/email-verified`, { reason: 'remind e2e test person' });
@@ -146,6 +146,8 @@ async function account(first, opts = {}) {
   const s = await session(email);
   // The first-time tour (Learning Hub) would cover the page.
   if (!opts.client) await call(s.accessToken, 'PUT', '/training/tour', { done: true });
+  // …and so would "Complete your profile", which opens by itself at a first sign-in.
+  if (!opts.client) await call(s.accessToken, 'POST', '/users/me/profile-setup/shown');
   return { id, email, name: `${first} Acme ${tag}`, token: s.accessToken, s };
 }
 const P = {};

@@ -76,6 +76,7 @@ export function EditProfileDialog({
         // No number: no texts either (the server refuses urgent alerts without one).
         const saved = await smsApi(apiClient).saveMe({ smsPhone: typed || null, smsUrgent: typed ? sms.smsUrgent : false, dial, ...(sms.kinds ? { kinds: sms.kinds } : {}) });
         qc.setQueryData(SMS_ME_KEY, saved);
+        void qc.invalidateQueries({ queryKey: ME_KEY });
       }
       onClose();
     } catch (err) {

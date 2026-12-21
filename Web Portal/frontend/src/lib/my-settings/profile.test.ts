@@ -1,13 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayName, initialsOf, profileHints, urgentChoiceFrom, urgentSwitches } from './profile';
-
-describe('profile hints', () => {
-  it('asks for a mobile number only while texts can be sent, and for a photo', () => {
-    expect(profileHints({ avatarUrl: null, phone: null, textsAvailable: true })).toEqual(['phone', 'photo']);
-    expect(profileHints({ avatarUrl: null, phone: null, textsAvailable: false })).toEqual(['photo']);
-    expect(profileHints({ avatarUrl: '/a.png', phone: '+96891234567', textsAvailable: true })).toEqual([]);
-  });
-});
+import { displayName, initialsOf, urgentChoiceFrom, urgentSwitches } from './profile';
 
 describe('names', () => {
   it('the full name, else the username; initials from the name', () => {

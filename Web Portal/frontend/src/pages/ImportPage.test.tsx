@@ -60,7 +60,7 @@ beforeEach(() => {
       if (method === 'GET' && url.includes('/companies')) return json({ data: [{ id: 'c1', name: 'Contoso', code: 'CON', status: 'ACTIVE' }] });
       if (method === 'GET' && url.includes('/imports/templates/')) return new Response('Title\n', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks import template.csv"' } });
       if (method === 'POST' && url.includes('/imports/read')) return json({ data: readFile });
-      if (method === 'POST' && url.endsWith('/preview')) return json({ data: url.includes('/imports/users') ? { ...preview, target: null, welcome: { available: true } } : preview });
+      if (method === 'POST' && url.endsWith('/preview')) return json({ data: url.includes('/imports/users') ? { ...preview, target: null, welcome: { available: true }, rows: [{ ...preview.rows[0], warnings: ['No designation: the profile will show it as missing.'] }, ...preview.rows.slice(1)] } : preview });
       if (method === 'POST' && url.includes('/imports/problems')) return new Response('xlsx', { status: 200, headers: { 'content-disposition': 'attachment; filename="MICO360 tasks to fix.xlsx"' } });
       if (method === 'POST' && url.includes('/undo')) return json({ data: { at: '2026-12-03T09:00:00.000Z', removed: 1, kept: [] } });
       if (method === 'POST') {
@@ -187,6 +187,16 @@ describe('ImportPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Import 1 user' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/imports/users'))).toBe(true));
     expect(calls.find((c) => c.url.endsWith('/imports/users'))!.body).toMatchObject({ sendWelcome: false });
+  });
+
+  it('users: a row without a designation is still ready, with a plain note (owner, 21 Dec 2026)', async () => {
+    useAuthStore.getState().setSession({ user: { id: 'u1', email: 'a@b.c', username: 'ada', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+    renderPage('/import?kind=users');
+    await userEvent.upload(await screen.findByLabelText('Choose a file'), new File(['Email\n'], 'users.csv'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    const note = await screen.findByText('No designation: the profile will show it as missing.');
+    expect(within(note.closest('tr')!).getByText('Ready')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import 1 user' })).toBeEnabled();
   });
 
   it('users: “Fill in missing details for people already here” is off by default; ticked, it is sent with the preview and the import', async () => {

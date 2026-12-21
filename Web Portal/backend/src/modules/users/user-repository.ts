@@ -1,4 +1,5 @@
 import type { OnboardingStatus } from './onboarding-status';
+import type { Detail } from '../profile-setup/missing-details';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 
@@ -61,8 +62,10 @@ export interface UserSummary {
   /** Department Management: the department's company (null: shared) and whether it is active (null: no department). */
   departmentCompanyId?: string | null;
   departmentActive?: boolean | null;
-  /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
+  /** Their designation (null: none). */
   jobTitle?: string | null;
+  /** Complete your profile (21 Dec 2026): what is missing (names only); null: never asked (clients, inactive people). */
+  profileMissing?: Detail[] | null;
 }
 
 /**

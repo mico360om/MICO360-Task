@@ -91,6 +91,7 @@ export async function seedCompanyWorld(base = process.env.E2E_BASE ?? 'http://lo
         password: temporary,
         firstName: name.charAt(0).toUpperCase() + name.slice(1),
         lastName: last,
+        jobTitle: 'Site Engineer',
         roleNames: ['EMPLOYEE'],
         companyIds,
         ...(primaryCompanyId ? { primaryCompanyId } : {}),

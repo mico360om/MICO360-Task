@@ -36,6 +36,8 @@ export interface RowResult {
   label: string;
   reason?: string;
   problems?: string[];
+  /** Something to know about a row that is imported all the same. */
+  warnings?: string[];
 }
 
 export interface ImportTarget {

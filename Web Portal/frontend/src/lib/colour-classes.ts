@@ -41,7 +41,7 @@ export const STATUS_CLASS: Record<StatusKind, ToneClasses> = {
 
 export const PRIORITY_CLASS: Record<PriorityLevel, ToneClasses> = {
   // Super Urgent (11 Dec 2026): its pill is filled (white words on the deeper red).
-  SUPER_URGENT: { dot: 'bg-prio-super', chip: 'bg-prio-super text-white', text: 'text-prio-super', edge: 'border-prio-super', ring: 'ring-prio-super', soft: 'bg-prio-super-soft' },
+  SUPER_URGENT: { dot: 'bg-prio-super', chip: 'bg-prio-super text-prio-super-ink', text: 'text-prio-super', edge: 'border-prio-super', ring: 'ring-prio-super', soft: 'bg-prio-super-soft' },
   URGENT: { dot: 'bg-prio-urgent', chip: 'bg-prio-urgent-soft text-prio-urgent', text: 'text-prio-urgent', edge: 'border-prio-urgent', ring: 'ring-prio-urgent', soft: 'bg-prio-urgent-soft' },
   HIGH: { dot: 'bg-prio-high', chip: 'bg-prio-high-soft text-prio-high', text: 'text-prio-high', edge: 'border-prio-high', ring: 'ring-prio-high', soft: 'bg-prio-high-soft' },
   NORMAL: { dot: 'bg-prio-normal', chip: 'bg-prio-normal-soft text-prio-normal', text: 'text-prio-normal', edge: 'border-prio-normal', ring: 'ring-prio-normal', soft: 'bg-prio-normal-soft' },

@@ -265,6 +265,8 @@ export function smsApi(client: ApiClient) {
     checkHealth: () => client.post<{ data: SmsHealthView }>('/sms/health/check').then((r) => r.data),
     me: () => client.get<{ data: SmsPersonSettings }>('/sms/me').then((r) => r.data),
     saveMe: (input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>('/sms/me', input).then((r) => r.data),
+    /** Complete your profile: the number alone (no switch or channel changes). */
+    savePhone: (phone: string, dial?: string) => client.put<{ data: SmsPersonSettings }>('/sms/me/phone', { phone, ...(dial ? { dial } : {}) }).then((r) => r.data),
     person: (userId: string) => client.get<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`).then((r) => r.data),
     savePerson: (userId: string, input: SmsPersonInput) => client.put<{ data: SmsPersonSettings }>(`/sms/users/${encodeURIComponent(userId)}`, input).then((r) => r.data),
   };

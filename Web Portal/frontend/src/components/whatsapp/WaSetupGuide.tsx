@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
+import { ME_KEY } from '../../lib/own-user';
 import { apiClient } from '../../api/client';
 import { smsApi } from '../../api/sms';
 import { whatsappApi, type WaCheck, type WaTemplateKey, type WaTemplates, type WhatsAppView } from '../../api/whatsapp';
@@ -351,7 +352,11 @@ function TestStep({ view, onView }: { view: WhatsAppView; onView: OnView }) {
   const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
   const saveMe = useMutation({
     mutationFn: (e164: string) => sms.saveMe({ smsPhone: e164, smsUrgent: me.data?.smsUrgent ?? false, dial }),
-    onSuccess: (v) => qc.setQueryData(SMS_ME_KEY, v),
+    onSuccess: (v) => {
+      qc.setQueryData(SMS_ME_KEY, v);
+      // Complete your profile: a number added (or removed) here counts at once.
+      void qc.invalidateQueries({ queryKey: ME_KEY });
+    },
   });
   const test = useMutation({ mutationFn: () => api.test(), onSuccess: (r) => onView(r.view) });
   const own = me.data?.smsPhone ?? null;

@@ -1,6 +1,7 @@
 import type { ApiClient } from '../lib/api-client';
 import type { CompanyPeopleChange } from './companies';
 import type { OnboardingStatus } from '../lib/onboarding';
+import type { ProfileDetail, ProfileState } from './profile-setup';
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
 
@@ -19,6 +20,8 @@ export interface OwnUser {
   departmentName?: string | null;
   /** Birthdays (20 Dec 2026): today is their own birthday (company time). */
   birthdayToday?: boolean;
+  /** Complete your profile (21 Dec 2026): what is missing (absent: nothing to show). */
+  profile?: ProfileState;
 }
 
 export interface ApiUser {
@@ -73,8 +76,10 @@ export interface ApiUser {
   departmentName?: string | null;
   /** Department Management: their department's company (null: shared) — flagged when it isn't one of theirs. */
   departmentCompanyId?: string | null;
-  /** Excel/CSV import (3 Dec 2026): their job title (null: none). */
+  /** Their designation (null: none). */
   jobTitle?: string | null;
+  /** Complete your profile (21 Dec 2026): what is missing, by name only; null: not asked (clients, inactive). Admin list only. */
+  profileMissing?: ProfileDetail[] | null;
 }
 
 /** A department, as User Management's picker lists them (GET /users/departments). */
@@ -109,6 +114,8 @@ export interface NewUserInput extends WayInInput {
   username: string;
   firstName: string;
   lastName: string;
+  /** Their designation (2 to 120 characters): the server refuses a new staff account without one. */
+  jobTitle: string;
   roleNames?: string[];
   /** Their companies (absent: the picked company, else the site's only one). */
   companyIds?: string[];

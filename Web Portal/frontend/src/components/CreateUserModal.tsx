@@ -22,6 +22,9 @@ import { EmailTaken, SameNameWarning, UsernameTaken, useIdentityCheck } from './
 import { LifetimeSelect, StyleChoice, TemporaryPasswordReveal, useInvitationDays } from './onboarding/way-in';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { t, msg } from '../lib/i18n';
+import { DesignationInput } from './profile-setup/DesignationInput';
+import { cleanDesignation, designationProblem } from '../lib/designation';
+import { designationText } from '../lib/profile-setup';
 import { ruleText } from '../lib/account-rule-words';
 
 export interface CreateUserModalProps {
@@ -67,6 +70,7 @@ const FIELD_NAMES: Record<string, string> = {
   username: msg('username'),
   password: msg('password'),
   roleNames: msg('role'),
+  jobTitle: msg('designation'),
   organisation: msg('organisation'),
   phone: msg('phone'),
   projects: msg('project access'),
@@ -90,6 +94,9 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
   const isClient = role === 'CLIENT';
   const [organisation, setOrganisation] = useState('');
   const [phone, setPhone] = useState('');
+  // Designation (owner, 21 Dec 2026): required for staff, never for a client.
+  const [designation, setDesignation] = useState('');
+  const [designationError, setDesignationError] = useState<string | null>(null);
   const [access, setAccess] = useState<AccessRow[]>([]);
   // After a save attempt: a project with no module is marked in the editor.
   const [accessChecked, setAccessChecked] = useState(false);
@@ -165,6 +172,7 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
         lastName,
         username,
         email,
+        jobTitle: cleanDesignation(designation),
         roleNames: [role],
         ...wayIn,
         ...(companyChoices.show ? { companyIds, primaryCompanyId } : {}),
@@ -194,11 +202,13 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
     // Onboarding: the same rules as the server, said under each field.
     const problems = accountProblems({ firstName, lastName, email, username, ...(isClient ? { phone, organisation } : {}) }, { client: isClient });
     setFieldErrors(Object.fromEntries(Object.entries(problems).map(([k, v]) => [k, ruleText(v)])) as typeof problems);
+    const noDesignation = isClient ? null : designationText(designationProblem(cleanDesignation(designation)));
+    setDesignationError(noDesignation);
     const first = (['firstName', 'lastName', 'username', 'email', 'organisation', 'phone'] as FieldName[]).find((k) => problems[k]);
-    if (first) {
-      const missing = !firstName.trim() || !lastName.trim() || !username.trim() || !email.trim() || (isClient && !organisation.trim());
+    if (first || noDesignation) {
+      const missing = !firstName.trim() || !lastName.trim() || !username.trim() || !email.trim() || (isClient ? !organisation.trim() : !designation.trim());
       setError(missing ? t('Fill in every field.') : t('Check the highlighted details.'));
-      document.getElementById(`nu-${first === 'firstName' ? 'first' : first === 'lastName' ? 'last' : first}`)?.focus();
+      document.getElementById(`nu-${!first ? 'designation' : first === 'firstName' ? 'first' : first === 'lastName' ? 'last' : first}`)?.focus();
       return;
     }
     if (found?.email || found?.username) {
@@ -277,7 +287,22 @@ export function CreateUserModal({ onClose, onCreated, clientOnly = false, onOpen
             <FieldError id="nu-phone-error">{fieldErrors.phone}</FieldError>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel htmlFor="nu-designation" required>{t('Designation')}</FieldLabel>
+          <DesignationInput
+            id="nu-designation"
+            value={designation}
+            onChange={(v) => { setDesignation(v); setDesignationError(null); }}
+            required
+            invalid={!!designationError}
+            describedBy={designationError ? 'nu-designation-hint nu-designation-error' : 'nu-designation-hint'}
+            companyIds={companyIds}
+          />
+          <p id="nu-designation-hint" className="text-xs text-ink-2">{t('What they do, such as Site Engineer.')}</p>
+          <FieldError id="nu-designation-error">{designationError}</FieldError>
+        </div>
+      )}
     </>
   );
   const wayFields = (

@@ -39,7 +39,7 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'firstName', label: 'First name', aliases: ['first', 'given name', 'forename'], hint: 'Required (or one Full name column).', example: 'Amal' },
     { key: 'lastName', label: 'Last name', aliases: ['last', 'surname', 'family name'], hint: 'Required (or one Full name column).', example: 'Haddad' },
     { key: 'email', label: 'Email', required: true, aliases: ['e mail', 'email address', 'mail'], hint: 'Required. People already here (same email) are skipped.', example: 'amal.haddad@contoso.com' },
-    { key: 'jobTitle', label: 'Job title', aliases: ['title', 'position', 'designation', 'role title'], hint: 'Optional.', example: 'Site Engineer' },
+    { key: 'jobTitle', label: 'Designation', aliases: ['job title', 'title', 'position', 'role title'], hint: 'What they do, such as Site Engineer. Everyone should have one; a row without it still imports.', example: 'Site Engineer' },
     { key: 'company', label: 'Company', aliases: ['companies', 'organisation', 'organization'], hint: 'A company on this site, by name or code. Several: separate with semicolons. Empty: the usual company.', example: 'Contoso' },
     { key: 'role', label: 'Role', aliases: ['access', 'user role', 'type'], hint: 'Administrator, Manager or Employee. Empty: Employee.', example: 'Employee' },
     // Department Management: a department by name or code (shared, or one of their companies').

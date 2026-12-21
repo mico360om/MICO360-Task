@@ -272,6 +272,8 @@ model User {
   birthdayNotices   BirthdayNotice[]   @relation("BirthdayNoticePerson")
   birthdayTold      BirthdayNotice[]   @relation("BirthdayNoticeRecipient")
   birthdayAsk       BirthdayAsk?
+  /// Complete your profile (21 Dec 2026): when the window was shown and the last reminder went.
+  profileSetup      ProfileSetup?
 
   /// Monthly reports: the actor links (SET NULL) and the assignment / distribution lists (CASCADE).
   reportTemplatesMade     ReportTemplate[]         @relation("ReportTemplateCreator")
@@ -4365,6 +4367,20 @@ model BirthdayAsk {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("birthday_asks")
+}
+
+/// Complete your profile (21 Dec 2026): one row a person who has signed in. startedAt: their three days before the first
+/// reminder (their first sign-in; the update, for people already here). guideShownAt: the window opened by itself
+/// (null: still to open). What is missing is never stored: missing-details.ts works it out.
+model ProfileSetup {
+  userId         String    @id
+  startedAt      DateTime
+  guideShownAt   DateTime?
+  lastReminderAt DateTime?
+  reminders      Int       @default(0)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profile_setups")
 }
 
 // ── Monthly management reporting (design §7): additive tables only ──────────────────────────────
