@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ProjectDetailPage } from './ProjectDetailPage';
 import { useAuthStore } from '../stores/auth-store';
@@ -80,8 +80,8 @@ describe('Project page — Team tab with companies', () => {
     renderTeam();
     await screen.findByRole('heading', { level: 1, name: 'Shared project' });
     await waitFor(() => expect(calls).toContain('/api/v1/people/candidates?projectId=p1'));
-    const picker = await screen.findByLabelText(/add a member/i);
-    await waitFor(() => expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Select a teammate…', 'Amy Alphaonly', 'Bob Betaonly']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a member' }));
+    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.querySelector('[dir="auto"]')?.textContent)).toEqual(['Amy Alphaonly', 'Bob Betaonly']));
     expect(calls.some((c) => c.includes('/people/candidates?companyIds='))).toBe(false);
   });
 
@@ -94,8 +94,8 @@ describe('Project page — Team tab with companies', () => {
   it('one company: the directory, as before', async () => {
     site = 1;
     renderTeam();
-    const picker = await screen.findByLabelText(/add a member/i);
-    await waitFor(() => expect(within(picker).getByRole('option', { name: 'Amy Alphaonly' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a member' }));
+    await waitFor(() => expect(screen.getByRole('option', { name: /Amy Alphaonly/ })).toBeInTheDocument());
     expect(calls.some((u) => u.includes('/people/candidates'))).toBe(false);
   });
 });

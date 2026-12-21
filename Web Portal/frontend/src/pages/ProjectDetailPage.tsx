@@ -220,8 +220,8 @@ export function ProjectDetailPage() {
   // companies: …from ANY of the project's companies (owner, 31 Oct) — asked by the project.
   const candidates = useTeamCandidates(canManage ? projectCompaniesOf(project).map((c) => c.id) : null, { projectId: canManage ? id : null });
   const addable = candidates
-    ? candidates.map((u) => ({ id: u.id, name: name(u), role: 'MEMBER' as const }))
-    : directory.filter((u) => u.active !== false).map((u) => ({ id: u.id, name: name(u), role: 'MEMBER' as const }));
+    ? candidates.map((u) => ({ id: u.id, name: name(u), username: u.username, avatarUrl: directory.find((d) => d.id === u.id)?.avatarUrl ?? null, role: 'MEMBER' as const }))
+    : directory.filter((u) => u.active !== false).map((u) => ({ id: u.id, name: name(u), username: u.username, avatarUrl: u.avatarUrl, role: 'MEMBER' as const }));
   const personById = (userId: string) => {
     const u = directory.find((d) => d.id === userId);
     return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : t('Unknown');

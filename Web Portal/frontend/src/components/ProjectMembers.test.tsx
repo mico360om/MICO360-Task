@@ -30,9 +30,26 @@ describe('ProjectMembers', () => {
     await userEvent.click(screen.getByRole('button', { name: /remove Ada Lovelace/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
     expect(onRemove).toHaveBeenCalledWith('u1');
-    await userEvent.selectOptions(screen.getByLabelText(/add a member/i), 'u2');
+    await userEvent.click(screen.getByRole('button', { name: 'Add a member' }));
+    await userEvent.click(screen.getByRole('option', { name: /Omar A/ }));
+    expect(onAdd).not.toHaveBeenCalled(); // choosing isn't adding
     await userEvent.click(screen.getByRole('button', { name: /^add$/i }));
     expect(onAdd).toHaveBeenCalledWith('u2');
+  });
+
+  it('searches the people to add by name or username; someone already in the team isn’t offered', async () => {
+    const onAdd = vi.fn();
+    const people = [...addable, { id: 'u4', name: 'Sara Ahmed', username: 'sara.hr', role: 'MEMBER' as const }, { id: 'u1', name: 'Ada Lovelace', role: 'MEMBER' as const }];
+    render(<ProjectMembers members={members} addableUsers={people} canManage onAdd={onAdd} onRemove={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a member' }));
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    await userEvent.type(screen.getByRole('combobox'), 'zzz');
+    expect(screen.getByText('No matches')).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole('combobox'));
+    await userEvent.type(screen.getByRole('combobox'), 'SARA.hr{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(onAdd).toHaveBeenCalledWith('u4');
+    expect(screen.getByRole('button', { name: 'Add a member' })).toHaveTextContent('Select a teammate…');
   });
 
   it('shows a manager badge and lets a manager be promoted/demoted', async () => {

@@ -3,6 +3,7 @@ import { kpiLinkState } from '../lib/kpi-from';
 import { Link } from 'react-router-dom';
 import { FieldLabel } from './ui/Field';
 import { Avatar } from './ui/Avatar';
+import { SearchableSelect } from './ui/SearchableSelect';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { t } from '../lib/i18n';
 
@@ -14,6 +15,8 @@ export interface MemberRef {
   role: ProjectMemberRole;
   /** Their photo (avatar hotfix; null or left out: initials). */
   avatarUrl?: string | null;
+  /** Shown beside the name when adding someone (two people can share a name), and searched too. */
+  username?: string;
   /** companies: false when they're in none of the project's companies any more (they can't see it). Missing: they can. */
   hasAccess?: boolean;
 }
@@ -101,19 +104,16 @@ export function ProjectMembers({ members, addableUsers, canManage, onAdd, onRemo
             {t('Add a member')}
           </FieldLabel>
           <div className="flex items-center gap-2">
-            <select
+            {/* Searched by name or username; the same box as every other people list (keyboard, phone, right to left). */}
+            <SearchableSelect
               id="add-member-select"
-              required
-              aria-required="true"
+              ariaLabel={t('Add a member')}
+              placeholder={t('Select a teammate…')}
+              options={addable.map((u) => ({ value: u.id, label: u.name, hint: u.username, icon: <Avatar name={u.name} src={u.avatarUrl} size="sm" decorative /> }))}
               value={toAdd}
-              onChange={(e) => setToAdd(e.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 touch-wide:h-11"
-            >
-              <option value="">{t('Select a teammate…')}</option>
-              {addable.map((u) => (
-                <option key={u.id} value={u.id}>{u.name}</option>
-              ))}
-            </select>
+              onChange={setToAdd}
+              className="min-w-0 flex-1"
+            />
             <button
               onClick={() => { if (toAdd) { onAdd(toAdd); setToAdd(''); } }}
               disabled={!toAdd}

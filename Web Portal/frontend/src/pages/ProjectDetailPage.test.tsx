@@ -279,10 +279,10 @@ describe('ProjectDetailPage', () => {
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'MICO Platform' });
     await userEvent.click(screen.getByRole('tab', { name: /team/i }));
-    const picker = await screen.findByLabelText(/add a member/i);
-    expect(within(picker).getByRole('option', { name: 'Sara K' })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a member' }));
+    expect(screen.getByRole('option', { name: /Sara K/ })).toBeInTheDocument();
     // Someone deactivated is never offered (the server refuses them too).
-    expect(within(picker).queryByRole('option', { name: 'Layla Gone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Layla Gone/ })).not.toBeInTheDocument();
     expect(calls.some((u) => u.endsWith('/users'))).toBe(false);
   });
 
@@ -404,7 +404,8 @@ describe('ProjectDetailPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Make Mona M a member' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Someone has to run this project.');
     memberChange = () => json({ error: { code: 'VALIDATION', message: 'One of the people picked isn’t an active user. Take them off and try again.' } }, 400);
-    await userEvent.selectOptions(screen.getByLabelText(/add a member/i), 'Sara K');
+    await userEvent.click(screen.getByRole('button', { name: 'Add a member' }));
+    await userEvent.click(screen.getByRole('option', { name: /Sara K/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('One of the people picked isn’t an active user.'));
   });
