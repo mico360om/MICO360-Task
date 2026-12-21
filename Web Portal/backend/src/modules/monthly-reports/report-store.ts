@@ -24,6 +24,17 @@ export interface TemplateRow {
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
+  /** What an administrator is still changing (null: nothing). No report ever reads it. */
+  draft: TemplateDraft | null;
+  /** Counts every change of the draft or of the published version: a save names the count it was opened with. */
+  draftRev: number;
+  /** The ready-made template it was imported from ("hr:en"); null: made here. */
+  readyKey: string | null;
+}
+
+export interface TemplateDraft extends TemplateData {
+  byId: string | null;
+  at: Date;
 }
 
 export interface TemplateVersionRow {
@@ -321,9 +332,11 @@ export interface ReportStore {
   templates(): Promise<TemplateRow[]>;
   template(id: string): Promise<TemplateRow | null>;
   /** Makes the template at version 1, and its version 1 row. */
-  createTemplate(data: TemplateData, createdById: string | null): Promise<TemplateRow>;
-  /** Saves the template at `version`, and writes that version's row (one transaction). */
+  createTemplate(data: TemplateData, createdById: string | null, readyKey?: string | null): Promise<TemplateRow>;
+  /** Saves the template at `version`, and writes that version's row (one transaction). Its draft goes; draftRev counts. */
   updateTemplate(id: string, data: TemplateData, version: number, createdById: string | null): Promise<TemplateRow>;
+  /** Keeps (or, null, removes) the draft while draftRev is still `rev`, and counts it. Null: someone changed it meanwhile. */
+  saveTemplateDraft(id: string, rev: number, draft: TemplateDraft | null): Promise<TemplateRow | null>;
   setTemplateStatus(id: string, status: TemplateStatus): Promise<TemplateRow>;
   removeTemplate(id: string): Promise<void>;
   templateVersions(id: string): Promise<TemplateVersionRow[]>;

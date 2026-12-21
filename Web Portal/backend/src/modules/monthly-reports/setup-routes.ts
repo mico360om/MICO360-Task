@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NotFoundError } from '../../lib/http-errors';
 import { isClientRoles } from '../clients/client-kind';
+import { READY_KEYS } from './ready-templates';
 import type { SetupService, SetupViewer } from './setup-service';
 
 /**
@@ -17,6 +18,12 @@ import type { SetupService, SetupViewer } from './setup-service';
  *   POST   /monthly-reports/templates/:id/duplicate   a copy ("(copy)" in its language)
  *   POST   /monthly-reports/templates/:id/archive     { archived }
  *   GET    /monthly-reports/templates/:id/versions    its versions, newest first
+ *   GET    /monthly-reports/templates/ready           the seven ready-made templates (?lang=en|ar)
+ *   POST   /monthly-reports/templates/ready/import    { keys, lang, missingOnly } published copies of them
+ *   PUT    /monthly-reports/templates/:id/draft       Save draft { rev, name, lang, sections } (409: changed meanwhile)
+ *   POST   /monthly-reports/templates/:id/draft/discard   { rev }
+ *   POST   /monthly-reports/templates/:id/publish     { rev, …, applyToOpen } the next version
+ *   POST   /monthly-reports/templates/:id/versions/:version/restore   { rev } an old version into the draft
  *   GET    /monthly-reports/assignments               the assignments
  *   POST   /monthly-reports/assignments               a new one (the assignment rules, in words)
  *   GET    /monthly-reports/assignments/defaults      the default submitters of a project or department
@@ -39,6 +46,13 @@ const lang = z.enum(['en', 'ar']);
 const sections = z.array(z.unknown()).max(100);
 const templateBody = z.object({ name: z.string().max(800), lang: lang.optional(), sections: sections.optional() }).strict();
 const templateUpdate = z.object({ name: z.string().max(800).optional(), lang: lang.optional(), sections: sections.optional(), applyToOpen: z.boolean().optional() }).strict();
+const rev = z.number().int().min(0);
+const draftBody = z.object({ rev, name: z.string().max(800).optional(), lang: lang.optional(), sections: sections.optional() }).strict();
+const publishBody = draftBody.extend({ applyToOpen: z.boolean().optional() }).strict();
+const revBody = z.object({ rev }).strict();
+const versionParam = z.object({ id, version: z.coerce.number().int().min(1) });
+const readyQuery = z.object({ lang: lang.default('en') });
+const importBody = z.object({ keys: z.array(z.enum(READY_KEYS)).min(1).max(20), lang, missingOnly: z.boolean().optional(), name: z.string().max(800).optional() }).strict();
 const archiveBody = z.object({ archived: z.boolean() }).strict();
 const kind = z.enum(['PROJECT', 'DEPARTMENT']);
 const ids = z.array(id).max(500);
@@ -86,6 +100,16 @@ export async function registerMonthlyReportSetupRoutes(app: FastifyInstance, dep
   app.post('/monthly-reports/templates/:id/duplicate', admin, async (req, reply) => reply.status(201).send({ data: await service.duplicateTemplate(viewer(req), idParam.parse(req.params).id) }));
   app.post('/monthly-reports/templates/:id/archive', admin, async (req) => ({ data: await service.archiveTemplate(viewer(req), idParam.parse(req.params).id, archiveBody.parse(req.body ?? {}).archived) }));
   app.get('/monthly-reports/templates/:id/versions', admin, async (req) => ({ data: await service.templateVersions(viewer(req), idParam.parse(req.params).id) }));
+
+  app.get('/monthly-reports/templates/ready', admin, async (req) => ({ data: await service.readyTemplates(viewer(req), readyQuery.parse(req.query ?? {}).lang) }));
+  app.post('/monthly-reports/templates/ready/import', admin, async (req, reply) => reply.status(201).send({ data: await service.importReady(viewer(req), importBody.parse(req.body ?? {})) }));
+  app.put('/monthly-reports/templates/:id/draft', admin, async (req) => ({ data: await service.saveDraft(viewer(req), idParam.parse(req.params).id, draftBody.parse(req.body ?? {})) }));
+  app.post('/monthly-reports/templates/:id/draft/discard', admin, async (req) => ({ data: await service.discardDraft(viewer(req), idParam.parse(req.params).id, revBody.parse(req.body ?? {}).rev) }));
+  app.post('/monthly-reports/templates/:id/publish', admin, async (req) => ({ data: await service.publishTemplate(viewer(req), idParam.parse(req.params).id, publishBody.parse(req.body ?? {})) }));
+  app.post('/monthly-reports/templates/:id/versions/:version/restore', admin, async (req) => {
+    const p = versionParam.parse(req.params);
+    return { data: await service.restoreVersion(viewer(req), p.id, p.version, revBody.parse(req.body ?? {}).rev) };
+  });
 
   app.get('/monthly-reports/assignments', admin, async (req) => ({ data: await service.listAssignments(viewer(req)) }));
   app.post('/monthly-reports/assignments', admin, async (req, reply) => reply.status(201).send({ data: await service.createAssignment(viewer(req), assignmentBody.parse(req.body ?? {})) }));

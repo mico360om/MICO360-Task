@@ -3,6 +3,7 @@ import { todayKey } from '../../lib/due-date';
 import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { defaultSections, parseSections, type TemplateSection } from './template-rules';
+import { READY_KEYS, readyId, readyTemplate, type ReadyKey, type ReadyTemplate } from './ready-templates';
 import { monthName } from './report-words';
 import { companyOfScope } from './consolidate';
 import { namedWithAccess } from './distribution';
@@ -62,6 +63,12 @@ export interface TemplateInput {
   sections?: unknown;
 }
 
+export interface PublishInput extends TemplateInput {
+  /** The draftRev the editor was opened with. */
+  rev: number;
+  applyToOpen?: boolean;
+}
+
 export interface AssignmentInput {
   templateId: string;
   targets: Array<{ kind: TargetKind; id: string }>;
@@ -98,7 +105,11 @@ export interface SettingsView extends ScopeSettingsRow {
   noAccess: Array<{ id: string; name: string }>;
 }
 
-export type TemplateView = TemplateRow & { assignments: number };
+/** `draftBy`: who saved the draft last (null: no draft, or an account that is gone). */
+export type TemplateView = TemplateRow & { assignments: number; draftBy: string | null };
+export type TemplateVersionView = TemplateVersionRow & { createdBy: string | null };
+/** A ready-made template as the panel shows it; `imported`: how many templates were made from it. */
+export type ReadyView = ReadyTemplate & { imported: number };
 /** `replacedFrom`: a newer active assignment takes this target over from that month. */
 export type AssignmentView = Omit<AssignmentRow, 'targets'> & { targets: Array<AssignmentTarget & { name: string; replacedFrom?: string }> };
 
@@ -164,14 +175,21 @@ export function createSetupService(deps: SetupServiceDeps) {
   const langOf = (l: unknown): TemplateLang => (l === 'ar' ? 'ar' : 'en');
 
   async function withCount(t: TemplateRow): Promise<TemplateView> {
-    return { ...t, assignments: (await store.assignmentCounts()).get(t.id) ?? 0 };
+    const [counts, names] = await Promise.all([store.assignmentCounts(), namesOf([t.draft?.byId])]);
+    return { ...t, assignments: counts.get(t.id) ?? 0, draftBy: names.get(t.draft?.byId ?? '') ?? null };
+  }
+
+  async function namesOf(ids: ReadonlyArray<string | null | undefined>): Promise<Map<string, string>> {
+    const known = uniq(ids.filter((x): x is string => !!x));
+    return new Map(known.length ? (await store.people(known)).map((p) => [p.id, p.name]) : []);
   }
 
   async function listTemplates(v: SetupViewer): Promise<TemplateView[]> {
     assertAdmin(v);
     const [rows, counts] = await Promise.all([store.templates(), store.assignmentCounts()]);
+    const names = await namesOf(rows.map((t) => t.draft?.byId));
     return rows
-      .map((t) => ({ ...t, assignments: counts.get(t.id) ?? 0 }))
+      .map((t) => ({ ...t, assignments: counts.get(t.id) ?? 0, draftBy: names.get(t.draft?.byId ?? '') ?? null }))
       .sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'ACTIVE' ? -1 : 1));
   }
 
@@ -195,6 +213,8 @@ export function createSetupService(deps: SetupServiceDeps) {
     const { old, template } = await store.withSetupLock(async (s) => {
       const old = await s.template(id);
       if (!old) throw new NotFoundError('That template doesn’t exist.');
+      // A page from before drafts existed saves here: it must not throw a draft away.
+      if (old.draft) throw new ConflictError('This template has draft changes. Reload the page to see them.');
       const name = input.name === undefined ? old.name : cleanName(input.name);
       const lang = input.lang === undefined ? old.lang : langOf(input.lang);
       const sections = input.sections === undefined ? old.sections : cleanSections(input.sections);
@@ -204,6 +224,117 @@ export function createSetupService(deps: SetupServiceDeps) {
     if (template !== old) await audit(v, 'template.update', id, { name: template.name, lang: template.lang, version: template.version }, { name: old.name, lang: old.lang, version: old.version });
     const applied = input.applyToOpen === true ? await applyToOpen(v, id) : 0;
     return { template, applied };
+  }
+
+  // ---- ready-made templates, drafts and versions (owner, 21 Dec 2026)
+
+  /** The ready-made templates in a language, with how many times each was imported. */
+  async function readyTemplates(v: SetupViewer, lang: TemplateLang): Promise<ReadyView[]> {
+    assertAdmin(v);
+    const rows = await store.templates();
+    return READY_KEYS.map((key) => ({ ...readyTemplate(key, lang), imported: rows.filter((t) => t.readyKey === readyId(key, lang)).length }));
+  }
+
+  /**
+   * Imports ready-made templates: published at once (version 1), ready to assign. `missingOnly` ("Import all seven"):
+   * the ones already imported in this language are left as they are. Asked for one by one, a second import is a second
+   * copy with its own name. Nothing that exists is ever changed.
+   */
+  async function importReady(v: SetupViewer, input: { keys: ReadyKey[]; lang: TemplateLang; missingOnly?: boolean; name?: string }): Promise<{ made: TemplateRow[]; already: number }> {
+    assertAdmin(v);
+    const given = input.name === undefined || input.keys.length !== 1 ? null : cleanName(input.name);
+    const { made, already } = await store.withSetupLock(async (s) => {
+      const rows = await s.templates();
+      const taken = new Set(rows.map((t) => t.name));
+      const made: TemplateRow[] = [];
+      let already = 0;
+      for (const key of new Set(input.keys)) {
+        const from = readyId(key, input.lang);
+        if (input.missingOnly && rows.some((t) => t.readyKey === from)) {
+          already++;
+          continue;
+        }
+        const ready = readyTemplate(key, input.lang);
+        let name = given ?? ready.name;
+        for (let n = 2; !given && taken.has(name); n++) name = `${ready.name} (${n})`;
+        taken.add(name);
+        made.push(await s.createTemplate({ name, lang: input.lang, sections: cleanSections(ready.sections) }, v.id, from));
+      }
+      return { made, already };
+    });
+    for (const t of made) await audit(v, 'template.import', t.id, { name: t.name, lang: t.lang, from: t.readyKey, version: 1 });
+    return { made, already };
+  }
+
+  /** Why a draft can't be written: somebody changed the draft, or published, after this copy was opened. */
+  async function changedMeanwhile(t: TemplateRow): Promise<ConflictError> {
+    const who = t.draft ? (await namesOf([t.draft.byId])).get(t.draft.byId ?? '') : undefined;
+    return new ConflictError(who ? `${who} changed this template after you opened it. Your changes were not saved. Reload to see the newest copy.` : 'This template was changed after you opened it. Your changes were not saved. Reload to see the newest copy.');
+  }
+
+  const contentOf = (t: TemplateRow, input: TemplateInput) => {
+    const from = t.draft ?? t;
+    return {
+      name: input.name === undefined ? from.name : cleanName(input.name),
+      lang: input.lang === undefined ? from.lang : langOf(input.lang),
+      sections: input.sections === undefined ? from.sections : cleanSections(input.sections),
+    };
+  };
+  const sameContent = (a: { name: string; lang: TemplateLang; sections: TemplateSection[] }, b: { name: string; lang: TemplateLang; sections: TemplateSection[] }) => a.name === b.name && a.lang === b.lang && JSON.stringify(a.sections) === JSON.stringify(b.sections);
+
+  /** Save draft: kept beside the published version; no report sees it. The same as the published version: no draft. */
+  async function saveDraft(v: SetupViewer, id: string, input: TemplateInput & { rev: number }): Promise<TemplateView> {
+    assertAdmin(v);
+    const t = await templateOr404(id);
+    if (t.draftRev !== input.rev) throw await changedMeanwhile(t);
+    const data = contentOf(t, input);
+    const saved = await store.saveTemplateDraft(id, input.rev, sameContent(data, t) ? null : { ...data, byId: v.id, at: now() });
+    if (!saved) throw await changedMeanwhile(await templateOr404(id));
+    await audit(v, 'template.draft', id, { name: data.name, version: t.version });
+    return withCount(saved);
+  }
+
+  /** Discard draft: back to the published version. */
+  async function discardDraft(v: SetupViewer, id: string, rev: number): Promise<TemplateView> {
+    assertAdmin(v);
+    const t = await templateOr404(id);
+    if (t.draftRev !== rev) throw await changedMeanwhile(t);
+    if (!t.draft) return withCount(t);
+    const saved = await store.saveTemplateDraft(id, rev, null);
+    if (!saved) throw await changedMeanwhile(await templateOr404(id));
+    await audit(v, 'template.draft_discard', id, { version: t.version });
+    return withCount(saved);
+  }
+
+  /** Publish: the draft (with what the editor still holds) becomes the next version. Unchanged: no new version. */
+  async function publishTemplate(v: SetupViewer, id: string, input: PublishInput): Promise<{ template: TemplateView; applied: number }> {
+    assertAdmin(v);
+    const { old, saved } = await store.withSetupLock(async (s) => {
+      const old = await s.template(id);
+      if (!old) throw new NotFoundError('That template doesn’t exist.');
+      if (old.draftRev !== input.rev) throw await changedMeanwhile(old);
+      const data = contentOf(old, input);
+      const saved = sameContent(data, old) ? (old.draft ? await s.saveTemplateDraft(id, input.rev, null) : old) : await s.updateTemplate(id, data, old.version + 1, v.id);
+      if (!saved) throw await changedMeanwhile(old);
+      return { old, saved };
+    });
+    if (saved.version !== old.version) await audit(v, 'template.publish', id, { name: saved.name, lang: saved.lang, version: saved.version }, { name: old.name, lang: old.lang, version: old.version });
+    const applied = input.applyToOpen === true ? await applyToOpen(v, id) : 0;
+    return { template: await withCount(saved), applied };
+  }
+
+  /** Restore: an old version is copied into the draft. Publishing it makes a new version; the old one never changes. */
+  async function restoreVersion(v: SetupViewer, id: string, version: number, rev: number): Promise<TemplateView> {
+    assertAdmin(v);
+    const t = await templateOr404(id);
+    const old = (await store.templateVersions(id)).find((x) => x.version === version);
+    if (!old) throw new NotFoundError('That version doesn’t exist.');
+    if (t.draftRev !== rev) throw await changedMeanwhile(t);
+    const data = { name: old.name, lang: old.lang, sections: old.sections };
+    const saved = await store.saveTemplateDraft(id, rev, sameContent(data, t) ? null : { ...data, byId: v.id, at: now() });
+    if (!saved) throw await changedMeanwhile(await templateOr404(id));
+    await audit(v, 'template.version_restore', id, { fromVersion: version, version: t.version });
+    return withCount(saved);
   }
 
   /** Draft/Pending reports of the template take its current structure; answers stay for the field ids it still has. */
@@ -237,13 +368,13 @@ export function createSetupService(deps: SetupServiceDeps) {
   async function removeTemplate(v: SetupViewer, id: string): Promise<void> {
     assertAdmin(v);
     const t = await templateOr404(id);
-    if (t.usedAt) throw new ConflictError('This template has been used for reports. Archive it instead.');
-    if (((await store.assignmentCounts()).get(id) ?? 0) > 0) throw new ConflictError('An assignment uses this template. Archive it instead.');
+    if (t.usedAt) throw new ConflictError('This template has been used for reports. Deactivate it instead.');
+    if (((await store.assignmentCounts()).get(id) ?? 0) > 0) throw new ConflictError('An assignment uses this template. Deactivate it instead.');
     try {
       await store.removeTemplate(id);
     } catch (err) {
       // An assignment made meanwhile (the foreign key refuses it).
-      if ((err as { code?: unknown })?.code === 'P2003') throw new ConflictError('An assignment uses this template. Archive it instead.');
+      if ((err as { code?: unknown })?.code === 'P2003') throw new ConflictError('An assignment uses this template. Deactivate it instead.');
       throw err;
     }
     await audit(v, 'template.delete', id, undefined, { name: t.name, version: t.version });
@@ -269,10 +400,12 @@ export function createSetupService(deps: SetupServiceDeps) {
     return saved;
   }
 
-  async function templateVersions(v: SetupViewer, id: string): Promise<TemplateVersionRow[]> {
+  async function templateVersions(v: SetupViewer, id: string): Promise<TemplateVersionView[]> {
     assertAdmin(v);
     await templateOr404(id);
-    return store.templateVersions(id);
+    const rows = await store.templateVersions(id);
+    const names = await namesOf(rows.map((x) => x.createdById));
+    return rows.map((x) => ({ ...x, createdBy: names.get(x.createdById ?? '') ?? null }));
   }
 
   // ---------------------------------------------------------------- assignments
@@ -297,7 +430,7 @@ export function createSetupService(deps: SetupServiceDeps) {
 
     const template = await store.template(input.templateId);
     if (!template) throw new ValidationError('Choose a template from the list.');
-    if (template.status === 'ARCHIVED' && (!old || old.templateId !== template.id)) throw new ValidationError('That template is archived. Restore it first.');
+    if (template.status === 'ARCHIVED' && (!old || old.templateId !== template.id)) throw new ValidationError('That template is not active. Activate it first.');
 
     // Targets: each once; live projects and active departments (one that stays on an assignment being edited, too).
     const wanted = new Map<string, { kind: TargetKind; id: string }>();
@@ -557,6 +690,12 @@ export function createSetupService(deps: SetupServiceDeps) {
     duplicateTemplate,
     archiveTemplate,
     templateVersions,
+    readyTemplates,
+    importReady,
+    saveDraft,
+    discardDraft,
+    publishTemplate,
+    restoreVersion,
     listAssignments,
     createAssignment,
     updateAssignment,

@@ -83,7 +83,7 @@ export function createMemoryReportStore(seed: {
   const membersRef: { current: Record<string, string[]> | null } = { current: seed.members ? structuredClone(seed.members) : null };
   const belongs = (companyId: string, userId: string) =>
     membersRef.current ? (membersRef.current[companyId] ?? []).includes(userId) || (seed.managers?.[companyId] ?? []).includes(userId) : (seed.people ?? []).some((p) => p.id === userId);
-  const templates: TemplateRow[] = (seed.templates ?? []).map((t) => ({ lang: 'en', version: 1, status: 'ACTIVE', usedAt: null, createdById: null, createdAt: at, updatedAt: at, ...t }));
+  const templates: TemplateRow[] = (seed.templates ?? []).map((t) => ({ lang: 'en', version: 1, status: 'ACTIVE', usedAt: null, createdById: null, createdAt: at, updatedAt: at, draft: null, draftRev: 0, readyKey: null, ...t }));
   const versions: TemplateVersionRow[] = templates.map((t) => ({ templateId: t.id, version: t.version, name: t.name, lang: t.lang, sections: clone(t.sections), createdById: null, createdAt: at }));
   const assignments: AssignmentRow[] = [];
   const settings = new Map<string, ScopeSettingsRow>();
@@ -130,8 +130,8 @@ export function createMemoryReportStore(seed: {
       const t = templates.find((x) => x.id === tid);
       return t ? clone(t) : null;
     },
-    async createTemplate(data, createdById) {
-      const t: TemplateRow = { id: id('t'), ...clone(data), version: 1, status: 'ACTIVE', usedAt: null, createdById, createdAt: at, updatedAt: at };
+    async createTemplate(data, createdById, readyKey = null) {
+      const t: TemplateRow = { id: id('t'), ...clone(data), version: 1, status: 'ACTIVE', usedAt: null, createdById, createdAt: at, updatedAt: at, draft: null, draftRev: 0, readyKey };
       templates.push(t);
       versions.push({ templateId: t.id, version: 1, ...clone(data), createdById, createdAt: at });
       return clone(t);
@@ -139,8 +139,15 @@ export function createMemoryReportStore(seed: {
     async updateTemplate(tid, data, version, createdById) {
       if (versions.some((v) => v.templateId === tid && v.version === version)) throw new Error('Unique constraint failed: (templateId, version)');
       const t = templates.find((x) => x.id === tid)!;
-      Object.assign(t, clone(data), { version, updatedAt: at });
+      Object.assign(t, clone(data), { version, updatedAt: at, draft: null, draftRev: t.draftRev + 1 });
       versions.push({ templateId: tid, version, ...clone(data), createdById, createdAt: at });
+      return clone(t);
+    },
+    async saveTemplateDraft(tid, rev, draft) {
+      const t = templates.find((x) => x.id === tid);
+      if (!t || t.draftRev !== rev) return null;
+      t.draft = clone(draft);
+      t.draftRev += 1;
       return clone(t);
     },
     async setTemplateStatus(tid, status) {

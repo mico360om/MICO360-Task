@@ -31,7 +31,7 @@ export const MONTHLY_REPORT_SETUP_LOCK = 'monthly-reports-setup';
 
 type Tx = Prisma.TransactionClient;
 
-const TEMPLATE = { id: true, name: true, lang: true, sections: true, version: true, status: true, usedAt: true, createdById: true, createdAt: true, updatedAt: true } as const;
+const TEMPLATE = { id: true, name: true, lang: true, sections: true, version: true, status: true, usedAt: true, createdById: true, createdAt: true, updatedAt: true, draftName: true, draftLang: true, draftSections: true, draftById: true, draftAt: true, draftRev: true, readyKey: true } as const;
 const ASSIGNMENT = {
   id: true,
   templateId: true,
@@ -55,8 +55,16 @@ const sectionsOf = (raw: unknown): TemplateSection[] => {
 const langOf = (l: string): TemplateLang => (l === 'ar' ? 'ar' : 'en');
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
-type TemplateDb = { id: string; name: string; lang: string; sections: unknown; version: number; status: string; usedAt: Date | null; createdById: string | null; createdAt: Date; updatedAt: Date };
-const templateOf = (t: TemplateDb): TemplateRow => ({ ...t, lang: langOf(t.lang), sections: sectionsOf(t.sections), status: t.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE' });
+type TemplateDb = { id: string; name: string; lang: string; sections: unknown; version: number; status: string; usedAt: Date | null; createdById: string | null; createdAt: Date; updatedAt: Date; draftName: string | null; draftLang: string | null; draftSections: unknown; draftById: string | null; draftAt: Date | null; draftRev: number; readyKey: string | null };
+const templateOf = ({ draftName, draftLang, draftSections, draftById, draftAt, ...t }: TemplateDb): TemplateRow => ({
+  ...t,
+  lang: langOf(t.lang),
+  sections: sectionsOf(t.sections),
+  status: t.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+  draft: draftAt ? { name: draftName ?? t.name, lang: langOf(draftLang ?? t.lang), sections: sectionsOf(draftSections), byId: draftById, at: draftAt } : null,
+});
+/** The draft columns, empty. */
+const NO_DRAFT = { draftName: null, draftLang: null, draftSections: Prisma.DbNull, draftById: null, draftAt: null } as const;
 
 type AssignmentDb = Omit<AssignmentRow, 'targets' | 'submitterIds' | 'reviewerIds'> & {
   targets: Array<{ kind: string; projectId: string | null; departmentId: string | null; targetKey: string }>;
@@ -218,19 +226,26 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       const t = await db.reportTemplate.findUnique({ where: { id }, select: TEMPLATE });
       return t ? templateOf(t) : null;
     },
-    async createTemplate(data, createdById) {
+    async createTemplate(data, createdById, readyKey = null) {
       return inTx(prisma, tx, async (t) => {
-        const made = await t.reportTemplate.create({ data: { name: data.name, lang: data.lang, sections: json(data.sections), version: 1, createdById }, select: TEMPLATE });
+        const made = await t.reportTemplate.create({ data: { name: data.name, lang: data.lang, sections: json(data.sections), version: 1, createdById, readyKey }, select: TEMPLATE });
         await t.reportTemplateVersion.create({ data: { templateId: made.id, version: 1, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
         return templateOf(made);
       });
     },
     async updateTemplate(id, data, version, createdById) {
       return inTx(prisma, tx, async (t) => {
-        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version }, select: TEMPLATE });
+        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: { increment: 1 } }, select: TEMPLATE });
         await t.reportTemplateVersion.create({ data: { templateId: id, version, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
         return templateOf(saved);
       });
+    },
+    async saveTemplateDraft(id, rev, draft) {
+      const { count } = await db.reportTemplate.updateMany({
+        where: { id, draftRev: rev },
+        data: { ...(draft ? { draftName: draft.name, draftLang: draft.lang, draftSections: json(draft.sections), draftById: draft.byId, draftAt: draft.at } : NO_DRAFT), draftRev: rev + 1 },
+      });
+      return count ? store.template(id) : null;
     },
     async setTemplateStatus(id, status: TemplateStatus) {
       return templateOf(await db.reportTemplate.update({ where: { id }, data: { status }, select: TEMPLATE }));

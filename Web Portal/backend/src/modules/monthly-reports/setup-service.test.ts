@@ -136,12 +136,12 @@ describe('Templates', () => {
     expect(audits).toEqual([]);
   });
 
-  it('delete only while never used and with no assignment; otherwise "Archive it instead"', async () => {
+  it('delete only while never used and with no assignment; otherwise "Deactivate it instead"', async () => {
     mem.markUsed('tpl');
-    await expect(service().removeTemplate(admin, 'tpl')).rejects.toMatchObject({ status: 409, message: 'This template has been used for reports. Archive it instead.' });
+    await expect(service().removeTemplate(admin, 'tpl')).rejects.toMatchObject({ status: 409, message: 'This template has been used for reports. Deactivate it instead.' });
     const fresh = await service().createTemplate(admin, { name: 'Spare' });
     await service().createAssignment(admin, assignment({ templateId: fresh.id }));
-    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Deactivate it instead.' });
     const other = await service().createTemplate(admin, { name: 'Unused' });
     await service().removeTemplate(admin, other.id);
     await expect(service().getTemplate(admin, other.id)).rejects.toMatchObject({ status: 404 });
@@ -157,7 +157,7 @@ describe('Templates', () => {
 
   it('archive and restore; an archived template can’t be given to a new assignment', async () => {
     expect((await service().archiveTemplate(admin, 'tpl', true)).status).toBe('ARCHIVED');
-    await expect(service().createAssignment(admin, assignment())).rejects.toMatchObject({ status: 400, message: 'That template is archived. Restore it first.' });
+    await expect(service().createAssignment(admin, assignment())).rejects.toMatchObject({ status: 400, message: 'That template is not active. Activate it first.' });
     expect((await service().archiveTemplate(admin, 'tpl', false)).status).toBe('ACTIVE');
   });
 });
@@ -384,6 +384,6 @@ describe('Review round 1', () => {
     mem.store.removeTemplate = async () => {
       throw Object.assign(new Error('Foreign key constraint violated'), { code: 'P2003' });
     };
-    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Archive it instead.' });
+    await expect(service().removeTemplate(admin, fresh.id)).rejects.toMatchObject({ status: 409, message: 'An assignment uses this template. Deactivate it instead.' });
   });
 });

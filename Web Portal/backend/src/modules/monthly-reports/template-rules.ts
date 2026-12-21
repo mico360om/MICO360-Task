@@ -7,6 +7,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { GOES_TO, type GoesTo } from './section-targets';
 import { isRichEmpty, parseRichHtml, renderRichHtml, richToPlain } from '../../lib/rich-text';
 
 export const FIELD_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'MONEY', 'PERCENT', 'DATE', 'YES_NO', 'CHOICE', 'MULTI_CHOICE', 'RATING', 'FILE', 'TABLE', 'AUTO'] as const;
@@ -52,13 +53,15 @@ export interface TemplateField {
 export interface TemplateSection {
   id: string;
   title: string;
+  /** The management report's section it feeds (21 Dec 2026). Left out: the standard sections by their id, else none. */
+  goesTo?: GoesTo;
   fields: TemplateField[];
 }
 
 const ID = /^[a-z0-9_-]{1,40}$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
-const rawSections = z.array(z.object({ id: z.unknown(), title: z.unknown(), fields: z.array(z.record(z.string(), z.unknown())).optional() }));
+const rawSections = z.array(z.object({ id: z.unknown(), title: z.unknown(), goesTo: z.unknown().optional(), fields: z.array(z.record(z.string(), z.unknown())).optional() }));
 
 type Parsed = { ok: true; sections: TemplateSection[] } | { ok: false; problem: string };
 const no = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
@@ -94,13 +97,15 @@ export function parseSections(input: unknown): Parsed {
     const title = typeof s.title === 'string' ? s.title.trim() : '';
     if (!title) return no('Every section needs a title.');
     if (title.length > LIMITS.label) return no(`A title can have at most ${LIMITS.label} characters.`);
+    const goesTo = s.goesTo ?? undefined;
+    if (goesTo !== undefined && !(GOES_TO as readonly unknown[]).includes(goesTo)) return no(`“${title}” goes to a section the management report doesn’t have.`);
     const fields: TemplateField[] = [];
     for (const f of s.fields ?? []) {
       const one = parseField(f, takeId);
       if (!one.ok) return one;
       fields.push(one.field);
     }
-    sections.push({ id: sid.id, title, fields });
+    sections.push({ id: sid.id, title, ...(goesTo !== undefined ? { goesTo: goesTo as GoesTo } : {}), fields });
   }
   return { ok: true, sections };
 }
