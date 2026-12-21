@@ -450,7 +450,7 @@ describe('EditUserModal: the wider design (12 Dec 2026)', () => {
     expect(col('access')).toContainElement(screen.getByRole('region', { name: 'Projects' }));
     expect(col('more')).toContainElement(screen.getByRole('button', { name: 'Make a temporary password' }));
     expect(col('more')).toContainElement(screen.getByRole('heading', { name: 'SMS' }));
-    expect(col('more')).toContainElement(screen.getByLabelText(/^Designation/));
+    expect(col('profile')).toContainElement(screen.getByLabelText(/^Designation/));
     // Access comes before Companies in its column.
     expect(screen.getByLabelText('Account status').compareDocumentPosition(companies) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Each section has a heading.

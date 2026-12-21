@@ -146,6 +146,8 @@ async function account(first, opts = {}) {
   const s = await session(email);
   // The first-time tour (Learning Hub) would cover the page.
   if (!opts.client) await call(s.accessToken, 'PUT', '/training/tour', { done: true });
+  // …and so would "Complete your profile", which opens by itself at a first sign-in.
+  if (!opts.client) await call(s.accessToken, 'POST', '/users/me/profile-setup/shown');
   return { id, email, name: `${first} Acme ${tag}`, token: s.accessToken, s };
 }
 const P = {};

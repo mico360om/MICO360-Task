@@ -343,7 +343,8 @@ await block('B. Nothing waits for it: every main page opens normally with an emp
     check(`${p} opens (no window, no redirect to a profile page)`, (await guide(page).count()) === 0 && !/profile|setup/.test(at), at);
   }
   const project = must(await api(sara.session, 'GET', '/projects'), 'projects')[0];
-  const made = await api(sara.session, 'POST', '/tasks', { projectId: project.id, title: 'Order steel' });
+  const columns = must(await api(sara.session, 'GET', `/projects/${project.id}/columns`), 'columns');
+  const made = await api(sara.session, 'POST', '/tasks', { projectId: project.id, columnId: columns[0].id, title: 'Order steel' });
   check('…and work goes on: a task is made', made.status < 300, JSON.stringify(made.body).slice(0, 200));
   // The check failing: nothing shown, the page as usual.
   await page.route('**/api/v1/users/me', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
@@ -401,7 +402,7 @@ await block('C. User Management', async () => {
 });
 
 await block('C. Signed in as someone: nothing is shown or saved', async () => {
-  const r = await api(admin, 'POST', `/admin/users/${sara.id}/impersonate`, { reason: 'Helping with settings' });
+  const r = await api(admin, 'POST', `/admin/users/${sara.id}/impersonate`, { refreshToken: admin.refreshToken, acceptChallenge: true });
   const s = r.body?.data;
   if (r.status >= 300 || !s?.accessToken) {
     check('(signing in as someone from the API)', false, JSON.stringify(r.body));

@@ -50,6 +50,9 @@ describe('the person’s own profile state', () => {
   });
   it('the guide is not due when it was shown, when nothing is missing, or while the password must be changed', async () => {
     expect((await (await start(facts({ guideShown: true }))).mine('u1'))!.guideDue).toBe(false);
+    // TRAINING_TOUR_AUTO=off (test servers): never by itself, like the first-time tour.
+    const off = createProfileSetupService({ store: { facts: async () => facts() } as never, auto: false });
+    expect((await off.mine('u1'))!.guideDue).toBe(false);
     expect((await (await start(facts(DONE))).mine('u1'))!.guideDue).toBe(false);
     expect((await (await start(facts({ mustChangePassword: true }))).mine('u1'))!.guideDue).toBe(false);
   });

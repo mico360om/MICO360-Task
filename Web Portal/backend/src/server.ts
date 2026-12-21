@@ -3886,7 +3886,7 @@ async function main(): Promise<void> {
   // at the start of a working day — after 3 days, then weekly, until it is complete. Checked every 15 minutes on one
   // instance (lock `profile-reminders`). PROFILE_CLOCK_OFFSET_MS and PROFILE_SWEEP_MS are for a TEST server only.
   const profileSetupStore = createPrismaProfileSetupStore(prisma);
-  const profileSetup = createProfileSetupService({ store: profileSetupStore, audit: (e) => auditService.record(e) });
+  const profileSetup = createProfileSetupService({ store: profileSetupStore, auto: env.TRAINING_TOUR_AUTO !== 'off', audit: (e) => auditService.record(e) });
   const profileClockOffset = birthdayTestEnv('PROFILE_CLOCK_OFFSET_MS');
   const profilePreferences = createPrismaPreferenceStore(prisma);
   const profileSweep = createProfileSweep({

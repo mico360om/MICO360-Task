@@ -44,13 +44,15 @@ export const PROFILE_WORDS = {
 export function createProfileSetupService(d: {
   store: ProfileSetupStore;
   now?: () => Date;
+  /** TRAINING_TOUR_AUTO=off (test servers): like the first-time tour, the window never opens by itself. Default true. */
+  auto?: boolean;
   audit?: (e: { userId: string; ip: string | null; module: string; action: string; entityId: string | null; oldValue?: unknown; newValue?: unknown }) => Promise<unknown>;
 }) {
   const now = d.now ?? (() => new Date());
 
   function state(f: ProfileFacts): ProfileState {
     const missing = missingDetails(f);
-    return { missing, total: DETAILS.length, guideDue: !f.guideShown && !f.mustChangePassword && missing.length > 0, birthdayDeclined: f.birthdayDeclined };
+    return { missing, total: DETAILS.length, guideDue: d.auto !== false && !f.guideShown && !f.mustChangePassword && missing.length > 0, birthdayDeclined: f.birthdayDeclined };
   }
 
   async function mine(userId: string): Promise<ProfileState | null> {

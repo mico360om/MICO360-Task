@@ -94,7 +94,7 @@ export function ProfileGuide({ state, start, onClose }: { state: ProfileState; s
           <header className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-2 sm:px-6 sm:pb-4 sm:pt-5">
             <div className="min-w-0 flex-1">
               <h2 id={titleId} className="font-display text-lg font-bold text-ink">{t('Complete your profile')}</h2>
-              <p className="mt-0.5 text-sm text-ink-2">{t('Hello {name}. It takes about a minute, and you can do it later.', { name: greetingName(user) })}</p>
+              {state.missing.length ? <p className="mt-0.5 text-sm text-ink-2">{t('Hello {name}. It takes about a minute, and you can do it later.', { name: greetingName(user) })}</p> : null}
               <ProfileBar state={state} className="mt-3" />
             </div>
             <button type="button" onClick={onClose} aria-label={t('Close')} className="-me-2 -mt-1 grid h-11 w-11 flex-none place-items-center rounded-lg text-ink-2 hover:bg-ground hover:text-ink">
@@ -168,7 +168,7 @@ export function ProfileGuide({ state, start, onClose }: { state: ProfileState; s
                   {t('Skip this step')}</Button>
               ) : null}
               <Button type="submit" size="sm" loading={busy} className="!min-h-11 min-w-[4.5rem]" data-guide-next>
-                {at === 'end' ? t('Done') : at === LAST ? t('Finish') : t('Next')}
+                {at === 'end' ? t('Close') : at === LAST ? t('Finish') : t('Next')}
               </Button>
             </footer>
           </form>
