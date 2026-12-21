@@ -158,7 +158,7 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
           </div>
         ) : null}
         {shown.length === 0 ? <p role="status" className="rounded-lg border border-dashed border-line px-3 py-6 text-center text-sm text-ink-2">{t('No template matches.')}</p> : null}
-        <ul data-templates-list className="grid gap-3 md:grid-cols-2">
+        <ul data-templates-list className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {shown.map((x) => {
             const used = !!x.usedAt;
             const inUse = (x.assignments ?? 0) > 0;
@@ -226,7 +226,7 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
       {assignments.length === 0 ? (
         <EmptyState title={t('No assignments yet.')} description={t('Nothing opens until there is one: no report, reminder or email.')} />
       ) : (
-        <ul data-assignments-list className="flex flex-col gap-3">
+        <ul data-assignments-list className="grid items-start gap-3 xl:grid-cols-2">
           {assignments.map((a) => (
             <li key={a.id} data-assignment={a.id} className={`card card-pad flex flex-col gap-2 ${a.active ? '' : '!bg-ground'}`}>
               <div className="flex flex-wrap items-center gap-2">

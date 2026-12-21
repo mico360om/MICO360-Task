@@ -84,6 +84,9 @@ const settingsBody = z
   })
   .strict();
 
+/** The preview asks only what decides who gets it; the switches may be left out. */
+const previewBody = settingsBody.partial({ autoBuild: true, autoSend: true });
+
 export async function registerMonthlyReportSetupRoutes(app: FastifyInstance, deps: MonthlyReportSetupRouteDeps): Promise<void> {
   const { service, guard } = deps;
   const viewer = (req: FastifyRequest): SetupViewer => {
@@ -125,6 +128,6 @@ export async function registerMonthlyReportSetupRoutes(app: FastifyInstance, dep
 
   app.get('/monthly-reports/options', admin, async (req) => ({ data: await service.options(viewer(req)) }));
   app.get('/monthly-reports/settings/:scopeKey', admin, async (req) => ({ data: await service.getSettings(viewer(req), scopeParam.parse(req.params).scopeKey) }));
-  app.post('/monthly-reports/settings/:scopeKey/preview', admin, async (req) => ({ data: await service.previewSettings(viewer(req), scopeParam.parse(req.params).scopeKey, settingsBody.parse(req.body ?? {})) }));
+  app.post('/monthly-reports/settings/:scopeKey/preview', admin, async (req) => ({ data: await service.previewSettings(viewer(req), scopeParam.parse(req.params).scopeKey, { autoBuild: true, autoSend: true, ...previewBody.parse(req.body ?? {}) }) }));
   app.put('/monthly-reports/settings/:scopeKey', admin, async (req) => ({ data: await service.saveSettings(viewer(req), scopeParam.parse(req.params).scopeKey, settingsBody.parse(req.body ?? {})) }));
 }

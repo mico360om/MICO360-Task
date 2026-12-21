@@ -298,11 +298,12 @@ await block('A. The administrator builds a template in the browser', async () =>
   const handle = page.locator('[data-section-editor]').nth(0).getByRole('button', { name: /^Drag/ });
   await handle.scrollIntoViewIfNeeded();
   const from = await handle.boundingBox();
+  const top = await page.locator('[data-section-editor]').nth(0).boundingBox();
   const to = await page.locator('[data-section-editor]').nth(1).boundingBox();
   await page.mouse.move(from.x + 8, from.y + 8);
   await page.mouse.down();
   await page.mouse.move(from.x + 8, from.y + 30, { steps: 5 });
-  await page.mouse.move(from.x + 8, to.y + to.height - 6, { steps: 12 });
+  await page.mouse.move(from.x + 8, from.y + 8 + (to.y - top.y), { steps: 12 });
   await sleep(300);
   await page.mouse.up();
   const swapped = async () => {
@@ -310,6 +311,7 @@ await block('A. The administrator builds a template in the browser', async () =>
     return o[0] === started[1] && o[1] === started[0];
   };
   check('dragging the first section below the second swaps them', !!(await until(swapped, 5000)), (await order()).join());
+  await sleep(500); // the drop swallows a click for a moment
   await page.locator('[data-section-editor]').nth(1).getByRole('button', { name: /^Move .* up/ }).press('Enter');
   check('the up button puts it back (keyboard)', !!(await until(async () => (await order()).join() === started.join(), 5000)), (await order()).join());
   await page.locator('[data-section-editor]').nth(0).getByRole('button', { name: /^Drag/ }).focus();
@@ -395,6 +397,23 @@ await block('B. The 20th: both reports open; the writer is told', async () => {
 });
 
 // ─────────────────────────────────────────── C. fill in, submit, return, resubmit ───────────────────────────────────────────
+// For H: an HR department on an imported template and a second company's project, assigned from this month but paused, so
+// they don't open (or count) before H switches them on.
+const HR_DEPT = `Northwind HR ${stamp}`;
+const later = {};
+await block('B. Two more assignments are made for later, paused', async () => {
+  const assign = (body) => api(S.admin, 'POST', '/monthly-reports/assignments', { submitterIds: [ids.omar], reviewerIds: [ids.sara], reviewManagers: false, openDay: 20, dueDay: 5, startMonth: M, active: false, ...body });
+  const hrDept = must(await api(S.admin, 'POST', '/departments', { name: HR_DEPT, companyId }), 'HR department');
+  later.hr = must(await assign({ templateId: readyTemplates.find((x) => /^hr\b/.test(x.readyKey)).id, targets: [{ kind: 'DEPARTMENT', id: hrDept.id }] }), 'assign HR');
+  const other = must(await api(S.admin, 'POST', '/companies', { name: `Fabrikam ${stamp}`, code: `FB${stamp}` }), 'second company');
+  const prj = must(await api(S.admin, 'POST', '/projects', { name: `Fabrikam Depot ${stamp}`, code: `FD${stamp}`, color: '#7A3E9D', status: 'ACTIVE', companyIds: [other.id] }), 'its project');
+  later.fabrikam = must(await assign({ templateId: template.id, targets: [{ kind: 'PROJECT', id: prj.id }], submitterIds: [ids.admin] }), 'assign Fabrikam');
+  await sleep(4000);
+  check('paused assignments open nothing', must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all').length === 2);
+});
+/** Switches a paused assignment on. */
+const resume = async (a) => must(await api(S.admin, 'PUT', `/monthly-reports/assignments/${a.id}`, { templateId: a.templateId, targets: a.targets.map((x) => ({ kind: x.kind, id: x.projectId ?? x.departmentId ?? x.targetKey.split(':')[1] })), submitterIds: a.submitterIds, reviewerIds: a.reviewerIds, reviewManagers: a.reviewManagers, openDay: a.openDay, dueDay: a.dueDay, startMonth: a.startMonth, active: true }), 'switch the assignment on');
+
 const detail = async (s, id) => must(await api(s, 'GET', `/monthly-reports/${id}`), 'report');
 await block('C. Omar fills in the project report and submits it', async () => {
   const { ctx, page } = await contextFor(S.omar);
@@ -794,12 +813,9 @@ const answerTo = (f, i) => {
       return undefined;
   }
 };
-const HR_DEPT = `Northwind HR ${stamp}`;
-const ASSIGN = { submitterIds: [ids.omar], reviewerIds: [ids.sara], reviewManagers: false, openDay: 20, dueDay: 5, startMonth: M, active: true };
 await block('H. An imported HR template, assigned with no editing, is written, approved and fills its own sections', async () => {
-  const hrDept = must(await api(S.admin, 'POST', '/departments', { name: HR_DEPT, companyId }), 'HR department');
   const hr = readyTemplates.find((x) => /^hr\b/.test(x.readyKey));
-  must(await api(S.admin, 'POST', '/monthly-reports/assignments', { ...ASSIGN, templateId: hr.id, targets: [{ kind: 'DEPARTMENT', id: hrDept.id }] }), 'assign HR');
+  await resume(later.hr);
   const rep = await until(async () => must(await api(S.omar, 'GET', '/monthly-reports?scope=mine'), 'mine').find((x) => x.name === HR_DEPT || x.targetName === HR_DEPT), 30000);
   check('its report opens at once, for this month', !!rep && rep.month === M, JSON.stringify(must(await api(S.omar, 'GET', '/monthly-reports?scope=mine'), 'mine')).slice(0, 400));
   {
@@ -824,8 +840,8 @@ await block('H. An imported HR template, assigned with no editing, is written, a
   const now = await detail(S.sara, rep.id);
   const t0 = must(await api(S.admin, 'GET', `/monthly-reports/templates/${hr.id}`), 'hr template');
   must(await api(S.admin, 'POST', `/monthly-reports/templates/${hr.id}/publish`, { rev: t0.draftRev ?? t0.rev, name: t0.name, sections: t0.sections.slice(0, 1), applyToOpen: true }), 'publish a changed HR template');
-  const later = await detail(S.sara, rep.id);
-  check('a changed template leaves the handed-in report byte for byte as it was', JSON.stringify([later.structure, later.answers, later.report.version]) === JSON.stringify([now.structure, now.answers, now.report.version]));
+  const after = await detail(S.sara, rep.id);
+  check('a changed template leaves the handed-in report byte for byte as it was', JSON.stringify([after.structure, after.answers, after.report.version]) === JSON.stringify([now.structure, now.answers, now.report.version]));
   must(await api(S.sara, 'POST', `/monthly-reports/${rep.id}/approve`, { version: now.report.version }), 'approve HR');
   rich = await until(async () => {
     const x = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((r) => r.scopeKey === `company:${companyId}` && r.state === 'DRAFT');
@@ -839,9 +855,7 @@ await block('H. An imported HR template, assigned with no editing, is written, a
 });
 
 await block('H. Company-wise, and one company never sees another’s', async () => {
-  const other = must(await api(S.admin, 'POST', '/companies', { name: `Fabrikam ${stamp}`, code: `FB${stamp}` }), 'second company');
-  const prj = must(await api(S.admin, 'POST', '/projects', { name: `Fabrikam Depot ${stamp}`, code: `FD${stamp}`, color: '#7A3E9D', status: 'ACTIVE', companyIds: [other.id] }), 'its project');
-  must(await api(S.admin, 'POST', '/monthly-reports/assignments', { ...ASSIGN, templateId: template.id, targets: [{ kind: 'PROJECT', id: prj.id }], submitterIds: [ids.admin] }), 'assign');
+  await resume(later.fabrikam);
   await until(async () => JSON.stringify(must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all')).includes('Fabrikam Depot'), 30000);
   must(await api(S.admin, 'POST', '/management-reports/build', { scopeKey: 'all', month: M }), 'build all');
   const head = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === 'all');

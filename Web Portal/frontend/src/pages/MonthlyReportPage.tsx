@@ -27,6 +27,8 @@ import { useAuthStore } from '../stores/auth-store';
 type Tab = 'report' | 'history' | 'trends';
 const TABS: Tab[] = ['report', 'history', 'trends'];
 const tabLabel = (x: Tab) => (x === 'report' ? t('Report') : x === 'history' ? t('History') : t('Trends'));
+/** Answers that need the whole width of a section; the others stand two in a row on a wide screen. */
+const WIDE_FIELDS: ReadonlySet<string> = new Set(['TABLE', 'AUTO']);
 const TOUCH = 'touch-wide:!min-h-11';
 
 type SaveState = { state: 'idle' } | { state: 'saving' } | { state: 'saved'; at: string } | { state: 'unsaved' } | { state: 'offline' } | { state: 'error'; problem: string };
@@ -461,7 +463,8 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
 
       <section id="mrp-panel" role="tabpanel" aria-labelledby={`mrp-tab-${tab}`} className="flex flex-col gap-3">
         {tab === 'report' ? (
-          <>
+          <div className="grid items-start gap-3 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="flex min-w-0 flex-col gap-3">
             {!d.can.edit ? (
               <p className={`rounded-lg border px-3 py-2 text-sm text-ink ${r.status === 'APPROVED' ? 'border-success/30 bg-success-soft' : 'border-line bg-surface'}`} data-read-only>
                 {r.status === 'APPROVED' ? t('Approved: this report is final.') : WAITING.includes(r.status) ? (d.can.recall ? t('Submitted: recall it to make changes, while no one has started reviewing it.') : t('Read only: you review this report; its writers change it.')) : t('Read only: only its writers change it.')}
@@ -469,11 +472,11 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
             ) : null}
             <div lang={r.lang} dir={r.lang === 'ar' ? 'rtl' : 'ltr'} className="flex flex-col gap-3">
               {d.structure.map((s) => (
-                <section key={s.id} className="card card-pad flex flex-col gap-4" aria-labelledby={`mrs-${s.id}`}>
-                  <h2 id={`mrs-${s.id}`} className="font-display text-base font-semibold text-ink"><bdi>{s.title}</bdi></h2>
+                <section key={s.id} className="card card-pad grid gap-4 xl:grid-cols-2 xl:gap-x-6" aria-labelledby={`mrs-${s.id}`}>
+                  <h2 id={`mrs-${s.id}`} className="font-display text-base font-semibold text-ink xl:col-span-2"><bdi>{s.title}</bdi></h2>
                   {s.fields.map((f) => (
+                    <div key={f.id} className={`min-w-0 ${s.fields.length === 1 || WIDE_FIELDS.has(f.type) ? 'xl:col-span-2' : ''}`}>
                     <ReportField
-                      key={f.id}
                       field={f}
                       value={answers[f.id]}
                       onChange={(v) => change(f.id, v)}
@@ -490,6 +493,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
                       uploading={uploading === f.id}
                       missing={missing.includes(f.label)}
                     />
+                    </div>
                   ))}
                 </section>
               ))}
@@ -499,8 +503,11 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
                 <ReviewBar detail={d} busy={busy} problem={actionProblem} onAction={act} onProblemSeen={() => setActionProblem(null)} stale={conflict?.kind === 'stale'} onReload={() => void reload()} />
               </div>
             ) : null}
+          </div>
+          <div className="min-w-0 2xl:sticky 2xl:top-20">
             <CommentsPanel comments={d.comments} canComment={canComment} onSend={sendComment(null)} busy={comment.isPending && !commentField} problem={!commentField && comment.isError ? problemOf(comment.error) : null} timeZone={timeZone} />
-          </>
+          </div>
+          </div>
         ) : tab === 'history' ? (
           <ReportHistory reportId={r.id} structure={d.structure} timeZone={timeZone} />
         ) : (

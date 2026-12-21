@@ -63,7 +63,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
             {problem && !preview ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
             {q.isError ? <LoadError what={t('the ready-made templates')} onRetry={() => void q.refetch()} /> : null}
             {q.isLoading ? <div className="skeleton mt-3 h-40 rounded-xl" aria-hidden="true" /> : null}
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {list.map((r) => (
                 <li key={r.key} data-ready={r.key} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
                   <div className="flex items-start gap-2">

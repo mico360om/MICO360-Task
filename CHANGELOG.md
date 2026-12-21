@@ -14,6 +14,21 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- Ready-made report templates. Admin → Monthly reports setup → Templates has complete forms for HR, Finance, IT, Operations, Projects, HSE and Management, in English and Arabic. Preview one, then press Import, or Import all seven: they are published at once and can be assigned with no editing. Importing again makes a second copy and never changes the first. “New template” can start from one too.
+- Templates: Save draft and Publish. A draft is never used by a report; “Discard draft” goes back to the published version. Old versions open read only, and “Restore this version” puts one in the draft. Sections can be dragged into order with the mouse, a finger or the keyboard (the up and down buttons stay), and each section says where it goes in the management report. If two administrators change the same template, the second is told instead of overwriting the first. Reports already submitted or approved never change.
+- The consolidated management report has 12 sections: Executive summary, Company-wise performance, Department achievements, Project progress, HR and manpower, Finance, Operations and activities, HSE, Challenges and risks, Pending matters, Management decisions required, and Plans and priorities for next month. A section with nothing to show says so and names the reports still missing. A company’s report never shows another company’s information.
+- Approval. A new consolidated report is a draft that only administrators see. An administrator can add a management note and the decisions asked from management, edit the summary, then approve it. Approving locks that version for good; a correction is made in a new version, and readers keep seeing the last approved one until then. Reports made before this release stay readable by the same people, marked “Made before approvals”.
+- Copies (CC). A report’s settings now have a CC list of staff and outside email addresses (up to 50), with a clear warning before an outside address is added. Everyone gets their own email and nobody sees another person’s address. Outside addresses always get the PDF and never a link to sign in. “Attach PDF” (off by default) also attaches it for staff.
+- Distribution preview and history. Before a report is sent, and before “Send automatically” can be switched on, a list shows who gets it, how, and who is left out and why. Each sending is recorded with every person and what happened. “Sent” means our email service accepted it, not that it was opened.
+- Management reports page: cards for the chosen company and month (projects and departments reporting, submitted, pending, overdue, approved and the percentage handed in), and a list of every report with its version, who prepared and approved it and whether it was sent, with filters. Reports can be printed.
+
+### Improvements
+- A consolidated report must now be approved before it is sent, by hand or automatically. If it is due and not approved, administrators are told once, and it goes out by itself after the approval. The switches for automatic building, automatic sending and the AI summary keep their current settings.
+- The AI summary also points out problems that keep coming back, matters for management and priorities for next month. Significant KPI changes always come from the system’s own figures.
+- The monthly report pages use the full width of the window.
+- Monthly reports setup says which reminders and notices people get, and when.
+
 ## [1.48.1] - 2026-12-21
 
 ### Improvements
