@@ -56,7 +56,7 @@ periods, read-only, under **Data keeping**.
 - **Export**: anyone can download their own data from **Profile → Download my data**
   (`GET /api/v1/users/me/export`). The JSON file holds their profile, project memberships, tasks
   assigned to or created by them, comments, uploaded-file details, chat messages, meeting notes,
-  action items, recent activity, account events and their MICO AI chats. Deleted items are left
+  action items, recent activity, account events, their starred projects and tasks, and their MICO AI chats. Deleted items are left
   out, each section is capped at the latest 5,000 entries, and every export is recorded in the
   audit log.
 - **Erasure**: on a verified erasure request, an administrator deactivates the account (and saves), then
@@ -66,7 +66,7 @@ periods, read-only, under **Data keeping**.
   - renames the person **“Former user NNNN”** and replaces their email, username, password, photo (the file is
     deleted), job title, SMS number, phone and organisation with placeholders;
   - deletes their sign-ins (refresh tokens, ended sessions), emailed codes and sign-in challenges, trusted
-    browsers, phone push tokens, web push subscriptions, calendar link, bookmarks, room PIN, Microsoft Teams
+    browsers, phone push tokens, web push subscriptions, calendar link, bookmarks, stars, room PIN, Microsoft Teams
     connection, MICO AI chats and their own notifications;
   - rewrites copies of their details the app made elsewhere to the placeholders: the audit log, task activity,
     other people’s notifications, the email log, minutes “Sent” logs, meeting reminder sends, training

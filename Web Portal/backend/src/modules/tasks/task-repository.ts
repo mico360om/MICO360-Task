@@ -217,6 +217,8 @@ export interface UpdateTaskData {
 }
 
 export interface TaskListFilter {
+  /** Only these tasks (the caller's starred ones: the "Starred" filter); an empty list: none. */
+  ids?: string[];
   projectId?: string;
   /** Restrict to these projects (the caller's accessible projects); applied in the query. */
   projectIds?: string[];

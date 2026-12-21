@@ -59,7 +59,7 @@ export class ImpersonationNotAllowedError extends HttpError {
 /**
  * Routes refused while signed in as someone (route keys as the route table writes them): the person's password,
  * two-step and trusted browsers, Your devices, phone and browser notices, their private calendar link and room PIN,
- * the installed app's offline copy, another Sign in as, and Remove personal data.
+ * the installed app's offline copy, another Sign in as, Remove personal data, and their stars.
  */
 export const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   'POST /users/me/password',
@@ -82,6 +82,11 @@ export const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   'GET /offline/snapshot',
   'POST /admin/users/:id/impersonate',
   'POST /users/:id/personal-data/remove',
+  // Starred items (21 Dec 2026): seen while signed in as someone, changed only by them.
+  'PUT /starred/projects/:id',
+  'DELETE /starred/projects/:id',
+  'PUT /starred/tasks/:id',
+  'DELETE /starred/tasks/:id',
 ]);
 
 /**

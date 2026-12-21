@@ -308,6 +308,7 @@ import { startSearchSweeps } from './modules/search/search-sweeps';
 import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
+import { createStars } from './modules/stars/stars';
 import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
@@ -4222,6 +4223,14 @@ async function main(): Promise<void> {
       // Open boards refresh (one event for the whole import, as a bulk change sends).
       onTasksChanged: (projectId, event, ids) => broadcast(projectId, event, { bulk: true, ids }),
       onError: (err, what) => logger.error(`import: ${what} failed`, { err }),
+    }),
+    // Starred items (21 Dec 2026): a person's own starred projects and tasks; a change reaches their own open pages only.
+    stars: createStars({
+      prisma,
+      accessibleProjectIds: (userId, roles, pick) => projectAccess.accessibleProjectIds(userId, roles, pick),
+      canViewProject: (userId, roles, projectId) => projectAccess.canViewProject(userId, roles, projectId),
+      canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
+      onChanged: (userId, change) => broadcastToUser(userId, 'stars:changed', change),
     }),
     // 1.25.0: a person's own bookmarks on tasks and comments.
     bookmarks: createBookmarks({

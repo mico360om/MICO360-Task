@@ -220,6 +220,8 @@ model User {
   watching             TaskWatcher[]
   comments             Comment[]
   bookmarks            Bookmark[]
+  projectStars         ProjectStar[]
+  taskStars            TaskStar[]
   attachments          Attachment[]
   activities           Activity[]
   notifications        Notification[]
@@ -524,6 +526,8 @@ model Project {
   /// Department Management: the departments it belongs to.
   departments    ProjectDepartment[]
   reportTargets  ReportAssignmentTarget[]
+  /// Starred items (21 Dec 2026): who starred it — each person's own, read only for them.
+  stars          ProjectStar[]
 
   @@index([status])
   @@index([managerId])
@@ -667,6 +671,7 @@ model Task {
   tags                TaskTag[]
   comments            Comment[]
   bookmarks           Bookmark[]
+  stars               TaskStar[]
   checklist           ChecklistItem[]
   /// 1.23.3: its checklists (each item is in one).
   checklistLists      ChecklistList[]
@@ -981,6 +986,34 @@ model Bookmark {
   @@index([taskId])
   @@index([commentId])
   @@map("bookmarks")
+}
+
+/// Starred items (21 Dec 2026): the projects a person starred. Theirs alone: never on a project's answers, in an
+/// export or a notice. Hidden (not deleted) while they can't open the project; gone with it when it is erased.
+model ProjectStar {
+  userId    String
+  projectId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([userId, projectId])
+  @@index([projectId])
+  @@map("project_stars")
+}
+
+/// Starred items (21 Dec 2026): the tasks a person starred, as ProjectStar. A star on a task merged into another
+/// counts as the main task's (read, not written: Undo merge gives it back).
+model TaskStar {
+  userId    String
+  taskId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([userId, taskId])
+  @@index([taskId])
+  @@map("task_stars")
 }
 
 model TaskWatcher {

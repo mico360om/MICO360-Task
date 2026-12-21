@@ -26,6 +26,9 @@ export interface UserDataExport {
   micoAiChats: unknown[];
   /** Monthly reports this person submitted or approved: month, target and status only. */
   monthlyReports: unknown[];
+  /** Starred items: the projects and tasks this person starred (their own stars only). */
+  starredProjects: unknown[];
+  starredTasks: unknown[];
 }
 
 export type DataExporter = (userId: string) => Promise<UserDataExport | null>;
@@ -76,7 +79,7 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
     });
     if (!user) return null;
 
-    const [projects, assigned, created, comments, attachments, chatMessages, meetingNotes, actionItems, activity, accountEvents, micoAiChats, monthlyReports] = await Promise.all([
+    const [projects, assigned, created, comments, attachments, chatMessages, meetingNotes, actionItems, activity, accountEvents, micoAiChats, monthlyReports, starredProjects, starredTasks] = await Promise.all([
       prisma.projectMember.findMany({
         where: { userId, project: { deletedAt: null } },
         select: { role: true, addedAt: true, project: { select: { code: true, name: true, status: true } } },
@@ -147,6 +150,16 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         take: MAX_ROWS,
         orderBy: [{ month: 'desc' }, { id: 'desc' }],
       }),
+      prisma.projectStar.findMany({
+        where: { userId, project: { deletedAt: null } },
+        select: { createdAt: true, project: { select: { code: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.taskStar.findMany({
+        where: { userId, task: { deletedAt: null } },
+        select: { createdAt: true, task: { select: { key: true, title: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
     ]);
     const [projectNames, departmentNames] = await Promise.all([
       prisma.project.findMany({ where: { id: { in: monthlyReports.map((r) => r.projectId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
@@ -177,6 +190,8 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         iSubmitted: r.submittedById === userId,
         iApproved: r.approvedById === userId,
       })),
+      starredProjects: starredProjects.map((s) => ({ project: s.project, starredAt: s.createdAt })),
+      starredTasks: starredTasks.map((s) => ({ task: s.task, starredAt: s.createdAt })),
     };
   };
 }

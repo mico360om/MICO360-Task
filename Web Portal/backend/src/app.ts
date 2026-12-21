@@ -116,6 +116,7 @@ import { registerReportRoutes } from './modules/reports/report-routes';
 import type { ReportService } from './modules/reports/report-service';
 import { registerSearchRoutes } from './modules/search/search-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
+import { registerStarRoutes } from './modules/stars/star-routes';
 import { registerImportRoutes } from './modules/imports/import-routes';
 import { registerRoomRoutes } from './modules/rooms/room-routes';
 import { registerRoomAiRoutes } from './modules/rooms/room-ai-routes';
@@ -483,6 +484,8 @@ export interface AppDeps extends AuthRouteDeps {
   savedSearches?: import('./modules/search/saved-searches').SavedSearches;
   /** 1.25.0 Bookmarks: a person's own bookmarks on tasks and comments (/bookmarks…). */
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
+  /** Starred items (21 Dec 2026): a person's own starred projects and tasks (/starred…, GET /tasks?starred=true). */
+  stars?: import('./modules/stars/stars').Stars;
   /** Excel/CSV import (3 Dec 2026): tasks, users, guest contacts and projects from a spreadsheet (/imports…). */
   imports?: import('./modules/imports/import-service').ImportService;
   /** 1.28 Meeting rooms: rooms, bookings, and a meeting's room (/rooms…, /room-bookings…, /admin/rooms…). */
@@ -1201,6 +1204,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           // Duplicate Task: "Duplicated from MSSP-34" and "Copies: …" (only those the reader may open).
           duplicateLinks: deps.duplicateLinks,
           checklistDue: deps.checklistDue,
+          starredTaskIds: deps.stars ? (viewer) => deps.stars!.taskIds(viewer) : undefined, // the "Starred" filter
           calendarExtras: deps.calendarExtras,
           // Recycle Bin: a delete's history and audit lines; a deleted task opened says it was deleted.
           binDeleted: deps.binService ? (e) => deps.binService!.deleted(e) : undefined,
@@ -1530,6 +1534,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.bookmarks) {
         // 1.25.0: a person's own bookmarks; the list follows the pick, single items are checked by canViewTask.
         await registerBookmarkRoutes(api, { bookmarks: deps.bookmarks, guard, pickOf });
+      }
+      if (deps.stars) {
+        // Starred items: a person's own stars; the page follows the pick, starring checks canViewProject / canViewTask.
+        await registerStarRoutes(api, { stars: deps.stars, guard, pickOf });
       }
       if (deps.imports) {
         // Excel/CSV import: tasks (whoever runs the project), users / guests / projects (administrators).

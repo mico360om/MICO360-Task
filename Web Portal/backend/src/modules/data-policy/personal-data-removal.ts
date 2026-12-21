@@ -9,7 +9,7 @@ import { hashPassword as defaultHashPassword } from '../../lib/password';
  *
  *  - Their name becomes "Former user NNNN"; email, username, photo, job title, SMS number, phone, organisation and
  *    password are replaced with placeholders.
- *  - Their sign-ins, devices, push subscriptions, trusted browsers, emailed codes, calendar link, bookmarks, room
+ *  - Their sign-ins, devices, push subscriptions, trusted browsers, emailed codes, calendar link, bookmarks, stars, room
  *    PIN, Microsoft Teams connection, MICO AI chats and their own notifications are deleted.
  *  - Copies of their details the app wrote elsewhere (the audit log, task activity, other people's notifications,
  *    the email log, minutes "Sent" logs, meeting reminder sends, training certificates, SMS records) are rewritten
@@ -117,6 +117,8 @@ export function createPersonalDataRemover({ prisma, onRenamed, hashPassword = de
       await tx.webPushSubscription.deleteMany({ where: mine });
       await tx.calendarFeed.deleteMany({ where: mine });
       await tx.bookmark.deleteMany({ where: mine });
+      await tx.projectStar.deleteMany({ where: mine });
+      await tx.taskStar.deleteMany({ where: mine });
       // Department Management: their Head roles go too (design §8).
       await tx.departmentHead.deleteMany({ where: mine });
       // Birthdays: the record of their greetings.

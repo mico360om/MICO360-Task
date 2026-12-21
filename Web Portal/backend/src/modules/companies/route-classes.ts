@@ -805,6 +805,14 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /bookmarks': 'object',
   'PATCH /bookmarks/:id': 'own',
   'DELETE /bookmarks/:id': 'own',
+  // Starred items (21 Dec 2026): the Starred page (follows the pick), the person's own starred ids (all they can open),
+  // and starring one project or task (checked by canViewProject / canViewTask); taking off touches their own row only.
+  'GET /starred': 'list',
+  'GET /starred/ids': 'own',
+  'PUT /starred/projects/:id': 'object',
+  'DELETE /starred/projects/:id': 'object',
+  'PUT /starred/tasks/:id': 'object',
+  'DELETE /starred/tasks/:id': 'object',
   // Excel/CSV import (3 Dec 2026): the templates are static (no data); reading a file, the problem rows file,
   // the person's own imports and Undo are their own; tasks go into one project (canManageProject); users,
   // guests and projects are administrators'.

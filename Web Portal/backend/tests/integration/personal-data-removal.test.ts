@@ -76,6 +76,8 @@ async function seed() {
   await prisma.webPushSubscription.create({ data: { userId: zee.id, endpointHash: `e${Date.now()}`.padEnd(64, '0'), endpoint: 'https://push.example/1', p256dh: 'k', auth: 'a' } });
   await prisma.calendarFeed.create({ data: { userId: zee.id, tokenHash: `f${Date.now()}`.padEnd(64, '0'), tokenEnc: 'sealed' } });
   await prisma.bookmark.create({ data: { userId: zee.id, taskId: task.id, target: `task:${task.id}`, note: 'mine' } });
+  await prisma.taskStar.create({ data: { userId: zee.id, taskId: task.id } });
+  await prisma.projectStar.create({ data: { userId: zee.id, projectId: task.projectId } });
   await prisma.roomPin.create({ data: { userId: zee.id, pinHash: 'h' } });
   await prisma.microsoftConnection.create({ data: { userId: zee.id, tenantId: 't', microsoftUserId: 'm', email: OLD.email, displayName: FULL_NAME } });
   await prisma.micoAiChat.create({ data: { userId: zee.id, title: 'My chat' } as Prisma.MicoAiChatUncheckedCreateInput });
@@ -146,6 +148,8 @@ describe('Remove personal data (anonymise a former member of staff)', () => {
     expect(await prisma.webPushSubscription.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.calendarFeed.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.bookmark.count({ where: { userId: id } })).toBe(0);
+    expect(await prisma.taskStar.count({ where: { userId: id } })).toBe(0);
+    expect(await prisma.projectStar.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.roomPin.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.microsoftConnection.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.micoAiChat.count({ where: { userId: id } })).toBe(0);
