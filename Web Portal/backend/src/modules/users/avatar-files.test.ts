@@ -62,7 +62,7 @@ async function world(opts: { failRemove?: boolean; failSetAvatar?: boolean } = {
   };
   const a = await buildApp({ authService, tokenService, userService, chatAttachmentStorage: storage as never, avatarFaces });
   const admin = { authorization: `Bearer ${(await tokenService.issueTokens({ id: 'admin', roles: ['ADMIN'] })).accessToken}` };
-  const sara = (await a.inject({ method: 'POST', url: '/api/v1/users', headers: admin, payload: { email: 'sara@x.co', username: 'sara', password: 'Password1!', firstName: 'Sara', lastName: 'A' } })).json().data;
+  const sara = (await a.inject({ method: 'POST', url: '/api/v1/users', headers: admin, payload: { email: 'sara@x.co', username: 'sara', password: 'Password1!', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'A' } })).json().data;
   const headers = { authorization: `Bearer ${(await tokenService.issueTokens({ id: sara.id, roles: ['EMPLOYEE'] })).accessToken}` };
   const put = () => a.inject({ method: 'POST', url: '/api/v1/users/me/avatar', headers: { ...headers, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` }, payload: upload() });
   const clear = () => a.inject({ method: 'DELETE', url: '/api/v1/users/me/avatar', headers });

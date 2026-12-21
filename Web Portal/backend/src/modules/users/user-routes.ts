@@ -15,6 +15,8 @@ import { idString } from '../tasks/validation';
 import type { CompanyMembership } from '../companies/company-membership';
 import type { PickOf } from '../companies/company-pick';
 import { WELCOME_REFUSAL_WHY, WelcomeEmailUnavailableError, type WelcomeOutcome, type WelcomeRefusal, type WelcomeService } from './welcome-service';
+import { cleanDesignation, designationProblem } from '../../lib/designation';
+import type { ProfileState } from '../profile-setup/profile-setup-service';
 import { accountProblems, EMAIL_MAX, NAME_MAX, nameProblem, ORGANISATION_MAX } from '../../lib/account-rules';
 import { fieldProblem } from './user-service';
 import { checkIdentity, type IdentityLookup } from './identity-check';
@@ -43,6 +45,8 @@ const createSchema = z
     firstName: name,
     lastName: name,
     departmentId: z.string().optional(),
+    // Designation (owner, 21 Dec 2026): required for a new staff account (checked in the route, in plain words).
+    jobTitle: z.string().max(2000).nullable().optional(),
     roleNames: z.array(z.string()).min(1).optional(),
     // companies: their companies ([0] is the primary company unless one is named).
     companyIds: z.array(idString).max(50).optional(),
@@ -191,6 +195,8 @@ export interface UserRouteDeps {
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** Birthdays (20 Dec 2026): is today the person's birthday (GET /users/me: the Dashboard's cake). */
   birthdayToday?: (userId: string) => Promise<boolean>;
+  /** Complete your profile (21 Dec 2026): what is missing from the signed-in person's own profile (null: not asked). */
+  profileState?: (userId: string) => Promise<ProfileState | null>;
 }
 
 export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDeps): Promise<void> {
@@ -283,6 +289,15 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     };
   });
 
+  const profileOf = async (req: FastifyRequest): Promise<{ profile?: ProfileState }> => {
+    if (!deps.profileState || req.user!.actedBy || isClientRoles(req.user!.roles)) return {};
+    const profile = await deps.profileState(req.user!.id).catch((err: unknown) => {
+      req.log.warn({ err }, 'the profile check failed');
+      return null;
+    });
+    return profile ? { profile } : {};
+  };
+
   // The signed-in person's own name and current photo: the header's face reads it on every load, so a
   // photo or name changed elsewhere (another device, User Management) shows without signing in again.
   app.get('/users/me', { preHandler: guard.authenticate }, async (req) => {
@@ -302,6 +317,9 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
         companyName: company?.name ?? null,
         departmentName: u.departmentName ?? null,
         // Birthdays: the person's own celebration (never anyone else's date).
+        // Complete your profile (21 Dec 2026): what is missing from their own profile. Left out for clients, while an
+        // administrator is signed in as them, and when it can't be read (the pages then show nothing).
+        ...(await profileOf(req)),
         ...(deps.birthdayToday ? { birthdayToday: await deps.birthdayToday(u.id).catch(() => false) } : {}),
       },
     };
@@ -421,6 +439,10 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     // Onboarding: the detail rules the form shows (the server never trusts the form).
     const [badField, problem] = Object.entries(accountProblems({ firstName: body.firstName, lastName: body.lastName, email: body.email, username: body.username }))[0] ?? [];
     if (badField && problem) throw fieldProblem(badField, problem);
+    // Designation (owner, 21 Dec 2026): every new staff account has one.
+    body.jobTitle = cleanDesignation(body.jobTitle);
+    const badDesignation = designationProblem(body.jobTitle);
+    if (badDesignation) throw fieldProblem('jobTitle', badDesignation);
     // Asked for a welcome email that can't be sent: say so before making an account no one can use.
     if (sendWelcome && !deps.welcome?.isConfigured()) throw new WelcomeEmailUnavailableError();
     // companies: the ones named, else the picked company, else the site's only one; an employee
@@ -437,7 +459,7 @@ export async function registerUserRoutes(app: FastifyInstance, deps: UserRouteDe
     if (deps.checkDepartment && body.departmentId) await deps.checkDepartment(body.departmentId, companies?.companyIds ?? []);
     let created = await userService.createUser({ ...body, ...(temporary ? { password: temporary.password, temporary: temporary.mark } : {}), ...(companies ?? {}) });
     // Never log the password — only non-secret identifying fields.
-    await logAudit(req, 'user.create', created.id, { email: body.email, username: body.username, roleNames: created.roles, ...(companies ?? {}), ...(sendWelcome !== undefined ? { welcomeEmail: sendWelcome } : {}) });
+    await logAudit(req, 'user.create', created.id, { email: body.email, username: body.username, jobTitle: created.jobTitle ?? null, roleNames: created.roles, ...(companies ?? {}), ...(sendWelcome !== undefined ? { welcomeEmail: sendWelcome } : {}) });
     if (temporary) {
       await logAudit(req, 'user.password.temporary', created.id, { generated: temporary.generated, expiresAt: temporary.mark.expiresAt.toISOString() });
       // A password made here goes back once, in this answer only (never stored, logged or emailed).

@@ -336,6 +336,8 @@ export function createNoticeEmails(deps: {
     // Birthdays (20 Dec 2026): the person's greeting opens their Dashboard (the cake); the daily list, Today's birthdays.
     if (entityType === 'birthday') return `${base}/dashboard`;
     if (entityType === 'birthdays') return `${base}/birthdays`;
+    // Complete your profile (21 Dec 2026): the Dashboard, with the guide open.
+    if (entityType === 'profile-setup') return `${base}/dashboard?complete-profile=1`;
     if (entityType === 'birthday-settings') return `${base}/settings#birthday`;
     // Monthly reports (20 Dec 2026): the report itself; the management report for its readers.
     if (entityType === 'monthly-report' && entityId) return `${base}/monthly-reports/${encodeURIComponent(entityId)}`;

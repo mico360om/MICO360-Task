@@ -80,6 +80,8 @@ export interface ImportRowResult {
   label: string;
   reason?: string;
   problems?: string[];
+  /** Something to know about a row that is imported all the same (a person without a designation). */
+  warnings?: string[];
 }
 
 export interface ImportTarget {
@@ -160,12 +162,16 @@ export interface ImportServiceDeps {
 }
 
 /** A row's outcome while being checked; `value` is what a ready row will be created from. */
+/** Designation (owner, 21 Dec 2026): a row without one still imports; the preview says so. */
+export const NO_DESIGNATION = 'No designation: the profile will show it as missing.';
+
 interface Planned<T> {
   rowNumber: number;
   label: string;
   status: 'ready' | 'skipped' | 'problem';
   reason?: string;
   problems?: string[];
+  warnings?: string[];
   value?: T;
   /** Fill-in mode: a person already here and the empty details this row fills (instead of `value`). */
   fill?: { userId: string; fills: FillPlan['fills'] };
@@ -301,7 +307,7 @@ export function createImportService(deps: ImportServiceDeps) {
   }
 
   /** Marks rows already here, the same as an earlier row of the file, or with problems; the rest ready. */
-  function settle<T>(rows: Planned<T>[], row: ImportRow, label: string, key: string | null, here: (key: string) => boolean, seen: Map<string, number>, problems: string[], value: T): void {
+  function settle<T>(rows: Planned<T>[], row: ImportRow, label: string, key: string | null, here: (key: string) => boolean, seen: Map<string, number>, problems: string[], value: T, warnings: string[] = []): void {
     if (key && here(key)) {
       rows.push({ rowNumber: row.rowNumber, label, status: 'skipped', reason: ALREADY_HERE });
       return;
@@ -315,7 +321,7 @@ export function createImportService(deps: ImportServiceDeps) {
       return;
     }
     if (key) seen.set(key, row.rowNumber);
-    rows.push({ rowNumber: row.rowNumber, label, status: 'ready', value });
+    rows.push({ rowNumber: row.rowNumber, label, status: 'ready', value, ...(warnings.length ? { warnings } : {}) });
   }
 
   function checkInput(input: ImportInput): void {
@@ -511,7 +517,7 @@ export function createImportService(deps: ImportServiceDeps) {
       const badEmail = emailProblem(email);
       if (badEmail) problems.push(badEmail);
       const jobTitle = f.get(row, 'jobTitle');
-      if (jobTitle.length > JOB_TITLE_MAX) problems.push(`The job title is longer than ${JOB_TITLE_MAX} characters.`);
+      if (jobTitle.length > JOB_TITLE_MAX) problems.push(`The designation is longer than ${JOB_TITLE_MAX} characters.`);
       const roleCell = textKey(f.get(row, 'role'));
       let role = 'EMPLOYEE';
       let roleProblem: string | null = null;
@@ -556,7 +562,7 @@ export function createImportService(deps: ImportServiceDeps) {
         usernames.add(username.toLowerCase());
       }
       const value: NewUser = { email, username, firstName, lastName, roleNames: [role], companyIds, primaryCompanyId: companyIds[0] ?? null, ...(jobTitle ? { jobTitle } : {}), ...(departmentId ? { departmentId } : {}), ...(birthday ? { birthday } : {}) };
-      settle(rows, row, label, key, (k) => emails.has(k), seen, problems, value);
+      settle(rows, row, label, key, (k) => emails.has(k), seen, problems, value, jobTitle ? [] : [NO_DESIGNATION]);
     }
     return { target: null, rows, fillCtx };
   }
@@ -709,6 +715,7 @@ export function createImportService(deps: ImportServiceDeps) {
     label: r.label,
     ...(r.reason ? { reason: r.reason } : {}),
     ...(r.problems ? { problems: r.problems } : {}),
+    ...(r.warnings ? { warnings: r.warnings } : {}),
   });
   const count = (rows: Array<{ status: string }>, status: string) => rows.filter((r) => r.status === status).length;
 

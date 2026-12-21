@@ -23,7 +23,7 @@ describe('import files (3 Dec 2026)', () => {
     expect(t.fileName).toBe('MICO360 users import template.csv');
     expect(t.contentType).toMatch(/text\/csv/);
     const read = readImportFile(t.body, t.fileName);
-    expect(read.headers).toEqual(['First name', 'Last name', 'Email', 'Job title', 'Company', 'Role', 'Department', 'Birthday']);
+    expect(read.headers).toEqual(['First name', 'Last name', 'Email', 'Designation', 'Company', 'Role', 'Department', 'Birthday']);
     expect(read.rows[0]!.cells).toEqual(['Amal', 'Haddad', 'amal.haddad@contoso.com', 'Site Engineer', 'Contoso', 'Employee', 'Engineering', '15 March']);
   });
 

@@ -53,7 +53,7 @@ async function tokenFor(id: string, roles: string[]) {
   return (await tokenService.issueTokens({ id, roles })).accessToken;
 }
 
-const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', firstName: 'Sara', lastName: 'A' };
+const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'A' };
 
 let app: Awaited<ReturnType<typeof makeApp>>;
 beforeEach(async () => {
@@ -137,6 +137,19 @@ describe('Last sign-in in User Management', () => {
 });
 
 describe('User routes (admin only)', () => {
+  it('Designation (owner, 21 Dec 2026): a new person needs one (2 to 120 characters, trimmed); the refusal names the field', async () => {
+    const headers = { authorization: `Bearer ${await token(['ADMIN'])}` };
+    const post = (jobTitle: unknown) => app.inject({ method: 'POST', url: '/api/v1/users', headers, payload: { ...newUser, jobTitle } });
+    for (const [value, says] of [[undefined, 'Enter a designation, such as Site Engineer.'], [null, 'Enter a designation, such as Site Engineer.'], ['  ', 'Enter a designation, such as Site Engineer.'], ['E', 'A designation has at least 2 characters.'], ['x'.repeat(121), 'A designation has at most 120 characters.']] as const) {
+      const r = await post(value);
+      expect(r.statusCode).toBe(400);
+      expect(r.json().error).toMatchObject({ message: says, details: { fieldErrors: { jobTitle: [says] } } });
+    }
+    const ok = await post('  Site   Engineer ');
+    expect(ok.statusCode).toBe(201);
+    expect(ok.json().data).toMatchObject({ jobTitle: 'Site Engineer' });
+  });
+
   it('lets an admin create a user (201)', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/users', headers: { authorization: `Bearer ${await token(['ADMIN'])}` }, payload: newUser });
     expect(res.statusCode).toBe(201);
@@ -317,13 +330,13 @@ describe('Training Center: Reports to, Training manager and Department in User M
     expect(one).toMatchObject({ reportsToId: null, trainingManager: false, departmentId: null, departmentName: null });
   });
 
-  it('Excel import (3 Dec 2026): a job title — empty at first, saved trimmed, audited, cleared with an empty value', async () => {
+  it('Excel import (3 Dec 2026): a designation (job title) — saved trimmed, audited, cleared with an empty value', async () => {
     const { id } = await make('sara');
-    expect(await row(id)).toMatchObject({ jobTitle: null });
-    const res = await put(id, { jobTitle: '  Site Engineer ' });
+    expect(await row(id)).toMatchObject({ jobTitle: 'Site Engineer' });
+    const res = await put(id, { jobTitle: '  Senior Engineer ' });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toMatchObject({ jobTitle: 'Site Engineer' });
-    expect(auditedValues.filter((a) => a.action === 'user.update').at(-1)!.newValue).toEqual({ jobTitle: 'Site Engineer' });
+    expect(res.json().data).toMatchObject({ jobTitle: 'Senior Engineer' });
+    expect(auditedValues.filter((a) => a.action === 'user.update').at(-1)!.newValue).toEqual({ jobTitle: 'Senior Engineer' });
     expect((await put(id, { jobTitle: '' })).json().data).toMatchObject({ jobTitle: null });
     expect((await put(id, { jobTitle: 'x'.repeat(121) })).statusCode).toBe(400);
   });
@@ -603,7 +616,7 @@ describe('People’s companies (User Management)', () => {
     return { app: built, mem: m, onAccess, records, person };
   }
   const adminHeaders = async (extra: Record<string, string> = {}) => ({ authorization: `Bearer ${await token(['ADMIN'])}`, ...extra });
-  const newEmployee = { email: 'nia@x.co', username: 'nia', password: 'Password1!', firstName: 'Nia', lastName: 'New' };
+  const newEmployee = { email: 'nia@x.co', username: 'nia', password: 'Password1!', jobTitle: 'Site Engineer', firstName: 'Nia', lastName: 'New' };
   const ids = (rows: { id: string }[]) => rows.map((r) => r.id).sort();
   const TWO = [{ id: 'A', name: 'Alpha Co' }, { id: 'B', name: 'Beta Co' }];
 
@@ -769,6 +782,22 @@ describe('your own account and photo (avatar hotfix follow-ups, 11 Nov)', () => 
     return { a, saved, prepared };
   }
 
+  it('GET /users/me: what is missing from their own profile — left out when the check fails (the page still opens)', async () => {
+    const a = createMemoryUserRepository();
+    const service = createUserService({ users: a.repo, issueSession: (user) => tokenService.issueTokens(user) });
+    const auth = createAuthService({ users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} }, maxAttempts: 5 });
+    const state = { missing: ['phone' as const], total: 5, guideDue: true, birthdayDeclined: false };
+    let broken = false;
+    const world = await buildApp({ authService: auth, tokenService, userService: service, profileSetup: { mine: async () => { if (broken) throw new Error('down'); return state; } } as never });
+    const sara = await a.repo.create({ email: 'sara@x.co', username: 'sara', passwordHash: 'x', firstName: 'Sara', lastName: 'A', roleNames: ['EMPLOYEE'] });
+    const me = async (roles: string[]) => (await world.inject({ method: 'GET', url: '/api/v1/users/me', headers: { authorization: `Bearer ${await tokenFor(sara.id, roles)}` } })).json().data;
+    expect((await me(['EMPLOYEE'])).profile).toEqual(state);
+    broken = true;
+    const without = await me(['EMPLOYEE']);
+    expect(without).toMatchObject({ firstName: 'Sara' });
+    expect(without).not.toHaveProperty('profile');
+  });
+
   it('GET /users/me: the signed-in person’s name and current photo (the header’s face reads it on every load)', async () => {
     const { a } = await appWithPhotos();
     const admin = { authorization: `Bearer ${await token(['ADMIN'])}` };
@@ -776,7 +805,7 @@ describe('your own account and photo (avatar hotfix follow-ups, 11 Nov)', () => 
     const headers = { authorization: `Bearer ${await tokenFor(sara.id, ['EMPLOYEE'])}` };
     const before = await a.inject({ method: 'GET', url: '/api/v1/users/me', headers });
     expect(before.statusCode).toBe(200);
-    expect(before.json().data).toEqual({ id: sara.id, email: 'sara@x.co', username: 'sara', firstName: 'Sara', lastName: 'A', roles: expect.any(Array), avatarUrl: null, jobTitle: null, companyName: null, departmentName: null });
+    expect(before.json().data).toEqual({ id: sara.id, email: 'sara@x.co', username: 'sara', firstName: 'Sara', lastName: 'A', roles: expect.any(Array), avatarUrl: null, jobTitle: 'Site Engineer', companyName: null, departmentName: null });
     const up = await a.inject({ method: 'POST', url: '/api/v1/users/me/avatar', headers: { ...headers, 'content-type': `multipart/form-data; boundary=${BOUNDARY}` }, payload: upload(PNG) });
     expect(up.statusCode).toBe(200);
     expect((await a.inject({ method: 'GET', url: '/api/v1/users/me', headers })).json().data.avatarUrl).toBe('/uploads/0b2f6c1e-1d2a-4c3b-9e8f-7a6b5c4d3e2f.png');
@@ -919,7 +948,7 @@ describe('Department Management: a person’s department is checked only when it
   const admin = async () => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id: 'admin', roles: ['ADMIN'] })).accessToken}` });
 
   it('a new department of another company is refused (400); unchanged it isn’t checked, so other edits save', async () => {
-    const made = await deptApp.inject({ method: 'POST', url: '/api/v1/users', headers: await admin(), payload: { email: 'amal@contoso.com', username: 'amal', firstName: 'Amal', lastName: 'Haddad', password: 'Passw0rd!x', roleNames: ['EMPLOYEE'] } });
+    const made = await deptApp.inject({ method: 'POST', url: '/api/v1/users', headers: await admin(), payload: { email: 'amal@contoso.com', username: 'amal', jobTitle: 'Site Engineer', firstName: 'Amal', lastName: 'Haddad', password: 'Passw0rd!x', roleNames: ['EMPLOYEE'] } });
     expect(made.statusCode).toBe(201);
     const id = made.json().data.id as string;
     expect((await deptApp.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers: await admin(), payload: { departmentId: 'other-company' } })).statusCode).toBe(400);

@@ -430,6 +430,9 @@ import { createDepartmentService } from './modules/departments/department-servic
 import { createPrismaDepartmentStore, DEPARTMENT_NAME_LOCK } from './modules/departments/prisma-department-store';
 import { createPrismaBirthdayStore } from './modules/birthdays/prisma-birthday-store';
 import { createBirthdayService } from './modules/birthdays/birthday-service';
+import { createPrismaProfileSetupStore } from './modules/profile-setup/prisma-profile-setup-store';
+import { createProfileSetupService } from './modules/profile-setup/profile-setup-service';
+import { createProfileSweep } from './modules/profile-setup/profile-setup-sweep';
 import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
 import { createBirthdayAdminService } from './modules/birthdays/birthday-admin-service';
 import { birthdayGreetingEmail } from './modules/birthdays/birthday-email';
@@ -2820,6 +2823,7 @@ async function main(): Promise<void> {
           where: { id },
           data: { smsPhone: v.smsPhone, smsUrgent: v.smsUrgent, ...(v.kinds ?? {}), ...(v.urgentChannel ? { urgentChannel: v.urgentChannel } : {}), ...(v.whatsappFallback !== undefined ? { whatsappFallback: v.whatsappFallback } : {}) },
         })),
+      setPhone: async (id, e164) => void (await prisma.user.update({ where: { id }, data: { smsPhone: e164 } })),
     },
     lookup: {
       userNames: (ids) => resolveUserNames(ids),
@@ -3878,6 +3882,34 @@ async function main(): Promise<void> {
   // Every 15 minutes (the claims make repeats harmless; most days one indexed count): greeted soon after 08:00.
   jobs.every(birthdaySweepMs || 15 * 60_000, runBirthdays, { firstAfterMs: birthdaySweepMs || 2 * 60_000 });
 
+  // Complete your profile (owner, 21 Dec 2026): what is missing from a person's own profile, and one bell notice about it
+  // at the start of a working day — after 3 days, then weekly, until it is complete. Checked every 15 minutes on one
+  // instance (lock `profile-reminders`). PROFILE_CLOCK_OFFSET_MS and PROFILE_SWEEP_MS are for a TEST server only.
+  const profileSetupStore = createPrismaProfileSetupStore(prisma);
+  const profileSetup = createProfileSetupService({ store: profileSetupStore, audit: (e) => auditService.record(e) });
+  const profileClockOffset = birthdayTestEnv('PROFILE_CLOCK_OFFSET_MS');
+  const profilePreferences = createPrismaPreferenceStore(prisma);
+  const profileSweep = createProfileSweep({
+    store: profileSetupStore,
+    person: async (id, now) => {
+      const [{ ctx }, prefs] = await Promise.all([notifyWiring.contextFor(id, now), profilePreferences.get(id)]);
+      return { ctx, prefs };
+    },
+    notify: (n) => notificationService.notifyOnce(n),
+    zone: companyTz,
+    now: () => new Date(Date.now() + profileClockOffset),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    spreadMs: 60_000,
+    stopping: () => jobs.stopping,
+    logger: logger.job('profile-reminders'),
+  });
+  const runProfileReminders = () =>
+    runExclusive(jobLock, 'profile-reminders', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await profileSweep.run();
+    }).catch(sweepFailed('profile-reminders', 'profile reminders'));
+  const profileSweepMs = birthdayTestEnv('PROFILE_SWEEP_MS');
+  jobs.every(profileSweepMs || 15 * 60_000, runProfileReminders, { firstAfterMs: profileSweepMs || 3 * 60_000 });
+
   // Monthly reports (owner, 20 Dec 2026; design §7): the administrators' setup — templates, assignments and each
   // consolidated report's settings. "This month" is the site's (COMPANY_TIMEZONE). MONTHLY_REPORTS_CLOCK_OFFSET_MS
   // is for a TEST server only (ignored in production).
@@ -4190,6 +4222,7 @@ async function main(): Promise<void> {
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     birthdays: birthdayService,
     birthdayAdmin,
+    profileSetup,
     monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports, management: monthlyManagement },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({

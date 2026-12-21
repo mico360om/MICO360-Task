@@ -82,6 +82,11 @@ export const IMPERSONATION_BLOCKED: ReadonlySet<string> = new Set([
   'GET /offline/snapshot',
   'POST /admin/users/:id/impersonate',
   'POST /users/:id/personal-data/remove',
+  // Complete your profile (21 Dec 2026): the window and what it saves are the person's own.
+  'POST /users/me/profile-setup/shown',
+  'PUT /users/me/profile-setup/birthday-declined',
+  'PUT /users/me/profile-setup/designation',
+  'PUT /sms/me/phone',
 ]);
 
 /**

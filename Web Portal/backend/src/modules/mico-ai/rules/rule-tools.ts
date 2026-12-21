@@ -88,6 +88,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   birthdayGreeting: 'your own birthday greeting, on your birthday',
   birthdays: 'the daily list of colleagues’ birthdays (people close to you; everyone in a company that chose to tell the whole company), and an administrator’s request to add your own',
   monthlyReports: 'a monthly report notice: a report opened, due, overdue, submitted, waiting for your review, returned, approved or reopened, or a management report ready',
+  profileReminders: 'your own profile is missing something (name, designation, mobile number, photo or birthday): in the bell only, first after 3 days, then weekly on a working day until it is complete; nothing is ever blocked because of it',
 };
 const OTHER_TYPES: Record<string, string> = {
   CHAT_MESSAGE: 'a direct chat message to you',

@@ -38,6 +38,8 @@ export interface SmsPersonSettings {
 export interface SmsPeoplePort {
   get(userId: string): Promise<SmsPersonSettings | null>;
   set(userId: string, value: SmsPersonSettings): Promise<void>;
+  /** Complete your profile (21 Dec 2026): the number alone — no switch or channel is read or written. */
+  setPhone?(userId: string, e164: string): Promise<void>;
 }
 
 /** Names for the SMS log: people, tasks, and the tasks matching what was typed in its Task filter. */
@@ -115,6 +117,8 @@ const personBody = z.object({ smsPhone: z.string().max(40).nullable(), smsUrgent
 /** The person's own page also saves their switch per new kind (system alerts: administrators only). */
 const kindsBody = z.object({ smsMeeting: z.boolean(), smsApproval: z.boolean(), smsUrgentOverdue: z.boolean(), smsSystem: z.boolean().optional(), smsRule: z.boolean().optional() }).strict();
 const meBody = personBody.extend({ kinds: kindsBody.optional(), urgentChannel: z.enum(['SMS', 'WHATSAPP', 'BOTH']).optional(), whatsappFallback: z.boolean().optional() }).strict();
+
+const phoneBody = z.object({ phone: z.string().max(40), dial: z.string().regex(/^\d{1,4}$/).optional() }).strict();
 
 function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -468,6 +472,18 @@ export async function registerSmsRoutes(api: FastifyInstance, deps: SmsRouteDeps
     await deps.people.set(req.user!.id, value);
     deps.kick?.();
     return { data: { ...personView({ ...value, kinds: value.kinds ?? before?.kinds, urgentChannel: value.urgentChannel ?? before?.urgentChannel, whatsappFallback: value.whatsappFallback ?? before?.whatsappFallback }, await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } };
+  });
+
+  // Complete your profile (21 Dec 2026): the person's mobile number alone (checked as above). Their SMS and WhatsApp
+  // switches stay exactly as they are; an empty number is refused (it is removed in Settings → Notifications).
+  api.put('/sms/me/phone', own, async (req) => {
+    if (!deps.people.setPhone) throw new NotFoundError('Not found.');
+    const body = phoneBody.parse(req.body);
+    const n = normalizePhone(body.phone, body.dial ?? null);
+    if (!n.ok) throw new ValidationError(n.reason);
+    await deps.people.setPhone(req.user!.id, n.e164);
+    deps.kick?.();
+    return { data: { ...personView(await deps.people.get(req.user!.id), await deps.config.allowedCountries(), selfReader(req), await waOn()), ...(await siteFacts()) } };
   });
 
   api.get('/sms/users/:id', admin, async (req) => {

@@ -89,6 +89,8 @@ import type { UserService } from './modules/users/user-service';
 import type { WelcomeService } from './modules/users/welcome-service';
 import type { Departments } from './modules/users/prisma-departments';
 import { registerDepartmentRoutes, type DepartmentRouteDeps } from './modules/departments/department-routes';
+import { registerProfileSetupRoutes } from './modules/profile-setup/profile-setup-routes';
+import type { ProfileSetupService } from './modules/profile-setup/profile-setup-service';
 import { registerBirthdayRoutes } from './modules/birthdays/birthday-routes';
 import type { BirthdayService } from './modules/birthdays/birthday-service';
 import type { BirthdayAdminService } from './modules/birthdays/birthday-admin-service';
@@ -428,6 +430,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** Its administrator side (21 Dec 2026): settings, wordings, "Ask for it", history, activity. */
   birthdayAdmin?: BirthdayAdminService;
   /** Monthly reports (20 Dec 2026): the administrators' setup — templates, assignments, consolidated report settings. */
+  /** Complete your profile (21 Dec 2026): the person's own state, the window shown once, their designation. */
+  profileSetup?: ProfileSetupService;
   monthlyReports?: { setup: MonthlyReportSetupService; reports?: MonthlyReportService; management?: MonthlyManagementService };
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
   invitationDays?: () => Promise<number>;
@@ -1469,6 +1473,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           departments: deps.userDepartments,
           checkDepartment: deps.userDepartmentCheck,
           personalDataRemover: deps.personalDataRemover,
+          ...(deps.profileSetup ? { profileState: (id: string) => deps.profileSetup!.mine(id) } : {}),
           ...(deps.birthdays ? { birthdayToday: (id: string) => deps.birthdays!.isToday(id) } : {}),
         });
       }
@@ -1490,6 +1495,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.departments) {
         await registerDepartmentRoutes(api, { ...deps.departments, guard, pickOf });
       }
+      if (deps.profileSetup) await registerProfileSetupRoutes(api, { service: deps.profileSetup, guard });
       if (deps.birthdays && deps.birthdayAdmin) {
         await registerBirthdayRoutes(api, { service: deps.birthdays, admin: deps.birthdayAdmin, guard, pickOf, ...(deps.userLang ? { langOf: (req: FastifyRequest) => deps.userLang!(req.user!.id) } : {}) });
       }

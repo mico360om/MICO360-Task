@@ -336,6 +336,16 @@ describe('users import (administrators)', () => {
     expect(welcomes).toEqual([]);
   });
 
+  it('Designation (owner, 21 Dec 2026): a row without one still imports, with a plain warning in the preview', async () => {
+    const lines = [['Hana Noor', `hana.${tag}@imp.test`, '', `IMP Contoso ${tag}`, ''], ['Saif Noor', `saif.${tag}@imp.test`, 'Engineer', `IMP Contoso ${tag}`, '']];
+    const out = await svc.preview(admin, usersInput(lines, false));
+    expect(out.counts).toMatchObject({ ready: 2, problems: 0 });
+    expect(out.rows[0]).toMatchObject({ status: 'ready', warnings: ['No designation: the profile will show it as missing.'] });
+    expect(out.rows[1]).not.toHaveProperty('warnings');
+    expect((await svc.run(admin, usersInput(lines, false))).batch).toMatchObject({ added: 2 });
+    expect((await prisma.user.findFirstOrThrow({ where: { email: `hana.${tag}@imp.test` } })).jobTitle).toBeNull();
+  });
+
   it('Manager role (10 Dec 2026): the role column takes Manager (the company-wide role)', async () => {
     const res = await svc.run(admin, usersInput([['Rania Saeed', `rania.${tag}@imp.test`, 'Operations Manager', `IMP Contoso ${tag}`, 'Manager']], false));
     expect(res.batch).toMatchObject({ added: 1 });

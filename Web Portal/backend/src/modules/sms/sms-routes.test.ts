@@ -74,7 +74,7 @@ async function makeApp() {
           },
         },
         store,
-        people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, { ...v, ...((v.kinds ?? people.get(id)?.kinds) ? { kinds: v.kinds ?? people.get(id)?.kinds } : {}) }) },
+        people: { get: async (id) => people.get(id) ?? null, set: async (id, v) => void people.set(id, { ...v, ...((v.kinds ?? people.get(id)?.kinds) ? { kinds: v.kinds ?? people.get(id)?.kinds } : {}) }), setPhone: async (id, e164) => void people.set(id, { ...people.get(id)!, smsPhone: e164 }) },
         lookup: { userNames: async (ids) => new Map(ids.filter((i) => i === 'u1').map((i) => [i, 'Ada Lovelace'])), taskRefs: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { key: 'ACME-7', title: 'Fix the gate' }])), findTasks: async () => [], taskProjects: async (ids) => new Map(ids.filter((i) => i === 't1').map((i) => [i, { id: 'p1', name: 'Contoso tower' }])) },
         timeZone: 'Asia/Muscat',
         audit: { async record(d: Record<string, unknown>) { audited.push(d); return {} as never; } } as unknown as AuditService,
@@ -319,6 +319,24 @@ describe('SMS routes', () => {
     expect(people.get('ada')?.smsPhone).toBe('+971501234567');
     expect((await app.inject({ method: 'GET', url: '/api/v1/sms/me', headers: ada })).json().data.countryNote).toBe(SMS_ROUTE_WORDS.countryNote('Oman'));
     expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me', headers: ada, payload: { smsPhone: '123', smsUrgent: false } })).statusCode).toBe(400);
+  });
+
+  it('PUT /sms/me/phone (Complete your profile): the number alone — no switch or channel changes; an empty one is refused', async () => {
+    const { app } = await makeApp();
+    const ada = await bearer('ada', ['EMPLOYEE']);
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/v1/sms/me/phone', headers: ada, payload });
+    people.set('ada', { smsPhone: null, smsUrgent: false, urgentChannel: 'WHATSAPP', whatsappFallback: false });
+    const first = await put({ phone: '9123 4567', dial: '968' });
+    expect(first.json().data).toMatchObject({ smsPhone: '+96891234567', smsUrgent: false, countryNote: null });
+    expect(people.get('ada')).toEqual({ smsPhone: '+96891234567', smsUrgent: false, urgentChannel: 'WHATSAPP', whatsappFallback: false });
+    people.set('ada', { ...people.get('ada')!, smsUrgent: true });
+    const uae = await put({ phone: '050 123 4567', dial: '971' });
+    expect(uae.json().data).toMatchObject({ smsPhone: '+971501234567', smsUrgent: true, countryNote: SMS_ROUTE_WORDS.countryNote('Oman') });
+    expect((await put({ phone: '', dial: '968' })).statusCode).toBe(400);
+    expect((await put({ phone: '123', dial: '968' })).json().error.message).toBe('An Oman mobile number has 8 digits and starts with 7 or 9.');
+    expect((await put({ phone: '+96891234567', smsUrgent: false })).statusCode).toBe(400);
+    expect(people.get('ada')).toMatchObject({ smsPhone: '+971501234567', smsUrgent: true });
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/sms/me/phone', payload: { phone: '+96891234567' } })).statusCode).toBe(401);
   });
 
   it('WhatsApp (15 Dec 2026): the channel is offered while WhatsApp is on; saved only when sent', async () => {

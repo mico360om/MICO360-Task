@@ -16,6 +16,8 @@ describe('import fields (3 Dec 2026)', () => {
   it('matches headers by name, case, spaces and punctuation aside, and by common other names', () => {
     expect(suggestMatches('tasks', ['Task title', 'DUE', 'Assigned to', 'Notes', 'Something else', 'Check-list', 'Column'])).toEqual(['title', 'dueDate', 'assignees', 'description', null, 'checklist', 'status']);
     expect(suggestMatches('users', ['E-mail', 'Full name', 'Position', 'Company'])).toEqual(['email', 'name', 'jobTitle', 'company']);
+    expect(suggestMatches('users', ['Designation', 'Email'])).toEqual(['jobTitle', 'email']);
+    expect(suggestMatches('users', ['Job title', 'Email'])).toEqual(['jobTitle', 'email']);
     expect(suggestMatches('guests', ['Name', 'Organisation', 'Title', 'Mobile', 'Email address'])).toEqual(['name', 'company', 'designation', 'phone', 'email']);
     expect(suggestMatches('projects', ['Project name', 'Project code', 'Project manager', 'Start', 'End date'])).toEqual(['name', 'code', 'manager', 'startDate', 'targetDate']);
   });

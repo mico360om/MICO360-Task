@@ -56,6 +56,11 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         username: true,
         firstName: true,
         lastName: true,
+        // Complete your profile (21 Dec 2026): their designation and mobile number, and when they were shown the window
+        // or reminded.
+        jobTitle: true,
+        smsPhone: true,
+        profileSetup: { select: { startedAt: true, guideShownAt: true, lastReminderAt: true, reminders: true } },
         avatarUrl: true,
         status: true,
         timezone: true,

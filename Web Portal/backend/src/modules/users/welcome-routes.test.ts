@@ -74,7 +74,7 @@ async function makeApp(opts: { configured?: boolean; blocked?: string[]; auditFa
 }
 
 const bearer = async (id: string, roles: string[]) => ({ authorization: `Bearer ${(await tokenService.issueTokens({ id, roles })).accessToken}` });
-const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', firstName: 'Sara', lastName: 'K' };
+const newUser = { email: 'sara@x.co', username: 'sara', password: 'Password1!', jobTitle: 'Site Engineer', firstName: 'Sara', lastName: 'K' };
 
 let app: Awaited<ReturnType<typeof makeApp>>;
 let admin: { authorization: string };
@@ -206,7 +206,7 @@ describe('POST /users with "Send a welcome email"', () => {
     expect(mem.hashOf(data.id)).toMatch(/^\$2[aby]\$/);
     expect(sent[0]!.params.setPasswordLink).toMatch(/^https:\/\/task\.mico360\.test\/reset\?token=.+&welcome=1$/);
     expect(audited.map((a) => a.action)).toEqual(['user.create', 'user.welcome_email']);
-    expect(audited[0]!.newValue).toEqual({ email: 'sara@x.co', username: 'sara', roleNames: ['EMPLOYEE'], welcomeEmail: true });
+    expect(audited[0]!.newValue).toEqual({ email: 'sara@x.co', username: 'sara', jobTitle: 'Site Engineer', roleNames: ['EMPLOYEE'], welcomeEmail: true });
   });
 
   it('with a typed password as well (the Android app’s default): the invitation goes and the password is ignored (1.23.6)', async () => {

@@ -135,7 +135,7 @@ async function account(first, opts = {}) {
   const email = `${first.toLowerCase()}.${tag}@acme.test`;
   const r = opts.client
     ? await call(admin, 'POST', '/clients', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, firstName: first, lastName: `Acme ${tag}`, organisation: 'Northwind' })
-    : await call(admin, 'POST', '/users', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, firstName: first, lastName: `Acme ${tag}`, roleNames: opts.roles ?? ['EMPLOYEE'], companyIds: opts.companies ?? [CONTOSO] });
+    : await call(admin, 'POST', '/users', { email, username: `${first.toLowerCase()}_${tag}`, password: temporary, jobTitle: 'Site Engineer', firstName: first, lastName: `Acme ${tag}`, roleNames: opts.roles ?? ['EMPLOYEE'], companyIds: opts.companies ?? [CONTOSO] });
   const id = r.body?.data?.id;
   if (!id) throw new Error(`${first}: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
   await call(admin, 'POST', `/users/${id}/email-verified`, { reason: 'remind e2e test person' });
