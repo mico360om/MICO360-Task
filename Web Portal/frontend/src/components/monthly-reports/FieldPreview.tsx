@@ -1,6 +1,7 @@
 import type { AutoBlock, MatrixKind, TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
 import { currentLang, t } from '../../lib/i18n';
 import { autoBlockLabel } from '../../lib/monthly-reports';
+import { wholeRow } from '../../lib/report-layout';
 import { ColourChip } from './MatrixField';
 import { RequiredMark, fieldClass } from '../ui/Field';
 
@@ -67,7 +68,7 @@ export function FieldPreview({ field, lang = currentLang() }: { field: TemplateF
       case 'SHORT_TEXT':
         return <input disabled className={BOX} aria-label={label} />;
       case 'LONG_TEXT':
-        return <textarea disabled rows={3} className={BOX} aria-label={label} />;
+        return <textarea disabled rows={3} className={`${BOX} resize-none`} aria-label={label} />;
       case 'NUMBER':
       case 'MONEY':
       case 'PERCENT':
@@ -91,7 +92,7 @@ export function FieldPreview({ field, lang = currentLang() }: { field: TemplateF
       case 'CHOICE':
       case 'MULTI_CHOICE':
         return (
-          <ul className="flex flex-col gap-1 text-sm text-ink-2">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-ink-2">
             {(field.options ?? []).map((o, i) => (
               <li key={i}>
                 <label className="inline-flex items-center gap-1.5">
@@ -186,8 +187,27 @@ export function FieldPreview({ field, lang = currentLang() }: { field: TemplateF
   );
 }
 
-/** The whole template as a report (in the template's own language and direction). */
-export function TemplatePreview({ sections, lang }: { sections: TemplateSection[]; lang: TemplateLang }) {
+/**
+ * The whole template as a report (in the template's own language and direction). `wide`: in a big window, laid out as
+ * the report page is — a card for each section, two columns from 768px. Otherwise one narrow column (beside the builder).
+ */
+export function TemplatePreview({ sections, lang, wide = false }: { sections: TemplateSection[]; lang: TemplateLang; wide?: boolean }) {
+  if (wide)
+    return (
+      <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="flex flex-col gap-3" data-template-preview>
+        {sections.map((s) => {
+          const whole = wholeRow(s.fields);
+          return (
+            <section key={s.id} className="grid gap-4 rounded-xl border border-line bg-surface p-4 md:grid-cols-2 md:gap-x-6 lg:p-5">
+              <h3 className="font-display text-base font-semibold text-ink md:col-span-2"><bdi>{s.title.trim() || previewWord(lang, 'Untitled section', t('Untitled section'))}</bdi></h3>
+              {s.fields.length ? s.fields.map((f, i) => (
+                <div key={f.id} className={`min-w-0 ${whole[i] ? 'md:col-span-2' : ''}`}><FieldPreview field={f} lang={lang} /></div>
+              )) : <p className="text-xs text-ink-2">{previewWord(lang, 'No fields yet.', t('No fields yet.'))}</p>}
+            </section>
+          );
+        })}
+      </div>
+    );
   return (
     <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="flex flex-col gap-4" data-template-preview>
       {sections.map((s) => (

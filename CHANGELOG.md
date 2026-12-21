@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Monthly report template preview:** the window is much wider, with a card for each section and two fields side by side, so the whole form is seen with less scrolling. The same layout shows an old version of a template.
+- Monthly reports: the choices of a question sit beside each other, and a field with nothing next to it uses the full width.
+
 ## [1.50.0] - 2026-12-21
 
 ### New features

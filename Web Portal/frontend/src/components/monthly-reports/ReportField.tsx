@@ -110,7 +110,7 @@ export function ReportField({ field, value, onChange, readOnly, last, figures, l
       case 'CHOICE':
         if (readOnly) return typeof value === 'string' && value ? <p className="text-sm text-ink" dir="auto">{value}</p> : EMPTY;
         return (
-          <ul role="radiogroup" aria-labelledby={`${id}-label`} className="flex flex-col gap-1 text-sm text-ink">
+          <ul role="radiogroup" aria-labelledby={`${id}-label`} className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink">
             {(field.options ?? []).map((o) => (
               <li key={o}>
                 <label className={`inline-flex items-center gap-1.5 ${TOUCH}`}>
@@ -124,7 +124,7 @@ export function ReportField({ field, value, onChange, readOnly, last, figures, l
         const picked = Array.isArray(value) ? (value as string[]) : [];
         if (readOnly) return picked.length ? <ul className="list-disc ps-5 text-sm text-ink">{picked.map((o) => <li key={o} dir="auto">{o}</li>)}</ul> : EMPTY;
         return (
-          <ul role="group" aria-labelledby={`${id}-label`} className="flex flex-col gap-1 text-sm text-ink">
+          <ul role="group" aria-labelledby={`${id}-label`} className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink">
             {(field.options ?? []).map((o) => (
               <li key={o}>
                 <label className={`inline-flex items-center gap-1.5 ${TOUCH}`}>

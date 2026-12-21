@@ -22,13 +22,13 @@ import { fmtDate } from '../lib/i18n/format';
 import { t } from '../lib/i18n';
 import { AUTOSAVE_MS, approveState, clearDraft, isPartMonth, draftToRestore, figuresNoteText, lockText, readDraft, sameAnswers, writeDraft } from '../lib/monthly-report-page';
 import { monthLabel, statusTone, statusWord } from '../lib/monthly-reports';
+import { wholeRow } from '../lib/report-layout';
 import { useAuthStore } from '../stores/auth-store';
 
 type Tab = 'report' | 'history' | 'trends';
 const TABS: Tab[] = ['report', 'history', 'trends'];
 const tabLabel = (x: Tab) => (x === 'report' ? t('Report') : x === 'history' ? t('History') : t('Trends'));
 /** Answers that need the whole width of a section; the others stand two in a row on a wide screen. */
-const WIDE_FIELDS: ReadonlySet<string> = new Set(['TABLE', 'MATRIX', 'AUTO']);
 const TOUCH = 'touch-wide:!min-h-11';
 
 type SaveState = { state: 'idle' } | { state: 'saving' } | { state: 'saved'; at: string } | { state: 'unsaved' } | { state: 'offline' } | { state: 'error'; problem: string };
@@ -474,8 +474,8 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
               {d.structure.map((s) => (
                 <section key={s.id} className="card card-pad grid gap-4 xl:grid-cols-2 xl:gap-x-6" aria-labelledby={`mrs-${s.id}`}>
                   <h2 id={`mrs-${s.id}`} className="font-display text-base font-semibold text-ink xl:col-span-2"><bdi>{s.title}</bdi></h2>
-                  {s.fields.map((f) => (
-                    <div key={f.id} className={`min-w-0 ${s.fields.length === 1 || WIDE_FIELDS.has(f.type) ? 'xl:col-span-2' : ''}`}>
+                  {s.fields.map((f, i) => (
+                    <div key={f.id} className={`min-w-0 ${wholeRow(s.fields)[i] ? 'xl:col-span-2' : ''}`}>
                     <ReportField
                       field={f}
                       value={answers[f.id]}

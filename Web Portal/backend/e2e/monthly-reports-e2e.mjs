@@ -250,6 +250,8 @@ await block('A. Ready-made templates: preview, Import all, published and ready t
   await dialog.waitFor({ timeout: 10000 });
   await dialog.locator('summary').first().click();
   check('the preview says where its sections go in the management report', /HR and manpower/.test(await dialog.innerText()));
+  const wide = await dialog.evaluate((d) => ({ w: d.clientWidth, screen: innerWidth, sideways: [...d.querySelectorAll('*')].some((e) => e.clientWidth && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).overflowX !== 'hidden' && !e.closest('table, [role=region] [role=region]') && e.matches('[aria-label=Preview]') && e.scrollWidth > e.clientWidth) }));
+  check('the preview uses the width of the screen, two columns, with nothing cut off', wide.w >= Math.min(1200, wide.screen * 0.8) && !wide.sideways, JSON.stringify(wide));
   await shot(page, 'A0-ready-preview');
   await dialog.getByRole('button', { name: 'Close' }).click();
   check('nothing is imported by looking', must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 0);
