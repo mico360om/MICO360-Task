@@ -15,7 +15,7 @@ import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type Man
 import type { ManagementHead, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
-import { AUTO_SEND_KEY, AWAITING_KEY, createDistribution, distributionPlan, namedWithAccess, needsPdf, PDF_ATTACH_MAX, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
+import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, needsPdf, PDF_ATTACH_MAX, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
 import { managementReportPdf } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { showsOverdue } from './status-rules';
@@ -467,7 +467,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   /** Whom this version goes to now, and the PDF when an email carries it: what the preview shows and what every sending uses. */
   async function planOf(m: ManagementRow, scope: { name: string; companyId: string | null }, withPdf = true): Promise<{ plan: DistributionPlan; pdf: { file: Buffer; fileName: string } | null }> {
-    const [settings, rows, cc] = await Promise.all([store.settings(m.scopeKey), store.distribution(m.scopeKey), store.cc(m.scopeKey)]);
+    const [settings, rows, cc] = await Promise.all([store.settings(m.scopeKey), store.distribution(m.scopeKey), store.cc(m.scopeKey).then((x) => ccNow(store, x))]);
     const attachPdf = settings?.attachPdf ?? false;
     const made = withPdf && needsPdf(attachPdf, cc) ? await pdfOf(m) : null;
     const plan = await distributionPlan(store, { scopeKey: m.scopeKey, companyId: scope.companyId, rows, cc, attachPdf, pdfBytes: made?.pdf.length ?? null, pdfMax: deps.pdfMaxBytes || PDF_ATTACH_MAX });

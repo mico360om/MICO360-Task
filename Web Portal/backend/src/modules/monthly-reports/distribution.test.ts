@@ -607,6 +607,35 @@ describe('CC, the PDF switch and the preview (owner, 21 Dec 2026)', () => {
     expect((await w.svc.preview(ADMIN, m.id)).skipped).toMatchObject([{ userId: 'mgrF', reason: 'no_company' }]);
   });
 
+  it('an outside address that now belongs to a staff account follows the staff rules when it is sent', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    w.mem.setMembers('co-c', ['user1', 'member', 'gone']);
+    // Added as outside addresses; since then each got an account here. The client's stays outside.
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }], [outside('Member@contoso.test'), outside('gone@contoso.test'), outside('mgrF@contoso.test'), outside('user1@contoso.test'), outside('client1@contoso.test')]);
+    const p = await w.svc.preview(ADMIN, m.id);
+    expect(p.people.map((x) => [x.userId, x.email.toLowerCase(), x.role, x.via])).toEqual([
+      ['user1', 'user1@contoso.test', 'TO', 'LINK'],
+      ['member', 'member@contoso.test', 'CC', 'LINK'],
+      [null, 'client1@contoso.test', 'CC', 'PDF'],
+    ]);
+    expect(p.skipped.map((x) => [x.userId, x.reason])).toEqual([['gone', 'left'], ['mgrF', 'no_company']]);
+    await w.svc.send(ADMIN, m.id, p.key);
+    expect(w.mails.map((x) => x.to.toLowerCase())).toEqual(['user1@contoso.test', 'member@contoso.test', 'client1@contoso.test']);
+    // Whoever gets the link may open it; the others still may not.
+    expect((await w.svc.get({ id: 'member', roles: ['EMPLOYEE'] }, m.id)).id).toBe(m.id);
+    for (const id of ['mgrF', 'client1']) await expect(w.svc.get({ id, roles: [id === 'client1' ? 'CLIENT' : 'EMPLOYEE'] }, m.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('…and no PDF is made for it', async () => {
+    const w = world();
+    const m = await w.build('company:co-c');
+    w.mem.setMembers('co-c', ['member']);
+    await w.settings('company:co-c', {}, [], [outside('member@contoso.test')]);
+    await w.svc.preview(ADMIN, m.id);
+    expect(w.files.files.size).toBe(0);
+  });
+
   it('the next automatic sending: last month’s until it went, then this month’s', async () => {
     const w = world();
     expect(await nextSending(w.mem.store, 'company:co-c', 10, '2027-04-03')).toEqual({ month: '2027-03', on: '2027-04-10', due: false, version: null, approved: false });

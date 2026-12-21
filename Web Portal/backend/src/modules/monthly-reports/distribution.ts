@@ -154,9 +154,26 @@ export interface PlanInput {
   pdfMax?: number;
 }
 
+/**
+ * A CC list as it stands now: an outside address that has since become (or been) a staff account's is that person, as
+ * when the list is saved — so the staff rules decide, a deactivated account included. A client's address stays outside.
+ */
+export async function ccNow(store: Pick<ReportStore, 'accountsByEmail'>, cc: readonly CcRow[]): Promise<CcRow[]> {
+  const address = (c: CcRow) => (c.userId ? null : (c.email?.trim().toLowerCase() ?? null));
+  const outside = [...new Set(cc.map(address).filter((x): x is string => !!x))];
+  if (!outside.length) return [...cc];
+  const staff = new Map<string, string>();
+  for (const a of await store.accountsByEmail(outside)) if (!a.client && !staff.has(a.email)) staff.set(a.email, a.id);
+  return cc.map((c) => {
+    const userId = staff.get(address(c) ?? '');
+    return userId ? { userId, email: null, name: c.name } : c;
+  });
+}
+
 /** Whom a consolidated report goes to, how, and who is left out: the preview and every sending. */
 export async function distributionPlan(store: ReportStore, input: PlanInput): Promise<DistributionPlan> {
-  const { companyId, rows, cc } = input;
+  const { companyId, rows } = input;
+  const cc = await ccNow(store, input.cc);
   const tooLarge = (input.pdfBytes ?? 0) > (input.pdfMax ?? PDF_ATTACH_MAX);
   const everyone: string[] = [];
   if (rows.some((r) => r.kind === 'ADMINS')) everyone.push(...(await store.activeAdminIds()));

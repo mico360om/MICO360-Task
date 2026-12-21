@@ -655,8 +655,12 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
     },
     async allDistribution() {
       const rows = await db.reportDistribution.findMany({ select: { scopeKey: true, kind: true, userId: true } });
-      const cc = await db.reportCc.findMany({ where: { userId: { not: null } }, select: { scopeKey: true, userId: true } });
-      return [...rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId })), ...cc.map((c) => ({ scopeKey: c.scopeKey, kind: 'USER' as const, userId: c.userId }))];
+      const cc = await db.reportCc.findMany({ select: { scopeKey: true, userId: true, email: true } });
+      const address = (c: { email: string | null }) => c.email?.trim().toLowerCase() ?? '';
+      const accounts = await store.accountsByEmail([...new Set(cc.filter((c) => !c.userId && c.email).map(address))]);
+      const staff = new Map(accounts.filter((a) => a.active && !a.client).map((a) => [a.email, a.id]));
+      const ccStaff = cc.map((c) => ({ scopeKey: c.scopeKey, kind: 'USER' as const, userId: c.userId ?? staff.get(address(c)) ?? null })).filter((c) => c.userId);
+      return [...rows.map((r) => ({ scopeKey: r.scopeKey, kind: r.kind as DistributionKind, userId: r.userId })), ...ccStaff];
     },
   };
   return store;

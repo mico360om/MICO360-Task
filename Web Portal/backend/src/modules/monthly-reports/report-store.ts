@@ -421,8 +421,10 @@ export interface ReportStore {
   companyManagers(companyId: string): Promise<string[]>;
   /** Which of these people belong to this company (company_members). */
   companyMemberIds(companyId: string, userIds: string[]): Promise<string[]>;
-  /** Every distribution row (all scopes): who is on which consolidated report's list. */
-  /** Everyone any scope's report may go to, as rows; staff on a CC list as USER rows (they may open it too). */
+  /**
+   * Everyone any scope's report may go to, as rows; staff on a CC list as USER rows (they may open it too), also one
+   * whose address was added as an outside one.
+   */
   allDistribution(): Promise<Array<DistributionRow & { scopeKey: string }>>;
   /**
    * Opens a report unless one exists for this target and month (UNIQUE(targetKey, month), createMany skipDuplicates):

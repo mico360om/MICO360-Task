@@ -422,7 +422,12 @@ export function createMemoryReportStore(seed: {
     async allDistribution() {
       return [
         ...[...distribution].flatMap(([scopeKey, rows]) => rows.map((r) => ({ ...r, scopeKey }))),
-        ...[...ccLists].flatMap(([scopeKey, rows]) => rows.filter((r) => r.userId).map((r) => ({ scopeKey, kind: 'USER' as const, userId: r.userId }))),
+        ...[...ccLists].flatMap(([scopeKey, rows]) =>
+          rows
+            .map((r) => r.userId ?? (seed.people ?? []).find((p) => p.active && !p.client && (p.email === undefined ? `${p.id}@contoso.test` : p.email)?.toLowerCase() === r.email?.toLowerCase())?.id)
+            .filter((u) => !!u)
+            .map((userId) => ({ scopeKey, kind: 'USER' as const, userId: userId! })),
+        ),
       ];
     },
   };
