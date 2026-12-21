@@ -302,3 +302,14 @@ describe('reminders', () => {
     expect(w.sent.map((s) => s.userId).sort()).toEqual(['s1', 'u1']);
   });
 });
+
+describe('Opening at once when an assignment is saved', () => {
+  it('opens the current month’s report without a notice; asked twice or with the sweep, still one', async () => {
+    const w = await world();
+    expect(await w.sweep.openDue()).toBe(1);
+    expect(w.sent).toEqual([]);
+    expect(await w.sweep.openDue()).toBe(0);
+    await w.sweep.run();
+    expect(w.mem.reports()).toHaveLength(1);
+  });
+});

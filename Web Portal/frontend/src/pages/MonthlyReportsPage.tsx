@@ -1,17 +1,15 @@
 import { useId, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import { MONTHLY_REPORT_KEYS, REPORT_STATUSES, monthlyReportsApi, type ListScope, type MonthlyAccess, type ReportStatus } from '../api/monthly-reports';
-import { OverdueChip } from '../components/monthly-reports/ReportChips';
-import { Badge } from '../components/ui/Badge';
+import { ReportCard } from '../components/monthly-reports/ReportCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { FieldLabel, fieldClass } from '../components/ui/Field';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
-import { dayText } from '../lib/i18n/day-words-l10n';
 import { t } from '../lib/i18n';
-import { monthLabel, statusTone, statusWord } from '../lib/monthly-reports';
+import { statusWord } from '../lib/monthly-reports';
 
 type Tab = 'fill' | 'review' | 'all';
 const SCOPE: Record<Tab, ListScope> = { fill: 'mine', review: 'review', all: 'all' };
@@ -124,18 +122,7 @@ export function MonthlyReportsPage() {
               <ul className="grid gap-2 xl:grid-cols-2" data-reports-list>
                 {list.data.map((r) => (
                   <li key={r.id} data-report={r.id}>
-                    <Link to={`/monthly-reports/${encodeURIComponent(r.id)}`} className="card card-pad flex h-full flex-wrap items-center gap-x-3 gap-y-1 transition-colors hover:border-brand/40">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold text-ink"><bdi>{r.name || t('Removed')}</bdi></span>
-                        <span className="block text-xs text-ink-2">
-                          {r.kind === 'PROJECT' ? t('Project') : t('Department')} · {monthLabel(r.month)} · {t('Due {date}', { date: dayText(r.dueOn) })}
-                        </span>
-                      </span>
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {r.overdue ? <OverdueChip /> : null}
-                        <Badge tone={statusTone(r.status)} dot>{statusWord(r.status)}</Badge>
-                      </span>
-                    </Link>
+                    <ReportCard report={r} />
                   </li>
                 ))}
               </ul>

@@ -52,6 +52,21 @@ describe('the rule guide: every entry is whole', () => {
     }
   });
 
+  it('covers the features of 1.47 to 1.51', () => {
+    for (const id of ['monthly-reports', 'departments', 'birthdays', 'profile-setup', 'stars-bookmarks', 'send-reminder', 'activity-page']) expect(ruleById(id)?.audience).toBe('everyone');
+    expect(ruleById('monthly-reports-setup')!.audience).toBe('admin');
+  });
+
+  it('monthly reports: the rules as the code has them', async () => {
+    const { allowed, REVIEW_WAIT_WORKING_DAYS } = await import('../../monthly-reports/status-rules');
+    const { approvalOpensOn } = await import('../../monthly-reports/cycle-rules');
+    expect(approvalOpensOn('2026-12')).toBe('2027-01-02');
+    expect(en('monthly-reports')).toContain('day 2 of the next month');
+    expect(allowed('approve', { admin: true, submitter: false, reviewer: true, isOwnSubmission: true })).toBe(false);
+    expect(allowed('reopen', { admin: false, submitter: true, reviewer: true, isOwnSubmission: false })).toBe(false);
+    expect(en('monthly-reports')).toContain(`${REVIEW_WAIT_WORKING_DAYS} working days`);
+  });
+
   it('administrator-only setup stays administrator-only (SMS gateway, AI, company notification rules)', () => {
     expect(ruleById('sms-gateway')!.audience).toBe('admin');
     expect(ruleById('ai-settings')!.audience).toBe('admin');

@@ -15,7 +15,7 @@ import type { ReportService, ReportViewer } from './report-service';
  * question (404 for anyone else, on every route here — its files, history and trends too). Clients are refused.
  *
  *   GET    /monthly-reports/access                 own   is this person part of monthly reporting (the sidebar)
- *   GET    /monthly-reports                        list  the reports this person may see (?month=&status=&scope=mine|review|all)
+ *   GET    /monthly-reports                        list  the reports this person may see (?month=&status=&scope=mine|review|all&projectId=)
  *   GET    /monthly-reports/trends?target=&key=    12 months of one field or figure of a target
  *   GET    /monthly-reports/:id                    the report: structure, answers, figures, last month, comments, can, lock
  *   PUT    /monthly-reports/:id/answers            save { answers, version } (needs the lock; 409 on a newer copy)
@@ -39,7 +39,7 @@ const id = z.string().min(1).max(191);
 const idParam = z.object({ id });
 const fileParam = z.object({ id, fileId: id });
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
-const listQuery = z.object({ month: month.optional(), status: z.enum(REPORT_STATUSES).optional(), scope: z.enum(['mine', 'review', 'all']).optional() });
+const listQuery = z.object({ month: month.optional(), status: z.enum(REPORT_STATUSES).optional(), scope: z.enum(['mine', 'review', 'all']).optional(), projectId: id.optional() });
 const trendQuery = z.object({ target: z.string().min(1).max(200), key: z.string().min(1).max(100) });
 const answersBody = z.object({ answers: z.record(z.string().max(60), z.unknown()), version: z.number().int().min(0) }).strict();
 const lockBody = z.object({ takeOver: z.boolean().optional() }).strict();

@@ -13,6 +13,7 @@ const used = { ...base, id: 't1', name: 'Contoso monthly report', usedAt: '2026-
 const fresh = { ...base, id: 't2', name: 'Fabrikam draft', usedAt: null, assignments: 0 };
 const options = { projects: [], departments: [], people: [{ id: 'u1', name: 'Northwind Director' }], templates: [{ id: 't1', name: 'Contoso monthly report', lang: 'en' }], companies: [{ id: 'c1', name: 'Contoso' }] };
 let settings: Record<string, unknown>;
+let assignments: unknown[] = [];
 const SETTINGS = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] } };
 
 const ready = (lang: string) => READY_KEYS.map((key) => ({ key, lang, name: `${key} form ${lang}`, about: 'About it.', sections: [{ id: 's_x', title: 'Part', goesTo: 'hr', fields: [] }], imported: key === 'it' ? 1 : 0 }));
@@ -36,7 +37,7 @@ function server(over: Record<string, unknown> = {}) {
         return json({ data: { made: made.map((k) => ({ ...fresh, id: `new-${k}`, name: `${k} made` })), already: keys.length - made.length } }, 201);
       }
       if (u.endsWith('/monthly-reports/options')) return json({ data: options });
-      if (u.endsWith('/monthly-reports/assignments')) return json({ data: [] });
+      if (u.endsWith('/monthly-reports/assignments')) return json({ data: assignments });
       if (u.endsWith('/monthly-reports/settings/company%3Ac1/preview')) {
         const b = body as { distribution: { userIds: string[] }; cc: { emails: Array<{ email: string; name: string }> } };
         const people = [...b.distribution.userIds.map((id) => ({ userId: id, name: 'Northwind Director', email: 'director@northwind.test', role: 'TO', via: 'LINK' })), ...b.cc.emails.map((x) => ({ userId: null, ...x, role: 'CC', via: 'PDF' }))];
@@ -66,6 +67,7 @@ beforeEach(() => {
   useAuthStore.getState().setSession({ user: { id: 'me', email: 'admin@acme.test', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
 });
 afterEach(() => {
+  assignments = [];
   vi.unstubAllGlobals();
   useAuthStore.getState().logout();
 });
@@ -262,5 +264,28 @@ describe('MonthlyReportsSetupPage', () => {
     renderAt('/admin/monthly-reports?tab=settings');
     const card = await screen.findByRole('region', { name: 'Settings for Contoso' });
     expect(await within(card).findByText('Automatic summaries are plain: Acme Former, who switched this on, is no longer an administrator. Switch it off and on again to take it over.')).toBeInTheDocument();
+  });
+});
+
+describe('Assignments: where the reports are (owner, 21 Dec 2026)', () => {
+  const a = (over: object) => ({ id: 'a1', templateId: 't1', openDay: 20, dueDay: 5, startMonth: '2026-12', active: true, reviewManagers: false, submitterIds: ['me'], reviewerIds: ['u1'], opensOn: '2027-01-20', targets: [{ kind: 'PROJECT', id: 'p1', targetKey: 'project:p1', name: 'Northwind Fit-out', report: { id: 'r1', month: '2026-12', status: 'PENDING', dueOn: '2027-01-05' } }], ...over });
+
+  it('its writer gets a Fill in button; another person Open; and the next opening day', async () => {
+    server();
+    assignments = [a({}), a({ id: 'a2', submitterIds: ['u1'] })];
+    renderAt('/admin/monthly-reports?tab=assignments');
+    const fill = await screen.findByRole('link', { name: 'Fill in Northwind Fit-out, December 2026' });
+    expect(fill).toHaveAttribute('href', '/monthly-reports/r1');
+    expect(screen.getByRole('link', { name: 'Open Northwind Fit-out, December 2026' })).toHaveAttribute('href', '/monthly-reports/r1');
+    expect(screen.getAllByText(/The next report opens on/)).toHaveLength(2);
+  });
+
+  it('nothing open yet: when it opens and where it will be; a paused one says neither', async () => {
+    server();
+    const none = [{ kind: 'PROJECT', id: 'p1', targetKey: 'project:p1', name: 'Northwind Fit-out' }];
+    assignments = [a({ targets: none }), a({ id: 'a2', active: false, opensOn: undefined, targets: none })];
+    renderAt('/admin/monthly-reports?tab=assignments');
+    expect(await screen.findByText(/Its report opens on .*under Monthly reports/)).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-assignment-reports]')).toHaveLength(1);
   });
 });

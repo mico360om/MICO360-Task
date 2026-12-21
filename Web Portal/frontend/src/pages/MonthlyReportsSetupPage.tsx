@@ -20,7 +20,9 @@ import { useDialog } from '../hooks/useDialog';
 import { ApiError } from '../lib/api-client';
 import { fmtList } from '../lib/i18n/format';
 import { msg, plural, t } from '../lib/i18n';
-import { monthLabel } from '../lib/monthly-reports';
+import { OWED, monthLabel, statusTone, statusWord } from '../lib/monthly-reports';
+import { dayText } from '../lib/i18n/day-words-l10n';
+import { useAuthStore } from '../stores/auth-store';
 
 type Tab = 'templates' | 'assignments' | 'settings';
 const TABS: Tab[] = ['templates', 'assignments', 'settings'];
@@ -199,6 +201,41 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
   );
 }
 
+/**
+ * Where an assignment's reports are: each target's newest one with its status and the button that opens it ("Fill in"
+ * for its writer), and the day the next opens. (Owner, 21 Dec 2026: "Not able to fill the report there is no option".)
+ */
+function AssignmentReports({ assignment: a, writer }: { assignment: Assignment; writer: boolean }) {
+  const open = a.targets.filter((x) => x.report);
+  if (!open.length && !a.opensOn) return null;
+  return (
+    <div data-assignment-reports className="flex flex-col gap-2 rounded-lg border border-line bg-ground px-3 py-2.5 text-xs">
+      {open.map((x) => {
+        const r = x.report!;
+        const fill = writer && OWED.includes(r.status);
+        return (
+          <div key={x.targetKey} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="min-w-0 flex-1 basis-48 text-ink">
+              {a.targets.length > 1 ? <span className="block truncate font-medium"><bdi>{x.name || t('Removed')}</bdi></span> : null}
+              <span className={a.targets.length > 1 ? 'text-ink-2' : 'font-medium'}>{monthLabel(r.month)}</span>
+              <span className="text-ink-2"> · {t('Due {date}', { date: dayText(r.dueOn) })}</span>
+            </p>
+            <Badge tone={statusTone(r.status)} dot>{statusWord(r.status)}</Badge>
+            <Link
+              to={`/monthly-reports/${encodeURIComponent(r.id)}`}
+              aria-label={fill ? t('Fill in {name}, {month}', { name: x.name, month: monthLabel(r.month) }) : t('Open {name}, {month}', { name: x.name, month: monthLabel(r.month) })}
+              className={fill ? `${ACTION} !border-brand !bg-brand !text-white hover:!opacity-90` : ACTION}
+            >
+              {fill ? t('Fill in') : t('Open')}
+            </Link>
+          </div>
+        );
+      })}
+      {a.opensOn ? <p className="text-ink-2">{open.length ? t('The next report opens on {date}.', { date: dayText(a.opensOn) }) : t('Its report opens on {date}; whoever writes it then finds it under Monthly reports.', { date: dayText(a.opensOn) })}</p> : null}
+    </div>
+  );
+}
+
 function AssignmentsTab({ assignments, templates, options, onNotice }: { assignments: Assignment[]; templates: ReportTemplate[]; options: SetupOptions; onNotice: (text: string) => void }) {
   const qc = useQueryClient();
   const api = monthlyReportsApi(apiClient);
@@ -206,12 +243,13 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
   const names = useMemo(() => new Map(options.people.map((p) => [p.id, p.name])), [options.people]);
   const templateName = useMemo(() => new Map(templates.map((x) => [x.id, x.name])), [templates]);
   const who = (list: string[]) => fmtList(list.map((id) => names.get(id) ?? t('Removed person')));
+  const me = useAuthStore((s) => s.user?.id);
   const pause = useMutation({
     mutationFn: (a: Assignment) =>
       api.updateAssignment(a.id, { templateId: a.templateId, targets: a.targets.map((x) => ({ kind: x.kind, id: x.id })), submitterIds: a.submitterIds, reviewerIds: a.reviewerIds, reviewManagers: a.reviewManagers, openDay: a.openDay, dueDay: a.dueDay, startMonth: a.startMonth, active: !a.active }),
     onSuccess: (a) => {
       onNotice(a.active ? t('The assignment is active again.') : t('The assignment is paused: no new reports open for it.'));
-      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.assignments });
+      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.all });
     },
     onError: (err) => onNotice(problemOf(err)),
   });
@@ -251,6 +289,7 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
                 <div><dt className="inline text-ink-2">{t('From')}: </dt><dd className="inline text-ink">{monthLabel(a.startMonth)}</dd></div>
                 <div><dt className="inline text-ink-2">{t('Opens · due')}: </dt><dd className="inline text-ink">{t('day {open} · day {due} of the next month', { open: a.openDay, due: a.dueDay })}</dd></div>
               </dl>
+              <AssignmentReports assignment={a} writer={!!me && a.submitterIds.includes(me)} />
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <button type="button" className={ACTION} onClick={() => setEditing(a)}>{t('Edit')}</button>
                 <button type="button" className={ACTION} disabled={pause.isPending} onClick={() => pause.mutate(a)}>{a.active ? t('Pause') : t('Resume')}</button>

@@ -83,9 +83,8 @@ export function AssignmentDialog({ assignment, options, templates, onClose, onSa
   const save = useMutation({
     mutationFn: (input: AssignmentInput) => (assignment ? api.updateAssignment(assignment.id, input) : api.createAssignment(input)),
     onSuccess: (a) => {
-      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.assignments });
-      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.templates });
-      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.access });
+      // Everything of monthly reports: the report may be open now (lists, the project's tab), the menu too.
+      void qc.invalidateQueries({ queryKey: MONTHLY_REPORT_KEYS.all });
       onSaved?.(a);
       onClose();
     },

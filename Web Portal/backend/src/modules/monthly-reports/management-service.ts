@@ -48,7 +48,7 @@ import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summar
  */
 
 export const MONTHLY_SUMMARY_JOB: AiJobKind = 'monthly-summary';
-const DEFAULT_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
+export const DEFAULT_SCOPE_SETTINGS = { consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, attachPdf: false } as const;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export interface ManagementAudit {
@@ -394,7 +394,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
           const head = newest.get(`${scopeKey}|${month}`);
           // An earlier month is looked at again only when it already has a version.
           if (month !== last && !head) continue;
-          if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS });
+          if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SCOPE_SETTINGS });
           const settings = settingsOf.get(scopeKey)!;
           if (!settings.autoBuild) continue;
           const reports = ofMonth.filter((x) => x.scopes.includes(scopeKey)).map((x) => x.r);
@@ -443,7 +443,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     for (const h of heads) if (!newest.has(h.scopeKey) || rank(newest.get(h.scopeKey)!) < rank(h)) newest.set(h.scopeKey, h);
     for (const [scopeKey, head] of newest) {
       try {
-        if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SETTINGS });
+        if (!settingsOf.has(scopeKey)) settingsOf.set(scopeKey, (await store.settings(scopeKey)) ?? { scopeKey, ...DEFAULT_SCOPE_SETTINGS });
         const settings = settingsOf.get(scopeKey)!;
         if (!settings.autoSend) continue;
         if (today < `${nextMonth(month)}-${String(settings.consolidationDay).padStart(2, '0')}`) continue;

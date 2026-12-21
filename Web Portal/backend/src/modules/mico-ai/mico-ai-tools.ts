@@ -13,6 +13,7 @@ import { MAX_RESULT_ROWS, type ResultColumn, type ResultRow, type SourceRef, typ
 import type { AiMeetingRec, AiPersonRec, AiProjectRec, AiTaskLink, AiTaskRec, MicoAiDataPort, Viewer } from './mico-ai-data';
 import { createRuleTools, isRuleTool } from './rules/rule-tools';
 import type { MicoAiRulesPort } from './rules/rules-port';
+import { createRecordTools, isRecordTool, type MicoAiRecordsPort } from './mico-ai-records';
 
 /**
  * MICO AI's read-only tools. Each one has a checked argument schema (no free queries), reads
@@ -42,6 +43,8 @@ export interface MicoAiToolsDeps {
   now?: () => Date;
   /** 17 Dec 2026: the rule lookups (explain_rule, why_task …) — absent: MICO AI has none of them. */
   rules?: MicoAiRulesPort;
+  /** 21 Dec 2026: monthly reports and departments — absent: MICO AI has neither. */
+  records?: MicoAiRecordsPort;
 }
 
 type ToolOutput = Omit<ToolResult, 'id' | 'truncated'> & { truncated?: boolean };
@@ -214,9 +217,10 @@ const MAX_LINKS = 10;
 const empty = (tool: string, args: Record<string, unknown>, error: string): ToolOutput => ({ tool, args, title: tool, columns: [], rows: [], total: 0, error });
 
 
-export function createMicoAiTools({ data, timeZone, now = () => new Date(), rules }: MicoAiToolsDeps) {
+export function createMicoAiTools({ data, timeZone, now = () => new Date(), rules, records }: MicoAiToolsDeps) {
   const ruleTools = rules ? createRuleTools({ data, rules, timeZone, now }) : null;
-  const catalogue: ToolInfo[] = [...TOOL_NAMES.map((name) => ({ name, ...CATALOGUE[name] })), ...(ruleTools?.catalogue ?? [])];
+  const recordTools = records ? createRecordTools({ data, records }) : null;
+  const catalogue: ToolInfo[] = [...TOOL_NAMES.map((name) => ({ name, ...CATALOGUE[name] })), ...(recordTools?.catalogue ?? []), ...(ruleTools?.catalogue ?? [])];
 
   const today = () => todayKey(timeZone, now());
   const startOf = (key: string) => zonedStartOfDay(key, timeZone);
@@ -958,6 +962,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
   async function runTool(viewer: Viewer, name: string, rawArgs: Record<string, unknown>): Promise<Omit<ToolResult, 'id'>> {
     // 17 Dec 2026: the rule lookups check the person themselves (rules/rule-tools.ts).
     if (ruleTools && isRuleTool(name)) return ruleTools.run(viewer, name, rawArgs ?? {});
+    if (recordTools && isRecordTool(name)) return recordTools.run(viewer, name, rawArgs ?? {});
     if (!(TOOL_NAMES as readonly string[]).includes(name)) return { ...empty('unknown', rawArgs, `There is no tool called “${clip(name, 60)}”.`), truncated: false };
     const tool = name as ToolName;
     const parsed = SCHEMAS[tool].safeParse(rawArgs ?? {});
@@ -982,7 +987,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
    */
   async function recheck(viewer: Viewer, results: StoredResult[]): Promise<StoredResult[]> {
     // Rule answers (what you may do, why) are asked again too: a role or a setting may have changed since.
-    const usable = results.filter((r) => !r.error && r.tool !== 'report_figures' && !isRuleTool(r.tool));
+    const usable = results.filter((r) => !r.error && r.tool !== 'report_figures' && !isRuleTool(r.tool) && !isRecordTool(r.tool));
     if (!usable.length) return [];
     const s = await scopeOf(viewer);
     const refs = usable.flatMap((r) => [...r.rows.map((x) => x.ref), ...(r.detailRefs ?? [])]).filter((x): x is SourceRef => !!x);

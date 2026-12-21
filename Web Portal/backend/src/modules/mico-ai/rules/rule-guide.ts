@@ -26,6 +26,12 @@ import { MAX_LINKS_PER_PERSON } from '../../calendar-links/calendar-link-service
 import type { RuleLevel } from './rule-access';
 import { START_EARLY_MESSAGE } from '../../tasks/start-early';
 import { READY_TITLE } from '../../tasks/ready-to-start';
+import { REVIEW_WAIT_WORKING_DAYS } from '../../monthly-reports/status-rules';
+import { DEFAULT_SCOPE_SETTINGS } from '../../monthly-reports/management-service';
+import { BIRTHDAY_HOUR } from '../../birthdays/birthday-sweep';
+import { EVERY_DAYS, FIRST_AFTER_DAYS } from '../../profile-setup/reminder-rules';
+import { REMIND_NOTE_MAX } from '../../tasks/task-remind';
+import { STAR_LIMIT } from '../../stars/stars';
 
 export interface Words {
   en: string;
@@ -402,6 +408,110 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
       ar: 'تستخدم حسابات العملاء بوابة عملاء منفصلة، ولا ترى إلا المشاريع والأقسام والإجراءات الممنوحة لها. ولا تظهر المهمة لعملاء المشروع إلا إذا وُسمت بأنها مرئية للعميل (ولا يظهر وصفها إلا إذا حُدد ذلك أيضًا). ويُنشئ المسؤولون حسابات العملاء.',
     },
     code: ['modules/client-view/client-view-routes.ts', 'modules/clients/client-kind.ts'],
+  },
+  {
+    // 21 Dec 2026 (owner: "update the MICO AI also with the latest modification"): the features of 1.47–1.51.
+    id: 'monthly-reports',
+    title: { en: 'Monthly reports: writing and reviewing one', ar: 'التقارير الشهرية: الكتابة والمراجعة' },
+    keywords: ['monthly report', 'monthly reports', 'fill report', 'fill in report', 'submit report', 'review report', 'project report', 'department report', 'التقرير الشهري', 'التقارير الشهرية', 'تعبئة التقرير', 'تقديم التقرير', 'مراجعة التقرير'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: `Find yours under Monthly reports → To fill in, or on the project's Reports tab. A report is seen only by its writers, its reviewers and administrators. It opens on its opening day each month. Its writers fill it in, save as they go and submit it; until a review starts they can recall it. A reviewer comments on it, returns it with a reason, or approves it. It can be approved only from day 2 of the next month, and nobody approves a report they submitted themselves. Only an administrator reopens an approved report. Reminders go to the writers before the due day and when it is late, and to reviewers after ${REVIEW_WAIT_WORKING_DAYS} working days of waiting.`,
+      ar: `تجد تقاريرك في «التقارير الشهرية» ← «للتعبئة»، أو في تبويب «التقارير» داخل المشروع. لا يرى التقرير إلا كُتّابه ومراجعوه والمسؤولون. ويُفتح في يوم فتحه من كل شهر. يعبئه كُتّابه ويحفظونه أثناء العمل ثم يقدّمونه، ويمكنهم سحبه ما لم تبدأ المراجعة. ويعلّق المراجع عليه أو يعيده مع ذكر السبب أو يعتمده. ولا يُعتمد إلا ابتداءً من اليوم الثاني من الشهر التالي، ولا يعتمد أحد تقريرًا قدّمه بنفسه. ولا يعيد فتح التقرير المعتمد إلا مسؤول. وتصل التذكيرات إلى الكُتّاب قبل موعد التسليم وعند التأخر، وإلى المراجعين بعد ${REVIEW_WAIT_WORKING_DAYS} أيام عمل من الانتظار.`,
+    },
+    code: ['modules/monthly-reports/status-rules.ts', 'modules/monthly-reports/cycle-rules.ts', 'modules/monthly-reports/report-service.ts'],
+    where: { label: { en: 'Monthly reports', ar: 'التقارير الشهرية' }, url: '/monthly-reports', level: 'everyone' },
+  },
+  {
+    id: 'monthly-reports-setup',
+    title: { en: 'Setting up monthly reports and the management report', ar: 'إعداد التقارير الشهرية وتقرير الإدارة' },
+    keywords: ['monthly reports setup', 'report template', 'templates', 'matrix', 'assignment', 'assign report', 'management report', 'consolidated report', 'distribution', 'إعداد التقارير', 'قالب التقرير', 'مصفوفة', 'تعيين التقرير', 'تقرير الإدارة', 'التوزيع'],
+    audience: 'admin',
+    owner: 'company',
+    text: {
+      en: `First a template (import a ready-made one, or make your own; fields can be a table or a matrix), then an assignment: which projects or departments, who writes, who reviews, the first month, the opening and due days. If the opening day has already come, the report opens as soon as the assignment is saved, with a Fill in button on it. Changing a template makes a new version; reports already written keep theirs. Each company's consolidated management report is built from the approved reports, by default on day ${DEFAULT_SCOPE_SETTINGS.consolidationDay} of the next month. It is approved before it is sent, and automatic sending is off until someone turns it on.`,
+      ar: `أولًا القالب (استورد قالبًا جاهزًا أو أنشئ قالبك؛ ويمكن أن يكون الحقل جدولًا أو مصفوفة)، ثم التعيين: أي مشاريع أو أقسام، ومن يكتب، ومن يراجع، والشهر الأول، ويوما الفتح والتسليم. وإذا كان يوم الفتح قد حلّ، يُفتح التقرير فور حفظ التعيين ويظهر عليه زر «تعبئة». ويُنشئ تعديل القالب إصدارًا جديدًا، وتحتفظ التقارير المكتوبة بإصدارها. ويُبنى تقرير الإدارة الموحد لكل شركة من التقارير المعتمدة، افتراضيًا في اليوم ${DEFAULT_SCOPE_SETTINGS.consolidationDay} من الشهر التالي. ويُعتمد قبل إرساله، والإرسال التلقائي متوقف حتى يشغّله أحد.`,
+    },
+    code: ['modules/monthly-reports/setup-service.ts', 'modules/monthly-reports/management-service.ts', 'modules/monthly-reports/ready-templates.ts'],
+    where: { label: { en: 'Admin → Monthly reports setup', ar: 'الإدارة ← إعداد التقارير الشهرية' }, url: '/admin/monthly-reports', level: 'admin' },
+  },
+  {
+    id: 'departments',
+    title: { en: 'Departments', ar: 'الأقسام' },
+    keywords: ['department', 'departments', 'head', 'heads', 'department head', 'قسم', 'الأقسام', 'رئيس القسم'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: 'A department is either shared by all companies or belongs to one company. Administrators manage every department; a company Manager manages the departments of their own companies. All staff can see departments, but a department never opens anything new: its page shows only the people and projects you can already see. Heads are shown for information and get no extra rights. A person has one department; a project can have several.',
+      ar: 'القسم إما مشترك بين كل الشركات أو خاص بشركة واحدة. يدير المسؤولون كل الأقسام، ويدير مدير الشركة أقسام شركاته. ويرى جميع الموظفين الأقسام، لكن القسم لا يمنح أي وصول جديد: لا تعرض صفحته إلا الأشخاص والمشاريع التي يمكنك رؤيتها أصلًا. ويظهر رؤساء الأقسام للعلم فقط، ولا يحصلون على صلاحيات إضافية. ولكل شخص قسم واحد، وقد يكون للمشروع عدة أقسام.',
+    },
+    code: ['modules/departments/department-service.ts', 'modules/departments/department-rules.ts'],
+    where: { label: { en: 'Departments', ar: 'الأقسام' }, url: '/departments', level: 'everyone' },
+  },
+  {
+    id: 'birthdays',
+    title: { en: 'Birthdays: who is told', ar: 'أعياد الميلاد: من يُبلَّغ' },
+    keywords: ['birthday', 'birthdays', 'greeting', 'let colleagues know', 'عيد ميلاد', 'أعياد الميلاد', 'تهنئة'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: `From ${BIRTHDAY_HOUR}:00 company time on the day, the person gets a greeting, and others get one notice listing that day's birthdays. Told are the person's close circle (who they report to, their department, their project teammates) and, unless the company chose "Close circle only", the whole company. Your birthday is shared only while "Let colleagues know" is on in your profile, and the year is never shown to colleagues.`,
+      ar: `ابتداءً من الساعة ${BIRTHDAY_HOUR}:00 بتوقيت الشركة في يوم الميلاد، تصل التهنئة إلى صاحبه، ويصل إلى الآخرين إشعار واحد بأسماء أصحاب أعياد الميلاد في ذلك اليوم. ويُبلَّغ المقربون منه في العمل (من يتبعه إداريًا وقسمه وزملاؤه في المشاريع)، والشركة كلها ما لم تختر «المقرّبون فقط». ولا يُشارَك عيد ميلادك إلا إذا كان خيار «إعلام الزملاء» مفعّلًا في ملفك، ولا تظهر سنة الميلاد للزملاء أبدًا.`,
+    },
+    code: ['modules/birthdays/birthday-sweep.ts', 'modules/birthdays/birthday-rules.ts'],
+    where: { label: { en: 'Today’s birthdays', ar: 'أعياد ميلاد اليوم' }, url: '/birthdays', level: 'everyone' },
+  },
+  {
+    id: 'profile-setup',
+    title: { en: 'Completing your profile', ar: 'استكمال ملفك الشخصي' },
+    keywords: ['complete profile', 'complete your profile', 'profile reminder', 'mobile number', 'profile photo', 'designation', 'job title', 'استكمال الملف', 'الملف الشخصي', 'رقم الجوال', 'المسمى الوظيفي'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: `You are asked for your mobile number, photo and birthday, and your designation if it is empty. It never blocks anything: you can close the window and carry on. While something is missing you get a reminder in the bell ${FIRST_AFTER_DAYS} days after you start and then every ${EVERY_DAYS} days, in working hours only. For the birthday you can choose "I'd rather not say". Once a designation is set, an administrator changes it.`,
+      ar: `يُطلب منك رقم جوالك وصورتك وعيد ميلادك، ومسماك الوظيفي إن كان فارغًا. ولا يمنعك ذلك من أي شيء: يمكنك إغلاق النافذة ومتابعة عملك. وما دام هناك نقص يصلك تذكير في الجرس بعد ${FIRST_AFTER_DAYS} أيام من بدايتك ثم كل ${EVERY_DAYS} أيام، في ساعات العمل فقط. ويمكنك في عيد الميلاد اختيار عدم الإفصاح. وبعد تحديد المسمى الوظيفي لا يغيّره إلا مسؤول.`,
+    },
+    code: ['modules/profile-setup/profile-setup-service.ts', 'modules/profile-setup/reminder-rules.ts'],
+    where: { label: { en: 'My profile', ar: 'ملفي الشخصي' }, url: '/profile', level: 'everyone' },
+  },
+  {
+    id: 'stars-bookmarks',
+    title: { en: 'Stars and bookmarks', ar: 'النجوم والإشارات المرجعية' },
+    keywords: ['star', 'stars', 'starred', 'favourite', 'favorite', 'bookmark', 'bookmarks', 'نجمة', 'المميزة', 'المفضلة', 'إشارة مرجعية'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: `Both are private: nobody else sees them. A star marks a project or a task you use often; lists can be filtered to your starred ones, and the Starred page shows them all (up to ${STAR_LIMIT} of each). A bookmark saves a task or a comment to come back to, with your own note, on the Bookmarks page. They are separate: starring something does not bookmark it.`,
+      ar: `كلاهما خاص بك ولا يراه غيرك. تميّز النجمة مشروعًا أو مهمة تستخدمها كثيرًا، ويمكن تصفية القوائم لعرض المميز بنجمة فقط، وتعرضها كلها صفحة «المميّزة بنجمة» (حتى ${STAR_LIMIT} من كل نوع). وتحفظ الإشارة المرجعية مهمة أو تعليقًا للعودة إليه مع ملاحظتك في صفحة الإشارات المرجعية. وهما منفصلان: وضع نجمة لا يضيف إشارة مرجعية.`,
+    },
+    code: ['modules/stars/stars.ts', 'modules/bookmarks/bookmarks.ts'],
+    where: { label: { en: 'Starred', ar: 'المميّزة بنجمة' }, url: '/starred', level: 'everyone' },
+  },
+  {
+    id: 'send-reminder',
+    title: { en: 'Send reminder on a task', ar: 'إرسال تذكير بشأن مهمة' },
+    keywords: ['send reminder', 'remind', 'remind assignee', 'chase', 'إرسال تذكير', 'تذكير', 'ذكّر'],
+    audience: 'everyone',
+    owner: 'project',
+    text: {
+      en: `Anyone on a task (its creator, assignees, watchers, whoever runs its project) and administrators can send its assignees a reminder by email, SMS or both, with a note of up to ${REMIND_NOTE_MAX} characters. It goes at once, even in quiet hours or when the person turned that channel off. The usual SMS limits still apply. It can't be sent on an archived task or project.`,
+      ar: `يستطيع كل من له صلة بالمهمة (منشئها والمُسندة إليهم ومتابعوها ومن يدير مشروعها) والمسؤولون إرسال تذكير إلى المُسندة إليهم بالبريد الإلكتروني أو الرسائل النصية أو كليهما، مع ملاحظة حتى ${REMIND_NOTE_MAX} حرف. ويُرسل فورًا، حتى في ساعات الهدوء أو إذا أوقف الشخص تلك القناة. وتبقى حدود الرسائل النصية المعتادة سارية. ولا يُرسل لمهمة أو مشروع مؤرشف.`,
+    },
+    code: ['modules/tasks/task-remind.ts', 'modules/tasks/task-remind-service.ts'],
+  },
+  {
+    id: 'activity-page',
+    title: { en: 'The Activity page', ar: 'صفحة النشاط' },
+    keywords: ['activity', 'activity page', 'history', 'changes', 'activity count', 'النشاط', 'صفحة النشاط', 'السجل', 'التغييرات'],
+    audience: 'everyone',
+    owner: 'company',
+    text: {
+      en: 'It shows what changed in the tasks of the projects you can see: how many changes, tasks worked on, finished and created in the period, the busiest day, and each change with who made it. Click a figure to see its tasks. The activity counts in Reports are the same changes, for the period and filters chosen there. It never ranks people against each other.',
+      ar: 'تعرض ما تغيّر في مهام المشاريع التي تراها: عدد التغييرات والمهام التي جرى العمل عليها والمنجزة والمنشأة في الفترة، وأكثر الأيام نشاطًا، وكل تغيير مع من أجراه. انقر على رقم لترى مهامه. وأعداد النشاط في «التقارير» هي التغييرات نفسها، للفترة وعوامل التصفية المختارة هناك. ولا تقارن الصفحة الأشخاص بعضهم ببعض أبدًا.',
+    },
+    code: ['modules/activity/activity-service.ts', 'modules/activity/activity-insights.ts'],
+    where: { label: { en: 'Activity', ar: 'النشاط' }, url: '/activity', level: 'everyone' },
   },
 ];
 

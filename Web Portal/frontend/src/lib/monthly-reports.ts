@@ -144,3 +144,10 @@ export function riskText(r: { code: string; text: string }): string {
   const count = /(\d+)\s*$/.exec(r.text)?.[1];
   return words && count !== undefined ? t(words, { count: fmtNumber(Number(count)) }) : r.text;
 }
+
+/** What this person does with a report from a list: write it, review it, or just open it. */
+export function reportAction(r: { status: ReportStatus; role: { submitter: boolean; reviewer: boolean } }): 'fill' | 'review' | 'open' {
+  if (r.role.submitter && OWED.includes(r.status)) return 'fill';
+  if (r.role.reviewer && (r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW')) return 'review';
+  return 'open';
+}

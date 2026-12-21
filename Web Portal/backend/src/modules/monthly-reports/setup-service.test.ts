@@ -252,6 +252,38 @@ describe('Assignments', () => {
   });
 });
 
+describe('An assignment and its reports (owner, 21 Dec 2026: "Not able to fill the report")', () => {
+  it('opens what is due as soon as an active assignment is saved, never for a paused one; a failure never fails the saving', async () => {
+    let opened = 0;
+    const s = createSetupService({ store: mem.store, zone: 'Asia/Muscat', now: () => now, openDue: async () => void (opened += 1) });
+    const a = await s.createAssignment(admin, assignment({ active: false, startMonth: '2026-12' }));
+    expect(opened).toBe(0);
+    await s.updateAssignment(admin, a.id, assignment({ startMonth: '2026-12' }));
+    expect(opened).toBe(1);
+    const broken = createSetupService({ store: mem.store, zone: 'Asia/Muscat', now: () => now, openDue: async () => { throw new Error('no'); } });
+    await expect(broken.updateAssignment(admin, a.id, assignment({ startMonth: '2026-12' }))).resolves.toMatchObject({ id: a.id });
+  });
+
+  it('the list shows each target’s newest report and the day the next opens', async () => {
+    const s = service();
+    const a = await s.createAssignment(admin, assignment({ startMonth: '2026-12', openDay: 20 }));
+    expect((await s.listAssignments(admin))[0]!.targets[0]!.report).toBeUndefined();
+    for (const month of ['2026-11', '2026-12']) {
+      await mem.store.createReport({ assignmentId: a.id, targetKey: 'project:p1', kind: 'PROJECT', projectId: 'p1', departmentId: null, month, templateId: 'tpl', templateVersion: 1, structure: SECTIONS, lang: 'en', openedOn: `${month}-20`, dueOn: '2027-01-05', openedLate: false }, { actorId: null, type: 'OPENED' });
+    }
+    const [view] = await s.listAssignments(admin);
+    expect(view!.targets[0]!.report).toMatchObject({ month: '2026-12', status: 'PENDING', dueOn: '2027-01-05' });
+    expect(view!.opensOn).toBe('2027-01-20');
+    // Before the opening day it is this month's; from a later first month, that month's; paused, none.
+    now = new Date('2026-12-10T08:00:00Z');
+    expect((await s.listAssignments(admin))[0]!.opensOn).toBe('2026-12-20');
+    await s.updateAssignment(admin, a.id, assignment({ startMonth: '2027-03', openDay: 31 }));
+    expect((await s.listAssignments(admin))[0]!.opensOn).toBe('2027-03-31');
+    await s.updateAssignment(admin, a.id, assignment({ startMonth: '2027-03', active: false }));
+    expect((await s.listAssignments(admin))[0]!.opensOn).toBeUndefined();
+  });
+});
+
 describe('Options and settings', () => {
   it('options: live projects, active departments, active staff, active templates and companies', async () => {
     const o = await service().options(admin);

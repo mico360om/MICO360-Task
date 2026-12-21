@@ -5,9 +5,12 @@ import { isClientRoles } from '../clients/client-kind';
 import { defaultSections, parseSections, type TemplateSection } from './template-rules';
 import { READY_KEYS, readyId, readyTemplate, type ReadyKey, type ReadyTemplate } from './ready-templates';
 import { monthName } from './report-words';
+import { currentCycle, openOn } from './cycle-rules';
+import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { companyOfScope } from './consolidate';
 import { distributionPlan, namedWithAccess, nextSending, type DistributionPlan, type NextSending } from './distribution';
 import type {
+  ReportStatusValue,
   AssignmentData,
   AssignmentRow,
   AssignmentTarget,
@@ -56,6 +59,11 @@ export interface SetupServiceDeps {
   zone: string;
   now?: () => Date;
   audit?: (e: AuditEntry) => Promise<unknown>;
+  /**
+   * Opens the reports whose opening day has come (cycle-sweep.ts openDue), asked right after an active assignment is
+   * saved, so its writers can start at once. It never fails the saving: the 15-minute sweep opens them otherwise.
+   */
+  openDue?: () => Promise<unknown>;
 }
 
 export interface TemplateInput {
@@ -127,7 +135,19 @@ export type TemplateVersionView = TemplateVersionRow & { createdBy: string | nul
 /** A ready-made template as the panel shows it; `imported`: how many templates were made from it. */
 export type ReadyView = ReadyTemplate & { imported: number };
 /** `replacedFrom`: a newer active assignment takes this target over from that month. */
-export type AssignmentView = Omit<AssignmentRow, 'targets'> & { targets: Array<AssignmentTarget & { name: string; replacedFrom?: string }> };
+export type AssignmentView = Omit<AssignmentRow, 'targets'> & {
+  targets: Array<AssignmentTarget & { name: string; replacedFrom?: string; report?: AssignmentReport }>;
+  /** The day its next report opens; absent while it is paused. */
+  opensOn?: string;
+};
+
+/** A target's newest report under this assignment (of the last three months). */
+export interface AssignmentReport {
+  id: string;
+  month: string;
+  status: ReportStatusValue;
+  dueOn: string;
+}
 
 export const MODULE = 'monthly-reports';
 export const SETUP_LIMITS = { name: 200, targets: 200, people: 100, distribution: 200, cc: 50 } as const;
@@ -543,7 +563,30 @@ export function createSetupService(deps: SetupServiceDeps) {
   async function listAssignments(v: SetupViewer): Promise<AssignmentView[]> {
     assertAdmin(v);
     const rows = (await store.assignments()).sort((a, b) => (a.active === b.active ? b.startMonth.localeCompare(a.startMonth) : a.active ? -1 : 1));
-    return withNames(rows);
+    const views = await withNames(rows);
+    const month = thisMonth();
+    const reports = rows.length ? await store.reports({ assignmentIds: rows.map((a) => a.id), months: [month, prevMonth(month), prevMonth(prevMonth(month))] }) : [];
+    const newest = new Map<string, AssignmentReport>();
+    for (const r of reports) {
+      const key = `${r.assignmentId}|${r.targetKey}`;
+      if ((newest.get(key)?.month ?? '') < r.month) newest.set(key, { id: r.id, month: r.month, status: r.status, dueOn: r.dueOn });
+    }
+    return views.map((a) => {
+      const upcoming = nextMonth(currentCycle(todayKey(deps.zone, now()), a.openDay));
+      return {
+        ...a,
+        targets: a.targets.map((t) => {
+          const report = newest.get(`${a.id}|${t.targetKey}`);
+          return report ? { ...t, report } : t;
+        }),
+        ...(a.active ? { opensOn: openOn(a.startMonth > upcoming ? a.startMonth : upcoming, a.openDay) } : {}),
+      };
+    });
+  }
+
+  /** An active assignment was saved: its report opens now if its day has come. */
+  async function openNow(active: boolean): Promise<void> {
+    if (active) await deps.openDue?.().catch(() => undefined);
   }
 
   async function createAssignment(v: SetupViewer, input: AssignmentInput): Promise<AssignmentRow> {
@@ -553,6 +596,7 @@ export function createSetupService(deps: SetupServiceDeps) {
       return { data, made: await s.createAssignment(data, v.id) };
     });
     await audit(v, 'assignment.create', made.id, data);
+    await openNow(made.active);
     return made;
   }
 
@@ -566,6 +610,7 @@ export function createSetupService(deps: SetupServiceDeps) {
     });
     const before: AssignmentData = { templateId: old.templateId, openDay: old.openDay, dueDay: old.dueDay, startMonth: old.startMonth, active: old.active, reviewManagers: old.reviewManagers, targets: old.targets, submitterIds: old.submitterIds, reviewerIds: old.reviewerIds };
     await audit(v, 'assignment.update', id, data, before);
+    await openNow(saved.active);
     return saved;
   }
 

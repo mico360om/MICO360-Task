@@ -296,12 +296,12 @@ export function createReportService(deps: ReportServiceDeps) {
 
   // ---------------------------------------------------------------- reading
 
-  async function list(v: ReportViewer, q: { month?: string; status?: ReportStatusValue; scope?: ListScope } = {}) {
+  async function list(v: ReportViewer, q: { month?: string; status?: ReportStatusValue; scope?: ListScope; projectId?: string } = {}) {
     const ctx = await context(v);
     const assignments = await store.assignments();
     const byId = new Map(assignments.map((a) => [a.id, a]));
     const mayHave = ctx.admin ? null : assignments.filter((a) => a.submitterIds.includes(v.id) || a.reviewerIds.includes(v.id) || (a.reviewManagers && ctx.managerCompanyIds.length > 0)).map((a) => a.id);
-    const rows = await store.reports({ ...(mayHave ? { assignmentIds: mayHave } : {}), ...(q.month ? { month: q.month } : {}), ...(q.status ? { status: q.status } : {}) });
+    const rows = await store.reports({ ...(mayHave ? { assignmentIds: mayHave } : {}), ...(q.month ? { month: q.month } : {}), ...(q.status ? { status: q.status } : {}), ...(q.projectId ? { targetKeys: [`project:${q.projectId}`] } : {}) });
     const targets = await store.targetCompanies([...new Set(rows.map((r) => r.targetKey))]);
     const day = today(now());
     const scope = q.scope ?? 'all';
@@ -311,7 +311,8 @@ export function createReportService(deps: ReportServiceDeps) {
       const access = accessOf(ctx, byId.get(r.assignmentId), target);
       if (!access) continue;
       // A picked company: only its own targets (a shared department belongs to no one company, so it stays).
-      if (v.pick && target && !target.shared && !target.companyIds.includes(v.pick)) continue;
+      // One project's own list (its page) is that project's whatever is picked.
+      if (v.pick && !q.projectId && target && !target.shared && !target.companyIds.includes(v.pick)) continue;
       if (scope === 'mine' && !access.submitter) continue;
       if (scope === 'review' && !(access.reviewer || (access.admin && WAITING.includes(r.status)))) continue;
       out.push({

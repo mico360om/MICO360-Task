@@ -358,6 +358,7 @@ import { createPrismaFinalMinutesRepository } from './modules/meetings/final-min
 import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-send-repository';
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
 import { createMicoAiTools } from './modules/mico-ai/mico-ai-tools';
+import type { MicoAiRecordsPort } from './modules/mico-ai/mico-ai-records';
 import { createPrismaRulesPort } from './modules/mico-ai/rules/prisma-rules-port';
 import { createAiDailyService, readSwitches } from './modules/ai-daily/ai-daily-service';
 import { prepBriefsForDaily } from './modules/ai-daily/prep-brief-link';
@@ -2165,10 +2166,16 @@ async function main(): Promise<void> {
     smsSetup: async () => ({ on: await smsConfig.isOn(), whatSendsAText: await smsConfig.kinds() }),
     aiSetup: async () => ({ aiAnswersReady: await aiFeatureService.chatReady() }),
   });
+  // 21 Dec 2026: monthly reports and departments, each read through its own service as the person asking (made
+  // further down, so they are reached through these arrows).
+  const micoAiRecords: MicoAiRecordsPort = {
+    monthlyReports: (v, q) => monthlyReports.list({ id: v.userId, roles: v.roles, ...(v.pick ? { pick: v.pick } : {}), ip: null }, q),
+    departments: (v) => departmentService.list({ id: v.userId, roles: v.roles, ip: null }, { pick: v.pick ?? null, includeInactive: false }),
+  };
   const micoAiService = createMicoAiService({
     langOf: userLang.byId,
     repo: micoAiRepository,
-    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz, rules: micoAiRules }),
+    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz, rules: micoAiRules, records: micoAiRecords }),
     actions: micoAiActions,
     model: {
       ready: () => aiFeatureService.chatReady(),
@@ -3925,6 +3932,9 @@ async function main(): Promise<void> {
     zone: companyTz,
     now: monthlyReportNow,
     audit: (e) => auditService.record(e),
+    // Saving an assignment opens its report at once when its opening day has come (the sweep is made further down).
+    openDue: () =>
+      monthlyReportSweep.openDue().catch((err) => logger.error('Monthly reports: opening after an assignment was saved failed; the next sweep opens them', { err })),
   });
   // One report: who sees it, its 5-minute lock and versioned saves, its statuses and notices, and its figures —
   // live from the KPI engine while the month runs, then the stored snapshots (read only), frozen at approval.

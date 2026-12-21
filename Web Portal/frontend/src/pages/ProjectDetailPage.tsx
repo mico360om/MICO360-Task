@@ -45,6 +45,8 @@ import { ApiError } from '../lib/api-client';
 import { ClientSharePanel } from '../components/client-share/ClientSharePanel';
 import { configApi } from '../api/config';
 import { ProjectInspectionsTab } from '../components/inspections/ProjectInspectionsTab';
+import { ProjectReportsTab, useProjectReports } from '../components/monthly-reports/ProjectReportsTab';
+import { reportAction } from '../lib/monthly-reports';
 import { ProjectKpisTab } from '../components/kpis/ProjectKpisTab';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { isProjectArchived, projectReadOnly } from '../lib/project-archive';
@@ -58,7 +60,7 @@ import { StarButton } from '../components/stars/StarButton';
 import { useStarredFilter } from '../components/stars/StarredFilter';
 import { msg, t } from '../lib/i18n';
 
-type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'team';
+type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'reports' | 'team';
 const TABS: Array<{ v: Tab; label: string }> = [
   { v: 'overview', label: msg('Overview') },
   // 1.22.3 (owner): the project's Kanban board, inside its page (?tab=board).
@@ -68,6 +70,8 @@ const TABS: Array<{ v: Tab; label: string }> = [
   { v: 'inspections', label: msg('Inspections') },
   // Project KPIs: its KPIs with targets, lights and trends, and its own monthly KPIs (?tab=kpis).
   { v: 'kpis', label: msg('KPIs') },
+  // Its monthly reports (?tab=reports), for those who may see one and administrators.
+  { v: 'reports', label: msg('Reports') },
   { v: 'team', label: msg('Team') },
 ];
 
@@ -135,6 +139,9 @@ export function ProjectDetailPage() {
 
   // Live: another person's change to this project's tasks or meetings shows up here at once. A
   // burst of events (a whole series changed: one per meeting) makes one refresh, a moment later.
+  // The Reports tab is there for whoever may see one of the project's monthly reports, and administrators.
+  const reportsQ = useProjectReports(id);
+  const showsReports = settingsAdmin || (reportsQ.data?.length ?? 0) > 0 || tab === 'reports';
   const pendingChanges = useRef(new Set<ProjectChange>());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshChanged = () => {
@@ -349,7 +356,7 @@ export function ProjectDetailPage() {
   // manager's names, a long name wrapping, the overview's lists) pushed everything under it down.
   const firstLoad = !project || directoryQ.isLoading || membersQ.isLoading || !statsReady || meetingsQ.isLoading;
   // The Tasks tab counts the tasks it lists (never an archived one; the figures count archived Done ones).
-  const tabCount = (t: Tab) => (t === 'tasks' ? tasks.length : t === 'meetings' ? overview?.stats.upcoming ?? 0 : t === 'team' ? members.length : 0);
+  const tabCount = (t: Tab) => (t === 'tasks' ? tasks.length : t === 'meetings' ? overview?.stats.upcoming ?? 0 : t === 'team' ? members.length : t === 'reports' ? (reportsQ.data ?? []).filter((r) => reportAction(r) !== 'open').length : 0);
 
   return (
     <div>
@@ -495,7 +502,7 @@ export function ProjectDetailPage() {
       {/* Tabs */}
       <div className="mt-5 flex items-end justify-between gap-3 border-b border-line">
         <div role="tablist" aria-label={t('Project dashboard')} className="-mb-px flex min-w-0 gap-1 overflow-x-auto">
-          {TABS.map((one) => (
+          {TABS.filter((one) => one.v !== 'reports' || showsReports).map((one) => (
             <button
               key={one.v}
               type="button"
@@ -592,6 +599,8 @@ export function ProjectDetailPage() {
         ) : null}
 
         {tab === 'kpis' ? <ProjectKpisTab projectId={id} onOpenTask={setOpenTaskId} settingsAllowed={canManage} /> : null}
+
+        {tab === 'reports' ? <ProjectReportsTab projectId={id} /> : null}
 
         {tab === 'inspections' ? <ProjectInspectionsTab projectId={id} tasks={tasks.map((t) => ({ id: t.id, key: t.key, title: t.title }))} onOpenTask={setOpenTaskId} /> : null}
 

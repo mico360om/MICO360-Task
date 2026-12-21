@@ -534,6 +534,14 @@ describe('what a report shows', () => {
     await expect(s.uploadFile(sub, 'mar', 'f_files', { filename: 'p11.pdf', mimeType: 'application/pdf', content: PDF })).rejects.toMatchObject({ status: 400, message: 'A field can have at most 10 files.' });
   });
 
+  it('list: one project’s own reports, whatever company is picked, and still only for who may see them', async () => {
+    await setup([report('mar'), report('dep', { targetKey: 'department:d1', kind: 'DEPARTMENT', projectId: null, departmentId: 'd1' } as Partial<MemoryReportSeed>)]);
+    const s = service();
+    expect((await s.list(sub, { projectId: 'p1' })).map((r) => r.id)).toEqual(['mar']);
+    expect((await s.list({ ...sub, pick: 'co-other' }, { projectId: 'p1' })).map((r) => r.id)).toEqual(['mar']);
+    expect(await s.list({ id: 'member', roles: ['EMPLOYEE'] } as typeof sub, { projectId: 'p1' })).toEqual([]);
+  });
+
   it('list: mine / review scopes and the overdue flag', async () => {
     await setup([report('feb', { month: '2027-02', status: 'DRAFT', dueOn: '2027-03-05' }), report('mar', { status: 'SUBMITTED' })]);
     const s = service();

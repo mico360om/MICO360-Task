@@ -446,7 +446,34 @@ await block('B. Two more assignments are made for later, paused', async () => {
   check('paused assignments open nothing', must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all').length === 2);
 });
 /** Switches a paused assignment on. */
-const resume = async (a) => must(await api(S.admin, 'PUT', `/monthly-reports/assignments/${a.id}`, { templateId: a.templateId, targets: a.targets.map((x) => ({ kind: x.kind, id: x.projectId ?? x.departmentId ?? x.targetKey.split(':')[1] })), submitterIds: a.submitterIds, reviewerIds: a.reviewerIds, reviewManagers: a.reviewManagers, openDay: a.openDay, dueDay: a.dueDay, startMonth: a.startMonth, active: true }), 'switch the assignment on');
+const resume = async (a) => Promise.resolve(must(await api(S.admin, 'PUT', `/monthly-reports/assignments/${a.id}`, { templateId: a.templateId, targets: a.targets.map((x) => ({ kind: x.kind, id: x.projectId ?? x.departmentId ?? x.targetKey.split(':')[1] })), submitterIds: a.submitterIds, reviewerIds: a.reviewerIds, reviewManagers: a.reviewManagers, openDay: a.openDay, dueDay: a.dueDay, startMonth: a.startMonth, active: true }), 'switch the assignment on')).then(async (r) => {
+  check('the report opens as soon as its assignment is saved', must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all').some((x) => a.targets.some((t) => t.targetKey === x.targetKey)));
+  return r;
+});
+
+await block('B. The Fill in button: on the setup page, the project’s Reports tab and My reports (owner, 21 Dec)', async () => {
+  const view = must(await api(S.admin, 'GET', '/monthly-reports/assignments'), 'assignments').find((a) => a.id === assignment.id);
+  check('the assignment names each open report and the next opening day', view.targets.every((x) => x.report?.month === M) && view.opensOn === `${M1}-20`, JSON.stringify(view));
+  const { ctx, page } = await contextFor(S.omar);
+  await page.goto(`${BASE}/projects/${projectReport.targetKey.split(':')[1]}`);
+  const tab = page.getByRole('tab', { name: /^Reports/ });
+  await tab.waitFor({ timeout: 20000 });
+  check('the project shows a Reports tab with one waiting', /1$/.test((await tab.textContent()) ?? ''), await tab.textContent());
+  await tab.click();
+  const link = page.locator('[data-project-reports] a').filter({ hasText: 'Fill in' });
+  await link.waitFor({ timeout: 10000 });
+  await shot(page, 'B-project-reports-tab');
+  await link.click();
+  check('…Fill in opens the report', !!(await until(async () => page.url().includes(`/monthly-reports/${projectReport.id}`), 10000)), page.url());
+  await ctx.close();
+  const boss = await contextFor(S.admin);
+  await boss.page.goto(`${BASE}/admin/monthly-reports?tab=assignments`);
+  await boss.page.locator('[data-assignment-reports]').first().waitFor({ timeout: 20000 });
+  await shot(boss.page, 'B-setup-open-reports');
+  check('the setup page opens it too', (await boss.page.locator(`[data-assignment-reports] a[href="/monthly-reports/${projectReport.id}"]`).count()) === 1);
+  await boss.ctx.close();
+  check('the project’s own list has only its report', must(await api(S.admin, 'GET', `/monthly-reports?projectId=${projectReport.targetKey.split(':')[1]}`), 'by project').length === 1);
+});
 
 const detail = async (s, id) => must(await api(s, 'GET', `/monthly-reports/${id}`), 'report');
 await block('C. Omar fills in the project report and submits it', async () => {
@@ -1092,6 +1119,7 @@ await block('H. Fabrikam: automatic sending on, its report waits for approval', 
 await block('G. The pages in English and Arabic at 390, 768, 1440 and 1920 px', async () => {
   const pages = [
     { name: 'setup-templates', who: 'admin', url: '/admin/monthly-reports', ready: '[data-templates-list]' },
+    { name: 'project-reports', who: 'admin', url: `/projects/${projectReport.targetKey.split(':')[1]}?tab=reports`, ready: '[data-project-reports]' },
     { name: 'setup-assignments', who: 'admin', url: '/admin/monthly-reports?tab=assignments', ready: '[data-assignments-list]' },
     { name: 'setup-settings', who: 'admin', url: '/admin/monthly-reports?tab=settings', ready: '[data-settings-card] input[type="number"]' },
     { name: 'template-builder', who: 'admin', url: `/admin/monthly-reports/templates/${template.id}`, ready: '[data-section-editor]' },

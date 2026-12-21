@@ -14,7 +14,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Reports tab on each project:** a project's page shows its monthly reports, first those waiting for you, then month by month, with their status and due day. It is shown to the report's writers and reviewers and to administrators, who can also set one up from there.
+- **MICO AI knows the newest features:** it finds your monthly reports (to fill in, to review, overdue) and departments, and explains monthly reports, departments, birthdays, completing your profile, stars and bookmarks, Send reminder and the Activity page.
+
 ### Improvements
+- **Monthly reports are easier to fill in:** a report opens as soon as its assignment is saved, when its opening day has come. Assignments now show each open report with a Fill in button and the day the next one opens, and every list says what to do: Fill in, Review report or Open.
 - **Monthly report template preview:** the window is much wider, with a card for each section and two fields side by side, so the whole form is seen with less scrolling. The same layout shows an old version of a template.
 - Monthly reports: the choices of a question sit beside each other, and a field with nothing next to it uses the full width.
 

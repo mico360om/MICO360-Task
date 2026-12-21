@@ -133,6 +133,8 @@ export interface AssignmentTarget {
   name: string;
   /** A newer assignment takes this target over from this month. */
   replacedFrom?: string;
+  /** Its newest report under this assignment (of the last three months). */
+  report?: { id: string; month: string; status: ReportStatus; dueOn: string };
 }
 
 export interface Assignment {
@@ -144,6 +146,8 @@ export interface Assignment {
   active: boolean;
   reviewManagers: boolean;
   targets: AssignmentTarget[];
+  /** The day its next report opens (the server's; absent while paused). */
+  opensOn?: string;
   submitterIds: string[];
   reviewerIds: string[];
   createdById: string | null;
@@ -696,7 +700,7 @@ export const MONTHLY_REPORT_KEYS = {
   assignments: ['monthly-reports', 'assignments'] as const,
   options: ['monthly-reports', 'options'] as const,
   settings: (scopeKey: string) => ['monthly-reports', 'settings', scopeKey] as const,
-  list: (q: { month?: string; status?: string; scope?: string }) => ['monthly-reports', 'list', q] as const,
+  list: (q: { month?: string; status?: string; scope?: string; projectId?: string }) => ['monthly-reports', 'list', q] as const,
   report: (id: string) => ['monthly-reports', 'report', id] as const,
   history: (id: string) => ['monthly-reports', 'report', id, 'history'] as const,
   trends: (target: string, key: string) => ['monthly-reports', 'trends', target, key] as const,
@@ -746,7 +750,7 @@ export function monthlyReportsApi(client: ApiClient) {
     previewSettings: (scopeKey: string, input: Pick<SettingsInput, 'consolidationDay' | 'attachPdf' | 'distribution' | 'cc'>) => client.post<{ data: SettingsPreview }>(`/monthly-reports/settings/${enc(scopeKey)}/preview`, input).then((r) => r.data),
 
     // ---------------------------------------------------------------- one report
-    list: (q: { month?: string; status?: ReportStatus; scope?: ListScope } = {}) => client.get<{ data: MonthlyReportListItem[] }>(`/monthly-reports${query(q)}`).then((r) => r.data),
+    list: (q: { month?: string; status?: ReportStatus; scope?: ListScope; projectId?: string } = {}) => client.get<{ data: MonthlyReportListItem[] }>(`/monthly-reports${query(q)}`).then((r) => r.data),
     report: (id: string) => client.get<{ data: MonthlyReportDetail }>(rep(id)).then((r) => r.data),
     saveAnswers: (id: string, answers: Record<string, unknown>, version: number) => client.put<{ data: SaveResult }>(`${rep(id)}/answers`, { answers, version }).then((r) => r.data),
     lock: (id: string, takeOver = false) => client.post<{ data: ReportLock }>(`${rep(id)}/lock`, takeOver ? { takeOver: true } : {}).then((r) => r.data),

@@ -209,7 +209,19 @@ export function createCycleSweep(d: CycleSweepDeps) {
     return reminded;
   }
 
-  return { run };
+  /** Opens what is due to be open now (an assignment was just saved): as `run` does, with no reminders or building. */
+  async function openDue(): Promise<number> {
+    const ruleCache = new Map<string, Promise<CycleSweepRules>>();
+    const rulesOf = (companyId: string | null) => {
+      const key = companyId ?? '';
+      let r = ruleCache.get(key);
+      if (!r) ruleCache.set(key, (r = d.rules(companyId)));
+      return r;
+    };
+    return open((await d.store.assignments()).filter((a) => a.active), todayKey(d.zone, d.now()), rulesOf);
+  }
+
+  return { run, openDue };
 }
 
 export type CycleSweep = ReturnType<typeof createCycleSweep>;
