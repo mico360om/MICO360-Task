@@ -95,3 +95,20 @@ describe('a company’s own wordings', () => {
     }
   });
 });
+
+describe('a refused wording says why in Arabic too', () => {
+  it.each([
+    [{ titleEn: 'Hi {foo}', bodyEn: 'B' }, '{foo}'],
+    [{ titleEn: 'x'.repeat(81), bodyEn: 'B' }, 'الإنجليزية'],
+    [{ titleEn: 'A', bodyEn: 'B', bodyAr: 'x'.repeat(301), titleAr: 'x' }, 'العربية'],
+    [{ titleAr: 'x' }, 'العربية'],
+    [{}, 'بالعربية'],
+  ])('%#', (input, has) => {
+    const r = checkWording(input);
+    expect(r.ok).toBe(false);
+    const ar = translateText((r as { problem: string }).problem, 'ar');
+    expect(ar).toMatch(arabic);
+    expect(ar).toContain(has);
+    expect(ar).not.toMatch(/\{(raw|language|most)\}/);
+  });
+});

@@ -12,7 +12,7 @@ import type { CreateNotificationData } from '../notifications/notification-repos
 import type { NoticeOutcome, NotifyOptions } from '../notifications/notification-service';
 import type { Lang } from '../../lib/i18n-core';
 import { companyDayAndHour, isBirthdayOn, upcomingWithin, type Mark } from './birthday-rules';
-import { toldAbout, type BirthdayStore, type CompanySettings, type SavedOutcome, type SweepPerson } from './birthday-sweep';
+import { circleOnly, toldAbout, type BirthdayStore, type CompanySettings, type SavedOutcome, type SweepPerson } from './birthday-sweep';
 import { BIRTHDAY_WORDS, type BirthdayServiceDeps, type BirthdayViewer } from './birthday-service';
 import { ASK_NOTICE, BIRTHDAY_ASK, WORDING_LIMITS, builtInWordings, checkWording, greetingFor, variantOf, type Wording } from './birthday-words';
 
@@ -142,7 +142,7 @@ export function createBirthdayAdminService(d: BirthdayAdminDeps) {
             people: people.filter((x) => x.companyIds.includes(c.id)).length,
             wordings: wordings.filter((w) => w.companyId === c.id).map((w) => ({ id: w.id, ...words(w) })),
             // "Omar’s 6 close colleagues are told": as everything is set now.
-            example: p ? { firstName: p.firstName, told: told.length, phone: told.filter((t) => t.phone).length } : null,
+            example: p ? { firstName: p.firstName, told: told.length, phone: told.filter((t) => t.phone).length, circle: circleOnly(p, c.id, settings) } : null,
           };
         }),
         departments: departments.map((x) => ({ ...x, people: people.filter((p) => p.departmentId === x.id).length })).filter((x) => x.people > 0 || x.circle !== null),

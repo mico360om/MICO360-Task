@@ -134,11 +134,11 @@ describe('the birthday settings are administrators’ only', () => {
   it('the example: how many people hear about the next birthday as everything is set now', async () => {
     const s = setup([person('amal', { month: 12, day: 25, reportsToId: 'boss', departmentId: 'eng' }), person('late', { month: 12, day: 26 }), person('boss'), person('omar')]);
     const of = async () => (await s.service.settings(ADMIN)).companies.map((c) => c.example);
-    expect(await of()).toEqual([{ firstName: 'Amal', told: 1, phone: 1 }, null]);
+    expect(await of()).toEqual([{ firstName: 'Amal', told: 1, phone: 1, circle: true }, null]);
     await s.service.setCompany(ADMIN, 'contoso', { circlePush: false });
-    expect((await of())[0]).toEqual({ firstName: 'Amal', told: 3, phone: 0 });
+    expect((await of())[0]).toEqual({ firstName: 'Amal', told: 3, phone: 0, circle: false });
     await s.service.setDepartment(ADMIN, 'eng', true);
-    expect((await of())[0]).toEqual({ firstName: 'Amal', told: 1, phone: 1 });
+    expect((await of())[0]).toEqual({ firstName: 'Amal', told: 1, phone: 1, circle: true });
   });
 });
 

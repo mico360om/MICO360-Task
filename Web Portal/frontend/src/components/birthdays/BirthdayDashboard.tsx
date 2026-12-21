@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { apiClient } from '../../api/client';
-import { BIRTHDAY_KEYS, birthdaysApi } from '../../api/birthdays';
+import { apiClient, assetUrl } from '../../api/client';
+import { BIRTHDAY_KEYS, birthdaysApi, type MyBirthdayCard } from '../../api/birthdays';
 import { greetingName, useBirthdayToday } from '../../lib/own-user';
 import { MARK_WORDS } from '../../lib/birthday';
 import { useAuthStore } from '../../stores/auth-store';
@@ -9,6 +9,31 @@ import { Avatar } from '../ui/Avatar';
 import { t } from '../../lib/i18n';
 
 const SHOWN = 4;
+
+/** The company's birthday card (21 Dec 2026; when it is switched on): the same words as the greeting, with its logo. */
+function CompanyCard({ c }: { c: MyBirthdayCard }) {
+  return (
+    <section aria-labelledby="bday-greeting-title" className="card relative overflow-hidden border-2 border-brand/40 bg-gradient-to-br from-warning-soft via-surface to-brand/10 px-5 py-6" data-birthday-greeting="card">
+      <span aria-hidden="true" className="pointer-events-none absolute -end-2 -top-3 rotate-12 select-none text-7xl opacity-20">🎈</span>
+      <div className="relative flex flex-col items-center gap-4 text-center sm:flex-row sm:gap-6 sm:text-start">
+        <span aria-hidden="true" className="text-6xl leading-none">🎂</span>
+        <div className="min-w-0 flex-1">
+          <h2 id="bday-greeting-title" dir="auto" className="break-words font-display text-xl font-bold text-ink">
+            {c.title}
+          </h2>
+          <p dir="auto" className="mt-1 break-words text-base text-ink">{c.body}</p>
+        </div>
+        {c.logoUrl ? (
+          <img src={assetUrl(c.logoUrl)} alt={c.company} className="h-14 w-auto max-w-[11rem] flex-none rounded-lg bg-white object-contain p-2" />
+        ) : (
+          <p className="flex-none text-sm font-semibold text-brand">
+            <bdi>{c.company}</bdi>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 /**
  * Birthdays on the Dashboard (20 Dec 2026): on the person's own birthday a warm card (compact under an appreciation's
@@ -19,6 +44,8 @@ export function BirthdayDashboard({ appreciated }: { appreciated: boolean }) {
   const mine = useBirthdayToday();
   const user = useAuthStore((s) => s.user);
   const q = useQuery({ queryKey: BIRTHDAY_KEYS.today, queryFn: () => birthdaysApi(apiClient).today(), staleTime: 5 * 60_000 });
+  // Only on their own day: the company's card, when it has one (a failure just leaves the usual greeting).
+  const card = useQuery({ queryKey: BIRTHDAY_KEYS.myCard, queryFn: () => birthdaysApi(apiClient).myCard(), enabled: mine && !appreciated, staleTime: 5 * 60_000, retry: false }).data?.card;
   const people = q.data?.people ?? [];
   if (!mine && people.length === 0) return null;
   return (
@@ -29,6 +56,8 @@ export function BirthdayDashboard({ appreciated }: { appreciated: boolean }) {
             <span aria-hidden="true">🎂</span>
             {t('And happy birthday, {name}!', { name: greetingName(user) })}
           </p>
+        ) : card ? (
+          <CompanyCard c={card} />
         ) : (
           <section aria-labelledby="bday-greeting-title" className="card card-pad flex items-center gap-4 border-brand/20 bg-brand/[0.04]" data-birthday-greeting="full">
             <span aria-hidden="true" className="grid h-12 w-12 flex-none place-items-center rounded-2xl bg-brand/10 text-2xl">

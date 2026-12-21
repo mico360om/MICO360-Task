@@ -2,7 +2,6 @@
   "Birthday": "تاريخ الميلاد",
   "Client accounts have no birthday here.": "لا تملك حسابات العملاء تاريخ ميلاد هنا.",
   "Only administrators and company Managers can open the Birthdays page.": "لا يفتح صفحة أعياد الميلاد إلا المسؤولون ومديرو الشركات.",
-  "Only administrators and this company’s Managers can change its birthday phone alerts.": "لا يغيّر تنبيهات أعياد الميلاد على الجوال لهذه الشركة إلا المسؤولون ومديروها.",
   "Choose both the day and the month, or clear both.": "اختر اليوم والشهر معًا، أو امسحهما معًا.",
   "{month} has only {n} days.": "شهر {month} لا يتجاوز {n} يومًا.",
   "29 February {year} isn’t a real date.": "29 فبراير {year} ليس تاريخًا صحيحًا.",
@@ -19,5 +18,18 @@
   "value|September": "سبتمبر",
   "value|October": "أكتوبر",
   "value|November": "نوفمبر",
-  "value|December": "ديسمبر"
+  "value|December": "ديسمبر",
+  "Only administrators can change the birthday settings.": "لا يغيّر إعدادات أعياد الميلاد إلا المسؤولون.",
+  "Department not found.": "لم يُعثر على القسم.",
+  "That greeting has already been removed.": "سبقت إزالة هذه التهنئة.",
+  "This person already has a birthday.": "لهذا الشخص تاريخ ميلاد مسبقًا.",
+  "A company can have at most 20 greetings.": "يمكن أن يكون للشركة 20 تهنئة كحد أقصى.",
+  "Company not found.": "لم يُعثر على الشركة.",
+  "The {language} title can have at most {most} characters.": "لا يتجاوز عنوان النص بـ{language} {most} حرفًا.",
+  "The {language} message can have at most {most} characters.": "لا تتجاوز الرسالة بـ{language} {most} حرفًا.",
+  "“{raw}” can’t be filled in. Use only {name} and {company}.": "لا يمكن تعبئة «{raw}». استخدم {name} و{company} فقط.",
+  "Write both the title and the message in {language}, or leave both empty.": "اكتب العنوان والرسالة بـ{language}، أو اتركهما فارغين.",
+  "Write the greeting in English, in Arabic or in both.": "اكتب التهنئة بالإنجليزية أو بالعربية أو بهما معًا.",
+  "value|English": "الإنجليزية",
+  "value|Arabic": "العربية"
 }

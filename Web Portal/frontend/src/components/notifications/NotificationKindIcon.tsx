@@ -68,6 +68,7 @@ const LOOKS: Record<string, KindLook> = {
   // Birthdays (20 Dec 2026): a cake — your own greeting, and the daily list (with or without your team).
   BIRTHDAY_GREETING: { id: 'birthday', name: msg('Happy birthday'), tone: 'text-brand bg-brand/10', paths: CAKE },
   BIRTHDAYS: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
+  BIRTHDAY_ASK: { id: 'birthdays', name: msg('Add your birthday'), tone: 'text-brand bg-brand/10', paths: CAKE },
   BIRTHDAYS_TEAM: { id: 'birthdays', name: msg('Birthdays today'), tone: 'text-info bg-info-soft', paths: CAKE },
   MONTHLY_REPORT_OPEN: { id: 'monthly-report', name: msg('Monthly report open'), tone: 'text-info bg-info-soft', paths: report(<path d="M8 13h8M8 17h5" />) },
   MONTHLY_REPORT_DUE: { id: 'monthly-report-due', name: msg('Monthly report due'), tone: DUE_SOON_CLASS.chip, paths: report(<path d="M12 12v3l2 1" />) },
