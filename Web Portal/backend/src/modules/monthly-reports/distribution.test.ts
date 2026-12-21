@@ -5,6 +5,8 @@ import type { EmailContent } from '../email/email-templates';
 import { createManagementService, type ManagementServiceDeps } from './management-service';
 import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
 import { createMemoryReportFileStore } from './report-files';
+import { managementReportPdf } from './management-report-pdf';
+import { PdfFailedError, type RenderManagementPdf } from './management-pdf-run';
 import type { ReportFigures } from './report-figures';
 import type { ReportViewer } from './report-service';
 import type { TemplateSection } from './template-rules';
@@ -43,7 +45,7 @@ const rep = (id: string, projectId: string, status: MemoryReportSeed['status'] =
 const ADMIN: ReportViewer = { id: 'admin1', roles: ['ADMIN'] };
 const at = (day: string) => new Date(`${day}T04:00:00Z`);
 
-function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxBytes?: number } = {}) {
+function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxBytes?: number; renderPdf?: RenderManagementPdf } = {}) {
   let now = at('2027-04-03');
   const mem = createMemoryReportStore({
     companies: [
@@ -83,6 +85,8 @@ function world(opts: { reports?: MemoryReportSeed[]; workStart?: string; pdfMaxB
     audit: async (e) => void audits.push({ action: e.action, userId: e.userId, newValue: e.newValue }),
     appUrl: 'https://tasks.contoso.test/',
     files,
+    // Made here, not in a worker (management-pdf-run.test.ts and the database tests use the real one).
+    renderPdf: opts.renderPdf ?? (async (c, s, m) => managementReportPdf(c, s, m)),
     pdfBrand: async (companyId) => {
       renders++;
       return { companyName: companyId === 'co-c' ? 'Contoso' : null, logo: null };
@@ -432,6 +436,34 @@ describe('the PDF (private folder, access-checked, cached)', () => {
     const again = await w.svc.pdf({ id: 'user1', roles: ['EMPLOYEE'] }, built.id);
     expect(again.pdf.equals(final.pdf)).toBe(true);
     expect([...w.files.files.keys()]).toHaveLength(1);
+  });
+
+  it('asked for by several people at the same moment, it is made once', async () => {
+    let made = 0;
+    let go = () => {};
+    const gate = new Promise<void>((r) => (go = r));
+    const w = world({ renderPdf: async (c, s, m) => (made++, await gate, managementReportPdf(c, s, m)) });
+    const built = await w.build('company:co-c');
+    const all = Promise.all([w.svc.pdf(ADMIN, built.id), w.svc.pdf(ADMIN, built.id), w.svc.pdf(ADMIN, built.id)]);
+    await vi.waitFor(() => expect(made).toBe(1));
+    go();
+    const [a, b, c] = await all;
+    expect(made).toBe(1);
+    expect(a.pdf.equals(b.pdf) && a.pdf.equals(c.pdf)).toBe(true);
+  });
+
+  it('it can’t be made: a plain error and nothing is sent; the next try makes it', async () => {
+    let broken = true;
+    const w = world({ renderPdf: async (c, s, m) => { if (broken) throw new PdfFailedError(); return managementReportPdf(c, s, m); } });
+    const built = await w.build('company:co-c');
+    await w.settings('company:co-c', { attachPdf: true, autoSend: true }, [{ kind: 'USER', userId: 'user1' }]);
+    for (const go of [() => w.svc.pdf(ADMIN, built.id), () => w.svc.preview(ADMIN, built.id), () => w.svc.send(ADMIN, built.id)]) await expect(go()).rejects.toMatchObject({ status: 503, code: 'PDF_FAILED' });
+    await w.svc.autoRun('2027-04-10');
+    expect(w.mails).toEqual([]);
+    expect(w.claimed.size).toBe(0);
+    broken = false;
+    await w.svc.autoRun('2027-04-10');
+    expect(w.mails[0]!.opts!.attachments).toHaveLength(1);
   });
 
   it('a cached file that went missing is made again', async () => {

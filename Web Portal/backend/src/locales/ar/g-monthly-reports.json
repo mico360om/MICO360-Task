@@ -199,6 +199,7 @@
   "mrMail|The report is not attached: it opens after you sign in, for the people on its distribution list.": "التقرير غير مرفق: يُفتح بعد تسجيل الدخول، لأعضاء قائمة توزيعه.",
   "mrMail|Management report ready": "تقرير الإدارة جاهز",
   "Nobody is on this report’s distribution list yet. Add people in its settings first.": "لا يوجد أحد في قائمة توزيع هذا التقرير بعد. أضف أشخاصًا في إعداداته أولًا.",
+  "The PDF couldn’t be made this time. Try again in a minute.": "تعذّر إنشاء ملف PDF هذه المرة. حاول مرة أخرى بعد دقيقة.",
   "This version is still being sent. Wait until that is finished before sending it again.": "ما زال إرسال هذا الإصدار جاريًا. انتظر حتى ينتهي قبل إرساله مرة أخرى.",
   "This version was sent a moment ago. Wait a minute before sending it again.": "أُرسل هذا الإصدار قبل لحظات. انتظر دقيقة قبل إرساله مرة أخرى.",
   "This template has been used for reports. Deactivate it instead.": "استُخدم هذا القالب في تقارير. عطّله بدلًا من ذلك.",

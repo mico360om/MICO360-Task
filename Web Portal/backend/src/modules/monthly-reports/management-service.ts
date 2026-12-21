@@ -16,7 +16,8 @@ import type { ManagementHead, ManagementMetaRow, ManagementRow, ManagementSendRo
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
 import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, LOOK_BACK_MONTHS, needsPdf, PDF_ATTACH_MAX, waitingMonths, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
-import { managementReportPdf } from './management-report-pdf';
+import { createPdfRunner, type RenderManagementPdf } from './management-pdf-run';
+import type { ManagementPdfMeta } from './management-report-pdf';
 import { pdfCacheKey, type ReportFileStore } from './report-files';
 import { showsOverdue } from './status-rules';
 import { acceptSummary, checkEditedSummary, plainSummary, SUMMARY_SCHEMA, summaryFacts, summaryFactsText, summaryHash, summarySystem, type ManagementSummary, type SummaryFacts } from './summary-ai';
@@ -93,6 +94,8 @@ export interface ManagementServiceDeps {
   claimKey?: (key: string) => Promise<boolean>;
   /** The private monthly-report files folder: the PDFs are cached there under pdf/ (none: made each time). */
   files?: ReportFileStore;
+  /** Makes the PDF (default: in a worker thread, management-pdf-run.ts). */
+  renderPdf?: RenderManagementPdf;
   /** The PDF's company name and logo (null company: the site's). */
   pdfBrand?: (companyId: string | null) => Promise<{ companyName: string | null; logo: Buffer | null }>;
 }
@@ -169,6 +172,10 @@ export function createManagementService(deps: ManagementServiceDeps) {
     ...(deps.notify ? { notify: deps.notify } : {}),
     ...(deps.logger ? { logger: deps.logger } : {}),
   });
+
+  const renderPdf = deps.renderPdf ?? createPdfRunner({ onError: (err) => deps.logger?.error('Monthly reports: a management report PDF couldn’t be made', { err }) });
+  /** The PDFs being made now, by key: whoever asks meanwhile gets the same one. */
+  const making = new Map<string, Promise<Buffer>>();
 
   // ---------------------------------------------------------------- access
 
@@ -551,7 +558,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
         // Gone from the folder: made again below.
       }
     }
-    const file = managementReportPdf(content, summaryOf(m), {
+    const already = making.get(key);
+    if (already) return { pdf: await already, fileName };
+    const file = makePdf(m, key, content, {
       lang: m.summaryLang,
       companyName: brand?.companyName ?? null,
       logo: brand?.logo ?? null,
@@ -567,7 +576,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
       approvedAt: m.approvedAt,
       note: m.note,
       decisions: m.decisions,
-    });
+    }).finally(() => making.delete(key));
+    making.set(key, file);
+    return { pdf: await file, fileName };
+  }
+
+  async function makePdf(m: ManagementRow, key: string, content: ManagementContent, meta: ManagementPdfMeta): Promise<Buffer> {
+    const file = await renderPdf(content, summaryOf(m), meta);
     if (deps.files) {
       try {
         await deps.files.put(key, file);
@@ -577,7 +592,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
         deps.logger?.error('Monthly reports: a management report PDF couldn’t be cached', { err, managementReportId: m.id });
       }
     }
-    return { pdf: file, fileName };
+    return file;
   }
 
   // ---------------------------------------------------------------- reading
