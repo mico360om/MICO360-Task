@@ -139,7 +139,7 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   };
   const pages: Partial<Record<PdfSectionKey, number>> = {};
   const section = (key: PdfSectionKey) => {
-    doc.heading(titleOf(key), { topGap: 14 });
+    doc.heading(titleOf(key), { topGap: 14, keepWith: 110 }); // with the first name and its first lines
     pages[key] = doc.pageCount;
   };
 
@@ -228,7 +228,8 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
     };
     const given = (key: FedSection) => {
       const list = content.sections![key] ?? [];
-      for (const e of list) entryBlock(doc, e, W, dir, true);
+      // Several sections of one report come together: its name once, above the first.
+      list.forEach((e, i) => entryBlock(doc, e, W, dir, list[i - 1]?.reportId !== e.reportId));
       return list.length > 0;
     };
     const plain = (key: FedSection) => {
@@ -312,6 +313,7 @@ function entryBlock(doc: PdfDocument, e: SectionEntry, W: Words, dir: { directio
       numbers.map((f) => [W.own(f.number!.currency ? `${f.label} (${f.number!.currency})` : f.label), withUnit(f, f.number!.value), withUnit(f, f.number!.last), signed(f.number!.change), withUnit(f, f.number!.target)]),
       { wide: 0 },
     );
+  if (numbers.length) doc.spacer(6);
   for (const f of e.fields) {
     if (f.number) continue;
     if (f.table) {

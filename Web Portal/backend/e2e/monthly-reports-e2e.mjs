@@ -225,6 +225,11 @@ async function axeCheck(page, name, selector) {
   check(`${name}: no serious or critical accessibility problems (axe)`, v.length === 0, v.join(' | '));
 }
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+/** Settings & distribution: the consolidated report whose settings show. */
+const pickScope = async (page, scope) => {
+  await page.locator('[data-settings-card]').first().waitFor({ timeout: 20000 });
+  await page.locator('select:has(option[value="all"])').first().selectOption(scope);
+};
 const fieldset = (page, legend) => page.locator('fieldset').filter({ has: page.locator('legend', { hasText: legend }) }).first();
 
 let readyTemplates = [];
@@ -607,6 +612,7 @@ await block('E. The distribution list (browser), the approval and Send to manage
   {
     const { ctx, page } = await contextFor(S.admin);
     await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
+    await pickScope(page, `company:${companyId}`);
     const card = page.locator(`[data-settings-card="company:${companyId}"]`);
     await card.getByRole('button', { name: 'Save settings' }).waitFor({ timeout: 20000 });
     const admins = card.getByLabel('Every administrator');
@@ -696,6 +702,7 @@ await block('E. The AI switch on: an automatic build asks the AI for the adminis
   {
     const { ctx, page } = await contextFor(S.admin);
     await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
+    await pickScope(page, scope);
     const card = page.locator(`[data-settings-card="${scope}"]`);
     const sw = card.getByRole('switch', { name: 'Add the AI summary to automatic builds' });
     await sw.waitFor({ timeout: 20000 });
@@ -898,8 +905,7 @@ const OUTSIDE = 'partner@fabrikam.test';
 await block('H. All companies: automatic sending is switched on only through its preview', async () => {
   const { ctx, page } = await contextFor(S.admin);
   await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
-  await page.locator('[data-settings-card]').first().waitFor({ timeout: 20000 });
-  if (!(await page.locator('[data-settings-card="all"]').count())) await page.locator('select:has(option[value="all"])').first().selectOption('all');
+  await pickScope(page, 'all');
   const card = page.locator('[data-settings-card="all"]');
   await card.getByRole('button', { name: 'Save settings' }).waitFor({ timeout: 20000 });
   const auto = card.getByRole('switch', { name: 'Send automatically' });

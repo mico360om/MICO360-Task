@@ -26,7 +26,8 @@ function Answer({ f }: { f: EntryField }) {
     return (
       <div className="min-w-0 text-sm sm:col-span-2">
         <dt className="mb-1 text-xs font-medium text-ink-2" dir="auto">{f.label}</dt>
-        <dd className="overflow-x-auto rounded-lg border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" tabIndex={0} role="region" aria-label={f.label}>
+        <dd>
+          <div className="overflow-x-auto rounded-lg border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" tabIndex={0} role="region" aria-label={f.label}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-ground text-xs text-ink-2">
@@ -42,6 +43,7 @@ function Answer({ f }: { f: EntryField }) {
             </tbody>
           </table>
           {f.table.more ? <p className="px-2.5 py-1.5 text-xs text-ink-2">{plural(f.table.more, { one: '{count} more row is in the report.', other: '{count} more rows are in the report.' })}</p> : null}
+          </div>
         </dd>
       </div>
     );
