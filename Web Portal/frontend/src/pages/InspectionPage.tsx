@@ -305,7 +305,7 @@ export function InspectionPage() {
   const projectOwner = members.find((m) => m.id === projectOwnerId);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="w-full">
       <Breadcrumbs
         items={[
           { label: t('Projects'), to: '/projects' },

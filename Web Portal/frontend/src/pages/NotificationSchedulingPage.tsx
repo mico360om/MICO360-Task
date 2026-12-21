@@ -119,7 +119,7 @@ export function NotificationSchedulingPage() {
           );
         })}
       </div>
-      <div key={`${current.key}|${companyId ?? ''}`} role="tabpanel" id={`nst-panel-${current.key}`} aria-labelledby={`nst-tab-${current.key}`} className="mt-4 max-w-4xl">
+      <div key={`${current.key}|${companyId ?? ''}`} role="tabpanel" id={`nst-panel-${current.key}`} aria-labelledby={`nst-tab-${current.key}`} className="mt-4">
         {companiesQ.isError ? (
           <LoadError what={tx('the companies')} onRetry={() => void companiesQ.refetch()} />
         ) : dataQ.isError ? (

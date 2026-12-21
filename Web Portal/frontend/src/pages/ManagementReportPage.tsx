@@ -135,7 +135,7 @@ function ManagementReportView({ id }: { id: string }) {
   }
   if (!d) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4" aria-hidden="true">
+      <div className="flex w-full flex-col gap-4" aria-hidden="true">
         <div className="skeleton h-10 w-2/3 rounded-lg" />
         <div className="skeleton h-24 rounded-xl" />
         <div className="skeleton h-64 rounded-xl" />
@@ -149,7 +149,7 @@ function ManagementReportView({ id }: { id: string }) {
   const count = d.recipientCount ?? 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4" data-management-report-page>
+    <div className="flex w-full flex-col gap-4" data-management-report-page>
       <div>
         <Breadcrumbs items={[{ label: t('Management reports'), to: '/management-reports' }, { label: <><bdi>{scope}</bdi> · {monthLabel(d.month)}</> }]} />
         <PageHeader

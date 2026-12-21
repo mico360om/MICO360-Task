@@ -58,7 +58,7 @@ export function KpiTargetsPage() {
           </select>
         </label>
       ) : null}
-      <section className="card card-pad max-w-4xl">
+      <section className="card card-pad">
         {q.isError ? (
           <LoadError what={t('the targets')} onRetry={() => void q.refetch()} />
         ) : data ? (

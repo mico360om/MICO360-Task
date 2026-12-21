@@ -253,7 +253,7 @@ export function MySettingsShell({
             </nav>
             {everythingSaved}
           </aside>
-          <div className="min-w-0 max-w-4xl">{searching ? results : panel}</div>
+          <div className="min-w-0">{searching ? results : panel}</div>
         </div>
       </div>
     );

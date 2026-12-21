@@ -95,7 +95,7 @@ export function BirthdaysAdminPage() {
     }
   };
   return (
-    <div className="mx-auto w-full max-w-5xl" data-birthdays-admin-page>
+    <div className="w-full" data-birthdays-admin-page>
       <PageHeader title={t('Birthdays')} subtitle={t('Upcoming birthdays, this year’s greetings and who has no birthday yet.')} />
       {q.isError ? <LoadError what={t('the birthdays')} onRetry={() => void q.refetch()} /> : null}
       {q.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}

@@ -79,7 +79,7 @@ export function DepartmentsPage() {
   const inactiveCount = all.filter((d) => !d.active).length;
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
+    <div className="w-full">
       <PageHeader
         title={t('Departments')}
         subtitle={t('Shared departments and your companies’ own, with their heads, people and projects.')}

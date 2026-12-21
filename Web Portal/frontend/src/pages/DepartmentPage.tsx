@@ -37,15 +37,15 @@ export function DepartmentPage() {
   if (q.isError) {
     const gone = q.error instanceof ApiError && q.error.status === 404;
     return (
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="w-full">
         {gone ? <EmptyState title={t('This department isn’t here.')} description={t('It was deleted, or it is another company’s.')} action={<Link to="/departments" className="text-brand hover:underline">{t('All departments')}</Link>} /> : <LoadError what={t('the departments')} onRetry={() => void q.refetch()} />}
       </div>
     );
   }
-  if (!d) return <div className="skeleton mx-auto h-64 w-full max-w-5xl rounded-xl" aria-hidden="true" />;
+  if (!d) return <div className="skeleton h-64 w-full rounded-xl" aria-hidden="true" />;
   const asListItem: DepartmentListItem = { ...d, people: d.figures.people, projects: d.figures.projects, misfits: 0 };
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="w-full">
       <Breadcrumbs items={[{ label: t('Departments'), to: '/departments' }, { label: d.name }]} />
       <PageHeader
         title={d.name}

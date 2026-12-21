@@ -290,7 +290,7 @@ export function MonthlyReportsSetupPage() {
   const loading = templates.isLoading || (tab !== 'templates' && options.isLoading) || (tab === 'assignments' && assignments.isLoading);
   const failed = templates.isError ? templates : tab !== 'templates' && options.isError ? options : tab === 'assignments' && assignments.isError ? assignments : null;
   return (
-    <div className="mx-auto w-full max-w-6xl" data-monthly-setup-page>
+    <div className="w-full" data-monthly-setup-page>
       <PageHeader title={t('Monthly reports setup')} eyebrow={t('Admin')} subtitle={t('Templates, who writes each report, and who gets the consolidated report.')} />
       <div role="tablist" aria-label={t('Monthly reports setup')} onKeyDown={onTabKey} className="mb-3 flex flex-wrap gap-1.5">
         {TABS.map((x) => (
