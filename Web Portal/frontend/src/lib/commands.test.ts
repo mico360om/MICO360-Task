@@ -159,4 +159,10 @@ describe('Monthly reports in the search box (20 Dec 2026)', () => {
     expect(parseCommand('go to monthly reports', false, false, false, { reports: true, management: false })).toMatchObject({ type: 'navigate', to: '/monthly-reports' });
     expect(parseCommand('go to reports', false)).toBeNull();
   });
+
+  it('Management reports only for administrators and the people on a distribution list', () => {
+    expect(matchNavCommands('management report', false).some((c) => c.to === '/management-reports')).toBe(false);
+    expect(matchNavCommands('management report', false, false, false, { reports: true, management: false }).some((c) => c.to === '/management-reports')).toBe(false);
+    expect(parseCommand('go to management reports', false, false, false, { reports: false, management: true })).toMatchObject({ type: 'navigate', to: '/management-reports' });
+  });
 });

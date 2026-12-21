@@ -55,6 +55,9 @@ const MonthlyReportsSetupPage = lazyPage(() => import('./pages/MonthlyReportsSet
 // …and the reports themselves: the ones this person writes or reviews, and one report (the server decides who).
 const MonthlyReportsPage = lazyPage(() => import('./pages/MonthlyReportsPage'), 'MonthlyReportsPage');
 const MonthlyReportPage = lazyPage(() => import('./pages/MonthlyReportPage'), 'MonthlyReportPage');
+// Management reports (20 Dec 2026): the consolidated monthly reports (administrators and the distribution lists).
+const ManagementReportsPage = lazyPage(() => import('./pages/ManagementReportsPage'), 'ManagementReportsPage');
+const ManagementReportPage = lazyPage(() => import('./pages/ManagementReportPage'), 'ManagementReportPage');
 const ReportTemplateBuilderPage = lazyPage(() => import('./pages/ReportTemplateBuilderPage'), 'ReportTemplateBuilderPage');
 // 1.24 Guest contacts: each company's list of guests (administrators).
 const GuestContactsPage = lazyPage(() => import('./pages/GuestContactsPage'), 'GuestContactsPage');
@@ -315,6 +318,9 @@ export function App() {
             {/* Monthly reports (20 Dec 2026): the reports this person writes or reviews, and one report (404 for anyone else). */}
             <Route path="/monthly-reports" element={<MonthlyReportsPage />} />
             <Route path="/monthly-reports/:id" element={<MonthlyReportPage />} />
+            {/* Management reports (20 Dec 2026): the consolidated reports this person may see (404 for anyone else). */}
+            <Route path="/management-reports" element={<ManagementReportsPage />} />
+            <Route path="/management-reports/:id" element={<ManagementReportPage />} />
             <Route element={<AdminRoute />}>
               <Route path="/reports" element={<ReportsPage />} />
             </Route>

@@ -780,6 +780,11 @@
     "components/monthly-reports/ReportTrends.tsx",
     "pages/MonthlyReportsPage.tsx",
     "pages/MonthlyReportPage.tsx",
-    "components/monthly-reports/ReportChips.tsx"
+    "components/monthly-reports/ReportChips.tsx",
+    "lib/management-reports.ts",
+    "components/monthly-reports/management/SummarySection.tsx",
+    "components/monthly-reports/management/ReportContent.tsx",
+    "pages/ManagementReportsPage.tsx",
+    "pages/ManagementReportPage.tsx"
   ]
 }

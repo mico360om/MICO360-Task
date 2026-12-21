@@ -339,6 +339,159 @@ export interface UploadedReportFile {
 
 export type ListScope = 'mine' | 'review' | 'all';
 
+// ---------------------------------------------------------------- the consolidated report (management-service.ts, consolidate.ts, summary-ai.ts)
+
+/** "All companies" — the administrators' consolidated report over every company. */
+export const ALL_SCOPE = 'all';
+
+/** The tiles of "KPIs at a glance" and the month-on-month rows (consolidate.ts TILE_KEYS; labels stored in English). */
+export const TILE_KEYS = ['projects', 'departments', 'tasksOpened', 'tasksFinished', 'tasksOverdue', 'milestonesDue', 'milestonesFinished', 'meetingsHeld', 'openActions', 'inspectionsDone', 'failedItems', 'healthGreen', 'healthAmber', 'healthRed'] as const;
+export type TileKey = (typeof TILE_KEYS)[number];
+
+export interface ManagementTile {
+  key: TileKey;
+  label: string;
+  value: number;
+}
+
+export interface CondensedNumber {
+  fieldId: string;
+  label: string;
+  type: FieldType;
+  value: number | null;
+  last: number | null;
+  target: number | null;
+  better: 'HIGHER' | 'LOWER' | null;
+  rag: 'green' | 'amber' | 'red' | null;
+  change: number | null;
+  arrow: 'up' | 'down' | 'same' | null;
+  good: boolean | null;
+}
+
+export interface CondensedText {
+  fieldId: string;
+  label: string;
+  /** Plain text, at most 600 characters. */
+  text: string;
+  /** The answer was longer. */
+  cut: boolean;
+}
+
+/** A report's figures as the consolidated report keeps them (training and workload never). */
+export type KeyFigures = Pick<ReportFigures, 'tasks' | 'milestones' | 'health' | 'risks' | 'meetings' | 'inspections' | 'kpis' | 'projectKpis'> & { projects?: number };
+
+/** One approved monthly report, condensed. */
+export interface CondensedReport {
+  reportId: string;
+  targetKey: string;
+  kind: TargetKind;
+  /** The project's or department's id. */
+  id: string;
+  name: string;
+  status: ReportStatus;
+  version: number;
+  reopenCount: number;
+  approvedAt: string | null;
+  numbers: CondensedNumber[];
+  texts: CondensedText[];
+  figures: KeyFigures | null;
+}
+
+export interface MissingReport {
+  target: { key: string; kind: TargetKind; id: string; name: string };
+  reportId: string;
+  status: ReportStatus;
+  dueOn: string;
+  overdue: boolean;
+}
+
+export interface MonthOnMonthRow {
+  key: TileKey;
+  label: string;
+  now: number;
+  last: number | null;
+  change: number | null;
+  good: boolean | null;
+}
+
+export interface ManagementContent {
+  cover: { scopeKey: string; scopeName: string; month: string; reports: number; approved: number; missing: number; builtOn: string };
+  kpis: ManagementTile[];
+  projects: CondensedReport[];
+  departments: CondensedReport[];
+  monthOnMonth: MonthOnMonthRow[];
+  missing: MissingReport[];
+}
+
+export const SUMMARY_PARTS = ['highlights', 'challenges', 'risks', 'delays', 'recommendations'] as const;
+export type SummaryPart = (typeof SUMMARY_PARTS)[number];
+export type SummarySourceKind = 'project' | 'department' | 'scope';
+
+export interface SummaryItem {
+  text: string;
+  /** What it came from: a project, a department, or the whole report (kind 'scope', id = the scope key). */
+  source: { kind: SummarySourceKind; id: string; name: string };
+}
+
+/** The summary; `aiOrigin` on an administrator's edit of the AI's wording. */
+export type ManagementSummary = Record<SummaryPart, SummaryItem[]> & { aiOrigin?: boolean };
+
+/** none: no summary yet; plain: worked out by the server; ai: the AI's wording; edited: an administrator's edit. */
+export type SummarySourceValue = 'none' | 'plain' | 'ai' | 'edited';
+
+/** One version of a consolidated report, as lists show it. */
+export interface ManagementReportMeta {
+  id: string;
+  scopeKey: string;
+  scopeName: string;
+  companyId: string | null;
+  month: string;
+  version: number;
+  builtAt: string;
+  builtAuto: boolean;
+  builtById: string | null;
+  summarySource: SummarySourceValue;
+  summaryLang: TemplateLang;
+  /** "Prepared with AI": the AI's wording, or an administrator's edit of it. */
+  aiMarked: boolean;
+  reports: number;
+  approved: number;
+  missing: number;
+}
+
+/** The list: the newest version of each scope and month, with how many versions it has. */
+export interface ManagementListItem extends ManagementReportMeta {
+  versions: number;
+}
+
+export interface ManagementSend {
+  sentAt: string;
+  /** The administrator who sent it (null: sent automatically, or the person was removed and `auto` is false). */
+  by: string | null;
+  auto: boolean;
+  recipients: number;
+  version: number;
+}
+
+export interface ManagementReportDetail extends ManagementReportMeta {
+  builtBy: string | null;
+  newestVersion: number;
+  content: ManagementContent;
+  summary: ManagementSummary | null;
+  sends: ManagementSend[];
+  can: { edit: boolean; build: boolean; send: boolean };
+  /** Administrators only: how many people "Send to management" would reach now. */
+  recipientCount?: number;
+}
+
+export interface ManagementSendResult {
+  version: number;
+  recipients: number;
+  emailed: number;
+  failed: number;
+  sentAt: string;
+}
+
 
 export const MONTHLY_REPORT_KEYS = {
   all: ['monthly-reports'] as const,
@@ -354,6 +507,7 @@ export const MONTHLY_REPORT_KEYS = {
   history: (id: string) => ['monthly-reports', 'report', id, 'history'] as const,
   trends: (target: string, key: string) => ['monthly-reports', 'trends', target, key] as const,
   management: ['management-reports'] as const,
+  managementLists: ['management-reports', 'list'] as const,
   managementList: (month?: string) => ['management-reports', 'list', month ?? ''] as const,
   managementReport: (id: string) => ['management-reports', 'report', id] as const,
   managementVersions: (id: string) => ['management-reports', 'report', id, 'versions'] as const,
@@ -414,13 +568,13 @@ export function monthlyReportsApi(client: ApiClient) {
     removeFile: (id: string, fileId: string) => client.del<void>(`${rep(id)}/files/${enc(fileId)}`),
 
     // ---------------------------------------------------------------- the consolidated report
-    managementList: (month?: string) => client.get<{ data: unknown[] }>(`/management-reports${query({ month })}`).then((r) => r.data),
-    managementReport: (id: string) => client.get<{ data: unknown }>(mgmt(id)).then((r) => r.data),
-    managementVersions: (id: string) => client.get<{ data: unknown[] }>(`${mgmt(id)}/versions`).then((r) => r.data),
-    build: (scopeKey: string, month: string) => client.post<{ data: unknown }>('/management-reports/build', { scopeKey, month }).then((r) => r.data),
-    editSummary: (id: string, summary: Record<string, unknown>) => client.put<{ data: unknown }>(`${mgmt(id)}/summary`, { summary }).then((r) => r.data),
-    regenerate: (id: string, lang: TemplateLang) => client.post<{ data: unknown }>(`${mgmt(id)}/summary/regenerate`, { lang }).then((r) => r.data),
+    managementList: (month?: string) => client.get<{ data: ManagementListItem[] }>(`/management-reports${query({ month })}`).then((r) => r.data),
+    managementReport: (id: string) => client.get<{ data: ManagementReportDetail }>(mgmt(id)).then((r) => r.data),
+    managementVersions: (id: string) => client.get<{ data: ManagementReportMeta[] }>(`${mgmt(id)}/versions`).then((r) => r.data),
+    build: (scopeKey: string, month: string) => client.post<{ data: ManagementReportDetail }>('/management-reports/build', { scopeKey, month }).then((r) => r.data),
+    editSummary: (id: string, summary: Record<SummaryPart, Array<{ text: string; source: { kind: SummarySourceKind; id: string } }>>) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary`, { summary }).then((r) => r.data),
+    regenerate: (id: string, lang: TemplateLang) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary/regenerate`, { lang }).then((r) => r.data),
     pdf: (id: string) => client.getBlob(`${mgmt(id)}/pdf`),
-    send: (id: string) => client.post<{ data: unknown }>(`${mgmt(id)}/send`, {}).then((r) => r.data),
+    send: (id: string) => client.post<{ data: ManagementSendResult }>(`${mgmt(id)}/send`, {}).then((r) => r.data),
   };
 }

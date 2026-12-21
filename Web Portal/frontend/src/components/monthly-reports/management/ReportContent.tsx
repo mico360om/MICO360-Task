@@ -1,0 +1,207 @@
+import { Link } from 'react-router-dom';
+import type { CondensedNumber, CondensedReport, KeyFigures, ManagementContent, MissingReport, MonthOnMonthRow } from '../../../api/monthly-reports';
+import { BarChart } from '../../BarChart';
+import { dayText } from '../../../lib/i18n/day-words-l10n';
+import { fmtNumber } from '../../../lib/i18n/format';
+import { t } from '../../../lib/i18n';
+import { tileWord } from '../../../lib/management-reports';
+import { monthLabel, statusTone, statusWord, addMonths } from '../../../lib/monthly-reports';
+import { Badge } from '../../ui/Badge';
+import { CompareChip } from '../CompareChip';
+import { HealthChip, OverdueChip } from '../ReportChips';
+
+const ragWord = (r: 'GREEN' | 'AMBER' | 'RED') => (r === 'GREEN' ? t('On track') : r === 'AMBER' ? t('At risk') : t('Off track'));
+const numberText = (n: CondensedNumber, v: number) => (n.type === 'PERCENT' ? `${fmtNumber(v)}%` : fmtNumber(v));
+
+/** KPIs at a glance: totals over the project reports, each project once. */
+export function KpiTiles({ content }: { content: ManagementContent }) {
+  return (
+    <section className="card card-pad" aria-labelledby="mr-kpis" data-kpis>
+      <h2 id="mr-kpis" className="mb-3 font-display text-base font-semibold text-ink">{t('KPIs at a glance')}</h2>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {content.kpis.map((k) => (
+          <div key={k.key} className="flex flex-col gap-0.5 rounded-lg border border-line bg-surface px-3 py-2" data-tile={k.key}>
+            <dt className="text-xs text-ink-2">{tileWord(k.key, k.label)}</dt>
+            <dd className="text-lg font-semibold tabular-nums text-ink" dir="ltr">{fmtNumber(k.value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/** A condensed report's key figures: counts only. */
+function Figures({ f }: { f: KeyFigures }) {
+  const rows: Array<[string, number]> = [
+    [t('Tasks opened'), f.tasks.opened],
+    [t('Tasks finished'), f.tasks.finished],
+    [t('Tasks overdue'), f.tasks.overdue],
+    [t('Milestones due'), f.milestones.due],
+    [t('Milestones finished'), f.milestones.finished],
+    [t('Meetings held'), f.meetings.held],
+    [t('Inspections done'), f.inspections.done],
+    [t('Failed inspection items'), f.inspections.failedItems],
+  ];
+  return (
+    <div className="flex flex-col gap-2">
+      {f.health.counts ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label={t('Projects by health')}>
+          {(['GREEN', 'AMBER', 'RED'] as const).map((r) => (
+            <li key={r}>
+              <HealthChip rag={r}>{t('{label}: {count}', { label: ragWord(r), count: fmtNumber(f.health.counts![r]) })}</HealthChip>
+            </li>
+          ))}
+        </ul>
+      ) : f.health.rag ? (
+        <span>
+          <HealthChip rag={f.health.rag}>{ragWord(f.health.rag)}</HealthChip>
+        </span>
+      ) : null}
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-2 border-b border-line/60 py-0.5">
+            <dt className="text-ink-2">{label}</dt>
+            <dd className="font-semibold tabular-nums text-ink" dir="ltr">{fmtNumber(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function Condensed({ r, linkReports }: { r: CondensedReport; linkReports: boolean }) {
+  return (
+    <li className="rounded-xl border border-line p-3" data-condensed={r.reportId}>
+      <h3 className="mb-2 text-sm font-semibold text-ink">
+        {linkReports ? (
+          <Link to={`/monthly-reports/${encodeURIComponent(r.reportId)}`} className="hover:text-brand hover:underline">
+            <bdi>{r.name || t('Removed')}</bdi>
+          </Link>
+        ) : (
+          <bdi>{r.name || t('Removed')}</bdi>
+        )}
+      </h3>
+      {r.numbers.length ? (
+        <dl className="mb-2 grid gap-1.5 sm:grid-cols-2">
+          {r.numbers.map((n) => (
+            <div key={n.fieldId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+              <dt className="text-ink-2" dir="auto">{n.label}</dt>
+              <dd className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-ink" dir="ltr">{n.value === null ? '—' : numberText(n, n.value)}</span>
+                <CompareChip now={n.value} last={n.last} better={n.better ?? undefined} format={(v) => numberText(n, v)} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {r.texts.length ? (
+        <dl className="mb-2 flex flex-col gap-1.5">
+          {r.texts.map((x) => (
+            <div key={x.fieldId} className="text-sm">
+              <dt className="text-xs font-medium text-ink-2" dir="auto">{x.label}</dt>
+              <dd className="whitespace-pre-line text-ink" dir="auto">
+                {x.text}
+                {x.cut ? '…' : ''}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {r.figures ? <Figures f={r.figures} /> : null}
+    </li>
+  );
+}
+
+/** The projects' or departments' approved reports, condensed. */
+export function CondensedList({ id, title, empty, reports, linkReports }: { id: string; title: string; empty: string; reports: CondensedReport[]; linkReports: boolean }) {
+  return (
+    <section className="card card-pad" aria-labelledby={id} data-condensed-list={id}>
+      <h2 id={id} className="mb-3 font-display text-base font-semibold text-ink">{title}</h2>
+      {reports.length ? (
+        <ul className="flex flex-col gap-2">
+          {reports.map((r) => <Condensed key={r.reportId} r={r} linkReports={linkReports} />)}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-2">{empty}</p>
+      )}
+    </section>
+  );
+}
+
+const changeText = (r: MonthOnMonthRow) => (r.change === null ? '—' : r.change === 0 ? t('no change') : `${r.change > 0 ? '+' : '−'}${fmtNumber(Math.abs(r.change))}`);
+
+/** Month on month: bars of this month and last month for each figure, and the same as a table. */
+export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: string }) {
+  const prev = monthLabel(addMonths(month, -1));
+  const now = monthLabel(month);
+  const hasLast = rows.some((r) => r.last !== null);
+  const shown = rows.filter((r) => r.now > 0 || (r.last ?? 0) > 0);
+  const bars = shown.flatMap((r) => [
+    { label: `${tileWord(r.key, r.label)} · ${now}`, value: r.now },
+    ...(r.last !== null ? [{ label: `${tileWord(r.key, r.label)} · ${prev}`, value: r.last, color: 'rgb(var(--c-ink-3))' }] : []),
+  ]);
+  return (
+    <section className="card card-pad" aria-labelledby="mr-mom" data-month-on-month>
+      <h2 id="mr-mom" className="mb-1 font-display text-base font-semibold text-ink">{t('Month on month')}</h2>
+      <p className="mb-3 text-xs text-ink-2">{hasLast ? t('{now} against {last}.', { now, last: prev }) : t('There is no approved report from {last} to compare with.', { last: prev })}</p>
+      <BarChart data={bars} ariaLabel={t('Month on month')} />
+      <table className="mt-4 w-full text-sm" data-mom-table>
+        <caption className="mb-1 text-start text-xs font-medium text-ink-2">{t('The same figures as a table')}</caption>
+        <thead>
+          <tr className="border-b border-line text-xs text-ink-2">
+            <th scope="col" className="py-1 text-start font-medium">{t('Figure')}</th>
+            <th scope="col" className="py-1 text-end font-medium">{now}</th>
+            <th scope="col" className="py-1 text-end font-medium">{prev}</th>
+            <th scope="col" className="py-1 text-end font-medium">{t('Change')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-b border-line/60" data-mom-row={r.key}>
+              <th scope="row" className="py-1 text-start font-normal text-ink">{tileWord(r.key, r.label)}</th>
+              <td className="py-1 text-end tabular-nums" dir="ltr">{fmtNumber(r.now)}</td>
+              <td className="py-1 text-end tabular-nums text-ink-2" dir="ltr">{r.last === null ? '—' : fmtNumber(r.last)}</td>
+              <td className={`py-1 text-end tabular-nums ${r.good === true ? 'text-success' : r.good === false ? 'text-danger' : 'text-ink-2'}`}>
+                <span dir="ltr">{changeText(r)}</span>
+                {r.good !== null ? <span className="sr-only"> ({r.good ? t('better') : t('worse')})</span> : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** What is missing: the month's reports that aren't approved, with their status and due day. */
+export function MissingList({ missing, linkReports }: { missing: MissingReport[]; linkReports: boolean }) {
+  return (
+    <section className="card card-pad" aria-labelledby="mr-missing" data-missing>
+      <h2 id="mr-missing" className="mb-3 font-display text-base font-semibold text-ink">{t('What is missing')}</h2>
+      {missing.length ? (
+        <ul className="flex flex-col gap-1.5">
+          {missing.map((m) => (
+            <li key={m.reportId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="min-w-0 flex-1">
+                {linkReports ? (
+                  <Link to={`/monthly-reports/${encodeURIComponent(m.reportId)}`} className="font-medium text-ink hover:text-brand hover:underline">
+                    <bdi>{m.target.name || t('Removed')}</bdi>
+                  </Link>
+                ) : (
+                  <bdi className="font-medium text-ink">{m.target.name || t('Removed')}</bdi>
+                )}
+                <span className="text-xs text-ink-2"> · {m.target.kind === 'PROJECT' ? t('Project') : t('Department')} · {t('Due {date}', { date: dayText(m.dueOn) })}</span>
+              </span>
+              <span className="flex flex-wrap items-center gap-1.5">
+                {m.overdue ? <OverdueChip /> : null}
+                <Badge tone={statusTone(m.status)} dot>{statusWord(m.status)}</Badge>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-2">{t('Every report of the month is approved.')}</p>
+      )}
+    </section>
+  );
+}

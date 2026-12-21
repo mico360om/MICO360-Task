@@ -40,6 +40,8 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'birthdays-today', label: 'Today’s birthdays', to: '/birthdays', keywords: ['birthday', 'birthdays', 'celebrate', 'cake'] },
   // Monthly reports (20 Dec 2026): the reports this person writes or reviews, and the administrators' setup.
   { id: 'monthly-reports', label: 'Monthly reports', to: '/monthly-reports', keywords: ['monthly report', 'monthly reports', 'report to fill in', 'report to review', 'submit report'], monthly: 'reports' },
+  // Management reports (20 Dec 2026): only for administrators and the people on a distribution list (the menu's rule).
+  { id: 'management-reports', label: 'Management reports', to: '/management-reports', keywords: ['management report', 'management reports', 'consolidated report', 'monthly management report'], monthly: 'management' },
   { id: 'admin-monthly-reports', label: 'Monthly reports setup', to: '/admin/monthly-reports', keywords: ['monthly report', 'monthly reports', 'report template', 'assignments', 'distribution', 'management report'], admin: true },
   { id: 'admin-birthdays', label: 'Birthdays', to: '/admin/birthdays', keywords: ['birthday', 'birthdays', 'upcoming', 'missing', 'date of birth'], admin: true, managers: true },
   { id: 'management', label: 'Management', to: '/management', keywords: ['health', 'red amber green', 'leadership', 'overview', 'inspections', 'overloaded'], leads: true },

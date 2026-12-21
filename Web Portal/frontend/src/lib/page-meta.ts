@@ -48,6 +48,8 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   // …the reports this person writes or reviews, and one report.
   [/^\/monthly-reports$/, 'Monthly reports'],
   [/^\/monthly-reports\/[^/]+$/, 'Monthly report'],
+  [/^\/management-reports$/, 'Management reports'],
+  [/^\/management-reports\/[^/]+$/, 'Management report'],
   // Excel/CSV import (3 Dec 2026).
   [/^\/import$/, 'Import'],
   [/^\/notifications$/, 'Notifications'],
