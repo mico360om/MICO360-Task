@@ -12,7 +12,7 @@ import { isEffectiveAdmin } from '../auth/manager-view';
 import { isClientRoles } from '../clients/client-kind';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE, buildContent, companyOfScope, inputsHash, scopesOf, type ManagementContent } from './consolidate';
-import type { ManagementHead, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
+import type { ManagementHead, ManagementMetaRow, ManagementRow, ManagementSendRow, ReportRow, ReportStore, ScopeSettingsRow, SendPersonRow, SummarySourceValue, TemplateLang } from './report-store';
 import type { ReportViewer } from './report-service';
 import { MODULE } from './setup-service';
 import { AUTO_SEND_KEY, AWAITING_KEY, ccNow, createDistribution, distributionPlan, namedWithAccess, LOOK_BACK_MONTHS, needsPdf, PDF_ATTACH_MAX, waitingMonths, type DistributionNotice, type DistributionPlan, type MailOptions, type SendResult } from './distribution';
@@ -127,7 +127,8 @@ class UnusableSummaryError extends HttpError {
 const notFound = () => new NotFoundError('That management report doesn’t exist.');
 const summaryOf = (m: ManagementRow) => (m.summary ?? null) as (ManagementSummary & { aiOrigin?: boolean }) | null;
 /** "Prepared with AI": the AI's words, or an administrator's edit of them. */
-const aiMarked = (m: ManagementRow) => m.summarySource === 'ai' || (m.summarySource === 'edited' && summaryOf(m)?.aiOrigin === true);
+const markedAi = (source: SummarySourceValue, aiOrigin: boolean) => source === 'ai' || (source === 'edited' && aiOrigin);
+const aiMarked = (m: ManagementRow) => markedAi(m.summarySource, summaryOf(m)?.aiOrigin === true);
 
 /**
  * One sending of a version at a time, across servers: a send claims the minute it starts in and the next one
@@ -594,12 +595,12 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { times: sends.length, at: last.sentAt.toISOString(), recipients: last.recipients, failed: mine.length ? mine.filter((p) => p.result === 'FAILED' || p.reason === 'file_too_large').length : null };
   }
 
-  async function metas(rows: ManagementRow[]) {
+  async function metas(rows: ManagementMetaRow[]) {
     const sends = await store.sendsOf(rows.map((m) => m.id));
     const [people, by] = await Promise.all([store.sendPeople(sends.map((s) => s.id)), names(rows.flatMap((m) => [m.builtById, m.approvedById]))]);
     const nameOf = (id: string | null) => (id ? (by.get(id) ?? 'Removed person') : null);
     return rows.map((m) => {
-      const c = (m.content as ManagementContent | null)?.cover;
+      const c = m.cover as ManagementContent['cover'] | null;
       const mine = sends.filter((s) => s.reportId === m.id);
       return {
         id: m.id,
@@ -618,7 +619,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
         distribution: sentOf(mine, people),
         summarySource: m.summarySource,
         summaryLang: m.summaryLang,
-        aiMarked: aiMarked(m),
+        aiMarked: markedAi(m.summarySource, m.aiOrigin),
         reports: c?.reports ?? 0,
         approved: c?.approved ?? 0,
         missing: c?.missing ?? 0,
@@ -633,7 +634,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   async function get(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
-    const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([m])]);
+    const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([{ ...m, cover: (m.content as ManagementContent).cover, aiOrigin: summaryOf(m)?.aiOrigin === true }])]);
     const by = await names(sends.map((s) => s.sentById));
     // Who received it, with their addresses: administrators only.
     const people = ctx.admin ? await store.sendPeople(sends.map((s) => s.id)) : [];
@@ -686,13 +687,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
       newest.set(k, { ...(cur && cur.version > h.version ? cur : { id: h.id, version: h.version }), versions: (cur?.versions ?? 0) + 1 });
     }
     if (!newest.size) return [];
-    const rows = await store.managementReports({ ids: [...newest.values()].map((x) => x.id) });
+    const rows = await store.managementMetas([...newest.values()].map((x) => x.id));
     return (await metas(rows)).map((m) => ({ ...m, versions: newest.get(`${m.scopeKey}|${m.month}`)!.versions }));
   }
 
   async function versions(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
-    return metas(await store.managementReports({ ids: (await headsFor(ctx, m.scopeKey, m.month)).map((h) => h.id) }));
+    return metas(await store.managementMetas((await headsFor(ctx, m.scopeKey, m.month)).map((h) => h.id)));
   }
 
   /**

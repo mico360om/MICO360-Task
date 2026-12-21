@@ -201,13 +201,15 @@ const MANAGEMENT = {
   decisions: true,
 } as const;
 const SEND = { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } as const;
+const { content: _content, summary: _summary, ...MANAGEMENT_META } = MANAGEMENT;
 type ManagementDb = Prisma.ManagementReportGetPayload<{ select: typeof MANAGEMENT }>;
 const SUMMARY_SOURCES: readonly SummarySourceValue[] = ['none', 'plain', 'ai', 'edited'];
+const sourceOf = (s: string): SummarySourceValue => ((SUMMARY_SOURCES as readonly string[]).includes(s) ? (s as SummarySourceValue) : 'none');
 const managementOf = (m: ManagementDb): ManagementRow => ({
   ...m,
   content: m.content ?? null,
   summary: m.summary ?? null,
-  summarySource: (SUMMARY_SOURCES as readonly string[]).includes(m.summarySource) ? (m.summarySource as SummarySourceValue) : 'none',
+  summarySource: sourceOf(m.summarySource),
   summaryLang: langOf(m.summaryLang),
 });
 /** A unique key was taken meanwhile (another build of the same version number), or the two writes deadlocked. */
@@ -540,6 +542,27 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         orderBy: [{ month: 'desc' }, { scopeKey: 'asc' }, { version: 'desc' }],
       });
       return rows.map(managementOf);
+    },
+    async managementMetas(ids) {
+      if (!ids.length) return [];
+      const [rows, read] = await Promise.all([
+        db.managementReport.findMany({ where: { id: { in: [...ids] } }, select: MANAGEMENT_META, orderBy: [{ month: 'desc' }, { scopeKey: 'asc' }, { version: 'desc' }] }),
+        // Only the cover leaves the database, however long the reports are. As text: MySQL and MariaDB give JSON back differently.
+        db.$queryRaw<Array<{ id: string; cover: string | null; aiOrigin: string | null }>>(
+          Prisma.sql`SELECT id, CAST(JSON_EXTRACT(content, '$.cover') AS CHAR) AS cover, CAST(JSON_EXTRACT(summary, '$.aiOrigin') AS CHAR) AS aiOrigin FROM management_reports WHERE id IN (${Prisma.join([...ids])})`,
+        ),
+      ]);
+      const of = new Map(read.map((x) => [x.id, x]));
+      return rows.map((m) => {
+        const x = of.get(m.id);
+        return {
+          ...m,
+          summarySource: sourceOf(m.summarySource),
+          summaryLang: langOf(m.summaryLang),
+          cover: x?.cover ? (JSON.parse(x.cover) as unknown) : null,
+          aiOrigin: x?.aiOrigin === 'true',
+        };
+      });
     },
     async managementHeads(months, scopeKeys) {
       if ((months && !months.length) || (scopeKeys && !scopeKeys.length)) return [];

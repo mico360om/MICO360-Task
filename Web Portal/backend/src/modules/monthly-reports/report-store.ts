@@ -327,6 +327,14 @@ export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'c
 /** A consolidated version without its content (what the automatic build compares with). */
 export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt' | 'needsApproval' | 'approvedAt'>;
 
+/** What the lists and cards show of a version: its cover, not its whole content or summary. */
+export type ManagementMetaRow = Omit<ManagementRow, 'content' | 'summary'> & {
+  /** content.cover as it was stored (null: none). */
+  cover: unknown;
+  /** The summary is an administrator's edit of the AI's words. */
+  aiOrigin: boolean;
+};
+
 export interface ManagementQuery {
   ids?: string[];
   scopeKeys?: string[];
@@ -435,8 +443,10 @@ export interface ReportStore {
   activeAdminIds(): Promise<string[]>;
 
   // Consolidated reports (management-service)
-  /** Newest month first, then scope, newest version first. */
+  /** Newest month first, then scope, newest version first. Whole contents: for a list, use managementMetas. */
   managementReports(q: ManagementQuery): Promise<ManagementRow[]>;
+  /** The same order, with only what the lists and cards show. */
+  managementMetas(ids: readonly string[]): Promise<ManagementMetaRow[]>;
   managementReport(id: string): Promise<ManagementRow | null>;
   /** Every version of these months (null: every month) and, when given, these scopes, without content: a light read. */
   managementHeads(months: readonly string[] | null, scopeKeys?: readonly string[]): Promise<ManagementHead[]>;

@@ -348,6 +348,13 @@ export function createMemoryReportStore(seed: {
           .sort((a, b) => b.month.localeCompare(a.month) || a.scopeKey.localeCompare(b.scopeKey) || b.version - a.version),
       );
     },
+    async managementMetas(ids) {
+      return (await store.managementReports({ ids: [...ids] })).map(({ content, summary, ...m }) => ({
+        ...m,
+        cover: (content as { cover?: unknown } | null)?.cover ?? null,
+        aiOrigin: (summary as { aiOrigin?: unknown } | null)?.aiOrigin === true,
+      }));
+    },
     async managementHeads(months, scopeKeys) {
       return management.filter((m) => (!months || months.includes(m.month)) && (!scopeKeys || scopeKeys.includes(m.scopeKey))).map((m) => ({ needsApproval: m.needsApproval, approvedAt: m.approvedAt, id: m.id, scopeKey: m.scopeKey, month: m.month, version: m.version, inputsHash: m.inputsHash, createdAt: m.createdAt }));
     },
