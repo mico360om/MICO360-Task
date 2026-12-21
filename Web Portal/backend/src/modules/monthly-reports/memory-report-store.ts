@@ -140,9 +140,10 @@ export function createMemoryReportStore(seed: {
       versions.push({ templateId: t.id, version: 1, ...clone(data), createdById, createdAt: at });
       return clone(t);
     },
-    async updateTemplate(tid, data, version, createdById) {
+    async updateTemplate(tid, rev, data, version, createdById) {
       if (versions.some((v) => v.templateId === tid && v.version === version)) throw new Error('Unique constraint failed: (templateId, version)');
-      const t = templates.find((x) => x.id === tid)!;
+      const t = templates.find((x) => x.id === tid);
+      if (!t || t.draftRev !== rev) return null;
       Object.assign(t, clone(data), { version, updatedAt: at, draft: null, draftRev: t.draftRev + 1 });
       versions.push({ templateId: tid, version, ...clone(data), createdById, createdAt: at });
       return clone(t);

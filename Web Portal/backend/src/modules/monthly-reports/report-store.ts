@@ -354,8 +354,8 @@ export interface ReportStore {
   template(id: string): Promise<TemplateRow | null>;
   /** Makes the template at version 1, and its version 1 row. */
   createTemplate(data: TemplateData, createdById: string | null, readyKey?: string | null): Promise<TemplateRow>;
-  /** Saves the template at `version`, and writes that version's row (one transaction). Its draft goes; draftRev counts. */
-  updateTemplate(id: string, data: TemplateData, version: number, createdById: string | null): Promise<TemplateRow>;
+  /** Saves the template at `version`, and writes that version's row (one transaction). Its draft goes; draftRev counts. Only while draftRev is still `rev`: null (nothing written) when someone changed it meanwhile. */
+  updateTemplate(id: string, rev: number, data: TemplateData, version: number, createdById: string | null): Promise<TemplateRow | null>;
   /** Keeps (or, null, removes) the draft while draftRev is still `rev`, and counts it. Null: someone changed it meanwhile. */
   saveTemplateDraft(id: string, rev: number, draft: TemplateDraft | null): Promise<TemplateRow | null>;
   setTemplateStatus(id: string, status: TemplateStatus): Promise<TemplateRow>;

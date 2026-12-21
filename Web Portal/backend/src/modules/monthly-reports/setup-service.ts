@@ -236,8 +236,9 @@ export function createSetupService(deps: SetupServiceDeps) {
       const lang = input.lang === undefined ? old.lang : langOf(input.lang);
       const sections = input.sections === undefined ? old.sections : cleanSections(input.sections);
       const changed = name !== old.name || lang !== old.lang || JSON.stringify(sections) !== JSON.stringify(old.sections);
-      return { old, template: changed ? await s.updateTemplate(id, { name, lang, sections }, old.version + 1, v.id) : old };
+      return { old, template: changed ? await s.updateTemplate(id, old.draftRev, { name, lang, sections }, old.version + 1, v.id) : old };
     });
+    if (!template) throw await changedMeanwhile(await templateOr404(id));
     if (template !== old) await audit(v, 'template.update', id, { name: template.name, lang: template.lang, version: template.version }, { name: old.name, lang: old.lang, version: old.version });
     const applied = input.applyToOpen === true ? await applyToOpen(v, id) : 0;
     return { template, applied };
@@ -331,10 +332,11 @@ export function createSetupService(deps: SetupServiceDeps) {
       if (!old) throw new NotFoundError('That template doesn’t exist.');
       if (old.draftRev !== input.rev) throw await changedMeanwhile(old);
       const data = contentOf(old, input);
-      const saved = sameContent(data, old) ? (old.draft ? await s.saveTemplateDraft(id, input.rev, null) : old) : await s.updateTemplate(id, data, old.version + 1, v.id);
-      if (!saved) throw await changedMeanwhile(old);
+      const saved = sameContent(data, old) ? (old.draft ? await s.saveTemplateDraft(id, input.rev, null) : old) : await s.updateTemplate(id, input.rev, data, old.version + 1, v.id);
       return { old, saved };
     });
+    // Someone saved a draft (drafts don't take the lock) between the read and the write.
+    if (!saved) throw await changedMeanwhile(await templateOr404(id));
     if (saved.version !== old.version) await audit(v, 'template.publish', id, { name: saved.name, lang: saved.lang, version: saved.version }, { name: old.name, lang: old.lang, version: old.version });
     const applied = input.applyToOpen === true ? await applyToOpen(v, id) : 0;
     return { template: await withCount(saved), applied };

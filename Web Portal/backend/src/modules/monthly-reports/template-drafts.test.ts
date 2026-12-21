@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
+import type { ReportStore } from './report-store';
 import { createSetupService, type SetupViewer } from './setup-service';
 import { READY_KEYS } from './ready-templates';
 import type { TemplateSection } from './template-rules';
@@ -13,7 +14,7 @@ const report = (id: string, status: MemoryReportSeed['status']): MemoryReportSee
 
 let mem: ReturnType<typeof createMemoryReportStore>;
 let audits: string[];
-const svc = () => createSetupService({ store: mem.store, zone: 'Asia/Muscat', now: () => new Date('2026-12-21T08:00:00Z'), audit: async (e) => void audits.push(e.action) });
+const svc = (store: ReportStore = mem.store) => createSetupService({ store, zone: 'Asia/Muscat', now: () => new Date('2026-12-21T08:00:00Z'), audit: async (e) => void audits.push(e.action) });
 
 beforeEach(() => {
   audits = [];
@@ -78,6 +79,29 @@ describe('Draft and publish', () => {
     // The newest copy opened: now it can be published, and an editor still holding the older one is told again.
     await svc().publishTemplate(omar, 'tpl', { rev: 1 });
     await expect(svc().saveDraft(amal, 'tpl', { rev: 1, name: 'Late' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('was changed after you opened it') });
+  });
+
+  it.each(['publishTemplate', 'updateTemplate'] as const)('a draft saved in the very moment of %s isn’t thrown away: nothing is published', async (how) => {
+    const mine = { name: 'By Amal', lang: 'en' as const, sections: V2, byId: 'amal', at: new Date('2027-04-01T06:00:00Z') };
+    // Between the read of the template and the write of its next version.
+    const raced: ReportStore = {
+      ...mem.store,
+      withSetupLock: (work) =>
+        mem.store.withSetupLock((s) =>
+          work({
+            ...s,
+            template: async (id) => {
+              const t = await s.template(id);
+              await s.saveTemplateDraft(id, t!.draftRev, mine);
+              return t;
+            },
+          }),
+        ),
+    };
+    const before = JSON.stringify(mem.versions());
+    await expect(svc(raced)[how](omar, 'tpl', { rev: 0, name: 'By Omar' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('Amal Haddad changed this template') });
+    expect(JSON.stringify(mem.versions())).toBe(before);
+    expect((await svc().getTemplate(omar, 'tpl')).draft).toMatchObject({ name: 'By Amal' });
   });
 
   it('an older page (PUT without drafts) never throws a draft away', async () => {

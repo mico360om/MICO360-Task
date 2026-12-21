@@ -242,11 +242,12 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
         return templateOf(made);
       });
     },
-    async updateTemplate(id, data, version, createdById) {
+    async updateTemplate(id, rev, data, version, createdById) {
       return inTx(prisma, tx, async (t) => {
-        const saved = await t.reportTemplate.update({ where: { id }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: { increment: 1 } }, select: TEMPLATE });
+        const { count } = await t.reportTemplate.updateMany({ where: { id, draftRev: rev }, data: { name: data.name, lang: data.lang, sections: json(data.sections), version, ...NO_DRAFT, draftRev: rev + 1 } });
+        if (!count) return null;
         await t.reportTemplateVersion.create({ data: { templateId: id, version, name: data.name, lang: data.lang, sections: json(data.sections), createdById } });
-        return templateOf(saved);
+        return templateOf(await t.reportTemplate.findUniqueOrThrow({ where: { id }, select: TEMPLATE }));
       });
     },
     async saveTemplateDraft(id, rev, draft) {
