@@ -133,7 +133,7 @@ describe('Client portal: the shell and home', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Your projects' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Language: English' }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'العربية' }));
-    await waitFor(() => expect(currentLang()).toBe('ar'));
+    await waitFor(() => expect(currentLang()).toBe('ar'), { timeout: 15000 }); // the Arabic texts load on demand
     expect(document.documentElement.dir).toBe('rtl');
     expect(await screen.findByRole('heading', { level: 1, name: 'مشاريعك' })).toBeInTheDocument();
     await waitFor(() => expect(prefCalls).toContain('PUT'));
@@ -1072,7 +1072,7 @@ describe('Client portal: routing', () => {
   it('staff opening the portal go to their dashboard', async () => {
     signInAs(['EMPLOYEE']);
     renderAt('/portal/projects/p1/progress');
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dashboard'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dashboard'), { timeout: 15000 }); // the staff app is loaded on demand
     expect(api.project).not.toHaveBeenCalled();
     expect(api.me).not.toHaveBeenCalled();
     // The staff app this opens asks the server for its shell and dashboard. Under a loaded machine those requests

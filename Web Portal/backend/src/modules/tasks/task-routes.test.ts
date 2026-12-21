@@ -1611,12 +1611,12 @@ describe('Offline clash checks — a task edit made offline (base values)', () =
 
   it('due dates compare as calendar days, as the API sends them', async () => {
     const { mine, theirs, put } = await clashApp();
-    const set = await put(theirs, { dueDate: '2026-12-20' });
+    const set = await put(theirs, { dueDate: '2099-12-20' });
     const seen = set.json().data.dueDate as string; // what the other page now shows
-    expect((await put(mine, { dueDate: '2026-12-22', base: { dueDate: seen } })).statusCode).toBe(200);
-    const clash = await put(mine, { dueDate: '2026-12-23', base: { dueDate: '2026-12-20' } });
+    expect((await put(mine, { dueDate: '2099-12-22', base: { dueDate: seen } })).statusCode).toBe(200);
+    const clash = await put(mine, { dueDate: '2099-12-23', base: { dueDate: '2099-12-20' } });
     expect(clash.statusCode).toBe(409);
-    expect(clash.json().error.clashes[0]).toMatchObject({ field: 'dueDate', theirs: '2026-12-22T00:00:00.000Z' });
+    expect(clash.json().error.clashes[0]).toMatchObject({ field: 'dueDate', theirs: '2099-12-22T00:00:00.000Z' });
   });
 
   it('no base → old behaviour (last write wins, no clash check)', async () => {
