@@ -525,6 +525,12 @@ await block('C. The pages in English and Arabic at 390, 768 and 1440 px (the Bir
             await page.locator('[data-birthday-preview] iframe').scrollIntoViewIfNeeded();
             await sleep(900);
             check(`the email preview is drawn at ${tag}`, (await page.frameLocator('[data-birthday-preview] iframe').locator('body').innerText()).includes('Contoso'));
+            const seen = await page.frameLocator('[data-birthday-preview] iframe').locator('h1, h2').first().evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              return { left: r.left, right: r.right, top: r.top, w: innerWidth, h: innerHeight, sw: document.documentElement.scrollWidth };
+            });
+            check(`…and in view at ${tag}`, seen.left >= 0 && seen.right <= seen.w && seen.top < seen.h && seen.sw <= seen.w, JSON.stringify(seen));
+            await page.screenshot({ path: path.join(OUT, `D-email-preview-${tag}.png`) });
             await page.evaluate(() => window.scrollTo(0, 0));
             await sleep(200);
           }
