@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Badge, type BadgeTone } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
 import { FieldLabel, FieldError, fieldClass } from '../ui/Field';
-import { PROVIDER_PRESETS, sendsUnencrypted, type AiConfig, type ProviderPlatform, type ProviderPreset, type RedactedProvider } from '../../api/ai';
-import { AI_CONFIG_KEY, ProviderBadge, errMsg, failed, type SectionProps } from './shared';
+import { PROVIDER_PRESETS, sendsUnencrypted, type AiConfig, type AiModel, type ProviderPlatform, type ProviderPreset, type RedactedProvider } from '../../api/ai';
+import { AI_CONFIG_KEY, PartHeading, ProviderBadge, Switch, TOUCH, errMsg, failed, type SectionProps } from './shared';
+import { keyMissing, providerState, type ProviderState } from './overview';
 import { msg, plural, t } from '../../lib/i18n';
 import { relativeTimeL } from '../../lib/i18n/day-words-l10n';
 
@@ -16,7 +19,7 @@ function UnencryptedNote({ url }: { url: string }) {
 /** The admin's note for a ready-made service (MICO360 AI: which Connect API it targets, which capabilities). */
 function PresetHelp({ preset }: { preset: string | null | undefined }) {
   const help = PROVIDER_PRESETS.find((x) => x.id === preset)?.help;
-  return help ? <p className="text-xs leading-snug text-ink-3">{t(help)}</p> : null;
+  return help ? <p className="text-xs leading-snug text-ink-2">{t(help)}</p> : null;
 }
 
 /** MICO360 AI by its preset or its address, as the server decides it (review minor 8). */
@@ -117,30 +120,62 @@ function PlatformFacts({ provider: p }: { provider: RedactedProvider }) {
   );
 }
 
-/** The services that supply models: one card each, then the form that connects another. */
-export function ProvidersSection({ config, apply, api }: SectionProps) {
+/** Opens the form's first field (it is below the cards on a narrower screen). */
+function toConnectForm() {
+  const field = document.getElementById('ap-preset');
+  field?.scrollIntoView?.({ block: 'center' });
+  field?.focus({ preventScroll: true });
+}
+
+/** The services that supply models: a card each, with the form that connects another beside them (below, on a narrower screen). */
+export function ProvidersSection({ config, apply, api, onSeeModels }: SectionProps & { onSeeModels: (providerId: string) => void }) {
+  const any = config.providers.length > 0;
   return (
     <section aria-labelledby="ai-providers-h">
-      <div className="mb-3">
-        <h2 id="ai-providers-h" className="font-display text-lg font-bold text-ink">
-          {t('Providers & API access')}</h2>
-        <p className="text-sm text-ink-2">
-          {t('The services that supply models. Each one’s models load by themselves and are checked again every day. API keys are stored encrypted and never shown again.')}</p>
-      </div>
+      <PartHeading
+        id="ai-providers-h"
+        title={t('Providers & API access')}
+        action={
+          any ? (
+            <Button size="sm" variant="secondary" className={`xl:hidden ${TOUCH}`} onClick={toConnectForm}>
+              {t('Connect another')}
+            </Button>
+          ) : null
+        }
+      >
+        {t('The services that supply models. Each one’s models load by themselves and are checked again every day. API keys are stored encrypted and never shown again.')}
+      </PartHeading>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        {config.providers.map((p) => (
-          <ProviderCard key={p.id} provider={p} apply={apply} api={api} />
-        ))}
-        {config.providers.length === 0 ? <p className="text-sm text-ink-3">{t('No providers yet. Connect one below.')}</p> : null}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        {any ? (
+          <ul aria-label={t('Connected providers')} className="grid items-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
+            {config.providers.map((p) => (
+              <li key={p.id} className="min-w-0">
+                <ProviderCard provider={p} models={config.models.filter((m) => m.providerId === p.id)} apply={apply} api={api} onSeeModels={() => onSeeModels(p.id)} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            titleAs="h3"
+            title={t('Connect your first AI provider')}
+            description={t('Pick the service and paste its key. Its models load by themselves, and a recommended one is switched on so the AI features work.')}
+          />
+        )}
+        <ConnectProviderForm config={config} apply={apply} api={api} />
       </div>
-
-      <ConnectProviderForm config={config} apply={apply} api={api} />
     </section>
   );
 }
 
-function ProviderCard({ provider: p, apply, api }: { provider: RedactedProvider } & Omit<SectionProps, 'config'>) {
+const STATE: Record<ProviderState, { label: string; tone: BadgeTone }> = {
+  ok: { label: msg('Working'), tone: 'success' },
+  new: { label: msg('Not checked yet'), tone: 'neutral' },
+  problem: { label: msg('Problem'), tone: 'danger' },
+  off: { label: msg('Switched off'), tone: 'neutral' },
+};
+
+function ProviderCard({ provider: p, models, apply, api, onSeeModels }: { provider: RedactedProvider; models: AiModel[]; onSeeModels: () => void } & Omit<SectionProps, 'config'>) {
   const qc = useQueryClient();
   const [sync, setSync] = useState<{ msg: string; error?: boolean } | null>(null);
   const [editKey, setEditKey] = useState(false);
@@ -183,47 +218,54 @@ function ProviderCard({ provider: p, apply, api }: { provider: RedactedProvider 
     },
   });
 
-  const status = p.lastSyncError
-    ? { text: t('Couldn’t load the models: {reason}', { reason: p.lastSyncError }), tone: 'text-danger' }
-    : p.lastSyncedAt
-      ? { text: t('Models updated {when}', { when: relativeTimeL(p.lastSyncedAt) }), tone: 'text-ink-3' }
-      : { text: t('Models not loaded yet'), tone: 'text-ink-3' };
+  const state = STATE[providerState(p)];
+  const on = models.filter((m) => m.enabled).length;
+  const hasHelp = PROVIDER_PRESETS.some((x) => x.id === p.preset && x.help);
 
   return (
-    <div data-provider={p.id} className="card flex flex-col gap-3 p-4">
-      <div className="flex items-start justify-between gap-2">
+    <div id={`ai-provider-${p.id}`} data-provider={p.id} tabIndex={-1} className="card flex scroll-mt-24 flex-col gap-3 p-4 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span dir="auto" className="truncate font-semibold text-ink">{p.name}</span>
-            <ProviderBadge provider={p} />
-            {!p.enabled ? (
-              <span className="rounded-md bg-danger/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-danger">{t('Disabled')}</span>
-            ) : null}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 dir="auto" className="min-w-0 break-words font-semibold text-ink">{p.name}</h3>
+            <Badge tone={state.tone} dot>{t(state.label)}</Badge>
           </div>
-          <p dir="ltr" className="mt-0.5 truncate text-start font-mono text-xs text-ink-2">{p.apiBaseUrl}</p>
+          <p title={p.apiBaseUrl} className="mt-0.5 truncate font-mono text-xs text-ink-2"><span dir="ltr">{p.apiBaseUrl}</span></p>
           <UnencryptedNote url={p.apiBaseUrl} />
-          <PresetHelp preset={p.preset} />
         </div>
-        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-ink-2">
-          <input
-            type="checkbox"
-            className="accent-brand"
-            checked={p.enabled}
-            aria-label={p.enabled ? t('Disable provider {name}', { name: p.name }) : t('Enable provider {name}', { name: p.name })}
-            onChange={(e) => mToggle.mutate(e.target.checked)}
-          />
-          {t('Enabled')}</label>
+        <Switch on={p.enabled} label={t('Use {name}', { name: p.name })} disabled={mToggle.isPending} onChange={(v) => mToggle.mutate(v)} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
-        <span className="text-ink-3">{t('API key:')}</span>
-        {p.hasApiKey ? <span dir="ltr" className="font-mono">{p.apiKeyHint}</span> : <span className="italic text-ink-3">{t('not set')}</span>}
-        {!editKey ? (
-          <button type="button" className="text-brand hover:underline" onClick={() => setEditKey(true)}>
-            {p.hasApiKey ? t('Replace') : t('Add key')}
-          </button>
-        ) : null}
-      </div>
+      {p.lastSyncError ? (
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">{t('Couldn’t load the models: {reason}', { reason: p.lastSyncError })}</p>
+      ) : keyMissing(p) ? (
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-xs font-medium text-danger">{t('This service needs an API key: add one below.')}</p>
+      ) : null}
+
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-xs text-ink-2">{t('Service')}</dt>
+        <dd><ProviderBadge provider={p} /></dd>
+        <dt className="text-xs text-ink-2">{t('Models')}</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2 text-ink">
+          {plural(models.length, { one: '{on} on · {count} model', other: '{on} on · {count} models' }, { on })}
+          {models.length > 0 ? (
+            <button type="button" className="text-xs font-medium text-brand hover:underline" aria-label={t('See the models of {name}', { name: p.name })} onClick={onSeeModels}>
+              {t('See models')}
+            </button>
+          ) : null}
+        </dd>
+        <dt className="text-xs text-ink-2">{t('Last loaded')}</dt>
+        <dd className="text-ink">{p.lastSyncedAt ? relativeTimeL(p.lastSyncedAt) : t('Models not loaded yet')}</dd>
+        <dt className="text-xs text-ink-2">{t('API key')}</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2 text-ink">
+          {p.hasApiKey ? <span dir="ltr" className="font-mono text-xs">{p.apiKeyHint}</span> : <span>{t('not set')}</span>}
+          {!editKey ? (
+            <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setEditKey(true)}>
+              {p.hasApiKey ? t('Replace') : t('Add key')}
+            </button>
+          ) : null}
+        </dd>
+      </dl>
 
       {editKey ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -234,31 +276,36 @@ function ProviderCard({ provider: p, apply, api }: { provider: RedactedProvider 
             aria-label={t('API key for {name}', { name: p.name })}
             placeholder={t('Paste new API key')}
             onChange={(e) => setKey(e.target.value)}
-            className={fieldClass(false, 'min-w-0 flex-1')}
+            className={fieldClass(false, 'min-w-0 flex-1 basis-40')}
           />
-          <Button size="sm" loading={mSaveKey.isPending} disabled={!key.trim()} onClick={() => mSaveKey.mutate(key.trim())}>
+          <Button size="sm" className={TOUCH} loading={mSaveKey.isPending} disabled={!key.trim()} onClick={() => mSaveKey.mutate(key.trim())}>
             {t('Save')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => { setEditKey(false); setKey(''); }}>
+          <Button size="sm" variant="ghost" className={TOUCH} onClick={() => { setEditKey(false); setKey(''); }}>
             {t('Cancel')}</Button>
         </div>
       ) : null}
 
-      <p className={`text-xs ${status.tone}`}>{status.text}</p>
       <PlatformFacts provider={p} />
+      {hasHelp ? (
+        <details className="text-xs text-ink-2">
+          <summary className="cursor-pointer select-none font-medium text-ink-2 hover:text-ink touch-wide:py-3">{t('About this service')}</summary>
+          <div className="mt-1"><PresetHelp preset={p.preset} /></div>
+        </details>
+      ) : null}
       {problem ? <p role="alert" className="text-xs font-medium text-danger">{problem}</p> : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-        <div aria-live="polite" className={`text-xs ${sync?.error ? 'text-danger' : 'text-ink-2'}`}>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <div aria-live="polite" className={`min-w-0 text-xs ${sync?.error ? 'text-danger' : 'text-ink-2'}`}>
           {/* A failed refresh shows once: in the status line above, as soon as the card has it. */}
           {mSync.isPending ? t('Loading the models…') : sync?.error && p.lastSyncError ? null : sync?.msg}
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" loading={mSync.isPending} onClick={() => { setSync(null); mSync.mutate(); }}>
+          <Button size="sm" variant="secondary" className={TOUCH} loading={mSync.isPending} onClick={() => { setSync(null); mSync.mutate(); }}>
             {t('Refresh models')}</Button>
           <Button
             size="sm"
             variant="ghost"
-            className="text-danger"
+            className={`!text-danger ${TOUCH}`}
             aria-label={t('Delete {name}', { name: p.name })}
             loading={mRemove.isPending}
             onClick={() => { if (confirm(t('Remove provider “{name}” and all its models?', { name: p.name }))) mRemove.mutate(); }}
@@ -313,7 +360,7 @@ function ConnectProviderForm({ config, apply, api }: SectionProps) {
       setErrors({});
       if (!added) return;
       if (added.lastSyncError) {
-        setNotice(t('Connected to {name}, but its models couldn’t be loaded: {reason} You can add models by name below.', { name: added.name, reason: added.lastSyncError }));
+        setNotice(t('Connected to {name}, but its models couldn’t be loaded: {reason} You can add models by name under Models.', { name: added.name, reason: added.lastSyncError }));
         return;
       }
       const own = c.models.filter((m) => m.providerId === added.id);
@@ -339,9 +386,9 @@ function ConnectProviderForm({ config, apply, api }: SectionProps) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="card mt-3 flex flex-col gap-3 p-4">
-      <h3 className="text-sm font-semibold text-ink">{t('Connect a provider')}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={submit} noValidate className="card flex flex-col gap-3 p-4">
+      <h3 className="font-display text-base font-semibold text-ink">{t('Connect a provider')}</h3>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor="ap-preset">{t('Service')}</FieldLabel>
           <select id="ap-preset" value={presetId} onChange={(e) => choose(e.target.value as ProviderPreset['id'])} className={fieldClass(false)}>
@@ -402,9 +449,9 @@ function ConnectProviderForm({ config, apply, api }: SectionProps) {
           ) : (
             <>
               <span className="text-sm font-medium text-ink">{t('Address')}</span>
-              <p className="flex min-h-[2.375rem] flex-wrap items-center gap-x-2 text-sm text-ink-2">
+              <p className="flex min-h-[2.375rem] flex-wrap items-center gap-x-2 text-sm text-ink-2 xl:min-h-0">
                 <span dir="ltr" className="break-all font-mono text-xs">{url}</span>
-                <button type="button" className="text-xs text-brand hover:underline" onClick={() => setChangeUrl(true)}>
+                <button type="button" className="text-xs font-medium text-brand hover:underline" onClick={() => setChangeUrl(true)}>
                   {t('Change')}</button>
               </p>
             </>
