@@ -138,8 +138,8 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
   });
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<'all' | 'ACTIVE' | 'ARCHIVED'>('all');
-  const wanted = search.trim().toLocaleLowerCase();
-  const shown = templates.filter((x) => (show === 'all' || x.status === show) && (!wanted || x.name.toLocaleLowerCase().includes(wanted)));
+  const wanted = search.trim().toLocaleLowerCase('en');
+  const shown = templates.filter((x) => (show === 'all' || x.status === show) && (!wanted || x.name.toLocaleLowerCase('en').includes(wanted)));
   return (
     <>
       <ReadyTemplates startOpen={!templates.some((x) => x.readyKey)} onNotice={onNotice} />

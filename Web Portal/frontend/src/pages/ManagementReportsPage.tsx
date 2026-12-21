@@ -16,6 +16,7 @@ import { dateTimeText, dayKeyIn } from '../lib/i18n/day-words-l10n';
 import { fmtNumber } from '../lib/i18n/format';
 import { plural, t } from '../lib/i18n';
 import { scopeWord, stateTone, stateWord } from '../lib/management-reports';
+import { OVERDUE_CLASS } from '../lib/colour-classes';
 import { addMonths, monthLabel } from '../lib/monthly-reports';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -64,8 +65,8 @@ function StatusPanel() {
         { key: 'departments', label: t('Departments reporting'), value: c.departments },
         { key: 'submitted', label: t('Submitted'), value: c.submitted, hint: t('Handed in, under review or approved') },
         { key: 'pending', label: t('Pending'), value: c.pending, hint: t('Not handed in yet, or returned') },
-        { key: 'overdue', label: t('Overdue'), value: c.overdue, hint: t('Pending and past the due day'), ...(c.overdue ? { tone: 'text-danger' } : {}) },
-        { key: 'approved', label: t('Approved'), value: c.approved, ...(c.approved ? { tone: 'text-success' } : {}) },
+        { key: 'overdue', label: t('Overdue'), value: c.overdue, hint: t('Pending and past the due day'), ...(c.overdue ? { tone: OVERDUE_CLASS.text } : {}) },
+        { key: 'approved', label: t('Approved'), value: c.approved },
       ]
     : [];
   return (

@@ -18,7 +18,8 @@
 // (i) monthly reports: the admin makes a template and an assignment (Alpha project PA, ana submits); the cycle sweep opens the
 //     month (a test server with MONTHLY_REPORTS_SWEEP_MS=1500 MONTHLY_REPORTS_SPREAD_MS=0); people not on the assignment
 //     (ben, bob, cat, gus) get 403/404 on every report and management-report route, a foreign pick 403, and Beta sees no
-//     Alpha marker in the lists, reports or PDFs.
+//     Alpha marker in the lists, reports or PDFs. Since 21 Dec: drafts and restore, ready-made templates, the approval, note,
+//     cards and distribution preview are asked too, and Beta's own report and cards hold nothing of Alpha.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -411,6 +412,33 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
     const setupUrls = ['/monthly-reports/templates', '/monthly-reports/assignments', '/monthly-reports/options', `/monthly-reports/settings/company:${CO.A}`];
     ck('(i) the setup (templates, assignments, options, settings) is admin-only: ben → 403', (await Promise.all(setupUrls.map((u) => c.call(tokens.ben, 'GET', u)))).every((r) => r.status === 403));
     ck('(i) ben can’t make a template or an assignment', (await c.call(tokens.ben, 'POST', '/monthly-reports/templates', { name: 'x' })).status === 403 && (await c.call(tokens.ben, 'POST', '/monthly-reports/assignments', {})).status === 403);
+    {
+      const T = `/monthly-reports/templates/${tplId}`;
+      const setup = [
+        ['GET', '/monthly-reports/templates/ready'],
+        ['POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }],
+        ['GET', T],
+        ['GET', `${T}/versions`],
+        ['PUT', `${T}/draft`, { rev: 0, name: 'x' }],
+        ['POST', `${T}/draft/discard`, { rev: 0 }],
+        ['POST', `${T}/publish`, { rev: 0 }],
+        ['POST', `${T}/versions/1/restore`, { rev: 0 }],
+        ['POST', `/monthly-reports/settings/company:${CO.A}/preview`, {}],
+        ['PUT', `/monthly-reports/settings/company:${CO.A}`, {}],
+        ['GET', `/management-reports/overview?scopeKey=company:${CO.A}&month=${month}`],
+        ['GET', `/management-reports/overview?scopeKey=all&month=${month}`],
+      ];
+      for (const who of ['ana', 'ben', 'gus']) {
+        const bad = [];
+        for (const [m, u, b] of setup) {
+          const x = await c.call(tokens[who], m, u, b);
+          if (x.status !== 403) bad.push(`${m} ${u} → ${x.status}`);
+        }
+        ck(`(i) ${who} is refused (403) on templates, drafts, ready-made ones, the settings preview and the cards`, bad.length === 0, bad.join('; '));
+      }
+      const beta = await adminCall('GET', `/management-reports/overview?scopeKey=company:${CO.B}&month=${month}`);
+      ck('(i) Beta’s cards count nothing of Alpha', beta.status === 200 && beta.json?.data?.expected === 0 && !textOf(beta).includes('ZZALPHA'), textOf(beta).slice(0, 200));
+    }
     // A foreign pick: 403 on the list, the report and the management reports.
     for (const [who, pick] of [['ana', CO.B], ['ben', CO.A], ['gus', CO.A]]) {
       const h = { 'x-company-id': pick };
@@ -428,6 +456,15 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
     ck('(i) the admin builds Alpha’s management report', built.status === 201 && !!mid, `${built.status} ${textOf(built).slice(0, 300)}`);
     if (mid) {
       const M = `/management-reports/${mid}`;
+      ck('(i) a draft is for administrators only: ana (on the list) → 404', (await c.call(tokens.ana, 'GET', M)).status === 404 && (await c.call(tokens.ana, 'GET', `${M}/pdf`)).status === 404);
+      const rev = (await adminCall('GET', M)).json?.data?.rev;
+      const okd = await adminCall('POST', `${M}/approve`, { rev });
+      ck('(i) the admin approves it', okd.status === 200, `${okd.status} ${textOf(okd).slice(0, 200)}`);
+      // Beta's own consolidated report (when it has something to report) and All companies' preview name no one of Alpha's to Beta.
+      const own = await adminCall('POST', '/management-reports/build', { scopeKey: `company:${CO.B}`, month });
+      ck('(i) a report for Beta holds nothing of Alpha', (own.status === 409 || own.status === 201) && !textOf(own).includes('ZZALPHA') && (own.status !== 201 || !textOf(await adminCall('GET', `/management-reports/${own.json.data.id}`)).includes('ZZALPHA')), `${own.status} ${textOf(own).slice(0, 200)}`);
+      const plan = await adminCall('GET', `${M}/distribution`);
+      ck('(i) Alpha’s distribution preview names nobody of Beta', plan.status === 200 && plan.json.data.people.length > 0 && !plan.json.data.people.some((p) => [PE.ben, PE.gus].includes(p.userId)), textOf(plan).slice(0, 300));
       ck('(i) ana (on the list) opens it and its PDF', (await c.call(tokens.ana, 'GET', M)).status === 200 && (await c.call(tokens.ana, 'GET', `${M}/pdf`)).status === 200);
       for (const who of ['ben', 'bob', 'gus', 'cat']) {
         const bad = [];
@@ -436,6 +473,9 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
           ['GET', `${M}/versions`],
           ['GET', `${M}/pdf`],
           ['PUT', `${M}/summary`, { summary: {} }],
+          ['PUT', `${M}/notes`, { note: 'x', rev: 0 }],
+          ['POST', `${M}/approve`, { rev: 0 }],
+          ['GET', `${M}/distribution`],
           ['POST', `${M}/summary/regenerate`, { lang: 'en' }],
           ['POST', `${M}/send`, {}],
           ['POST', '/management-reports/build', { scopeKey: `company:${CO.A}`, month }],

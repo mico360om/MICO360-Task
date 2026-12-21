@@ -20,6 +20,9 @@
 //      the one charged); a reopened, changed and re-approved report then gets an automatic version WITH the AI's
 //      wording (one AI call), while All companies (switch off) stays plain.
 //   F. History and Trends; a non-writer (a project member) and a company Manager get 404 everywhere.
+//   H. (21 Dec 2026) A ready-made template, imported and used with no editing; the cards' numbers; the 12 sections; one
+//      company never seeing another's; the PDF in both languages; automatic sending switched on through its preview, due
+//      before the approval (one notice, no email) and sent once after it; the history; a PDF too large to attach.
 //   G. The pages in English and Arabic at 390, 768 and 1440 px: axe (no serious or critical), no sideways scrolling,
 //      screenshots named <page>-<lang>-<width>-<MR_SHOT_TAG>.png (default "before"; MR_SHOT_TAG=after for the design pass).
 //
@@ -43,9 +46,13 @@ const KILL = process.env.MR_KILL || 'C:/mico-dev/db/mreport-kill.sh';
 const AI_PORT = Number(process.env.MR_AI_PORT || 4778);
 const AI = `http://127.0.0.1:${AI_PORT}/v1`;
 const NAME = 'e2e';
-const MAIL = `C:/mico-dev/tmp/mreport/srv-${NAME}/mail`;
-const FILES = 'C:/mico-dev/tmp/mreport/e2e-report-files';
-const OUT = path.resolve(process.env.MR_E2E_OUT || 'C:/mico-dev/tmp/mreport/screens');
+// Where MR_SRV writes (its srv-<name> folder), the screens and the report files.
+const TMP = process.env.MR_TMP || 'C:/mico-dev/tmp/mreport';
+const MAIL = `${TMP}/srv-${NAME}/mail`;
+const FILES = `${TMP}/e2e-report-files`;
+const OUT = path.resolve(process.env.MR_E2E_OUT || `${TMP}/screens`);
+/** The default day a consolidated report is put together and sent on. */
+const SEND_DAY = 10;
 // G's screenshots end in -<MR_SHOT_TAG>.png (default 'before'). Any other tag (the design pass's 'after') keeps the folder,
 // so the 'before' set stays beside the new one; only the default run starts from an empty folder.
 const SHOT_TAG = (process.env.MR_SHOT_TAG || 'before').replace(/[^A-Za-z0-9_-]/g, '') || 'before';
@@ -111,14 +118,14 @@ try {
 const fakeAi = spawn(process.execPath, [path.join(here, 'fake-ai-server.mjs'), '--port', String(AI_PORT)], { stdio: 'ignore' });
 const aiCalls = async () => (await (await fetch(`http://127.0.0.1:${AI_PORT}/calls`)).json()).kinds?.['monthly-summary'] ?? 0;
 
-function startServer(offset, { keep } = {}) {
+function startServer(offset, { keep, more = [] } = {}) {
   try {
     execFileSync('bash', [KILL, String(PORT)], { stdio: 'ignore' });
   } catch {
     /* nothing to stop */
   }
   const env = { ...process.env, MR_HP: String(PORT), ...(keep ? { MR_KEEP_DB: '1' } : {}) };
-  const extra = [`MONTHLY_REPORTS_CLOCK_OFFSET_MS=${offset}`, 'MONTHLY_REPORTS_SWEEP_MS=3000', 'MONTHLY_REPORTS_SPREAD_MS=0', 'ADMIN_TWO_STEP=off', `MONTHLY_REPORT_FILES_DIR=${FILES}`];
+  const extra = [`MONTHLY_REPORTS_CLOCK_OFFSET_MS=${offset}`, 'MONTHLY_REPORTS_SWEEP_MS=3000', 'MONTHLY_REPORTS_SPREAD_MS=0', 'ADMIN_TWO_STEP=off', `MONTHLY_REPORT_FILES_DIR=${FILES}`, ...more];
   // The mail folder survives a restart (mreport-srv.sh clears it): keep a copy of what was sent.
   const saved = keep && fs.existsSync(MAIL) ? fs.readdirSync(MAIL).map((f) => [f, fs.readFileSync(path.join(MAIL, f))]) : [];
   console.log(execFileSync('bash', [SRV, NAME, DBP, ...extra], { env, encoding: 'utf8', timeout: 600_000 }).trim());
@@ -156,7 +163,7 @@ const must = (r, what) => {
   if (r.status >= 300) throw new Error(`${what}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
   return r.body?.data;
 };
-const MR_TYPES = /^MONTHLY_REPORT_|^MANAGEMENT_REPORT_READY$/;
+const MR_TYPES = /^MONTHLY_REPORT_|^MANAGEMENT_REPORT_(READY|APPROVAL)$/;
 const notices = async (s, type) => (must(await api(s, 'GET', '/notifications?limit=100'), 'notices') ?? []).filter((x) => (type ? x.type === type : MR_TYPES.test(x.type)));
 const mails = () => (fs.existsSync(MAIL) ? fs.readdirSync(MAIL).filter((f) => f.endsWith('.txt')).map((f) => fs.readFileSync(path.join(MAIL, f), 'utf8')) : []);
 
@@ -220,6 +227,39 @@ async function axeCheck(page, name, selector) {
 const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const fieldset = (page, legend) => page.locator('fieldset').filter({ has: page.locator('legend', { hasText: legend }) }).first();
 
+let readyTemplates = [];
+await block('A. Ready-made templates: preview, Import all seven, published and ready to assign', async () => {
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/admin/monthly-reports`);
+  await page.locator('[data-ready]').first().waitFor({ timeout: 20000 });
+  check('the panel offers seven, open while none is imported', (await page.locator('[data-ready]').count()) === 7);
+  await shot(page, 'A0-ready-panel');
+  await page.locator('[data-ready="hr"]').getByRole('button', { name: /^Preview/ }).click();
+  const dialog = page.locator('[data-template-dialog]');
+  await dialog.waitFor({ timeout: 10000 });
+  await dialog.locator('summary').first().click();
+  check('the preview says where its sections go in the management report', /HR and manpower/.test(await dialog.innerText()));
+  await shot(page, 'A0-ready-preview');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  check('nothing is imported by looking', must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 0);
+  await page.getByRole('button', { name: 'Import all seven' }).click();
+  check('“7 templates imported. They are published and ready to assign.”', !!(await until(async () => (await page.getByText('7 templates imported. They are published and ready to assign.').count()) > 0)));
+  readyTemplates = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
+  check('seven templates, version 1, active, with no draft', readyTemplates.length === 7 && readyTemplates.every((x) => x.version === 1 && x.status === 'ACTIVE' && !x.draft && x.readyKey), JSON.stringify(readyTemplates.map((x) => [x.name, x.version, x.status, x.readyKey])));
+  check('the button then says all seven are imported, and is off', !!(await until(async () => page.getByRole('button', { name: 'All seven are imported' }).isDisabled(), 8000)));
+  await page.locator('[data-ready-templates]').getByText('Arabic', { exact: true }).click();
+  await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 7);
+  await page.getByRole('button', { name: 'Import all seven' }).click();
+  check('the Arabic seven too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 14)));
+  const again = must(await api(S.admin, 'POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }), 'again');
+  const now = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
+  const first = readyTemplates.find((x) => /^hr\b/.test(x.readyKey));
+  check('importing one again makes a second copy and leaves the first as it was', now.length === 15 && again.made[0].name !== first.name && JSON.stringify(now.find((x) => x.id === first.id).sections) === JSON.stringify(first.sections), again.made[0]?.name);
+  await shot(page, 'A0-ready-imported');
+  await ctx.close();
+});
+
+
 let template = null;
 let numberField = null;
 await block('A. The administrator builds a template in the browser', async () => {
@@ -239,9 +279,59 @@ await block('A. The administrator builds a template in the browser', async () =>
   const field = first.locator('[data-field-editor]').last();
   await field.getByLabel('Field label').fill('Snags closed');
   await field.getByLabel('Target (optional)').fill('20');
-  await page.getByRole('button', { name: 'Save template' }).click();
-  check('Save template says “Saved as version 2.”', !!(await until(async () => (await page.getByText('Saved as version 2.').count()) > 0)));
-  await shot(page, 'A1-template-builder-saved');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  check('Save draft says reports still use version 1', !!(await until(async () => (await page.getByText('Draft saved. Reports use version 1 until you publish.').count()) > 0)));
+  const mineOf = async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').find((x) => x.name === TEMPLATE_NAME);
+  const kept = await mineOf();
+  check('…on the server: version 1 without the field, and a draft with it', kept.version === 1 && !JSON.stringify(kept.sections).includes('Snags closed') && JSON.stringify(kept.draft).includes('Snags closed'));
+  const late = await api(S.admin, 'PUT', `/monthly-reports/templates/${kept.id}/draft`, { name: 'Overwritten', rev: Math.max(0, (kept.draftRev ?? kept.rev) - 1) });
+  check('a second administrator’s save on an older copy is refused (409)', late.status === 409, JSON.stringify(late.body));
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Publish', exact: true }).click();
+  check('Publish says “Published as version 2.”', !!(await until(async () => (await page.getByText('Published as version 2.').count()) > 0)));
+  await shot(page, 'A1-template-builder-published');
+
+  // Drag and drop with the mouse, back with the up button, then the handle with the keyboard.
+  const order = () => page.locator('[data-section-editor]').evaluateAll((l) => l.map((x) => x.getAttribute('data-section-editor')));
+  const started = await order();
+  await page.getByRole('button', { name: 'Show titles only' }).click();
+  const handle = page.locator('[data-section-editor]').nth(0).getByRole('button', { name: /^Drag/ });
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  const to = await page.locator('[data-section-editor]').nth(1).boundingBox();
+  await page.mouse.move(from.x + 8, from.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y + 30, { steps: 5 });
+  await page.mouse.move(from.x + 8, to.y + to.height - 6, { steps: 12 });
+  await sleep(300);
+  await page.mouse.up();
+  const swapped = async () => {
+    const o = await order();
+    return o[0] === started[1] && o[1] === started[0];
+  };
+  check('dragging the first section below the second swaps them', !!(await until(swapped, 5000)), (await order()).join());
+  await page.locator('[data-section-editor]').nth(1).getByRole('button', { name: /^Move .* up/ }).press('Enter');
+  check('the up button puts it back (keyboard)', !!(await until(async () => (await order()).join() === started.join(), 5000)), (await order()).join());
+  await page.locator('[data-section-editor]').nth(0).getByRole('button', { name: /^Drag/ }).focus();
+  await page.keyboard.press('Space');
+  await sleep(300);
+  await page.keyboard.press('ArrowDown');
+  await sleep(400);
+  await page.keyboard.press('Space');
+  check('the handle works with the keyboard too', !!(await until(swapped, 5000)), (await order()).join());
+  await sleep(400);
+  await page.locator('[data-section-editor]').nth(1).getByRole('button', { name: /^Move .* up/ }).click();
+
+  // Restore: version 1 into the draft; nothing is published by it; the draft is then discarded.
+  await page.getByRole('button', { name: 'Open version 1' }).click();
+  await page.locator('[data-template-dialog]').getByRole('button', { name: 'Restore this version' }).click();
+  check('Restore puts version 1 in the draft', !!(await until(async () => (await page.getByText('Version 1 is now in the draft. Publish it to use it for new reports.').count()) > 0)));
+  const restored = await mineOf();
+  check('…and version 2 stays the published one', restored.version === 2 && !!restored.draft && JSON.stringify(restored.sections).includes('Snags closed') && !JSON.stringify(restored.draft).includes('Snags closed'));
+  await shot(page, 'A1-template-draft');
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Discard draft' }).click();
+  check('Discard draft goes back to version 2', !!(await until(async () => !(await mineOf()).draft)));
   const list = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
   template = list.find((x) => x.name === TEMPLATE_NAME);
   numberField = template?.sections[0].fields.find((f) => f.label === 'Snags closed');
@@ -429,10 +519,14 @@ let built = null;
 await block('D. The administrator builds a new version: the AI’s wording, its slips replaced', async () => {
   const { ctx, page } = await contextFor(S.admin);
   await page.goto(`${BASE}/management-reports`);
-  await page.locator(`[data-management-report="${mgmt.id}"]`).waitFor({ timeout: 20000 });
+  await page.locator(`[data-management-row="${mgmt.id}"]`).waitFor({ timeout: 20000 });
   await shot(page, 'D2-management-list');
   await page.goto(`${BASE}/management-reports/${mgmt.id}`);
   await page.locator('[data-management-report-page]').waitFor({ timeout: 20000 });
+  check('a build is a draft: Approve is there, Send isn’t', (await page.locator('[data-cover]').getAttribute('data-state')) === 'DRAFT' && (await page.getByRole('button', { name: 'Approve', exact: true }).count()) === 1 && (await page.getByRole('button', { name: 'Send to management' }).count()) === 0);
+  const heads = (await page.locator('main h2').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+  const want = ['1. Executive summary', '2. Company-wise performance', '3. Department achievements', '4. Project progress', '5. HR and manpower', '6. Finance', '7. Operations and activities', '8. HSE', '9. Challenges and risks', '10. Pending matters', '11. Management decisions required', '12. Plans and priorities for next month'];
+  check('its 12 sections, numbered and in order', heads.filter((x) => want.includes(x)).join('|') === want.join('|'), heads.join('|'));
   check('the plain automatic version offers “Write AI summary”', !!(await until(async () => (await page.getByRole('button', { name: 'Write AI summary' }).count()) === 1, 15000)));
   await page.getByRole('button', { name: 'Build a new version' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Build', exact: true }).click();
@@ -488,7 +582,8 @@ await block('D. A rebuild with the same figures makes no AI call; the PDF in Eng
 });
 
 // ─────────────────────────────────────────── E. distribution and sending ───────────────────────────────────────────
-await block('E. The distribution list (browser) and Send to management', async () => {
+let planned = [];
+await block('E. The distribution list (browser), the approval and Send to management', async () => {
   const before = mails().length;
   {
     const { ctx, page } = await contextFor(S.admin);
@@ -505,12 +600,51 @@ await block('E. The distribution list (browser) and Send to management', async (
     await card.getByRole('button', { name: 'Save settings' }).click();
     check('Saved.', !!(await until(async () => (await card.getByText('Saved.').count()) > 0)));
     const st = must(await api(S.admin, 'GET', `/monthly-reports/settings/company:${companyId}`), 'settings');
+    // Copies: Sara (staff) and an outside address, which asks first.
+    await fieldset(page, /^CC: staff/).getByRole('checkbox', { name: /^Sara Ahmed/ }).check();
+    await card.getByLabel('Email address').fill('board@northwind.test');
+    await card.getByLabel('Name (optional)').fill('Northwind Board');
+    await card.getByRole('button', { name: 'Add address' }).click();
+    const warn = page.getByRole('alertdialog');
+    check('an outside address warns before it is added', /outside your organisation/.test(await warn.innerText()) && (await card.locator('[data-cc-email]').count()) === 0);
+    await shot(page, 'E1-outside-warning');
+    await warn.getByRole('button', { name: 'Add address' }).click();
+    await card.getByRole('button', { name: 'Save settings' }).click();
+    check('the CC list is saved', !!(await until(async () => {
+      const c = must(await api(S.admin, 'GET', `/monthly-reports/settings/company:${companyId}`), 'settings').cc;
+      return c.userIds.join() === ids.sara && c.emails[0]?.email === 'board@northwind.test';
+    })));
     check('the list is Hana and Mariam only; automatic sending stays off', !st.distribution.admins && !st.distribution.managers && st.distribution.userIds.length === 2 && st.autoSend === false, JSON.stringify(st));
     await shot(page, 'E1-settings-saved');
     await page.goto(`${BASE}/management-reports/${built.id}`);
+    const early = await api(S.admin, 'POST', `/management-reports/${built.id}/send`, {});
+    check('a draft can’t be sent (409)', early.status === 409 && /approv/i.test(JSON.stringify(early.body)), JSON.stringify(early.body));
+    check('…and nobody on the list sees it yet', (await api(S.hana, 'GET', `/management-reports/${built.id}`)).status === 404);
+    await page.getByRole('button', { name: 'Add note and decisions' }).click();
+    const notes = page.locator('[data-notes-dialog]');
+    await notes.getByLabel('Management note').fill('Contoso Tower is on plan. Northwind Logistics delivered on time.');
+    await notes.getByLabel('Decisions asked from management').fill('Approve the second hoist for Contoso Tower.');
+    await notes.getByRole('button', { name: 'Save note' }).click();
+    check('the note and the decisions show in their sections', !!(await until(async () => (await page.locator('[data-note]').getByText(/on plan/).count()) === 1 && (await page.locator('[data-report-section="decisions"]').getByText(/second hoist/).count()) === 1)));
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await shot(page, 'E2-approve-confirm');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Approve', exact: true }).click();
+    check('Approve locks it: no Edit, no Write again, no Approve', !!(await until(async () => (await page.locator('[data-cover]').getAttribute('data-state')) === 'APPROVED')) && (await page.getByRole('button', { name: /^(Edit summary|Write again|Approve|Edit note)/ }).count()) === 0);
+    built = must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'approved');
+    const locked = [
+      await api(S.admin, 'PUT', `/management-reports/${built.id}/notes`, { note: 'Changed', rev: built.rev }),
+      await api(S.admin, 'PUT', `/management-reports/${built.id}/summary`, { summary: built.summary, rev: built.rev }),
+      await api(S.admin, 'POST', `/management-reports/${built.id}/summary/regenerate`, { lang: 'ar' }),
+      await api(S.admin, 'POST', `/management-reports/${built.id}/approve`, { rev: built.rev }),
+    ];
+    check('…on the server too (409 each), and its words are the ones approved', locked.every((x) => x.status === 409) && JSON.stringify(must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'after').summary) === JSON.stringify(built.summary), locked.map((x) => x.status).join());
     await page.getByRole('button', { name: 'Send to management' }).click();
-    const dlg = page.getByRole('alertdialog');
-    check('the confirm says 2 people', !!(await until(async () => (await dlg.locator('[data-recipient-count="2"]').count()) === 1)));
+    const dlg = page.locator('[data-plan-dialog]');
+    await dlg.locator('[data-recipient]').first().waitFor({ timeout: 15000 });
+    planned = await dlg.locator('[data-recipient]').evaluateAll((l) => l.map((x) => `${x.getAttribute('data-recipient')} ${x.innerText.replace(/\s+/g, ' ')}`));
+    check('the preview names four: Hana and Mariam, Sara as a copy, the outside address with the PDF', planned.length === 4 && planned.filter((x) => /\bCC\b/.test(x)).length === 2 && planned.some((x) => /^board@northwind\.test .*PDF attached/.test(x)) && planned.filter((x) => /Sign-in link$/.test(x)).length === 3, planned.join(' | '));
+    check('nothing has gone yet', mails().length === before);
+    await shot(page, 'E2-send-preview');
     await dlg.getByRole('button', { name: 'Send', exact: true }).click();
     check('…sent', !!(await until(async () => (await page.locator('[data-sent]').count()) > 0)));
     await shot(page, 'E2-sent');
@@ -518,16 +652,24 @@ await block('E. The distribution list (browser) and Send to management', async (
   }
   const got = await until(async () => {
     const m = mails().slice(before).filter((x) => x.includes(`/management-reports/${built.id}`));
-    return m.length >= 2 ? m : false;
+    return m.length >= 3 ? m : false;
   }, 30000);
-  check('two emails, to Hana and Mariam, each with the sign-in link', !!got && got.some((m) => m.startsWith('To: hana@')) && got.some((m) => m.startsWith('To: mariam@')), (got || mails().slice(before)).map((m) => m.split('\n')[0]).join(', '));
+  check('three staff emails, each with the sign-in link', !!got && got.length === 3 && got.some((m) => m.startsWith('To: sara@')) && got.some((m) => m.startsWith('To: hana@')) && got.some((m) => m.startsWith('To: mariam@')), (got || mails().slice(before)).map((m) => m.split('\n')[0]).join(', '));
   check('…and no attachment', !!got && got.every((m) => !/^Attachments:/m.test(m)));
-  check('no email to anyone else', mails().slice(before).every((m) => /^To: (hana|mariam)@/.test(m)), mails().slice(before).map((m) => m.split('\n')[0]).join(', '));
+  const board = mails().slice(before).filter((m) => m.startsWith('To: board@northwind.test'));
+  check('the outside address: one email with the PDF, and no link into the site', board.length === 1 && /^Attachments:.*\.pdf/m.test(board[0]) && !board[0].includes('/management-reports/'), board[0]?.slice(0, 600));
+  const staff = ['hana@', 'mariam@', 'sara@', 'board@'];
+  check('nobody sees another person’s address', mails().slice(before).every((m) => staff.filter((a) => m.includes(a)).length === 1));
+  const sentTo = mails().slice(before).map((m) => m.split('\n')[0].replace('To: ', '').trim()).sort().join();
+  check('what was sent is what the preview showed, person by person', sentTo === planned.map((x) => x.split(' ')[0]).sort().join(), `${sentTo} / ${planned.join(' | ')}`);
+  check('no email to anyone else', mails().slice(before).every((m) => /^To: (hana|mariam|sara|board)@/.test(m)), mails().slice(before).map((m) => m.split('\n')[0]).join(', '));
   check('Hana gets the bell notice', !!(await until(async () => (await notices(S.hana, 'MANAGEMENT_REPORT_READY')).some((x) => x.entityId === built.id))));
   check('Hana (on the list) reads it', (await api(S.hana, 'GET', `/management-reports/${built.id}`)).status === 200);
   check('…and its PDF', (await api(S.hana, 'GET', `/management-reports/${built.id}/pdf`)).status === 200);
   const sends = must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'sent').sends;
-  check('the send is recorded (2 people)', sends.length === 1 && sends[0].recipients === 2, JSON.stringify(sends));
+  check('the send is recorded: 4 people, each with how and what happened', sends.length === 1 && sends[0].recipients === 4 && sends[0].people.length === 4 && sends[0].people.every((p) => p.result === 'SENT') && sends[0].people.find((p) => p.email === 'board@northwind.test')?.via === 'PDF', JSON.stringify(sends));
+  const forHana = must(await api(S.hana, 'GET', `/management-reports/${built.id}`), 'hana');
+  check('Hana (no administrator) sees no names or addresses of who else got it', !JSON.stringify(forHana.sends ?? []).includes('@') && !(forHana.sends ?? []).some((s) => s.people), JSON.stringify(forHana.sends));
 });
 
 await block('E. The AI switch on: an automatic build asks the AI for the administrator who switched it on', async () => {
@@ -565,6 +707,7 @@ await block('E. The AI switch on: an automatic build asks the AI for the adminis
     return c && a && c.version > before[scope] && a.version > before.all ? { c, a } : false;
   }, 30000);
   check('a new automatic version for the company and for All companies', !!next && next.c.builtAuto && next.a.builtAuto, JSON.stringify(next));
+  check('…a draft: Hana goes on reading the approved version', next?.c.state === 'DRAFT' && (await api(S.hana, 'GET', `/management-reports/${next.c.id}`)).status === 404 && must(await api(S.hana, 'GET', `/management-reports?month=${M}`), 'hana list').some((x) => x.id === built.id));
   const ai = next && (await until(async () => {
     const x = must(await api(S.admin, 'GET', `/management-reports/${next.c.id}`), 'auto ai');
     return x.summarySource === 'ai' ? x : false;
@@ -619,8 +762,210 @@ await block('F. Anyone else: 404 everywhere', async () => {
   await ctx.close();
 });
 
+// ─────────────────────────────────────────── H. ready-made template to automatic sending (21 Dec 2026) ───────────────────────────────────────────
+let rich = null;
+let draftId = null;
+/** A sensible answer to any kind of field. */
+const answerTo = (f, i) => {
+  switch (f.type) {
+    case 'SHORT_TEXT':
+      return 'Contoso, as planned';
+    case 'LONG_TEXT':
+      return `<p>${f.label}: done as planned with the Northwind team, and followed up every week.</p>`;
+    case 'NUMBER':
+      return 10 + (i % 7);
+    case 'MONEY':
+      return 12500 + i;
+    case 'PERCENT':
+      return 80 + (i % 9);
+    case 'RATING':
+      return 4;
+    case 'DATE':
+      return `${M}-15`;
+    case 'YES_NO':
+      return true;
+    case 'CHOICE':
+      return f.options[0];
+    case 'MULTI_CHOICE':
+      return f.options.slice(0, 2);
+    case 'TABLE':
+      return [3, 5].map((v) => Object.fromEntries(f.columns.map((c, k) => [c.id, /^(number|money|percent)$/i.test(c.type) ? v + k : `Contoso item ${v + k}`])));
+    default:
+      return undefined;
+  }
+};
+const HR_DEPT = `Northwind HR ${stamp}`;
+const ASSIGN = { submitterIds: [ids.omar], reviewerIds: [ids.sara], reviewManagers: false, openDay: 20, dueDay: 5, startMonth: M, active: true };
+await block('H. An imported HR template, assigned with no editing, is written, approved and fills its own sections', async () => {
+  const hrDept = must(await api(S.admin, 'POST', '/departments', { name: HR_DEPT, companyId }), 'HR department');
+  const hr = readyTemplates.find((x) => /^hr\b/.test(x.readyKey));
+  must(await api(S.admin, 'POST', '/monthly-reports/assignments', { ...ASSIGN, templateId: hr.id, targets: [{ kind: 'DEPARTMENT', id: hrDept.id }] }), 'assign HR');
+  const rep = await until(async () => must(await api(S.omar, 'GET', '/monthly-reports?scope=mine'), 'mine').find((x) => x.name === HR_DEPT || x.targetName === HR_DEPT), 30000);
+  check('its report opens at once, for this month', !!rep && rep.month === M, JSON.stringify(must(await api(S.omar, 'GET', '/monthly-reports?scope=mine'), 'mine')).slice(0, 400));
+  {
+    // The cards, against the reports themselves: two approved, one just opened.
+    const { ctx, page } = await contextFor(S.admin);
+    await page.goto(`${BASE}/management-reports`);
+    const panel = page.locator('[data-build]');
+    await panel.getByLabel('Company', { exact: true }).selectOption(`company:${companyId}`);
+    await panel.getByLabel('Month', { exact: true }).fill(M);
+    const card = async (k) => (await page.locator(`[data-card="${k}"] dd`).first().innerText({ timeout: 2000 })).trim();
+    const cards = async () => (await Promise.all(['projects', 'departments', 'submitted', 'pending', 'overdue', 'approved', 'percent'].map(card))).join();
+    check('the cards: 1 project, 2 departments, 2 submitted, 1 pending, 0 overdue, 2 approved, 67%', !!(await until(async () => (await cards()) === '1,2,2,1,0,2,67%', 15000)), await cards().catch(String));
+    await shot(page, 'H1-cards');
+    await ctx.close();
+  }
+  must(await api(S.omar, 'POST', `/monthly-reports/${rep.id}/lock`, {}), 'lock');
+  const d = await detail(S.omar, rep.id);
+  let i = 0;
+  const answers = Object.fromEntries(d.structure.flatMap((s) => s.fields).map((f) => [f.id, answerTo(f, i++)]).filter(([, v]) => v !== undefined));
+  must(await api(S.omar, 'PUT', `/monthly-reports/${rep.id}/answers`, { answers, version: d.report.version }), 'save HR');
+  must(await api(S.omar, 'POST', `/monthly-reports/${rep.id}/submit`, { version: (await detail(S.omar, rep.id)).report.version }), 'submit HR');
+  const now = await detail(S.sara, rep.id);
+  const t0 = must(await api(S.admin, 'GET', `/monthly-reports/templates/${hr.id}`), 'hr template');
+  must(await api(S.admin, 'POST', `/monthly-reports/templates/${hr.id}/publish`, { rev: t0.draftRev ?? t0.rev, name: t0.name, sections: t0.sections.slice(0, 1), applyToOpen: true }), 'publish a changed HR template');
+  const later = await detail(S.sara, rep.id);
+  check('a changed template leaves the handed-in report byte for byte as it was', JSON.stringify([later.structure, later.answers, later.report.version]) === JSON.stringify([now.structure, now.answers, now.report.version]));
+  must(await api(S.sara, 'POST', `/monthly-reports/${rep.id}/approve`, { version: now.report.version }), 'approve HR');
+  rich = await until(async () => {
+    const x = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((r) => r.scopeKey === `company:${companyId}` && r.state === 'DRAFT');
+    const full = x && must(await api(S.admin, 'GET', `/management-reports/${x.id}`), 'rich');
+    return full && full.content.cover.approved === 3 ? full : false;
+  }, 40000);
+  check('a new version is built with it, as a draft', !!rich && rich.state === 'DRAFT', JSON.stringify(rich?.content?.cover));
+  const given = Object.entries(rich?.content.sections ?? {}).filter(([, l]) => Array.isArray(l) && l.some((e) => e.name === HR_DEPT)).map(([k]) => k);
+  check('its answers stand under HR and manpower (and its other sections)', given.includes('hr') && given.length >= 2, given.join());
+  check('no person’s name is pulled in', !JSON.stringify(rich.content).includes('Omar Ahmed'));
+});
+
+await block('H. Company-wise, and one company never sees another’s', async () => {
+  const other = must(await api(S.admin, 'POST', '/companies', { name: `Fabrikam ${stamp}`, code: `FB${stamp}` }), 'second company');
+  const prj = must(await api(S.admin, 'POST', '/projects', { name: `Fabrikam Depot ${stamp}`, code: `FD${stamp}`, color: '#7A3E9D', status: 'ACTIVE', companyIds: [other.id] }), 'its project');
+  must(await api(S.admin, 'POST', '/monthly-reports/assignments', { ...ASSIGN, templateId: template.id, targets: [{ kind: 'PROJECT', id: prj.id }], submitterIds: [ids.admin] }), 'assign');
+  await until(async () => JSON.stringify(must(await api(S.admin, 'GET', '/monthly-reports?scope=all'), 'all')).includes('Fabrikam Depot'), 30000);
+  must(await api(S.admin, 'POST', '/management-reports/build', { scopeKey: 'all', month: M }), 'build all');
+  const head = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === 'all');
+  const all = must(await api(S.admin, 'GET', `/management-reports/${head.id}`), 'all');
+  const mine = must(await api(S.admin, 'GET', `/management-reports/${rich.id}`), 'mine');
+  const names = (all.content.companies ?? []).map((c) => c.name);
+  check('All companies compares both; the company’s own report names only itself', names.some((x) => x?.startsWith('Fabrikam')) && names.length >= 2 && !JSON.stringify(mine).includes('Fabrikam'), JSON.stringify(names));
+  draftId = all.id;
+});
+
+await block('H. The PDF in English and Arabic, with the 12 sections; Print gives the same file', async () => {
+  must(await api(S.admin, 'PUT', `/management-reports/${rich.id}/notes`, { note: 'A steady month across Contoso and Northwind.', decisions: 'Approve two more hires for Northwind HR.', rev: must(await api(S.admin, 'GET', `/management-reports/${rich.id}`), 'rev').rev }), 'notes');
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/management-reports/${rich.id}`);
+  const print = page.locator('[data-print-pdf]');
+  await print.waitFor({ timeout: 20000 });
+  const asked = page.waitForResponse((r) => /\/management-reports\/[^/]+\/pdf/.test(r.url()), { timeout: 20000 });
+  await print.click();
+  check('Print asks for the same PDF', (await asked).status() === 200);
+  check('…and says nothing went wrong', (await page.getByRole('alert').count()) === 0);
+  await ctx.close();
+  const get = () => api(S.admin, 'GET', `/management-reports/${rich.id}`).then((r) => must(r, 'rich'));
+  const en = await api(S.admin, 'GET', `/management-reports/${rich.id}/pdf`);
+  fs.writeFileSync(path.join(OUT, 'management-report-12-en.pdf'), en.buf);
+  const text = pdfText(en.buf);
+  check('English PDF: draft, the sections, the note, HR’s answers', /Draft/.test(text) && ['Executive summary', 'HR and manpower', 'Management decisions required', 'Plans and priorities'].every((x) => text.includes(x)) && /steady month/.test(text) && text.includes('Northwind HR'), text.slice(0, 600));
+  must(await api(S.admin, 'POST', `/management-reports/${rich.id}/summary/regenerate`, { lang: 'ar' }), 'Arabic');
+  await until(async () => { const d = await get(); return d.summaryLang === 'ar' && d.summarySource === 'ai'; }, 60000);
+  const ar = await api(S.admin, 'GET', `/management-reports/${rich.id}/pdf`);
+  fs.writeFileSync(path.join(OUT, 'management-report-12-ar.pdf'), ar.buf);
+  check('Arabic PDF: its own headings', ar.status === 200 && /الملخص|التنفيذي/.test(pdfText(ar.buf)), pdfText(ar.buf).slice(0, 400));
+  must(await api(S.admin, 'POST', `/management-reports/${rich.id}/summary/regenerate`, { lang: 'en' }), 'English');
+  const now = await until(async () => { const d = await get(); return d.summaryLang === 'en' && d.summarySource === 'ai' ? d : false; }, 60000);
+  must(await api(S.admin, 'POST', `/management-reports/${rich.id}/approve`, { rev: now.rev }), 'approve');
+  rich = await get();
+  check('approved, with by whom and when', rich.state === 'APPROVED' && !!rich.approvedAt && !!rich.approvedBy, rich.state);
+});
+
+const OUTSIDE = 'partner@fabrikam.test';
+await block('H. All companies: automatic sending is switched on only through its preview', async () => {
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/admin/monthly-reports?tab=settings`);
+  await page.locator('[data-settings-card]').first().waitFor({ timeout: 20000 });
+  if (!(await page.locator('[data-settings-card="all"]').count())) await page.locator('select:has(option[value="all"])').first().selectOption('all');
+  const card = page.locator('[data-settings-card="all"]');
+  await card.getByRole('button', { name: 'Save settings' }).waitFor({ timeout: 20000 });
+  const auto = card.getByRole('switch', { name: 'Send automatically' });
+  const admins = card.getByLabel('Every administrator');
+  if (await admins.isChecked()) await admins.uncheck();
+  await auto.click();
+  const dlg = page.locator('[data-plan-dialog]');
+  check('with nobody on the list it can’t be switched on', !!(await until(async () => (await dlg.getByText(/needs at least one person/).count()) > 0)) && (await dlg.getByRole('button', { name: 'Turn on and save' }).isDisabled()), await dlg.innerText().catch(String));
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await fieldset(page, /^Named people/).getByRole('checkbox', { name: /^Hana Ahmed/ }).check();
+  await card.getByLabel('Email address').fill(OUTSIDE);
+  await card.getByRole('button', { name: 'Add address' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Add address' }).click();
+  await card.getByRole('switch', { name: 'Attach PDF' }).click();
+  await auto.click();
+  const has = async (who, re) => re.test(await dlg.locator(`[data-recipient^="${who}"]`).innerText({ timeout: 2000 }));
+  check('the preview: Hana with link and PDF, the outside copy with the PDF', !!(await until(async () => (await has('hana@', /Sign-in link \+ PDF/)) && (await has(OUTSIDE, /PDF attached/)))), await dlg.innerText().catch(String));
+  await shot(page, 'H2-auto-send-preview');
+  const settings = async (k) => must(await api(S.admin, 'GET', `/monthly-reports/settings/${k}`), k);
+  check('off until it is confirmed', (await settings('all')).autoSend === false);
+  await dlg.getByRole('button', { name: 'Turn on and save' }).click();
+  check('on after the confirm', !!(await until(async () => (await settings('all')).autoSend === true)));
+  await sleep(500);
+  await shot(page, 'H2-auto-send-on');
+  const other = await settings(`company:${companyId}`);
+  check('the other report’s switches are untouched', other.autoSend === false && !other.attachPdf && other.autoAi === true);
+  await ctx.close();
+});
+
+startServer(offsetTo(nextY, nextM, SEND_DAY), { keep: true });
+await signInAll();
+await block('H. The send day: unapproved, so administrators are told once and nothing goes; approved, it goes once by itself', async () => {
+  const before = mails().length;
+  const waiting = async () => (await notices(S.admin, 'MANAGEMENT_REPORT_APPROVAL')).length;
+  const sent = () => mails().slice(before).filter((x) => /^To: (hana@|partner@)/.test(x) && /management report|Attachments:|\/management-reports\//i.test(x));
+  const tos = () => mails().slice(before).map((m) => m.split('\n')[0]).join();
+  check('an administrator is told it waits for approval', !!(await until(async () => (await waiting()) >= 1, 30000)));
+  await sleep(9000);
+  check('…once, however often the check runs; no email went', (await waiting()) === 1 && sent().length === 0, `${await waiting()} ${tos()}`);
+  check('the Fabrikam report not handed in counts as overdue in the cards', must(await api(S.admin, 'GET', `/management-reports/overview?scopeKey=all&month=${M}`), 'cards').overdue === 1);
+  const head = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === 'all');
+  const { ctx, page } = await contextFor(S.admin);
+  await page.goto(`${BASE}/management-reports/${head.id}`);
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Approve', exact: true }).click();
+  await until(async () => sent().length >= 2, 30000);
+  const got = sent();
+  check('after the approval it goes by itself, with the PDF attached to both', got.length === 2 && got.every((m) => /^Attachments:.*\.pdf/m.test(m)), `${tos()} ${got.join('\n').slice(0, 400)}`);
+  check('Hana also has the link; the outside address has none', !!got.find((m) => m.startsWith('To: hana@'))?.includes(`/management-reports/${head.id}`) && !got.find((m) => m.startsWith('To: partner@'))?.includes('/management-reports/'));
+  await sleep(9000);
+  check('it goes only once', sent().length === 2, tos());
+  await page.reload();
+  await page.locator('[data-send]').first().waitFor({ timeout: 20000 });
+  await page.locator('[data-send-people] summary').first().click();
+  const history = await page.locator('[data-sends]').innerText();
+  check('the history: automatic, two people, link or PDF, Sent, and what “Sent” means', /Automatic/.test(history) && /2 people/.test(history) && /Sign-in link \+ PDF/.test(history) && history.includes(OUTSIDE) && /our email service accepted it/.test(history), history);
+  await shot(page, 'H3-history');
+  await ctx.close();
+});
+
+startServer(offsetTo(nextY, nextM, SEND_DAY + 1), { keep: true, more: ['MONTHLY_REPORTS_PDF_MAX_KB=1'] });
+await signInAll();
+await block('H. A PDF too large to attach: staff get the link, the outside copy gets nothing and is recorded', async () => {
+  const before = mails().length;
+  const plan = must(await api(S.admin, 'GET', `/management-reports/${rich.id}/distribution`), 'plan');
+  const big = (p) => p.email === 'board@northwind.test' && p.reason === 'file_too_large';
+  check('the preview says so before sending', plan.tooLarge === true && plan.skipped.some(big), JSON.stringify(plan));
+  must(await api(S.admin, 'POST', `/management-reports/${rich.id}/send`, { previewKey: plan.key }), 'send');
+  await until(async () => mails().length >= before + 3, 20000);
+  const got = mails().slice(before);
+  check('three staff emails with the link, none to the outside address', got.length === 3 && got.every((m) => m.includes(`/management-reports/${rich.id}`) && !/^Attachments:/m.test(m)), got.map((m) => m.split('\n')[0]).join());
+  rich = must(await api(S.admin, 'GET', `/management-reports/${rich.id}`), 'rich');
+  check('recorded “Not sent: file too large”', rich.sends[0].people.some((p) => big(p) && p.result === 'SKIPPED'), JSON.stringify(rich.sends[0]));
+  must(await api(S.admin, 'POST', '/management-reports/build', { scopeKey: 'all', month: M }), 'a draft to look at');
+  draftId = must(await api(S.admin, 'GET', `/management-reports?month=${M}`), 'list').find((x) => x.scopeKey === 'all').id;
+});
+
+
 // ─────────────────────────────────────────── G. the pages in two languages and three widths ───────────────────────────────────────────
-await block('G. The pages in English and Arabic at 390, 768 and 1440 px', async () => {
+await block('G. The pages in English and Arabic at 390, 768, 1440 and 1920 px', async () => {
   const pages = [
     { name: 'setup-templates', who: 'admin', url: '/admin/monthly-reports', ready: '[data-templates-list]' },
     { name: 'setup-assignments', who: 'admin', url: '/admin/monthly-reports?tab=assignments', ready: '[data-assignments-list]' },
@@ -632,13 +977,14 @@ await block('G. The pages in English and Arabic at 390, 768 and 1440 px', async 
     { name: 'report-trends', who: 'omar', url: `/monthly-reports/${projectReport.id}`, tab: 'Trends', ready: '[data-report-trends] svg' },
     { name: 'report-review', who: 'sara', url: `/monthly-reports/${deptReport.id}`, ready: '[data-report-field]' },
     { name: 'management-list', who: 'admin', url: '/management-reports', ready: '[data-management-list]' },
-    { name: 'management-report', who: 'admin', url: `/management-reports/${built.id}`, ready: '[data-summary-view]' },
-    { name: 'management-report-reader', who: 'hana', url: `/management-reports/${built.id}`, ready: '[data-summary-view]' },
+    { name: 'management-report', who: 'admin', url: `/management-reports/${rich.id}`, ready: '[data-report-section="hr"] [data-section-entry]' },
+    { name: 'management-report-draft', who: 'admin', url: `/management-reports/${draftId}`, ready: '[data-summary-view]' },
+    { name: 'management-report-reader', who: 'hana', url: `/management-reports/${rich.id}`, ready: '[data-summary-view]' },
   ];
   const AR_TAB = { History: 'السجل', Trends: 'الاتجاهات' };
   for (const lang of ['en', 'ar']) {
     for (const u of ['admin', 'omar', 'sara', 'hana']) await setLocale(S[u], lang);
-    for (const width of [390, 768, 1440]) {
+    for (const width of [390, 768, 1440, 1920]) {
       for (const p of pages) {
         const tag = `${p.name}-${lang}-${width}`;
         const { ctx, page } = await contextFor(S[p.who], { width, lang, phone: width < 768 });
