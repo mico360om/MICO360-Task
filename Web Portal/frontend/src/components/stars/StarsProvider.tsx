@@ -7,6 +7,7 @@ import { openAuthedSocket } from '../../lib/authedSocket';
 import { useAuthStore } from '../../stores/auth-store';
 import { useImpersonation } from '../../lib/impersonation';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
+import { ApiError } from '../../lib/api-client';
 import { TOUCH_SQUARE } from '../../lib/touch';
 import { t } from '../../lib/i18n';
 import { StarsContext, type Stars } from './stars-context';
@@ -69,7 +70,9 @@ export function StarsProvider({ children }: { children: ReactNode }) {
           }
           lists();
         } catch (err) {
-          setFailure(failureMessage(err, t('Couldn’t save the star. Please try again.')));
+          // The server's own reason where it gives one (gone, or too many stars); a fault says what wasn't saved.
+          const fault = err instanceof ApiError && err.status >= 500;
+          setFailure(fault ? t('Couldn’t save the star. Please try again.') : failureMessage(err, t('Couldn’t save the star. Please try again.')));
         } finally {
           flying.current.delete(key);
           setWishes(({ [key]: _done, ...w }) => w);

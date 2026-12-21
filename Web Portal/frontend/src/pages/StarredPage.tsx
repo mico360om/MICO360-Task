@@ -12,7 +12,7 @@ import { PriorityBadge } from '../components/ui/PriorityBadge';
 import { Avatar } from '../components/ui/Avatar';
 import { ProjectAvatar } from '../components/ProjectAvatar';
 import { TaskKey } from '../components/TaskKey';
-import { STARRED_ROW, StarButton, StarIcon, StarredEdge } from '../components/stars/StarButton';
+import { StarButton, StarIcon, StarredEdge } from '../components/stars/StarButton';
 import { useStars } from '../components/stars/stars-context';
 import { STATUS_LABEL } from '../lib/management';
 import { useOpenTask } from '../lib/useOpenTask';
@@ -226,7 +226,7 @@ function TaskItem({ task, ids, onRemoved }: { task: StarredTask; ids: string[]; 
   const late = !task.done && isOverdue(task.dueDate, timeZone);
   const due = dueDayText(task.dueDate, timeZone);
   return (
-    <li data-starred-item={task.id} className={`relative flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-ground/60 sm:items-center ${STARRED_ROW}`}>
+    <li data-starred-item={task.id} className="relative flex items-start gap-2 px-3 py-2.5 transition-colors hover:bg-ground/60 sm:items-center">
       <StarButton kind="task" id={task.id} name={t('{key}: {title}', { key: task.key, title: task.title })} locked={task.locked} onChange={(on) => (on ? undefined : onRemoved())} className="relative z-10 phone:me-1" />
       <div className="flex min-w-0 flex-1 flex-col gap-1 lg:flex-row lg:items-center lg:gap-3">
         <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -241,7 +241,7 @@ function TaskItem({ task, ids, onRemoved }: { task: StarredTask; ids: string[]; 
             <span dir="auto" title={task.project.name} className="truncate">{task.project.name}</span>
           </span>
           <span className="lg:w-28"><StatusPill category={task.status.category} label={columnName(task.status.name)} /></span>
-          <span className="lg:w-24"><PriorityBadge priority={task.priority} /></span>
+          <span className="whitespace-nowrap lg:w-32"><PriorityBadge priority={task.priority} /></span>
           <span className={`tabular-nums lg:w-32 ${dueTone({ late })}`}>{late ? t('Overdue · {day}', { day: due }) : due || t('No due date')}</span>
           {task.assignees.length ? (
             <span className="flex items-center -space-x-1.5 rtl:space-x-reverse lg:w-20" title={task.assignees.map((a) => a.name).join(t(', ', undefined, 'list'))}>
