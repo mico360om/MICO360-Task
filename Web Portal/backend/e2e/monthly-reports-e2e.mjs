@@ -173,7 +173,11 @@ const mails = () => (fs.existsSync(MAIL) ? fs.readdirSync(MAIL).filter((f) => f.
 startServer(offsetTo(TY, TM, 15));
 let S = {};
 const signInAll = async () => {
-  for (const u of ['admin', 'omar', 'sara', 'yusuf', 'hana', 'mariam']) S[u] = await login(u);
+  for (const u of ['admin', 'omar', 'sara', 'yusuf', 'hana', 'mariam']) {
+    S[u] = await login(u);
+    // The profile window (1.49.0) would open over the pages.
+    await api(S[u], 'POST', '/users/me/profile-setup/shown');
+  }
 };
 await signInAll();
 const people = must(await api(S.admin, 'GET', '/users'), 'users');
@@ -235,11 +239,11 @@ const pickScope = async (page, scope) => {
 const fieldset = (page, legend) => page.locator('fieldset').filter({ has: page.locator('legend', { hasText: legend }) }).first();
 
 let readyTemplates = [];
-await block('A. Ready-made templates: preview, Import all seven, published and ready to assign', async () => {
+await block('A. Ready-made templates: preview, Import all, published and ready to assign', async () => {
   const { ctx, page } = await contextFor(S.admin);
   await page.goto(`${BASE}/admin/monthly-reports`);
   await page.locator('[data-ready]').first().waitFor({ timeout: 20000 });
-  check('the panel offers seven, open while none is imported', (await page.locator('[data-ready]').count()) === 7);
+  check('the panel offers fifteen, open while none is imported', (await page.locator('[data-ready]').count()) === 15);
   await shot(page, 'A0-ready-panel');
   await page.locator('[data-ready="hr"]').getByRole('button', { name: /^Preview/ }).click();
   const dialog = page.locator('[data-template-dialog]');
@@ -249,19 +253,19 @@ await block('A. Ready-made templates: preview, Import all seven, published and r
   await shot(page, 'A0-ready-preview');
   await dialog.getByRole('button', { name: 'Close' }).click();
   check('nothing is imported by looking', must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 0);
-  await page.getByRole('button', { name: 'Import all seven' }).click();
-  check('“7 templates imported. They are published and ready to assign.”', !!(await until(async () => (await page.getByText('7 templates imported. They are published and ready to assign.').count()) > 0)));
+  await page.getByRole('button', { name: 'Import all', exact: true }).click();
+  check('“15 templates imported. They are published and ready to assign.”', !!(await until(async () => (await page.getByText('15 templates imported. They are published and ready to assign.').count()) > 0)));
   readyTemplates = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
-  check('seven templates, version 1, active, with no draft', readyTemplates.length === 7 && readyTemplates.every((x) => x.version === 1 && x.status === 'ACTIVE' && !x.draft && x.readyKey), JSON.stringify(readyTemplates.map((x) => [x.name, x.version, x.status, x.readyKey])));
-  check('the button then says all seven are imported, and is off', !!(await until(async () => page.getByRole('button', { name: 'All seven are imported' }).isDisabled(), 8000)));
+  check('fifteen templates, version 1, active, with no draft', readyTemplates.length === 15 && readyTemplates.every((x) => x.version === 1 && x.status === 'ACTIVE' && !x.draft && x.readyKey), JSON.stringify(readyTemplates.map((x) => [x.name, x.version, x.status, x.readyKey])));
+  check('the button then says all are imported, and is off', !!(await until(async () => page.getByRole('button', { name: 'All are imported' }).isDisabled(), 8000)));
   await page.locator('[data-ready-templates]').getByText('Arabic', { exact: true }).click();
-  await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 7);
-  await page.getByRole('button', { name: 'Import all seven' }).click();
-  check('the Arabic seven too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 14)));
+  await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 15);
+  await page.getByRole('button', { name: 'Import all', exact: true }).click();
+  check('the Arabic ones too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 30)));
   const again = must(await api(S.admin, 'POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }), 'again');
   const now = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
   const first = readyTemplates.find((x) => /^hr\b/.test(x.readyKey));
-  check('importing one again makes a second copy and leaves the first as it was', now.length === 15 && again.made[0].name !== first.name && JSON.stringify(now.find((x) => x.id === first.id).sections) === JSON.stringify(first.sections), again.made[0]?.name);
+  check('importing one again makes a second copy and leaves the first as it was', now.length === 31 && again.made[0].name !== first.name && JSON.stringify(now.find((x) => x.id === first.id).sections) === JSON.stringify(first.sections), again.made[0]?.name);
   await shot(page, 'A0-ready-imported');
   await ctx.close();
 });
@@ -269,6 +273,7 @@ await block('A. Ready-made templates: preview, Import all seven, published and r
 
 let template = null;
 let numberField = null;
+let matrixField = null;
 await block('A. The administrator builds a template in the browser', async () => {
   const { ctx, page } = await contextFor(S.admin);
   await page.goto(`${BASE}/admin/monthly-reports`);
@@ -286,6 +291,22 @@ await block('A. The administrator builds a template in the browser', async () =>
   const field = first.locator('[data-field-editor]').last();
   await field.getByLabel('Field label').fill('Snags closed');
   await field.getByLabel('Target (optional)').fill('20');
+  // A matrix (owner, 21 Dec 2026): two rows; a colour, a yes/no, a number and a text column. In Challenges, so it goes to "Challenges and risks".
+  const risks = page.locator('[data-section-editor="s_challenges"]');
+  await risks.getByLabel('New field type').selectOption('MATRIX');
+  await risks.getByRole('button', { name: /^Add a field to/ }).click();
+  const mx = risks.locator('[data-field-editor]').last();
+  await mx.getByLabel('Field label').fill('Risk matrix');
+  await mx.getByLabel('Row 1 label').fill('Steel deliveries');
+  await mx.getByRole('button', { name: 'Add row' }).click();
+  await mx.getByLabel('Row 2 label').fill('Hot weather');
+  for (const [i, [label, kind]] of [['How likely', 'rating'], ['Checked', 'yesno'], ['Days lost', 'number'], ['What we do', 'text']].entries()) {
+    if (i) await mx.getByRole('button', { name: 'Add column' }).click();
+    await mx.getByLabel(`Column ${i + 1} label`).fill(label);
+    await mx.getByLabel(`Column ${i + 1} kind`).selectOption(kind);
+  }
+  await mx.scrollIntoViewIfNeeded();
+  await shot(page, 'A1-matrix-builder');
   await page.getByRole('button', { name: 'Save draft' }).click();
   check('Save draft says reports still use version 1', !!(await until(async () => (await page.getByText('Draft saved. Reports use version 1 until you publish.').count()) > 0)));
   const mineOf = async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').find((x) => x.name === TEMPLATE_NAME);
@@ -344,6 +365,8 @@ await block('A. The administrator builds a template in the browser', async () =>
   const list = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
   template = list.find((x) => x.name === TEMPLATE_NAME);
   numberField = template?.sections[0].fields.find((f) => f.label === 'Snags closed');
+  matrixField = template?.sections.find((x) => x.id === 's_challenges')?.fields.find((x) => x.type === 'MATRIX');
+  check('…and the matrix, with its two rows and four kinds of column', matrixField?.rows.length === 2 && matrixField?.columns.map((c) => c.type).join() === 'rating,yesno,number,text', JSON.stringify(matrixField));
   check('the template is version 2 with the number field and its target', template?.version === 2 && numberField?.type === 'NUMBER' && numberField?.target === 20, JSON.stringify(template?.sections?.[0]));
   await ctx.close();
 });
@@ -358,6 +381,7 @@ await block('A. …and assigns it to a Contoso project and a Northwind departmen
   await fieldset(page, /^Projects/).getByRole('checkbox', { name: new RegExp(PROJECT_NAME) }).check();
   await fieldset(page, /^Departments/).getByRole('checkbox', { name: new RegExp(DEPT_NAME) }).check();
   await sleep(1500); // each target's default writers arrive
+  await dialog.getByLabel(/^Template/).selectOption(template.id);
   const writers = fieldset(page, /^Who writes the report/);
   for (;;) {
     const extra = writers.getByRole('button', { name: /^Remove (?!Omar Ahmed)/ });
@@ -436,8 +460,25 @@ await block('C. Omar fills in the project report and submits it', async () => {
   await editor.click();
   await page.keyboard.type('Contoso Tower: level 12 ceilings finished and handed over.');
   await page.locator(`[data-report-field="${numberField.id}"] input`).first().fill('12');
+  const grid = page.locator(`[data-report-field="${matrixField.id}"]`);
+  await grid.getByRole('combobox', { name: 'Steel deliveries, How likely' }).selectOption('RED');
+  await grid.getByRole('combobox', { name: 'Steel deliveries, Checked' }).selectOption('no');
+  await grid.getByRole('textbox', { name: 'Steel deliveries, Days lost' }).fill('6');
+  await grid.getByRole('textbox', { name: 'Steel deliveries, What we do' }).fill('Order two weeks earlier');
+  await grid.getByRole('combobox', { name: 'Hot weather, How likely' }).selectOption('AMBER');
+  await grid.scrollIntoViewIfNeeded();
+  await shot(page, 'C1-matrix-answered');
   check('the answers save by themselves', !!(await until(async () => (await page.locator('[data-save-state="saved"]').count()) > 0, 20000)));
   check('…on the server', !!(await until(async () => (await detail(S.omar, projectReport.id)).answers[numberField.id] === 12, 10000)));
+  const [steel, hot] = matrixField.rows.map((x) => x.id);
+  const [likely, checked, days, doing] = matrixField.columns.map((x) => x.id);
+  const kept = { [steel]: { [likely]: 'RED', [checked]: false, [days]: 6, [doing]: 'Order two weeks earlier' }, [hot]: { [likely]: 'AMBER' } };
+  check('…the matrix too, cell by cell', !!(await until(async () => {
+    const got = (await detail(S.omar, projectReport.id)).answers[matrixField.id];
+    return got && [steel, hot].every((x) => matrixField.columns.every((c) => got[x]?.[c.id] === kept[x][c.id]));
+  }, 10000)), JSON.stringify((await detail(S.omar, projectReport.id)).answers[matrixField.id]));
+  const wrong = await api(S.omar, 'PUT', `/monthly-reports/${projectReport.id}/answers`, { answers: { [matrixField.id]: { [steel]: { [likely]: 'PINK' } } }, version: (await detail(S.omar, projectReport.id)).report.version });
+  check('a colour that isn’t one is refused', wrong.status === 400 || wrong.status === 422, `${wrong.status} ${JSON.stringify(wrong.body)}`);
   await page.locator('[data-review-bar]').getByRole('button', { name: 'Submit' }).click();
   check('Submit says the reviewers were told', !!(await until(async () => (await page.getByText('Submitted. Its reviewers have been told.').count()) > 0)));
   check('the report is Submitted', (await detail(S.omar, projectReport.id)).report.status === 'SUBMITTED');
@@ -554,6 +595,10 @@ await block('D. The administrator builds a new version: the AI’s wording, its 
   const heads = (await page.locator('main h2').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
   const want = ['1. Executive summary', '2. Company-wise performance', '3. Department achievements', '4. Project progress', '5. HR and manpower', '6. Finance', '7. Operations and activities', '8. HSE', '9. Challenges and risks', '10. Pending matters', '11. Management decisions required', '12. Plans and priorities for next month'];
   check('its 12 sections, numbered and in order', heads.filter((x) => want.includes(x)).join('|') === want.join('|'), heads.join('|'));
+  const shown = page.locator('[data-report-section="challenges"] [data-matrix]').first();
+  check('the matrix is in Challenges and risks, colours in words', /Steel deliveries[\s\S]*red[\s\S]*No[\s\S]*6[\s\S]*Order two weeks earlier[\s\S]*Hot weather[\s\S]*amber/i.test(await shown.innerText().catch(() => '')), await shown.innerText().catch(() => 'not there'));
+  await shown.scrollIntoViewIfNeeded().catch(() => {});
+  await shot(page, 'D2-matrix-in-report');
   check('the plain automatic version offers “Write AI summary”', !!(await until(async () => (await page.getByRole('button', { name: 'Write AI summary' }).count()) === 1, 15000)));
   await page.getByRole('button', { name: 'Build a new version' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Build', exact: true }).click();
@@ -592,6 +637,7 @@ await block('D. A rebuild with the same figures makes no AI call; the PDF in Eng
   fs.writeFileSync(path.join(OUT, 'management-report-en.pdf'), pdfEn.buf ?? Buffer.alloc(0));
   const en = pdfText(pdfEn.buf);
   check('…its text: the month, the project, the AI’s wording, no invented figure', /management report/.test(en) && en.includes('Contoso Tower') && /Fake AI: the month went well/.test(en) && !/42%/.test(en), en.slice(0, 400));
+  check('…and the matrix, its colours in words', ['Risk matrix', 'Steel deliveries', 'Red', 'Amber', 'Order two weeks earlier'].every((x) => en.includes(x)));
   must(await api(S.admin, 'POST', `/management-reports/${built.id}/summary/regenerate`, { lang: 'ar' }), 'Arabic');
   const ar = await until(async () => {
     const d = must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'ar');
@@ -603,6 +649,7 @@ await block('D. A rebuild with the same figures makes no AI call; the PDF in Eng
   fs.writeFileSync(path.join(OUT, 'management-report-ar.pdf'), pdfAr.buf ?? Buffer.alloc(0));
   const arText = pdfText(pdfAr.buf);
   check('…its text is Arabic, with the AI’s Arabic wording', /تقرير الإدارة/.test(arText) && /الذكاء التجريبي/.test(arText), arText.slice(0, 300));
+  check('…the matrix’s colours in Arabic', arText.includes('أحمر') && arText.includes('كهرماني'));
   // Back to English for the rest.
   must(await api(S.admin, 'POST', `/management-reports/${built.id}/summary/regenerate`, { lang: 'en' }), 'English');
   await until(async () => must(await api(S.admin, 'GET', `/management-reports/${built.id}`), 'en').summaryLang === 'en', 30000);

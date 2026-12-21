@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { AUTO_BLOCKS, FIELD_TYPES, TEMPLATE_LIMITS, type AutoBlock, type FieldType, type TemplateField } from '../../api/monthly-reports';
-import { t } from '../../lib/i18n';
+import { AUTO_BLOCKS, FIELD_TYPES, MATRIX_KINDS, TEMPLATE_LIMITS, type AutoBlock, type FieldType, type MatrixKind, type TemplateField } from '../../api/monthly-reports';
+import { msg, t } from '../../lib/i18n';
 import { autoBlockLabel, fieldTypeLabel } from '../../lib/monthly-reports';
 import { FieldLabel, fieldClass } from '../ui/Field';
 import { useAnnounce } from './announce';
@@ -63,6 +63,9 @@ function useOptionKeys(options: readonly string[]) {
   }, [keys, options]);
   return [fresh, setKeys] as const;
 }
+
+const KIND_WORDS: Record<MatrixKind, string> = { rating: msg('Colour rating'), yesno: msg('Yes or no'), number: msg('Number'), text: msg('Text') };
+const TABLE_KINDS: readonly MatrixKind[] = ['text', 'number'];
 
 /** One field of a section: its type, label, help, required, and the settings its type has. */
 export function FieldEditor({ field, index, count, invalid, onChange, onMove, onDuplicate, onDelete }: { field: TemplateField; index: number; count: number; invalid?: boolean; onChange: (f: TemplateField) => void; onMove: (by: -1 | 1) => void; onDuplicate: () => void; onDelete: () => void }) {
@@ -189,7 +192,31 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
         </fieldset>
       ) : null}
 
-      {field.type === 'TABLE' ? (
+      {field.type === 'MATRIX' ? (
+        <fieldset className="mt-2">
+          <legend className="mb-1 text-sm font-medium text-ink">{t('Rows')}</legend>
+          <ol className="flex flex-col gap-1.5">
+            {(field.rows ?? []).map((r, i, all) => {
+              const rname = r.label.trim() ? `“${r.label.trim()}”` : t('row {n}', { n: i + 1 });
+              return (
+                <li key={r.id} className="flex flex-wrap items-center gap-1.5" data-matrix-row>
+                  <input aria-label={t('Row {n} label', { n: i + 1 })} value={r.label} maxLength={TEMPLATE_LIMITS.label} dir="auto" onChange={(e) => set({ rows: all.map((x) => (x.id === r.id ? { ...x, label: e.target.value } : x)) })} className={fieldClass(false, 'min-w-0 flex-1')} />
+                  <MoveButtons name={rname} index={i} count={all.length} onMove={(by) => set({ rows: move(all, i, by) })} />
+                  <button type="button" className={DANGER_BUTTON} aria-label={t('Remove {name}', { name: rname })} onClick={() => set({ rows: all.filter((x) => x.id !== r.id) })}>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" className={`${ADD_BUTTON} mt-2`} disabled={(field.rows?.length ?? 0) >= TEMPLATE_LIMITS.matrixRows} onClick={() => set({ rows: [...(field.rows ?? []), { id: newId('r'), label: '' }] })}>
+            <PlusMark />
+            {t('Add row')}
+          </button>
+        </fieldset>
+      ) : null}
+
+      {field.type === 'TABLE' || field.type === 'MATRIX' ? (
         <fieldset className="mt-2">
           <legend className="mb-1 text-sm font-medium text-ink">{t('Columns')}</legend>
           <ol className="flex flex-col gap-1.5">
@@ -198,9 +225,10 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
               return (
                 <li key={c.id} className="flex flex-wrap items-center gap-1.5">
                   <input aria-label={t('Column {n} label', { n: i + 1 })} value={c.label} maxLength={TEMPLATE_LIMITS.label} dir="auto" onChange={(e) => set({ columns: all.map((x) => (x.id === c.id ? { ...x, label: e.target.value } : x)) })} className={fieldClass(false, 'min-w-0 flex-1')} />
-                  <select aria-label={t('Column {n} kind', { n: i + 1 })} value={c.type} onChange={(e) => set({ columns: all.map((x) => (x.id === c.id ? { ...x, type: e.target.value as 'text' | 'number' } : x)) })} className={fieldClass(false)}>
-                    <option value="text">{t('Text')}</option>
-                    <option value="number">{t('Number')}</option>
+                  <select aria-label={t('Column {n} kind', { n: i + 1 })} value={c.type} onChange={(e) => set({ columns: all.map((x) => (x.id === c.id ? { ...x, type: e.target.value as MatrixKind } : x)) })} className={fieldClass(false)}>
+                    {(field.type === 'MATRIX' ? MATRIX_KINDS : TABLE_KINDS).map((k) => (
+                      <option key={k} value={k}>{t(KIND_WORDS[k])}</option>
+                    ))}
                   </select>
                   <MoveButtons name={cname} index={i} count={all.length} onMove={(by) => set({ columns: move(all, i, by) })} />
                   <button type="button" className={DANGER_BUTTON} aria-label={t('Remove {name}', { name: cname })} onClick={() => set({ columns: all.filter((x) => x.id !== c.id) })}>
@@ -210,7 +238,7 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
               );
             })}
           </ol>
-          <button type="button" className={`${ADD_BUTTON} mt-2`} disabled={(field.columns?.length ?? 0) >= TEMPLATE_LIMITS.columns} onClick={() => set({ columns: [...(field.columns ?? []), { id: newId('c'), label: '', type: 'text' }] })}>
+          <button type="button" className={`${ADD_BUTTON} mt-2`} disabled={(field.columns?.length ?? 0) >= TEMPLATE_LIMITS.columns} onClick={() => set({ columns: [...(field.columns ?? []), { id: newId('c'), label: '', type: field.type === 'MATRIX' ? 'rating' : 'text' }] })}>
             <PlusMark />
             {t('Add column')}
           </button>

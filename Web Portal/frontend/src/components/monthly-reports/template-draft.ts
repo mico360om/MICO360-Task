@@ -11,7 +11,7 @@ const ID = /^[a-z0-9_-]{1,40}$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
 /** `<prefix>_` + 8 random base36 characters (always a valid id). */
-export function newId(prefix: 'f' | 's' | 'c'): string {
+export function newId(prefix: 'f' | 's' | 'c' | 'r'): string {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
   let s = '';
@@ -23,6 +23,10 @@ export function newField(type: FieldType): TemplateField {
   const f: TemplateField = { id: newId('f'), type, label: '', required: false };
   if (type === 'CHOICE' || type === 'MULTI_CHOICE') f.options = [''];
   if (type === 'TABLE') f.columns = [{ id: newId('c'), label: '', type: 'text' }];
+  if (type === 'MATRIX') {
+    f.rows = [{ id: newId('r'), label: '' }];
+    f.columns = [{ id: newId('c'), label: '', type: 'rating' }];
+  }
   if (type === 'AUTO') f.block = 'tasks';
   if (type === 'MONEY') f.currency = 'OMR';
   return f;
@@ -35,7 +39,7 @@ export function copySection(s: TemplateSection): TemplateSection {
   return { ...s, id: newId('s'), goesTo: goesToOf(s), fields: s.fields.map(copyField) };
 }
 export function copyField(f: TemplateField): TemplateField {
-  return { ...f, id: newId('f'), ...(f.options ? { options: [...f.options] } : {}), ...(f.columns ? { columns: f.columns.map((c) => ({ ...c, id: newId('c') })) } : {}) };
+  return { ...f, id: newId('f'), ...(f.options ? { options: [...f.options] } : {}), ...(f.columns ? { columns: f.columns.map((c) => ({ ...c, id: newId('c') })) } : {}), ...(f.rows ? { rows: f.rows.map((r) => ({ ...r, id: newId('r') })) } : {}) };
 }
 
 /** The list with item `i` moved by `by` (-1 up, +1 down); unchanged at an end. */
@@ -57,7 +61,12 @@ export function retype(f: TemplateField, type: FieldType): TemplateField {
   if (numeric && f.better) out.better = f.better;
   if (type === 'MONEY') out.currency = f.currency ?? base.currency;
   if (type === 'CHOICE' || type === 'MULTI_CHOICE') out.options = f.options?.length ? [...f.options] : base.options;
-  if (type === 'TABLE') out.columns = f.columns?.length ? f.columns : base.columns;
+  // A table has no colour or yes/no columns: they become text.
+  if (type === 'TABLE') out.columns = f.columns?.length ? f.columns.map((c) => (c.type === 'number' ? c : { ...c, type: 'text' as const })) : base.columns;
+  if (type === 'MATRIX') {
+    out.columns = f.columns?.length ? f.columns : base.columns;
+    out.rows = f.rows?.length ? f.rows : base.rows;
+  }
   if (type === 'AUTO') out.block = f.block ?? (base.block as AutoBlock);
   return out;
 }
@@ -75,6 +84,7 @@ export function cleanSections(sections: TemplateSection[]): TemplateSection[] {
       else delete out.help;
       if (out.options) out.options = out.options.map((o) => o.trim());
       if (out.columns) out.columns = out.columns.map((c: TemplateColumn) => ({ ...c, label: c.label.trim() }));
+      if (out.rows) out.rows = out.rows.map((r) => ({ ...r, label: r.label.trim() }));
       if (out.currency === '') delete out.currency;
       return out;
     }),
@@ -126,11 +136,17 @@ export function firstProblem(name: string, raw: TemplateSection[]): Problem | nu
         if (new Set(options).size !== options.length) return { text: t('{name} has the same option twice.', { name }), ...at };
         if (options.length < 2) return { text: t('{name} needs at least 2 options.', { name }), ...at };
       }
-      if (f.type === 'TABLE') {
+      if (f.type === 'TABLE' || f.type === 'MATRIX') {
         const columns = f.columns ?? [];
         if (columns.length < 1) return { text: t('{name} needs at least 1 column.', { name }), ...at };
         if (columns.length > L.columns) return { text: t('{name} can have at most {n} columns.', { name, n: L.columns }), ...at };
         if (columns.some((c) => !c.label)) return { text: t('Every column in {name} needs a label.', { name }), ...at };
+      }
+      if (f.type === 'MATRIX') {
+        const rows = f.rows ?? [];
+        if (rows.length < 1) return { text: t('{name} needs at least 1 row.', { name }), ...at };
+        if (rows.length > L.matrixRows) return { text: t('{name} can have at most {n} rows.', { name, n: L.matrixRows }), ...at };
+        if (rows.some((r) => !r.label)) return { text: t('Every row in {name} needs a label.', { name }), ...at };
       }
       if (f.type === 'AUTO' && !f.block) return { text: t('{name} needs a figures block.', { name }), ...at };
     }

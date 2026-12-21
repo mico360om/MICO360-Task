@@ -11,7 +11,7 @@ export { MONTHLY_ACCESS_KEY, fetchMonthlyAccess, type MonthlyAccess } from './mo
  * (api/client.ts); the server refuses a foreign one. Clients and guests get 404 everywhere.
  */
 
-export const FIELD_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'MONEY', 'PERCENT', 'DATE', 'YES_NO', 'CHOICE', 'MULTI_CHOICE', 'RATING', 'FILE', 'TABLE', 'AUTO'] as const;
+export const FIELD_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'MONEY', 'PERCENT', 'DATE', 'YES_NO', 'CHOICE', 'MULTI_CHOICE', 'RATING', 'FILE', 'TABLE', 'MATRIX', 'AUTO'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 /** The figures an automatic block shows (training and workload: departments only, admins and Training managers). */
@@ -19,12 +19,23 @@ export const AUTO_BLOCKS = ['tasks', 'milestones', 'health', 'risks', 'meetings'
 export type AutoBlock = (typeof AUTO_BLOCKS)[number];
 
 /** The template limits (template-rules.ts LIMITS). */
-export const TEMPLATE_LIMITS = { sections: 20, fieldsPerSection: 40, fields: 200, label: 200, help: 500, options: 30, option: 100, columns: 8, name: 200 } as const;
+export const TEMPLATE_LIMITS = { sections: 20, fieldsPerSection: 40, fields: 200, label: 200, help: 500, options: 30, option: 100, columns: 8, matrixRows: 20, name: 200 } as const;
+
+/** What a matrix column's cells are: a colour rating, yes or no, a number or a short text. */
+export const MATRIX_KINDS = ['rating', 'yesno', 'number', 'text'] as const;
+export type MatrixKind = (typeof MATRIX_KINDS)[number];
+export type MatrixColour = 'GREEN' | 'AMBER' | 'RED';
+export type MatrixCell = MatrixColour | boolean | number | string;
 
 export interface TemplateColumn {
   id: string;
   label: string;
-  type: 'text' | 'number';
+  /** A table's columns are text or number; a matrix's any of MATRIX_KINDS. */
+  type: MatrixKind;
+}
+export interface TemplateRow {
+  id: string;
+  label: string;
 }
 
 export interface TemplateField {
@@ -38,6 +49,8 @@ export interface TemplateField {
   currency?: string;
   options?: string[];
   columns?: TemplateColumn[];
+  /** MATRIX: its rows, named by the template. */
+  rows?: TemplateRow[];
   block?: AutoBlock;
 }
 
@@ -75,7 +88,7 @@ export interface ReportTemplate {
   readyKey?: string | null;
 }
 
-export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management'] as const;
+export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', 'procurement', 'sales', 'marketing', 'customers', 'quality', 'engineering', 'admin', 'legal'] as const;
 export type ReadyKey = (typeof READY_KEYS)[number];
 
 /** A ready-made template (ready-templates.ts); `imported`: how many templates were made from it in this language. */
@@ -478,7 +491,7 @@ export interface CondensedText {
   routed?: boolean;
 }
 
-/** One answer as a section shows it: exactly one of text, day, yes, items, number or table (management-sections.ts). */
+/** One answer as a section shows it: exactly one of text, day, yes, items, number, table or matrix (management-sections.ts). */
 export interface EntryField {
   fieldId: string;
   type: FieldType;
@@ -490,6 +503,7 @@ export interface EntryField {
   items?: string[];
   number?: { value: number; last: number | null; target: number | null; rag: 'green' | 'amber' | 'red' | null; change: number | null; good: boolean | null; currency?: string };
   table?: { columns: string[]; rows: string[][]; more: number };
+  matrix?: { columns: { label: string; kind: MatrixKind }[]; rows: { label: string; cells: (MatrixCell | null)[] }[] };
 }
 /** What one template section of one approved report gave. */
 export interface SectionEntry {

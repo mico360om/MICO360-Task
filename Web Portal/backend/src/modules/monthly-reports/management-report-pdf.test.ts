@@ -159,6 +159,7 @@ describe('the 12 sections (owner, 21 Dec 2026)', () => {
         finance: [entry('t1', 'Contoso Tower 1', 'Money', [
           { fieldId: 'm', type: 'MONEY', label: 'Cost', number: { value: 900, last: 1000, target: 950, rag: 'green', change: -100, arrow: 'down', good: true, currency: 'OMR' } },
           { fieldId: 't', type: 'TABLE', label: 'Bills', table: { columns: ['Bill', 'Amount'], rows: [['Steel', '700']], more: 3 } },
+          { fieldId: 'mx', type: 'MATRIX', label: 'Risk matrix', matrix: { columns: [{ label: 'How likely', kind: 'rating' }, { label: 'Checked', kind: 'yesno' }, { label: 'Times', kind: 'number' }, { label: 'What we do', kind: 'text' }], rows: [{ label: 'Late steel', cells: ['RED', true, 12, 'Order early'] }, { label: 'Hot weather', cells: ['AMBER', false, null, null] }, { label: 'Permits', cells: ['GREEN', null, null, null] }] } },
         ])],
       },
     };
@@ -171,7 +172,7 @@ describe('the 12 sections (owner, 21 Dec 2026)', () => {
       expect(text, s.title).toContain(i < 12 ? `${i + 1}. ${s.title}` : s.title);
       expect(pages[s.key], s.key).toBeGreaterThan(2);
     });
-    for (const x of ['Prepared by Acme Admin', 'Approved by Acme Second', 'Please read section 6 first.', 'Approve the second crane.', 'Cost (OMR)', 'Steel', '3 more rows', 'Recurring problems', 'Contoso Tower 2 (February 2027)', 'Priorities for next month']) expect(text).toContain(x);
+    for (const x of ['Prepared by Acme Admin', 'Approved by Acme Second', 'Please read section 6 first.', 'Approve the second crane.', 'Cost (OMR)', 'Steel', '3 more rows', 'Risk matrix', 'How likely', 'Late steel', 'Red', 'Amber', 'Green', 'Order early', 'Recurring problems', 'Contoso Tower 2 (February 2027)', 'Priorities for next month']) expect(text).toContain(x);
     expect(text).toContain('No approved report gave information for this section. Reports still missing: Northwind Depot.');
     // An answer a section shows isn't repeated under its project.
     expect(text.split('Shown once only.').length - 1).toBe(1);
@@ -182,7 +183,7 @@ describe('the 12 sections (owner, 21 Dec 2026)', () => {
   it('a draft says so on its cover; the Arabic one is Arabic', () => {
     expect(upTo(managementReportPdf(twelve(), summary, meta({ state: 'DRAFT' })), 1)).toContain('Draft, not approved yet');
     const ar = upTo(managementReportPdf(twelve(), summary, meta({ lang: 'ar', state: 'DRAFT', builtAuto: true })), 99);
-    for (const x of ['الملخص التنفيذي', 'أداء الشركات', 'المالية', 'مسودة', 'فبراير 2027']) expect(ar).toContain(x);
-    for (const x of ['Executive summary', 'Finance', 'Draft', 'Prepared automatically']) expect(ar).not.toContain(x);
+    for (const x of ['الملخص التنفيذي', 'أداء الشركات', 'المالية', 'مسودة', 'فبراير 2027', 'أحمر', 'كهرماني', 'أخضر']) expect(ar).toContain(x);
+    for (const x of ['Executive summary', 'Finance', 'Draft', 'Prepared automatically', 'Amber']) expect(ar).not.toContain(x);
   });
 });

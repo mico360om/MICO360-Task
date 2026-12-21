@@ -4,6 +4,7 @@ import { plural, t } from '../../../lib/i18n';
 import type { EntryField, SectionEntry } from '../../../api/monthly-reports';
 import { KpiLightBadge } from '../AutoBlock';
 import { CompareChip } from '../CompareChip';
+import { MatrixTable } from '../MatrixField';
 
 const amount = (f: EntryField, v: number) => (f.type === 'PERCENT' ? `${fmtNumber(v)}%` : fmtNumber(v));
 
@@ -45,6 +46,14 @@ function Answer({ f }: { f: EntryField }) {
           {f.table.more ? <p className="px-2.5 py-1.5 text-xs text-ink-2">{plural(f.table.more, { one: '{count} more row is in the report.', other: '{count} more rows are in the report.' })}</p> : null}
           </div>
         </dd>
+      </div>
+    );
+  }
+  if (f.matrix) {
+    return (
+      <div className="min-w-0 text-sm sm:col-span-2">
+        <dt className="mb-1 text-xs font-medium text-ink-2" dir="auto">{f.label}</dt>
+        <dd><MatrixTable label={f.label} columns={f.matrix.columns} rows={f.matrix.rows.map((r, i) => ({ ...r, key: String(i) }))} /></dd>
       </div>
     );
   }

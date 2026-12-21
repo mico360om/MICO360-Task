@@ -13,7 +13,7 @@ import { compareValue, ragOf, type Arrow } from './compare-rules';
 import type { Condensed } from './consolidate';
 import type { ReportRow, TargetKind } from './report-store';
 import { goesToOf, type FedSection } from './section-targets';
-import type { FieldType, TemplateField } from './template-rules';
+import { matrixCells, type FieldType, type MatrixCell, type MatrixKind, type TemplateField } from './template-rules';
 
 /** How much of a text the 12 sections show, and of a table's rows. */
 export const SECTION_TEXT = 2000;
@@ -30,7 +30,7 @@ export interface EntryNumber {
   currency?: string;
 }
 
-/** One answer, as a section shows it: exactly one of text, day, yes, items, number or table. */
+/** One answer, as a section shows it: exactly one of text, day, yes, items, number, table or matrix. */
 export interface EntryField {
   fieldId: string;
   type: FieldType;
@@ -43,6 +43,8 @@ export interface EntryField {
   items?: string[];
   number?: EntryNumber;
   table?: { columns: string[]; rows: string[][]; more: number };
+  /** The rows with an answer; a cell is the kind its column has (null: left empty). */
+  matrix?: { columns: { label: string; kind: MatrixKind }[]; rows: { label: string; cells: (MatrixCell | null)[] }[] };
 }
 
 /** What one template section of one approved report gave. */
@@ -101,6 +103,10 @@ function entryField(f: TemplateField, v: unknown, before: unknown): EntryField |
         }))
         .filter((r) => r.some(Boolean));
       return rows.length ? { ...base, table: { columns: columns.map((c) => c.label), rows: rows.slice(0, SECTION_ROWS), more: Math.max(0, rows.length - SECTION_ROWS) } } : null;
+    }
+    case 'MATRIX': {
+      const rows = matrixCells(f, v).filter((r) => r.cells.some((c) => c !== null));
+      return rows.length ? { ...base, matrix: { columns: (f.columns ?? []).map((c) => ({ label: c.label, kind: c.type })), rows } } : null;
     }
     default:
       // FILE: read in the report itself. AUTO: the figures stay with their own project or department.

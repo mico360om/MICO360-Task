@@ -271,5 +271,8 @@
   "mrPdf|Shared departments": "الأقسام المشتركة",
   "mrPdf|an administrator": "أحد المسؤولين",
   "mrPdf|{a} of {b}": "{a} من {b}",
-  "mrPdf|{count} more rows are in the report.": "يوجد {count} صفًا آخر في التقرير."
+  "mrPdf|{count} more rows are in the report.": "يوجد {count} صفًا آخر في التقرير.",
+  "mrPdf|Green": "أخضر",
+  "mrPdf|Amber": "كهرماني",
+  "mrPdf|Red": "أحمر"
 }

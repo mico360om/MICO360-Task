@@ -83,6 +83,7 @@ const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   RATING: msg('Rating 1–5'),
   FILE: msg('File upload'),
   TABLE: msg('Table'),
+  MATRIX: msg('Matrix'),
   AUTO: msg('Automatic figures'),
 };
 

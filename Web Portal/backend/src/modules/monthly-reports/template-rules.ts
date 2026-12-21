@@ -10,12 +10,22 @@ import { z } from 'zod';
 import { GOES_TO, type GoesTo } from './section-targets';
 import { isRichEmpty, parseRichHtml, renderRichHtml, richToPlain } from '../../lib/rich-text';
 
-export const FIELD_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'MONEY', 'PERCENT', 'DATE', 'YES_NO', 'CHOICE', 'MULTI_CHOICE', 'RATING', 'FILE', 'TABLE', 'AUTO'] as const;
+export const FIELD_TYPES = ['SHORT_TEXT', 'LONG_TEXT', 'NUMBER', 'MONEY', 'PERCENT', 'DATE', 'YES_NO', 'CHOICE', 'MULTI_CHOICE', 'RATING', 'FILE', 'TABLE', 'MATRIX', 'AUTO'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 /** The figures an AUTO field shows, worked out by the system (never typed). */
 export const AUTO_BLOCKS = ['tasks', 'milestones', 'health', 'risks', 'meetings', 'inspections', 'kpis', 'projectKpis', 'training', 'workload'] as const;
 export type AutoBlock = (typeof AUTO_BLOCKS)[number];
+
+/**
+ * A matrix (owner, 21 Dec 2026): the template names its rows and its columns, and the person writing the report fills in
+ * the cells. Each column has one kind of cell: a colour rating, yes or no, a number, or a short text.
+ */
+export const MATRIX_KINDS = ['rating', 'yesno', 'number', 'text'] as const;
+export type MatrixKind = (typeof MATRIX_KINDS)[number];
+export const MATRIX_COLOURS = ['GREEN', 'AMBER', 'RED'] as const;
+export type MatrixColour = (typeof MATRIX_COLOURS)[number];
+export type MatrixCell = MatrixColour | boolean | number | string;
 
 export const LIMITS = {
   sections: 20,
@@ -27,6 +37,8 @@ export const LIMITS = {
   option: 100,
   columns: 8,
   rows: 100,
+  matrixRows: 20,
+  matrixText: 200,
   longText: 20000,
   shortText: 500,
   files: 10,
@@ -35,7 +47,12 @@ export const LIMITS = {
 export interface TemplateColumn {
   id: string;
   label: string;
-  type: 'text' | 'number';
+  /** A table's columns are text or number; a matrix's can be any of MATRIX_KINDS. */
+  type: MatrixKind;
+}
+export interface TemplateRow {
+  id: string;
+  label: string;
 }
 export interface TemplateField {
   id: string;
@@ -48,6 +65,8 @@ export interface TemplateField {
   currency?: string;
   options?: string[];
   columns?: TemplateColumn[];
+  /** MATRIX: its rows, named by the template. */
+  rows?: TemplateRow[];
   block?: AutoBlock;
 }
 export interface TemplateSection {
@@ -153,7 +172,7 @@ function parseField(f: Record<string, unknown>, takeId: (id: unknown) => { ok: t
     if (options.length < 2) return no(`${name} needs at least 2 options.`);
     out.options = options;
   }
-  if (type === 'TABLE') {
+  if (type === 'TABLE' || type === 'MATRIX') {
     const given = Array.isArray(f.columns) ? f.columns : [];
     if (given.length < 1) return no(`${name} needs at least 1 column.`);
     if (given.length > LIMITS.columns) return no(`${name} can have at most ${LIMITS.columns} columns.`);
@@ -165,10 +184,27 @@ function parseField(f: Record<string, unknown>, takeId: (id: unknown) => { ok: t
       const clabel = typeof c.label === 'string' ? c.label.trim() : '';
       if (!clabel) return no(`Every column in ${name} needs a label.`);
       if (clabel.length > LIMITS.label) return no(`A label can have at most ${LIMITS.label} characters.`);
-      if (c.type !== 'text' && c.type !== 'number') return no(`A column in ${name} must be text or number.`);
-      columns.push({ id: cid, label: clabel, type: c.type });
+      if (type === 'TABLE' && c.type !== 'text' && c.type !== 'number') return no(`A column in ${name} must be text or number.`);
+      if (!(MATRIX_KINDS as readonly unknown[]).includes(c.type)) return no(`A column in ${name} must be a colour rating, yes or no, number or text.`);
+      columns.push({ id: cid, label: clabel, type: c.type as MatrixKind });
     }
     out.columns = columns;
+  }
+  if (type === 'MATRIX') {
+    const given = Array.isArray(f.rows) ? f.rows : [];
+    if (given.length < 1) return no(`${name} needs at least 1 row.`);
+    if (given.length > LIMITS.matrixRows) return no(`${name} can have at most ${LIMITS.matrixRows} rows.`);
+    const rows: TemplateRow[] = [];
+    for (const r of given as Array<Record<string, unknown>>) {
+      const rid = r && typeof r.id === 'string' ? r.id : '';
+      if (!ID.test(rid)) return no(`A row id in ${name} isn’t allowed. Use 1–40 lowercase letters, digits, “-” or “_”.`);
+      if (rows.some((x) => x.id === rid)) return no(`${name} has the row id “${rid}” twice.`);
+      const rlabel = typeof r.label === 'string' ? r.label.trim() : '';
+      if (!rlabel) return no(`Every row in ${name} needs a label.`);
+      if (rlabel.length > LIMITS.label) return no(`A label can have at most ${LIMITS.label} characters.`);
+      rows.push({ id: rid, label: rlabel });
+    }
+    out.rows = rows;
   }
   if (type === 'AUTO') {
     if (typeof f.block !== 'string' || !(AUTO_BLOCKS as readonly string[]).includes(f.block)) return no(`${name} needs a figures block.`);
@@ -228,6 +264,8 @@ function realDate(s: string): boolean {
   const t = new Date(Date.UTC(y, mo - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
+/** A property the object itself has (never one it inherits, such as “constructor”). */
+const own = (o: unknown, key: string): unknown => (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, key) ? (o as Record<string, unknown>)[key] : undefined);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /**
@@ -317,6 +355,36 @@ export function checkAnswers(sections: TemplateSection[], answers: Record<string
           clean[f.id] = rows;
           break;
         }
+        case 'MATRIX': {
+          if (typeof v !== 'object' || Array.isArray(v)) return no(`${name} must be a matrix.`);
+          const out: Record<string, Record<string, MatrixCell>> = {};
+          for (const r of f.rows ?? []) {
+            const row = own(v, r.id);
+            if (row === undefined || row === null) continue;
+            if (typeof row !== 'object' || Array.isArray(row)) return no(`${name} must be a matrix.`);
+            const cells: Record<string, MatrixCell> = {};
+            for (const c of f.columns ?? []) {
+              const cell = own(row, c.id);
+              if (cell === undefined || cell === null || cell === '') continue;
+              const at = `${name}: “${r.label}”, “${c.label}”`;
+              if (c.type === 'rating') {
+                if (!(MATRIX_COLOURS as readonly unknown[]).includes(cell)) return no(`${at} must be green, amber or red.`);
+              } else if (c.type === 'yesno') {
+                if (typeof cell !== 'boolean') return no(`${at} must be yes or no.`);
+              } else if (c.type === 'number') {
+                if (!isNum(cell)) return no(`${at} must be a number.`);
+              } else {
+                if (typeof cell !== 'string') return no(`${at} must be text.`);
+                if (cell.length > LIMITS.matrixText) return no(`${at} can have at most ${LIMITS.matrixText} characters.`);
+                if (!cell.trim()) continue;
+              }
+              cells[c.id] = cell as MatrixCell;
+            }
+            if (Object.keys(cells).length) out[r.id] = cells;
+          }
+          clean[f.id] = out;
+          break;
+        }
       }
     }
   }
@@ -345,7 +413,21 @@ function filled(f: TemplateField, v: unknown): boolean {
       return Array.isArray(v) && v.length > 0;
     case 'TABLE':
       return Array.isArray(v) && v.some((row) => row && typeof row === 'object' && Object.values(row as Record<string, unknown>).some((c) => (typeof c === 'string' ? c.trim() !== '' : c !== null && c !== undefined)));
+    case 'MATRIX':
+      // Every row needs an answer in at least one of its columns.
+      return !!f.rows?.length && matrixCells(f, v).every((r) => r.cells.some((c) => c !== null));
   }
+}
+
+/** A matrix's answer read safely: its rows in the template's order, each cell the kind its column has, or null. */
+export function matrixCells(f: Pick<TemplateField, 'rows' | 'columns'>, v: unknown): Array<{ label: string; cells: Array<MatrixCell | null> }> {
+  const good = (kind: MatrixKind, x: unknown): MatrixCell | null => {
+    if (kind === 'rating') return (MATRIX_COLOURS as readonly unknown[]).includes(x) ? (x as MatrixColour) : null;
+    if (kind === 'yesno') return typeof x === 'boolean' ? x : null;
+    if (kind === 'number') return isNum(x) ? x : null;
+    return typeof x === 'string' && x.trim() ? x.trim() : null;
+  };
+  return (f.rows ?? []).map((r) => ({ label: r.label, cells: (f.columns ?? []).map((c) => good(c.type, own(own(v, r.id), c.id))) }));
 }
 
 /** The labels of the required fields that have no answer yet (AUTO fields are filled in by the system). */

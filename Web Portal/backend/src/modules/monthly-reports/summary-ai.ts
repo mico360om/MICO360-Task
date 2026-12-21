@@ -20,7 +20,7 @@ import type { AnswerSchema } from '../ai/ai-completion';
 import { numberSet, onlyKnownNumbers } from '../ai-projects/numbers';
 import { tr, writeIn } from '../ai-projects/lang';
 import type { Condensed, ManagementContent } from './consolidate';
-import { recurs, type EarlierProblem, type KpiChange, type RecurringProblem } from './management-sections';
+import { recurs, type EarlierProblem, type EntryField, type KpiChange, type RecurringProblem } from './management-sections';
 import type { HealthRag } from './report-figures';
 import type { ReportStatusValue, TemplateLang } from './report-store';
 import { monthName } from './report-words';
@@ -119,12 +119,18 @@ function sourceOf(c: Condensed): FactSource {
 
 const factKind = (k: 'PROJECT' | 'DEPARTMENT'): SourceKind => (k === 'PROJECT' ? 'project' : 'department');
 
+/** What was written into a matrix ("Purchasing: A, R; …"): its texts and numbers; the colours and ticks are for the report itself. */
+function matrixWords(m: EntryField['matrix']): string {
+  const said = (m?.rows ?? []).map((r) => ({ label: r.label, words: r.cells.filter((c, i) => c !== null && (m!.columns[i]?.kind === 'text' || m!.columns[i]?.kind === 'number')).join(', ') }));
+  return said.filter((r) => r.words).map((r) => `${r.label}: ${r.words}`).join('; ');
+}
+
 /** The words a section was given, one line for each answer (a table's rows as "a, b"). */
 function saidIn(content: ManagementContent, key: 'decisions' | 'plans'): { source: SummarySource; text: string }[] {
   return (content.sections?.[key] ?? []).flatMap((e) => {
     const source = { kind: factKind(e.kind), id: e.id, name: e.name };
     return e.fields
-      .map((f) => f.text ?? f.items?.join(', ') ?? f.table?.rows.map((x) => x.filter(Boolean).join(', ')).join('; ') ?? '')
+      .map((f) => f.text ?? f.items?.join(', ') ?? f.table?.rows.map((x) => x.filter(Boolean).join(', ')).join('; ') ?? matrixWords(f.matrix))
       .map((x) => cutChars(x.replace(/\s+/g, ' ').trim(), 300))
       .filter(Boolean)
       .map((text) => ({ source, text }));

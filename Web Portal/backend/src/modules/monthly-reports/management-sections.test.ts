@@ -103,6 +103,21 @@ describe('the 12 sections', () => {
     expect(JSON.stringify(c)).not.toContain('Not approved words');
   });
 
+  it('a matrix keeps its rows in the template’s order, leaves out the empty ones and never trusts a wrong cell', () => {
+    const structure: TemplateSection[] = [
+      { id: 's_x', title: 'Plan', goesTo: 'plans', fields: [{ id: 'mx', type: 'MATRIX', label: 'Who does what', required: false, rows: [{ id: 'buy', label: 'Purchasing' }, { id: 'site', label: 'Site' }, { id: 'pay', label: 'Invoices' }], columns: [{ id: 'pm', label: 'Manager', type: 'text' }, { id: 'lvl', label: 'Level', type: 'rating' }, { id: 'ok', label: 'Agreed', type: 'yesno' }] }] },
+    ];
+    const c = build([report('a', 'project:p1', { mx: { pay: { ok: false, lvl: 'PINK' }, buy: { pm: 'A', lvl: 'RED' } } }, { structure })]);
+    expect(c.sections!.plans![0]!.fields[0]!.matrix).toEqual({
+      columns: [{ label: 'Manager', kind: 'text' }, { label: 'Level', kind: 'rating' }, { label: 'Agreed', kind: 'yesno' }],
+      rows: [{ label: 'Purchasing', cells: ['A', 'RED', null] }, { label: 'Invoices', cells: [null, null, false] }],
+    });
+    // The summary reads its words, not the names of the colours.
+    expect(JSON.stringify(summaryFacts(c))).toContain('Purchasing: A');
+    expect(JSON.stringify(summaryFacts(c))).not.toContain('RED');
+    expect(build([report('a', 'project:p1', { mx: {} }, { structure })]).sections?.plans).toBeUndefined();
+  });
+
   it('company-wise: one row each, shared departments in "All companies" only', () => {
     const reports = [report('a', 'project:p1', {}), report('b', 'project:p2', {}, { status: 'DRAFT' }), report('c', 'department:fin', {})];
     expect(build(reports).companies!.map((r) => [r.name, r.companyId, r.reports, r.approved, r.overdue, r.tasksFinished])).toEqual([

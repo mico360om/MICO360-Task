@@ -25,6 +25,8 @@ const answer = (f: TemplateField): unknown => {
       return 4;
     case 'TABLE':
       return [Object.fromEntries(f.columns!.map((c) => [c.id, c.type === 'number' ? 1 : 'x']))];
+    case 'MATRIX':
+      return Object.fromEntries(f.rows!.map((r) => [r.id, Object.fromEntries(f.columns!.map((c) => [c.id, { rating: 'AMBER', yesno: false, number: 0, text: 'R' }[c.type]]))]));
     case 'FILE':
       return ['file1'];
     default:
@@ -32,7 +34,7 @@ const answer = (f: TemplateField): unknown => {
   }
 };
 
-describe('the ready-made templates (7 × 2 languages)', () => {
+describe('the ready-made templates (15 × 2 languages)', () => {
   for (const key of READY_KEYS) {
     for (const lang of LANGS) {
       const r = readyTemplate(key, lang);
@@ -58,17 +60,28 @@ describe('the ready-made templates (7 × 2 languages)', () => {
           expect(r.sections.some((s) => goesToOf(s) === 'plans')).toBe(true);
         });
         it('is written in its own language', () => {
-          const words = [r.name, r.about, ...r.sections.map((s) => s.title), ...fields.flatMap((f) => [f.label, f.help ?? r.name, ...(f.options ?? []), ...(f.columns ?? []).map((c) => c.label)])];
+          const words = [r.name, r.about, ...r.sections.map((s) => s.title), ...fields.flatMap((f) => [f.label, f.help ?? r.name, ...(f.options ?? []), ...(f.columns ?? []).map((c) => c.label), ...(f.rows ?? []).map((x) => x.label)])];
           for (const w of words) expect(ARABIC.test(w), w).toBe(lang === 'ar');
         });
       });
     }
     it(`${key}: both languages have the same ids and rules`, () => {
       const bare = (lang: 'en' | 'ar') =>
-        readyTemplate(key, lang).sections.map((s) => [s.id, s.goesTo, s.fields.map((f) => [f.id, f.type, f.required, f.target, f.better, f.options?.length, f.columns?.map((c) => c.id), f.block])]);
+        readyTemplate(key, lang).sections.map((s) => [s.id, s.goesTo, s.fields.map((f) => [f.id, f.type, f.required, f.target, f.better, f.options?.length, f.columns?.map((c) => [c.id, c.type]), f.rows?.map((x) => x.id), f.block])]);
       expect(bare('ar')).toEqual(bare('en'));
     });
   }
+});
+
+describe('the matrices', () => {
+  const matrices = READY_KEYS.flatMap((key) => readyTemplate(key, 'en').sections.flatMap((s) => s.fields.filter((f) => f.type === 'MATRIX').map((f) => ({ key, label: f.label }))));
+  it('come filled in: risk, responsibility and performance, and one in each of the eight new templates', () => {
+    expect(READY_KEYS).toHaveLength(15);
+    expect(matrices.filter((m) => m.label === 'Risk matrix').map((m) => m.key)).toEqual(['operations', 'projects', 'management', 'engineering']);
+    expect(matrices.filter((m) => m.label === 'Responsibility matrix').map((m) => m.key)).toEqual(['projects', 'engineering']);
+    expect(matrices.filter((m) => m.label === 'Performance matrix').map((m) => m.key)).toEqual(['operations', 'management']);
+    for (const key of ['procurement', 'sales', 'marketing', 'customers', 'quality', 'engineering', 'admin', 'legal']) expect(matrices.some((m) => m.key === key), key).toBe(true);
+  });
 });
 
 describe('Goes to', () => {

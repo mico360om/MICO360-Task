@@ -28,7 +28,7 @@ type Tab = 'report' | 'history' | 'trends';
 const TABS: Tab[] = ['report', 'history', 'trends'];
 const tabLabel = (x: Tab) => (x === 'report' ? t('Report') : x === 'history' ? t('History') : t('Trends'));
 /** Answers that need the whole width of a section; the others stand two in a row on a wide screen. */
-const WIDE_FIELDS: ReadonlySet<string> = new Set(['TABLE', 'AUTO']);
+const WIDE_FIELDS: ReadonlySet<string> = new Set(['TABLE', 'MATRIX', 'AUTO']);
 const TOUCH = 'touch-wide:!min-h-11';
 
 type SaveState = { state: 'idle' } | { state: 'saving' } | { state: 'saved'; at: string } | { state: 'unsaved' } | { state: 'offline' } | { state: 'error'; problem: string };

@@ -1,6 +1,7 @@
-import type { AutoBlock, TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
+import type { AutoBlock, MatrixKind, TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
 import { currentLang, t } from '../../lib/i18n';
 import { autoBlockLabel } from '../../lib/monthly-reports';
+import { Badge } from '../ui/Badge';
 import { RequiredMark, fieldClass } from '../ui/Field';
 
 const BOX = fieldClass(false, 'w-full');
@@ -14,6 +15,10 @@ const AR_WORDS: Record<string, string> = {
   Yes: 'نعم',
   No: 'لا',
   'Attach files': 'إرفاق ملفات',
+  Green: 'أخضر',
+  Amber: 'كهرماني',
+  Red: 'أحمر',
+  Row: 'الصف',
   'Untitled field': 'حقل بلا عنوان',
   'Untitled section': 'قسم بلا عنوان',
   'No fields yet.': 'لا توجد حقول بعد.',
@@ -127,6 +132,44 @@ export function FieldPreview({ field, lang = currentLang() }: { field: TemplateF
             </table>
           </div>
         );
+      case 'MATRIX': {
+        const cell = (kind: MatrixKind) =>
+          kind === 'rating' ? (
+            <span className="inline-flex flex-wrap gap-1">
+              <Badge tone="success">{w('Green', t('Green'))}</Badge>
+              <Badge tone="warning">{w('Amber', t('Amber'))}</Badge>
+              <Badge tone="danger">{w('Red', t('Red'))}</Badge>
+            </span>
+          ) : kind === 'yesno' ? (
+            <span className="text-xs text-ink-2">{w('Yes', t('Yes'))} / {w('No', t('No'))}</span>
+          ) : (
+            <span aria-hidden="true" className={`block h-7 rounded-md border border-dashed border-line ${kind === 'number' ? 'w-16' : 'w-full min-w-24'}`} />
+          );
+        return (
+          <div className="overflow-x-auto rounded-lg border border-line" tabIndex={0} role="region" aria-label={label}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-ground">
+                  <td className="px-2 py-1.5" />
+                  {(field.columns ?? []).map((c) => (
+                    <th key={c.id} scope="col" className="px-2 py-1.5 text-start text-xs font-medium text-ink-2"><bdi>{c.label || w('Column', t('Column'))}</bdi></th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(field.rows ?? []).map((r) => (
+                  <tr key={r.id} className="border-t border-line">
+                    <th scope="row" className="px-2 py-1.5 text-start text-xs font-medium text-ink"><bdi>{r.label || w('Row', t('Row'))}</bdi></th>
+                    {(field.columns ?? []).map((c) => (
+                      <td key={c.id} className="px-2 py-1.5 align-middle">{cell(c.type)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
       case 'AUTO':
         return <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{w('Filled in by the system: {block}', t('Filled in by the system: {block}', { block: field.block ? autoBlockLabel(field.block) : '' }), { block: field.block ? blockWord(lang, field.block) : '' })}</p>;
     }

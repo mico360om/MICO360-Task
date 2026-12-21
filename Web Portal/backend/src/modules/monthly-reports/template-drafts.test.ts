@@ -142,7 +142,7 @@ describe('Draft and publish', () => {
 });
 
 describe('Ready-made templates', () => {
-  it('nothing is imported by itself; the panel lists all seven in the language asked for', async () => {
+  it('nothing is imported by itself; the panel lists them all in the language asked for', async () => {
     const list = await svc().readyTemplates(amal, 'ar');
     expect(list.map((r) => r.key)).toEqual([...READY_KEYS]);
     expect(list.every((r) => r.imported === 0 && r.lang === 'ar')).toBe(true);
@@ -168,13 +168,13 @@ describe('Ready-made templates', () => {
     expect(await svc().getTemplate(amal, first.id)).toMatchObject({ version: 2, sections: V2 });
   });
 
-  it('Import all seven imports the ones not there yet, and says how many were', async () => {
+  it('Import all imports the ones not there yet, and says how many were', async () => {
     await svc().importReady(amal, { keys: ['it'], lang: 'en' });
     const all = await svc().importReady(omar, { keys: [...READY_KEYS], lang: 'en', missingOnly: true });
     expect(all).toMatchObject({ already: 1 });
-    expect(all.made).toHaveLength(6);
-    expect(await svc().importReady(omar, { keys: [...READY_KEYS], lang: 'en', missingOnly: true })).toEqual({ made: [], already: 7 });
-    expect((await svc().importReady(omar, { keys: [...READY_KEYS], lang: 'ar', missingOnly: true })).made).toHaveLength(7);
+    expect(all.made).toHaveLength(READY_KEYS.length - 1);
+    expect(await svc().importReady(omar, { keys: [...READY_KEYS], lang: 'en', missingOnly: true })).toEqual({ made: [], already: READY_KEYS.length });
+    expect((await svc().importReady(omar, { keys: [...READY_KEYS], lang: 'ar', missingOnly: true })).made).toHaveLength(READY_KEYS.length);
   });
 
   it('New template from a ready-made one takes the name given', async () => {

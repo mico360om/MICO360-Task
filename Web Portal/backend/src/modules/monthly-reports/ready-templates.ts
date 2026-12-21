@@ -1,82 +1,19 @@
-import type { GoesTo } from './section-targets';
-import type { FieldType, TemplateField, TemplateSection } from './template-rules';
+import { MORE, MORE_KEYS } from './ready-templates-more';
+import { DECISIONS, RACI_HELP, RACI_LABEL, RISK_MATRIX, achievements, challenges, col, matrix, performance, plan, type Ready, type Two } from './ready-template-parts';
+import type { TemplateSection } from './template-rules';
 
 /**
  * Ready-made report templates (owner, 21 Dec 2026: "ready to import and use"): HR, Finance, IT, Operations, Projects,
- * HSE and Management, in English and Arabic. Each is complete — questions, help, what is required, choices, table
- * columns and where every section goes in the management report — and is published the moment it is imported.
+ * HSE and Management here, and eight more in ready-templates-more.ts, in English and Arabic. Each is complete —
+ * questions, help, what is required, choices, table columns, matrices with their rows and columns, and where every
+ * section goes in the management report — and is published the moment it is imported. A template imported before stays
+ * exactly as it is.
  *
  * Both languages are built from the same list, so their ids (and with them the figures compared month to month) match.
  */
-export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management'] as const;
+export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', ...MORE_KEYS] as const;
 export type ReadyKey = (typeof READY_KEYS)[number];
 type Lang = 'en' | 'ar';
-/** English, Arabic. */
-type Two = readonly [string, string];
-
-interface Col {
-  id: string;
-  label: Two;
-  number?: true;
-}
-interface Def {
-  id: string;
-  type: FieldType;
-  label: Two;
-  help?: Two;
-  required?: true;
-  target?: number;
-  better?: 'HIGHER' | 'LOWER';
-  options?: readonly Two[];
-  columns?: readonly Col[];
-  block?: TemplateField['block'];
-}
-interface Sec {
-  id: string;
-  title: Two;
-  goesTo: GoesTo;
-  fields: readonly Def[];
-}
-interface Ready {
-  name: Two;
-  about: Two;
-  sections: readonly Sec[];
-}
-
-const col = (id: string, en: string, ar: string, number?: true): Col => ({ id, label: [en, ar], ...(number ? { number } : {}) });
-
-const LEVELS: readonly Two[] = [['Low', 'منخفض'], ['Medium', 'متوسط'], ['High', 'مرتفع']];
-
-const achievements = (help: Two): Sec => ({
-  id: 's_achievements',
-  title: ['Achievements', 'الإنجازات'],
-  goesTo: 'achievements',
-  fields: [{ id: 'f_achievements', type: 'LONG_TEXT', label: ['What was achieved this month', 'ما تم إنجازه هذا الشهر'], help, required: true }],
-});
-const challenges = (help: Two): Sec => ({
-  id: 's_challenges',
-  title: ['Challenges and risks', 'التحديات والمخاطر'],
-  goesTo: 'challenges',
-  fields: [
-    { id: 'f_challenges', type: 'LONG_TEXT', label: ['Problems and risks this month', 'المشكلات والمخاطر هذا الشهر'], help, required: true },
-    { id: 'f_risk_level', type: 'CHOICE', label: ['Overall risk level', 'مستوى المخاطر العام'], help: ['How worried should management be?', 'ما مدى أهمية هذه المخاطر للإدارة؟'], options: LEVELS },
-  ],
-});
-const DECISIONS: Sec = {
-  id: 's_decisions',
-  title: ['Management decisions required', 'القرارات المطلوبة من الإدارة'],
-  goesTo: 'decisions',
-  fields: [
-    { id: 'f_decisions', type: 'LONG_TEXT', label: ['Decisions you need from management', 'القرارات التي تحتاجونها من الإدارة'], help: ['Write each decision, why it is needed and what happens if it waits. Leave this empty if there are none.', 'اكتبوا كل قرار وسبب الحاجة إليه وما يترتب على تأخيره. اتركوا الحقل فارغًا إن لم توجد قرارات.'] },
-    { id: 'f_decisions_by', type: 'DATE', label: ['Needed by', 'مطلوب قبل تاريخ'], help: ['The earliest date one of these decisions is needed.', 'أقرب تاريخ نحتاج فيه إلى أحد هذه القرارات.'] },
-  ],
-};
-const plan = (help: Two): Sec => ({
-  id: 's_next-plan',
-  title: ['Plan for next month', 'خطة الشهر القادم'],
-  goesTo: 'plans',
-  fields: [{ id: 'f_next-plan', type: 'LONG_TEXT', label: ['Priorities for next month', 'أولويات الشهر القادم'], help, required: true }],
-});
 
 const LIBRARY: Record<ReadyKey, Ready> = {
   hr: {
@@ -250,6 +187,7 @@ const LIBRARY: Record<ReadyKey, Ready> = {
         title: ['Quality and delays', 'الجودة والتأخير'],
         goesTo: 'operations',
         fields: [
+          performance('f_ops_matrix', [['planned', 'Planned work', 'الأعمال المخططة'], ['urgent', 'Urgent work', 'الأعمال العاجلة'], ['maintenance', 'Maintenance', 'الصيانة'], ['subcontract', 'Subcontractors', 'مقاولو الباطن']]),
           { id: 'f_ops_complaints', type: 'NUMBER', label: ['Complaints received', 'الشكاوى المستلمة'], help: ['From clients or other departments.', 'من العملاء أو من الأقسام الأخرى.'], required: true, better: 'LOWER' },
           {
             id: 'f_ops_causes',
@@ -261,7 +199,7 @@ const LIBRARY: Record<ReadyKey, Ready> = {
         ],
       },
       achievements(['For example: work finished early, a better process, a client’s thanks.', 'مثل: إنجاز عمل قبل موعده، أو تحسين طريقة العمل، أو شكر من عميل.']),
-      challenges(['For example: late materials, breakdowns, too few people.', 'مثل: تأخر المواد، أو الأعطال، أو نقص العمالة.']),
+      challenges(['For example: late materials, breakdowns, too few people.', 'مثل: تأخر المواد، أو الأعطال، أو نقص العمالة.'], [RISK_MATRIX]),
       DECISIONS,
       plan(['The main jobs, equipment and people needed next month.', 'أهم الأعمال والمعدات والعمالة المطلوبة في الشهر القادم.']),
     ],
@@ -301,9 +239,17 @@ const LIBRARY: Record<ReadyKey, Ready> = {
         ],
       },
       achievements(['For example: a floor handed over, a permit received.', 'مثل: تسليم طابق، أو الحصول على تصريح.']),
-      challenges(['For example: late drawings, materials, changes from the client.', 'مثل: تأخر المخططات، أو المواد، أو تغييرات من العميل.']),
+      challenges(['For example: late drawings, materials, changes from the client.', 'مثل: تأخر المخططات، أو المواد، أو تغييرات من العميل.'], [RISK_MATRIX]),
       DECISIONS,
-      plan(['The work and milestones planned for next month.', 'الأعمال والمراحل المخطط لها في الشهر القادم.']),
+      plan(['The work and milestones planned for next month.', 'الأعمال والمراحل المخطط لها في الشهر القادم.'], [
+        matrix(
+          'f_prj_raci',
+          RACI_LABEL,
+          RACI_HELP,
+          [['programme', 'Programme and planning', 'البرنامج الزمني والتخطيط'], ['approvals', 'Drawings and approvals', 'المخططات والاعتمادات'], ['purchasing', 'Purchasing', 'المشتريات'], ['site', 'Work on site', 'العمل في الموقع'], ['safety', 'Safety', 'السلامة'], ['invoices', 'Invoices', 'الفواتير']],
+          [['manager', 'Project manager', 'مدير المشروع', 'text'], ['site', 'Site team', 'فريق الموقع', 'text'], ['finance', 'Finance', 'المالية', 'text'], ['management', 'Management', 'الإدارة', 'text']],
+        ),
+      ]),
     ],
   },
   hse: {
@@ -380,11 +326,12 @@ const LIBRARY: Record<ReadyKey, Ready> = {
             help: ['One row for each goal of the department.', 'صف واحد لكل هدف من أهداف القسم.'],
             columns: [col('goal', 'Goal', 'الهدف'), col('target', 'Target', 'المستهدف', true), col('result', 'Result', 'النتيجة', true), col('note', 'Note', 'ملاحظة')],
           },
+          performance('f_mgt_matrix', [['projects', 'Projects', 'المشاريع'], ['operations', 'Operations', 'العمليات'], ['support', 'Support departments', 'الأقسام المساندة'], ['subcontract', 'Subcontractors', 'مقاولو الباطن']]),
           { id: 'f_mgt_kpis', type: 'AUTO', label: ['Key figures', 'الأرقام الرئيسية'], block: 'kpis' },
         ],
       },
       achievements(['For example: a contract signed, a target reached.', 'مثل: توقيع عقد، أو بلوغ هدف.']),
-      challenges(['For example: costs, clients, staff, new rules.', 'مثل: التكاليف، أو العملاء، أو الموظفون، أو الأنظمة الجديدة.']),
+      challenges(['For example: costs, clients, staff, new rules.', 'مثل: التكاليف، أو العملاء، أو الموظفون، أو الأنظمة الجديدة.'], [RISK_MATRIX]),
       {
         id: 's_pending',
         title: ['Pending matters', 'الأمور المعلقة'],
@@ -395,6 +342,7 @@ const LIBRARY: Record<ReadyKey, Ready> = {
       plan(['The most important aims for next month.', 'أهم ما نسعى إليه في الشهر القادم.']),
     ],
   },
+  ...MORE,
 };
 
 export interface ReadyTemplate {
@@ -431,7 +379,8 @@ export function readyTemplate(key: ReadyKey, lang: Lang): ReadyTemplate {
         ...(f.better ? { better: f.better } : {}),
         ...(f.type === 'MONEY' ? { currency: 'OMR' } : {}),
         ...(f.options ? { options: f.options.map(w) } : {}),
-        ...(f.columns ? { columns: f.columns.map((c) => ({ id: c.id, label: w(c.label), type: c.number ? ('number' as const) : ('text' as const) })) } : {}),
+        ...(f.columns ? { columns: f.columns.map((c) => ({ id: c.id, label: w(c.label), type: c.kind ?? (c.number ? ('number' as const) : ('text' as const)) })) } : {}),
+        ...(f.rows ? { rows: f.rows.map((x) => ({ id: x.id, label: w(x.label) })) } : {}),
         ...(f.block ? { block: f.block } : {}),
       })),
     })),

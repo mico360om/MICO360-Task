@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { MonthlyReportsSetupPage } from './MonthlyReportsSetupPage';
+import { READY_KEYS } from '../api/monthly-reports';
 import { useAuthStore } from '../stores/auth-store';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -14,7 +15,7 @@ const options = { projects: [], departments: [], people: [{ id: 'u1', name: 'Nor
 let settings: Record<string, unknown>;
 const SETTINGS = { scopeKey: 'company:c1', consolidationDay: 10, autoBuild: true, autoSend: false, autoById: null, autoAi: false, autoAiById: null, aiBy: null, distribution: { admins: false, managers: false, userIds: [] } };
 
-const ready = (lang: string) => ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management'].map((key) => ({ key, lang, name: `${key} form ${lang}`, about: 'About it.', sections: [{ id: 's_x', title: 'Part', goesTo: 'hr', fields: [] }], imported: key === 'it' ? 1 : 0 }));
+const ready = (lang: string) => READY_KEYS.map((key) => ({ key, lang, name: `${key} form ${lang}`, about: 'About it.', sections: [{ id: 's_x', title: 'Part', goesTo: 'hr', fields: [] }], imported: key === 'it' ? 1 : 0 }));
 let calls: Array<{ url: string; method: string; body?: unknown }>;
 function server(over: Record<string, unknown> = {}) {
   calls = [];
@@ -81,11 +82,11 @@ describe('MonthlyReportsSetupPage', () => {
     expect(screen.getByRole('tab', { name: 'Templates' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('ready-made templates: a preview, Import one, and Import all seven (the ones already there are left alone)', async () => {
+  it('ready-made templates: a preview, Import one, and Import all (the ones already there are left alone)', async () => {
     server();
     renderAt('/admin/monthly-reports');
     const hr = (await screen.findByText('hr form en')).closest('li')!;
-    expect(document.querySelectorAll('[data-ready]')).toHaveLength(7);
+    expect(document.querySelectorAll('[data-ready]')).toHaveLength(15);
     expect(within(screen.getByText('it form en').closest('li')!).getByText('Imported')).toBeInTheDocument();
     await userEvent.click(within(hr).getByRole('button', { name: 'Preview hr form en' }));
     const dialog = await screen.findByRole('dialog', { name: 'hr form en' });
@@ -97,8 +98,8 @@ describe('MonthlyReportsSetupPage', () => {
     calls.length = 0;
     await userEvent.click(screen.getByRole('button', { name: 'Arabic' }));
     await screen.findByText('hr form ar');
-    await userEvent.click(screen.getByRole('button', { name: 'Import all seven' }));
-    expect(await screen.findByText('6 templates imported. They are published and ready to assign. 1 was already there and was left as it is.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import all' }));
+    expect(await screen.findByText('14 templates imported. They are published and ready to assign. 1 was already there and was left as it is.')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ lang: 'ar', missingOnly: true });
   });
 

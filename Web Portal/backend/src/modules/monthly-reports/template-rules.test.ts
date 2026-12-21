@@ -11,7 +11,7 @@ const problem = (input: unknown) => {
 
 describe('constants', () => {
   it('lists the field types and the automatic blocks', () => {
-    expect(FIELD_TYPES).toHaveLength(13);
+    expect(FIELD_TYPES).toHaveLength(14);
     expect(AUTO_BLOCKS).toEqual(['tasks', 'milestones', 'health', 'risks', 'meetings', 'inspections', 'kpis', 'projectKpis', 'training', 'workload']);
   });
 });
@@ -241,5 +241,64 @@ describe('missingRequired', () => {
   });
   it('ignores fields that are not required', () => {
     expect(missingRequired(doc, { lt: '<p>x</p>' })).toEqual([]);
+  });
+});
+
+describe('MATRIX (owner, 21 Dec 2026)', () => {
+  const m = (over: Record<string, unknown> = {}) => ({ id: 'mx', type: 'MATRIX', label: 'Risks', required: true, rows: [{ id: 'time', label: ' Time ' }, { id: 'cost', label: 'Cost' }], columns: [{ id: 'lvl', label: 'Level', type: 'rating' }, { id: 'ok', label: 'Checked', type: 'yesno' }, { id: 'n', label: 'Times', type: 'number' }, { id: 'act', label: 'Action', type: 'text' }], ...over });
+  const parse = (over?: Record<string, unknown>) => parseSections([{ id: 's', title: 'S', fields: [m(over)] }]);
+  const said = (over: Record<string, unknown>) => {
+    const p = parse(over);
+    return p.ok ? 'ok' : p.problem;
+  };
+  const sections = (() => {
+    const p = parse();
+    if (!p.ok) throw new Error(p.problem);
+    return p.sections;
+  })();
+  const check = (v: unknown) => checkAnswers(sections, { mx: v });
+
+  it('keeps its rows and columns, trimmed; refuses a matrix without them, too many, or a kind it does not know', () => {
+    expect(sections[0]!.fields[0]).toMatchObject({ rows: [{ id: 'time', label: 'Time' }, { id: 'cost', label: 'Cost' }], columns: [{ type: 'rating' }, { type: 'yesno' }, { type: 'number' }, { type: 'text' }] });
+    expect(said({ rows: [] })).toBe('“Risks” needs at least 1 row.');
+    expect(said({ rows: undefined })).toBe('“Risks” needs at least 1 row.');
+    expect(said({ rows: [null] })).toMatch(/row id/);
+    expect(said({ rows: Array.from({ length: 21 }, (_, i) => ({ id: `r${i}`, label: 'x' })) })).toBe('“Risks” can have at most 20 rows.');
+    expect(said({ rows: [{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }] })).toMatch(/twice/);
+    expect(said({ rows: [{ id: 'a', label: ' ' }] })).toBe('Every row in “Risks” needs a label.');
+    expect(said({ columns: [] })).toBe('“Risks” needs at least 1 column.');
+    expect(said({ columns: [{ id: 'c', label: 'C', type: 'date' }] })).toMatch(/must be a colour rating, yes or no, number or text/);
+  });
+  it('a table still takes only text and number columns, and never keeps rows', () => {
+    expect(said({ type: 'TABLE', columns: [{ id: 'c', label: 'C', type: 'rating' }] })).toBe('A column in “Risks” must be text or number.');
+    const p = parse({ type: 'TABLE', columns: [{ id: 'c', label: 'C', type: 'text' }] });
+    expect(p.ok && 'rows' in p.sections[0]!.fields[0]!).toBe(false);
+  });
+  it('keeps good answers, drops empty cells and rows it does not have', () => {
+    expect(check({ time: { lvl: 'RED', ok: false, n: 0, act: 'Order early', other: 1 }, cost: { lvl: '', act: '  ', n: null }, gone: { lvl: 'RED' } })).toEqual({ ok: true, clean: { mx: { time: { lvl: 'RED', ok: false, n: 0, act: 'Order early' } } } });
+  });
+  it('refuses the wrong kind of answer, in words', () => {
+    const bad = (v: unknown) => {
+      const c = check(v);
+      return c.ok ? 'ok' : c.problem;
+    };
+    expect(bad([])).toBe('“Risks” must be a matrix.');
+    expect(bad('x')).toBe('“Risks” must be a matrix.');
+    expect(bad({ time: 'RED' })).toBe('“Risks” must be a matrix.');
+    expect(bad({ time: { lvl: 'BLUE' } })).toBe('“Risks”: “Time”, “Level” must be green, amber or red.');
+    expect(bad({ time: { ok: 'yes' } })).toBe('“Risks”: “Time”, “Checked” must be yes or no.');
+    expect(bad({ time: { n: '3' } })).toBe('“Risks”: “Time”, “Times” must be a number.');
+    expect(bad({ time: { act: 'x'.repeat(201) } })).toBe('“Risks”: “Time”, “Action” can have at most 200 characters.');
+  });
+  it('required: every row needs at least one answer (No and 0 are answers)', () => {
+    expect(missingRequired(sections, {})).toEqual(['Risks']);
+    expect(missingRequired(sections, { mx: { time: { lvl: 'RED' } } })).toEqual(['Risks']);
+    expect(missingRequired(sections, { mx: { time: { ok: false }, cost: { n: 0 } } })).toEqual([]);
+  });
+  it('a row called “constructor” is only what was written', () => {
+    const p = parse({ rows: [{ id: 'constructor', label: 'C' }] });
+    if (!p.ok) throw new Error(p.problem);
+    expect(missingRequired(p.sections, { mx: {} })).toEqual(['Risks']);
+    expect(checkAnswers(p.sections, { mx: {} })).toEqual({ ok: true, clean: { mx: {} } });
   });
 });

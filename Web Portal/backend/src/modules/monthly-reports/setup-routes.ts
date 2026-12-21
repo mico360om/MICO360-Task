@@ -18,7 +18,7 @@ import type { SetupService, SetupViewer } from './setup-service';
  *   POST   /monthly-reports/templates/:id/duplicate   a copy ("(copy)" in its language)
  *   POST   /monthly-reports/templates/:id/archive     { archived }
  *   GET    /monthly-reports/templates/:id/versions    its versions, newest first
- *   GET    /monthly-reports/templates/ready           the seven ready-made templates (?lang=en|ar)
+ *   GET    /monthly-reports/templates/ready           the ready-made templates (?lang=en|ar)
  *   POST   /monthly-reports/templates/ready/import    { keys, lang, missingOnly } published copies of them
  *   PUT    /monthly-reports/templates/:id/draft       Save draft { rev, name, lang, sections } (409: changed meanwhile)
  *   POST   /monthly-reports/templates/:id/draft/discard   { rev }

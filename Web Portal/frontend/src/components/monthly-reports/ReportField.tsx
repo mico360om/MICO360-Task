@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { ReportComment, ReportFigures, ReportFile, TemplateField } from '../../api/monthly-reports';
+import { useId, type ReactNode } from 'react';
+import type { MatrixCell, ReportComment, ReportFigures, ReportFile, TemplateField } from '../../api/monthly-reports';
 import { dayText } from '../../lib/i18n/day-words-l10n';
 import { fmtNumber } from '../../lib/i18n/format';
 import { plural, t } from '../../lib/i18n';
@@ -9,6 +9,8 @@ import { RichTextEditor } from '../rich-text/RichTextEditor';
 import { RequiredMark, fieldClass } from '../ui/Field';
 import { AutoBlock } from './AutoBlock';
 import { CompareChip } from './CompareChip';
+import { MatrixTable, cellOf } from './MatrixField';
+import { NumberBox } from './NumberBox';
 
 const TOUCH = 'touch-wide:!min-h-11';
 const SMALL = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium transition-colors hover:border-brand/40 disabled:opacity-50 ${TOUCH}`;
@@ -21,42 +23,6 @@ export function numberText(field: TemplateField, n: number): string {
   if (field.type === 'MONEY') return field.currency ? `${fmtNumber(n)} ${field.currency}` : fmtNumber(n);
   if (field.type === 'PERCENT') return `${fmtNumber(n)}%`;
   return fmtNumber(n);
-}
-
-/** A number box: typing keeps what is typed ("1."), the answer is the number (or nothing). */
-function NumberBox({ id, value, onChange, describedBy, invalid = false, ariaLabel, width = 'w-44', required }: { required?: boolean; id?: string; value: number | null; onChange: (v: number | null) => void; describedBy?: string; invalid?: boolean; ariaLabel?: string; width?: string }) {
-  const [text, setText] = useState(value === null ? '' : String(value));
-  const shown = useRef(value);
-  useEffect(() => {
-    // Replaced from outside (reload, a copy put back): show the new value.
-    if (value !== shown.current) {
-      shown.current = value;
-      setText(value === null ? '' : String(value));
-    }
-  }, [value]);
-  const bad = text.trim() !== '' && !Number.isFinite(Number(text.trim()));
-  return (
-    <input
-      id={id}
-      value={text}
-      inputMode="decimal"
-      dir="ltr"
-      aria-invalid={bad || invalid || undefined}
-      aria-describedby={describedBy}
-      aria-label={ariaLabel}
-      aria-required={required || undefined}
-      className={fieldClass(bad || invalid, width)}
-      onChange={(e) => {
-        const next = e.target.value;
-        setText(next);
-        const n = next.trim() === '' ? null : Number(next.trim());
-        if (n === null || Number.isFinite(n)) {
-          shown.current = n;
-          onChange(n);
-        }
-      }}
-    />
-  );
 }
 
 export interface ReportFieldProps {
@@ -235,6 +201,32 @@ export function ReportField({ field, value, onChange, readOnly, last, figures, l
               </label>
             ) : null}
           </div>
+        );
+      }
+      case 'MATRIX': {
+        const all = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Record<string, MatrixCell | null>>) : {};
+        const cols = field.columns ?? [];
+        const rows = (field.rows ?? []).map((r) => ({ key: r.id, label: r.label, cells: cols.map((c) => cellOf(c.type, all[r.id]?.[c.id])) }));
+        if (readOnly && !rows.some((r) => r.cells.some((c) => c !== null))) return EMPTY;
+        return (
+          <MatrixTable
+            label={label}
+            columns={cols.map((c) => ({ label: c.label, kind: c.type }))}
+            rows={rows}
+            describedBy={described}
+            {...(readOnly
+              ? {}
+              : {
+                  onCell: (i: number, k: number, v: MatrixCell | null) => {
+                    const row = { ...(all[rows[i]!.key] ?? {}) };
+                    if (v === null) delete row[cols[k]!.id];
+                    else row[cols[k]!.id] = v;
+                    const next = { ...all, [rows[i]!.key]: row };
+                    if (Object.keys(row).length === 0) delete next[rows[i]!.key];
+                    onChange(next);
+                  },
+                })}
+          />
         );
       }
       case 'TABLE': {

@@ -254,7 +254,7 @@ export function createSetupService(deps: SetupServiceDeps) {
   }
 
   /**
-   * Imports ready-made templates: published at once (version 1), ready to assign. `missingOnly` ("Import all seven"):
+   * Imports ready-made templates: published at once (version 1), ready to assign. `missingOnly` ("Import all"):
    * the ones already imported in this language are left as they are. Asked for one by one, a second import is a second
    * copy with its own name. Nothing that exists is ever changed.
    */

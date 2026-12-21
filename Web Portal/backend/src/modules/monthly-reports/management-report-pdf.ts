@@ -13,7 +13,8 @@
  * The contents page: the document is laid out once to learn the page each section starts on, then again with those
  * numbers filled in (the contents page has one line per section either way, so nothing moves).
  */
-import { PdfDocument, type StatTile } from '../../lib/pdf-document';
+import { PdfDocument, type RGB, type StatTile } from '../../lib/pdf-document';
+import { HEALTH_TONES } from '../../lib/colour-scheme';
 import { BRAND, formatDateTime, formatDay, printedLine } from '../../lib/export-format';
 import { isolate } from '../../lib/pdf-text';
 import { translateText, translator } from '../../lib/server-i18n';
@@ -25,6 +26,7 @@ import type { ReportStatusValue, TemplateLang } from './report-store';
 import { monthName } from './report-words';
 import type { EntryField, SectionEntry } from './management-sections';
 import { REPORT_SECTIONS, SECTION_TITLES, type FedSection, type ReportSectionKey } from './section-targets';
+import type { MatrixCell, MatrixColour, MatrixKind } from './template-rules';
 import { SUMMARY_PARTS, STATUS_WORD, type ManagementSummary, type SummaryItem, type SummaryPart } from './summary-ai';
 
 export interface ManagementPdfMeta {
@@ -84,6 +86,11 @@ const PART_TITLE: Record<SummaryPart, string> = {
 };
 
 const RAG_WORD: Record<HealthRag, string> = { GREEN: 'On track', AMBER: 'At risk', RED: 'In trouble' };
+
+const rgbOf = (hex: string): RGB => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as unknown as RGB;
+/** A matrix's colour ratings: always the word, in its colour. */
+const COLOUR_WORD: Record<MatrixColour, string> = { GREEN: 'Green', AMBER: 'Amber', RED: 'Red' };
+const MATRIX_INK: Readonly<Record<string, RGB>> = { GREEN: rgbOf(HEALTH_TONES.ON_TRACK.light.text), AMBER: rgbOf(HEALTH_TONES.AT_RISK.light.text), RED: rgbOf(HEALTH_TONES.LATE.light.text) };
 
 const CTX = 'mrPdf';
 
@@ -323,12 +330,30 @@ function entryBlock(doc: PdfDocument, e: SectionEntry, W: Words, dir: { directio
       doc.spacer(6);
       continue;
     }
+    if (f.matrix) {
+      const m = f.matrix;
+      doc.text(W.own(f.label), { bold: true, gap: 2 });
+      doc.table(
+        [{ header: '' }, ...m.columns.map((c) => ({ header: W.own(c.label), ...(c.kind === 'number' ? { align: 'right' as const } : {}) }))],
+        m.rows.map((r) => [W.own(r.label), ...r.cells.map((c, i) => matrixWord(c, m.columns[i]!.kind, W))]),
+        { cellColor: (r, c) => (c > 0 ? MATRIX_INK[String(m.rows[r]!.cells[c - 1])] ?? null : null), cellBold: (r, c) => c === 0 || m.columns[c - 1]!.kind === 'rating' },
+      );
+      doc.spacer(6);
+      continue;
+    }
     const value = f.text !== undefined ? `${f.text}${f.cut ? '…' : ''}` : f.day ? W.day(f.day) : f.yes !== undefined ? W.w(f.yes ? 'Yes' : 'No') : (f.items ?? []).join(W.lang === 'ar' ? '، ' : ', ');
     if (f.type === 'LONG_TEXT') {
       doc.text(W.own(f.label), { bold: true, gap: 2 });
       doc.text(value, { gap: 6 });
     } else doc.text(`${W.own(f.label)}: ${W.own(value)}`, { gap: 4, ...dir });
   }
+}
+/** A matrix cell in words; a colour rating is also written in its colour. */
+function matrixWord(c: MatrixCell | null, kind: MatrixKind, W: Words): string {
+  if (c === null) return '—';
+  if (kind === 'rating') return W.w(COLOUR_WORD[c as MatrixColour]);
+  if (kind === 'yesno') return W.w(c ? 'Yes' : 'No');
+  return kind === 'number' ? num(c as number) : W.own(String(c));
 }
 const withUnit = (f: EntryField, n: number | null) => (n !== null && f.type === 'PERCENT' ? `${num(n)}%` : num(n));
 

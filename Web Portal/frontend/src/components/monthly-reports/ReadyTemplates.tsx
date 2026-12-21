@@ -14,8 +14,8 @@ const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !
 const fieldCount = (r: ReadyTemplate) => r.sections.reduce((n, s) => n + s.fields.length, 0);
 
 /**
- * "Ready-made templates" (owner, 21 Dec 2026): seven complete report forms in English or Arabic, with a preview and an
- * Import each, and Import all seven. An imported one is published at once and can be assigned with no editing; one
+ * "Ready-made templates" (owner, 21 Dec 2026): complete report forms (fifteen) in English or Arabic, with a preview and an
+ * Import each, and Import all. An imported one is published at once and can be assigned with no editing; one
  * imported again is a second copy, and nothing that exists is ever changed.
  */
 export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; onNotice: (text: string) => void }) {
@@ -47,7 +47,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="ready-title" className="text-sm font-semibold text-ink">{t('Ready-made templates')}</h2>
-          <p className="mt-0.5 text-sm text-ink-2">{t('Complete forms for HR, Finance, IT, Operations, Projects, HSE and Management. Import one and assign it straight away; you can change it later like any other.')}</p>
+          <p className="mt-0.5 text-sm text-ink-2">{t('Complete forms for every department and for projects, with risk, responsibility and performance matrices already filled in. Import one and assign it straight away; you can change it later like any other.')}</p>
         </div>
         <Button variant="secondary" size="sm" aria-expanded={open} aria-controls="ready-list" onClick={() => setOpen((v) => !v)} className="touch-wide:!min-h-11">{open ? t('Hide') : t('Show')}</Button>
       </div>
@@ -57,7 +57,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
               <Segmented label={t('Written in')} value={lang} options={[{ value: 'en', label: t('English') }, { value: 'ar', label: t('Arabic') }]} onPick={setLang} />
               <Button size="sm" className="touch-wide:!min-h-11" disabled={!q.data || missing === 0 || run.isPending} loading={busyWith.length > 1} onClick={() => run.mutate(READY_KEYS)}>
-                {q.data && missing === 0 ? t('All seven are imported') : t('Import all seven')}
+                {q.data && missing === 0 ? t('All are imported') : t('Import all')}
               </Button>
             </div>
             {problem && !preview ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
