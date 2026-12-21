@@ -49,6 +49,7 @@ function BuildCard() {
     },
   });
   const companies = options.data?.companies ?? [];
+  // The company list couldn't be read: say so (the All companies report can still be built).
   return (
     <section className="card card-pad mb-4" aria-labelledby="mrs-build" data-build>
       <h2 id="mrs-build" className="font-display text-base font-semibold text-ink">{t('Put a month together')}</h2>
@@ -74,6 +75,7 @@ function BuildCard() {
         </div>
         <Button type="submit" loading={build.isPending} disabled={!scopeKey || !MONTH.test(month)}>{t('Build')}</Button>
       </form>
+      {options.isError ? <div className="mt-3"><LoadError what={t('the companies')} onRetry={() => void options.refetch()} /></div> : null}
       {build.isError ? <p role="alert" className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problemOf(build.error)}</p> : null}
     </section>
   );
@@ -123,7 +125,11 @@ export function ManagementReportsPage() {
         </div>
       </div>
       {list.isError ? <LoadError what={t('the management reports')} onRetry={() => void list.refetch()} /> : null}
-      {list.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}
+      {list.isLoading ? (
+        <div className="flex flex-col gap-2" aria-hidden="true">
+          {[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}
+        </div>
+      ) : null}
       {list.data && list.data.length === 0 ? (
         <EmptyState
           title={month ? t('No management report for this month.') : t('No management reports yet.')}
@@ -148,7 +154,7 @@ export function ManagementReportsPage() {
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5">
                         {r.aiMarked ? <Badge tone="brand">{t('Prepared with AI')}</Badge> : null}
-                        <Badge tone="success" dot>{t('{approved} of {total} reports approved', { approved: r.approved, total: r.reports })}</Badge>
+                        <Badge tone={r.missing ? 'neutral' : 'success'} dot>{t('{approved} of {total} reports approved', { approved: r.approved, total: r.reports })}</Badge>
                         {r.missing ? <Badge tone="warning" dot>{plural(r.missing, { one: '{count} report missing', other: '{count} reports missing' })}</Badge> : null}
                       </span>
                     </Link>

@@ -1,13 +1,12 @@
 import { Link } from 'react-router-dom';
 import type { CondensedNumber, CondensedReport, KeyFigures, ManagementContent, MissingReport, MonthOnMonthRow } from '../../../api/monthly-reports';
-import { BarChart } from '../../BarChart';
 import { dayText } from '../../../lib/i18n/day-words-l10n';
 import { fmtNumber } from '../../../lib/i18n/format';
 import { t } from '../../../lib/i18n';
 import { kpiValueText, kpiWord } from '../../../lib/kpi-words';
 import { REPORT_METRICS } from '../../../lib/monthly-report-page';
 import { tileWord } from '../../../lib/management-reports';
-import { monthLabel, statusTone, statusWord, addMonths } from '../../../lib/monthly-reports';
+import { monthLabel, statusTone, statusWord, addMonths, riskText } from '../../../lib/monthly-reports';
 import { Badge } from '../../ui/Badge';
 import { KpiLightBadge } from '../AutoBlock';
 import { CompareChip } from '../CompareChip';
@@ -89,9 +88,9 @@ function Figures({ f }: { f: KeyFigures }) {
           <p className="text-xs font-medium text-ink-2">{t('Early warnings')}</p>
           <ul className="list-disc ps-5 text-xs text-ink">
             {f.risks.map((x, i) => (
-              <li key={`${x.code}-${i}`} dir="auto">
+              <li key={`${x.code}-${i}`}>
                 {x.project ? <><bdi className="font-medium">{x.project}</bdi>: </> : null}
-                {x.text}
+                <bdi>{riskText(x)}</bdi>
               </li>
             ))}
           </ul>
@@ -170,15 +169,40 @@ export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: 
   const now = monthLabel(month);
   const hasLast = rows.some((r) => r.last !== null);
   const shown = rows.filter((r) => r.now > 0 || (r.last ?? 0) > 0);
-  const bars = shown.flatMap((r) => [
-    { label: `${tileWord(r.key, r.label)} · ${now}`, value: r.now },
-    ...(r.last !== null ? [{ label: `${tileWord(r.key, r.label)} · ${prev}`, value: r.last, color: 'rgb(var(--c-ink-3))' }] : []),
-  ]);
+  const max = Math.max(1, ...shown.flatMap((r) => [r.now, r.last ?? 0]));
   return (
     <section className="card card-pad" aria-labelledby="mr-mom" data-month-on-month>
       <h2 id="mr-mom" className="mb-1 font-display text-base font-semibold text-ink">{t('Month on month')}</h2>
       <p className="mb-3 text-xs text-ink-2">{hasLast ? t('{now} against {last}.', { now, last: prev }) : t('There is no approved report from {last} to compare with.', { last: prev })}</p>
-      <BarChart data={bars} ariaLabel={t('Month on month')} />
+      {/* Design pass: each figure's name above its bars (the side labels were cut short on a phone), this month in the
+          brand colour and last month in grey, with a key. The table below has the same figures for screen readers. */}
+      {shown.length ? (
+        <>
+          {hasLast ? (
+            <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2" aria-hidden="true">
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-brand" />{now}</span>
+              <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-ink-3" />{prev}</span>
+            </p>
+          ) : null}
+          <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2" aria-hidden="true" data-mom-bars>
+            {shown.map((r) => (
+              <li key={r.key} className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-ink-2">{tileWord(r.key, r.label)}</span>
+                {[{ value: r.now, tone: 'bg-brand' }, ...(r.last !== null ? [{ value: r.last, tone: 'bg-ink-3' }] : [])].map((bar, i) => (
+                  <span key={i} className="flex items-center gap-2">
+                    <span className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-ground">
+                      <span data-bar className={`absolute inset-y-0 start-0 rounded-full ${bar.tone}`} style={{ width: `${Math.min(100, (bar.value / max) * 100)}%` }} />
+                    </span>
+                    <span className="w-10 flex-none text-end text-xs font-semibold tabular-nums text-ink" dir="ltr">{fmtNumber(bar.value)}</span>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-ink-2">{t('No data to chart yet.')}</p>
+      )}
       <table className="mt-4 w-full text-sm" data-mom-table>
         <caption className="mb-1 text-start text-xs font-medium text-ink-2">{t('The same figures as a table')}</caption>
         <thead>

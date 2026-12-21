@@ -142,4 +142,43 @@ describe('ReportTemplateBuilderPage', () => {
     expect(within(section).getByDisplayValue('Behind').closest('[data-option-row]')).toBe(behindRow);
     expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Move “Behind” down' }));
   });
+
+  it('deleting a section that has fields asks first; Keep it keeps it, Delete section removes it', async () => {
+    server();
+    renderBuilder();
+    const section = (await screen.findByDisplayValue('Achievements')).closest('li') as HTMLElement;
+    await userEvent.click(within(section).getByRole('button', { name: 'Delete “Achievements”' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete “Achievements”?' });
+    expect(dialog).toHaveTextContent('Its 1 field goes with it.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByDisplayValue('Achievements')).toBeInTheDocument();
+    await userEvent.click(within(section).getByRole('button', { name: 'Delete “Achievements”' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete section' }));
+    expect(screen.queryByDisplayValue('Achievements')).toBeNull();
+  });
+
+  it('an empty section is deleted at once, without a confirm', async () => {
+    server();
+    renderBuilder();
+    await screen.findByDisplayValue('Achievements');
+    await userEvent.click(screen.getByRole('button', { name: 'Add section' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete section 2' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete section 2' })).toBeNull();
+  });
+
+  it('the preview speaks the template’s language: an Arabic template on an English screen says نعم / لا', async () => {
+    server();
+    renderBuilder();
+    const section = (await screen.findByDisplayValue('Achievements')).closest('li') as HTMLElement;
+    await userEvent.selectOptions(screen.getByLabelText('Written in'), 'ar');
+    await userEvent.selectOptions(within(section).getByLabelText('New field type'), 'YES_NO');
+    await userEvent.click(within(section).getByRole('button', { name: 'Add a field to “Achievements”' }));
+    const preview = document.querySelector('[data-template-preview]') as HTMLElement;
+    expect(preview).toHaveAttribute('dir', 'rtl');
+    expect(within(preview).getByText('نعم')).toBeInTheDocument();
+    expect(within(preview).getByText('لا')).toBeInTheDocument();
+    expect(within(preview).getByText('حقل بلا عنوان')).toBeInTheDocument();
+    expect(within(preview).queryByText('Yes')).toBeNull();
+  });
 });

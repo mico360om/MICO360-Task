@@ -24,7 +24,9 @@ type Tab = 'templates' | 'assignments' | 'settings';
 const TABS: Tab[] = ['templates', 'assignments', 'settings'];
 const tabLabel = (id: Tab) => (id === 'templates' ? t('Templates') : id === 'assignments' ? t('Assignments') : t('Settings & distribution'));
 const TOUCH = 'touch-wide:!min-h-11';
-const ACTION = `rounded-lg border border-line px-2.5 py-1 text-xs font-medium transition-colors hover:border-brand/40 disabled:opacity-50 ${TOUCH}`;
+// Design pass: the same look as the template builder's buttons (surface, 32px, ground on hover; Delete in danger).
+const ACTION = `inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:border-brand/40 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50 ${TOUCH}`;
+const DANGER_ACTION = `${ACTION} !text-danger hover:!border-danger/40 hover:!bg-danger-soft`;
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : err instanceof TypeError ? t('The server couldn’t be reached.') : t('Please try again.'));
 
 /** New template: a name and the language it is written in; it starts with the seven standard sections. */
@@ -131,22 +133,23 @@ function TemplatesTab({ templates, onNotice }: { templates: ReportTemplate[]; on
             const used = !!x.usedAt;
             const inUse = (x.assignments ?? 0) > 0;
             return (
-              <li key={x.id} data-template={x.name} className={`card card-pad flex flex-col gap-2 ${x.status === 'ARCHIVED' ? 'opacity-80' : ''}`}>
+              <li key={x.id} data-template={x.name} className={`card card-pad flex flex-col gap-2 ${x.status === 'ARCHIVED' ? '!bg-ground' : ''}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link to={`/admin/monthly-reports/templates/${encodeURIComponent(x.id)}`} className="min-w-0 flex-1 truncate font-semibold text-ink hover:text-brand hover:underline">
                     <bdi>{x.name}</bdi>
                   </Link>
                   {x.status === 'ARCHIVED' ? <Badge tone="warning">{t('Archived')}</Badge> : null}
                 </div>
-                <p className="text-xs text-ink-2">
-                  {t('Version {n}', { n: x.version })} · {x.lang === 'ar' ? t('Arabic') : t('English')} · {plural(x.sections.length, { one: '{count} section', other: '{count} sections' })} · {plural(x.assignments ?? 0, { one: '{count} assignment', other: '{count} assignments' })}
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-2">
+                  <Badge tone="neutral">{x.lang === 'ar' ? t('Arabic') : t('English')}</Badge>
+                  {t('Version {n}', { n: x.version })} · {plural(x.sections.length, { one: '{count} section', other: '{count} sections' })} · {plural(x.assignments ?? 0, { one: '{count} assignment', other: '{count} assignments' })}
                 </p>
                 <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
                   <Link to={`/admin/monthly-reports/templates/${encodeURIComponent(x.id)}`} className={ACTION}>{t('Edit')}</Link>
                   <button type="button" className={ACTION} disabled={duplicate.isPending} onClick={() => duplicate.mutate(x)} aria-label={t('Duplicate {name}', { name: x.name })}>{t('Duplicate')}</button>
                   <button type="button" className={ACTION} disabled={archive.isPending} onClick={() => archive.mutate(x)}>{x.status === 'ACTIVE' ? t('Archive') : t('Restore')}</button>
                   {!used && !inUse ? (
-                    <button type="button" className={`${ACTION} text-danger`} onClick={() => { setDeleteProblem(null); setDeleting(x); }} aria-label={t('Delete {name}', { name: x.name })}>{t('Delete')}</button>
+                    <button type="button" className={DANGER_ACTION} onClick={() => { setDeleteProblem(null); setDeleting(x); }} aria-label={t('Delete {name}', { name: x.name })}>{t('Delete')}</button>
                   ) : null}
                 </div>
               </li>
@@ -187,13 +190,13 @@ function AssignmentsTab({ assignments, templates, options, onNotice }: { assignm
         <p className="text-sm text-ink-2">{t('Who writes which report, from which month. One assignment per project or department at a time: a new one takes over from its first month.')}</p>
         <Button onClick={() => setEditing('new')} disabled={noTemplates} shortcut="new">{t('New assignment')}</Button>
       </div>
-      {noTemplates ? <p className="mb-3 text-sm text-ink-2">{t('Make a template first: an assignment needs one.')}</p> : null}
+      {noTemplates ? <p role="note" className="mb-3 rounded-lg border border-info/30 bg-info-soft px-3 py-2 text-sm text-ink">{t('Make a template first: an assignment needs one.')}</p> : null}
       {assignments.length === 0 ? (
         <EmptyState title={t('No assignments yet.')} description={t('Nothing opens until there is one: no report, reminder or email.')} />
       ) : (
         <ul data-assignments-list className="flex flex-col gap-3">
           {assignments.map((a) => (
-            <li key={a.id} data-assignment={a.id} className={`card card-pad flex flex-col gap-2 ${a.active ? '' : 'opacity-80'}`}>
+            <li key={a.id} data-assignment={a.id} className={`card card-pad flex flex-col gap-2 ${a.active ? '' : '!bg-ground'}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-semibold text-ink"><bdi>{templateName.get(a.templateId) ?? t('Template')}</bdi></span>
                 <Badge tone={a.active ? 'success' : 'neutral'}>{a.active ? t('Active') : t('Paused')}</Badge>
@@ -288,8 +291,8 @@ export function MonthlyReportsSetupPage() {
   const failed = templates.isError ? templates : tab !== 'templates' && options.isError ? options : tab === 'assignments' && assignments.isError ? assignments : null;
   return (
     <div className="mx-auto w-full max-w-6xl" data-monthly-setup-page>
-      <PageHeader title={t('Monthly reports')} eyebrow={t('Admin')} subtitle={t('Templates, who writes each report, and who gets the consolidated report.')} />
-      <div role="tablist" aria-label={t('Monthly reports')} onKeyDown={onTabKey} className="mb-3 flex flex-wrap gap-1.5">
+      <PageHeader title={t('Monthly reports setup')} eyebrow={t('Admin')} subtitle={t('Templates, who writes each report, and who gets the consolidated report.')} />
+      <div role="tablist" aria-label={t('Monthly reports setup')} onKeyDown={onTabKey} className="mb-3 flex flex-wrap gap-1.5">
         {TABS.map((x) => (
           <button
             key={x}
@@ -306,7 +309,7 @@ export function MonthlyReportsSetupPage() {
           </button>
         ))}
       </div>
-      {notice ? <p role="status" className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">{notice}</p> : null}
+      {notice ? <p role="status" className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-soft">{notice}</p> : null}
       <section id="mr-panel" role="tabpanel" aria-labelledby={`mr-tab-${tab}`}>
         {failed ? <LoadError what={t('the monthly reports setup')} onRetry={() => void failed.refetch()} /> : null}
         {loading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}

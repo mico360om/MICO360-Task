@@ -109,7 +109,11 @@ export function MonthlyReportsPage() {
           </div>
           <section id="mrl-panel" role="tabpanel" aria-labelledby={`mrl-tab-${tab}`}>
             {list.isError ? <LoadError what={t('the monthly reports')} onRetry={() => void list.refetch()} /> : null}
-            {list.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}
+            {list.isLoading ? (
+              <div className="flex flex-col gap-2" aria-hidden="true">
+                {[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}
+              </div>
+            ) : null}
             {list.data && list.data.length === 0 ? (
               <EmptyState
                 title={month || status ? t('No reports match these filters.') : tab === 'fill' ? t('No reports to fill in.') : tab === 'review' ? t('No reports waiting for your review.') : t('No monthly reports yet.')}

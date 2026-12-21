@@ -376,7 +376,7 @@ const ADMIN: NavItem[] = [
   // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
   { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
   // Monthly reports (20 Dec 2026): templates, assignments, settings and distribution.
-  { label: msg('Monthly reports'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
+  { label: msg('Monthly reports setup'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
   { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];

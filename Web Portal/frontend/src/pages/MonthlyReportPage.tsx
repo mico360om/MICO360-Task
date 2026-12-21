@@ -347,7 +347,16 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
       <PageProblem title={t('The report couldn’t be loaded')} message={problemOf(q.error)} backTo="/monthly-reports" backLabel={t('Back to Monthly reports')} onRetry={() => void q.refetch()} retrying={q.isFetching} />
     );
   }
-  if (!d) return <div className="mx-auto w-full max-w-5xl"><div className="skeleton h-64 rounded-xl" aria-hidden="true" /></div>;
+  if (!d) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3" aria-hidden="true">
+        <div className="skeleton h-10 w-2/3 rounded-lg" />
+        <div className="skeleton h-10 w-64 rounded-full" />
+        <div className="skeleton h-56 rounded-xl" />
+        <div className="skeleton h-40 rounded-xl" />
+      </div>
+    );
+  }
 
   const r = d.report;
   const liveLock = d.lock && !d.lock.mine && Date.parse(d.lock.until) > Date.now() ? d.lock : null;
@@ -370,7 +379,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3" data-monthly-report-page>
       <Breadcrumbs items={[{ label: t('Monthly reports'), to: '/monthly-reports' }, { label: <bdi>{r.name}</bdi> }]} />
       <header className="flex flex-col gap-2">
-        <PageHeader wrap title={<><bdi>{r.name || t('Monthly report')}</bdi> · {monthLabel(r.month)}</>} />
+        <PageHeader wrap title={<><bdi>{r.name || t('Monthly report')}</bdi> · <span className="whitespace-nowrap">{monthLabel(r.month)}</span></>} />
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={statusTone(r.status)} dot>{statusWord(r.status)}</Badge>
           {r.overdue ? <OverdueChip /> : null}
@@ -432,7 +441,7 @@ function ReportView({ id, autosaveMs }: { id: string; autosaveMs: number }) {
         {tab === 'report' ? (
           <>
             {!d.can.edit ? (
-              <p className="text-sm text-ink-2" data-read-only>
+              <p className={`rounded-lg border px-3 py-2 text-sm text-ink ${r.status === 'APPROVED' ? 'border-success/30 bg-success-soft' : 'border-line bg-surface'}`} data-read-only>
                 {r.status === 'APPROVED' ? t('Approved: this report is final.') : WAITING.includes(r.status) ? (d.can.recall ? t('Submitted: recall it to make changes, while no one has started reviewing it.') : t('Read only: you review this report; its writers change it.')) : t('Read only: only its writers change it.')}
               </p>
             ) : null}

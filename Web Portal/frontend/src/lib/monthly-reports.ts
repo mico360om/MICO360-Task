@@ -1,6 +1,7 @@
 import type { AutoBlock, FieldType, ReportStatus } from '../api/monthly-reports';
 import type { BadgeTone } from '../components/ui/Badge';
 import { msg, t } from './i18n';
+import { fmtNumber } from './i18n/format';
 import { monthTitle } from './month-view';
 
 /**
@@ -100,3 +101,45 @@ const AUTO_BLOCK_LABELS: Record<AutoBlock, string> = {
 
 export const fieldTypeLabel = (type: FieldType): string => t(FIELD_TYPE_LABELS[type] ?? type);
 export const autoBlockLabel = (block: AutoBlock): string => t(AUTO_BLOCK_LABELS[block] ?? block);
+
+/**
+ * Health reasons and early warnings by the code the server sends with each (backend monthly-reports/neutral-health.ts,
+ * the same English): shown in the screen's language. An unknown code shows the server's own words.
+ */
+const REASON_WORDS: Record<string, string> = {
+  MILESTONE_LATE: msg('Milestones are late'),
+  MILESTONE_AT_RISK: msg('Milestones are at risk'),
+  MANY_LATE: msg('Many open tasks are late'),
+  LATE_TASKS: msg('Some tasks are late'),
+  MANY_MISSING_CHECKS: msg('Many scheduled checks are missing'),
+  MISSING_CHECKS: msg('Some scheduled checks are missing'),
+  NO_ACTIVITY: msg('No recent activity'),
+  ON_TRACK: msg('On track'),
+  FAR_BEHIND: msg('Far behind the plan'),
+  BEHIND: msg('Behind the plan'),
+  MANY_BLOCKED: msg('Many tasks are blocked'),
+  BLOCKED: msg('Some tasks are blocked'),
+  WORKLOAD: msg('Work is concentrated on one person'),
+};
+/** Early warnings with a count (the server puts the number at the end of its words). */
+const RISK_COUNT_WORDS: Record<string, string> = {
+  MILESTONE_LATE: msg('Late milestones: {count}'),
+  MILESTONE_AT_RISK: msg('Milestones at risk: {count}'),
+  BLOCKED: msg('Tasks blocked for over 7 days: {count}'),
+  OVERDUE: msg('Tasks long overdue: {count}'),
+  UNASSIGNED: msg('Tasks due soon with no one assigned: {count}'),
+};
+const RISK_FIXED_WORDS: Record<string, string> = { NO_ACTIVITY: msg('No recent activity') };
+
+/** A health reason in the screen's language. */
+export function healthReasonText(r: { code: string; text: string }): string {
+  return REASON_WORDS[r.code] ? t(REASON_WORDS[r.code]!) : r.text;
+}
+
+/** An early warning in the screen's language (its count read from the server's words). */
+export function riskText(r: { code: string; text: string }): string {
+  if (RISK_FIXED_WORDS[r.code]) return t(RISK_FIXED_WORDS[r.code]!);
+  const words = RISK_COUNT_WORDS[r.code];
+  const count = /(\d+)\s*$/.exec(r.text)?.[1];
+  return words && count !== undefined ? t(words, { count: fmtNumber(Number(count)) }) : r.text;
+}

@@ -1,13 +1,62 @@
-import type { TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
-import { t } from '../../lib/i18n';
+import type { AutoBlock, TemplateField, TemplateLang, TemplateSection } from '../../api/monthly-reports';
+import { currentLang, t } from '../../lib/i18n';
 import { autoBlockLabel } from '../../lib/monthly-reports';
 import { RequiredMark, fieldClass } from '../ui/Field';
 
 const BOX = fieldClass(false, 'w-full');
 
+/**
+ * The preview's own words (Yes, No, Attach files…) in the TEMPLATE's language, as its writers will see them — not
+ * the screen's: an Arabic template previewed on an English screen says نعم / لا. The other language's catalog may
+ * not be loaded, so its words are kept here (the same as locales/ar/monthly-reports.json).
+ */
+const AR_WORDS: Record<string, string> = {
+  Yes: 'نعم',
+  No: 'لا',
+  'Attach files': 'إرفاق ملفات',
+  'Untitled field': 'حقل بلا عنوان',
+  'Untitled section': 'قسم بلا عنوان',
+  'No fields yet.': 'لا توجد حقول بعد.',
+  'Option {n}': 'الخيار {n}',
+  Column: 'العمود',
+  'Target: {target}': 'المستهدف: {target}',
+  'Filled in by the system: {block}': 'يملؤه النظام: {block}',
+  Tasks: 'المهام',
+  Milestones: 'المراحل الرئيسية',
+  Health: 'الحالة الصحية',
+  Risks: 'المخاطر',
+  Meetings: 'الاجتماعات',
+  Inspections: 'الفحوصات',
+  'Key figures': 'الأرقام الرئيسية',
+  'Project KPIs': 'مؤشرات أداء المشاريع',
+  'Training (departments)': 'التدريب (للأقسام)',
+  'Workload (departments)': 'عبء العمل (للأقسام)',
+};
+const BLOCK_EN: Record<AutoBlock, string> = {
+  tasks: 'Tasks',
+  milestones: 'Milestones',
+  health: 'Health',
+  risks: 'Risks',
+  meetings: 'Meetings',
+  inspections: 'Inspections',
+  kpis: 'Key figures',
+  projectKpis: 'Project KPIs',
+  training: 'Training (departments)',
+  workload: 'Workload (departments)',
+};
+const fill = (text: string, vars?: Record<string, string | number>) => (vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : text);
+
+/** `english` (already passed through t() for the screen) in the template's language. */
+export function previewWord(lang: TemplateLang, english: string, screen: string, vars?: Record<string, string | number>): string {
+  if (lang === currentLang()) return screen;
+  return fill(lang === 'ar' ? (AR_WORDS[english] ?? english) : english, vars);
+}
+const blockWord = (lang: TemplateLang, block: AutoBlock) => previewWord(lang, BLOCK_EN[block], autoBlockLabel(block));
+
 /** One field as the person writing the report will see it (nothing can be typed here). */
-export function FieldPreview({ field }: { field: TemplateField }) {
-  const label = field.label.trim() || t('Untitled field');
+export function FieldPreview({ field, lang = currentLang() }: { field: TemplateField; lang?: TemplateLang }) {
+  const w = (english: string, screen: string, vars?: Record<string, string | number>) => previewWord(lang, english, screen, vars);
+  const label = field.label.trim() || w('Untitled field', t('Untitled field'));
   const control = (() => {
     switch (field.type) {
       case 'SHORT_TEXT':
@@ -22,7 +71,7 @@ export function FieldPreview({ field }: { field: TemplateField }) {
             <input disabled inputMode="decimal" dir="ltr" className={fieldClass(false, 'w-40')} aria-label={label} />
             {field.type === 'MONEY' && field.currency ? <span className="text-sm text-ink-2" dir="ltr">{field.currency}</span> : null}
             {field.type === 'PERCENT' ? <span className="text-sm text-ink-2">%</span> : null}
-            {field.target !== undefined ? <span className="text-xs text-ink-2">{t('Target: {target}', { target: field.target })}</span> : null}
+            {field.target !== undefined ? <span className="text-xs text-ink-2">{w('Target: {target}', t('Target: {target}', { target: field.target }), { target: field.target })}</span> : null}
           </span>
         );
       case 'DATE':
@@ -30,8 +79,8 @@ export function FieldPreview({ field }: { field: TemplateField }) {
       case 'YES_NO':
         return (
           <span className="flex gap-4 text-sm text-ink-2">
-            <label className="inline-flex items-center gap-1.5"><input type="radio" disabled /> {t('Yes')}</label>
-            <label className="inline-flex items-center gap-1.5"><input type="radio" disabled /> {t('No')}</label>
+            <label className="inline-flex items-center gap-1.5"><input type="radio" disabled /> {w('Yes', t('Yes'))}</label>
+            <label className="inline-flex items-center gap-1.5"><input type="radio" disabled /> {w('No', t('No'))}</label>
           </span>
         );
       case 'CHOICE':
@@ -41,7 +90,7 @@ export function FieldPreview({ field }: { field: TemplateField }) {
             {(field.options ?? []).map((o, i) => (
               <li key={i}>
                 <label className="inline-flex items-center gap-1.5">
-                  <input type={field.type === 'CHOICE' ? 'radio' : 'checkbox'} disabled /> <bdi>{o || t('Option {n}', { n: i + 1 })}</bdi>
+                  <input type={field.type === 'CHOICE' ? 'radio' : 'checkbox'} disabled /> <bdi>{o || w('Option {n}', t('Option {n}', { n: i + 1 }), { n: i + 1 })}</bdi>
                 </label>
               </li>
             ))}
@@ -56,7 +105,7 @@ export function FieldPreview({ field }: { field: TemplateField }) {
           </span>
         );
       case 'FILE':
-        return <span className="inline-flex rounded-lg border border-dashed border-line px-3 py-2 text-sm text-ink-3">{t('Attach files')}</span>;
+        return <span className="inline-flex rounded-lg border border-dashed border-line px-3 py-2 text-sm text-ink-3">{w('Attach files', t('Attach files'))}</span>;
       case 'TABLE':
         return (
           <div className="overflow-x-auto rounded-lg border border-line">
@@ -64,7 +113,7 @@ export function FieldPreview({ field }: { field: TemplateField }) {
               <thead>
                 <tr className="bg-ground">
                   {(field.columns ?? []).map((c) => (
-                    <th key={c.id} scope="col" className="px-2 py-1.5 text-start text-xs font-medium text-ink-2"><bdi>{c.label || t('Column')}</bdi></th>
+                    <th key={c.id} scope="col" className="px-2 py-1.5 text-start text-xs font-medium text-ink-2"><bdi>{c.label || w('Column', t('Column'))}</bdi></th>
                   ))}
                 </tr>
               </thead>
@@ -79,7 +128,7 @@ export function FieldPreview({ field }: { field: TemplateField }) {
           </div>
         );
       case 'AUTO':
-        return <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{t('Filled in by the system: {block}', { block: field.block ? autoBlockLabel(field.block) : '' })}</p>;
+        return <p className="rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">{w('Filled in by the system: {block}', t('Filled in by the system: {block}', { block: field.block ? autoBlockLabel(field.block) : '' }), { block: field.block ? blockWord(lang, field.block) : '' })}</p>;
     }
   })();
   return (
@@ -100,8 +149,8 @@ export function TemplatePreview({ sections, lang }: { sections: TemplateSection[
     <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="flex flex-col gap-4" data-template-preview>
       {sections.map((s) => (
         <section key={s.id} className="flex flex-col gap-3">
-          <h3 className="border-b border-line pb-1 text-sm font-semibold text-ink"><bdi>{s.title.trim() || t('Untitled section')}</bdi></h3>
-          {s.fields.length ? s.fields.map((f) => <FieldPreview key={f.id} field={f} />) : <p className="text-xs text-ink-3">{t('No fields yet.')}</p>}
+          <h3 className="border-b border-line pb-1 text-sm font-semibold text-ink"><bdi>{s.title.trim() || previewWord(lang, 'Untitled section', t('Untitled section'))}</bdi></h3>
+          {s.fields.length ? s.fields.map((f) => <FieldPreview key={f.id} field={f} lang={lang} />) : <p className="text-xs text-ink-3">{previewWord(lang, 'No fields yet.', t('No fields yet.'))}</p>}
         </section>
       ))}
     </div>

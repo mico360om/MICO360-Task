@@ -11,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
 import { PageHeader } from '../components/ui/PageHeader';
+import { LoadError } from '../components/ui/LoadError';
 import { PageProblem, isMissing } from '../components/ui/PageProblem';
 import { ApiError } from '../lib/api-client';
 import { useCompanyTimeZone } from '../lib/company-clock';
@@ -132,7 +133,15 @@ function ManagementReportView({ id }: { id: string }) {
       <PageProblem title={t('The management report couldn’t be loaded')} message={problemOf(q.error)} backTo="/management-reports" backLabel={t('Back to Management reports')} onRetry={() => void q.refetch()} retrying={q.isFetching} />
     );
   }
-  if (!d) return <div className="skeleton mx-auto h-64 w-full max-w-6xl rounded-xl" aria-hidden="true" />;
+  if (!d) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4" aria-hidden="true">
+        <div className="skeleton h-10 w-2/3 rounded-lg" />
+        <div className="skeleton h-24 rounded-xl" />
+        <div className="skeleton h-64 rounded-xl" />
+      </div>
+    );
+  }
 
   const scope = scopeWord(d.scopeKey, d.scopeName);
   const c = d.content;
@@ -146,7 +155,7 @@ function ManagementReportView({ id }: { id: string }) {
         <PageHeader
           wrap
           eyebrow={t('Management report')}
-          title={<><bdi>{scope}</bdi> · {monthLabel(d.month)}</>}
+          title={<><bdi>{scope}</bdi> · <span className="whitespace-nowrap">{monthLabel(d.month)}</span></>}
           actions={
             <>
               <DownloadPdfButton make={() => api.pdf(id)} fallbackName={`management-report-${d.month}-v${d.version}.pdf`} />
@@ -176,8 +185,8 @@ function ManagementReportView({ id }: { id: string }) {
       <section className="card card-pad" aria-labelledby="mr-cover" data-cover>
         <h2 id="mr-cover" className="sr-only">{t('Cover')}</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="brand">{t('Version {version}', { version: d.version })}</Badge>
-          <Badge tone="success" dot>{t('{approved} of {total} reports approved', { approved: c.cover.approved, total: c.cover.reports })}</Badge>
+          <Badge tone="neutral">{t('Version {version}', { version: d.version })}</Badge>
+          <Badge tone={c.cover.missing ? 'neutral' : 'success'} dot>{t('{approved} of {total} reports approved', { approved: c.cover.approved, total: c.cover.reports })}</Badge>
           {c.cover.missing ? <Badge tone="warning" dot>{plural(c.cover.missing, { one: '{count} report missing', other: '{count} reports missing' })}</Badge> : null}
         </div>
         <p className="mt-2 text-sm text-ink-2">
@@ -197,7 +206,8 @@ function ManagementReportView({ id }: { id: string }) {
       <div className="grid gap-4 md:grid-cols-2">
         <section className="card card-pad" aria-labelledby="mr-versions" data-versions>
           <h2 id="mr-versions" className="mb-2 font-display text-base font-semibold text-ink">{t('Versions')}</h2>
-          {versions.isError ? <p className="text-sm text-danger">{t('The versions couldn’t be loaded.')}</p> : null}
+          {versions.isError ? <LoadError what={t('the versions')} onRetry={() => void versions.refetch()} /> : null}
+          {versions.isLoading ? <div className="skeleton h-16 rounded-lg" aria-hidden="true" /> : null}
           <ul className="flex flex-col gap-1">
             {(versions.data ?? []).map((v) => (
               <li key={v.id} className="text-sm">

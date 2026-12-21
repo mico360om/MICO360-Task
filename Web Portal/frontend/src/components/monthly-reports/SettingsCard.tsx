@@ -59,30 +59,30 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
       {q.isLoading ? <div className="skeleton h-40 rounded-xl" aria-hidden="true" /> : null}
       {form ? (
         <>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="flex flex-col gap-1.5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-1">
               <FieldLabel htmlFor={ids.day}>{t('Put together on day')}</FieldLabel>
               <input id={ids.day} type="number" min={1} max={28} dir="ltr" value={day} onChange={(e) => setDay(e.target.value)} className={fieldClass(false, 'w-28')} />
               <span className="text-xs text-ink-2">{t('of the next month, with whatever is approved by then (1–28).')}</span>
             </div>
-            <div className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
-              <span id={ids.build} className="text-sm text-ink">
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-line bg-ground/60 px-3 py-2.5">
+              <span id={ids.build} className="text-sm font-medium text-ink">
                 {t('Build automatically')}
-                <span className="block text-xs text-ink-2">{t('As soon as every report of the month is approved, or on the day above.')}</span>
+                <span className="mt-0.5 block text-xs font-normal text-ink-2">{t('As soon as every report of the month is approved, or on the day above.')}</span>
               </span>
               <Toggle on={form.autoBuild} onChange={() => setForm({ ...form, autoBuild: !form.autoBuild })} label={t('Build automatically')} describedBy={ids.build} />
             </div>
-            <div className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
-              <span id={ids.send} className="text-sm text-ink">
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-line bg-ground/60 px-3 py-2.5">
+              <span id={ids.send} className="text-sm font-medium text-ink">
                 {t('Send automatically')}
-                <span className="block text-xs text-ink-2">{t('On the day above, to the list below. Off: an administrator presses Send to management.')}</span>
+                <span className="mt-0.5 block text-xs font-normal text-ink-2">{t('On the day above, to the list below. Off: an administrator presses Send to management.')}</span>
               </span>
               <Toggle on={form.autoSend} onChange={() => setForm({ ...form, autoSend: !form.autoSend })} label={t('Send automatically')} describedBy={ids.send} />
             </div>
           </div>
-          <fieldset className="flex flex-col gap-3">
+          <fieldset className="flex flex-col gap-1.5 border-t border-line pt-4">
             <legend className="mb-1 text-sm font-semibold text-ink">{t('Who gets it')}</legend>
-            <p className="text-xs text-ink-2">{t('Each person gets an email with a link to sign in and read it — never the file itself.')}</p>
+            <p className="mb-1 text-xs text-ink-2">{t('Each person gets an email with a link to sign in and read it — never the file itself.')}</p>
             <label className="inline-flex min-h-10 items-center gap-2 text-sm text-ink">
               <input type="checkbox" className="h-4 w-4 accent-brand" checked={form.distribution.admins} onChange={(e) => setDist({ admins: e.target.checked })} />
               {t('Every administrator')}
@@ -93,10 +93,12 @@ export function SettingsCard({ scopeKey, scopeName, people }: { scopeKey: string
                 {t('The company’s Managers')}
               </label>
             ) : null}
-            <PeopleMultiPicker legend={t('Named people')} items={people} value={form.distribution.userIds} max={200} onChange={(userIds) => setDist({ userIds })} />
+            <div className="mt-2">
+              <PeopleMultiPicker legend={t('Named people')} items={people} value={form.distribution.userIds} max={200} onChange={(userIds) => setDist({ userIds })} />
+            </div>
           </fieldset>
           {problem ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
-          {notice ? <p role="status" className="text-sm text-success">{notice}</p> : null}
+          {notice ? <p role="status" className="rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-sm text-ink">{notice}</p> : null}
           <div className="flex justify-end">
             <Button onClick={onSave} loading={save.isPending}>{t('Save settings')}</Button>
           </div>

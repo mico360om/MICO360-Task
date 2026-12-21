@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { compareArrow, isOverdue, monthLabel, statusTone, statusWord, addMonths, fieldTypeLabel, autoBlockLabel } from './monthly-reports';
+import { describe, it, expect, afterEach } from 'vitest';
+import { setLanguage } from './i18n';
+import { compareArrow, isOverdue, monthLabel, statusTone, statusWord, addMonths, fieldTypeLabel, autoBlockLabel, healthReasonText, riskText } from './monthly-reports';
 import { FIELD_TYPES, AUTO_BLOCKS, REPORT_STATUSES } from '../api/monthly-reports';
 
 describe('monthly reports: words and rules', () => {
@@ -46,5 +47,29 @@ describe('monthly reports: words and rules', () => {
     for (const f of FIELD_TYPES) expect(fieldTypeLabel(f)).not.toBe('');
     for (const b of AUTO_BLOCKS) expect(autoBlockLabel(b)).not.toBe('');
     expect(fieldTypeLabel('CHOICE')).toBe('Single choice');
+  });
+});
+
+describe('monthly reports: health reasons and early warnings by code', () => {
+  it('words each known code (the count read from the server’s words); an unknown code keeps the server’s text', () => {
+    expect(healthReasonText({ code: 'MILESTONE_LATE', text: 'Milestones are late' })).toBe('Milestones are late');
+    expect(healthReasonText({ code: 'SOMETHING_NEW', text: 'Server words' })).toBe('Server words');
+    expect(riskText({ code: 'OVERDUE', text: 'Tasks long overdue: 12' })).toBe('Tasks long overdue: 12');
+    expect(riskText({ code: 'NO_ACTIVITY', text: 'No recent activity' })).toBe('No recent activity');
+    expect(riskText({ code: 'UNKNOWN', text: 'Needs attention' })).toBe('Needs attention');
+    // A count code without a number in the text: the server’s words, never a "{count}" hole.
+    expect(riskText({ code: 'BLOCKED', text: 'Blocked' })).toBe('Blocked');
+  });
+
+  afterEach(async () => {
+    await setLanguage('en');
+  });
+
+  it('in Arabic: the Arabic wording by code, with the count', async () => {
+    await setLanguage('ar');
+    expect(healthReasonText({ code: 'MILESTONE_LATE', text: 'Milestones are late' })).toBe('هناك مراحل متأخرة');
+    expect(riskText({ code: 'MILESTONE_LATE', text: 'Late milestones: 3' })).toMatch(/^المراحل المتأخرة: /);
+    expect(riskText({ code: 'MILESTONE_LATE', text: 'Late milestones: 3' })).not.toMatch(/Late/);
+    expect(riskText({ code: 'UNKNOWN', text: 'Needs attention' })).toBe('Needs attention');
   });
 });

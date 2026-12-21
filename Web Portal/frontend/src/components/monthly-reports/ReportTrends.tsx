@@ -42,6 +42,9 @@ export function ReportTrends({ targetKey, structure }: { targetKey: string; stru
   const figures = choices.filter((c) => c.group === 'figure');
   const data = q.data;
   const hasAny = !!data && data.values.some((v) => v !== null);
+  // The newest month with a value, shown large above the chart (design pass: the number first, then its trend).
+  const at = data ? data.values.map((v, i) => (v === null || v === undefined ? -1 : i)).reduce((a, b) => Math.max(a, b), -1) : -1;
+  const latest = data && at >= 0 ? { value: data.values[at]!, month: data.months[at]! } : null;
   return (
     <div className="flex flex-col gap-3" data-report-trends>
       <div className="flex flex-col gap-1.5">
@@ -62,6 +65,12 @@ export function ReportTrends({ targetKey, structure }: { targetKey: string; stru
       {data && !hasAny ? <EmptyState title={t('No values in the last 12 months.')} description={t('Values appear here once reports with them are written.')} /> : null}
       {data && hasAny ? (
         <div className="card card-pad">
+          {latest ? (
+            <p className="mb-3 flex flex-wrap items-baseline gap-x-2" data-trend-latest>
+              <span className="font-display text-2xl font-semibold text-ink" dir="ltr">{fmtNumber(latest.value)}{choice.unit}</span>
+              <span className="text-sm text-ink-2">{t('Latest, {month}', { month: monthLabel(latest.month) })}</span>
+            </p>
+          ) : null}
           <LineChart
             ariaLabel={t('{name}: 12 months', { name: choice.label })}
             labels={data.months.map((m) => monthLabel(m))}

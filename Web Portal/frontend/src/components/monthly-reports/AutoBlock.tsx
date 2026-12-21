@@ -3,7 +3,7 @@ import { formatCustomValue } from '../../lib/kpi-format';
 import { kpiValueText, kpiWord } from '../../lib/kpi-words';
 import { fmtNumber } from '../../lib/i18n/format';
 import { t } from '../../lib/i18n';
-import { autoBlockLabel } from '../../lib/monthly-reports';
+import { autoBlockLabel, healthReasonText, riskText } from '../../lib/monthly-reports';
 import { FIGURE_KEYS, REPORT_METRICS, figureValue } from '../../lib/monthly-report-page';
 import { Badge, type BadgeTone } from '../ui/Badge';
 import { CompareChip } from './CompareChip';
@@ -82,7 +82,7 @@ export function AutoBlock({ block, label, figures, last }: { block: Block; label
             {h.rag ? <span><HealthChip rag={h.rag}>{ragWord(h.rag)}</HealthChip></span> : <p className="text-sm text-ink-2">{t('No health mark yet.')}</p>}
             {h.reasons.length ? (
               <ul className="list-disc ps-5 text-sm text-ink">
-                {h.reasons.map((r) => <li key={r.code} dir="auto">{r.text}</li>)}
+                {h.reasons.map((r) => <li key={r.code}><bdi>{healthReasonText(r)}</bdi></li>)}
               </ul>
             ) : null}
           </div>
@@ -92,9 +92,9 @@ export function AutoBlock({ block, label, figures, last }: { block: Block; label
         return figures.risks.length ? (
           <ul className="list-disc ps-5 text-sm text-ink">
             {figures.risks.map((r, i) => (
-              <li key={`${r.code}-${i}`} dir="auto">
+              <li key={`${r.code}-${i}`}>
                 {r.project ? <><bdi className="font-medium">{r.project}</bdi>: </> : null}
-                {r.text}
+                <bdi>{riskText(r)}</bdi>
               </li>
             ))}
           </ul>

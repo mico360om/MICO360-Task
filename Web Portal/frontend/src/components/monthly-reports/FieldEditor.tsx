@@ -7,7 +7,15 @@ import { useAnnounce } from './announce';
 import { move, newId, retype } from './template-draft';
 
 const TOUCH = 'touch-wide:!min-h-11 touch-wide:!min-w-11';
-export const ICON_BUTTON = `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-line px-2 text-xs font-medium text-ink transition-colors hover:border-brand/40 disabled:opacity-40 ${TOUCH}`;
+export const ICON_BUTTON = `inline-flex h-8 min-w-8 items-center justify-center rounded-lg border border-line bg-surface px-2 text-xs font-medium text-ink transition-colors hover:border-brand/40 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-40 ${TOUCH}`;
+/** A delete / remove button: the danger colour, with a danger-tinted hover (design pass). */
+export const DANGER_BUTTON = `${ICON_BUTTON} text-danger hover:!border-danger/40 hover:!bg-danger-soft`;
+/** "Add field", "Add section", "Add option": a full-size secondary button with a plus (design pass: they were 32px, easy to miss). */
+export const ADD_BUTTON = `inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink transition-colors hover:border-brand/40 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-40 ${TOUCH}`;
+/** The plus drawn before an Add button's words. */
+export function PlusMark() {
+  return <span aria-hidden="true" className="text-base font-semibold leading-none text-brand">+</span>;
+}
 
 /**
  * Up / down, keyboard-reachable buttons with their own names ("Move “Budget” up"). The list must key its items by a
@@ -70,7 +78,7 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
     set({ options: next });
   };
   return (
-    <li data-field-editor={field.id} className={`rounded-xl border bg-surface p-3 ${invalid ? 'border-danger ring-2 ring-danger/20' : 'border-line'}`}>
+    <li data-field-editor={field.id} className={`rounded-xl border bg-ground/60 p-3 ${invalid ? 'border-danger ring-2 ring-danger/20' : 'border-line'}`}>
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-[10rem] flex-1 flex-col gap-1">
           <FieldLabel htmlFor={`${id}-label`} required>{t('Field label')}</FieldLabel>
@@ -87,7 +95,7 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
         <div className="flex flex-wrap gap-1">
           <MoveButtons name={name} index={index} count={count} onMove={onMove} />
           <button type="button" className={ICON_BUTTON} aria-label={t('Duplicate {name}', { name })} onClick={onDuplicate}>{t('Duplicate')}</button>
-          <button type="button" className={`${ICON_BUTTON} text-danger`} aria-label={t('Delete {name}', { name })} onClick={onDelete}>{t('Delete')}</button>
+          <button type="button" className={DANGER_BUTTON} aria-label={t('Delete {name}', { name })} onClick={onDelete}>{t('Delete')}</button>
         </div>
       </div>
 
@@ -167,14 +175,15 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
                     className={fieldClass(false, 'min-w-0 flex-1')}
                   />
                   <MoveButtons name={oname} index={i} count={all.length} onMove={(by) => setOptions(move(all, i, by), move(optionKeys, i, by))} />
-                  <button type="button" className={`${ICON_BUTTON} text-danger`} aria-label={t('Remove {name}', { name: oname })} onClick={() => setOptions(all.filter((_, j) => j !== i), optionKeys.filter((_, j) => j !== i))}>
+                  <button type="button" className={DANGER_BUTTON} aria-label={t('Remove {name}', { name: oname })} onClick={() => setOptions(all.filter((_, j) => j !== i), optionKeys.filter((_, j) => j !== i))}>
                     <span aria-hidden="true">×</span>
                   </button>
                 </li>
               );
             })}
           </ol>
-          <button type="button" className={`${ICON_BUTTON} mt-1.5`} disabled={(field.options?.length ?? 0) >= TEMPLATE_LIMITS.options} onClick={() => setOptions([...options, ''], [...optionKeys, newId('c')])}>
+          <button type="button" className={`${ADD_BUTTON} mt-2`} disabled={(field.options?.length ?? 0) >= TEMPLATE_LIMITS.options} onClick={() => setOptions([...options, ''], [...optionKeys, newId('c')])}>
+            <PlusMark />
             {t('Add option')}
           </button>
         </fieldset>
@@ -194,14 +203,15 @@ export function FieldEditor({ field, index, count, invalid, onChange, onMove, on
                     <option value="number">{t('Number')}</option>
                   </select>
                   <MoveButtons name={cname} index={i} count={all.length} onMove={(by) => set({ columns: move(all, i, by) })} />
-                  <button type="button" className={`${ICON_BUTTON} text-danger`} aria-label={t('Remove {name}', { name: cname })} onClick={() => set({ columns: all.filter((x) => x.id !== c.id) })}>
+                  <button type="button" className={DANGER_BUTTON} aria-label={t('Remove {name}', { name: cname })} onClick={() => set({ columns: all.filter((x) => x.id !== c.id) })}>
                     <span aria-hidden="true">×</span>
                   </button>
                 </li>
               );
             })}
           </ol>
-          <button type="button" className={`${ICON_BUTTON} mt-1.5`} disabled={(field.columns?.length ?? 0) >= TEMPLATE_LIMITS.columns} onClick={() => set({ columns: [...(field.columns ?? []), { id: newId('c'), label: '', type: 'text' }] })}>
+          <button type="button" className={`${ADD_BUTTON} mt-2`} disabled={(field.columns?.length ?? 0) >= TEMPLATE_LIMITS.columns} onClick={() => set({ columns: [...(field.columns ?? []), { id: newId('c'), label: '', type: 'text' }] })}>
+            <PlusMark />
             {t('Add column')}
           </button>
         </fieldset>

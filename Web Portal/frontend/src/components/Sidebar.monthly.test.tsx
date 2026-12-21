@@ -76,7 +76,8 @@ describe('Sidebar: Monthly reports and Management reports (from /monthly-reports
     serve({ submitter: false, reviewer: false, distribution: false, admin: true });
     renderMenu(true);
     expect(await screen.findByRole('link', { name: 'Management reports' })).toHaveAttribute('href', '/management-reports');
-    const hrefs = screen.getAllByRole('link', { name: 'Monthly reports' }).map((l) => l.getAttribute('href'));
-    expect(hrefs.sort()).toEqual(['/admin/monthly-reports', '/monthly-reports']);
+    // Two different names (design pass): the writer's list and the administrators' setup.
+    expect(screen.getByRole('link', { name: 'Monthly reports' })).toHaveAttribute('href', '/monthly-reports');
+    expect(screen.getByRole('link', { name: 'Monthly reports setup' })).toHaveAttribute('href', '/admin/monthly-reports');
   });
 });

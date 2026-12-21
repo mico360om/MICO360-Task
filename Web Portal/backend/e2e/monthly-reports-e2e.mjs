@@ -18,12 +18,12 @@
 //      attachment, a bell notice; who is on the list reads it.
 //   F. History and Trends; a non-writer (a project member) and a company Manager get 404 everywhere.
 //   G. The pages in English and Arabic at 390, 768 and 1440 px: axe (no serious or critical), no sideways scrolling,
-//      screenshots named <page>-<lang>-<width>-before.png (the "before" set for the design pass).
+//      screenshots named <page>-<lang>-<width>-<MR_SHOT_TAG>.png (default "before"; MR_SHOT_TAG=after for the design pass).
 //
 //   node "Web Portal/backend/e2e/monthly-reports-e2e.mjs" [--headed]
 //
 // Env: MR_SRV (default C:/mico-dev/db/mreport-srv.sh), MR_KILL, MR_DB_PORT (3601), MR_HP (4760), MR_AI_PORT (4778),
-// MR_E2E_OUT (screens, default C:/mico-dev/tmp/mreport/screens).
+// MR_E2E_OUT (screens, default C:/mico-dev/tmp/mreport/screens), MR_SHOT_TAG (screenshot name suffix, default before).
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
@@ -43,7 +43,10 @@ const NAME = 'e2e';
 const MAIL = `C:/mico-dev/tmp/mreport/srv-${NAME}/mail`;
 const FILES = 'C:/mico-dev/tmp/mreport/e2e-report-files';
 const OUT = path.resolve(process.env.MR_E2E_OUT || 'C:/mico-dev/tmp/mreport/screens');
-fs.rmSync(OUT, { recursive: true, force: true });
+// G's screenshots end in -<MR_SHOT_TAG>.png (default 'before'). Any other tag (the design pass's 'after') keeps the folder,
+// so the 'before' set stays beside the new one; only the default run starts from an empty folder.
+const SHOT_TAG = (process.env.MR_SHOT_TAG || 'before').replace(/[^A-Za-z0-9_-]/g, '') || 'before';
+if (SHOT_TAG === 'before') fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 fs.rmSync(FILES, { recursive: true, force: true });
 const PW = process.env.PLAYWRIGHT_MODULE || 'D:/mico-release/audit-tools/node_modules/playwright/index.mjs';
@@ -593,7 +596,7 @@ await block('G. The pages in English and Arabic at 390, 768 and 1440 px', async 
         await sleep(400);
         if (lang === 'ar') check(`${tag}: right to left`, (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
         check(`${tag}: no sideways scrolling`, await noSideways(page), await page.evaluate(() => `${document.documentElement.scrollWidth} > ${window.innerWidth}`));
-        await shot(page, `${tag}-before`);
+        await shot(page, `${tag}-${SHOT_TAG}`);
         await axeCheck(page, tag);
         await ctx.close();
       }

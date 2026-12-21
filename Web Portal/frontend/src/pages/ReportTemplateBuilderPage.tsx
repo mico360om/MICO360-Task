@@ -5,7 +5,7 @@ import { apiClient } from '../api/client';
 import { MONTHLY_REPORT_KEYS, TEMPLATE_LIMITS, monthlyReportsApi, type ReportTemplate, type TemplateLang, type TemplateSection } from '../api/monthly-reports';
 import { SectionEditor } from '../components/monthly-reports/SectionEditor';
 import { TemplatePreview } from '../components/monthly-reports/FieldPreview';
-import { ICON_BUTTON } from '../components/monthly-reports/FieldEditor';
+import { ADD_BUTTON, PlusMark } from '../components/monthly-reports/FieldEditor';
 import { AnnounceProvider } from '../components/monthly-reports/announce';
 import { cleanSections, copySection, firstProblem, move, newSection, type Problem } from '../components/monthly-reports/template-draft';
 import { Badge } from '../components/ui/Badge';
@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button';
 import { FieldLabel, fieldClass } from '../components/ui/Field';
 import { LoadError } from '../components/ui/LoadError';
 import { PageTitle } from '../components/ui/PageHeader';
+import { PageProblem } from '../components/ui/PageProblem';
 import { ApiError } from '../lib/api-client';
 import { dateTimeText } from '../lib/day-words';
 import { plural, t } from '../lib/i18n';
@@ -109,11 +110,19 @@ export function ReportTemplateBuilderPage() {
   return (
     <AnnounceProvider>
     <div className="mx-auto w-full max-w-7xl" data-template-builder>
-      <Breadcrumbs items={[{ label: t('Monthly reports'), to: '/admin/monthly-reports' }, { label: tpl ? <bdi>{tpl.name}</bdi> : t('Template') }]} className="mb-2" />
+      <Breadcrumbs items={[{ label: t('Monthly reports setup'), to: '/admin/monthly-reports' }, { label: tpl ? <bdi>{tpl.name}</bdi> : t('Template') }]} className="mb-2" />
       {q.isError ? (
-        q.error instanceof ApiError && q.error.status === 404 ? <p className="card card-pad text-sm text-ink-2">{t('This template isn’t here.')}</p> : <LoadError what={t('the template')} onRetry={() => void q.refetch()} />
+        q.error instanceof ApiError && q.error.status === 404 ? <PageProblem title={t('This template isn’t here.')} message={t('It may have been deleted, or the link is wrong.')} backTo="/admin/monthly-reports" backLabel={t('Back to Monthly reports setup')} /> : <LoadError what={t('the template')} onRetry={() => void q.refetch()} />
       ) : null}
-      {q.isLoading ? <div className="skeleton h-64 rounded-xl" aria-hidden="true" /> : null}
+      {q.isLoading ? (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" aria-hidden="true">
+          <div className="flex flex-col gap-4">
+            <div className="skeleton h-24 rounded-xl" />
+            <div className="skeleton h-64 rounded-xl" />
+          </div>
+          <div className="skeleton hidden h-80 rounded-xl lg:block" />
+        </div>
+      ) : null}
       {tpl && draft ? (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -121,7 +130,7 @@ export function ReportTemplateBuilderPage() {
             <Badge tone="neutral">{t('Version {n}', { n: tpl.version })}</Badge>
             {tpl.status === 'ARCHIVED' ? <Badge tone="warning">{t('Archived')}</Badge> : null}
           </div>
-          {notice ? <p role="status" className="mb-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink">{notice}</p> : null}
+          {notice ? <p role="status" className="mb-3 rounded-lg border border-success/30 bg-success-soft px-3 py-2 text-sm text-ink">{notice}</p> : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="flex min-w-0 flex-col gap-4">
               <section className="card card-pad grid gap-3 sm:grid-cols-[1fr_auto]" aria-label={t('Template details')}>
@@ -154,7 +163,8 @@ export function ReportTemplateBuilderPage() {
                 ))}
               </ol>
               <div>
-                <button type="button" className={`${ICON_BUTTON} h-10`} disabled={draft.sections.length >= TEMPLATE_LIMITS.sections} onClick={() => setSections([...draft.sections, newSection()])}>
+                <button type="button" className={`${ADD_BUTTON} h-12 w-full border-dashed`} disabled={draft.sections.length >= TEMPLATE_LIMITS.sections} onClick={() => setSections([...draft.sections, newSection()])}>
+                  <PlusMark />
                   {t('Add section')}
                 </button>
               </div>
@@ -179,6 +189,7 @@ export function ReportTemplateBuilderPage() {
               <section className="card card-pad" aria-labelledby="tpl-versions-title">
                 <h2 id="tpl-versions-title" className="mb-2 text-sm font-semibold text-ink">{t('Versions')}</h2>
                 {versions.isError ? <LoadError what={t('the versions')} onRetry={() => void versions.refetch()} /> : null}
+                {versions.isLoading ? <div className="skeleton h-16 rounded-lg" aria-hidden="true" /> : null}
                 {versions.data ? (
                   <ol className="divide-y divide-line" data-template-versions>
                     {versions.data.map((v) => (
