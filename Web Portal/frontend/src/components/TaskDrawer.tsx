@@ -628,7 +628,8 @@ export function TaskDrawer({
         {/* Speed & ease of use (Dec 2026): from a tablet up the chips keep at least 16rem — with less room they take the
             first line and the steps and buttons wrap under them (at 768 px they used to sit on top of Previous). */}
         <div className="flex flex-wrap items-center gap-2">
-          <div data-header-chips className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5 sm:min-w-[16rem]">
+          {/* On a phone the chips have a row of their own under the buttons (with Star beside Bookmark they had too little room). */}
+          <div data-header-chips className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5 max-sm:order-1 max-sm:basis-full sm:min-w-[16rem]">
             {project ? (
               <span data-testid="task-project" className="inline-flex min-w-0 max-w-[14rem] items-center gap-1.5 text-xs font-medium text-ink-2">
                 <ProjectAvatar project={project} size="xs" />
@@ -706,7 +707,7 @@ export function TaskDrawer({
               </button>
             </div>
           ) : null}
-          <div className="flex flex-none items-center gap-1.5">
+          <div className="flex flex-none items-center gap-1.5 max-sm:w-full max-sm:justify-end">
             {onEdit ? (
               <button
                 type="button"

@@ -409,6 +409,15 @@ for (const lang of ['en', 'ar']) {
             }).filter((b) => b.w < 43.5 || b.h < 43.5));
             check(`${name}: the star is at least 44 px to touch`, small.length === 0, JSON.stringify(small[0]));
           }
+          if (name === 'panel') {
+            const over = await v.page.evaluate(() => {
+              const box = (e) => e.getBoundingClientRect();
+              const chips = [...document.querySelectorAll('[role="dialog"] [data-header-chips] > *')].map(box);
+              const buttons = [...document.querySelectorAll('[role="dialog"] [data-header-chips] ~ div button')].map(box).filter((b) => b.width > 0);
+              return chips.some((c) => buttons.some((b) => c.left < b.right - 1 && b.left < c.right - 1 && c.top < b.bottom - 1 && b.top < c.bottom - 1));
+            });
+            check('panel: its chips and buttons don’t run into each other', !over);
+          }
           await axeCheck(v.page, name);
         }
         await v.ctx.close();
