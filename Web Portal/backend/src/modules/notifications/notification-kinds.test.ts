@@ -16,7 +16,7 @@ describe('the Notifications page’s type chips (1.22)', () => {
       // Training Center (R13): assignments, due and overdue training (and escalations), certificates expiring, questions.
       training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
       // Birthdays (20 Dec 2026): the greeting and the daily list.
-      birthdays: ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM'],
+      birthdays: ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK'],
       monthlyReports: ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY'],
     });
   });

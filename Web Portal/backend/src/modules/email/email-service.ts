@@ -1,3 +1,4 @@
+import { birthdayGreetingEmail } from '../birthdays/birthday-email';
 import type { Transport, EmailAttachment, EmailAddress } from './mailer';
 import { EmailDeliveryError, EmailNotConfiguredError } from './delivery-error';
 import { classifyFailure, encodeStoredEmail, retryAt, type FailureVerdict } from './email-retry';
@@ -409,6 +410,9 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
       deliver('alert', email, alertEmail(params, await forReader(email, opts)), sender(opts)),
     sendNotification: async (email: string, params: Parameters<typeof genericNotificationEmail>[0], opts?: TemplateOptions) =>
       deliver('notification', email, genericNotificationEmail(params, await forReader(email, opts)), sender(opts)),
+    /** Birthdays (21 Dec 2026): the person's greeting, with their company's card when it is on; says what became of it. */
+    sendBirthdayGreeting: async (email: string, params: Parameters<typeof birthdayGreetingEmail>[0], opts?: TemplateOptions): Promise<DeliveryOutcome> =>
+      deliverOutcome('birthday-greeting', email, birthdayGreetingEmail(params, opts), sender(opts)),
     /**
      * An email already built elsewhere (the daily task emails), logged under its own template name.
      * 'suppressed': the address is blocked after a bounce or spam complaint, so nothing was sent.

@@ -86,7 +86,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   appreciation: 'someone appreciated you',
   readyToStart: 'the last earlier task of a task assigned to you was finished, so it is ready to start',
   birthdayGreeting: 'your own birthday greeting, on your birthday',
-  birthdays: 'the daily list of colleagues’ birthdays in your companies (your close circle first)',
+  birthdays: 'the daily list of colleagues’ birthdays (people close to you; everyone in a company that chose to tell the whole company), and an administrator’s request to add your own',
   monthlyReports: 'a monthly report notice: a report opened, due, overdue, submitted, waiting for your review, returned, approved or reopened, or a management report ready',
 };
 const OTHER_TYPES: Record<string, string> = {
@@ -117,6 +117,7 @@ const EMAIL_WORDS: Record<string, string> = {
   otp: 'your sign-in code',
   welcome: 'your welcome email',
   'task-reminder': 'a reminder someone on the task sent you',
+  'birthday-greeting': 'your birthday greeting',
 };
 
 

@@ -176,7 +176,7 @@ import { createPrismaAiMeetings } from './modules/meetings/prisma-ai-meetings';
 import { createPrepBriefs } from './modules/meetings/prep-brief';
 import { createMeetingScheduler } from './modules/meetings/meeting-scheduler';
 import { MEETING_AI_KEY, readMeetingAiSettings } from './modules/meetings/meeting-ai-settings';
-import type { NotificationDelivery } from './modules/notifications/notification-service';
+import type { ChannelOutcome, NotificationDelivery } from './modules/notifications/notification-service';
 import { isWorkingDay, workingDaysLate, type WorkCalendar } from './lib/working-days';
 import { channelsForType } from './modules/notify-policy/policy';
 import { runExclusive, createPrismaJobLockStore, onJobOutcome } from './lib/job-lock';
@@ -431,6 +431,9 @@ import { createPrismaDepartmentStore, DEPARTMENT_NAME_LOCK } from './modules/dep
 import { createPrismaBirthdayStore } from './modules/birthdays/prisma-birthday-store';
 import { createBirthdayService } from './modules/birthdays/birthday-service';
 import { createBirthdaySweep } from './modules/birthdays/birthday-sweep';
+import { createBirthdayAdminService } from './modules/birthdays/birthday-admin-service';
+import { birthdayGreetingEmail } from './modules/birthdays/birthday-email';
+import { translateText } from './lib/server-i18n';
 import { createPrismaReportStore } from './modules/monthly-reports/prisma-report-store';
 import { createSetupService as createMonthlyReportSetupService } from './modules/monthly-reports/setup-service';
 import { createCycleSweep as createMonthlyReportSweep } from './modules/monthly-reports/cycle-sweep';
@@ -3833,8 +3836,32 @@ async function main(): Promise<void> {
     now: birthdayNow,
     audit: (e) => auditService.record(e),
   });
+  const birthdayAdmin = createBirthdayAdminService({
+    store: birthdayStore,
+    data: birthdayStore,
+    zone: companyTz,
+    now: birthdayNow,
+    audit: (e) => auditService.record(e),
+    notify: (n, o) => notificationService.notify(n, o),
+    langOf: userLang.byId,
+    emailHtml: async (companyId, words, card, lang) => {
+      const b = await companyBranding.forCompany(companyId);
+      return birthdayGreetingEmail({ words, company: b.ownName ?? b.name, card, lang, link: `${env.APP_URL.replace(/\/$/, '')}/dashboard` }, companyBranding.emailOptions(b)).html;
+    },
+  });
+  /** The greeting's own email: a company's words as they are, a built-in greeting in the person's language. */
+  const birthdayGreetingMail = async (userId: string, words: { title: string; body: string; custom: boolean }, card: boolean): Promise<ChannelOutcome> => {
+    const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null, status: 'ACTIVE' }, select: { email: true, locale: true } });
+    if (!u?.email || !emailService.isConfigured()) return 'FAILED';
+    const lang = u.locale === 'ar' ? 'ar' : 'en';
+    const say = (s: string) => (words.custom ? s : translateText(s, lang));
+    const [b, at, opts] = await Promise.all([companyBranding.forPerson(userId), birthdayStore.greetingCompany(userId), documentBrands.email.person(userId).catch(() => undefined)]);
+    const r = await emailService.sendBirthdayGreeting(u.email, { words: { title: say(words.title), body: say(words.body) }, company: at?.name ?? b.ownName ?? b.name, card, lang, link: `${env.APP_URL.replace(/\/$/, '')}/dashboard` }, opts);
+    return r === 'sent' ? 'SENT' : r === 'queued' ? 'RETRY' : 'FAILED';
+  };
   const birthdaySweep = createBirthdaySweep({
     store: birthdayStore,
+    greetingEmail: birthdayGreetingMail,
     notify: (n, o) => notificationService.notify(n, o),
     zone: companyTz,
     now: birthdayNow,
@@ -4162,6 +4189,7 @@ async function main(): Promise<void> {
     // Department Management: the Departments page, pickers, project departments and the person card.
     departments: { service: departmentService, projectToChange: departmentProjectToChange },
     birthdays: birthdayService,
+    birthdayAdmin,
     monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports, management: monthlyManagement },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({
@@ -4691,7 +4719,7 @@ async function main(): Promise<void> {
   const runDataPolicyRetention = () =>
     runExclusive(jobLock, 'data-policy-retention', SWEEP_LEASE_MS, () => new Date(), async () => {
       const gone = await pruneByDataPolicy(prisma);
-      if (gone.auditLogs || gone.emailLogs || gone.notifications) logger.info('Data policy: old log entries and notifications removed', { ...gone });
+      if (gone.auditLogs || gone.emailLogs || gone.notifications || gone.birthdayNotices) logger.info('Data policy: old log entries and notifications removed', { ...gone });
     }).catch(sweepFailed('data-policy-retention', 'data policy clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runDataPolicyRetention);
 

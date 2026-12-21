@@ -56,6 +56,8 @@ export interface DeliveryDecision {
   email: ChannelAction;
   /** When held pushes and emails go (null when nothing is held). */
   releaseAt: Date | null;
+  /** Birthdays (21 Dec 2026): the channels that are off only because the wait would outlast the notice (`expiresAt`). */
+  late?: ('push' | 'email')[];
 }
 
 /** Answers to the person's own requests: never held. */
@@ -174,5 +176,6 @@ export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: De
   const held = (want: boolean): ChannelAction => (!want || expired ? 'off' : 'hold');
   const push = held(wantPush);
   const email = !paused && wantEmail && EMAIL_THROUGH_QUIET_TYPES.has(type) ? 'now' : held(wantEmail);
-  return { kind, bell, push, email, releaseAt: push === 'hold' || email === 'hold' ? releaseAt : null };
+  const late = expired ? [...(wantPush && push === 'off' ? (['push'] as const) : []), ...(wantEmail && email === 'off' ? (['email'] as const) : [])] : [];
+  return { kind, bell, push, email, releaseAt: push === 'hold' || email === 'hold' ? releaseAt : null, ...(late.length ? { late } : {}) };
 }

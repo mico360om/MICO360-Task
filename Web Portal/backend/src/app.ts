@@ -91,6 +91,7 @@ import type { Departments } from './modules/users/prisma-departments';
 import { registerDepartmentRoutes, type DepartmentRouteDeps } from './modules/departments/department-routes';
 import { registerBirthdayRoutes } from './modules/birthdays/birthday-routes';
 import type { BirthdayService } from './modules/birthdays/birthday-service';
+import type { BirthdayAdminService } from './modules/birthdays/birthday-admin-service';
 import { registerMonthlyReportSetupRoutes } from './modules/monthly-reports/setup-routes';
 import type { SetupService as MonthlyReportSetupService } from './modules/monthly-reports/setup-service';
 import { registerMonthlyReportRoutes } from './modules/monthly-reports/report-routes';
@@ -424,6 +425,8 @@ export interface AppDeps extends AuthRouteDeps {
   personalDataRemover?: Pick<PersonalDataRemover, 'remove'>;
   /** Birthdays (20 Dec 2026): My settings, Edit user, Today's birthdays and the Birthdays page. */
   birthdays?: BirthdayService;
+  /** Its administrator side (21 Dec 2026): settings, wordings, "Ask for it", history, activity. */
+  birthdayAdmin?: BirthdayAdminService;
   /** Monthly reports (20 Dec 2026): the administrators' setup — templates, assignments, consolidated report settings. */
   monthlyReports?: { setup: MonthlyReportSetupService; reports?: MonthlyReportService; management?: MonthlyManagementService };
   /** 1.23.6: System Settings → Accounts, "Invitation links last" (days; unused temporary passwords too). */
@@ -1487,8 +1490,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.departments) {
         await registerDepartmentRoutes(api, { ...deps.departments, guard, pickOf });
       }
-      if (deps.birthdays) {
-        await registerBirthdayRoutes(api, { service: deps.birthdays, guard, pickOf, ...(deps.userLang ? { langOf: (req: FastifyRequest) => deps.userLang!(req.user!.id) } : {}) });
+      if (deps.birthdays && deps.birthdayAdmin) {
+        await registerBirthdayRoutes(api, { service: deps.birthdays, admin: deps.birthdayAdmin, guard, pickOf, ...(deps.userLang ? { langOf: (req: FastifyRequest) => deps.userLang!(req.user!.id) } : {}) });
       }
       if (deps.monthlyReports) {
         await registerMonthlyReportSetupRoutes(api, { service: deps.monthlyReports.setup, guard });

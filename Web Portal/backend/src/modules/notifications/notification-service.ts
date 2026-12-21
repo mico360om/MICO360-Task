@@ -51,19 +51,38 @@ export const TEST_NOTICE_TYPE = 'TEST_NOTICE';
 /** At most this many in one "several at once" request. */
 export const MAX_BULK_NOTIFICATIONS = 200;
 
+/**
+ * Birthdays (21 Dec 2026): what became of one channel of a notice, for a history. SENT: handed to the bell, phone or
+ * email service (not that it was read); FAILED; OFF: turned off in the person's notification settings; HELD: waiting
+ * for their quiet hours or pause to end; LATE: it would only have gone after it was out of date; NONE: no phone or
+ * browser signed up; RETRY: the mail service asked to try again later. null: not a channel of this notice.
+ */
+export type ChannelOutcome = 'SENT' | 'FAILED' | 'OFF' | 'HELD' | 'LATE' | 'NONE' | 'RETRY';
+export interface NoticeOutcome {
+  notificationId: string | null;
+  bell: ChannelOutcome | null;
+  push: ChannelOutcome | null;
+  email: ChannelOutcome | null;
+}
+
 export interface NotifyOptions {
   /** How the phone push is shown (meeting reminders: their own channel, out of date at the start). */
   push?: NotificationPushOptions;
   /** A held push or email is pointless after this (a meeting's start): it is dropped instead. */
   expiresAt?: Date | null;
-  /** This notice's own email (an @mention quotes the comment); sent when the person's email channel says so. */
-  email?: () => Promise<void>;
+  /** This notice's own email (an @mention quotes the comment); sent when the person's email channel says so. It may
+   *  say what became of it (for `track`); nothing means it was handed over. */
+  email?: () => Promise<void | ChannelOutcome>;
   /**
    * Monthly reports (21 Dec 2026): the notice's email was already sent elsewhere (a management report's distribution
    * email), so no email goes from here — neither now nor held for after quiet hours. The bell and push are unchanged.
    * Omitted: as before.
    */
   noEmail?: boolean;
+  /** Birthdays (21 Dec 2026): this notice never goes to a phone (now or held), whatever the settings. Omitted: as before. */
+  noPush?: boolean;
+  /** Birthdays (21 Dec 2026): told what becomes of each channel, once known (the phone push goes on after notify returns). */
+  track?: (outcome: Promise<NoticeOutcome>) => void;
 }
 
 /** A push or email held by quiet hours or Pause (Notification & Scheduling centre). */
@@ -168,8 +187,9 @@ export function createNotificationService({ notifications, preferences, push, lo
       if (isMuted(prefs, input.type)) return null;
     }
     const record = await store(input, once);
-    sendPush(input, record, opts);
-    if (opts?.email && !opts.noEmail) await opts.email().catch((err) => logger?.error('notice email failed', { err, userId: input.userId, type: input.type }));
+    const pushed = opts?.noPush ? Promise.resolve(null) : sendPush(input, record, opts);
+    const email = opts?.email && !opts.noEmail ? await emailed(opts.email(), input) : null;
+    opts?.track?.(pushed.then((p) => ({ notificationId: record.id, bell: 'SENT', push: p, email })));
     live(input, record);
     return record;
   }
@@ -202,13 +222,24 @@ export function createNotificationService({ notifications, preferences, push, lo
         })
         .catch((err) => logger?.error('holding a notice failed', { err, userId: input.userId, type: input.type }));
     // The push is the bell's copy on the phone: only for a stored notice.
-    if (record && d.push === 'now') sendPush(input, record, opts);
-    else if (record && d.push === 'hold') await held('PUSH');
+    let push: Promise<ChannelOutcome | null> = Promise.resolve(opts?.noPush ? null : d.late?.includes('push') ? 'LATE' : 'OFF');
+    if (opts?.noPush) {
+      // Never to a phone: nothing now, nothing held.
+    } else if (record && d.push === 'now') push = sendPush(input, record, opts);
+    else if (record && d.push === 'hold') {
+      await held('PUSH');
+      push = Promise.resolve('HELD');
+    }
+    let email: ChannelOutcome | null = opts?.noEmail ? null : d.late?.includes('email') ? 'LATE' : 'OFF';
     if (opts?.noEmail) {
       // Already emailed elsewhere: nothing now, nothing held.
     } else if (d.email === 'now') {
-      await (opts?.email ? opts.email() : delivery!.email(input.userId, input)).catch((err) => logger?.error('notice email failed', { err, userId: input.userId, type: input.type }));
-    } else if (d.email === 'hold') await held('EMAIL');
+      email = await emailed(opts?.email ? opts.email() : delivery!.email(input.userId, input), input);
+    } else if (d.email === 'hold') {
+      await held('EMAIL');
+      email = 'HELD';
+    }
+    opts?.track?.(push.then((p) => ({ notificationId: record?.id ?? null, bell: record ? 'SENT' : 'OFF', push: p, email })));
     if (record) live(input, record);
     return record;
   }
@@ -218,10 +249,21 @@ export function createNotificationService({ notifications, preferences, push, lo
     return waiting ? notifications.refresh(waiting.id, { title: input.title, body: input.body ?? null }) : notifications.create(input);
   }
 
-  function sendPush(input: CreateNotificationData, record: NotificationRecord, opts?: NotifyOptions): void {
+  /** An email's outcome (a failure is logged, never thrown). */
+  async function emailed(sending: Promise<void | ChannelOutcome>, input: CreateNotificationData): Promise<ChannelOutcome> {
+    try {
+      return (await sending) ?? 'SENT';
+    } catch (err) {
+      logger?.error('notice email failed', { err, userId: input.userId, type: input.type });
+      return 'FAILED';
+    }
+  }
+
+  /** The phone push, on its own (never awaited by the notice): what became of it. NONE: no phone or browser took it. */
+  function sendPush(input: CreateNotificationData, record: NotificationRecord, opts?: NotifyOptions): Promise<ChannelOutcome> {
     // Muted types never reach the phone either — the push goes out only for a stored notification.
-    if (push) {
-      readerLang(input.userId)
+    if (!push) return Promise.resolve('NONE');
+    return readerLang(input.userId)
         .then((lang) => {
           const said = noticeIn({ title: input.title, body: input.body ?? null, textKeys: record.textKeys ?? null }, lang);
           return push.sendToUser(input.userId, {
@@ -233,8 +275,11 @@ export function createNotificationService({ notifications, preferences, push, lo
           ...opts?.push,
           });
         })
-        .catch((err) => logger?.error('push notification failed', { err, userId: input.userId, type: input.type }));
-    }
+        .then((devices): ChannelOutcome => (devices > 0 ? 'SENT' : 'NONE'))
+        .catch((err): ChannelOutcome => {
+          logger?.error('push notification failed', { err, userId: input.userId, type: input.type });
+          return 'FAILED';
+        });
   }
 
   function live(input: CreateNotificationData, record: NotificationRecord): void {

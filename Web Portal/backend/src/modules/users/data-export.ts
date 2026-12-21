@@ -26,6 +26,8 @@ export interface UserDataExport {
   micoAiChats: unknown[];
   /** Monthly reports this person submitted or approved: month, target and status only. */
   monthlyReports: unknown[];
+  /** Birthdays: this person's greetings, when they were asked for it, and whose birthdays they were told about. */
+  birthdays: { greetings: unknown[]; lastAsked: Date | null; toldAbout: unknown[] };
 }
 
 export type DataExporter = (userId: string) => Promise<UserDataExport | null>;
@@ -65,6 +67,7 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         birthDay: true,
         birthYear: true,
         birthdayShared: true,
+        birthdayDeclined: true,
         notificationPrefs: true,
         lastActiveAt: true,
         lastLoginAt: true,
@@ -154,6 +157,19 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
     ]);
     const targetName = new Map([...projectNames, ...departmentNames].map((x) => [x.id, x.name]));
 
+    const [greetings, greetingNotices, ask, told] = await Promise.all([
+      prisma.birthdayGreeting.findMany({ where: { userId }, select: { year: true, day: true, sentAt: true, toldCount: true }, orderBy: { year: 'desc' }, take: MAX_ROWS }),
+      prisma.birthdayNotice.findMany({ where: { userId, recipientId: userId }, select: { year: true, bell: true, push: true, email: true } }),
+      prisma.birthdayAsk.findUnique({ where: { userId }, select: { askedAt: true } }),
+      prisma.birthdayNotice.findMany({
+        where: { recipientId: userId, userId: { not: userId } },
+        select: { sentAt: true, bell: true, push: true, user: { select: { firstName: true, lastName: true } } },
+        orderBy: { sentAt: 'desc' },
+        take: MAX_ROWS,
+      }),
+    ]);
+    const channels = new Map(greetingNotices.map(({ year, ...c }) => [year, c]));
+
     const { roles, ...profile } = user;
     return {
       exportedAt: new Date().toISOString(),
@@ -177,6 +193,11 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         iSubmitted: r.submittedById === userId,
         iApproved: r.approvedById === userId,
       })),
+      birthdays: {
+        greetings: greetings.map((g) => ({ ...g, ...(channels.get(g.year) ?? {}) })),
+        lastAsked: ask?.askedAt ?? null,
+        toldAbout: told.map(({ user: u, ...n }) => ({ name: `${u.firstName} ${u.lastName}`.trim(), ...n })),
+      },
     };
   };
 }
