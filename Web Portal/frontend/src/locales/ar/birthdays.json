@@ -8,6 +8,8 @@
   "Happy birthday!": "عيد ميلاد سعيد!",
   "Birthday": "تاريخ الميلاد",
   "Year (optional)": "السنة (اختياري)",
+  "Colleagues see “{date}”. Only you and administrators see the year.": "يرى الزملاء «{date}». لا يرى السنة إلا أنت والمسؤولون.",
+  "Remove birthday": "إزالة تاريخ الميلاد",
   "Only you and administrators see the year. Colleagues see the day and month.": "لا يرى السنة إلا أنت والمسؤولون. يرى الزملاء اليوم والشهر فقط.",
   "Let colleagues know about my birthday": "أخبر زملائي بعيد ميلادي",
   "On your birthday your colleagues get a short notice so they can wish you well. Off: only you get a greeting.": "في يوم ميلادك يصل زملاءك إشعار قصير ليهنئوك. عند الإيقاف: تصلك التهنئة وحدك.",

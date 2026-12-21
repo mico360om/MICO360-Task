@@ -177,9 +177,8 @@ await block('A. Edit user: an administrator sets Omar’s birthday (day and mont
   await box.waitFor({ timeout: 15000 });
   await box.scrollIntoViewIfNeeded();
   await shot(page, 'A1-edit-user-before');
-  const selects = box.locator('select');
-  await selects.nth(0).selectOption(String(TM));
-  await selects.nth(1).selectOption(String(TD));
+  await box.locator('select[id$="-month"]').selectOption(String(TM));
+  await box.locator('select[id$="-day"]').selectOption(String(TD));
   await box.getByRole('button', { name: 'Save birthday' }).click();
   check('Edit user saves it', !!(await until(async () => must(await api(admin, 'GET', `/users/${ids.omar}/birthday`), 'omar').day === TD)));
   check('…and says Saved', !!(await until(async () => (await box.getByText('Saved').count()) > 0)));
@@ -196,9 +195,10 @@ await block('A. My settings: Sara sets her own birthday (with a year) and keeps 
   await page.goto(`${BASE}/settings#birthday`);
   const card = page.locator('[data-birthday-settings]');
   await card.waitFor({ timeout: 20000 });
-  await card.locator('select').nth(0).selectOption(String(TM));
-  await card.locator('select').nth(1).selectOption(String(TD));
+  await card.locator('select[id$="-month"]').selectOption(String(TM));
+  await card.locator('select[id$="-day"]').selectOption(String(TD));
   await card.getByLabel('Year (optional)').fill('1990');
+  check('the hint shows what colleagues see (no year)', /Colleagues see “\d+ [A-Z][a-z]+”/.test(await card.innerText()), await card.innerText());
   await card.getByRole('button', { name: 'Save birthday' }).click();
   check('My settings saves it (year kept for her)', !!(await until(async () => {
     const b = must(await api(sara, 'GET', '/users/me/birthday'), 'mine');
@@ -368,6 +368,10 @@ await block('C. The pages in English and Arabic at 390, 768 and 1440 px', async 
         const { ctx, page } = await contextFor(sara, { width, lang, phone });
         await page.goto(`${BASE}/settings#birthday`);
         await page.locator('[data-birthday-settings]').waitFor({ timeout: 20000 });
+        const tops = await page.locator('[data-birthday-settings]').locator('select, input[inputmode=numeric]').evaluateAll((els) => els.map((x) => Math.round(x.getBoundingClientRect().top)));
+        check(`Day, Month and Year are on one line at ${tag}`, tops.length === 3 && Math.max(...tops) - Math.min(...tops) <= 2, tops.join());
+        await page.locator('#birthday').scrollIntoViewIfNeeded();
+        await page.locator('#birthday').screenshot({ path: path.join(OUT, `D-birthday-card-${tag}.png`) });
         check(`My settings Birthday fits at ${tag}`, await noSideways(page));
         await shot(page, `C-settings-${tag}`);
         await ctx.close();

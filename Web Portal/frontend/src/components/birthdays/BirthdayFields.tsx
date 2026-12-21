@@ -1,8 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayInput, type OwnBirthday } from '../../api/birthdays';
-import { BIRTHDAY_MONTHS, birthdayProblem, daysInBirthdayMonth } from '../../lib/birthday';
+import { BIRTHDAY_MONTHS, birthdayProblem, birthdayText, daysInBirthdayMonth } from '../../lib/birthday';
 import { ME_KEY } from '../../lib/own-user';
 import { msg, t } from '../../lib/i18n';
 import { ApiError } from '../../lib/api-client';
@@ -17,13 +17,14 @@ export const BIRTHDAY_WORDS = {
   day: msg('Day'),
   year: msg('Year (optional)'),
   yearHint: msg('Only you and administrators see the year. Colleagues see the day and month.'),
+  preview: msg('Colleagues see “{date}”. Only you and administrators see the year.'),
   share: msg('Let colleagues know about my birthday'),
   shareHint: msg('On your birthday your colleagues get a short notice so they can wish you well. Off: only you get a greeting.'),
   shareTheirs: msg('Colleagues are told on their birthday'),
   shareTheirsOff: msg('They chose to keep their birthday to themselves (only they get a greeting).'),
   none: msg('No birthday yet'),
   save: msg('Save birthday'),
-  clear: msg('Clear'),
+  clear: msg('Remove birthday'),
   saved: msg('Saved'),
   today: msg('Today is your birthday — happy birthday!'),
   todayTheirs: msg('Today is their birthday'),
@@ -43,15 +44,40 @@ interface Draft {
 const draftOf = (b: Pick<OwnBirthday, 'month' | 'day' | 'year'> | undefined): Draft => ({ month: b?.month ?? null, day: b?.day ?? null, year: b?.year ? String(b.year) : '' });
 const sameDraft = (a: Draft, b: Draft) => a.month === b.month && a.day === b.day && a.year.trim() === b.year.trim();
 
-/** Month, day and the optional year: three plain controls side by side (one column on a narrow phone). */
-export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled }: { value: Draft; onChange: (d: Draft) => void; error?: string | null; idPrefix: string; disabled?: boolean }) {
+/**
+ * Day, month and the optional year on one compact line, the way a birthday is read ("20 December 1990"); the year goes
+ * under them only on a very narrow phone. `shared`: colleagues are told, so the hint shows what they see.
+ * (The breakpoint is in em on purpose: with the em screens in tailwind.config, a px `min-[…]` makes no CSS at all.)
+ */
+export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled, shared = false, actions }: { value: Draft; onChange: (d: Draft) => void; error?: string | null; idPrefix: string; disabled?: boolean; shared?: boolean; actions?: ReactNode }) {
   const days = daysInBirthdayMonth(value.month);
   const errId = `${idPrefix}-error`;
+  const seen = shared ? birthdayText({ month: value.month, day: value.day }) : '';
+  const label = 'text-sm font-medium text-ink';
   return (
-    <div className="flex flex-col gap-1">
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between" role="group" aria-label={t(BIRTHDAY_WORDS.heading)}>
+      <div className="grid w-full max-w-md grid-cols-[4.75rem_minmax(0,1fr)] gap-2 min-[22.5em]:grid-cols-[4.75rem_minmax(0,1fr)_6.75rem] sm:gap-3">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.month)}</span>
+          <span className={label}>{t(BIRTHDAY_WORDS.day)}</span>
+          <select
+            id={`${idPrefix}-day`}
+            value={value.day ?? ''}
+            disabled={disabled}
+            aria-invalid={!!error || undefined}
+            aria-describedby={error ? errId : undefined}
+            onChange={(e) => onChange({ ...value, day: e.target.value ? Number(e.target.value) : null })}
+            className={fieldClass(!!error, 'w-full')}
+          >
+            <option value="">{t('—')}</option>
+            {Array.from({ length: days }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className={label}>{t(BIRTHDAY_WORDS.month)}</span>
           <select
             id={`${idPrefix}-month`}
             value={value.month ?? ''}
@@ -73,50 +99,34 @@ export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled 
             ))}
           </select>
         </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.day)}</span>
-          <select
-            id={`${idPrefix}-day`}
-            value={value.day ?? ''}
-            disabled={disabled}
-            aria-invalid={!!error || undefined}
-            aria-describedby={error ? errId : undefined}
-            onChange={(e) => onChange({ ...value, day: e.target.value ? Number(e.target.value) : null })}
-            className={fieldClass(!!error, 'w-full')}
-          >
-            <option value="">{t('—')}</option>
-            {Array.from({ length: days }, (_, i) => i + 1).map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.year)}</span>
+        <label className="col-span-2 flex min-w-0 flex-col gap-1 min-[22.5em]:col-span-1">
+          <span className={`${label} whitespace-nowrap`}>{t(BIRTHDAY_WORDS.year)}</span>
           <input
             id={`${idPrefix}-year`}
             inputMode="numeric"
             autoComplete="off"
             maxLength={4}
-            dir="ltr"
             value={value.year}
             disabled={disabled}
-            aria-describedby={`${idPrefix}-year-hint${error ? ` ${errId}` : ''}`}
+            aria-invalid={!!error || undefined}
+            aria-describedby={`${idPrefix}-hint${error ? ` ${errId}` : ''}`}
             onChange={(e) => onChange({ ...value, year: e.target.value.replace(/[^0-9]/g, '') })}
             className={fieldClass(!!error, 'w-full')}
           />
         </label>
       </div>
-      <p id={`${idPrefix}-year-hint`} className="text-xs text-ink-2">
-        {t(BIRTHDAY_WORDS.yearHint)}
-      </p>
-      <FieldError id={errId}>{error}</FieldError>
+      <div className="flex flex-col gap-1 lg:order-last lg:basis-full">
+        <FieldError id={errId}>{error}</FieldError>
+        <p id={`${idPrefix}-hint`} className="text-xs text-ink-2">
+          {seen ? t(BIRTHDAY_WORDS.preview, { date: seen }) : t(BIRTHDAY_WORDS.yearHint)}
+        </p>
+      </div>
+      {actions}
     </div>
   );
 }
 
-/** Save and Clear for a birthday draft (their own button; the server's words on a refusal). */
+/** Save and Remove for a birthday draft (their own button; the server's words on a refusal). */
 function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput) => Promise<OwnBirthday>, onSaved: (b: OwnBirthday) => void) {
   const [draft, setDraft] = useState<Draft>(draftOf(saved));
   const [error, setError] = useState<string | null>(null);
@@ -152,14 +162,14 @@ function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput
   return { draft, setDraft: (d: Draft) => (setDone(false), setError(null), setDraft(d)), error, done, dirty, submit, pending: mut.isPending };
 }
 
-function FormButtons({ f, hasOne, labelledBy }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean; labelledBy: string }) {
+function FormButtons({ f, hasOne }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-labelledby={labelledBy}>
-      <span role="status" aria-live="polite" className="me-auto text-xs font-medium text-success">
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <span role="status" aria-live="polite" className="me-auto text-xs font-medium text-success lg:me-1">
         {f.done && !f.dirty ? t(BIRTHDAY_WORDS.saved) : ''}
       </span>
       {hasOne ? (
-        <Button type="button" variant="secondary" className="touch-wide:min-h-11" disabled={f.pending} onClick={() => f.submit(true)}>
+        <Button type="button" variant="ghost" className="touch-wide:min-h-11" disabled={f.pending} onClick={() => f.submit(true)}>
           {t(BIRTHDAY_WORDS.clear)}
         </Button>
       ) : null}
@@ -194,8 +204,7 @@ export function MyBirthdaySettings() {
           {t(BIRTHDAY_WORDS.today)}
         </p>
       ) : null}
-      <BirthdayDateFields value={f.draft} onChange={f.setDraft} error={f.error} idPrefix={`${id}-bd`} disabled={f.pending} />
-      <FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} labelledBy={`${id}-bd-month`} />
+      <BirthdayDateFields value={f.draft} onChange={f.setDraft} error={f.error} idPrefix={`${id}-bd`} disabled={f.pending} shared={sharedNow} actions={<FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} />} />
       <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
         <div className="min-w-0">
           <div className="text-sm font-medium text-ink">{t(BIRTHDAY_WORDS.share)}</div>
@@ -230,7 +239,7 @@ export function PersonBirthday({ userId }: { userId: string }) {
         {q.data.shared ? t(BIRTHDAY_WORDS.shareTheirs) : t(BIRTHDAY_WORDS.shareTheirsOff)}
         {q.data.today ? ` · ${t(BIRTHDAY_WORDS.todayTheirs)}` : ''}
       </p>
-      <FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} labelledBy={`${id}-pbd-month`} />
+      <FormButtons f={f} hasOne={!!(q.data.month && q.data.day)} />
     </div>
   );
 }
