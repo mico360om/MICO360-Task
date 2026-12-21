@@ -46,6 +46,7 @@ export const MANAGER_VIEW_ALLOWED: Readonly<Record<string, string>> = {
   'GET /reports/projects': 'Reports (owner: they still see Reports)',
   'GET /reports/workload': 'Reports (owner: they still see Reports)',
   'GET /reports/completion': 'Reports (owner: they still see Reports)',
+  'GET /reports/activity': 'Reports (owner: they still see Reports)',
   'GET /reports/timeseries': 'Reports (owner: they still see Reports)',
   'GET /reports/timeseries.csv': 'Reports export (owner: they still see Reports)',
   'GET /reports/timeseries.xls': 'Reports export (owner: they still see Reports)',

@@ -341,6 +341,12 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // 1.22: also the Activity calendar's two questions on the same route — `?from=&to=` (changes per
   // day) and `?day=` (one day's changes, 100 at a time) — with exactly the feed's scope and pick.
   'GET /activity': 'list',
+  // Activity page (21 Dec 2026): the list's older pages, a period's figures, the tasks changed in it, and the people
+  // to filter by — the feed's own scope and pick.
+  'GET /activity/feed': 'list',
+  'GET /activity/summary': 'list',
+  'GET /activity/tasks': 'list',
+  'GET /activity/people': 'list',
   'GET /notifications': 'list',
   'GET /notifications/unread-count': 'list',
   'GET /meetings': 'list',
@@ -360,6 +366,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /reports/completion': 'list',
   'GET /reports/projects': 'list',
   'GET /reports/workload': 'list',
+  'GET /reports/activity': 'list',
   // Department Management: the Reports page's Departments tab and its exports (the pick's departments).
   'GET /reports/departments': 'list',
   'GET /reports/departments.${format}': 'list',

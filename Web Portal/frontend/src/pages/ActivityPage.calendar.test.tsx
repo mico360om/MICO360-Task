@@ -40,7 +40,7 @@ beforeEach(() => {
       return json({ data: [{ day: '2026-11-02', count: 2 }, { day: '2026-11-03', count: 12 }, { day: '2026-11-04', count: 5 }] });
     }
     if (u.includes('/activity?') && q.has('day')) return json(q.get('day') === '2026-11-05' ? { data: [], next: null } : dayPages[q.get('before') ?? ''] ?? { data: [], next: null });
-    if (u.endsWith('/activity')) return json({ data: [row('l1', { createdAt: new Date().toISOString() })] });
+    if (u.includes('/activity/feed')) return json({ data: [row('l1', { createdAt: new Date().toISOString() })] });
     if (u.endsWith('/projects')) return json({ data: [{ id: 'p1' }] });
     return json({ data: [] });
   }));
@@ -136,7 +136,7 @@ describe('Activity — the calendar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     await userEvent.click(screen.getByRole('button', { name: 'Previous week' }));
     expect(await screen.findByRole('heading', { name: '25 – 31 Oct 2026' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Today' }).at(-1)!);
     expect(await screen.findByRole('heading', { name: '1 – 7 Nov 2026' })).toBeInTheDocument();
     expect(localStorage.getItem('mico360.u.me.activity.calendar')).toBe('week');
   });
@@ -167,7 +167,8 @@ describe('Activity — the calendar', () => {
   it('the filters apply to the counts and to the day’s list', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'November 2026' });
-    await userEvent.click(screen.getByRole('button', { name: 'Completed' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Filter by kind of change/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Completed' }));
     await waitFor(() => expect(countRequests().at(-1)!.get('kind')).toBe('COMPLETED'));
     await waitFor(() => expect(dayRequests().at(-1)!.get('kind')).toBe('COMPLETED'));
   });

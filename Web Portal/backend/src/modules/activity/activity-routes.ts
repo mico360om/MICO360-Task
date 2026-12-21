@@ -1,10 +1,14 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ActivityService } from './activity-service';
-import type { ActivityRecord } from './activity-repository';
+import type { ActivityRecord, ActivityScope, ActivityStatus } from './activity-repository';
+import { NO_OVERVIEW } from './activity-service';
+import { parseDepartmentFilter } from '../departments/department-rules';
+import { parseTaskQuery } from '../search/task-search-query';
+import { todayKey, zonedStartOfDay } from '../../lib/due-date';
 import { withoutHiddenBlockers } from './hidden-blockers';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NO_PICK, type PickOf } from '../companies/company-pick';
-import { actionsOfKind, dayQuery, daysQuery } from './activity-days';
+import { actionsOfKind, dayQuery, daysQuery, feedQuery, summaryQuery, tasksQuery, type ActivityKind } from './activity-days';
 import { ValidationError } from '../../lib/http-errors';
 import { z } from 'zod';
 
@@ -40,6 +44,29 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
     });
   };
 
+  /** The projects whose activity this request may read: the person's (null = an administrator's, all), in the picked company. */
+  const allowedFor = async (req: FastifyRequest): Promise<string[] | null> => {
+    const pick = await (deps.pickOf ?? NO_PICK)(req);
+    return deps.accessibleProjectIds ? await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? [], pick) : null;
+  };
+  /** What the person asking may see, narrowed by the page's filters; null = nothing at all (nothing is read). */
+  const within = (allowed: string[] | null, only: { projectId?: string; userId?: string; taskId?: string; kind?: ActivityKind; departmentIds?: string; status?: ActivityStatus; q?: string }): ActivityScope | null => {
+    const departments = parseDepartmentFilter(only.departmentIds);
+    if (allowed !== null && (allowed.length === 0 || (only.projectId && !allowed.includes(only.projectId)))) return null;
+    const today = todayKey(timeZone);
+    return {
+      projectIds: allowed,
+      projectId: only.projectId ?? null,
+      actions: actionsOfKind(only.kind),
+      userId: only.userId ?? null,
+      taskId: only.taskId ?? null,
+      departments,
+      status: only.status ?? null,
+      terms: only.q ? parseTaskQuery(only.q).terms : null,
+      today: { utcStart: new Date(`${today}T00:00:00Z`), zonedStart: zonedStartOfDay(today, timeZone) },
+    };
+  };
+
   app.get('/tasks/:id/activity', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (deps.canViewTask && !(await deps.canViewTask(req.user!.id, req.user!.roles ?? [], id))) {
@@ -67,17 +94,52 @@ export async function registerActivityRoutes(app: FastifyInstance, deps: Activit
     // goes into the query, so the 50 rows are the newest *they* may see.
     // companies: …and inside the picked company (none = all the person's companies).
     // The calendar's counts and days follow exactly the same scope.
-    const pick = await (deps.pickOf ?? NO_PICK)(req);
-    const allowed = deps.accessibleProjectIds ? await deps.accessibleProjectIds(req.user!.id, req.user!.roles ?? [], pick) : null;
+    const allowed = await allowedFor(req);
     if (allowed !== null && allowed.length === 0) return day ? { data: [], next: null } : { data: [] };
-    if (days) return { data: await activityService.countByDay(days.from, days.to, timeZone, { projectIds: allowed, actions: actionsOfKind(days.kind) }) };
+    if (days) {
+      const scope = within(allowed, days);
+      return { data: scope ? await activityService.countByDay(days.from, days.to, timeZone, scope) : [] };
+    }
     if (day) {
-      const { rows, next } = await activityService.listDay(day.day, timeZone, { projectIds: allowed, actions: actionsOfKind(day.kind) }, day.before);
+      const scope = within(allowed, day);
+      if (!scope) return { data: [], next: null };
+      const { rows, next } = await activityService.listDay(day.day, timeZone, scope, day.before);
       return { data: await asSeenBy(rows, req.user!), next };
     }
     const rows = await activityService.listRecent(50, allowed);
     if (allowed === null) return { data: await asSeenBy(rows, req.user!) };
     const allowedSet = new Set(allowed);
     return { data: await asSeenBy(rows.filter((r) => allowedSet.has(r.projectId ?? '')), req.user!) };
+  });
+
+  // Activity page (21 Dec 2026): the list with its filters and older pages, a period's figures, the tasks that changed
+  // in it, and the people to filter by. `GET /activity` above stays as it is for the phone app and the browser
+  // extension. All four read exactly what the feed may show this person.
+  app.get('/activity/feed', { preHandler: guard.authenticate }, async (req) => {
+    const q = feedQuery.parse(req.query ?? {});
+    const scope = within(await allowedFor(req), q);
+    if (!scope) return { data: [], next: null };
+    const { rows, next } = await activityService.listPage(scope, { days: q.from && q.to ? { from: q.from, to: q.to, timeZone } : null, before: q.before ?? null });
+    return { data: await asSeenBy(rows, req.user!), next };
+  });
+
+  app.get('/activity/summary', { preHandler: guard.authenticate }, async (req) => {
+    const q = summaryQuery.parse(req.query ?? {});
+    const scope = within(await allowedFor(req), q);
+    return { data: scope ? await activityService.summary(q.from, q.to, timeZone, scope) : NO_OVERVIEW };
+  });
+
+  app.get('/activity/tasks', { preHandler: guard.authenticate }, async (req) => {
+    const q = tasksQuery.parse(req.query ?? {});
+    const scope = within(await allowedFor(req), q);
+    if (!scope) return { data: [], next: null, total: 0 };
+    const { rows, next, total } = await activityService.listTasks(q.from, q.to, timeZone, scope, q.cursor ?? null);
+    const latest = await asSeenBy(rows.map((r) => r.latest), req.user!);
+    return { data: rows.map((r, i) => ({ ...r, latest: latest[i]! })), next, total };
+  });
+
+  app.get('/activity/people', { preHandler: guard.authenticate }, async (req) => {
+    const scope = within(await allowedFor(req), {});
+    return { data: scope ? await activityService.people(scope) : [] };
   });
 }

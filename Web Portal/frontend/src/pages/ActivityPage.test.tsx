@@ -36,8 +36,21 @@ const activity = [
   },
 ];
 
+/** The server's answers for these lines: the list (with its kind filter), and nothing for what the list doesn't need. */
+const answer = (lines: ({ action: string } & Record<string, unknown>)[]) =>
+  vi.fn(async (url: string) => {
+    const u = new URL(String(url), 'http://test.local');
+    if (!u.pathname.endsWith('/activity/feed')) return json({ data: [], ...(u.pathname.endsWith('/activity/people') ? { data: [{ id: 'u1', name: 'Someone' }] } : {}) });
+    const kind = u.searchParams.get('kind');
+    return json({ data: lines.filter((l) => !kind || l.action === kind), next: null });
+  });
+const pickKind = async (name: string) => {
+  await userEvent.click(screen.getByRole('button', { name: /^Filter by kind of change/ }));
+  await userEvent.click(await screen.findByRole('option', { name }));
+};
+
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async () => json({ data: activity })));
+  vi.stubGlobal('fetch', answer(activity));
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -45,7 +58,9 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <ActivityPage />
+      <MemoryRouter>
+        <ActivityPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -71,7 +86,7 @@ describe('ActivityPage', () => {
 
   it('heads an older day with its weekday, day and month, day before month', async () => {
     const older = { ...activity[0]!, id: 'old', createdAt: '2026-10-16T09:00:00.000Z' };
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [...activity, older] })));
+    vi.stubGlobal('fetch', answer([...activity, older]));
     renderPage();
     expect(await screen.findByText('Friday 16 October 2026')).toBeInTheDocument();
   });
@@ -79,32 +94,27 @@ describe('ActivityPage', () => {
   it('filters the feed by action type', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('MICO-7')).toBeInTheDocument());
-    await userEvent.click(screen.getByRole('button', { name: 'Assigned' }));
-    expect(screen.queryByText('MICO-7')).not.toBeInTheDocument(); // the MOVED entry is filtered out
+    await pickKind('Assigned');
+    await waitFor(() => expect(screen.queryByText('MICO-7')).not.toBeInTheDocument()); // the MOVED entry is filtered out
     expect(screen.getByText('MICO-8')).toBeInTheDocument();
   });
 
   it('a filter with no matches says so, and offers the full list — it does not claim there is no activity', async () => {
     renderPage();
     await screen.findAllByText(/ago|just now/);
-    // Pick a kind of activity that the fixture does not contain.
-    const chips = ['Created', 'Moved', 'Completed', 'Assigned'];
-    for (const name of chips) {
-      await userEvent.click(screen.getByRole('button', { name }));
-      if (screen.queryByText(/no .* activity/i)) break;
-    }
-    const empty = screen.getByText(/no .* activity/i);
-    expect(empty).toBeInTheDocument();
+    await pickKind('Created'); // not in the fixture
+    expect(await screen.findByText('No created activity')).toBeInTheDocument();
     expect(screen.queryByText('No activity yet')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /show all activity/i }));
+    expect(await screen.findByText('MICO-7')).toBeInTheDocument();
     expect(screen.queryByText(/no .* activity/i)).not.toBeInTheDocument();
   });
   it('a project’s companies changed: who changed which project’s companies, and how (not “… a task”)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{
+    vi.stubGlobal('fetch', answer([{
       id: 'a9', taskId: null, projectId: 'p1', userId: 'u1', action: 'PROJECT_COMPANIES_CHANGED', createdAt: new Date().toISOString(),
       meta: { added: ['Alpha Co'], removed: ['Prolens Projects LLC'], main: 'Alpha Co' },
       actor: { id: 'u1', name: 'Aisha Khan' }, task: null, project: { id: 'p1', name: 'Rig Inspection' },
-    }] })));
+    }]));
     renderPage();
     const verb = await screen.findByText('changed the companies of');
     expect(verb.closest('p')).toHaveTextContent('Aisha Khan changed the companies of Rig Inspection');
@@ -113,11 +123,11 @@ describe('ActivityPage', () => {
   });
 
   it('the old project shows where its task went, by the key it had there (it may not be able to open it now)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{
+    vi.stubGlobal('fetch', answer([{
       id: 'a8', taskId: null, projectId: 'p1', userId: 'u1', action: 'PROJECT_MOVED_OUT', createdAt: new Date().toISOString(),
       meta: { key: 'RIG-4', title: 'Inspect the rig', fromProject: 'Rig Inspection', toProject: 'Operations', toKey: 'OPS-17' },
       actor: { id: 'u1', name: 'Aisha Khan' }, task: null, project: { id: 'p1', name: 'Rig Inspection' },
-    }] })));
+    }]));
     renderPage();
     expect(await screen.findByText('moved')).toBeInTheDocument();
     expect(screen.getByText('a task')).toBeInTheDocument();
@@ -126,11 +136,11 @@ describe('ActivityPage', () => {
   });
 
   it('a task moved to another project: from where (and its old key) to where', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{
+    vi.stubGlobal('fetch', answer([{
       id: 'a9', taskId: 't4', projectId: 'p2', userId: 'u1', action: 'PROJECT_CHANGED', createdAt: new Date().toISOString(),
       meta: { fromProject: 'Rig Inspection', fromKey: 'RIG-4', toProject: 'Operations', toKey: 'OPS-17' },
       actor: { id: 'u1', name: 'Aisha Khan' }, task: { id: 't4', key: 'OPS-17', title: 'Inspect the rig' }, project: { id: 'p2', name: 'Operations' },
-    }] })));
+    }]));
     renderPage();
     expect(await screen.findByText('moved')).toBeInTheDocument();
     expect(screen.getByText('OPS-17')).toBeInTheDocument();
@@ -138,10 +148,10 @@ describe('ActivityPage', () => {
   });
 
   it('a change made through MICO AI says so', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [
-      { ...activity[0], id: 'a10', meta: { from: 'To Do', to: 'Done', via: 'mico-ai' } },
-      { ...activity[1], id: 'a11' },
-    ] })));
+    vi.stubGlobal('fetch', answer([
+      { ...activity[0]!, id: 'a10', meta: { from: 'To Do', to: 'Done', via: 'mico-ai' } },
+      { ...activity[1]!, id: 'a11' },
+    ]));
     renderPage();
     const via = await screen.findAllByText('via MICO AI');
     expect(via).toHaveLength(1);
@@ -149,7 +159,7 @@ describe('ActivityPage', () => {
   });
 
   it('keeps an Arabic task title in its own direction without flipping the whole line to the other side', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ data: [{ ...activity[0], task: { id: 't9', key: 'MICO-9', title: 'فحص الرافعة الأسبوعي' } }] })));
+    vi.stubGlobal('fetch', answer([{ ...activity[0]!, task: { id: 't9', key: 'MICO-9', title: 'فحص الرافعة الأسبوعي' } }]));
     renderPage();
     const title = await screen.findByText('فحص الرافعة الأسبوعي');
     expect(title.tagName).toBe('BDI');
@@ -159,17 +169,17 @@ describe('ActivityPage', () => {
   it('says which filter is on, not by colour alone', async () => {
     renderPage();
     await screen.findByText('Omar Ahmed');
-    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(screen.getByRole('button', { name: 'Moved' }));
-    expect(screen.getByRole('button', { name: 'Moved' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('list', { name: 'Filters in use' })).toBeNull();
+    await pickKind('Moved');
+    expect(screen.getByRole('list', { name: 'Filters in use' })).toHaveTextContent('Moved');
+    expect(screen.getByRole('button', { name: 'Remove Moved' })).toBeInTheDocument();
   });
 
   it('with no activity at all, shows no filters over the empty page', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => json({ data: String(url).endsWith('/projects') ? [{ id: 'p1' }] : [] })));
     renderPage();
     expect(await screen.findByText('No activity yet')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Created' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Filters' })).not.toBeInTheDocument();
   });
 
   it('on a company’s first day (no projects), points to the first step', async () => {

@@ -19,6 +19,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **Eight more ready-made templates:** Procurement and stores, Sales, Marketing, Customer service, Quality (QA/QC), Engineering, Administration and facilities, and Legal and contracts, in English and Arabic. There are now 15, and “Import all” adds the ones you don’t have yet.
 - The Operations, Projects and Management ready-made templates now come with a risk matrix, a responsibility matrix or a performance matrix. Templates already imported stay exactly as they are; import one again to get a second copy with the new parts.
 - Admin → Reports shows the number of activities (changes made to tasks) for the chosen dates: the total, and one count for each project and each person.
+- **Activity page:** choose a period, or your own days, and see how many changes were made, how many tasks were worked on, created, completed, moved and assigned, each compared with the days before, and how many of them are overdue. A daily chart, breakdowns by status, kind and project, and a few plain facts help you see what is going on.
+- Activity has a search, and filters for project, person, department, kind of change and task status. The link keeps your choices, and on a phone they are behind one Filters button.
+- Activity has a new Tasks view: each task that changed, its latest change, and all its changes in the period. The list can now go back to older changes.
 
 ### Improvements
 - **AI Management:** four cards at the top show the providers connected, the models people can use, the chat model in use now and how many AI features are on. A “Needs attention” box appears only when something has to be done, with a button to the right place.

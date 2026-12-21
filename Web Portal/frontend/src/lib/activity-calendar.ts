@@ -10,8 +10,10 @@ import { fmtDate } from './i18n/format';
 
 export type ActivityCalendarMode = 'month' | 'week';
 
-/** Per-person names (lib/user-storage): List or Calendar, and Month or Week. */
+/** Per-person names (lib/user-storage): List, Tasks or Calendar, and Month or Week. */
 export const ACTIVITY_VIEW_PREF = 'activity.view';
+/** Whether the page's trends and breakdowns show ('shown' or 'hidden'). */
+export const ACTIVITY_CHARTS_PREF = 'activity.charts';
 export const ACTIVITY_PERIOD_PREF = 'activity.calendar';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createActivityService } from './activity-service';
 import { actingVia } from '../../lib/acting-via';
-import type { ActivityRecord, ActivityRepository } from './activity-repository';
+import { NO_ACTIVITY, type ActivityRecord, type ActivityRepository } from './activity-repository';
 
 function inMemory(): ActivityRepository {
   const rows: ActivityRecord[] = [];
@@ -30,9 +30,21 @@ function inMemory(): ActivityRepository {
       return rows.filter((a) => a.createdAt >= from && a.createdAt < to).map((a) => a.createdAt);
     },
     async listBetween(from, to, _scope, page) {
-      const day = rows.filter((a) => a.createdAt >= from && a.createdAt < to).reverse();
+      const day = rows.filter((a) => (!from || a.createdAt >= from) && (!to || a.createdAt < to)).reverse();
       const start = page.before ? day.findIndex((a) => a.id === page.before) + 1 : 0;
       return day.slice(start, start + page.limit);
+    },
+    async breakdown() { return { statuses: [], projects: [] }; },
+    async quartersBetween() { return []; },
+    async quietProjects() { return { count: 0, of: 0, names: [] }; },
+    async summarize() {
+      return NO_ACTIVITY;
+    },
+    async tasksBetween() {
+      return { rows: [], total: 0 };
+    },
+    async peopleSince() {
+      return [];
     },
   };
 }
@@ -64,6 +76,17 @@ describe('ActivityService', () => {
     expect(updated!.meta).toEqual({ changes: [{ field: 'priority', from: 'NORMAL', to: 'HIGH' }], via: 'mico-ai' });
     expect(created!.meta).toEqual({ via: 'mico-ai' });
     expect(comment!.meta).toEqual({ commentId: 'c1' });
+  });
+
+  it('the list pages 50 at a time, with no end to its days unless a period is asked for', async () => {
+    const svc = createActivityService({ activities: inMemory() });
+    for (let i = 0; i < 51; i++) await svc.record({ taskId: 't1', projectId: 'p1', userId: 'u1', action: 'MOVED' });
+    const first = await svc.listPage({ projectIds: null });
+    expect(first.rows).toHaveLength(50);
+    expect(first.next).toBe(first.rows[49]!.id);
+    expect((await svc.listPage({ projectIds: null }, { before: first.next })).rows.map((r) => r.id)).toEqual(['a0']);
+    const longAgo = { from: '2020-01-01', to: '2020-01-31', timeZone: 'UTC' };
+    expect(await svc.listPage({ projectIds: null }, { days: longAgo })).toEqual({ rows: [], next: null });
   });
 
   it('counts a run of days per day of the site’s zone, and pages one day 100 at a time (1.22)', async () => {
