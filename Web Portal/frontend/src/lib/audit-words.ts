@@ -17,6 +17,15 @@ const KNOWN: Record<string, string> = {
   'user.password.ignored': msg('Sent invitation instead of temporary password'),
   'user.status': msg('Changed account status'),
   'user.unlock': msg('Unlocked account'),
+  // Birthdays (21 Dec 2026).
+  'company.birthday_circle_push': msg('Changed who is told about birthdays'),
+  'company.birthday_settings': msg('Changed birthday delivery'),
+  'department.birthday_circle': msg('Changed a department’s birthday choice'),
+  'birthday.wording.add': msg('Added a birthday greeting'),
+  'birthday.wording.edit': msg('Changed a birthday greeting'),
+  'birthday.wording.remove': msg('Removed a birthday greeting'),
+  'birthday.ask': msg('Asked people for their birthday'),
+  'birthday.declined': msg('Changed “Prefers not to say” for a birthday'),
   // Sign in as (12 Dec 2026).
   'user.impersonate.start': msg('Signed in as this person'),
   'user.impersonate.end': msg('Stopped signing in as this person'),

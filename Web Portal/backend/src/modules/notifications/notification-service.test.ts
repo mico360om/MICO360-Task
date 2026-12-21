@@ -366,3 +366,42 @@ describe('“Send me a test notice” (My settings v2, Dec 2026)', () => {
     expect(await s.listForUser('u1')).toHaveLength(0);
   });
 });
+
+describe('Birthdays (21 Dec 2026): what became of a notice, and notices that never go to a phone', () => {
+  const run = async (decision: Record<string, unknown>, opts: Record<string, unknown> = {}, devices: number | Error = 1) => {
+    const sendToUser = vi.fn(async () => {
+      if (devices instanceof Error) throw devices;
+      return devices;
+    });
+    const hold = vi.fn(async () => undefined);
+    const delivery = { decide: vi.fn(async () => ({ kind: 'birthdays', bell: true, push: 'off', email: 'off', releaseAt: new Date('2026-12-21T04:00:00Z'), ...decision })), hold, email: vi.fn(async () => undefined) };
+    const s = createNotificationService({ notifications: inMemory(), push: { sendToUser }, delivery: delivery as never });
+    const seen: Promise<unknown>[] = [];
+    await s.notify({ userId: 'u1', type: 'BIRTHDAYS', title: 'x' }, { ...opts, track: (o) => void seen.push(o) });
+    return { outcome: await seen[0], sendToUser, hold };
+  };
+
+  it('sent, off, held, too late, no phone and failed are told apart', async () => {
+    expect((await run({ push: 'now', email: 'now' })).outcome).toMatchObject({ bell: 'SENT', push: 'SENT', email: 'SENT', notificationId: expect.any(String) });
+    expect((await run({})).outcome).toMatchObject({ bell: 'SENT', push: 'OFF', email: 'OFF' });
+    expect((await run({ push: 'hold', email: 'hold' })).outcome).toMatchObject({ push: 'HELD', email: 'HELD' });
+    expect((await run({ late: ['push', 'email'] })).outcome).toMatchObject({ push: 'LATE', email: 'LATE' });
+    expect((await run({ push: 'now' }, {}, 0)).outcome).toMatchObject({ push: 'NONE' });
+    expect((await run({ push: 'now' }, {}, new Error('down'))).outcome).toMatchObject({ push: 'FAILED' });
+    expect((await run({ bell: false })).outcome).toMatchObject({ bell: 'OFF', notificationId: null });
+  });
+
+  it('an email that says what became of it is believed; one that throws failed', async () => {
+    expect((await run({ email: 'now' }, { email: async () => 'RETRY' })).outcome).toMatchObject({ email: 'RETRY' });
+    expect((await run({ email: 'now' }, { email: async () => { throw new Error('x'); } })).outcome).toMatchObject({ email: 'FAILED' });
+  });
+
+  it('noPush: neither now nor held, whatever the settings say', async () => {
+    for (const push of ['now', 'hold']) {
+      const r = await run({ push }, { noPush: true });
+      expect(r.sendToUser).not.toHaveBeenCalled();
+      expect(r.hold).not.toHaveBeenCalled();
+      expect(r.outcome).toMatchObject({ bell: 'SENT', push: null });
+    }
+  });
+});

@@ -13,6 +13,8 @@ export const DATA_KEEPING = {
   emailLogDays: 90,
   readNotificationDays: 90,
   unreadNotificationDays: 180,
+  /** Birthdays: who was told, by name (after that only how many). */
+  birthdayNoticeDays: 365,
 } as const;
 
 /** At most this many rows are deleted in one statement. */
@@ -23,6 +25,7 @@ export interface DataPolicyPruneResult {
   auditLogs: number;
   emailLogs: number;
   notifications: number;
+  birthdayNotices: number;
 }
 
 /** Deletes rows matching `where` in batches of `batch` ids (oldest first) until none are left. */
@@ -71,5 +74,13 @@ export async function pruneByDataPolicy(prisma: PrismaClient, now: Date = new Da
     batch,
   );
 
-  return { auditLogs, emailLogs, notifications };
+  // Birthdays (21 Dec 2026): the recipients' names go after 12 months; birthday_greetings keeps the number.
+  const birthdayWhere: Prisma.BirthdayNoticeWhereInput = { sentAt: { lt: before(DATA_KEEPING.birthdayNoticeDays) } };
+  const birthdayNotices = await inBatches(
+    (take) => prisma.birthdayNotice.findMany({ where: birthdayWhere, select: { id: true }, orderBy: { sentAt: 'asc' }, take }),
+    (ids) => prisma.birthdayNotice.deleteMany({ where: { id: { in: ids }, ...birthdayWhere } }),
+    batch,
+  );
+
+  return { auditLogs, emailLogs, notifications, birthdayNotices };
 }

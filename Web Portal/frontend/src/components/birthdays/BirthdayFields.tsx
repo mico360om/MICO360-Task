@@ -127,7 +127,7 @@ export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled,
 }
 
 /** Save and Remove for a birthday draft (their own button; the server's words on a refusal). */
-function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput) => Promise<OwnBirthday>, onSaved: (b: OwnBirthday) => void) {
+export function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput) => Promise<OwnBirthday>, onSaved: (b: OwnBirthday) => void) {
   const [draft, setDraft] = useState<Draft>(draftOf(saved));
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -162,7 +162,7 @@ function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: BirthdayInput
   return { draft, setDraft: (d: Draft) => (setDone(false), setError(null), setDraft(d)), error, done, dirty, submit, pending: mut.isPending };
 }
 
-function FormButtons({ f, hasOne }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean }) {
+export function FormButtons({ f, hasOne }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <span role="status" aria-live="polite" className="me-auto text-xs font-medium text-success lg:me-1">

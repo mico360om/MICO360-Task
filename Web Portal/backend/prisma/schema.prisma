@@ -196,6 +196,8 @@ model User {
   birthDay                   Int?       @db.TinyInt
   birthYear                  Int?       @db.SmallInt
   birthdayShared             Boolean    @default(true)
+  /// Birthdays (21 Dec 2026): an administrator marked "Prefers not to say" (off the missing list, never asked).
+  birthdayDeclined           Boolean    @default(false)
   createdAt                  DateTime   @default(now())
   updatedAt                  DateTime   @updatedAt
   deletedAt                  DateTime?
@@ -264,6 +266,10 @@ model User {
 
   /// Birthdays: the greetings sent (one a year).
   birthdayGreetings BirthdayGreeting[]
+  /// Birthdays (21 Dec 2026): who was told about this person, what this person was told, and when they were asked.
+  birthdayNotices   BirthdayNotice[]   @relation("BirthdayNoticePerson")
+  birthdayTold      BirthdayNotice[]   @relation("BirthdayNoticeRecipient")
+  birthdayAsk       BirthdayAsk?
 
   /// Monthly reports: the actor links (SET NULL) and the assignment / distribution lists (CASCADE).
   reportTemplatesMade     ReportTemplate[]         @relation("ReportTemplateCreator")
@@ -328,6 +334,9 @@ model Department {
   heads         DepartmentHead[]
   projects      ProjectDepartment[]
   reportTargets ReportAssignmentTarget[]
+  /// Birthdays (21 Dec 2026): who is told about its people's birthdays (true: the close circle only; false: the whole
+  /// company, by bell); null: the company's choice.
+  birthdayCircle Boolean?
 
   @@unique([scopeKey, name])
   @@unique([scopeKey, code])
@@ -384,8 +393,13 @@ model Company {
   weatherPlace       String?       @db.VarChar(160)
   weatherLatitude    Float?
   weatherLongitude   Float?
-  /// Birthdays (owner, 20 Dec 2026): "Phone alert to the close circle" — off: the daily list is bell only here.
+  /// Birthdays (owner, 21 Dec 2026): who is told — on: the close circle only (bell and phone); off: the whole company,
+  /// by bell. (Until 1.48.1 it was "Phone alert to the close circle"; the values carried over.) birthdayPhone and
+  /// birthdayEmail: the company's delivery channels; birthdayCard: the picture card in the greeting.
   birthdayCirclePush Boolean       @default(true)
+  birthdayPhone      Boolean       @default(true)
+  birthdayEmail      Boolean       @default(true)
+  birthdayCard       Boolean       @default(false)
   status             CompanyStatus @default(ACTIVE)
   archivedAt         DateTime?
   createdById        String?
@@ -413,6 +427,8 @@ model Company {
   /// Department Management: the company-only departments of this company.
   departments        Department[]
   managementReports  ManagementReport[]
+  /// Birthdays (21 Dec 2026): the company's own greeting wordings.
+  birthdayWordings   BirthdayWording[]
 
   @@index([status])
   @@map("companies")
@@ -4266,6 +4282,56 @@ model BirthdayGreeting {
   @@unique([userId, year])
   @@index([year])
   @@map("birthday_greetings")
+}
+
+/// Birthdays (21 Dec 2026): a company's own greeting wording, in English and/or Arabic ('' both: not written in that
+/// language). Several take turns; none: the built-in ones.
+model BirthdayWording {
+  id        String   @id @default(cuid())
+  companyId String
+  titleEn   String   @default("") @db.VarChar(80)
+  bodyEn    String   @default("") @db.VarChar(300)
+  titleAr   String   @default("") @db.VarChar(80)
+  bodyAr    String   @default("") @db.VarChar(300)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@map("birthday_wordings")
+}
+
+/// Birthdays (21 Dec 2026): the history's recipients — who was told about `userId` in `year` (recipientId = userId:
+/// their own greeting) and each channel's outcome (null: not a channel of that notice). Kept 12 months.
+model BirthdayNotice {
+  id             String   @id @default(cuid())
+  userId         String
+  year           Int      @db.SmallInt
+  recipientId    String
+  mark           String?  @db.VarChar(16)
+  bell           String?  @db.VarChar(8)
+  push           String?  @db.VarChar(8)
+  email          String?  @db.VarChar(8)
+  notificationId String?  @db.VarChar(191)
+  sentAt         DateTime @default(now())
+  user           User     @relation("BirthdayNoticePerson", fields: [userId], references: [id], onDelete: Cascade)
+  recipient      User     @relation("BirthdayNoticeRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year, recipientId])
+  @@index([recipientId])
+  @@index([sentAt])
+  @@map("birthday_notices")
+}
+
+/// Birthdays (21 Dec 2026): when a person was last asked for their birthday (at most once in 7 days).
+model BirthdayAsk {
+  userId    String   @id
+  askedAt   DateTime
+  askedById String?  @db.VarChar(191)
+  times     Int      @default(1)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("birthday_asks")
 }
 
 // ── Monthly management reporting (design §7): additive tables only ──────────────────────────────

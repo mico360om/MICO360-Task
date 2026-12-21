@@ -35,19 +35,18 @@ function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]
     async managerCompanyIds(v) {
       return opts.managers?.[v.id] ?? [];
     },
-    async companySwitches(ids) {
-      return [...switches].filter(([id]) => !ids || ids.includes(id)).map(([id, circlePush]) => ({ id, name: id, circlePush }));
+    async companies(ids) {
+      return ['contoso', 'fabrikam'].filter((id) => !ids || ids.includes(id)).map((id) => ({ id, name: id, circle: true }));
     },
-    async setCirclePush(companyId, on) {
-      if (!switches.has(companyId)) return null;
-      const was = switches.get(companyId)!;
-      switches.set(companyId, on);
-      return was;
+    async departments() {
+      return [{ id: 'eng', name: 'Engineering', companyId: 'contoso' }, { id: 'empty', name: 'Nobody', companyId: null }];
+    },
+    async asks() {
+      return new Map([['boss', NOW]]);
     },
   };
-  const switches = new Map<string, boolean>([['contoso', true], ['fabrikam', true]]);
   const service = createBirthdayService({ store: mem.store, data, zone: 'Asia/Muscat', now: () => NOW, audit: async (e) => void audits.push(e) });
-  return { service, byId, audits, switches };
+  return { service, byId, audits };
 }
 
 const EMP = (id: string) => ({ id, roles: ['EMPLOYEE'] });
@@ -107,7 +106,7 @@ describe('birthdays: who sees what', () => {
     const s = setup(people(), { managers: { boss: ['fabrikam'] } });
     const all = await s.service.manage(ADMIN, null);
     expect(all.upcoming.map((u) => u.id)).toEqual(['amal', 'hana']); // Omar keeps his private
-    expect(all.counts).toEqual({ people: 4, withBirthday: 3, missing: 1, private: 1 });
+    expect(all.counts).toEqual({ people: 4, withBirthday: 3, missing: 1, private: 1, declined: 0 });
     expect(all.missing.map((m) => m.id)).toEqual(['boss']);
     const mine = await s.service.manage(EMP('boss'), null);
     expect(mine.upcoming.map((u) => u.id)).toEqual(['hana']);
@@ -132,8 +131,9 @@ describe('birthdays: review fixes (20 Dec)', () => {
         profiles: async (ids) => new Map(ids.map((id) => [id, { email: '', jobTitle: null, avatarUrl: null }])),
         greetings: async () => [...store.greetings].map(([k, v]) => ({ userId: k.split(':')[0]!, day: v.day, sentAt: NOW, toldCount: v.told })),
         managerCompanyIds: async (v) => (v.id === 'boss' ? ['contoso', 'fabrikam'] : []),
-        companySwitches: async () => [],
-        setCirclePush: async () => null,
+        companies: async () => [],
+        departments: async () => [],
+        asks: async () => new Map(),
       },
       zone: 'Asia/Muscat',
       now: () => NOW,
@@ -145,28 +145,31 @@ describe('birthdays: review fixes (20 Dec)', () => {
   });
 });
 
-describe('birthdays: “Phone alert to the close circle” per company (owner, 20 Dec 2026)', () => {
-  const people = () => [person('amal', { month: 12, day: 20 }), person('boss'), person('hana', { companyIds: ['fabrikam'] })];
+describe('the Birthdays page (improvements, 21 Dec 2026)', () => {
+  const people = () => [
+    person('amal', { month: 12, day: 20, year: 1990, departmentId: 'eng' }),
+    person('omar', { month: 3, day: 15, shared: false, companyIds: ['fabrikam'] }),
+    person('hana', { month: 1, day: 2, companyIds: ['contoso', 'fabrikam'] }),
+    person('boss', { companyIds: ['fabrikam'] }),
+    person('zaid', { companyIds: ['fabrikam'], declined: true }),
+  ];
 
-  it('on by default; the Birthdays page lists the switches in its scope', async () => {
-    const s = setup(people(), { managers: { boss: ['fabrikam'] } });
-    expect((await s.service.manage(ADMIN, null)).companies).toEqual([
-      { id: 'contoso', name: 'contoso', circlePush: true },
-      { id: 'fabrikam', name: 'fabrikam', circlePush: true },
-    ]);
-    expect((await s.service.manage(EMP('boss'), null)).companies.map((c) => c.id)).toEqual(['fabrikam']);
+  it('administrators: the age only when the year is known, private names, when each was asked, who won’t say', async () => {
+    const page = await setup(people()).service.manage(ADMIN, null, 90);
+    expect(page).toMatchObject({ admin: true, zone: 'Asia/Muscat' });
+    expect(page.upcoming).toEqual([expect.objectContaining({ id: 'amal', turns: 36, today: true, department: 'Engineering', companyIds: ['contoso'] }), expect.not.objectContaining({ turns: expect.anything() })]);
+    expect(page.private).toEqual([expect.objectContaining({ id: 'omar', month: 3, day: 15, on: '2027-03-15' })]);
+    expect(page.missing).toEqual([expect.objectContaining({ id: 'boss', askedAt: NOW.toISOString() })]);
+    expect(page.declined).toEqual([expect.objectContaining({ id: 'zaid' })]);
+    expect(page.counts).toEqual({ people: 5, withBirthday: 3, missing: 1, private: 1, declined: 1 });
+    expect(page.departments).toEqual([{ id: 'eng', name: 'Engineering', companyId: 'contoso' }]);
   });
 
-  it('administrators and a company’s Managers change it (audited); anyone else, Manager View or another company: 403', async () => {
-    const s = setup(people(), { managers: { boss: ['fabrikam'] } });
-    expect(await s.service.setCirclePush(EMP('boss'), 'fabrikam', false)).toEqual({ id: 'fabrikam', circlePush: false });
-    expect(s.switches.get('fabrikam')).toBe(false);
-    expect(s.audits.at(-1)).toMatchObject({ userId: 'boss', action: 'company.birthday_circle_push', entityId: 'fabrikam', oldValue: { circlePush: true }, newValue: { circlePush: false } });
-    await expect(s.service.setCirclePush(EMP('boss'), 'contoso', false)).rejects.toMatchObject({ status: 403 });
-    await expect(s.service.setCirclePush(EMP('amal'), 'contoso', false)).rejects.toMatchObject({ status: 403 });
-    await expect(s.service.setCirclePush({ ...ADMIN, managerView: true }, 'contoso', false)).rejects.toMatchObject({ status: 403 });
-    await expect(s.service.setCirclePush({ id: 'cli', roles: ['CLIENT'] }, 'contoso', false)).rejects.toMatchObject({ status: 404 });
-    expect(await s.service.setCirclePush(ADMIN, 'contoso', false)).toEqual({ id: 'contoso', circlePush: false });
-    await expect(s.service.setCirclePush(ADMIN, 'nowhere', false)).rejects.toMatchObject({ status: 404 });
+  it('a company Manager: no age, no private names or switches, only their own companies — the NUMBER of private ones', async () => {
+    const page = await setup(people(), { managers: { boss: ['fabrikam'] } }).service.manage(EMP('boss'), null, 90);
+    const text = JSON.stringify(page);
+    for (const word of ['turns', '"private":[', 'declined":[', 'askedAt', 'circlePush', 'omar', '1990', '"contoso"']) expect(text).not.toContain(word);
+    expect(page.counts.private).toBe(1);
+    expect(page.upcoming.map((u) => [u.id, u.companyIds])).toEqual([['hana', ['fabrikam']]]);
   });
 });

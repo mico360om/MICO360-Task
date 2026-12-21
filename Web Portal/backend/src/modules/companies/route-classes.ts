@@ -1066,8 +1066,22 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /birthdays/today': 'people',
   'GET /birthdays/manage': 'list',
   'GET /birthdays/manage/missing.xlsx': 'list',
-  // A company's "Phone alert to the close circle": administrators, and that company's Managers (checked by id).
-  'PUT /birthdays/companies/:id': 'object',
+  // Birthday improvements (21 Dec 2026): the card on the person's own Dashboard; the history (administrators: every
+  // company ∩ the pick; company Managers: their companies ∩ the pick, private birthdays left out); who is told, the
+  // channels, the card, the wordings, "Ask for it", "Prefers not to say" and the activity are administrators' only.
+  'GET /birthdays/my-card': 'own',
+  'GET /birthdays/history': 'list',
+  'GET /birthdays/history/:id/:year': 'object',
+  'GET /birthdays/settings': 'admin',
+  'PUT /birthdays/companies/:id': 'admin',
+  'PUT /birthdays/departments/:id': 'admin',
+  'POST /birthdays/companies/:id/wordings': 'admin',
+  'POST /birthdays/companies/:id/preview': 'admin',
+  'PUT /birthdays/wordings/:id': 'admin',
+  'DELETE /birthdays/wordings/:id': 'admin',
+  'POST /birthdays/ask': 'admin',
+  'PUT /birthdays/people/:id/declined': 'admin',
+  'GET /birthdays/activity': 'admin',
   // Monthly reports (owner, 20 Dec 2026): the administrators' setup — templates and their versions, assignments, the
   // pickers' options, each consolidated report's settings and distribution list. Administrators only (Manager View
   // off); company Managers refused; clients refused.

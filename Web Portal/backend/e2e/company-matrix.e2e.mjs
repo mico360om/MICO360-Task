@@ -347,6 +347,12 @@ for (const p of PERSONAS.filter((x) => x.foreignPick)) {
   const flip = await c.call(tokens.admin, 'PUT', `/birthdays/companies/${CO.B}`, { circlePush: false });
   const back = await c.call(tokens.admin, 'PUT', `/birthdays/companies/${CO.B}`, { circlePush: true });
   ck('(h) an administrator switches Beta’s off and back on', flip.status === 200 && flip.json?.data?.circlePush === false && back.status === 200 && back.json?.data?.circlePush === true, `${flip.status} ${back.status}`);
+  // 21 Dec 2026: the history, the settings and "Ask for it" keep to the same walls.
+  const hist = await c.call(tokens.admin, 'GET', '/birthdays/history', undefined, { 'x-company-id': CO.B });
+  ck('(h) the history with Beta picked names no Alpha-only or Gamma-only person', hist.status === 200 && !/Alphaonly|Gammaonly/.test(textOf(hist)), textOf(hist).slice(0, 300));
+  for (const [m, p, body] of [['GET', '/birthdays/history'], ['GET', '/birthdays/settings'], ['GET', '/birthdays/activity'], ['GET', `/birthdays/history/${PE.amy}/${muscat.getUTCFullYear()}`], ['POST', '/birthdays/ask', { userIds: [PE.amy] }], ['PUT', `/birthdays/people/${PE.amy}/declined`, { declined: true }], ['POST', `/birthdays/companies/${CO.A}/wordings`, { titleEn: 'a', bodyEn: 'b' }], ['POST', `/birthdays/companies/${CO.A}/preview`, {}]]) {
+    ck(`(h) ben (employee): ${m} ${p.replace(/c[a-z0-9]{20,}/g, ':id')} → 403`, (await c.call(tokens.ben, m, p, body)).status === 403);
+  }
   ck('(h) a foreign pick on the Birthdays page → 403', (await c.call(tokens.ben, 'GET', '/birthdays/manage', undefined, { 'x-company-id': CO.A })).status === 403);
   for (const who of ['amy', 'gus']) await c.call(tokens.admin, 'PUT', `/users/${PE[who]}/birthday`, { month: null, day: null, year: null });
 }

@@ -553,5 +553,7 @@
   "The {month} {year} report for {target} was approved.": "تم اعتماد تقرير {month} {year} الخاص بـ {target}.",
   "The {month} {year} report for {target} was reopened by {by} for changes.": "أعاد {by} فتح تقرير {month} {year} الخاص بـ {target} للتعديل.",
   "The {month} {year} report for {target} was reopened for changes.": "أُعيد فتح تقرير {month} {year} الخاص بـ {target} للتعديل.",
-  "The {target} management report for {month} {year} is ready to read.": "تقرير الإدارة الخاص بـ {target} عن {month} {year} جاهز للقراءة."
+  "The {target} management report for {month} {year} is ready to read.": "تقرير الإدارة الخاص بـ {target} عن {month} {year} جاهز للقراءة.",
+  "Please add your birthday 🎂": "يرجى إضافة تاريخ ميلادك 🎂",
+  "Your colleagues would like to wish you well on the day. The day and month are enough, and you choose whether they are told.": "يودّ زملاؤك تهنئتك في يومك. يكفي اليوم والشهر، وأنت تختار إن كانوا سيُخبَرون."
 }

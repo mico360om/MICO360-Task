@@ -4,7 +4,9 @@
  *   - the year is returned only to the person and to administrators;
  *   - a person who turned "Let colleagues know about my birthday" off is greeted only: they are in nobody's list, card
  *     or upcoming birthdays;
- *   - client accounts (and guests, who never sign in) never see or get anything here (404).
+ *   - client accounts (and guests, who never sign in) never see or get anything here (404);
+ *   - a company Manager sees their own companies, and only the NUMBER of private birthdays there.
+ * The settings, wordings, "Ask for it" and the history are birthday-admin-service.ts.
  */
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isClientRoles } from '../clients/client-kind';
@@ -37,10 +39,12 @@ export interface BirthdayData {
   greetings(year: number): Promise<{ userId: string; day: string; sentAt: Date; toldCount: number }[]>;
   /** The ACTIVE companies a company Manager leads ([] for anyone else). */
   managerCompanyIds(v: BirthdayViewer): Promise<string[]>;
-  /** Each ACTIVE company's "Phone alert to the close circle" (null: every company), by name. */
-  companySwitches(ids: string[] | null): Promise<{ id: string; name: string; circlePush: boolean }[]>;
-  /** Set it; the value before (null: no such active company). */
-  setCirclePush(companyId: string, on: boolean): Promise<boolean | null>;
+  /** The ACTIVE companies by name (null: every one). */
+  companies(ids: string[] | null): Promise<{ id: string; name: string; circle: boolean }[]>;
+  /** The active departments by name. */
+  departments(): Promise<{ id: string; name: string; companyId: string | null }[]>;
+  /** When each person was last asked for their birthday. */
+  asks(): Promise<Map<string, Date>>;
 }
 
 export interface BirthdayServiceDeps {
@@ -54,7 +58,11 @@ export interface BirthdayServiceDeps {
 export const BIRTHDAY_WORDS = {
   clientNone: 'Client accounts have no birthday here.',
   notAllowed: 'Only administrators and company Managers can open the Birthdays page.',
-  switchNotAllowed: 'Only administrators and this company’s Managers can change its birthday phone alerts.',
+  adminOnly: 'Only administrators can change the birthday settings.',
+  noDepartment: 'Department not found.',
+  noWording: 'That greeting has already been removed.',
+  hasBirthday: 'This person already has a birthday.',
+  tooManyWordings: 'A company can have at most 20 greetings.',
   noCompany: 'Company not found.',
   bothOrNeither: 'Choose both the day and the month, or clear both.',
 } as const;
@@ -168,38 +176,61 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
       if (!admin && pick && !led.includes(pick)) throw new ForbiddenError(BIRTHDAY_WORDS.notAllowed);
       const scope = pick ? [pick] : admin ? null : led;
       const people = (await store.people()).filter((p) => !scope || p.companyIds.some((c) => scope.includes(c)));
+      const departments = await data.departments();
+      const deptNames = new Map(departments.map((d) => [d.id, d.name]));
+      // What every row carries for the filters: their companies (only those in this viewer's scope) and department.
+      const place = (p: SweepPerson) => ({
+        companyIds: scope ? p.companyIds.filter((c) => scope.includes(c)) : p.companyIds,
+        departmentId: p.departmentId,
+        department: p.departmentId ? (deptNames.get(p.departmentId) ?? null) : null,
+      });
       const { day, year } = companyDayAndHour(now(), deps.zone);
       const profiles = await data.profiles(people.map((p) => p.id));
       const ids = new Set(people.map((p) => p.id));
+      const face = (p: SweepPerson) => ({ id: p.id, name: nameOf(p), jobTitle: profiles.get(p.id)?.jobTitle ?? null, avatarUrl: profiles.get(p.id)?.avatarUrl ?? null });
+      // The age is for administrators only (owner, 21 Dec 2026): a Manager's list never carries it.
+      const turns = (p: SweepPerson, on: string) => (admin && p.year ? { turns: Number(on.slice(0, 4)) - p.year } : {});
       const upcoming = people
         .filter((p) => p.shared && p.month !== null && p.day !== null)
         .map((p) => ({ p, on: upcomingWithin({ month: p.month!, day: p.day! }, day, Math.min(Math.max(days, 1), 366)) }))
         .filter((x): x is { p: SweepPerson; on: string } => x.on !== null)
         .sort((a, b) => a.on.localeCompare(b.on) || nameOf(a.p).localeCompare(nameOf(b.p)))
-        .map(({ p, on }) => ({ id: p.id, name: nameOf(p), jobTitle: profiles.get(p.id)?.jobTitle ?? null, avatarUrl: profiles.get(p.id)?.avatarUrl ?? null, month: p.month!, day: p.day!, on, today: on === day }));
+        .map(({ p, on }) => ({ ...face(p), ...place(p), month: p.month!, day: p.day!, on, today: on === day, ...turns(p, on) }));
       const names = new Map(people.map((p) => [p.id, nameOf(p)]));
       // A private birthday's greeting is listed for administrators only: a Manager would otherwise learn its day.
       const sharing = new Set(people.filter((p) => p.shared).map((p) => p.id));
       const sent = (await data.greetings(year)).filter((g) => ids.has(g.userId) && (admin || sharing.has(g.userId))).map((g) => ({ id: g.userId, name: names.get(g.userId)!, day: g.day, sentAt: g.sentAt.toISOString(), toldCount: g.toldCount }));
-      const missing = people
-        .filter((p) => p.month === null || p.day === null)
-        .map((p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, name: nameOf(p), email: profiles.get(p.id)?.email ?? '', jobTitle: profiles.get(p.id)?.jobTitle ?? null }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      const kept = people.filter((p) => p.month !== null && !p.shared).length;
-      const companies = await data.companySwitches(scope);
-      return { today: day, year, companies, upcoming, sent, missing, counts: { people: people.length, withBirthday: people.length - missing.length, missing: missing.length, private: kept } };
-    },
-
-    /** "Phone alert to the close circle" for one company (owner, 20 Dec 2026): administrators, and its Managers. */
-    async setCirclePush(v: BirthdayViewer, companyId: string, on: boolean) {
-      refuseClients(v);
-      if (!isEffectiveAdmin(v) && !(await data.managerCompanyIds(v)).includes(companyId)) throw new ForbiddenError(BIRTHDAY_WORDS.switchNotAllowed);
-      const was = await data.setCirclePush(companyId, on);
-      if (was === null) throw new NotFoundError(BIRTHDAY_WORDS.noCompany);
-      if (was !== on) {
-        await deps.audit?.({ userId: v.id, ip: v.ip ?? null, module: 'birthdays', action: 'company.birthday_circle_push', entityId: companyId, oldValue: { circlePush: was }, newValue: { circlePush: on } }).catch(() => undefined);
-      }
-      return { id: companyId, circlePush: on };
+      const none = people.filter((p) => p.month === null || p.day === null);
+      const asked = admin ? await data.asks() : new Map<string, Date>();
+      const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+      const missing = none
+        .filter((p) => !p.declined)
+        .map((p) => ({ ...face(p), ...place(p), firstName: p.firstName, lastName: p.lastName, email: profiles.get(p.id)?.email ?? '', ...(admin ? { askedAt: asked.get(p.id)?.toISOString() ?? null } : {}) }))
+        .sort(byName);
+      const hidden = people.filter((p) => p.month !== null && p.day !== null && !p.shared);
+      const declined = none.filter((p) => p.declined);
+      const rows = await data.companies(scope);
+      return {
+        today: day,
+        year,
+        zone: deps.zone,
+        admin,
+        // Who is told is an administrator's setting: a Manager gets the names for the filter only.
+        companies: rows.map((c) => ({ id: c.id, name: c.name, ...(admin ? { circlePush: c.circle } : {}) })),
+        departments: departments.filter((d) => people.some((p) => p.departmentId === d.id)).map((d) => ({ id: d.id, name: d.name, companyId: d.companyId })),
+        upcoming,
+        sent,
+        missing,
+        ...(admin
+          ? {
+              private: hidden
+                .map((p) => ({ ...face(p), ...place(p), month: p.month!, day: p.day!, on: upcomingWithin({ month: p.month!, day: p.day! }, day, 366) ?? day }))
+                .sort((a, b) => a.on.localeCompare(b.on) || byName(a, b)),
+              declined: declined.map((p) => ({ ...face(p), ...place(p) })).sort(byName),
+            }
+          : {}),
+        counts: { people: people.length, withBirthday: people.length - none.length, missing: missing.length, private: hidden.length, declined: declined.length },
+      };
     },
 
     /** The person card's birthday line: day and month (the year for the person and administrators), when shared. */

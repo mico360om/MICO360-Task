@@ -293,7 +293,7 @@ export function SystemSettingsPage() {
         <SettingCardTitle id="data-keeping-heading" icon="keep">
           {t('Data keeping')}</SettingCardTitle>
         <p className="text-sm font-medium text-ink">{t('Audit log: 1 year · Email log: 90 days · Notifications: 90 days after read')}</p>
-        <p className="mt-1 text-xs text-ink-2">{t('Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.')}</p>
+        <p className="mt-1 text-xs text-ink-2">{t('Older entries are removed automatically once a day. Unread notifications go after 180 days. SMS records are kept.')}{' '}{t('Who was told about a birthday, by name: 12 months.')}</p>
       </section>
     ),
     // Current settings — known, safe values only (never raw JSON).

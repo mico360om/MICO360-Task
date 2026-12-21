@@ -40,7 +40,7 @@ export function BirthdaysTodayPage() {
       ) : null}
       {q.isError ? <LoadError what={t('today’s birthdays')} onRetry={() => void q.refetch()} /> : null}
       {q.isLoading ? (
-        <ul className="grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label={t('Loading…')}>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label={t('Loading…')}>
           {[0, 1].map((i) => (
             <li key={i} className="skeleton h-20 rounded-xl" />
           ))}
@@ -48,7 +48,7 @@ export function BirthdaysTodayPage() {
       ) : null}
       {q.data && people.length === 0 ? <EmptyState icon={CAKE_ICON} title={t('No birthdays today')} description={t('When a colleague celebrates, you’ll see them here and get one short notice that morning.')} /> : null}
       {people.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2" data-birthdays-list>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-birthdays-list>
           {people.map((p) => (
             <li key={p.id} data-birthday-person={p.name} className="card card-pad flex items-center gap-3">
               <Avatar name={p.name} src={p.avatarUrl} size="md" />

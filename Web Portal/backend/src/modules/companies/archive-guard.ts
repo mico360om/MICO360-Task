@@ -206,7 +206,14 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'PUT /departments/:id/heads': 'a department, not a project’s',
   'PUT /users/me/birthday': 'a person’s birthday, not a project’s',
   'PUT /users/:id/birthday': 'a person’s birthday, not a project’s',
-  'PUT /birthdays/companies/:id': 'a company’s birthday alerts, not a project’s',
+  'PUT /birthdays/companies/:id': 'a company’s birthday settings, not a project’s',
+  'PUT /birthdays/departments/:id': 'a department’s birthday setting, not a project’s',
+  'POST /birthdays/companies/:id/wordings': 'a company’s birthday greeting, not a project’s',
+  'POST /birthdays/companies/:id/preview': 'a birthday greeting’s preview: changes nothing',
+  'PUT /birthdays/wordings/:id': 'a company’s birthday greeting, not a project’s',
+  'DELETE /birthdays/wordings/:id': 'a company’s birthday greeting, not a project’s',
+  'POST /birthdays/ask': 'asks people for their birthday, not a project’s',
+  'PUT /birthdays/people/:id/declined': 'a person’s birthday, not a project’s',
   // Monthly reports (20 Dec 2026): the setup is the administrators', not a project’s tasks (an archived project
   // can't be chosen as a target: setup-service refuses it).
   'POST /monthly-reports/templates': 'a monthly report, not a project’s tasks',

@@ -21,7 +21,7 @@ export const NOTIFICATION_KINDS = {
   // Training Center (R13): assigned, due soon, overdue (and escalations), certificates expiring, questions and answers.
   training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
   // Birthdays (20 Dec 2026): the person's own greeting and the daily "Birthdays today" list (with or without their team).
-  birthdays: ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM'],
+  birthdays: ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK'],
   // Monthly management reporting (20 Dec 2026): a report opening, its reminders and review steps, and the management report.
   monthlyReports: ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY'],
 } as const satisfies Record<string, readonly string[]>;

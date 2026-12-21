@@ -42,13 +42,15 @@ The app makes its own backups ([BACKUPS.md](BACKUPS.md)):
   secret link or code) is kept with its row so it can be tried again or sent again; it is cleared once sent and
   goes with the row after 90 days.
 - **Notifications**: a read notification is kept **90 days**; one never read, **180 days**.
+- **Birthday history**: who was told about a birthday, by name, is kept **12 months**; after that only the
+  number of people told stays.
 - **SMS records** (`sms_messages`) are kept (the owner keeps them); task, meeting and chat data are not removed
   by age.
 
 **How it is enforced** (since 12 Dec 2026): a clean-up job in the server’s job scheduler runs once a day (and
 at start-up), on one server at a time (`data-policy-retention` lease). It deletes audit log entries older than
 1 year, email log entries older than 90 days (except an email still waiting to be tried again), read notifications older than 90 days and unread ones older than
-180 days, in batches of at most 5,000 rows (`src/modules/data-policy/retention.ts`). System Settings shows the
+180 days, and birthday recipients older than 12 months, in batches of at most 5,000 rows (`src/modules/data-policy/retention.ts`). System Settings shows the
 periods, read-only, under **Data keeping**.
 
 ## Subject requests (export / erasure)
@@ -56,7 +58,8 @@ periods, read-only, under **Data keeping**.
 - **Export**: anyone can download their own data from **Profile → Download my data**
   (`GET /api/v1/users/me/export`). The JSON file holds their profile, project memberships, tasks
   assigned to or created by them, comments, uploaded-file details, chat messages, meeting notes,
-  action items, recent activity, account events and their MICO AI chats. Deleted items are left
+  action items, recent activity, account events, their MICO AI chats and their birthday greetings (with whose
+  birthdays they were told about). Deleted items are left
   out, each section is capped at the latest 5,000 entries, and every export is recorded in the
   audit log.
 - **Erasure**: on a verified erasure request, an administrator deactivates the account (and saves), then

@@ -61,6 +61,9 @@ async function seed() {
   const zee = await prisma.user.create({ data: { ...OLD, passwordHash: '$2a$10$abcdefghijklmnopqrstuv', status: 'INACTIVE', smsUrgent: true, birthMonth: 3, birthDay: 15, birthYear: 1990, birthdayShared: false } });
   // Birthdays (20 Dec 2026): this year's greeting record.
   await prisma.birthdayGreeting.create({ data: { userId: zee.id, year: 2026, day: '2026-03-15', toldCount: 4 } });
+  // Birthday improvements (21 Dec 2026): who was told, what they were told, when they were asked.
+  await prisma.birthdayNotice.createMany({ data: [{ userId: zee.id, year: 2026, recipientId: admin.id, bell: 'SENT' }, { userId: admin.id, year: 2026, recipientId: zee.id, bell: 'SENT' }] });
+  await prisma.birthdayAsk.create({ data: { userId: zee.id, askedAt: new Date(), askedById: admin.id } });
   const project = await prisma.project.create({ data: { name: 'Contoso tower', code: 'ERASEDEV', createdById: admin.id } as Prisma.ProjectUncheckedCreateInput });
   const column = await prisma.kanbanColumn.create({ data: { projectId: project.id, name: 'To do', position: 0 } as Prisma.KanbanColumnUncheckedCreateInput });
   const task = await prisma.task.create({ data: { title: 'erase-dev task', projectId: project.id, columnId: column.id, createdById: zee.id, key: 'ERASEDEV-1' } as unknown as Prisma.TaskUncheckedCreateInput });
@@ -125,6 +128,8 @@ describe('Remove personal data (anonymise a former member of staff)', () => {
     // Birthdays: the date and the greeting record go; the share switch is back to its default.
     expect(after).toMatchObject({ birthMonth: null, birthDay: null, birthYear: null, birthdayShared: true });
     expect(await prisma.birthdayGreeting.count({ where: { userId: w.zee.id } })).toBe(0);
+    expect(await prisma.birthdayNotice.count({ where: { OR: [{ userId: w.zee.id }, { recipientId: w.zee.id }] } })).toBe(0);
+    expect(await prisma.birthdayAsk.count({ where: { userId: w.zee.id } })).toBe(0);
     expect(after.email).toMatch(/^former-user-\d{4,}@removed\.invalid$/);
     expect(after.passwordHash).not.toBe(w.zee.passwordHash);
     expect(after.tokenVersion).toBeGreaterThan(w.zee.tokenVersion);

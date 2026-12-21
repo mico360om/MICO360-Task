@@ -57,7 +57,8 @@ async function cleanAll() {
 
 beforeAll(async () => {
   await cleanAll();
-  companyId = (await prisma.company.create({ data: { name: `${TAG} Contoso`, code: `BF${Date.now().toString(36).slice(-6).toUpperCase()}` } })).id;
+  // The whole company is told (the close-circle setting off, 21 Dec 2026): the most notices one birthday can make.
+  companyId = (await prisma.company.create({ data: { name: `${TAG} Contoso`, code: `BF${Date.now().toString(36).slice(-6).toUpperCase()}`, birthdayCirclePush: false } })).id;
   deptId = (await prisma.department.create({ data: { name: `${TAG} Northwind Field` } })).id;
   const stamp = Date.now().toString(36);
   await prisma.user.createMany({
@@ -104,14 +105,15 @@ describe('birthdays: ~1,000 staff, no floods, no duplicates', () => {
     expect(ms).toBeLessThan(60_000);
   }, 120_000);
 
-  it('only the close circle gets a phone push (BIRTHDAYS_TEAM), the person close to them first and marked', async () => {
+  it('the whole company hears by bell only — nobody’s phone rings; the close circle sees theirs first and marked', async () => {
     const lists = [...a.sent, ...b.sent].filter((n) => n.type !== 'BIRTHDAY_GREETING');
     // Amal's department (Omar is in it too, so Amal hears about him the same way), her team and her manager.
     const circle = new Set([...dept, ...team, manager]);
     const pushed = lists.filter((n) => channelsForType({ muted: [] }, n.type, DEFAULT_POLICY)?.push);
-    expect(new Set(pushed.map((n) => n.userId))).toEqual(circle);
-    expect(pushed.every((n) => n.type === 'BIRTHDAYS_TEAM' && /^(Amal|Omar) Contoso \((your department|your team|reports to you)\)/.test(n.body ?? ''))).toBe(true);
-    expect(lists.filter((n) => n.type === 'BIRTHDAYS')).toHaveLength(STAFF - circle.size);
+    expect(pushed).toHaveLength(0);
+    expect(lists.every((n) => n.type === 'BIRTHDAYS')).toBe(true);
+    const marked = lists.filter((n) => /^(Amal|Omar) Contoso \((your department|your team|reports to you)\)/.test(n.body ?? ''));
+    expect(new Set(marked.map((n) => n.userId))).toEqual(circle);
     expect(channelsForType({ muted: [] }, 'BIRTHDAYS', DEFAULT_POLICY)?.push).toBe(false);
   });
 
@@ -136,18 +138,17 @@ describe('birthdays: ~1,000 staff, no floods, no duplicates', () => {
     expect(await prisma.reminderLog.count({ where: { dedupeKey: { startsWith: 'bday:2026-12-20:' } } })).toBe((STAFF - 2) * 2 + 2);
   }, 120_000);
 
-  it('the company switches “Phone alert to the close circle” off: next year everyone gets the list as bell only', async () => {
-    expect((await prisma.company.findUniqueOrThrow({ where: { id: companyId } })).birthdayCirclePush).toBe(true); // the default
-    await prisma.company.update({ where: { id: companyId }, data: { birthdayCirclePush: false } });
+  it('“Close circle only” switched on: next year only the close circle is told, by bell and phone', async () => {
+    await prisma.company.update({ where: { id: companyId }, data: { birthdayCirclePush: true } });
     const next = server(new Date('2027-12-20T04:30:00Z'));
     expect(await next.run()).toBe(true);
     const lists = next.sent.filter((n) => n.type !== 'BIRTHDAY_GREETING');
     expect(next.sent.filter((n) => n.type === 'BIRTHDAY_GREETING')).toHaveLength(3);
-    expect(lists).toHaveLength(STAFF);
-    expect(new Set(lists.map((n) => n.userId)).size).toBe(STAFF);
-    expect(lists.every((n) => n.type === 'BIRTHDAYS')).toBe(true);
-    expect(lists.filter((n) => channelsForType({ muted: [] }, n.type, DEFAULT_POLICY)?.push)).toHaveLength(0);
-    // Still marked: the close circle still sees Amal first, in the bell.
+    const circle = new Set([...dept, ...team, manager]);
+    expect(lists).toHaveLength(circle.size);
+    expect(new Set(lists.map((n) => n.userId))).toEqual(circle);
+    expect(lists.every((n) => n.type === 'BIRTHDAYS_TEAM')).toBe(true);
+    expect(lists.filter((n) => channelsForType({ muted: [] }, n.type, DEFAULT_POLICY)?.push)).toHaveLength(circle.size);
     expect(lists.find((n) => n.userId === manager)?.body).toMatch(/^Amal Contoso \(reports to you\)/);
   }, 120_000);
 });

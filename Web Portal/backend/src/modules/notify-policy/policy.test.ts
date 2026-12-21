@@ -50,7 +50,7 @@ describe('policy kinds', () => {
 
   it('birthdays (20 Dec 2026): the greeting is bell, push and email; the daily list is bell only, push for the close circle, never email', () => {
     expect(KIND_TYPES.birthdayGreeting).toEqual(['BIRTHDAY_GREETING']);
-    expect(KIND_TYPES.birthdays).toEqual(['BIRTHDAYS', 'BIRTHDAYS_TEAM']);
+    expect(KIND_TYPES.birthdays).toEqual(['BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK']);
     expect(DEFAULT_POLICY.channels.birthdayGreeting).toEqual({ bell: true, push: true, email: true });
     expect(DEFAULT_POLICY.channels.birthdays).toEqual({ bell: true, push: false, email: false });
     expect(DEFAULT_POLICY.required).not.toContain('birthdays');

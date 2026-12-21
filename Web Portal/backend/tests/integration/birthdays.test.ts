@@ -41,7 +41,8 @@ async function cleanAll() {
 
 beforeAll(async () => {
   await cleanAll();
-  companyA = (await prisma.company.create({ data: { name: `${TAG} Contoso`, code: `BA${Date.now().toString(36).slice(-6).toUpperCase()}` } })).id;
+  // Contoso tells the whole company (the close-circle setting off); Fabrikam keeps the default (close circle only).
+  companyA = (await prisma.company.create({ data: { name: `${TAG} Contoso`, code: `BA${Date.now().toString(36).slice(-6).toUpperCase()}`, birthdayCirclePush: false } })).id;
   companyB = (await prisma.company.create({ data: { name: `${TAG} Fabrikam`, code: `BB${Date.now().toString(36).slice(-6).toUpperCase()}` } })).id;
   const stamp = Date.now().toString(36);
   await prisma.user.createMany({
