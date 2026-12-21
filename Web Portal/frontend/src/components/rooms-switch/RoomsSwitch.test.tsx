@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RoomsSwitchSettings } from './RoomsSwitchSettings';
 import { RoomsGate } from './RoomsGate';
@@ -113,11 +113,13 @@ describe('the menu while rooms are off', () => {
   it('Rooms, Manage rooms and Room approvals are hidden — for administrators too', () => {
     wrap(<Sidebar isAdmin canLead roomsEnabled={false} />, '/dashboard');
     for (const name of ['Rooms', 'Manage rooms', 'Room approvals']) expect(screen.queryByRole('link', { name })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Meeting rooms' })).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Meetings' }).length).toBeGreaterThan(0);
   });
 
   it('on: they are there', () => {
     wrap(<Sidebar isAdmin canLead />, '/dashboard');
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting rooms' }));
     for (const name of ['Rooms', 'Manage rooms', 'Room approvals']) expect(screen.getAllByRole('link', { name }).length).toBeGreaterThan(0);
   });
 });

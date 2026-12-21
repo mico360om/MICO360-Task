@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Sidebar } from './Sidebar';
 
 function renderSidebar(isAdmin: boolean, path = '/', chatUnread = 0, canLead = false) {
@@ -62,6 +62,7 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /system settings/i })).toBeInTheDocument();
     // Owner, 13 Nov: Audit Logs is in the account menu now (ProfileMenu.moves.test).
     expect(screen.queryByRole('link', { name: /audit logs/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reporting' }));
     expect(screen.getByRole('link', { name: /^reports$/i })).toBeInTheDocument();
     // Monthly reports (20 Dec 2026): the setup is in the Admin group.
     expect(screen.getByRole('link', { name: 'Monthly reports setup' })).toHaveAttribute('href', '/admin/monthly-reports');
@@ -76,7 +77,7 @@ describe('Sidebar: the Admin menu', () => {
 
   it('owner, 13 Nov: User Management, Third Party (Clients, Guest contacts), AI Management, System Settings', () => {
     renderSidebar(true, '/admin/clients');
-    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Manage rooms', 'Room approvals', 'Monthly reports setup', 'AI Management', 'System Settings']);
+    expect(adminLabels()).toEqual(['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Celebrations', 'Reporting', 'Meeting rooms', 'AI Management', 'System Settings']);
     expect(screen.getByRole('link', { name: 'Clients' })).toHaveAttribute('href', '/admin/clients');
     // Companies is inside System Settings now (SystemSettingsPage.test).
     expect(screen.queryByRole('link', { name: 'Companies' })).toBeNull();
@@ -98,6 +99,7 @@ describe('Sidebar: the Admin menu', () => {
 describe('Sidebar: the Management page', () => {
   it('is shown to administrators and to the people who run a project, before Reports', () => {
     renderSidebar(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Reporting' }));
     const names = screen.getAllByRole('link').map((l) => l.textContent);
     expect(names[names.indexOf('Management') + 1]).toBe('Reports');
     expect(screen.getByRole('link', { name: 'Management' })).toHaveAttribute('href', '/management');
@@ -259,6 +261,45 @@ describe('Sidebar: the Learning Hub', () => {
   });
 });
 
+// Owner, 21 Dec 2026: "like Birthday keep it inside, no need on the main menu".
+describe('Sidebar: an administrator’s birthdays and reports are inside the Admin group', () => {
+  const monthly = { reports: true, management: true };
+  const show = (props: Partial<Parameters<typeof Sidebar>[0]> = {}, path = '/dashboard') =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Sidebar isAdmin canLead monthlyMenu={monthly} {...props} />
+      </MemoryRouter>,
+    );
+  const links = () => screen.getAllByRole('link').map((l) => l.textContent);
+  const INSIDE = ['Birthdays', 'Management', 'Reports', 'Monthly reports', 'Management reports'];
+
+  it('none of them in the main list; each once, in its group', () => {
+    show();
+    for (const n of INSIDE) expect(links()).not.toContain(n);
+    fireEvent.click(screen.getByRole('button', { name: 'Celebrations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reporting' }));
+    for (const n of INSIDE) expect(links().filter((l) => l === n)).toHaveLength(1);
+    // Not said to manage appreciations (yet): Birthdays alone.
+    expect(links()).not.toContain('Appreciations');
+  });
+
+  it('the group of the page you are on is open, that page marked', () => {
+    show({}, '/admin/birthdays');
+    expect(screen.getByRole('button', { name: 'Celebrations' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Birthdays' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Reporting' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('Manager View (no Admin group) and a company Manager keep them in the main list', () => {
+    const { unmount } = show({ adminMenu: false });
+    expect(links()).toEqual(expect.arrayContaining(INSIDE));
+    unmount();
+    show({ isAdmin: false, companyManager: true });
+    expect(links()).toEqual(expect.arrayContaining(INSIDE));
+    expect(screen.queryByRole('button', { name: 'Reporting' })).toBeNull();
+  });
+});
+
 // 1.24.0 Employee Appreciation: the Admin group gains Appreciations for whoever may manage them.
 describe('Sidebar: Appreciations', () => {
   const show = (isAdmin: boolean, appreciations: boolean, adminMenu = isAdmin) =>
@@ -274,6 +315,7 @@ describe('Sidebar: Appreciations', () => {
   });
   it('an administrator sees it after the other Admin pages; an employee never', () => {
     show(true, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Celebrations' }));
     const names = screen.getAllByRole('link').map((l) => l.textContent);
     expect(names.indexOf('Appreciations')).toBeGreaterThan(names.indexOf('User Management'));
   });

@@ -454,6 +454,8 @@
   "The two passwords don’t match.": "كلمتا المرور غير متطابقتين.",
   "These offline changes couldn’t be saved. Retry them, or discard them.": "تعذّر حفظ هذه التغييرات التي أُجريت دون اتصال. أعد المحاولة أو تجاهلها.",
   "Third Party": "الأطراف الخارجية",
+  "Celebrations": "المناسبات",
+  "Reporting": "التقارير والمتابعة",
   "This invitation has already been used. Sign in with your username or email address and your password.": "سبق استخدام هذه الدعوة. سجّل الدخول باسم المستخدم أو البريد الإلكتروني وكلمة المرور.",
   "This invitation has expired": "انتهت صلاحية هذه الدعوة",
   "This invitation has expired — ask {company} to send a new one.": "انتهت صلاحية هذه الدعوة — اطلب من {company} إرسال دعوة جديدة.",

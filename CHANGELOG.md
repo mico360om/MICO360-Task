@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Shorter left menu for administrators:** Birthdays, Appreciations, Management, Reports, monthly reports and the room pages are now inside Admin, in three groups that open and close: Celebrations, Reporting and Meeting rooms. Everyone else’s menu is unchanged.
+- **Full width everywhere:** Birthdays, Departments, Monthly and Management reports, Search, Inspections, KPI targets, Notification & Scheduling and Settings now use the full width of the window, like the other pages.
+
 ## [1.48.1] - 2026-12-21
 
 ### Improvements

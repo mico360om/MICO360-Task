@@ -37,6 +37,10 @@ interface NavItem {
   monthly?: keyof MonthlyMenu;
   /** Owner, 13 Nov: a sub-menu (Third Party): an item that opens to show these links (it has no page of its own). */
   children?: NavItem[];
+  /** Owner, 21 Dec 2026: with the Admin group on screen, this page is inside it — not in Workspace as well. */
+  inAdmin?: boolean;
+  /** Employee Appreciation: shown to the people who manage appreciations. */
+  appreciations?: boolean;
   /**
    * 1.24.5: highlighted on its own address only, not on the addresses under it (My performance: another person's KPIs,
    * /performance/<id>, aren't yours — no menu item is that page).
@@ -312,17 +316,17 @@ const WORKSPACE: NavItem[] = [
   { label: msg('My performance'), to: '/performance', icon: PERFORMANCE_ICON, end: true },
   // The Learning Hub (the owner's name for the Training Center, 11 Nov).
   { label: msg('Learning Hub'), to: '/training', icon: TRAINING_ICON, tour: 'training' },
-  { label: msg('Management'), to: '/management', icon: I.management, leadsOnly: true },
-  { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true },
+  { label: msg('Management'), to: '/management', icon: I.management, leadsOnly: true, inAdmin: true },
+  { label: msg('Reports'), to: '/reports', icon: I.reports, companyLeads: true, inAdmin: true },
   // Manager role (owner, 10 Dec 2026): a company Manager decides their companies' room bookings (not in an Admin group).
   { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true, managersOnly: true },
   // Owner, 15 Dec 2026: a company Manager manages their companies' automatic rules (administrators: System Settings).
   { label: msg('Automatic rules'), to: '/admin/settings/rules', icon: AUTOMATIC_RULES_ICON, managersOnly: true },
   // Birthdays (20 Dec 2026): administrators (every company) and company Managers (their companies'), as Reports.
-  { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, companyLeads: true },
+  { label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON, companyLeads: true, inAdmin: true },
   // Monthly reports (20 Dec 2026): the reports I write or review, and the consolidated reports sent to me (the server says which).
-  { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports' },
-  { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management' },
+  { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports', inAdmin: true },
+  { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management', inAdmin: true },
   // Owner, 13 Nov: the Recycle Bin moved to the account menu (ProfileMenu), with the same people.
 ];
 const COMMUNICATION: NavItem[] = [
@@ -355,10 +359,44 @@ const THIRD_PARTY_ICON = (
   </>
 );
 
+/** 1.24.0 Employee Appreciation: a ribbon medal — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
+const APPRECIATIONS_ICON = (
+  <>
+    <path d="M8 3l2.5 6M16 3l-2.5 6" />
+    <circle cx="12" cy="14.5" r="5.5" />
+    <path d="M12 12l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z" />
+  </>
+);
+export const APPRECIATIONS_PAGE: NavItem = { label: msg('Appreciations'), to: '/admin/appreciations', icon: APPRECIATIONS_ICON };
+
+/** Owner, 21 Dec 2026: the Admin group's small groups — a party popper, a pie chart, and a table with chairs. */
+const CELEBRATIONS_ICON = (
+  <>
+    <path d="M4 20l4.2-11.2 7 7z" />
+    <path d="M13 7c.2-1.6 1.2-2.6 2.8-3M17 11c1.4-.8 2.8-.6 4 .4M15.5 8.5L19 5" />
+  </>
+);
+const REPORTING_ICON = (
+  <>
+    <path d="M11 4a8.5 8.5 0 1 0 9 9h-9z" />
+    <path d="M15 3.2A7 7 0 0 1 20.8 9H15z" />
+  </>
+);
+const MEETING_ROOMS_ICON = (
+  <>
+    <rect x="7" y="8" width="10" height="8" rx="2" />
+    <path d="M9.5 4.5h5M9.5 19.5h5M3.5 10v4M20.5 10v4" />
+  </>
+);
+
 /**
  * Owner, 13 Nov: the Admin group. Companies is inside System Settings now; Error Log and Audit Logs are in the
  * account menu (ProfileMenu), with the same people (the Admin group's rules, Manager View included); Clients
  * and Guest contacts are together under Third Party. Their routes and page titles are unchanged.
+ *
+ * Owner, 21 Dec 2026 ("keep it inside, no need on the main menu"): an administrator's Birthdays, Reports, Management
+ * and monthly reports are here too, in small groups that open and close. Everyone without the Admin group (a company
+ * Manager, a project runner, an administrator in Manager View) keeps them in Workspace.
  */
 const ADMIN: NavItem[] = [
   { label: msg('User Management'), to: '/admin/users', icon: I.users },
@@ -371,25 +409,46 @@ const ADMIN: NavItem[] = [
       { label: msg('Guest contacts'), to: '/admin/guests', icon: GUEST_CONTACTS_ICON },
     ],
   },
-  // 1.28: the buildings and meeting rooms.
-  { label: msg('Manage rooms'), to: '/admin/rooms', icon: ROOMS_ADMIN_ICON, rooms: true },
-  // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
-  { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON, rooms: true },
-  // Monthly reports (20 Dec 2026): templates, assignments, settings and distribution.
-  { label: msg('Monthly reports setup'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
+  {
+    label: msg('Celebrations'),
+    to: 'group:celebrations',
+    icon: CELEBRATIONS_ICON,
+    children: [{ label: msg('Birthdays'), to: '/admin/birthdays', icon: BIRTHDAYS_ICON }, { ...APPRECIATIONS_PAGE, appreciations: true }],
+  },
+  {
+    label: msg('Reporting'),
+    to: 'group:reporting',
+    icon: REPORTING_ICON,
+    children: [
+      { label: msg('Management'), to: '/management', icon: I.management },
+      { label: msg('Reports'), to: '/reports', icon: I.reports },
+      { label: msg('Monthly reports'), to: '/monthly-reports', icon: MONTHLY_REPORTS_ICON, monthly: 'reports' },
+      { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management' },
+      // Monthly reports (20 Dec 2026): templates, assignments, settings and distribution.
+      { label: msg('Monthly reports setup'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
+    ],
+  },
+  {
+    label: msg('Meeting rooms'),
+    to: 'group:rooms',
+    icon: MEETING_ROOMS_ICON,
+    rooms: true,
+    children: [
+      // 1.28: the buildings and meeting rooms.
+      { label: msg('Manage rooms'), to: '/admin/rooms', icon: ROOMS_ADMIN_ICON },
+      // 1.28 stage 1b: bookings of rooms that need an administrator's approval.
+      { label: msg('Room approvals'), to: '/admin/room-approvals', icon: ROOM_APPROVALS_ICON },
+    ],
+  },
   { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
 
-/** 1.24.0 Employee Appreciation: a ribbon medal — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
-const APPRECIATIONS_ICON = (
-  <>
-    <path d="M8 3l2.5 6M16 3l-2.5 6" />
-    <circle cx="12" cy="14.5" r="5.5" />
-    <path d="M12 12l.9 1.8 2 .3-1.4 1.4.3 2-1.8-.9-1.8.9.3-2-1.4-1.4 2-.3z" />
-  </>
-);
-export const APPRECIATIONS_PAGE: NavItem = { label: msg('Appreciations'), to: '/admin/appreciations', icon: APPRECIATIONS_ICON };
+/** The Admin group's items for this person: no rooms while rooms are off, and only the pages the server says are theirs. */
+function adminItems({ roomsEnabled, monthlyMenu, appreciations }: { roomsEnabled: boolean; monthlyMenu: MonthlyMenu; appreciations: boolean }): NavItem[] {
+  const shown = (i: NavItem) => (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]) && (appreciations || !i.appreciations);
+  return ADMIN.filter(shown).map((i) => (i.children ? { ...i, children: i.children.filter(shown) } : i));
+}
 
 /** Recycle Bin: a bin — kept out of `I`, the icon set the Android app copies (its menu has no such page). */
 const RECYCLE_BIN_ICON = (
@@ -495,10 +554,10 @@ function NavIcon({ children, mirror = false }: { children: ReactNode; mirror?: b
 // 64px rail — the icon centred, its words kept for screen readers (sr-only) and shown beside it as a
 // tooltip (RailTooltip). The `rail:` variant (tailwind.config.js) is both cases.
 const linkClass =
-  (rail: boolean) =>
+  (rail: boolean, inner = false) =>
   ({ isActive }: { isActive: boolean }) =>
     [
-      'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 touch-wide:min-h-11',
+      `group flex items-center rounded-lg ${inner ? 'gap-2 px-2' : 'gap-3 px-3'} py-2 text-sm font-medium transition-colors duration-150 touch-wide:min-h-11`,
       rail ? 'rail:justify-center rail:gap-0 rail:px-0' : '',
       isActive ? 'bg-brand-gradient text-white shadow-sm' : 'text-ink-2 hover:bg-ground hover:text-ink',
     ].join(' ');
@@ -910,7 +969,9 @@ const flyoutOf = (i: NavItem): FlyoutItem => ({ key: i.to, to: i.to, label: tx(i
  */
 function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean; onNavigate?: () => void }) {
   const { pathname } = useLocation();
-  const here = (item.children ?? []).some((c) => isHere(pathname, c.to));
+  const { state } = useLocation();
+  const cameFrom = kpiMenuOrigin(pathname, state);
+  const here = (item.children ?? []).some((c) => isHere(pathname, c.to) || cameFrom === c.to);
   const [open, setOpen] = useState(here);
   useEffect(() => {
     if (here) setOpen(true);
@@ -932,9 +993,16 @@ function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean;
       </button>
       {/* Drawn only while open: a closed sub-menu's links are not on the page (nor in a list of its links). */}
       {open ? (
-        <div id={id} className="ms-5 mt-0.5 flex flex-col gap-0.5 border-s border-line ps-2">
+        <div id={id} className="ms-5 mt-0.5 flex flex-col gap-0.5 border-s border-line ps-1">
           {(item.children ?? []).map((c) => (
-            <NavLink key={c.to} to={c.to} className={linkClass(rail)} onClick={onNavigate} data-rail-label={tx(c.label)}>
+            <NavLink
+              key={c.to}
+              to={c.to}
+              className={({ isActive }) => linkClass(rail, true)({ isActive: isActive || cameFrom === c.to })}
+              onClick={onNavigate}
+              data-rail-label={tx(c.label)}
+              data-came-from={cameFrom === c.to ? 'true' : undefined}
+            >
               <NavIcon>{c.icon}</NavIcon>
               <span className={labelClass(rail)}>{tx(c.label)}</span>
             </NavLink>
@@ -1352,11 +1420,11 @@ export function SidebarBody({
           there is more, and the current page's link is scrolled into view (above). */}
       {/* Design pass (10 Dec 2026): 8px sides on the rail, so its links are a full 44px wide (they were 43). */}
       <div ref={list} className={`scroll-shadows flex-1 overflow-y-auto px-3 py-3 ${rail ? 'rail:px-2 rail:[scrollbar-width:none] rail:[&::-webkit-scrollbar]:hidden' : ''}`}>
-        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
+        <NavGroup label={tx('Workspace')} items={WORKSPACE.filter((i) => !(adminMenu && i.inAdmin) && (isAdmin || !i.adminOnly) && (isAdmin || companyManager || !i.companyLeads) && (companyManager || !i.managersOnly) && (isAdmin || canLead || companyManager || !i.leadsOnly) && (roomsEnabled || !i.rooms) && (!i.monthly || monthlyMenu[i.monthly]))} onNavigate={onNavigate} trainingOverdue={trainingOverdue} rail={rail} first />
         {withData ? <SavedNav onNavigate={onNavigate} rail={rail} /> : null}
         <NavGroup label={tx('Communication')} items={COMMUNICATION} onNavigate={onNavigate} chatUnread={chatUnread} rail={rail} />
         {adminMenu || appreciations ? (
-          <NavGroup label={tx('Admin')} items={[...(adminMenu ? ADMIN.filter((i) => roomsEnabled || !i.rooms) : []), ...(appreciations ? [APPRECIATIONS_PAGE] : [])]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
+          <NavGroup label={tx('Admin')} items={adminMenu ? adminItems({ roomsEnabled, monthlyMenu, appreciations }) : [APPRECIATIONS_PAGE]} onNavigate={onNavigate} rail={rail} flyout={ADMIN_GROUP_ICON} />
         ) : null}
       </div>
 

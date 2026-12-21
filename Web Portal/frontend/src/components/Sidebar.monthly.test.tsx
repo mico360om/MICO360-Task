@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SidebarBody } from './Sidebar';
 import { useMonthlyMenu } from '../lib/monthly-reports-access';
 
@@ -75,6 +75,8 @@ describe('Sidebar: Monthly reports and Management reports (from /monthly-reports
   it('an administrator sees both, and the setup in the Admin group', async () => {
     serve({ submitter: false, reviewer: false, distribution: false, admin: true });
     renderMenu(true);
+    // Owner, 21 Dec 2026: inside Admin → Reporting.
+    fireEvent.click(screen.getByRole('button', { name: 'Reporting' }));
     expect(await screen.findByRole('link', { name: 'Management reports' })).toHaveAttribute('href', '/management-reports');
     // Two different names (design pass): the writer's list and the administrators' setup.
     expect(screen.getByRole('link', { name: 'Monthly reports' })).toHaveAttribute('href', '/monthly-reports');

@@ -204,7 +204,7 @@ export function SearchPage({ debounceMs = 300 }: { debounceMs?: number }) {
   const allCount = counts ? SEARCH_KINDS.reduce((n, k) => n + (counts[k] ?? 0), 0) : null;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="w-full">
       <PageHeader eyebrow={tx('Workspace')} title={tx('Search results')} subtitle={tx('Everything you can open — tasks, projects, meetings, notes, minutes, files, inspections, checklist items, clients and contacts — that holds the words or matches the filters.')} />
 
       <div className="card mb-4 flex flex-col gap-3 p-3">
