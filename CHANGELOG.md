@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.48.1] - 2026-12-21
+
 ### Improvements
 - Settings → Profile → Birthday: day, month and year are on one compact line (they used to be three full-width boxes, one under the other), in the order a date is read. The line below shows what colleagues see, such as “20 December”, and “Clear” is now “Remove birthday”. Edit user has the same fields.
 - Project → Team members → Add a member: the list can now be searched by name or username, and shows each person’s photo.
