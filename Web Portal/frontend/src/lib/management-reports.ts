@@ -81,6 +81,9 @@ export interface SourceOption {
 }
 export const sourceKey = (s: { kind: string; id: string }): string => `${s.kind}:${s.id}`;
 
+/** Has the summary anything in this part? (An older summary doesn't have every part.) */
+export const summaryHas = (s: ManagementSummary | null | undefined, p: SummaryPart): boolean => (s?.[p] ?? []).length > 0;
+
 /** An empty summary (every part an empty list). */
 export const emptySummary = (): Record<SummaryPart, SummaryItem[]> => Object.fromEntries(SUMMARY_PARTS.map((p) => [p, []])) as unknown as Record<SummaryPart, SummaryItem[]>;
 

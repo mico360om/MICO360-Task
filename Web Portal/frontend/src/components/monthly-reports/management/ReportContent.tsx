@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { CondensedNumber, CondensedReport, KeyFigures, ManagementContent, MissingReport, MonthOnMonthRow } from '../../../api/monthly-reports';
+import type { CondensedNumber, CondensedReport, KeyFigures, ManagementContent, MissingReport, MonthOnMonthRow, SectionEntry } from '../../../api/monthly-reports';
 import { dayText } from '../../../lib/i18n/day-words-l10n';
 import { fmtNumber } from '../../../lib/i18n/format';
 import { t } from '../../../lib/i18n';
@@ -11,16 +11,15 @@ import { Badge } from '../../ui/Badge';
 import { KpiLightBadge } from '../AutoBlock';
 import { CompareChip } from '../CompareChip';
 import { HealthChip, OverdueChip } from '../ReportChips';
+import { EntryBody } from './EntryView';
 
 const ragWord = (r: 'GREEN' | 'AMBER' | 'RED') => (r === 'GREEN' ? t('On track') : r === 'AMBER' ? t('At risk') : t('Off track'));
 const numberText = (n: CondensedNumber, v: number) => (n.type === 'PERCENT' ? `${fmtNumber(v)}%` : fmtNumber(v));
 
-/** KPIs at a glance: totals over the project reports, each project once. */
-export function KpiTiles({ content }: { content: ManagementContent }) {
+/** The totals as tiles (inside "KPIs at a glance", or the Executive summary). */
+export function KpiGrid({ content }: { content: ManagementContent }) {
   return (
-    <section className="card card-pad" aria-labelledby="mr-kpis" data-kpis>
-      <h2 id="mr-kpis" className="mb-3 font-display text-base font-semibold text-ink">{t('KPIs at a glance')}</h2>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7" data-kpi-grid>
         {content.kpis.map((k) => (
           <div key={k.key} className="flex flex-col gap-0.5 rounded-lg border border-line bg-surface px-3 py-2" data-tile={k.key}>
             <dt className="text-xs text-ink-2">{tileWord(k.key, k.label)}</dt>
@@ -28,6 +27,15 @@ export function KpiTiles({ content }: { content: ManagementContent }) {
           </div>
         ))}
       </dl>
+  );
+}
+
+/** KPIs at a glance: totals over the project reports, each project once. */
+export function KpiTiles({ content }: { content: ManagementContent }) {
+  return (
+    <section className="card card-pad" aria-labelledby="mr-kpis" data-kpis>
+      <h2 id="mr-kpis" className="mb-3 font-display text-base font-semibold text-ink">{t('KPIs at a glance')}</h2>
+      <KpiGrid content={content} />
     </section>
   );
 }
@@ -100,9 +108,15 @@ function Figures({ f }: { f: KeyFigures }) {
   );
 }
 
-function Condensed({ r, linkReports }: { r: CondensedReport; linkReports: boolean }) {
+/**
+ * One approved report: with `entries`, what its sections gave here first, and only the answers no other section of the
+ * report shows (`routed`).
+ */
+export function Condensed({ r, linkReports, entries }: { r: CondensedReport; linkReports: boolean; entries?: SectionEntry[] }) {
+  const numbers = entries ? r.numbers.filter((n) => !n.routed) : r.numbers;
+  const texts = entries ? r.texts.filter((x) => !x.routed) : r.texts;
   return (
-    <li className="rounded-xl border border-line p-3" data-condensed={r.reportId}>
+    <li className="min-w-0 rounded-xl border border-line p-3" data-condensed={r.reportId}>
       <h3 className="mb-2 text-sm font-semibold text-ink">
         {linkReports ? (
           <Link to={`/monthly-reports/${encodeURIComponent(r.reportId)}`} className="hover:text-brand hover:underline">
@@ -112,9 +126,14 @@ function Condensed({ r, linkReports }: { r: CondensedReport; linkReports: boolea
           <bdi>{r.name || t('Removed')}</bdi>
         )}
       </h3>
-      {r.numbers.length ? (
+      {(entries ?? []).map((e, i) => (
+        <div key={i} className="mb-3">
+          <EntryBody e={e} />
+        </div>
+      ))}
+      {numbers.length ? (
         <dl className="mb-2 grid gap-1.5 sm:grid-cols-2">
-          {r.numbers.map((n) => (
+          {numbers.map((n) => (
             <div key={n.fieldId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
               <dt className="text-ink-2" dir="auto">{n.label}</dt>
               <dd className="flex flex-wrap items-center gap-1.5">
@@ -127,9 +146,9 @@ function Condensed({ r, linkReports }: { r: CondensedReport; linkReports: boolea
           ))}
         </dl>
       ) : null}
-      {r.texts.length ? (
+      {texts.length ? (
         <dl className="mb-2 flex flex-col gap-1.5">
-          {r.texts.map((x) => (
+          {texts.map((x) => (
             <div key={x.fieldId} className="text-sm">
               <dt className="text-xs font-medium text-ink-2" dir="auto">{x.label}</dt>
               <dd className="whitespace-pre-line text-ink" dir="auto">
@@ -151,7 +170,7 @@ export function CondensedList({ id, title, empty, reports, linkReports }: { id: 
     <section className="card card-pad" aria-labelledby={id} data-condensed-list={id}>
       <h2 id={id} className="mb-3 font-display text-base font-semibold text-ink">{title}</h2>
       {reports.length ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="grid gap-2 xl:grid-cols-2">
           {reports.map((r) => <Condensed key={r.reportId} r={r} linkReports={linkReports} />)}
         </ul>
       ) : (
@@ -164,15 +183,17 @@ export function CondensedList({ id, title, empty, reports, linkReports }: { id: 
 const changeText = (r: MonthOnMonthRow) => (r.change === null ? '—' : r.change === 0 ? t('no change') : `${r.change > 0 ? '+' : '−'}${fmtNumber(Math.abs(r.change))}`);
 
 /** Month on month: bars of this month and last month for each figure, and the same as a table. */
-export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: string }) {
+export function MonthOnMonth({ rows, month, inside = false }: { rows: MonthOnMonthRow[]; month: string; inside?: boolean }) {
   const prev = monthLabel(addMonths(month, -1));
   const now = monthLabel(month);
   const hasLast = rows.some((r) => r.last !== null);
   const shown = rows.filter((r) => r.now > 0 || (r.last ?? 0) > 0);
   const max = Math.max(1, ...shown.flatMap((r) => [r.now, r.last ?? 0]));
   return (
-    <section className="card card-pad" aria-labelledby="mr-mom" data-month-on-month>
-      <h2 id="mr-mom" className="mb-1 font-display text-base font-semibold text-ink">{t('Month on month')}</h2>
+    <section className={inside ? '' : 'card card-pad'} aria-labelledby="mr-mom" data-month-on-month>
+      {inside ? <h3 id="mr-mom" className="mb-1 text-sm font-semibold text-ink">{t('Month on month')}</h3> : <h2 id="mr-mom" className="mb-1 font-display text-base font-semibold text-ink">{t('Month on month')}</h2>}
+      <div className="grid gap-x-8 gap-y-4 xl:grid-cols-2">
+      <div>
       <p className="mb-3 text-xs text-ink-2">{hasLast ? t('{now} against {last}.', { now, last: prev }) : t('There is no approved report from {last} to compare with.', { last: prev })}</p>
       {/* Design pass: each figure's name above its bars (the side labels were cut short on a phone), this month in the
           brand colour and last month in grey, with a key. The table below has the same figures for screen readers. */}
@@ -203,7 +224,8 @@ export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: 
       ) : (
         <p className="text-sm text-ink-2">{t('No data to chart yet.')}</p>
       )}
-      <table className="mt-4 w-full text-sm" data-mom-table>
+      </div>
+      <table className="w-full self-start text-sm" data-mom-table>
         <caption className="mb-1 text-start text-xs font-medium text-ink-2">{t('The same figures as a table')}</caption>
         <thead>
           <tr className="border-b border-line text-xs text-ink-2">
@@ -227,6 +249,7 @@ export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: 
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }
@@ -234,10 +257,10 @@ export function MonthOnMonth({ rows, month }: { rows: MonthOnMonthRow[]; month: 
 /** What is missing: the month's reports that aren't approved, with their status and due day. */
 export function MissingList({ missing, linkReports }: { missing: MissingReport[]; linkReports: boolean }) {
   return (
-    <section className="card card-pad" aria-labelledby="mr-missing" data-missing>
+    <section className="card card-pad scroll-mt-20" id="mr-section-missing" aria-labelledby="mr-missing" data-missing tabIndex={-1}>
       <h2 id="mr-missing" className="mb-3 font-display text-base font-semibold text-ink">{t('What is missing')}</h2>
       {missing.length ? (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="grid gap-x-8 gap-y-1.5 2xl:grid-cols-2">
           {missing.map((m) => (
             <li key={m.reportId} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="min-w-0 flex-1">

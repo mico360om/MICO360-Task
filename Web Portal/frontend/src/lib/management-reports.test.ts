@@ -7,7 +7,11 @@ const s = (text: string): ManagementSummary => ({
   challenges: [],
   risks: [],
   delays: [],
+  recurring: [],
+  kpiChanges: [],
+  attention: [],
   recommendations: [],
+  priorities: [],
 });
 
 describe('management report words', () => {
@@ -25,7 +29,7 @@ describe('management report words', () => {
   });
 
   it('the edit body: every part, words trimmed, sources as kind + id', () => {
-    expect(summaryBody(s('  A good month. '))).toEqual({ highlights: [{ text: 'A good month.', source: { kind: 'project', id: 'p1' } }], challenges: [], risks: [], delays: [], recommendations: [] });
+    expect(summaryBody(s('  A good month. '))).toEqual({ highlights: [{ text: 'A good month.', source: { kind: 'project', id: 'p1' } }], challenges: [], risks: [], delays: [], recurring: [], kpiChanges: [], attention: [], recommendations: [], priorities: [] });
   });
 
   it('same summary, and "Prepared with AI"', () => {
