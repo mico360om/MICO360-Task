@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.51.0] - 2026-12-22
+
 ### New features
 - **Reports tab on each project:** a project's page shows its monthly reports, first those waiting for you, then month by month, with their status and due day. It is shown to the report's writers and reviewers and to administrators, who can also set one up from there.
 - **MICO AI knows the newest features:** it finds your monthly reports (to fill in, to review, overdue) and departments, and explains monthly reports, departments, birthdays, completing your profile, stars and bookmarks, Send reminder and the Activity page.
