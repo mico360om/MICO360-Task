@@ -5,6 +5,7 @@
  *
  * Answers are plain words for the SMS log; the number and the password never appear in them.
  */
+import { pinnedFetch, type LookupAll } from '../ai/ai-network';
 
 export interface GatewayConfig {
   serverUrl: string;
@@ -86,6 +87,15 @@ function networkError(err: unknown): GatewayError {
   if (e?.name === 'AbortError' || e?.name === 'TimeoutError') return { ok: false, retry: true, reason: GATEWAY_WORDS.timeout };
   const code = e?.cause?.code ?? e?.code ?? 'network error';
   return { ok: false, retry: true, reason: GATEWAY_WORDS.unreachable(String(code)) };
+}
+
+/**
+ * Security audit 1.51.1: on the live site the gateway is called through the pinned fetch — the name's addresses are
+ * checked and that same address is connected to, so a name pointing inside the hosting's network is refused.
+ * Off the live site (a gateway phone on the office network) the plain fetch is kept: undefined.
+ */
+export function gatewayFetch(production: boolean, lookup?: LookupAll): FetchLike | undefined {
+  return production ? (pinnedFetch(lookup ? { lookup } : {}) as FetchLike) : undefined;
 }
 
 export function createGatewayClient(opts: { fetch?: FetchLike; timeoutMs?: number } = {}): GatewayClient {

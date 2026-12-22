@@ -40,8 +40,8 @@ describe('the Error log in the app (1.22.4)', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/reports/status?secret=abc', headers: { authorization: `Bearer ${token}` } });
     expect(res.statusCode).toBe(500);
     await errorLog.settled();
-    // The log line is as before (with the route and person added).
-    expect(lines.at(-1)).toMatchObject({ level: 'error', msg: 'request failed', url: '/api/v1/reports/status?secret=abc', route: '/api/v1/reports/status', status: 500, userId: 'admin1' });
+    // The log line keeps the path, never the query (1.51.1), with the route and person added.
+    expect(lines.at(-1)).toMatchObject({ level: 'error', msg: 'request failed', url: '/api/v1/reports/status', route: '/api/v1/reports/status', status: 500, userId: 'admin1' });
     expect(repo.groups).toHaveLength(1);
     expect(repo.groups[0]).toMatchObject({ kind: 'SERVER', title: 'db down', lastVersion: '1.22.4' });
     expect(repo.eventRows[0]).toMatchObject({ page: 'GET /api/v1/reports/status', userId: 'admin1', detail: 'request' });

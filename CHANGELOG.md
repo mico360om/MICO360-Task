@@ -14,6 +14,21 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Security
+- Updated three server parts that had reported security problems: ws 8.23.4 (live updates), parse5 8.1.1 (reading web text) and glob 15.0.9 (serving files). The server's own package list now matches the tested one.
+- **Sign-in can no longer be used to lock people out:** wrong passwords now lock only the internet address that typed them (5 tries, then 15 minutes, doubling), so the owner of the account can still sign in from their own device. The whole account locks only after 50 wrong tries from all addresses together. An unknown name now gets exactly the same answers as a real one, so the sign-in page no longer shows which names have accounts.
+- Emailed sign-in codes: after 20 wrong codes in a day, codes stop for that account until the next day (sign in with the password or reset it). Changing your password is limited like signing in.
+- An upload can no longer carry many large text fields that fill the server's memory.
+- On the live site the SMS gateway is only called at its real internet address, never at one inside the hosting's network.
+- Server logs no longer keep the part of a web address after "?", where some links carry secret codes.
+
+### Improvements
+- **Faster on large companies:** the Calendar opens about three times faster, the Overdue list about six times faster, and project summaries and the Dashboard's MICO AI brief read less from the database. The answers are exactly the same as before.
+
+### Bug fixes
+- Learning Hub: two finishes of the same lesson at the same moment no longer both announce "module done".
+- Error Log: a failed MICO AI morning brief is listed once, not twice.
+
 ## [1.51.0] - 2026-12-22
 
 ### New features

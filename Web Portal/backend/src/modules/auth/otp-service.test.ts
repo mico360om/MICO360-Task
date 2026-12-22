@@ -219,6 +219,28 @@ describe('OtpService.verifyLoginOtp', () => {
     await expect(h.svc.verifyLoginOtp('ada', h.emails.at(-1)!.code)).rejects.toBeInstanceOf(TooManyOtpAttemptsError);
   });
 
+  // Security audit 1.51.1: 10 wrong codes an hour, every hour, was about 87,600 guesses a year per account.
+  it('caps wrong codes per day too: after 20 in a day, codes stop until tomorrow', async () => {
+    const h = makeHarness({ maxAttempts: 3 });
+    for (let hour = 0; hour < 3; hour++) {
+      for (let i = 0; i < 3; i++) {
+        await h.svc.requestLoginOtp('ada');
+        await h.flush();
+        const code = h.emails.at(-1)!.code;
+        for (let g = 0; g < 3; g++) await h.svc.verifyLoginOtp('ada', wrong(code)).catch(() => {});
+        h.advance(61_000);
+      }
+      h.advance(60 * 60_000);
+    }
+    await h.svc.requestLoginOtp('ada');
+    await h.flush();
+    await expect(h.svc.verifyLoginOtp('ada', h.emails.at(-1)!.code)).rejects.toBeInstanceOf(TooManyOtpAttemptsError);
+    h.advance(24 * 60 * 60_000);
+    await h.svc.requestLoginOtp('ada');
+    await h.flush();
+    await expect(h.svc.verifyLoginOtp('ada', h.emails.at(-1)!.code)).resolves.toBeTruthy();
+  });
+
   it('a code can only be used once', async () => {
     const { svc, code } = await setup();
     await svc.verifyLoginOtp('ada', code);

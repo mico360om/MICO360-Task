@@ -308,18 +308,47 @@ export interface SeriesUpdateOptions {
   projectId?: string;
 }
 
+/**
+ * 1.51.1 (speed): how much of each row to read. 'summary': at least the short rows' fields (SUMMARY_FIELDS and
+ * CALENDAR_FIELDS in task-summary-view) — for callers that answer only those.
+ */
+export interface TaskListOptions {
+  shape?: 'full' | 'summary';
+}
+
+/** 1.51.1 (speed): a task's first-pass fields (see TaskRepository.listLite). */
+export interface TaskLiteRow {
+  id: string;
+  projectId: string;
+  priority: TaskRecord['priority'];
+  position: number;
+  createdAt: Date;
+  updatedAt: Date;
+  startDate: Date | null;
+  dueDate: Date | null;
+  /** Its people (the same ones a full read lists). */
+  assigneeIds: string[];
+}
+
 export interface TaskRepository {
   /** Create a task (plus its tags/assignees in the same write); throws TaskKeyConflictError on a taken key. */
   create(data: CreateTaskData): Promise<TaskRecord>;
   findById(id: string): Promise<TaskRecord | null>;
   /** Offline app: the live task this person made with this client id (a repeated create), or null. */
   findByClientId?(createdById: string, clientId: string): Promise<TaskRecord | null>;
-  list(filter: TaskListFilter): Promise<TaskRecord[]>;
+  /** `opts.shape: 'summary'` (1.51.1, speed): a store may leave out what short rows never send (task-summary-view). */
+  list(filter: TaskListFilter, opts?: TaskListOptions): Promise<TaskRecord[]>;
   /**
    * 1.34.1 (review 7 Dec 2026, row 18): one sorted page of `list(filter)` and how many there are in all, read in
    * the database (not every task, then cut). Absent: the routes sort and cut the whole list.
    */
   listPage?(filter: TaskListFilter, page: TaskListPage): Promise<{ rows: TaskRecord[]; total: number }>;
+  /**
+   * 1.51.1 (speed): the same rows as `list(filter)`, in the same order, with only the few fields a first pass needs
+   * (dates, priority, order, project, people). The caller picks the rows it keeps, then reads only those in full
+   * (`list({ ids })`). Absent: the routes read every row in full, as before.
+   */
+  listLite?(filter: TaskListFilter): Promise<TaskLiteRow[]>;
   /**
    * Save a change. With `expectedVersion` it is saved only if the task is still at that version, in
    * the same statement (two edits from one copy can't both win): TaskVersionConflictError otherwise.

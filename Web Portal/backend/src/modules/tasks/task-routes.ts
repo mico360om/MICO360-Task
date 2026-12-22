@@ -12,13 +12,13 @@ import type { CarryForwardService } from './carry-forward-service';
 import type { TagService } from './tag-service';
 import type { AssigneeService } from './assignee-service';
 import type { AuthGuard } from '../auth/auth-guard';
-import { filterAndSortTasks, SORT_FIELDS, type TaskFilterCriteria } from './task-filter';
+import { filterAndSortTasks, sortLike, SORT_FIELDS, type TaskFilterCriteria } from './task-filter';
 import { boardDateFromKey } from './board-date';
 import { calendarDay, dateInput, hours, idString, inspectionPlace, longText, queryBoolean, requiredText, VARCHAR_MAX } from './validation';
 import { projectOccurrences } from './calendar-projection';
 import { shownBySpan } from '../calendar/calendar-span';
-import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
-import type { TaskListFilter, TaskListPage, TaskRecord } from './task-repository';
+import { dueDayKey, isOverdue, shiftDayKey, todayKey } from '../../lib/due-date';
+import type { TaskListFilter, TaskListOptions, TaskListPage, TaskRecord } from './task-repository';
 import type { ApprovalViewer, TaskApprovalDetails } from './task-approval-routes';
 import { createNewTask, type NewTaskPipeline } from './task-create';
 import { withNextOccurrences, type NextOccurrenceLoader } from './next-occurrence';
@@ -355,6 +355,11 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     return out;
   }
 
+  /** 1.51.1 (speed): these tasks of `filter`'s rows, in full (none: no read). */
+  async function fullOf(filter: TaskListFilter, opts: TaskListOptions | undefined, ids: string[]): Promise<TaskRecord[]> {
+    return ids.length ? taskService.listTasks({ ...filter, ids }, opts) : [];
+  }
+
   app.get('/tasks', { preHandler: guard.authenticate }, async (req, reply) => {
     const params = listQuerySchema.parse(req.query);
     if (params.month && params.boardDate) return reply.status(400).send({ error: { code: 'VALIDATION', message: 'Ask for a day or a month, not both.' } });
@@ -415,9 +420,34 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
       const page = await taskService.listTasksPage(filter, { sort: sort as TaskListPage['sort'], order: params.order, skip: offset, take: params.limit });
       if (page) return { data: shape(page.rows), meta: { total: page.total, offset, limit: params.limit ?? page.total } };
     }
+    // 1.51.1 (speed): a page of overdue tasks (the Calendar's list) and nothing else only memory can judge — the
+    // company-day rule and the sort run on a light read of the narrowed rows, then only the page is read in full.
+    // Same rows, same order, same total as the full read below.
+    const lateOnlyBeyondDb =
+      params.overdue === true && !params.q && !params.externalCompany?.trim() && !criteria.guestIds?.length && !params.guestCompany?.trim() &&
+      !criteria.categoryIds?.length && !params.month && params.sort !== 'title';
+    if ((params.limit !== undefined || params.offset !== undefined) && lateOnlyBeyondDb) {
+      const lite = await taskService.listTasksLite(filter);
+      if (lite) {
+        const now = new Date();
+        // The database read only open tasks not waiting for approval (narrowing): late is the due day alone.
+        const late = lite.filter((t) => isOverdue(t.dueDate, taskService.timeZone, now));
+        const ordered = params.sort ? sortLike(late, params.sort, params.order) : late;
+        const offset = params.offset ?? 0;
+        const limit = params.limit ?? ordered.length;
+        const pageIds = ordered.slice(offset, offset + limit).map((t) => t.id);
+        const full = await fullOf(filter, params.view === 'summary' || params.view === 'calendar' ? { shape: 'summary' } : undefined, pageIds);
+        // Checked again in full (a task changed in between drops out, never shows wrongly).
+        const byId = new Map(filterAndSortTasks(full, { ...criteria, sort: undefined, now }).map((t) => [t.id, t]));
+        const rows = pageIds.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+        return { data: shape(rows), meta: { total: ordered.length, offset, limit } };
+      }
+    }
     // Scope and the simple filters run in the database; keyword (Arabic-aware) and overdue
     // (company calendar day) run in memory on the already-narrowed rows.
-    const tasks = await taskService.listTasks(filter);
+    // 1.51.1 (speed): short rows asked for and nothing in memory reads more than they hold — short rows read.
+    const shortRead = (params.view === 'summary' || params.view === 'calendar') && !params.q && !params.externalCompany?.trim() && !criteria.guestIds?.length && !params.guestCompany?.trim();
+    const tasks = shortRead ? await taskService.listTasks(filter, { shape: 'summary' }) : await taskService.listTasks(filter);
     const inScope = allowedIds ? tasks.filter((t) => allowedIds.includes(t.projectId)) : tasks;
     const scoped = starredIds ? inScope.filter((t) => starredIds.includes(t.id)) : inScope;
     const sorted = filterAndSortTasks(scoped, criteria);
@@ -452,14 +482,22 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const dayStart = (key: string) => new Date(`${key}T00:00:00.000Z`);
     // A due date is a day (UTC midnight) or an instant read in company time: a day either side of
     // the range covers both, then each is placed on its own calendar day.
-    const near = await taskService.listTasks({ ...scope, dueAfter: dayStart(shiftDayKey(from, -1)), dueBefore: dayStart(shiftDayKey(to, 2)) });
+    // 1.51.1 (speed): the slim calendar sends short rows — so it reads short rows.
+    const rowsOpts = view === 'slim' ? ({ shape: 'summary' } as const) : undefined;
+    const near = await taskService.listTasks({ ...scope, dueAfter: dayStart(shiftDayKey(from, -1)), dueBefore: dayStart(shiftDayKey(to, 2)) }, rowsOpts);
     const tasks = visible(near).filter((t) => {
       const key = dueDayKey(t.dueDate, tz);
       return key !== null && key >= from && key <= to;
     });
     // Calendar scheduling (additive): tasks the range shows by their start or their bar (start → due) while
     // not due in it — the app reads `tasks` alone and keeps placing tasks by their due day.
-    const starting = await taskService.listTasks({ ...scope, startAfter: dayStart(shiftDayKey(from, -SPAN_LOOKBACK_DAYS)), startBefore: dayStart(shiftDayKey(to, 2)) });
+    // 1.51.1 (speed): judged on a light read (most starts are the moment a task was made and draw nothing), then
+    // only the tasks it shows are read in full.
+    const startWindow = { ...scope, startAfter: dayStart(shiftDayKey(from, -SPAN_LOOKBACK_DAYS)), startBefore: dayStart(shiftDayKey(to, 2)) };
+    const startingLite = await taskService.listTasksLite(startWindow);
+    const starting = startingLite
+      ? await fullOf(startWindow, rowsOpts, visible(startingLite.map((t) => ({ ...t, assignees: t.assigneeIds.map((id) => ({ id })) }))).filter((t) => shownBySpan(t, { from, to }, tz)).map((t) => t.id))
+      : await taskService.listTasks(startWindow, rowsOpts);
     const spanning = visible(starting).filter((t) => shownBySpan(t, { from, to }, tz));
     const today = todayKey(tz);
     const occurrences: { taskId: string; seriesId: string; date: string }[] = [];

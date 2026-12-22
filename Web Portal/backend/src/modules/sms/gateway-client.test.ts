@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGatewayClient, GATEWAY_WORDS, gatewayUrl } from './gateway-client';
+import { createGatewayClient, GATEWAY_WORDS, gatewayFetch, gatewayUrl } from './gateway-client';
 
 const cfg = { serverUrl: 'https://api.sms-gate.app/3rdparty/v1/', username: 'ABCD', password: 'p@ss' };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -96,5 +96,19 @@ describe('gateway client: is the phone online? (12 Dec 2026)', () => {
   it('a refused sign-in or no answer is offline with the plain reason', async () => {
     expect(await createGatewayClient({ fetch: async () => json(401, {}) }).health(cfg, at)).toMatchObject({ ok: false, reason: GATEWAY_WORDS.signIn });
     expect(await createGatewayClient({ fetch: async () => Promise.reject(Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } })) }).health(cfg, at)).toMatchObject({ ok: false, reason: GATEWAY_WORDS.unreachable('ECONNREFUSED') });
+  });
+});
+
+// Security audit 1.51.1: on the live site a gateway name that points inside the hosting's network is never called.
+describe('gateway address on the live site', () => {
+  it('refuses a name that resolves to a private address, before connecting', async () => {
+    const lookup = vi.fn(async () => [{ address: '127.0.0.1' }]);
+    const client = createGatewayClient({ fetch: gatewayFetch(true, lookup) });
+    const r = await client.send(cfg, { id: 'm1', phone: '+96891234567', text: 'Hi' });
+    expect(r.ok).toBe(false);
+    expect(lookup).toHaveBeenCalledWith('api.sms-gate.app');
+  });
+  it('off the live site (a gateway phone on the office network) keeps the plain fetch', () => {
+    expect(gatewayFetch(false)).toBeUndefined();
   });
 });

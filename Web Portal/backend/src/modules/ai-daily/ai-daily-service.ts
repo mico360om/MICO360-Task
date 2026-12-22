@@ -1,4 +1,5 @@
 import { HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
+import { aiErrorReported } from '../ai/ai-reported';
 import { todayKey } from '../../lib/due-date';
 import type { Logger } from '../../lib/logger';
 import { BRIEF_SCHEMA, CATCH_UP_SCHEMA, INBOX_SCHEMA, REPLY_SCHEMA } from '../ai/ai-schemas';
@@ -209,6 +210,8 @@ export function createAiDailyService(deps: AiDailyDeps) {
   const { model, tools, data, timeZone } = deps;
   const now = deps.now ?? (() => new Date());
   const logError = (feature: string, err: unknown) => {
+    // 1.51.1: a failure MICO360 AI's connection already wrote to the Error log is not written twice.
+    if (aiErrorReported(err)) return;
     try {
       deps.logger?.error(`AI ${feature} failed`, { err, feature });
     } catch {

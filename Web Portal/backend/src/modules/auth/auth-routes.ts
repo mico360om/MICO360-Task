@@ -132,7 +132,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDe
 
   app.post('/auth/login', async (req, reply) => {
     const { identifier, password, acceptChallenge, acceptPasswordChange } = loginSchema.parse(req.body);
-    const user = await deps.authService.login(identifier, password);
+    const user = await deps.authService.login(identifier, password, req.ip);
     // 1.23.6: a cancelled invitation signs nobody in (the same answer as a wrong password); an unused
     // temporary password past its lifetime stops (said only after the right password).
     await firstPassword?.refuseUnusable(user.id);

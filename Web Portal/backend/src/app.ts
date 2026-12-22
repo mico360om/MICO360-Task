@@ -705,7 +705,13 @@ function isRateLimitExempt(url: string): boolean {
  * Sign-in and recovery endpoints get a stricter per-IP limit (brute force / email flooding), the
  * fingerprint routes too (they take a key or a refresh token instead of a session).
  */
-const SENSITIVE_AUTH_ROUTES = ['/api/v1/auth/login', '/api/v1/auth/otp/', '/api/v1/auth/password/', '/api/v1/auth/biometric-', '/api/v1/auth/challenge/'];
+// 1.51.1 (security audit): changing your password checks the current one, so it is limited like sign-in.
+const SENSITIVE_AUTH_ROUTES = ['/api/v1/auth/login', '/api/v1/auth/otp/', '/api/v1/auth/password/', '/api/v1/auth/biometric-', '/api/v1/auth/challenge/', '/api/v1/users/me/password'];
+
+/** Whether a route gets the stricter sign-in limit. */
+export function isSensitiveAuthRoute(url: string): boolean {
+  return SENSITIVE_AUTH_ROUTES.some((p) => url.startsWith(p));
+}
 
 /** Map Prisma errors that come from bad input or races to clear 4xx responses. */
 function prismaErrorResponse(err: unknown): { status: number; code: string; message: string } | null {
@@ -790,7 +796,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Must be added before the rate-limit plugin so its per-route config is in place when the
   // plugin's own onRoute hook reads it.
   app.addHook('onRoute', (route) => {
-    if (SENSITIVE_AUTH_ROUTES.some((p) => route.url.startsWith(p))) {
+    if (isSensitiveAuthRoute(route.url)) {
       route.config = {
         ...(route.config ?? {}),
         rateLimit: { max: deps.authRateLimitMax ?? 20, timeWindow: '1 minute', keyGenerator: (req: FastifyRequest) => `auth:${req.ip}` },
@@ -1006,7 +1012,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.about) await registerAboutRoutes(api, { release: deps.about.release, guard });
       // Register multipart ONCE for the whole API (task/chat attachments + avatar/project images use req.file()).
       if (deps.attachmentService || deps.chatService || deps.chatAttachmentStorage || deps.companyService /* companies: logos */ || deps.portal /* 1.23.7: client uploads */ || deps.training /* Training Center files (25 MB per request) */ || deps.imports /* Excel/CSV import files */ || deps.roomPictures /* 1.29 room photos */ || deps.noteFileService /* meeting files */ || deps.aiDailyService /* Inbox to tasks photos */ || deps.monthlyReports?.reports /* monthly report files */) {
-        await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1 } });
+        // Security audit 1.51.1: uploads carry a few short fields, so cap them (the library's defaults let one request hold ~1 GB of fields in memory).
+        await api.register(multipart, { limits: { fileSize: deps.attachmentMaxSizeBytes ?? 10 * 1024 * 1024, files: 1, fields: 20, fieldSize: 64 * 1024, parts: 25 } });
       }
       // Per-project authorization (T2.7). Defaults to admin-only when no manager lookup is wired.
       const projectAuthz =

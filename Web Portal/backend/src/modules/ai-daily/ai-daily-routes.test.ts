@@ -100,4 +100,21 @@ describe('AI for the working day — routes', () => {
     expect(r.statusCode).toBe(403);
     await app.close();
   });
+  // Security audit 1.51.1: one upload request could carry ~1,000 text fields of 1 MB each, all held in memory.
+  it('refuses an upload with too many or too long text fields, and still takes a normal one', async () => {
+    const { app, as } = await setup();
+    const b = 'yy';
+    const field = (name: string, v: string) => `--${b}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${v}\r\n`;
+    const photo = `--${b}\r\nContent-Disposition: form-data; name="photo"; filename="n.jpg"\r\nContent-Type: image/jpeg\r\n\r\nJPEGDATA\r\n--${b}--\r\n`;
+    const send = async (body: string) => app.inject({ method: 'POST', url: '/api/v1/ai/inbox/propose', headers: { ...(await as()), 'content-type': `multipart/form-data; boundary=${b}` }, payload: body });
+    const many = Array.from({ length: 40 }, (_, i) => field(`f${i}`, 'x')).join('') + photo;
+    expect((await send(many)).statusCode).toBe(413);
+    const long = field('text', 'x'.repeat(200 * 1024)) + photo;
+    // The field is cut at 64 KB (never held whole), then refused as too long.
+    expect([400, 413]).toContain((await send(long)).statusCode);
+    const ok = field('projectId', 'p1') + field('text', 'Please book the crane '.repeat(300)) + photo;
+    expect((await send(ok)).statusCode).toBe(200);
+    await app.close();
+  });
 });
+

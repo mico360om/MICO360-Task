@@ -366,6 +366,17 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
     // 1.34.1 (review 7 Dec 2026, row 48): a deleted comment is kept (deletedAt) — the card counts live ones only.
     _count: { select: { comments: { where: { deletedAt: null } }, attachments: true, dependencies: { where: unfinishedEarlierWhere } } },
   } as const;
+  /**
+   * 1.51.1 (speed): what short rows send (task-summary-view: its column, people and categories, the dates and marks)
+   * — no description, tags, contacts, fields, checklist or counts.
+   */
+  const summaryScalars = { ...listScalars, description: false } as const;
+  const summarySelect = {
+    ...summaryScalars,
+    column: withColumn.column,
+    categories: withColumn.categories,
+    assignees: listSelect.assignees,
+  } as const;
   const repo: TaskRepository = {
     async create(data: CreateTaskData) {
       const tagNames = data.tagNames ?? [];
@@ -470,9 +481,22 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
         taskGuests: (t.externalContacts ?? []).map(toTaskGuestRecord),
       };
     },
-    async list(filter) {
+    async list(filter, opts) {
+      if (opts?.shape === 'summary') {
+        // Short rows never send the description: read without it.
+        const short = await prisma.task.findMany({ where: listWhere(filter), select: summarySelect, orderBy: LIST_ORDER });
+        return short.map((t) => toRecord({ ...t, description: null }));
+      }
       const ts = await prisma.task.findMany({ where: listWhere(filter), select: listSelect, orderBy: LIST_ORDER });
       return ts.map(toRecord);
+    },
+    async listLite(filter) {
+      const ts = await prisma.task.findMany({
+        where: listWhere(filter),
+        select: { id: true, projectId: true, priority: true, position: true, createdAt: true, updatedAt: true, startDate: true, dueDate: true, assignees: { select: { user: { select: { id: true } } } } },
+        orderBy: LIST_ORDER,
+      });
+      return ts.map(({ assignees, ...t }) => ({ ...t, assigneeIds: assignees.flatMap((a) => (a.user ? [a.user.id] : [])) }));
     },
     async listPage(filter, page) {
       // 1.34.1 (review 7 Dec 2026, row 18): the page and the count in the database — never every task, then cut.

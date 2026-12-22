@@ -89,6 +89,19 @@ function compare(a: TaskRecord, b: TaskRecord, field: SortField): number {
 }
 
 /**
+ * 1.51.1 (speed): sort first-pass rows exactly as filterAndSortTasks sorts full ones (the same comparator, a stable
+ * sort: ties keep the list's own order). Not for 'title' (only a full row has one).
+ */
+export function sortLike<T extends Pick<TaskRecord, 'priority' | 'position'> & { dueDate: Date | null; createdAt: Date; updatedAt: Date }>(
+  rows: readonly T[],
+  sort: SortField,
+  order?: SortOrder,
+): T[] {
+  const dir = order === 'desc' ? -1 : 1;
+  return [...rows].sort((a, b) => dir * compare(a as unknown as TaskRecord, b as unknown as TaskRecord, sort));
+}
+
+/**
  * Filter + sort a list of tasks by combined criteria. Pure and deterministic.
  * Filtering by project/column/assignee is done at the repository; this layer adds
  * keyword, priority, status, tag, date-range and overdue filters plus sorting.

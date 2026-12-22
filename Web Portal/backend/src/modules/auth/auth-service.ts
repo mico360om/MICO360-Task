@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { AddressLocks } from '../../lib/address-locks';
 import { hashPassword, verifyPassword } from '../../lib/password';
 import { isLocked, recordFailure } from '../../lib/lockout';
 import type { AuthUser, AuthUserRepository } from './user-repository';
@@ -11,6 +12,12 @@ export interface AuthServiceDeps {
   lockMinutes?: number;
   now?: () => Date;
   logger?: { warn(msg: string, ctx?: Record<string, unknown>): void };
+  /**
+   * Security audit 1.51.1: failures counted per address first (see lib/address-locks). With it, the whole account
+   * locks only after `accountMaxAttempts` failures from all addresses together (default: maxAttempts).
+   */
+  addressLocks?: AddressLocks;
+  accountMaxAttempts?: number;
 }
 
 /** The public user shape returned by sign-in and refresh. */
@@ -47,16 +54,24 @@ function toSessionUser(user: AuthUser): SessionUser {
 let dummyHash: Promise<string> | null = null;
 const getDummyHash = () => (dummyHash ??= hashPassword(randomBytes(18).toString('base64')));
 
-export function createAuthService({ users, maxAttempts, lockMinutes = 15, now = () => new Date(), logger }: AuthServiceDeps) {
+export function createAuthService({ users, maxAttempts, lockMinutes = 15, now = () => new Date(), logger, addressLocks, accountMaxAttempts }: AuthServiceDeps) {
   /**
    * Authenticate by email OR username + password (T2.2) with a time-limited lockout (T2.11).
    * Whether an account is inactive is only revealed after the correct password.
    */
-  async function login(identifier: string, password: string): Promise<SessionUser> {
+  async function login(identifier: string, password: string, from?: string): Promise<SessionUser> {
     const at = now();
+    // 1.51.1: the address that guessed is held first; the whole account only after many more failures.
+    const byAddress = addressLocks && from ? addressLocks : null;
+    const accountMax = byAddress ? (accountMaxAttempts ?? maxAttempts) : maxAttempts;
+    const held = byAddress?.lockedUntil(from!, identifier);
+    if (held) throw new AccountLockedError(held, at);
     const user = await users.findByIdentifier(identifier);
     if (!user) {
       await verifyPassword(password, await getDummyHash());
+      // An unknown name counts and locks exactly as a real one, so the answers don't tell which names exist.
+      const locked = byAddress?.fail(from!, identifier);
+      if (locked) throw new AccountLockedError(locked, at);
       throw new InvalidCredentialsError();
     }
     // While locked, no guess is evaluated — otherwise the lock would still answer "right/wrong".
@@ -64,15 +79,18 @@ export function createAuthService({ users, maxAttempts, lockMinutes = 15, now = 
 
     // Count the attempt as failed up front (and lock pre-emptively on the last allowed one), so
     // a burst of parallel guesses can't all pass the check above; a correct password clears it.
-    const failure = recordFailure({ attempts: user.failedLoginAttempts, max: maxAttempts, lockMinutes, now: at });
+    const failure = recordFailure({ attempts: user.failedLoginAttempts, max: accountMax, lockMinutes, now: at });
     const claimed = await users.applyFailedAttempt(user.id, failure.attempts, failure.lockedUntil, user.failedLoginAttempts);
     if (claimed === false) throw new InvalidCredentialsError(); // a concurrent attempt got there first
 
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) {
+      const locked = byAddress?.fail(from!, identifier) ?? null;
       if (failure.lockedUntil) throw new AccountLockedError(failure.lockedUntil, at);
+      if (locked) throw new AccountLockedError(locked, at);
       throw new InvalidCredentialsError();
     }
+    byAddress?.clear(from!, identifier);
 
     await users.resetFailedAttempts(user.id);
     if (user.status !== 'ACTIVE') throw new AccountInactiveError();

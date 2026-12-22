@@ -4,5 +4,6 @@
  */
 export function loggedUrl(url: string): string {
   if (url.startsWith('/api/v1/calendar-feed/')) return '/api/v1/calendar-feed/[hidden]';
-  return url.startsWith('/uploads/') ? url.split('?')[0]! : url;
+  // 1.51.1 (security audit): never the query — webhook tokens, sign-in codes and download tokens ride in it.
+  return url.split('?')[0]!;
 }

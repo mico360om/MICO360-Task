@@ -28,9 +28,13 @@
     "vite": "^7.3.8",
     "postcss-selector-parser": "^7.1.8",
     "mysql2": "^3.27.0",
-    "ws": "^8.23.1",
+    "ws": "^8.23.4",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.1"
+    },
+    "parse5": "^8.1.1",
+    "@fastify/static": {
+      "glob": "^15.0.9"
     }
   },
   "devDependencies": {

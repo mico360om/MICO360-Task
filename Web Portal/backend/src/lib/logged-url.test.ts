@@ -9,7 +9,9 @@ describe('loggedUrl', () => {
     expect(loggedUrl('/api/v1/calendar-feed/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde.ics')).toBe('/api/v1/calendar-feed/[hidden]');
     expect(loggedUrl('/api/v1/calendar-feed/x.ics?y=1')).toBe('/api/v1/calendar-feed/[hidden]');
   });
-  it('anything else is as it was', () => {
-    expect(loggedUrl('/api/v1/tasks/t1?x=1')).toBe('/api/v1/tasks/t1?x=1');
+  it('anything else keeps its path, never its query (1.51.1: webhook tokens, sign-in codes and download tokens ride in it)', () => {
+    expect(loggedUrl('/api/v1/tasks/t1')).toBe('/api/v1/tasks/t1');
+    expect(loggedUrl('/api/v1/email/webhook?token=SECRET')).toBe('/api/v1/email/webhook');
+    expect(loggedUrl('/api/v1/auth/google/callback?code=C&state=S')).toBe('/api/v1/auth/google/callback');
   });
 });

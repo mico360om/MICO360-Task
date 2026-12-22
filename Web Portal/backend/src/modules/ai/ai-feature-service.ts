@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { markAiErrorReported } from './ai-reported';
 import { ValidationError } from '../../lib/http-errors';
 import { todayKey } from '../../lib/due-date';
 import type { AiConfigRepository } from './ai-config-repository';
@@ -235,6 +236,7 @@ export function createAiFeatureService({
     if (!worth) return;
     try {
       logger?.error(`MICO360 AI: ${feature} failed`, { err, feature });
+      markAiErrorReported(err);
     } catch {
       // Logging must never be what fails.
     }

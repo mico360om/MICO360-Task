@@ -403,6 +403,15 @@ describe('rate limiting behind a proxy', () => {
   });
 });
 
+describe('stricter limit list', () => {
+  it('1.51.1: covers changing your own password as well as sign-in', async () => {
+    const { isSensitiveAuthRoute } = await import('./app');
+    expect(isSensitiveAuthRoute('/api/v1/users/me/password')).toBe(true);
+    expect(isSensitiveAuthRoute('/api/v1/auth/login')).toBe(true);
+    expect(isSensitiveAuthRoute('/api/v1/users/me')).toBe(false);
+  });
+});
+
 describe('database error mapping', () => {
   it('turns Prisma input and race errors into clear 4xx responses instead of 500', async () => {
     const app = await buildApp({ authService, tokenService });

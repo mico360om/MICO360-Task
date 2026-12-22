@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createAddressLocks } from './lib/address-locks';
 import { aiJobRetryDelays, getEnv, parseTrustProxy, rulesSweepEvery } from './config/env';
 import { prisma } from './lib/prisma';
 import { setExportLangSource, userExportLang } from './lib/export-i18n';
@@ -235,7 +236,7 @@ import { SITE_ALERTS_KEY, SITE_ALERTS_STATE_KEY, SITE_ALERT_TEST_EMAIL, SITE_ALE
 import { createSiteAlerts, type TestOutcome } from './modules/site-alerts/site-alerts-service';
 import { createPrismaSiteAlertFacts } from './modules/site-alerts/prisma-site-alerts';
 import { createSmsSignIn } from './modules/sms/sms-signin';
-import { createGatewayClient } from './modules/sms/gateway-client';
+import { gatewayFetch, createGatewayClient } from './modules/sms/gateway-client';
 import { createSmsService } from './modules/sms/sms-service';
 import { isValidE164 } from './modules/sms/phone';
 import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
@@ -520,6 +521,9 @@ async function main(): Promise<void> {
     maxAttempts: env.ACCOUNT_LOCK_MAX_ATTEMPTS,
     lockMinutes: env.ACCOUNT_LOCK_MINUTES,
     logger,
+    // Security audit 1.51.1: guesses lock the guessing address first; the whole account after 10 times as many.
+    addressLocks: createAddressLocks({ max: env.ACCOUNT_LOCK_MAX_ATTEMPTS, lockMinutes: env.ACCOUNT_LOCK_MINUTES }),
+    accountMaxAttempts: env.ACCOUNT_LOCK_MAX_ATTEMPTS * 10,
   });
 
   const projectRepository = createPrismaProjectRepository(prisma);
@@ -2598,7 +2602,7 @@ async function main(): Promise<void> {
   });
   const whatsappClient = createWhatsAppClient({ graphUrl: env.WHATSAPP_GRAPH_URL });
   const whatsappSender = createWhatsAppSender({ config: whatsappConfig, client: whatsappClient, appUrl: env.APP_URL });
-  const smsGateway = createGatewayClient();
+  const smsGateway = createGatewayClient({ fetch: gatewayFetch(env.NODE_ENV === 'production') });
   const smsStore = createPrismaSmsStore(prisma);
   const smsPreferences = createPrismaPreferenceStore(prisma);
   // 12 Dec 2026: a Super Urgent SMS that wasn't delivered — the task's managers get a bell, the person an email.

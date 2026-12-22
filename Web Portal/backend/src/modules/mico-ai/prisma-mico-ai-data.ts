@@ -146,6 +146,25 @@ export function createPrismaMicoAiData({ prisma, projectAccess, meetingAccess, c
     };
   }
 
+  async function readTasks(projectIds: string[] | null, projectId: string | undefined, assigneeId: string | undefined): Promise<AiTaskRec[]> {
+    const rows = await prisma.task.findMany({
+      where: {
+        deletedAt: null,
+        project: { is: { deletedAt: null } },
+        ...inScope(projectIds),
+        ...(projectId ? { projectId } : {}),
+        ...(assigneeId ? { assignees: { some: { userId: assigneeId } } } : {}),
+      },
+      include: taskInclude,
+      orderBy: { updatedAt: 'desc' },
+      take: MAX_TASKS,
+    });
+    // Both filters again (a narrower projectId never widens the scope).
+    return rows.filter((t) => projectIds === null || projectIds.includes(t.projectId)).map(toTask);
+  }
+  /** 1.51.1 (speed): reads running now, by what they ask — removed as soon as each answers. */
+  const tasksInFlight = new Map<string, Promise<AiTaskRec[]>>();
+
   return {
     // companies: in the company the question was asked under (v.pick).
     accessibleProjectIds: (v) => projectAccess.accessibleProjectIds(v.userId, v.roles, v.pick ?? null),
@@ -163,20 +182,14 @@ export function createPrismaMicoAiData({ prisma, projectAccess, meetingAccess, c
 
     async tasks({ projectIds, projectId, assigneeId }) {
       if (projectIds !== null && projectIds.length === 0) return [];
-      const rows = await prisma.task.findMany({
-        where: {
-          deletedAt: null,
-          project: { is: { deletedAt: null } },
-          ...inScope(projectIds),
-          ...(projectId ? { projectId } : {}),
-          ...(assigneeId ? { assignees: { some: { userId: assigneeId } } } : {}),
-        },
-        include: taskInclude,
-        orderBy: { updatedAt: 'desc' },
-        take: MAX_TASKS,
-      });
-      // Both filters again (a narrower projectId never widens the scope).
-      return rows.filter((t) => projectIds === null || projectIds.includes(t.projectId)).map(toTask);
+      // 1.51.1 (speed): the same read asked again while it runs (the Dashboard brief's three questions at once) shares
+      // it — nothing is kept once it has answered, so every later question reads afresh.
+      const key = JSON.stringify([projectIds, projectId ?? null, assigneeId ?? null]);
+      const running = tasksInFlight.get(key);
+      if (running) return (await running).slice();
+      const read = readTasks(projectIds, projectId, assigneeId).finally(() => tasksInFlight.delete(key));
+      tasksInFlight.set(key, read);
+      return (await read).slice();
     },
 
     async findTask(projectIds, keyOrId) {

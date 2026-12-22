@@ -163,19 +163,27 @@ export function createTrainingFinish(ctx: TrainingContext) {
    */
   async function recordModules(userId: string, courseId: string, state: PairState): Promise<{ id: string; title: string } | null> {
     const since = cycleStart(state.enrolment);
-    let first: { id: string; title: string } | null = null;
-    for (const u of state.units) {
-      if (u.status !== 'DONE' || u.unitId === OTHER_UNIT) continue;
-      const doneAt = u.doneAt ?? ctx.clock();
-      let wrote = 0;
-      if (u.recordedAt === null) {
-        wrote = (await prisma.trainingModuleDone.createMany({ data: [{ userId, courseId, moduleId: u.unitId, doneAt, via: 'LEARNED' }], skipDuplicates: true })).count;
-      } else if (since && u.recordedAt.getTime() < since.getTime()) {
-        wrote = (await prisma.trainingModuleDone.updateMany({ where: { userId, moduleId: u.unitId, doneAt: { lt: since } }, data: { doneAt, via: 'LEARNED' } })).count;
-      }
-      if (wrote > 0 && !first) first = { id: u.unitId, title: u.unit.title };
-    }
-    return first;
+    const due = state.units.filter((u) => u.status === 'DONE' && u.unitId !== OTHER_UNIT && (u.recordedAt === null || (since && u.recordedAt.getTime() < since.getTime())));
+    if (due.length === 0 || !state.enrolment) return null;
+    const enrolmentId = state.enrolment.id;
+    // 1.51.1: one at a time per person and course (the enrolment row locked, as the certificates are) — two settles at
+    // once (two tabs, a double click) never both report a module done, each naming a different one.
+    return withRowLock(
+      prisma,
+      (tx) => tx.$queryRaw`SELECT id FROM training_enrolments WHERE id = ${enrolmentId} FOR UPDATE`,
+      async (tx) => {
+        let first: { id: string; title: string } | null = null;
+        for (const u of due) {
+          const doneAt = u.doneAt ?? ctx.clock();
+          const wrote =
+            u.recordedAt === null
+              ? (await tx.trainingModuleDone.createMany({ data: [{ userId, courseId, moduleId: u.unitId, doneAt, via: 'LEARNED' }], skipDuplicates: true })).count
+              : (await tx.trainingModuleDone.updateMany({ where: { userId, moduleId: u.unitId, doneAt: { lt: since! } }, data: { doneAt, via: 'LEARNED' } })).count;
+          if (wrote > 0 && !first) first = { id: u.unitId, title: u.unit.title };
+        }
+        return first;
+      },
+    );
   }
 
   /**

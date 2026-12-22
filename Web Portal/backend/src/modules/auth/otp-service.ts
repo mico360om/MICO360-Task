@@ -67,6 +67,8 @@ export interface OtpServiceDeps {
   /** Runs the code issue + email off the request path, so known and unknown accounts answer alike. */
   runInBackground?: (task: () => Promise<void>) => void;
   logger?: OtpLogger;
+  /** Security audit 1.51.1: wrong codes allowed in 24 hours (default 20). */
+  maxFailuresPerDay?: number;
   now?: () => Date;
   /** Companies: the person's company brand on the email (their primary company's name, logo and sender name). */
   emailOptions?: (userId: string) => Promise<TemplateOptions | undefined>;
@@ -81,6 +83,8 @@ const getDummyHash = () => (dummyHash ??= hashOtp(generateOtpCode(8)));
 export function createOtpService(deps: OtpServiceDeps) {
   const limits = deps.requestLimits ?? { perMinute: 1, perHour: 5 };
   const maxFailuresPerHour = deps.maxFailuresPerHour ?? 10;
+  // Security audit 1.51.1: and per day, so slow guessing around the clock stops too.
+  const maxFailuresPerDay = deps.maxFailuresPerDay ?? 20;
   const now = deps.now ?? (() => new Date());
   const runInBackground =
     deps.runInBackground ??
@@ -158,6 +162,8 @@ export function createOtpService(deps: OtpServiceDeps) {
     // Guesses are capped per account, not just per code — requesting new codes doesn't reset it.
     const failures = await deps.otps.countFailuresSince(user.id, new Date(now().getTime() - HOUR));
     if (failures >= maxFailuresPerHour) throw new TooManyOtpAttemptsError('Too many incorrect codes. Try again in an hour or reset your password.');
+    const today = await deps.otps.countFailuresSince(user.id, new Date(now().getTime() - 24 * HOUR));
+    if (today >= maxFailuresPerDay) throw new TooManyOtpAttemptsError('Too many incorrect codes today. Sign in with your password, reset it, or try again tomorrow.');
 
     const otp = await deps.otps.findActiveForUser(user.id);
     if (!otp) throw new InvalidOtpError();

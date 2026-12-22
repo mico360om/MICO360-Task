@@ -32,6 +32,8 @@ import {
   type Priority,
   type ProjectLookup,
   type TaskListFilter,
+  type TaskLiteRow,
+  type TaskListOptions,
   type TaskListPage,
   type TaskRecord,
   type TaskRepository,
@@ -425,13 +427,18 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     }
   }
 
-  async function listTasks(filter: TaskListFilter = {}): Promise<TaskRecord[]> {
-    return tasks.list(filter);
+  async function listTasks(filter: TaskListFilter = {}, opts?: TaskListOptions): Promise<TaskRecord[]> {
+    return opts ? tasks.list(filter, opts) : tasks.list(filter);
   }
 
   /** 1.34.1 (review 7 Dec 2026, row 18): one sorted page and the total, from the database; null when it can't. */
   async function listTasksPage(filter: TaskListFilter, page: TaskListPage): Promise<{ rows: TaskRecord[]; total: number } | null> {
     return tasks.listPage ? tasks.listPage(filter, page) : null;
+  }
+
+  /** 1.51.1 (speed): the first-pass rows (TaskRepository.listLite); null when the store can't give them. */
+  async function listTasksLite(filter: TaskListFilter): Promise<TaskLiteRow[] | null> {
+    return tasks.listLite ? tasks.listLite(filter) : null;
   }
 
   async function getTask(id: string): Promise<TaskRecord> {
@@ -774,7 +781,7 @@ export function createTaskService({ tasks, projects, now = () => new Date(), tim
     await tasks.reorderInColumn(columnId, orderedIds);
   }
 
-  return { createTask, findByClientId, listTasks, listTasksPage, getTask, getColumn, updateTask, updateTaskWithBase, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
+  return { createTask, findByClientId, listTasks, listTasksPage, listTasksLite, getTask, getColumn, updateTask, updateTaskWithBase, moveTask, approveTask, sendBackTask, withdrawApproval, deleteTask, reorderColumn, timeZone };
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;
