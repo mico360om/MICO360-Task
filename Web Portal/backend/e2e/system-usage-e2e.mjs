@@ -78,6 +78,8 @@ const GB = 1024 ** 3;
 const admin = await login('admin');
 const sara = await login('sara');
 const omar = await login('omar');
+// "Complete your profile" opens by itself once for each account: have it done with, so it never covers this page.
+for (const s of [admin, sara, omar]) await api(s, 'POST', '/users/me/profile-setup/shown', {});
 const setLocale = (session, locale) => api(session, 'PUT', '/users/me/preferences', { locale });
 await setLocale(admin, 'en');
 const stamp = Date.now().toString(36).slice(-4).toUpperCase();
