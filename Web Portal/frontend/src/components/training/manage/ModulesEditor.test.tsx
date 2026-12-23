@@ -159,7 +159,7 @@ describe('Course editor: modules', () => {
     expect(features).toContain('Reports');
     expect(features).not.toContain('Client portal');
     const groups = within(dialog).getByRole('group', { name: 'Groups' });
-    expect(within(groups).getAllByRole('checkbox').map((c) => c.closest('label')!.textContent)).toEqual(['All staff', 'Administrators', 'Employees', 'People who run a project', 'Training managers']);
+    expect(within(groups).getAllByRole('checkbox').map((c) => c.closest('label')!.textContent)).toEqual(['All staff', 'Administrators', 'Employees', 'People who run a project', 'Training managers', 'Managers', 'Appreciation managers', 'People in monthly reports']);
     expect(within(groups).getByRole('checkbox', { name: 'All staff' })).toBeChecked();
     await userEvent.selectOptions(feature, 'reports');
     await userEvent.click(within(groups).getByRole('checkbox', { name: 'Administrators' }));
