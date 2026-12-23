@@ -1,8 +1,10 @@
 import type { ApiClient } from '../lib/api-client';
 
-/** nightly / weekly: kept by the 7 + 4 rule; manual: one of the 3 newest made with Back up now. */
-export type BackupKind = 'nightly' | 'weekly' | 'manual';
-export type BackupTrigger = 'NIGHTLY' | 'MANUAL';
+/** nightly / weekly: kept by the chosen counts; manual: made with Back up now; safety: made just before a restore. */
+export type BackupKind = 'nightly' | 'weekly' | 'manual' | 'safety';
+export type BackupTrigger = 'NIGHTLY' | 'MANUAL' | 'SAFETY';
+/** OK: every table and file matches; DAMAGED: it can't be restored; KEY: locked with a different backup key. */
+export type CopyCheckStatus = 'OK' | 'DAMAGED' | 'KEY';
 
 export interface BackupCopy {
   id: string;
@@ -15,6 +17,44 @@ export interface BackupCopy {
   /** The Google Drive copy: null when Drive wasn't connected for it. */
   drive: 'UPLOADED' | 'FAILED' | 'SKIPPED' | null;
   driveError: string | null;
+  /** When the copy was last read back against its checksums and how it went; null: never checked. */
+  check?: { at: string; status: CopyCheckStatus; error: string | null } | null;
+  /** It is being checked right now. */
+  checking?: boolean;
+}
+
+export type BackupFrequency = 'daily' | '12h' | '6h' | 'weekly';
+
+/** Admin → Backups → Settings. */
+export interface BackupSettingsValue {
+  automatic: boolean;
+  frequency: BackupFrequency;
+  /** The start hour, 0–23, company time. */
+  hour: number;
+  /** For "once a week": 0 = Sunday … 6 = Saturday. */
+  weekDay: number;
+  keepDaily: number;
+  keepWeekly: number;
+  keepManual: number;
+  driveCopy: boolean;
+  notifySuccess: boolean;
+}
+
+export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck';
+
+export interface RestoreRun {
+  id: string;
+  copyId: string;
+  copyFileName: string;
+  copyCreatedAt: string;
+  byName: string;
+  startedAt: string;
+  finishedAt: string | null;
+  state: RestoreState;
+  error: string | null;
+  safetyFileName: string | null;
+  /** Today's files from before the restore are still kept aside (7 days). */
+  filesKeptAside: boolean;
 }
 
 export interface BackupOverview {
@@ -27,6 +67,11 @@ export interface BackupOverview {
   spaceWarning: string | null;
   encrypted: boolean;
   nightly: { enabled: boolean; hour: number; timeZone: string };
+  settings?: BackupSettingsValue;
+  /** When the next automatic copy starts (null: automatic copies are off). */
+  nextRunAt?: string | null;
+  /** About how much room the chosen numbers of copies need (bytes null: no copy yet). */
+  estimate?: { copies: number; bytes: number | null; freeBytes: number | null };
   running: { id: string; trigger: BackupTrigger; startedAt: string } | null;
   lastSuccess: { at: string; sizeBytes: number } | null;
   /** "Last night's backup failed: …" and the like. */
@@ -36,9 +81,11 @@ export interface BackupOverview {
   keptBytes: number;
   /** `stored`: a connection is kept (also one this server can't use, being without the Google settings). */
   drive: { configured: boolean; connected: boolean; stored: boolean; email: string | null; connectedAt: string | null; problem: string | null; warning: string | null };
+  /** The restore under way (or stuck) and the restores before it, newest first. */
+  restore?: { current: RestoreRun | null; history: RestoreRun[] };
 }
 
-/** System Settings → Backups (administrators only). */
+/** Admin → Backups (administrators only). */
 export function backupsApi(client: ApiClient) {
   return {
     overview: () => client.get<{ data: BackupOverview }>('/backups').then((r) => r.data),
@@ -48,5 +95,10 @@ export function backupsApi(client: ApiClient) {
     /** Google's page to allow the connection. */
     connectDrive: () => client.post<{ data: { url: string } }>('/backups/google/connect').then((r) => r.data.url),
     disconnectDrive: () => client.del('/backups/google'),
+    saveSettings: (settings: BackupSettingsValue) => client.put<{ data: BackupSettingsValue }>('/backups/settings', settings).then((r) => r.data),
+    /** Check this copy: starts reading it back against its checksums (the overview shows the result). */
+    check: (id: string) => client.post<{ data: { started: boolean } }>(`/backups/${encodeURIComponent(id)}/check`).then((r) => r.data),
+    /** One-click Restore, confirmed with the word RESTORE and the administrator's own password. */
+    restore: (input: { copyId: string; word: string; password: string }) => client.post<{ data: RestoreRun }>('/backups/restore-now', input).then((r) => r.data),
   };
 }

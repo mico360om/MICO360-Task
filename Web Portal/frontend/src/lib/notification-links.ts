@@ -35,6 +35,8 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   if (type === 'sms-settings') return { kind: 'path', to: '/admin/settings/sms' };
   // 23 Dec 2026: the hosting space crossed 80% or 90% (administrators): the System Usage page.
   if (type === 'system-usage') return { kind: 'path', to: '/admin/system-usage' };
+  // Backup and recovery (23 Dec 2026): a backup failed or was made, a restore started, finished or failed.
+  if (type === 'backups') return { kind: 'path', to: '/admin/backups' };
   if (type === 'appreciation') return { kind: 'path', to: '/dashboard' };
   // Birthdays (20 Dec 2026): your greeting opens the Dashboard (the cake); the daily list, Today's birthdays.
   if (type === 'birthday') return { kind: 'path', to: '/dashboard' };

@@ -75,6 +75,7 @@ describe('the left menu, role by role', () => {
         'Meeting rooms: Manage rooms, Room approvals',
         'AI Management',
         'System Usage',
+        'Backups',
         'System Settings',
       ],
     });

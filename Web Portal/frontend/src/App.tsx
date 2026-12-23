@@ -15,6 +15,7 @@ import { loadWithRecovery, pageUpdateWatcher } from './lib/update-recovery';
 import { RoomsGate } from './components/rooms-switch/RoomsGate';
 import { TabOfflineGate } from './components/offline/NeedsInternet';
 import { ImpersonationBar, ImpersonationNotice } from './components/impersonation/ImpersonationBar';
+import { SiteRestoringScreen } from './components/SiteRestoringScreen';
 import { useLanguageGate } from './lib/i18n/preview';
 import { t } from './lib/i18n';
 
@@ -73,6 +74,7 @@ const AuditPage = lazyPage(() => import('./pages/AuditPage'), 'AuditPage');
 // 1.22.4: System Settings → Error log (administrators).
 const ErrorLogPage = lazyPage(() => import('./pages/ErrorLogPage'), 'ErrorLogPage');
 const SystemUsagePage = lazyPage(() => import('./pages/SystemUsagePage'), 'SystemUsagePage');
+const BackupsPage = lazyPage(() => import('./pages/BackupsPage'), 'BackupsPage');
 const SystemSettingsPage = lazyPage(() => import('./pages/SystemSettingsPage'), 'SystemSettingsPage');
 const NotificationSchedulingPage = lazyPage(() => import('./pages/NotificationSchedulingPage'), 'NotificationSchedulingPage');
 const AiSettingsPage = lazyPage(() => import('./pages/AiSettingsPage'), 'AiSettingsPage');
@@ -359,6 +361,8 @@ export function App() {
               <Route path="/admin/error-log" element={<ErrorLogPage />} />
               {/* System Usage & Storage (23 Dec 2026): the hosting space and what uses it. */}
               <Route path="/admin/system-usage" element={<SystemUsagePage />} />
+              {/* Backup and recovery (23 Dec 2026): copies, settings, Check this copy and one-click Restore. */}
+              <Route path="/admin/backups" element={<BackupsPage />} />
               <Route path="/admin/users" element={<UsersPage />} />
               <Route path="/admin/companies" element={<CompaniesPage />} />
               <Route path="/admin/guests" element={<GuestContactsPage />} />
@@ -382,6 +386,8 @@ export function App() {
       {/* Sign in as (12 Dec 2026): the red bar on every page while an administrator is signed in as someone. */}
       <ImpersonationBar />
       <ImpersonationNotice />
+      {/* Backup and recovery (23 Dec 2026): "The site is being restored" over every page while a restore runs. */}
+      <SiteRestoringScreen />
       <TabOfflineGate path={pathname}>{routes}</TabOfflineGate>
       {/* Arabic version: the account’s language, followed on the staff site (its code loads then). */}
       {followAccountLanguage ? (

@@ -95,6 +95,7 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'admin-settings', label: 'System Settings', to: '/admin/settings', keywords: ['system', 'admin', 'config'], admin: true },
   { id: 'admin-notifications', label: 'Notification & Scheduling', to: '/admin/settings/notifications', keywords: ['reminders', 'holidays', 'working days', 'working hours', 'quiet hours', 'escalation', 'schedule', 'admin'], admin: true },
   { id: 'admin-system-usage', label: 'System Usage', to: '/admin/system-usage', keywords: ['storage', 'disk', 'space', 'hosting', 'usage'], admin: true },
+  { id: 'admin-backups', label: 'Backups', to: '/admin/backups', keywords: ['backup', 'restore', 'copy', 'recovery', 'google drive'], admin: true },
   { id: 'admin-error-log', label: 'Error Log', to: '/admin/error-log', keywords: ['errors', 'logs'], admin: true },
   { id: 'admin-audit', label: 'Audit Logs', to: '/admin/audit', keywords: ['audit', 'logs', 'admin'], admin: true },
 ];

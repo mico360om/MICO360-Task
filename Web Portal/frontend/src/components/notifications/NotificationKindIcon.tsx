@@ -13,6 +13,8 @@ interface KindLook {
 }
 
 const SPARKLE = <><path d="M12 3l1.8 4.9L19 9.7l-5.2 1.8L12 16.4l-1.8-4.9L5 9.7l5.2-1.8z" /><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z" /></>;
+/** A clock with an arrow going back round it (the Backups menu item's own picture). */
+const BACKUP_PATHS = <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v4h4" /><path d="M12 8v4l3 2" /></>;
 
 const CAKE = <><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" /><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" /><path d="M2 21h20M7 8v3M12 8v3M17 8v3" /><path d="M7 4h.01M12 4h.01M17 4h.01" /></>;
 
@@ -55,6 +57,9 @@ const LOOKS: Record<string, KindLook> = {
   MICO_AI_ANSWER: { id: 'ai', name: msg('MICO AI answer'), tone: 'text-brand bg-brand/10', paths: SPARKLE },
   // 23 Dec 2026: the hosting space is 80% or 90% full (administrators).
   STORAGE_SPACE: { id: 'storage-space', name: msg('Hosting space'), tone: 'text-warning bg-warning-soft', paths: <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></> },
+  // Backup and recovery (23 Dec 2026): a backup failed (or was made); a restore started, finished or failed.
+  BACKUP: { id: 'backup', name: msg('Backups'), tone: 'text-warning bg-warning-soft', paths: BACKUP_PATHS },
+  BACKUP_RESTORE: { id: 'backup-restore', name: msg('Restore'), tone: 'text-danger bg-danger-soft', paths: BACKUP_PATHS },
   // 12 Dec 2026: the SMS gateway phone went offline (or is back online).
   SMS_PHONE: { id: 'sms-phone', name: msg('SMS phone'), tone: 'text-warning bg-warning-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></> },
   // 12 Dec 2026: a Super Urgent SMS didn't reach the person (to the task's managers).

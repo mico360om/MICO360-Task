@@ -121,6 +121,11 @@ export interface ApiClientOptions {
    */
   onDatabaseBusy?: (err: ApiError) => void;
   /**
+   * Backup and recovery (23 Dec 2026): the server answered SITE_RESTORING (503 — an administrator is restoring a
+   * backup and the site is paused); the app shows "The site is being restored" over the page until it is back.
+   */
+  onSiteRestoring?: () => void;
+  /**
    * 1.23.23: a read (GET, HEAD) whose connection dropped on the way — the fetch failed, not an abort — is
    * tried again: up to READ_TRIES tries in all, about 400 ms and then about 1.2 s apart, only while the page
    * is on screen and the browser isn't offline. A change is never sent twice. On by default; `false` turns it
@@ -200,6 +205,8 @@ export interface RequestDone {
 
 /** The code the server answers a database blip with (lib/db-connection.ts there). */
 export const DATABASE_BUSY_CODE = 'DATABASE_BUSY';
+/** The code the server answers with while a backup is being restored (lib/maintenance.ts there). */
+export const SITE_RESTORING_CODE = 'SITE_RESTORING';
 
 export interface RequestOptions {
   /** Extra request headers, e.g. `Idempotency-Key` on a replay-safe POST. */
@@ -301,7 +308,7 @@ function refuseOffline(): void {
   if (needsInternetNow()) throw new NeedsInternetError();
 }
 
-export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthorized, getUserId, getHeaders, onCompanyGone, onRefused, onRequestDone, onDatabaseBusy, pageMark, networkRetry }: ApiClientOptions): SessionApiClient {
+export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthorized, getUserId, getHeaders, onCompanyGone, onRefused, onRequestDone, onDatabaseBusy, onSiteRestoring, pageMark, networkRetry }: ApiClientOptions): SessionApiClient {
   const clock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   /** 1.23.23: how a dropped read is tried again (null: never). */
   const retry =
@@ -360,6 +367,13 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   /** 1.23.1: an error answer, told to onDatabaseBusy first when it is the database being away (never in its way). */
   const failure = (status: number, text: string): ApiError => {
     const err = errorFrom(status, text);
+    if (err.code === SITE_RESTORING_CODE) {
+      try {
+        onSiteRestoring?.();
+      } catch {
+        // Saying it across the page must never change what the caller gets.
+      }
+    }
     if (err.code === DATABASE_BUSY_CODE) {
       try {
         onDatabaseBusy?.(err);

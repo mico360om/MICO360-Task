@@ -3,6 +3,7 @@ import { COMPANY_HEADER, companyHeaders } from '../lib/companies';
 import { readStoredSession, useAuthStore, type Session } from '../stores/auth-store';
 import { useCompanyStore } from '../stores/company-store';
 import { PROJECT_ARCHIVED_CODE, useArchivedNoticeStore } from '../stores/archived-notice-store';
+import { useSiteRestoringStore } from '../stores/site-restoring-store';
 import { useDatabaseBusyStore } from '../stores/database-busy-store';
 import { mayRetryRequest, noteRequest, pageMark } from '../lib/error-reporting';
 import { noteManagerViewRefusal } from '../stores/manager-view-store';
@@ -267,4 +268,6 @@ export const apiClient = createApiClient({
   onDatabaseBusy: (err) => {
     if (err.message) useDatabaseBusyStore.getState().show(err.message);
   },
+  // Backup and recovery: the site is paused while a backup is restored — said over the whole page.
+  onSiteRestoring: () => useSiteRestoringStore.getState().show(),
 });

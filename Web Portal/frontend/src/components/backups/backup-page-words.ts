@@ -1,0 +1,56 @@
+import type { BackupCopy, BackupFrequency, BackupSettingsValue, RestoreState } from '../../api/backups';
+import { msg, t } from '../../lib/i18n';
+import { weekdayText } from '../../lib/i18n/day-words-l10n';
+
+/** Plain words for Admin → Backups. */
+
+export const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: msg('Automatic'), weekly: msg('Weekly'), manual: msg('Back up now'), safety: msg('Safety backup') };
+
+export const FREQUENCY_LABEL: Record<BackupFrequency, string> = {
+  daily: msg('Once a day'),
+  '12h': msg('Every 12 hours'),
+  '6h': msg('Every 6 hours'),
+  weekly: msg('Once a week'),
+};
+export const FREQUENCIES: BackupFrequency[] = ['daily', '12h', '6h', 'weekly'];
+
+export const hourText = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
+
+/** 4 Jan 2026 is a Sunday: day 0. */
+export const weekDayName = (day: number): string => weekdayText(new Date(Date.UTC(2026, 0, 4 + day, 12)), 'UTC', 'long');
+
+/** The hours of the day a copy starts at (the server's own rule: nightly-schedule.ts slotHours). */
+export function startHours(settings: Pick<BackupSettingsValue, 'frequency' | 'hour'>): number[] {
+  const step = settings.frequency === '12h' ? 12 : settings.frequency === '6h' ? 6 : 24;
+  const hours: number[] = [];
+  for (let h = settings.hour % step; h < 24; h += step) hours.push(h);
+  return hours;
+}
+
+/** "Once a day at 02:00", "Every 6 hours: 02:00, 08:00, 14:00, 20:00", "Once a week, on Friday at 02:00". */
+export function scheduleSummary(s: BackupSettingsValue): string {
+  if (!s.automatic) return t('Automatic backups are off.');
+  if (s.frequency === 'weekly') return t('Once a week, on {day} at {time}', { day: weekDayName(s.weekDay), time: hourText(s.hour) });
+  if (s.frequency === 'daily') return t('Once a day at {time}', { time: hourText(s.hour) });
+  const times = startHours(s).map(hourText).join(', ');
+  return s.frequency === '12h' ? t('Every 12 hours: {times}', { times }) : t('Every 6 hours: {times}', { times });
+}
+
+export const RESTORE_STATE_LABEL: Record<RestoreState, string> = {
+  checking: msg('Checking the copy'),
+  'safety-backup': msg('Making a safety backup'),
+  paused: msg('Pausing the site'),
+  restoring: msg('Restoring'),
+  verifying: msg('Checking the restored data'),
+  done: msg('Restored'),
+  refused: msg('Not started'),
+  'rolling-back': msg('Undoing the restore'),
+  'rolled-back': msg('Failed and undone'),
+  stuck: msg('Stuck'),
+};
+
+export const restoreTone = (state: RestoreState): 'success' | 'warning' | 'danger' | 'info' =>
+  state === 'done' ? 'success' : state === 'refused' ? 'warning' : state === 'rolled-back' || state === 'stuck' ? 'danger' : 'info';
+
+/** The word an administrator types to confirm a restore (the server checks it too). */
+export const RESTORE_WORD = 'RESTORE';

@@ -354,6 +354,14 @@ const GUEST_CONTACTS_ICON = (
  * arrow leading out. Kept out of `I`, the icon set the Android app copies (its menu has no such page).
  */
 /** System Usage & Storage (23 Dec 2026): a storage drum with a level mark. */
+/** A clock with an arrow going back round it: bring a copy back. */
+const BACKUPS_ICON = (
+  <>
+    <path d="M3 12a9 9 0 1 0 3-6.7" />
+    <path d="M3 4v4h4" />
+    <path d="M12 8v4l3 2" />
+  </>
+);
 const SYSTEM_USAGE_ICON = (
   <>
     <ellipse cx="12" cy="6" rx="7" ry="3" />
@@ -452,6 +460,8 @@ const ADMIN: NavItem[] = [
   },
   { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
   { label: msg('System Usage'), to: '/admin/system-usage', icon: SYSTEM_USAGE_ICON },
+  // Backup and recovery (23 Dec 2026): the copies, their settings, Check this copy and Restore.
+  { label: msg('Backups'), to: '/admin/backups', icon: BACKUPS_ICON },
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
 

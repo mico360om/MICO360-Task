@@ -1,0 +1,425 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { BackupsPage } from './BackupsPage';
+import type { BackupOverview, BackupSettingsValue, RestoreRun } from '../api/backups';
+import { useAuthStore } from '../stores/auth-store';
+
+const MB = 1024 * 1024;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const COPY = (over: Partial<BackupOverview['copies'][number]> = {}): BackupOverview['copies'][number] => ({
+  id: 'c1',
+  fileName: 'mico360-tasks-backup-2026-10-30-0201-aaaaaa.tar.gz',
+  createdAt: '2026-10-29T22:01:00.000Z',
+  sizeBytes: 24 * MB,
+  kind: 'nightly',
+  trigger: 'NIGHTLY',
+  encrypted: false,
+  drive: null,
+  driveError: null,
+  check: { at: '2026-10-29T22:02:00.000Z', status: 'OK', error: null },
+  checking: false,
+  ...over,
+});
+const SETTINGS: BackupSettingsValue = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false };
+const RUN = (over: Partial<RestoreRun> = {}): RestoreRun => ({
+  id: 'r1',
+  copyId: 'c1',
+  copyFileName: 'mico360-tasks-backup-2026-10-30-0201-aaaaaa.tar.gz',
+  copyCreatedAt: '2026-10-29T22:01:00.000Z',
+  byName: 'Hana Test',
+  startedAt: '2026-10-30T06:00:00.000Z',
+  finishedAt: '2026-10-30T06:04:00.000Z',
+  state: 'done',
+  error: null,
+  safetyFileName: 'mico360-tasks-backup-2026-10-30-1000-bbbbbb.tar.gz',
+  filesKeptAside: true,
+  ...over,
+});
+
+function overview(over: Partial<BackupOverview> = {}): BackupOverview {
+  return {
+    folder: '/home/u/mico360-data/backups',
+    folderWarning: null,
+    keyWarning: null,
+    spaceWarning: null,
+    encrypted: true,
+    nightly: { enabled: true, hour: 2, timeZone: 'Asia/Muscat' },
+    settings: SETTINGS,
+    nextRunAt: '2026-10-30T22:00:00.000Z',
+    estimate: { copies: 14, bytes: 14 * 24 * MB, freeBytes: 10 * 1024 * MB },
+    running: null,
+    lastSuccess: { at: '2026-10-29T22:01:00.000Z', sizeBytes: 24 * MB },
+    warning: null,
+    copies: [COPY(), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z', kind: 'weekly', sizeBytes: 20 * MB, check: null })],
+    keptBytes: 44 * MB,
+    drive: { configured: true, connected: false, stored: false, email: null, connectedAt: null, problem: null, warning: null },
+    restore: { current: null, history: [] },
+    ...over,
+  };
+}
+
+let current: BackupOverview;
+let requests: { method: string; url: string; body?: unknown }[];
+let restoreReply: () => Response;
+
+beforeEach(() => {
+  current = overview();
+  requests = [];
+  restoreReply = () => json({ data: RUN({ state: 'checking', finishedAt: null }) }, 202);
+  useAuthStore.getState().setSession({ user: { id: 'a1', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url).replace(/^.*\/api\/v1/, '');
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
+      requests.push(body === undefined ? { method, url: u } : { method, url: u, body });
+      if (method === 'GET' && u === '/backups') return json({ data: current });
+      if (method === 'POST' && u === '/backups') {
+        current = { ...current, running: { id: 'r9', trigger: 'MANUAL', startedAt: '2026-10-30T06:00:00.000Z' } };
+        return json({ data: { id: 'r9', status: 'RUNNING', trigger: 'MANUAL', startedAt: '2026-10-30T06:00:00.000Z' } }, 202);
+      }
+      if (method === 'PUT' && u === '/backups/settings') {
+        current = { ...current, settings: body as BackupSettingsValue };
+        return json({ data: body });
+      }
+      if (method === 'POST' && u === '/backups/c2/check') {
+        current = { ...current, copies: current.copies.map((c) => (c.id === 'c2' ? { ...c, checking: true } : c)) };
+        return json({ data: { started: true } }, 202);
+      }
+      if (method === 'POST' && u === '/backups/restore-now') return restoreReply();
+      if (method === 'POST' && u === '/backups/c1/download-link') return json({ data: { url: '/api/v1/backups/download?token=abc' } });
+      if (method === 'POST' && u === '/backups/google/connect') return json({ data: { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' } });
+      if (method === 'DELETE' && u === '/backups/google') {
+        current = { ...current, drive: { ...current.drive, connected: false, stored: false, email: null } };
+        return json({ data: { disconnected: true } });
+      }
+      return json({ error: { code: 'NOT_FOUND', message: 'nope' } }, 404);
+    }),
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+});
+
+function renderIt(props: Partial<Parameters<typeof BackupsPage>[0]> = {}) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <BackupsPage pollMs={20} {...props} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+const section = (name: string) => screen.getByRole('region', { name });
+
+describe('Admin → Backups', () => {
+  it('Status: the last backup, the next automatic one, the copies kept and the newest copy’s check', async () => {
+    renderIt();
+    expect(screen.getByRole('heading', { level: 1, name: 'Backups' })).toBeInTheDocument();
+    const status = within(await screen.findByRole('region', { name: 'Status' }));
+    expect(status.getByText('30 Oct 2026, 02:01')).toBeInTheDocument();
+    expect(status.getByText('31 Oct 2026, 02:00')).toBeInTheDocument();
+    expect(status.getByText('Once a day at 02:00')).toBeInTheDocument();
+    expect(status.getByText('2 copies')).toBeInTheDocument();
+    expect(status.getByText('44 MB on the server')).toBeInTheDocument();
+    expect(status.getByText('Checked (30 Oct 2026, 02:02)')).toBeInTheDocument();
+    expect(status.getByText('Copies are locked with the backup key.')).toBeInTheDocument();
+  });
+
+  it('Copies: each with its kind, size, check and Google Drive state, and its three buttons', async () => {
+    current = overview({
+      drive: { ...overview().drive, connected: true, email: 'owner@gmail.com' },
+      copies: [COPY({ drive: 'UPLOADED' }), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z', kind: 'weekly', drive: 'FAILED', driveError: 'Google Drive is full.', check: null }), COPY({ id: 's1', createdAt: '2026-10-10T08:00:00.000Z', kind: 'safety', trigger: 'SAFETY' })],
+    });
+    renderIt();
+    const rows = within(await screen.findByRole('list', { name: 'Kept copies' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]!).getByText('Automatic')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('24 MB')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Checked (30 Oct 2026, 02:02)')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Sent to Google Drive')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Weekly')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Not checked yet')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Not sent to Google Drive')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText('Safety backup')).toBeInTheDocument();
+    for (const name of ['Check the copy of 30 Oct 2026, 02:01', 'Download the copy of 30 Oct 2026, 02:01', 'Restore the copy of 30 Oct 2026, 02:01']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    expect(screen.getByText('/home/u/mico360-data/backups')).toBeInTheDocument();
+  });
+
+  it('no copies yet', async () => {
+    current = overview({ copies: [], lastSuccess: null, keptBytes: 0, estimate: { copies: 14, bytes: null, freeBytes: null } });
+    renderIt();
+    expect(await screen.findByText('No copies yet. Press Back up now to make one.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Kept copies' })).toBeNull();
+    expect(screen.getByText(/The server keeps up to 14 copies. The space they need is shown after the first copy is made./)).toBeInTheDocument();
+  });
+
+  it('warns plainly: a failed backup, the folder, copies not locked, disk space', async () => {
+    current = overview({ warning: 'Last night’s backup failed: The server’s disk is full.', folderWarning: 'The backup folder is inside the app folder.', keyWarning: 'Backup copies aren’t locked with a backup key.', spaceWarning: 'The backup copies take 6 GB.' });
+    renderIt();
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.map((a) => a.textContent)).toEqual(['Last night’s backup failed: The server’s disk is full.', 'The backup folder is inside the app folder.', 'Backup copies aren’t locked with a backup key.', 'The backup copies take 6 GB.']);
+  });
+
+  it('Back up now: starts a copy, says so, and reads again until it is done', async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }));
+    expect(requests).toContainEqual({ method: 'POST', url: '/backups' });
+    expect(await screen.findByText('Making a copy… It takes a few minutes; you can leave this page.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back up now' })).toHaveAttribute('aria-busy', 'true');
+    // While a copy is made nothing can be restored.
+    expect(screen.getByRole('button', { name: 'Restore the copy of 30 Oct 2026, 02:01' })).toBeDisabled();
+    current = overview({ lastSuccess: { at: '2026-10-30T06:03:00.000Z', sizeBytes: 25 * MB }, copies: [COPY({ id: 'c9', createdAt: '2026-10-30T06:00:00.000Z' }), ...overview().copies] });
+    expect(await screen.findByText('The copy is ready.')).toBeInTheDocument();
+    expect(within(section('Status')).getByText('30 Oct 2026, 10:03')).toBeInTheDocument();
+  });
+
+  it('Check this copy: asks the server, shows "Checking…", then how it went', async () => {
+    renderIt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Check the copy of 17 Oct 2026, 02:01' }));
+    expect(requests).toContainEqual({ method: 'POST', url: '/backups/c2/check' });
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+    current = overview({ copies: [COPY(), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z', kind: 'weekly', check: { at: '2026-10-30T06:10:00.000Z', status: 'DAMAGED', error: 'The backup file is damaged (table tasks does not match its checksum).' } })] });
+    const row = (await screen.findByText('Damaged')).closest('li')!;
+    expect(within(row).getByText('The backup file is damaged (table tasks does not match its checksum).')).toBeInTheDocument();
+    // A damaged copy can't be restored, and says why.
+    const restore = within(row).getByRole('button', { name: 'Restore the copy of 17 Oct 2026, 02:01' });
+    expect(restore).toBeDisabled();
+    expect(restore).toHaveAccessibleDescription('This copy is damaged, so it can’t be restored.');
+  });
+
+  it('a copy locked with a different key can’t be restored either', async () => {
+    current = overview({ copies: [COPY({ check: { at: '2026-10-30T06:10:00.000Z', status: 'KEY', error: 'This copy is locked with a different backup key, so it can’t be opened on this server.' } })] });
+    renderIt();
+    expect(await screen.findAllByText('Locked with a different key')).toHaveLength(2); // the row, and "Newest copy" in Status
+    expect(screen.getByRole('button', { name: 'Restore the copy of 30 Oct 2026, 02:01' })).toBeDisabled();
+  });
+
+  it('Download gets a short-lived link and opens it (the browser saves the file)', async () => {
+    const open = vi.fn();
+    renderIt({ open });
+    await userEvent.click(await screen.findByRole('button', { name: 'Download the copy of 30 Oct 2026, 02:01' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/backups\/download\?token=abc$/)));
+  });
+
+  describe('Settings', () => {
+    it('shows what is saved, and saves what is chosen', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      expect(form.getByRole('checkbox', { name: 'Make backups automatically' })).toBeChecked();
+      expect(form.getByRole('combobox', { name: 'How often' })).toHaveValue('daily');
+      expect(form.getByRole('combobox', { name: 'Start time (Asia/Muscat time)' })).toHaveValue('2');
+      expect(form.getByRole('spinbutton', { name: 'Daily copies' })).toHaveValue(7);
+      expect(form.getByRole('spinbutton', { name: 'Weekly copies' })).toHaveValue(4);
+      expect(form.getByRole('spinbutton', { name: 'Copies made with Back up now' })).toHaveValue(3);
+      expect(form.queryByRole('combobox', { name: 'Day of the week' })).toBeNull();
+      // 14 copies of 24 MB.
+      expect(form.getByText(/The server keeps up to 14 copies: about 336 MB of disk space. Free disk space now: 10 GB./)).toBeInTheDocument();
+
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), '6h');
+      expect(form.getByText('Every 6 hours: 02:00, 08:00, 14:00, 20:00')).toBeInTheDocument();
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'Start time (Asia/Muscat time)' }), '5');
+      expect(form.getByText('Every 6 hours: 05:00, 11:00, 17:00, 23:00')).toBeInTheDocument();
+      await userEvent.clear(form.getByRole('spinbutton', { name: 'Daily copies' }));
+      await userEvent.type(form.getByRole('spinbutton', { name: 'Daily copies' }), '10');
+      expect(form.getByText(/The server keeps up to 17 copies: about 408 MB of disk space./)).toBeInTheDocument();
+      await userEvent.click(form.getByRole('checkbox', { name: 'Tell administrators when a backup is made' }));
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'PUT', url: '/backups/settings', body: { ...SETTINGS, frequency: '6h', hour: 5, keepDaily: 10, notifySuccess: true } }));
+      expect(await form.findByText('Backup settings saved.')).toBeInTheDocument();
+    });
+
+    it('once a week asks for the day', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'weekly');
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'Day of the week' }), '5');
+      expect(form.getByText('Once a week, on Friday at 02:00')).toBeInTheDocument();
+    });
+
+    it('a number out of range is marked, and nothing is saved', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      const daily = form.getByRole('spinbutton', { name: 'Daily copies' });
+      await userEvent.clear(daily);
+      await userEvent.type(daily, '99');
+      expect(daily).toHaveAttribute('aria-invalid', 'true');
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      expect((await form.findByRole('alert')).textContent).toBe('Check the numbers of copies to keep.');
+      expect(requests.some((r) => r.method === 'PUT')).toBe(false);
+    });
+
+    it('warns when the chosen copies need more room than is free', async () => {
+      current = overview({ estimate: { copies: 14, bytes: 14 * 24 * MB, freeBytes: 100 * MB } });
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      expect(form.getByRole('alert').textContent).toContain('That is more than the free space: keep fewer copies.');
+    });
+
+    it('turning automatic backups off greys the schedule', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      await userEvent.click(form.getByRole('checkbox', { name: 'Make backups automatically' }));
+      expect(form.getByRole('combobox', { name: 'How often' })).toBeDisabled();
+      expect(form.getByText('Automatic backups are off.')).toBeInTheDocument();
+    });
+  });
+
+  describe('Restore', () => {
+    const openDialog = async () => {
+      renderIt();
+      const trigger = await screen.findByRole('button', { name: 'Restore the copy of 30 Oct 2026, 02:01' });
+      await userEvent.click(trigger);
+      return { trigger, dialog: await screen.findByRole('alertdialog', { name: 'Restore this copy?' }) };
+    };
+
+    it('the dialog names the copy’s date and what is lost; focus starts in the first field', async () => {
+      const { dialog } = await openDialog();
+      const d = within(dialog);
+      expect(d.getByText('The whole site goes back to how it was on 30 Oct 2026, 02:01.')).toBeInTheDocument();
+      expect(d.getByText('Everything added or changed after that is lost: tasks, comments, files, meetings and people.')).toBeInTheDocument();
+      expect(d.getByText('First a safety backup of today’s data is made. If the restore fails, the safety backup is put back.')).toBeInTheDocument();
+      expect(d.getByText('The site pauses for a few minutes, then everyone signs in again.')).toBeInTheDocument();
+      expect(document.activeElement).toBe(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }));
+      expect(d.getByLabelText(/Your password/)).toHaveAttribute('type', 'password');
+    });
+
+    it('the button stays off until RESTORE is typed exactly and the password is filled in', async () => {
+      const { dialog } = await openDialog();
+      const d = within(dialog);
+      const go = d.getByRole('button', { name: 'Restore this copy' });
+      expect(go).toBeDisabled();
+      await userEvent.type(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }), 'restore');
+      await userEvent.type(d.getByLabelText(/Your password/), 'my password');
+      expect(go).toBeDisabled();
+      expect(d.getByText('Type RESTORE in capital letters.')).toBeInTheDocument();
+      await userEvent.clear(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }));
+      await userEvent.type(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }), 'RESTORE');
+      expect(go).toBeEnabled();
+      expect(requests.some((r) => r.url === '/backups/restore-now')).toBe(false);
+    });
+
+    it('confirmed: sends the copy, the word and the password; the dialog closes and the page says it started', async () => {
+      const { dialog, trigger } = await openDialog();
+      const d = within(dialog);
+      await userEvent.type(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }), 'RESTORE');
+      await userEvent.type(d.getByLabelText(/Your password/), 'my password');
+      current = overview({ restore: { current: RUN({ state: 'safety-backup', finishedAt: null }), history: [] } });
+      await userEvent.click(d.getByRole('button', { name: 'Restore this copy' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'POST', url: '/backups/restore-now', body: { copyId: 'c1', word: 'RESTORE', password: 'my password' } }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(await screen.findByText('Restoring the copy of 30 Oct 2026, 02:01')).toBeInTheDocument();
+      expect(screen.getByText(/Now: Making a safety backup\./)).toBeInTheDocument();
+      // While it runs: no second restore, no backup.
+      expect(trigger).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Back up now' })).toBeDisabled();
+    });
+
+    it('a wrong password is said in the dialog, which stays open; nothing else happens', async () => {
+      restoreReply = () => json({ error: { code: 'FORBIDDEN', message: 'That is not your password. Nothing was changed.' } }, 403);
+      const { dialog } = await openDialog();
+      const d = within(dialog);
+      await userEvent.type(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }), 'RESTORE');
+      await userEvent.type(d.getByLabelText(/Your password/), 'a guess');
+      await userEvent.click(d.getByRole('button', { name: 'Restore this copy' }));
+      expect((await d.findByRole('alert')).textContent).toBe('That is not your password. Nothing was changed.');
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    });
+
+    it('Escape and "Keep today’s data" close it without asking the server, and focus returns to the button', async () => {
+      const { trigger } = await openDialog();
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(document.activeElement).toBe(trigger);
+      await userEvent.click(trigger);
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep today’s data' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(requests.some((r) => r.url === '/backups/restore-now')).toBe(false);
+    });
+
+    it('a stuck restore: says the site is paused and what to do', async () => {
+      current = overview({ restore: { current: RUN({ state: 'stuck', finishedAt: null, error: 'The copy did not read back the same. Putting the safety backup back failed as well: the disk is full.' }), history: [] } });
+      renderIt();
+      const box = await screen.findByText('The restore of the copy of 30 Oct 2026, 02:01 is stuck, and the site is paused.');
+      const alert = within(box.closest('[role="alert"]') as HTMLElement);
+      expect(alert.getByText(/Putting the safety backup back failed as well/)).toBeInTheDocument();
+      expect(alert.getByText('Restart the app from the hosting panel. At start it puts the safety backup back by itself.')).toBeInTheDocument();
+      expect(alert.getByText('mico360-tasks-backup-2026-10-30-1000-bbbbbb.tar.gz')).toBeInTheDocument();
+    });
+
+    it('Restore history: each restore with its copy, who started it and how it ended', async () => {
+      current = overview({ restore: { current: null, history: [RUN(), RUN({ id: 'r0', startedAt: '2026-10-20T06:00:00.000Z', state: 'rolled-back', error: 'The disk failed while the copy was read back.', filesKeptAside: false })] } });
+      renderIt();
+      const rows = within(await screen.findByRole('list', { name: 'Restores so far' })).getAllByRole('listitem');
+      expect(rows).toHaveLength(2);
+      expect(within(rows[0]!).getByText('30 Oct 2026, 10:00')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('Restored')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('Copy of 30 Oct 2026, 02:01 · started by Hana Test')).toBeInTheDocument();
+      expect(within(rows[0]!).getByText('The files from before this restore are kept on the server for 7 days.')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('Failed and undone')).toBeInTheDocument();
+      expect(within(rows[1]!).getByText('The disk failed while the copy was read back.')).toBeInTheDocument();
+    });
+
+    it('no restore yet', async () => {
+      renderIt();
+      expect(await screen.findByText('No copy has been restored on this site yet.')).toBeInTheDocument();
+    });
+  });
+
+  describe('Google Drive', () => {
+    it('not set up on this server: one line, no button', async () => {
+      current = overview({ drive: { configured: false, connected: false, stored: false, email: null, connectedAt: null, problem: null, warning: null } });
+      renderIt();
+      expect(await screen.findByText('Google Drive isn’t set up on this server yet.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Connect Google Drive/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+    });
+
+    it('Connect Google Drive goes to Google’s page', async () => {
+      const open = vi.fn();
+      renderIt({ open });
+      await userEvent.click(await screen.findByRole('button', { name: 'Connect Google Drive' }));
+      await waitFor(() => expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?state=s'));
+    });
+
+    it('connected: names the account; Disconnect asks first', async () => {
+      current = overview({ drive: { configured: true, connected: true, stored: true, email: 'owner@gmail.com', connectedAt: '2026-10-29T10:00:00.000Z', problem: null, warning: null } });
+      renderIt();
+      expect(await screen.findByText('Connected as owner@gmail.com')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Disconnect Google Drive?' });
+      expect(requests.some((r) => r.method === 'DELETE')).toBe(false);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'DELETE', url: '/backups/google' }));
+      expect(await screen.findByRole('button', { name: 'Connect Google Drive' })).toBeInTheDocument();
+    });
+
+    it('a connection that stopped working says so and offers Connect again', async () => {
+      current = overview({ drive: { configured: true, connected: true, stored: true, email: 'owner@gmail.com', connectedAt: '2026-10-29T10:00:00.000Z', problem: 'Google Drive no longer accepts this connection.', warning: 'Google Drive no longer accepts this connection.' } });
+      renderIt();
+      expect(await screen.findByText('Google Drive no longer accepts this connection.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Connect again' })).toBeInTheDocument();
+    });
+
+    it('back from Google (?drive=connected): says how it went, and tidies the address', async () => {
+      window.history.replaceState(null, '', '/admin/backups?drive=connected');
+      renderIt();
+      expect(await screen.findByText('Google Drive is connected. Each new copy will also go there.')).toBeInTheDocument();
+      expect(window.location.search).toBe('');
+    });
+  });
+
+  it('when the overview can’t be read: a plain error with Retry', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: { code: 'FORBIDDEN', message: 'no' } }, 403)));
+    renderIt();
+    expect(await screen.findByText(/Couldn’t load the backups/)).toBeInTheDocument();
+  });
+});
