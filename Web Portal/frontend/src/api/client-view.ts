@@ -101,6 +101,8 @@ export function clientViewApi(link: string, opts: { baseUrl?: string; fetch?: ty
 
   return {
     view: async (): Promise<ClientView> => ((await (await send('/view')).json()) as { data: ClientView }).data,
+    /** The "How to use this page" video's address; null while there is none. */
+    helpVideo: async (): Promise<string | null> => ((await (await send('/help')).json()) as { data?: { videoUrl?: string | null } }).data?.videoUrl ?? null,
     /** `sent: false` (with the seconds to wait) when the same address asked less than a minute ago. */
     requestCode: async (email: string): Promise<CodeRequestAnswer> => {
       const res = await send('/code', { method: 'POST', body: { email } });

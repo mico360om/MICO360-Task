@@ -52,6 +52,8 @@ export interface ClientViewRouteDeps {
   canViewMeeting?: (userId: string, roles: string[], meetingId: string) => Promise<boolean>;
   tasks?: ClientTaskFlags;
   minutes?: ClientMinutesFlags;
+  /** Where "How to use this page" goes: the client course's video for people with only a link (null: none yet). */
+  helpVideo?: () => Promise<string | null>;
   /** A task's history line ("made this visible to the client"). */
   recordActivity?: RecordTaskActivity;
   audit?: AuditService;
@@ -99,6 +101,12 @@ export async function registerClientViewRoutes(app: FastifyInstance, deps: Clien
   // ── The client's page ────────────────────────────────────────────────────
 
   app.get('/client/view', async (req) => ({ data: await service.view(linkOf(req), sessionFrom(req)) }));
+
+  // "How to use this page": only for a real project link, before or after the code. Never an error — the page works without it.
+  app.get('/client/help', async (req) => {
+    const videoUrl = deps.helpVideo && (await service.shareIdOf(linkOf(req))) ? await deps.helpVideo().catch(() => null) : null;
+    return { data: { videoUrl } };
+  });
 
   app.post('/client/code', perIp('client-code', deps.rateLimits?.codesPerMinute ?? 5), async (req, reply) => {
     const { email } = codeBody.parse(req.body ?? {});

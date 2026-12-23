@@ -4433,6 +4433,8 @@ export const STARTER_AR: Record<string, string> = {
     "فيديو: الرسائل النصية وWhatsApp والطقس وسجل البريد الإلكتروني",
   "Video: Monthly reports setup":
     "فيديو: إعداد التقارير الشهرية",
+  "Video: Build and send the management report":
+    "فيديو: إعداد تقرير الإدارة وإرساله",
   "Video: AI Management":
     "فيديو: إدارة الذكاء الاصطناعي",
   "Video: Logs and space: Error Log, Audit Logs, System Usage":

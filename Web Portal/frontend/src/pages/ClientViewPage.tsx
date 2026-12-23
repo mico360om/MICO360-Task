@@ -90,6 +90,19 @@ export function ClientViewScreen({ api }: { api: ClientViewApi }) {
     void load();
   }, [load]);
 
+  // "How to use this page": extra help, so a failed read just means no link.
+  const [helpUrl, setHelpUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    api.helpVideo().then(
+      (url) => on && setHelpUrl(url?.startsWith('https://') ? url : null),
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [api]);
+
   const company = stage.kind === 'ready' ? (stage.view.company ?? null) : null;
 
   return (
@@ -122,6 +135,7 @@ export function ClientViewScreen({ api }: { api: ClientViewApi }) {
         {stage.kind === 'loading' ? (
           <p role="status" className="py-16 text-center text-sm text-ink-2">{tx('Loading…')}</p>
         ) : stage.kind === 'email' || stage.kind === 'code' ? (
+          <>
           <SignIn
             api={api}
             memory={memory}
@@ -137,6 +151,8 @@ export function ClientViewScreen({ api }: { api: ClientViewApi }) {
               void load();
             }}
           />
+          <HelpVideoLink url={helpUrl} className="mt-4 justify-center" />
+          </>
         ) : stage.kind === 'ended' ? (
           // One message for every ended link: replaced, removed, or the project archived or deleted.
           <Notice title={tx('This link no longer works')}>
@@ -150,11 +166,14 @@ export function ClientViewScreen({ api }: { api: ClientViewApi }) {
             </div>
           </Notice>
         ) : (
-          <Project
-            view={stage.view}
-            api={api}
-            onSignedOut={() => setStage({ kind: 'email' })}
-          />
+          <>
+            <HelpVideoLink url={helpUrl} className="mb-3 justify-end" />
+            <Project
+              view={stage.view}
+              api={api}
+              onSignedOut={() => setStage({ kind: 'email' })}
+            />
+          </>
         )}
       </main>
 
@@ -166,6 +185,18 @@ export function ClientViewScreen({ api }: { api: ClientViewApi }) {
         </div>
       </footer>
     </div>
+  );
+}
+
+/** The short video for people with only this link; opens in a new tab, without passing the private address on. */
+function HelpVideoLink({ url, className }: { url: string | null; className: string }) {
+  if (!url) return null;
+  return (
+    <p className={`flex ${className}`}>
+      <a href={url} target="_blank" rel="noopener noreferrer" className="tap inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline-offset-2 hover:underline">
+        {tx('How to use this page (video)')}
+      </a>
+    </p>
   );
 }
 

@@ -162,8 +162,8 @@ afterAll(async () => {
 }, 120_000);
 
 describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)', () => {
-  it('the revision is 11, and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
-    expect(STARTER_REVISION).toBe(11);
+  it('the revision is 12 (revision 11 and one more video lesson), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
+    expect(STARTER_REVISION).toBe(12);
     const [staff, client] = revision10();
     expect(staff!.modules!.map((m) => m.key)).toEqual(MODULES_10);
     expect([...staff!.lessons, ...client!.lessons].filter((l) => l.kind === 'VIDEO').map((l) => l.title)).toEqual(VIDEOS_10);
@@ -209,7 +209,7 @@ describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)
     expect(after.lessons.map((l) => l.title)).toEqual(content.lessons.map((l) => l.title));
     const keyOf = new Map(after.modules.map((m) => [m.id, m.starterKey]));
     expect(after.lessons.map((l) => keyOf.get(l.moduleId ?? ''))).toEqual(content.lessons.map((l) => l.module));
-    expect(after.lessons.filter((l) => l.kind === 'VIDEO')).toHaveLength(41);
+    expect(after.lessons.filter((l) => l.kind === 'VIDEO')).toHaveLength(42);
     // Every lesson that was there is the same row (so its progress, attempts and pasted video link stay).
     for (const [k, id] of idBefore) expect(after.lessons.find((l) => `${l.kind}:${l.title}` === k)?.id, k).toBe(id);
     const appreciations = after.lessons.find((l) => l.kind === 'GUIDE' && l.title === 'Appreciations')!;

@@ -36,14 +36,18 @@ import * as rev11 from './starter-rev11';
  * for every feature that had no lesson (starter-rev11.ts; words only, no pictures yet) and a quiz for each new module.
  * Company Managers now see the Reports module. Every lesson that was there keeps its title, so everyone's progress and
  * certificates stay; the Appreciations guide moves from Admin settings into the new Appreciations module.
+ * 12 (24 Dec 2026): the Management reports video is two — reading it stays where it was, and building and sending it is
+ * a lesson of its own for administrators.
  */
-export const STARTER_REVISION = 11;
+export const STARTER_REVISION = 12;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
 
 /** The client guide, "Client portal basics" (its starter key; 1.23.34 offers it as the portal's Up next). */
 export const CLIENT_GUIDE_KEY = 'starter:portal';
+/** The client course's video for people with only a project link; the shared page's "How to use this page" opens it. */
+export const SHARED_LINK_VIDEO_TITLE = 'Video: A project shared by link';
 
 /** The starter keys 1.23.24 loaded (revision 1): a site that ran it has them, or an administrator deleted them. */
 export const LEGACY_STARTER_KEYS: readonly string[] = [
@@ -1504,7 +1508,7 @@ const portal: StarterCourse = {
   lessons: [
     video('Video: Client portal', 2),
     // Revision 11: a project shared by a link in an email (no account).
-    video('Video: A project shared by link', 1),
+    video(SHARED_LINK_VIDEO_TITLE, 1),
     {
       kind: 'GUIDE',
       title: 'Your project, tasks and minutes',
@@ -1698,7 +1702,7 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
   'module:monthly-reports': [
     video('Video: Monthly reports: write and submit', 2),
     video('Video: Monthly reports: review and approve', 2),
-    video('Video: Management reports', 2),
+    video('Video: Management reports', 1),
     ...rev11.monthlyGuides,
     quiz('Quiz: Monthly reports', rev11.monthlyQuiz),
   ],
@@ -1735,6 +1739,7 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
   ],
   'module:admin-reports-ai': [
     video('Video: Monthly reports setup', 3),
+    video('Video: Build and send the management report', 2),
     video('Video: AI Management', 2),
     ...rev11.adminMonthlyGuides,
     ...rev11.adminAiGuides,

@@ -47,6 +47,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /auth/challenge/resend': 'public',
   'POST /webhooks/mailjet': 'public',
   'GET /client/view': 'public',
+  'GET /client/help': 'public',
   'POST /client/code': 'public',
   'POST /client/verify': 'public',
   'POST /client/sign-out': 'public',

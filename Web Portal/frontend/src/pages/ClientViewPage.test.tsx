@@ -46,6 +46,7 @@ const signInNeeded = () => new ApiError(401, 'CLIENT_SIGN_IN', 'Enter the code w
 function fakeApi(over: Partial<ClientViewApi> = {}): ClientViewApi {
   return {
     view: vi.fn(async () => VIEW),
+    helpVideo: vi.fn(async () => null),
     requestCode: vi.fn(async () => ({ sent: true as const })),
     verify: vi.fn(async () => undefined),
     signOut: vi.fn(async () => undefined),
@@ -475,5 +476,40 @@ describe('the client page — companies', () => {
     fireEvent.error(screen.getByRole('img', { name: 'Alpha Co' }));
     const logos = screen.getAllByRole('img', { name: 'Alpha Co' });
     for (const l of logos) expect(l.getAttribute('src')).not.toContain('gone.png');
+  });
+});
+
+describe('"How to use this page" (24 Dec 2026)', () => {
+  const VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+  const NAME = /How to use this page/;
+
+  it('is on the sign-in card and on the project; it opens the video in a new tab and never passes the private link on', async () => {
+    const helpVideo = vi.fn(async () => VIDEO);
+    show(fakeApi({ helpVideo, view: vi.fn(async () => Promise.reject(signInNeeded())) }));
+    await screen.findByLabelText('Email address');
+    const link = await screen.findByRole('link', { name: NAME });
+    expect(link).toHaveAttribute('href', VIDEO);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    cleanup();
+    show(fakeApi({ helpVideo }));
+    await screen.findByRole('heading', { level: 1, name: 'Rig 7 Inspection' });
+    expect(await screen.findByRole('link', { name: NAME })).toHaveAttribute('href', VIDEO);
+  });
+
+  it('no video, a failed read or an address that isn’t https: no link, and the page is as before', async () => {
+    for (const helpVideo of [vi.fn(async () => null), vi.fn(async () => Promise.reject(new Error('offline'))), vi.fn(async () => 'javascript:alert(1)')]) {
+      show(fakeApi({ helpVideo }));
+      await screen.findByRole('heading', { level: 1, name: 'Rig 7 Inspection' });
+      await waitFor(() => expect(helpVideo).toHaveBeenCalled());
+      expect(screen.queryByRole('link', { name: NAME })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('an ended link shows no help link', async () => {
+    show(fakeApi({ helpVideo: vi.fn(async () => VIDEO), view: vi.fn(async () => Promise.reject(new ApiError(410, 'CLIENT_LINK_ENDED', 'Ended'))) }));
+    await screen.findByText('This link no longer works');
+    expect(screen.queryByRole('link', { name: NAME })).toBeNull();
   });
 });

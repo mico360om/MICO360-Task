@@ -628,7 +628,7 @@ export interface AppDeps extends AuthRouteDeps {
    * Client view: the read-only page a client follows one project on (/client/…, no staff sign-in),
    * and the staff routes that share a project and mark its items "Show to client".
    */
-  clientView?: Pick<ClientViewRouteDeps, 'service' | 'secureCookies' | 'tasks' | 'minutes' | 'rateLimits' | 'onTaskShown'>;
+  clientView?: Pick<ClientViewRouteDeps, 'service' | 'secureCookies' | 'tasks' | 'minutes' | 'rateLimits' | 'onTaskShown' | 'helpVideo'>;
   /** Project and task templates (the Templates page, “Start from a template”, “Save as template”). */
   templateService?: TemplateService;
   /** Inspection checklists: forms, a project's inspections, answers, signing, follow-up tasks, reports. */

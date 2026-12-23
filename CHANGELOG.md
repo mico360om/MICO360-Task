@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Projects shared by link:** the shared page has a "How to use this page (video)" link for clients without an account. It appears once a video link is added to the lesson "Video: A project shared by link" in Client portal basics.
+- **Learning Hub:** the Management reports video is now two: reading a report, and (for administrators) "Build and send the management report".
+
 ## [1.52.0] - 2026-12-23
 
 ### New features

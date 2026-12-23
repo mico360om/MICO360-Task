@@ -215,6 +215,7 @@ import { createPrismaCalendarFeedStore } from './modules/calendar-feed/prisma-ca
 import { createClientAccessService } from './modules/client-view/client-access-service';
 import { createPrismaClientShareStore } from './modules/client-view/prisma-client-share-store';
 import { createPrismaClientViewSource } from './modules/client-view/client-view-source';
+import { sharedLinkVideoUrl } from './modules/training/shared-link-video';
 import { createPrismaClientFlags } from './modules/client-view/prisma-client-flags';
 import { createInspectionService } from './modules/inspections/inspection-service';
 import { createPrismaInspectionStore } from './modules/inspections/prisma-inspection-store';
@@ -4562,6 +4563,7 @@ async function main(): Promise<void> {
       secureCookies: env.NODE_ENV === 'production',
       tasks: clientFlags.tasks,
       minutes: clientFlags.minutes,
+      helpVideo: () => sharedLinkVideoUrl(prisma),
       // 1.23.7: a finished task just shown to clients may be waiting for their sign-off.
       onTaskShown: (taskId) => notices.signOffReady(taskId),
     },

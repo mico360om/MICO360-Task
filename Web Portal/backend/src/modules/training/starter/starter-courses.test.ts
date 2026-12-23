@@ -129,7 +129,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(11);
+    expect(STARTER_REVISION).toBe(12);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -253,7 +253,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     }
   });
 
-  /** The approved plan of 43 videos (23 Dec 2026): its number → the lesson that holds the link, in the course's order. */
+  /** The approved plan of 44 videos (23 Dec 2026; B6 split into B6 and C11 the same evening): its number → the lesson that holds the link, in the course's order. */
   const VIDEO_PLAN: [string, string, number][] = [
     ['A1', 'Video: Getting started', 2],
     ['A2', 'Video: Your Dashboard and My Priorities Today', 2],
@@ -280,7 +280,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     ['B2', 'Video: The Management page', 2],
     ['B4', 'Video: Monthly reports: write and submit', 2],
     ['B5', 'Video: Monthly reports: review and approve', 2],
-    ['B6', 'Video: Management reports', 2],
+    ['B6', 'Video: Management reports', 1],
     ['B3', 'Video: Reports and KPIs', 2],
     ['B7', 'Video: Automatic rules', 2],
     ['B8', 'Video: Manager’s desk: room approvals and birthdays', 2],
@@ -292,6 +292,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     ['C4', 'Video: Notification & Scheduling centre', 3],
     ['C7', 'Video: SMS, WhatsApp, Weather and the email log', 3],
     ['C5', 'Video: Monthly reports setup', 3],
+    ['C11', 'Video: Build and send the management report', 2],
     ['C6', 'Video: AI Management', 2],
     ['C8', 'Video: Logs and space: Error Log, Audit Logs, System Usage', 2],
     ['C9', 'Video: Backups and restore', 2],
@@ -300,10 +301,10 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     ['D2', 'Video: A project shared by link', 1],
   ];
 
-  it('revision 11: one video lesson for each of the plan’s 43 videos; the thirteen from before keep their titles; Meetings start to finish is the long one', () => {
+  it('revisions 11 and 12: one video lesson for each of the plan’s 44 videos; the thirteen from before keep their titles; Meetings start to finish is the long one', () => {
     const videos = STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO'));
     expect(videos.map((l) => l.title)).toEqual(VIDEO_PLAN.map(([, title]) => title));
-    expect(new Set(VIDEO_PLAN.map(([n]) => n)).size).toBe(43);
+    expect(new Set(VIDEO_PLAN.map(([n]) => n)).size).toBe(44);
     for (const [n, title, minutes] of VIDEO_PLAN) if (!BEFORE_11.includes(title)) expect(videos.find((l) => l.title === title)!.minutes, n).toBe(minutes);
     for (const title of BEFORE_11) expect(videos.map((l) => l.title), title).toContain(title);
     expect(lessonsOf('module:meetings')[0]!.minutes).toBe(12);

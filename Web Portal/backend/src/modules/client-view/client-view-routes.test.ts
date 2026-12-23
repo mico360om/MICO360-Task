@@ -55,7 +55,7 @@ interface Fixture {
   settle: () => Promise<void>;
 }
 
-async function makeFixture(opts: { codeLimit?: number; verifyLimit?: number; pdfLimit?: number; secureCookies?: boolean } = {}): Promise<Fixture> {
+async function makeFixture(opts: { codeLimit?: number; verifyLimit?: number; pdfLimit?: number; secureCookies?: boolean; helpVideo?: () => Promise<string | null> } = {}): Promise<Fixture> {
   const invitations: Fixture['invitations'] = [];
   const codes: Fixture['codes'] = [];
   const audited: Fixture['audited'] = [];
@@ -188,6 +188,7 @@ async function makeFixture(opts: { codeLimit?: number; verifyLimit?: number; pdf
     clientView: {
       service,
       secureCookies: opts.secureCookies ?? true,
+      helpVideo: opts.helpVideo,
       tasks: taskFlags,
       minutes: minutesFlags,
       rateLimits: { codesPerMinute: opts.codeLimit ?? 1000, verifiesPerMinute: opts.verifyLimit ?? 1000, pdfsPerMinute: opts.pdfLimit ?? 1000 },
@@ -606,3 +607,32 @@ function routeList(tree: string): { method: string; url: string }[] {
   }
   return out;
 }
+
+describe('GET /client/help — "How to use this page" (24 Dec 2026)', () => {
+  const VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+  const help = (app: FastifyInstance, link?: string) => app.inject({ method: 'GET', url: '/api/v1/client/help', headers: link ? { 'x-client-link': link } : {} });
+  it('with a project link, before any code: the video’s address', async () => {
+    const f = await makeFixture({ helpVideo: async () => VIDEO });
+    const { link } = await shareP1(f);
+    const res = await help(f.app, link);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ data: { videoUrl: VIDEO } });
+  });
+
+  it('without a real project link: nothing, and the lesson isn’t even looked up', async () => {
+    let asked = 0;
+    const f = await makeFixture({ helpVideo: async () => { asked += 1; return VIDEO; } });
+    for (const link of [undefined, 'nope', 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde']) expect((await help(f.app, link)).json()).toEqual({ data: { videoUrl: null } });
+    expect(asked).toBe(0);
+  });
+
+  it('no video yet, or it can’t be read: null, never an error (the page works without it)', async () => {
+    for (const helpVideo of [undefined, async () => null, async () => { throw new Error('database away'); }]) {
+      const f = await makeFixture({ helpVideo });
+      const { link } = await shareP1(f);
+      const res = await help(f.app, link);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ data: { videoUrl: null } });
+    }
+  });
+});

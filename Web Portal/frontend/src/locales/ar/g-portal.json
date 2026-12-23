@@ -160,5 +160,6 @@
   "{role}:": "{role}:",
   "{title} goes back to In progress. Your reason is added as your comment, and the project team is told.": "تعود {title} إلى قيد التنفيذ. يُضاف سببك كتعليق منك، ويُبلَّغ فريق المشروع.",
   "✓ Pass": "✓ مطابق",
-  "✕ Fail": "✕ غير مطابق"
+  "✕ Fail": "✕ غير مطابق",
+  "How to use this page (video)": "كيفية استخدام هذه الصفحة (فيديو)"
 }
