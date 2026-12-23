@@ -157,7 +157,7 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
         <Button size="sm" variant="secondary" loading={downloading} onClick={onDownload} aria-label={t('Download the copy of {when}', { when })} className={COARSE}>
           {t('Download')}
         </Button>
-        <Button size="sm" variant="danger" disabled={Boolean(whyNot)} title={whyNot ?? undefined} onClick={onRestore} aria-label={t('Restore the copy of {when}', { when })} aria-describedby={whyNot && bad ? reasonId : undefined} className={COARSE}>
+        <Button size="sm" variant="secondary" disabled={Boolean(whyNot)} title={whyNot ?? undefined} onClick={onRestore} aria-label={t('Restore the copy of {when}', { when })} aria-describedby={whyNot && bad ? reasonId : undefined} className={`${COARSE} !border-danger/40 !text-danger hover:!bg-danger/5`}>
           {t('Restore')}
         </Button>
       </div>
