@@ -123,6 +123,7 @@ export function AdminRoomsPage() {
   return (
     <div className="w-full">
       <PageHeader
+        eyebrow={tx('Admin')}
         title={tx('Manage rooms')}
         learn="rooms"
         learnFor="admins"

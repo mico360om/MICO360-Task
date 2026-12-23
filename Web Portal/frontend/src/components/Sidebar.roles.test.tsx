@@ -74,6 +74,7 @@ describe('the left menu, role by role', () => {
         'Reporting: Management, Reports, Monthly reports, Management reports, Monthly reports setup',
         'Meeting rooms: Manage rooms, Room approvals',
         'AI Management',
+        'System Usage',
         'System Settings',
       ],
     });

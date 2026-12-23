@@ -73,7 +73,7 @@ export function ArchivedTasksPage() {
           <bdi>{project.name}</bdi>
         </Link>
       ) : null}
-      <PageHeader title={tx('Archived tasks')} subtitle={tx('Hidden from the boards and lists, kept here read-only. Search still finds them. Unarchive one to bring it back.')} />
+      <PageHeader eyebrow={tx('Workspace')} title={tx('Archived tasks')} subtitle={tx('Hidden from the boards and lists, kept here read-only. Search still finds them. Unarchive one to bring it back.')} />
 
       {message ? (
         <p role={message.problem ? 'alert' : 'status'} className={`mb-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm font-medium ${message.problem ? 'bg-danger-soft text-danger' : 'bg-success-soft text-success'}`}>

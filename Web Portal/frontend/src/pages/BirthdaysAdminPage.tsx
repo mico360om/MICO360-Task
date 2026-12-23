@@ -62,7 +62,7 @@ export function BirthdaysAdminPage() {
   const count: Partial<Record<Tab, number>> = d ? { missing: d.counts.missing, private: d.counts.private, greeted: d.sent.length } : {};
   return (
     <div className="w-full" data-birthdays-admin-page>
-      <PageHeader title={t('Birthdays')} subtitle={t('Upcoming birthdays, this year’s greetings and who has no birthday yet.')} />
+      <PageHeader eyebrow={t('Admin')} title={t('Birthdays')} subtitle={t('Upcoming birthdays, this year’s greetings and who has no birthday yet.')} />
       {q.isError ? <LoadError what={t('the birthdays')} onRetry={() => void q.refetch()} /> : null}
       {q.isLoading ? <div className="skeleton h-48 rounded-xl" aria-hidden="true" /> : null}
       {d ? (

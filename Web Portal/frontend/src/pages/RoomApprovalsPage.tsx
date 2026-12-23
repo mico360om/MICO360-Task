@@ -158,6 +158,7 @@ export function RoomApprovalsPage() {
   return (
     <div className="w-full">
       <PageHeader
+        eyebrow={tx('Admin')}
         title={tx('Room approvals')}
         learn="rooms"
         learnFor="admins"

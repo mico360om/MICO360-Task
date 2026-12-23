@@ -62,6 +62,7 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/admin\/ai$/, 'AI Management'],
   [/^\/admin\/audit$/, 'Audit Logs'],
   [/^\/admin\/error-log$/, 'Error Log'],
+  [/^\/admin\/system-usage$/, 'System Usage'],
   [/^\/admin\/users$/, 'User Management'],
   [/^\/admin\/companies$/, 'Companies'],
   [/^\/admin\/guests$/, 'Guest contacts'],
