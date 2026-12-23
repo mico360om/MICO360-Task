@@ -21,6 +21,18 @@ export interface LearnerFacts {
    * Meeting rooms lessons are hidden like the Rooms pages are. Left out: rooms are on.
    */
   roomsOff?: boolean;
+  /**
+   * Dec 2026 (Learning Hub modules for the new videos). A company Manager (role MANAGER, not an administrator): they
+   * have Reports, Management, Automatic rules and room approvals for their companies. Left out: not one.
+   */
+  companyManager?: boolean;
+  /** users.appreciationManager (staff only): they send and schedule appreciations. Left out: not one. */
+  appreciationManager?: boolean;
+  /**
+   * They write or review a monthly report (an active assignment names them, or their company's Managers), or a
+   * management report's list names them — the people the Monthly reports pages are shown to. Left out: not one.
+   */
+  monthlyReports?: boolean;
 }
 
 export interface CourseFacts {
@@ -38,8 +50,10 @@ const EVERY_STAFF_MODULE = new Set(['tasks', 'board', 'meetings', 'calendar', 'p
 /** R1: may this STAFF member see courses of this module? (Clients' courses are decided by the audience.) */
 export function moduleVisible(moduleKey: string, p: LearnerFacts): boolean {
   if (p.client) return false;
-  if (moduleKey === 'reports' || moduleKey === 'admin') return p.admin;
-  if (moduleKey === 'management') return p.admin || p.runsProject;
+  if (moduleKey === 'admin') return p.admin;
+  // Dec 2026 (owner): a company Manager opens Reports and Management, so they see those lessons too.
+  if (moduleKey === 'reports') return p.admin || !!p.companyManager;
+  if (moduleKey === 'management') return p.admin || p.runsProject || !!p.companyManager;
   if (moduleKey === 'rooms') return !p.roomsOff;
   return EVERY_STAFF_MODULE.has(moduleKey);
 }
@@ -48,7 +62,14 @@ export function moduleVisible(moduleKey: string, p: LearnerFacts): boolean {
 export function groupsMatch(roleKeys: readonly string[], p: LearnerFacts): boolean {
   if (roleKeys.length === 0) return true;
   return roleKeys.some(
-    (k) => (k === 'admins' && p.admin) || (k === 'employees' && !p.admin) || (k === 'project-runners' && p.runsProject) || (k === 'training-managers' && p.trainingManager),
+    (k) =>
+      (k === 'admins' && p.admin) ||
+      (k === 'employees' && !p.admin) ||
+      (k === 'project-runners' && p.runsProject) ||
+      (k === 'training-managers' && p.trainingManager) ||
+      (k === 'managers' && !!p.companyManager) ||
+      (k === 'appreciation-managers' && !!p.appreciationManager) ||
+      (k === 'monthly-report-people' && !!p.monthlyReports),
   );
 }
 

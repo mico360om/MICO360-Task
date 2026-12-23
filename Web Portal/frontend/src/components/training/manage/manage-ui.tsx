@@ -30,6 +30,9 @@ export const ROLE_LABELS = wordMap<RoleKey>({
   employees: msg('Employees'),
   'project-runners': msg('People who run a project'),
   'training-managers': msg('Training managers'),
+  managers: msg('Managers'),
+  'appreciation-managers': msg('Appreciation managers'),
+  'monthly-report-people': msg('People in monthly reports'),
 });
 export const TARGET_KIND_LABELS = wordMap<TargetKind | 'PEOPLE'>({ USER: msg('Person'), GROUP: msg('Group'), DEPARTMENT: msg('Department'), COMPANY: msg('Company'), PROJECT: msg('Project'), PEOPLE: msg('People') });
 export const CERTIFICATE_STATUS_LABELS = wordMap<CertificateStatus>({ VALID: msg('Valid'), EXPIRED: msg('Expired'), REVOKED: msg('Revoked') });

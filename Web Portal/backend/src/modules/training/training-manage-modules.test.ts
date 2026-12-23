@@ -49,7 +49,7 @@ describe('a module’s visibility words', () => {
 describe('a course’s “limited to” words', () => {
   it('null for all staff and for every client; else the words', () => {
     expect(courseLimitedTo({ audience: 'STAFF', moduleKey: 'tasks', roleKeys: [], companyIds: [] }, names)).toBeNull();
-    expect(courseLimitedTo({ audience: 'STAFF', moduleKey: 'reports', roleKeys: [], companyIds: [] }, names)).toBe('Admins only');
+    expect(courseLimitedTo({ audience: 'STAFF', moduleKey: 'reports', roleKeys: [], companyIds: [] }, names)).toBe('Admins and Managers');
     expect(courseLimitedTo({ audience: 'STAFF', moduleKey: 'tasks', roleKeys: ['training-managers'], companyIds: [] }, names)).toBe('Training managers only');
     expect(courseLimitedTo({ audience: 'STAFF', moduleKey: 'tasks', roleKeys: [], companyIds: ['A'] }, names)).toBe('All staff · Contoso Engineering');
     expect(courseLimitedTo({ audience: 'CLIENTS', moduleKey: 'portal', roleKeys: [], companyIds: [] }, names)).toBeNull();

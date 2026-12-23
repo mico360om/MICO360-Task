@@ -2,6 +2,9 @@ import type { PrismaClient } from '@prisma/client';
 import { archivedOf } from '../companies/project-archive';
 import { CLIENT_ROLE } from '../clients/client-kind';
 import { ROOMS_SETTING_KEY } from '../rooms/rooms-switch';
+import { isCompanyManagerRoles } from '../auth/company-manager';
+import { createPrismaReportStore } from '../monthly-reports/prisma-report-store';
+import { NO_MONTHLY_FACTS, inMonthlyReports, type MonthlyFacts } from './training-monthly';
 import type { PersonFacts } from './training-targets';
 
 /**
@@ -32,6 +35,7 @@ const USER_SELECT = {
   createdAt: true,
   departmentId: true,
   trainingManager: true,
+  appreciationManager: true,
   reportsToId: true,
   primaryCompanyId: true,
   tourDoneAt: true,
@@ -46,6 +50,20 @@ const chunks = <T,>(list: readonly T[], size = 500): T[][] => {
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;
 };
+
+/**
+ * Monthly reporting as the Learning Hub needs it (Dec 2026): the active assignments, their targets' companies and
+ * every management report's list. The targets are read only when an assignment has its company's Managers review.
+ */
+async function loadMonthlyFacts(prisma: PrismaClient): Promise<MonthlyFacts> {
+  const store = createPrismaReportStore(prisma);
+  const [all, distribution] = await Promise.all([store.assignments(), store.allDistribution()]);
+  const assignments = all.filter((a) => a.active);
+  if (assignments.length === 0 && distribution.length === 0) return NO_MONTHLY_FACTS;
+  const keys = [...new Set(assignments.filter((a) => a.reviewManagers).flatMap((a) => a.targets.map((t) => t.targetKey)))];
+  const targets = keys.length ? await store.targetCompanies(keys) : new Map<string, { companyId: string | null; shared: boolean }>();
+  return { assignments, targets, distribution };
+}
 
 /** People (not deleted) by id, or everyone when `ids` is left out. */
 export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]): Promise<Map<string, PersonRecord>> {
@@ -72,6 +90,7 @@ export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]):
         )
       ).flat()
     : [];
+  const monthly = staffIds.length ? await loadMonthlyFacts(prisma) : NO_MONTHLY_FACTS;
   const live = [...new Map(projects.map((p) => [p.id, p])).values()].filter((p) => !archivedOf(p));
 
   const grants = clientIds.length
@@ -112,6 +131,9 @@ export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]):
         .map((p) => p.id);
     }
     const roles = u.roles.map((r) => r.role.name);
+    // Dec 2026: the Learning Hub's modules for company Managers, Appreciation managers and monthly reporting.
+    const companyManager = !client && isCompanyManagerRoles(roles);
+    const monthlyReports = !client && inMonthlyReports(monthly, { id: u.id, managerCompanyIds: companyManager ? activeCompanies : [] });
     out.set(u.id, {
       id: u.id,
       name: personName(u),
@@ -121,6 +143,9 @@ export async function loadPeople(prisma: PrismaClient, ids?: readonly string[]):
       trainingManager: !client && u.trainingManager,
       runsProject: runProjectIds.length > 0,
       ...(roomsOff && !client ? { roomsOff: true } : {}),
+      ...(companyManager ? { companyManager: true } : {}),
+      ...(!client && u.appreciationManager ? { appreciationManager: true } : {}),
+      ...(monthlyReports ? { monthlyReports: true } : {}),
       companyIds,
       active: u.status === 'ACTIVE',
       departmentId: client ? null : u.departmentId,
