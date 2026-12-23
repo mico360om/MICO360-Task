@@ -38,7 +38,7 @@ export interface SystemEvent {
 /** No backup worked in 26 hours (lastOk: the newest successful backup; null: none yet — nothing to compare). */
 export function noBackupEvent(lastOk: Date | null, now: Date): SystemEvent | null {
   if (!lastOk || now.getTime() - lastOk.getTime() <= NO_BACKUP_MS) return null;
-  return { key: `nobackup:${lastOk.getTime()}`, what: SYSTEM_WORDS.noBackup, path: '/admin/settings#backups' };
+  return { key: `nobackup:${lastOk.getTime()}`, what: SYSTEM_WORDS.noBackup, path: '/admin/backups' };
 }
 
 /** A phone offline over 30 minutes: an alert while another phone is online to carry it; 'log' when none is. */

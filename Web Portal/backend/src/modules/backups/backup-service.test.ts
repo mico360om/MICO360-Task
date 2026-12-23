@@ -896,6 +896,15 @@ describe('Check this copy', () => {
     expect((await svc.overview()).copies[0]!.check).toMatchObject({ status: 'DAMAGED' });
   });
 
+  it('a NEW copy that does not pass its check is told to the administrators at once', async () => {
+    verdict = new BackupDamagedError('The file tasks.jsonl does not match its checksum.');
+    const row = await service(checker()).run('NIGHTLY');
+    expect(row).toMatchObject({ status: 'OK', checkStatus: 'DAMAGED' });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.title).toBe('A new backup copy did not pass its check');
+    expect(alerts[0]!.message).toContain('did not pass its check: The file tasks.jsonl does not match its checksum. It can’t be restored.');
+  });
+
   it('a copy locked with a different key is said to be that, not damaged', async () => {
     const svc = service(checker());
     const row = await svc.run('MANUAL', 'admin1');

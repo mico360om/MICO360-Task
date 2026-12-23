@@ -107,7 +107,7 @@ describe('backup routes', () => {
     const app = await makeApp();
     const res = await app.inject({ method: 'GET', url: '/api/v1/backups', headers: await bearer('admin1', ['ADMIN']) });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual(OVERVIEW);
+    expect(res.json().data).toEqual({ ...OVERVIEW, restore: { current: null, history: [] } });
     await app.close();
   });
 

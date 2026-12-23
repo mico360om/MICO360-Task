@@ -81,7 +81,8 @@ export async function startPausedSite(opts: { port: number; host: string; webRoo
   const maintenance = createMaintenance();
   maintenance.pause();
   registerMaintenance(app, maintenance, () => ({ restoring: true, stuck: true }));
-  app.get('/api/v1/health', async () => ({ data: { status: 'ok', database: 'restoring', timestamp: new Date().toISOString() } }));
+  // The liveness check still answers (the host must not restart a paused site over and over).
+  app.route({ method: 'GET', url: '/api/v1/health', handler: async () => ({ data: { status: 'ok', database: 'restoring', timestamp: new Date().toISOString() } }) });
   if (opts.webRoot) await registerWebApp(app, { root: opts.webRoot, downloadsDir: opts.downloadsDir });
   await app.listen({ port: opts.port, host: opts.host });
   return app;

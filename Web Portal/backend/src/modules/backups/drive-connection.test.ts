@@ -193,4 +193,19 @@ describe('sending copies to Drive', () => {
       'owner-notes.pdf',
     ]);
   });
+
+  it('keeps as many copies in Drive as Admin → Backups says (here 2 daily, no weekly, 1 by hand)', async () => {
+    const { drive } = await connected();
+    const folder = [...fake.files.values()].find((f) => f.name === FOLDER_NAME)!;
+    for (let d = 20; d <= 30; d++) {
+      const day = `2026-10-${d}`;
+      fake.addFile({ name: `copy-${day}.tar.gz`, parents: [folder.id], appProperties: { mico360Backup: '1', createdAt: new Date(`${day}T02:00:00+04:00`).toISOString() } });
+    }
+    for (const hhmm of ['11:00', '12:00']) {
+      fake.addFile({ name: `now-${hhmm}.tar.gz`, parents: [folder.id], appProperties: { mico360Backup: '1', trigger: 'manual', createdAt: new Date(`2026-10-30T${hhmm}:00+04:00`).toISOString() } });
+    }
+    await drive.applyRetention({ timeZone: 'Asia/Muscat', weekStart: 0, nightly: 2, weekly: 0, manual: 1 });
+    const names = [...fake.files.values()].filter((f) => f.parents.includes(folder.id)).map((f) => f.name).sort();
+    expect(names).toEqual(['copy-2026-10-29.tar.gz', 'copy-2026-10-30.tar.gz', 'now-12:00.tar.gz']);
+  });
 });

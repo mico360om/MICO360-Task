@@ -5,4 +5,4 @@ ALTER TABLE `backup_runs`
     ADD COLUMN `checkedAt` DATETIME(3) NULL,
     ADD COLUMN `checkStatus` VARCHAR(16) NULL,
     ADD COLUMN `checkError` TEXT NULL,
-    MODIFY `trigger` ENUM(NIGHTLY, MANUAL, SAFETY) NOT NULL;
+    MODIFY `trigger` ENUM('NIGHTLY', 'MANUAL', 'SAFETY') NOT NULL;

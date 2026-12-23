@@ -479,7 +479,14 @@ export function createBackupService(deps: BackupServiceDeps) {
       });
       deps.logger?.info('backup copy made', { file: fileName, bytes: result.sizeBytes, tables: result.tables, files: result.files });
       // Every new copy is read back at once: every table and file against its checksum.
-      await checkRow(done).catch((err) => deps.logger?.warn('the new backup copy could not be checked', { err }));
+      const checkedRow = await checkRow(done).catch((err) => {
+        deps.logger?.warn('the new backup copy could not be checked', { err });
+        return null;
+      });
+      // A new copy that does not pass is told at once (a safety backup's own caller stops the restore instead).
+      if (checkedRow && checkedRow.checkStatus !== 'OK' && row.trigger !== 'SAFETY') {
+        await alert('A new backup copy did not pass its check', `The backup copy made on ${dayFormat.format(row.startedAt)} did not pass its check: ${checkedRow.checkError ?? 'it could not be read.'} It can’t be restored. Open Admin → Backups and press "Back up now" to make another.`);
+      }
       await sendToDrive(done, result);
       await applyRetention().catch((err) => deps.logger?.warn('old backup copies could not be cleared', { err }));
       await emailIfUnlocked(row.id).catch((err) => deps.logger?.warn('the "copies aren’t locked" email could not be sent', { err }));

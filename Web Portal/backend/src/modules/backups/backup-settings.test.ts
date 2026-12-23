@@ -57,7 +57,8 @@ describe('backup settings', () => {
   });
 
   it('refuses a missing field (the page always sends them all)', () => {
-    const { hour: _hour, ...rest } = defaultBackupSettings();
+    const rest: Partial<ReturnType<typeof defaultBackupSettings>> = defaultBackupSettings();
+    delete rest.hour;
     expect(backupSettingsSchema.safeParse(rest).success).toBe(false);
   });
 

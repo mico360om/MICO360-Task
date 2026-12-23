@@ -187,8 +187,7 @@ describe('a restore that works', () => {
 
   it('only whether a restore is under way is public — and only once the site is paused', async () => {
     const seen: unknown[] = [];
-    let job!: ReturnType<typeof createRestoreJob>;
-    job = createRestoreJob(
+    const job: ReturnType<typeof createRestoreJob> = createRestoreJob(
       deps({
         checkCopy: async () => {
           seen.push(job.publicStatus());

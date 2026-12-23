@@ -28,6 +28,7 @@ import monthlyReports from './g-monthly-reports.json';
 import profile from './g-profile.json';
 import security from './h-security.json';
 import usage from './h-usage.json';
+import backups from './h-backups.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -50,6 +51,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'g-profile.json': profile as Catalog,
   'h-security.json': security as Catalog,
   'h-usage.json': usage as Catalog,
+  'h-backups.json': backups as Catalog,
 };
 
 export const AR_CATALOG: Catalog = Object.assign({}, ...Object.values(AR_FILES)) as Catalog;

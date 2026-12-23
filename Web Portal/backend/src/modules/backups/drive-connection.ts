@@ -185,7 +185,7 @@ export function createBackupDrive(deps: BackupDriveDeps): BackupDrive & {
       return { fileId: id };
     },
 
-    async applyRetention({ timeZone, weekStart }) {
+    async applyRetention({ timeZone, weekStart, nightly, weekly, manual }) {
       const conn = await connection();
       await withAccess(conn, async (access) => {
         const folderId = await folderOf(conn, access);
@@ -194,7 +194,8 @@ export function createBackupDrive(deps: BackupDriveDeps): BackupDrive & {
           ours
             .map((f) => ({ id: f.id, createdAt: new Date(f.appProperties.createdAt ?? f.createdTime), manual: f.appProperties.trigger === 'manual' }))
             .filter((c) => !Number.isNaN(c.createdAt.getTime())),
-          { timeZone, weekStart },
+          // The counts chosen in Admin → Backups (absent: 7 daily, 4 weekly, 3 by hand).
+          { timeZone, weekStart, nightly, weekly, manual },
         );
         for (const id of plan.remove) await deps.google!.remove(access, id);
       });

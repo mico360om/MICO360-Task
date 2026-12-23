@@ -138,6 +138,10 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /backups/:id/download-link': 'admin',
   'POST /backups/google/connect': 'admin',
   'DELETE /backups/google': 'admin',
+  // Backup and recovery (23 Dec 2026): the settings, Check this copy and one-click Restore.
+  'PUT /backups/settings': 'admin',
+  'POST /backups/:id/check': 'admin',
+  'POST /backups/restore-now': 'admin',
   'GET /system-settings': 'admin',
   'PUT /system-settings/:key': 'admin',
   // 1.23.4 Smarter Dashboard: the two default arrangements (administrators', everyone else's).
