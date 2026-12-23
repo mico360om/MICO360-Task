@@ -101,6 +101,8 @@ export interface AiJobRunnerDeps {
   concurrency?: number;
   watchFreshMs?: number;
   logger?: Pick<Logger, 'error'>;
+  /** Backup and recovery: the site is paused while a Restore replaces the database — nothing reads or writes it then. */
+  paused?: () => boolean;
 }
 
 export function createAiJobRunner(deps: AiJobRunnerDeps) {
@@ -152,6 +154,7 @@ export function createAiJobRunner(deps: AiJobRunnerDeps) {
 
   /** Take the due jobs this server has room for and start them. Calls at the same time share one sweep. */
   function sweep(): Promise<void> {
+    if (deps.paused?.()) return Promise.resolve();
     if (sweeping) {
       again = true;
       return sweeping;
@@ -323,7 +326,7 @@ export function createAiJobRunner(deps: AiJobRunnerDeps) {
     interval.unref?.();
     void sweep();
     // Ended jobs go after 30 days (any server may; deleting twice is harmless).
-    const prune = () => void store.deleteEnded(new Date(now().getTime() - ENDED_KEEP_MS)).catch((err) => log('AI jobs: deleting old jobs failed', err));
+    const prune = () => void (deps.paused?.() ? Promise.resolve() : store.deleteEnded(new Date(now().getTime() - ENDED_KEEP_MS)).catch((err) => log('AI jobs: deleting old jobs failed', err)));
     cleanup = setInterval(prune, CLEANUP_EVERY_MS);
     cleanup.unref?.();
     prune();

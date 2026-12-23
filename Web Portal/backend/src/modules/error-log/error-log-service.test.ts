@@ -23,6 +23,7 @@ let serverVersion: string | null;
 let inUpdateWindow: boolean;
 let updatePhase: 'stopping' | 'starting';
 
+let sitePaused = false;
 function make(opts: { webRoot?: string | null; perAddress?: number; serverPerMinute?: number; reportsPerAddress?: number; reportsPerMinute?: number; newRowsPerHour?: number } = {}) {
   service = createErrorLogService({
     repo,
@@ -41,6 +42,7 @@ function make(opts: { webRoot?: string | null; perAddress?: number; serverPerMin
     },
     userNames: async (ids) => new Map(ids.filter((id) => id !== 'gone').map((id) => [id, `Name of ${id}`])),
     updateWindow: () => (inUpdateWindow ? updatePhase : null),
+    paused: () => sitePaused,
   });
 }
 
@@ -498,6 +500,21 @@ describe('a background job’s database error says its cause in the title', () =
     e.stack = 'PrismaClientKnownRequestError: x\n    at Object.claimDue (/srv/app/dist/src/modules/ai-jobs/prisma-ai-job-store.js:87:21)';
     return e;
   };
+
+  it('while the site is paused for a restore nothing is written to the Error log (the database is being replaced)', async () => {
+    sitePaused = true;
+    try {
+      service.recordServer('AI jobs: looking for due jobs failed', { job: 'ai-jobs', err: prismaErr('P2021', 'The table does not exist.') });
+      await service.settled();
+      expect(repo.groups).toHaveLength(0);
+      expect(warned).toHaveLength(0);
+    } finally {
+      sitePaused = false;
+    }
+    service.recordServer('AI jobs: looking for due jobs failed', { job: 'ai-jobs', err: prismaErr('P1017', 'Server has closed the connection.') });
+    await service.settled();
+    expect(repo.groups).toHaveLength(1);
+  });
 
   it('a connection blip: the job, then what happened and its code', async () => {
     service.recordServer('AI jobs: looking for due jobs failed', { job: 'ai-jobs', err: prismaErr('P1017', 'Server has closed the connection.') });

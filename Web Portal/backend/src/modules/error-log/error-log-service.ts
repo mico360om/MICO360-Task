@@ -128,6 +128,8 @@ export interface ErrorLogServiceDeps {
    * calm Update row whose occurrence says which side ('stopping' / 'starting'); null outside that window.
    */
   updateWindow?: () => 'stopping' | 'starting' | null;
+  /** Backup and recovery: the site is paused while a Restore replaces the database — nothing reads or writes it then. */
+  paused?: () => boolean;
   limits?: {
     /** Requests a minute from one address (a page sends a batch at most every 10 seconds). */
     perAddressPerMinute?: number;
@@ -264,6 +266,7 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
 
   /** Run in the background; the Error log's own failure is a warning line. */
   function background(what: string, work: () => Promise<void>): boolean {
+    if (deps.paused?.()) return false;
     if (pending.size >= MAX_IN_FLIGHT) return false;
     const p = (async () => {
       try {

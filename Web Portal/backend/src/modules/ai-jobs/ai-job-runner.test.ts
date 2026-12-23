@@ -285,6 +285,30 @@ describe('AI jobs: several servers and restarts', () => {
     expect(slow.saved).toHaveLength(1);
   });
 
+  it('while the site is paused for a restore nothing is looked for or started; after it, the job runs', async () => {
+    const store = createMemoryAiJobStore();
+    const h = scripted([{ summary: 'done' }]);
+    let paused = true;
+    let claims = 0;
+    const claimDue = store.claimDue.bind(store);
+    store.claimDue = (...a: Parameters<typeof claimDue>) => {
+      claims += 1;
+      return claimDue(...a);
+    };
+    const runner = createAiJobRunner({ store, owner: 'srv-1', paused: () => paused });
+    runner.register('final-minutes', h.handler);
+    const { job: j } = await store.create(job(), new Date());
+    await runner.sweep();
+    await runner.idle();
+    expect(claims).toBe(0);
+    expect(h.calls()).toBe(0);
+    paused = false;
+    await runner.sweep();
+    await until(ended(store, j.id));
+    await runner.idle();
+    expect(h.calls()).toBe(1);
+  });
+
   it('a job cut off on its last try (a restart) ends as interrupted instead of a fifth try', async () => {
     const store = createMemoryAiJobStore();
     const h = scripted([{ summary: 'never' }]);

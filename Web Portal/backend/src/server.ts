@@ -491,7 +491,10 @@ async function main(): Promise<void> {
       });
     return collectingRead;
   };
+  // Backup and recovery: set once the pause exists (below); until then nothing is paused.
+  let sitePaused: () => boolean = () => false;
   const errorLog = createErrorLogService({
+    paused: () => sitePaused(),
     repo: createPrismaErrorLogRepository(prisma),
     maps: createMapStore({ webRoot: env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT) : null, serverRoot: resolvePath(__dirname, '..') }),
     timeZone: resolveTimeZone(env.COMPANY_TIMEZONE),
@@ -518,6 +521,7 @@ async function main(): Promise<void> {
   // safety backup HERE — before anything below reads the database. When even that fails the data is half loaded:
   // only the paused site is started (the website's files, "the site is being restored", nothing from the database).
   const maintenance = createMaintenance();
+  sitePaused = () => maintenance.paused;
   const leftover = await recoverInterruptedRestore(prisma, { env, cwd: process.cwd(), maintenance, jobs, logger: logger.job('restore') }).catch((err) => {
     logger.error('an unfinished restore could not be undone at start', { err });
     return 'stuck' as const;
@@ -2157,7 +2161,7 @@ async function main(): Promise<void> {
   // stopped server's job), each taken under a renewed lease so several servers never run one twice
   // and a restart resumes it.
   const aiJobStore = createPrismaAiJobStore(prisma);
-  const aiJobs = createAiJobRunner({ store: aiJobStore, logger: logger.job('ai-jobs'), retryDelaysMs: aiJobRetryDelays(env) });
+  const aiJobs = createAiJobRunner({ paused: () => maintenance.paused, store: aiJobStore, logger: logger.job('ai-jobs'), retryDelaysMs: aiJobRetryDelays(env) });
   // 17 Dec 2026: MICO AI explains the system's rules, within the asker's own access. Each lookup reads the
   // app's own rules (project access, canManageProject, the notification policy, project health, My
   // Priorities); SMS, health and the AI switches are made further down, so they are reached through arrows.
