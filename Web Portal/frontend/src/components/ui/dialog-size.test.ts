@@ -94,6 +94,8 @@ const NOT_ON_THE_SCALE = new Set([
   'components/training/CertificateFullSize.tsx',
   // 1.23.36 Learning Hub lessons: "Lessons in this module" on a phone, rising from the foot of the screen (a sheet).
   'components/training/LessonNav.tsx',
+  // Backup and recovery (23 Dec 2026): "The site is being restored" covers the whole page while the server is paused (a full-page screen, not a window).
+  'components/SiteRestoringScreen.tsx',
 ]);
 const src = resolve(__dirname, '../..');
 const files = (dir: string): string[] =>
