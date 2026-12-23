@@ -26,19 +26,8 @@ const MODULE_NAME: Record<UsageModule, string> = {
   application: msg('Application'),
 };
 const OWNED: OwnedModule[] = ['tasks', 'chat', 'meetings', 'decisions', 'training', 'monthly-reports'];
-/** One colour per module (theme tokens; the name and the size are always written beside the bar). */
-const MODULE_COLOR: Record<UsageModule, string> = {
-  tasks: 'rgb(var(--c-brand))',
-  chat: 'rgb(var(--c-info))',
-  meetings: 'rgb(var(--c-status-review))',
-  decisions: 'rgb(var(--c-prio-high))',
-  training: 'rgb(var(--c-success))',
-  'monthly-reports': 'rgb(var(--c-warning))',
-  other: 'rgb(var(--c-status-todo))',
-  database: 'rgb(var(--c-status-progress))',
-  backups: 'rgb(var(--c-prio-low))',
-  application: 'rgb(var(--c-status-backlog))',
-};
+/** People's files in the brand colour, the site's own parts in the second one (the name and size are always written beside the bar). */
+const SYSTEM_PARTS = new Set<UsageModule>(['other', 'database', 'backups', 'application']);
 const LEVEL_BAR: Record<SpaceLevel, string> = { none: 'bg-brand', ok: 'bg-success', warn: 'bg-warning', full: 'bg-danger' };
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
@@ -238,7 +227,7 @@ function Bars({ d }: { d: UsageOverview }) {
             {t(MODULE_NAME[m.module])}
           </span>
           <span className="relative order-last col-span-2 h-2.5 overflow-hidden rounded-full bg-ground sm:order-none sm:col-span-1" aria-hidden="true">
-            <span className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${Math.max(1, (m.bytes / max) * 100)}%`, background: MODULE_COLOR[m.module] }} />
+            <span className={`absolute inset-y-0 start-0 rounded-full ${SYSTEM_PARTS.has(m.module) ? 'bg-info' : 'bg-brand'}`} style={{ width: `${Math.max(1, (m.bytes / max) * 100)}%` }} />
           </span>
           <span className="text-end text-sm tabular-nums text-ink">
             <span className="font-semibold">{formatBytes(m.bytes)}</span>

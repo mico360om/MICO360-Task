@@ -258,6 +258,7 @@ const MODULE: Record<string, () => string> = {
   'members': () => t('members', undefined, 'audit module'),
   'integrations': () => t('integrations', undefined, 'audit module'),
   'error-log': () => t('error-log', undefined, 'audit module'),
+  'system-usage': () => t('system usage', undefined, 'audit module'),
   'whatsapp': () => t('whatsapp', undefined, 'audit module'),
   'mico-ai': () => t('mico-ai', undefined, 'audit module'),
   'daily-emails': () => t('daily-emails', undefined, 'audit module'),

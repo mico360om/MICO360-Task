@@ -10290,6 +10290,7 @@
   "audit module|rooms": "rooms",
   "audit module|settings": "settings",
   "audit module|sms": "sms",
+  "audit module|system usage": "system usage",
   "audit module|task-fields": "task-fields",
   "audit module|tasks": "tasks",
   "audit module|training": "training",
