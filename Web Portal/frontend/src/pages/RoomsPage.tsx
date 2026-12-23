@@ -191,6 +191,7 @@ export function RoomsPage() {
   return (
     <div className="w-full">
       <PageHeader
+        eyebrow={tx('Meetings')}
         title={tx('Rooms')}
         learn="rooms"
         subtitle={tx('Find a free meeting room and book it — on its own, or for a meeting.')}

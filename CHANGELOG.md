@@ -26,6 +26,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Server logs no longer keep the part of a web address after "?", where some links carry secret codes.
 
 ### Improvements
+- **Design pass on the newer pages:** Departments, Birthdays, Rooms, Manage rooms, Room approvals and Archived tasks now show which menu they belong to above the title, like the other pages. Monthly reports: the Month and Status filters line up. Ready-made report templates: one main "Import all" button, with a quieter Import on each card.
 - **Faster on large companies:** the Calendar opens about three times faster, the Overdue list about six times faster, and project summaries and the Dashboard's MICO AI brief read less from the database. The answers are exactly the same as before.
 
 ### Bug fixes

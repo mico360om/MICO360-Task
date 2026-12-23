@@ -94,11 +94,11 @@ export function MonthlyReportsPage() {
             <div className="flex flex-wrap items-end gap-2">
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor={ids.month}>{t('Month')}</FieldLabel>
-                <input id={ids.month} type="month" dir="ltr" value={month} onChange={(e) => setParam('month', MONTH.test(e.target.value) ? e.target.value : null)} className={fieldClass(false, 'w-44')} />
+                <input id={ids.month} type="month" dir="ltr" value={month} onChange={(e) => setParam('month', MONTH.test(e.target.value) ? e.target.value : null)} className={fieldClass(false, 'h-10 w-44')} />
               </div>
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor={ids.status}>{t('Status')}</FieldLabel>
-                <select id={ids.status} value={status ?? ''} onChange={(e) => setParam('status', e.target.value || null)} className={fieldClass(false, 'w-44')}>
+                <select id={ids.status} value={status ?? ''} onChange={(e) => setParam('status', e.target.value || null)} className={fieldClass(false, 'h-10 w-44')}>
                   <option value="">{t('Any status')}</option>
                   {REPORT_STATUSES.map((s) => <option key={s} value={s}>{statusWord(s)}</option>)}
                 </select>

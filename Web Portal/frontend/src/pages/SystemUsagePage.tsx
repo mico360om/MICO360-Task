@@ -363,6 +363,7 @@ export function SystemUsagePage() {
   return (
     <div className="w-full" data-system-usage-page>
       <PageHeader
+        eyebrow={t('Admin')}
         title={t('System Usage')}
         subtitle={t('The hosting space this site uses, how it grows and what uses it.')}
         actions={

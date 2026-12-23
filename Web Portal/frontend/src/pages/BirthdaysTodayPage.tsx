@@ -31,7 +31,7 @@ export function BirthdaysTodayPage() {
   const people = q.data?.people ?? [];
   return (
     <div className="w-full" data-birthdays-today-page>
-      <PageHeader title={t('Today’s birthdays')} subtitle={q.data ? dayText(q.data.day, { weekday: 'long', month: 'long' }) : t('Colleagues celebrating today')} />
+      <PageHeader eyebrow={t('People')} title={t('Today’s birthdays')} subtitle={q.data ? dayText(q.data.day, { weekday: 'long', month: 'long' }) : t('Colleagues celebrating today')} />
       {mine ? (
         <p className="mb-4 flex items-center gap-2 rounded-xl bg-brand/10 px-4 py-3 text-sm font-medium text-brand" data-birthday-mine>
           <span aria-hidden="true">🎂</span>

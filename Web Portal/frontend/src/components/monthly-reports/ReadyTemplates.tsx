@@ -76,7 +76,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
                   </p>
                   <div className="mt-auto flex flex-wrap gap-2 pt-1">
                     <Button variant="secondary" size="sm" className="touch-wide:!min-h-11" aria-label={t('Preview {name}', { name: r.name })} onClick={() => { setProblem(null); setPreview(r.key); }}>{t('Preview')}</Button>
-                    <Button variant={r.imported ? 'secondary' : 'primary'} size="sm" className="touch-wide:!min-h-11" aria-label={r.imported ? t('Import {name} again as a second copy', { name: r.name }) : t('Import {name}', { name: r.name })} loading={busyWith.length === 1 && busyWith[0] === r.key} disabled={run.isPending} onClick={() => run.mutate([r.key])}>
+                    <Button variant="secondary" size="sm" className={`touch-wide:!min-h-11 ${r.imported ? '' : '!border-brand/40 !text-brand hover:!bg-brand/5'}`} aria-label={r.imported ? t('Import {name} again as a second copy', { name: r.name }) : t('Import {name}', { name: r.name })} loading={busyWith.length === 1 && busyWith[0] === r.key} disabled={run.isPending} onClick={() => run.mutate([r.key])}>
                       {r.imported ? t('Import again') : t('Import')}
                     </Button>
                   </div>

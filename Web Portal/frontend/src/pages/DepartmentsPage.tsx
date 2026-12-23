@@ -81,6 +81,7 @@ export function DepartmentsPage() {
   return (
     <div className="w-full">
       <PageHeader
+        eyebrow={t('People')}
         title={t('Departments')}
         subtitle={t('Shared departments and your companies’ own, with their heads, people and projects.')}
         actions={mayCreate ? <Button onClick={() => setEditing('new')} shortcut="new">{t('New department')}</Button> : null}
