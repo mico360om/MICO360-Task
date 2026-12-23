@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **System Usage (Admin menu, administrators only):** see how much of your hosting space the site uses and what uses it. Type your hosting plan's storage once and the page shows how full it is, how fast it grows and about how many weeks are left. The space is split by module (Tasks, Chat, Meetings, Decisions, Learning Hub, Monthly reports, database, backups, application), by company and by person, with filters for company, person, module and dates. Administrators get a bell notice and an email when the space reaches 80% and again at 90%. In English and Arabic.
+
 ### Security
 - Updated three server parts that had reported security problems: ws 8.23.4 (live updates), parse5 8.1.1 (reading web text) and glob 15.0.9 (serving files). The server's own package list now matches the tested one.
 - **Sign-in can no longer be used to lock people out:** wrong passwords now lock only the internet address that typed them (5 tries, then 15 minutes, doubling), so the owner of the account can still sign in from their own device. The whole account locks only after 50 wrong tries from all addresses together. An unknown name now gets exactly the same answers as a real one, so the sign-in page no longer shows which names have accounts.
