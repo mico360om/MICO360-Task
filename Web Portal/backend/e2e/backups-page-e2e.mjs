@@ -1,0 +1,448 @@
+/* global process, console, fetch, document, window, FormData, Blob */
+// Backup and recovery (23 Dec 2026) end to end, in a real Chrome against a local server: an administrator opens
+// Admin → Backups, saves the settings (and they are applied: fewer copies are kept, a "copy made" notice is sent),
+// makes a copy with Back up now, checks a copy, sees a damaged copy refused, and restores a copy through the dialog
+// (RESTORE + password): the site pauses ("The site is being restored"), the data and files made after the copy are
+// gone, the ones from before are back, everyone is signed out, and administrators are told. An employee and a
+// Manager can't read or do any of it. Then every width in English and Arabic, light and dark.
+//
+//   node "Web Portal/backend/e2e/backups-page-e2e.mjs" --base http://localhost:4710 --db mysql://… --mail <outbox dir> --backups <backup dir>
+//
+// - The server serves the built website and the API on --base, seeded with prisma/seed.ts, EMAIL_OUTBOX_DIR = --mail,
+//   BACKUP_DIR = --backups, on a database of its OWN (the restore replaces everything in it).
+// - Screens: BACKUPS_E2E_OUT, default C:/mico-dev/tmp/bk2/shots. Exit code 0 = all passed.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const arg = (name, fallback) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : fallback);
+const flag = (name) => process.argv.includes(`--${name}`);
+const BASE = arg('base', 'http://localhost:4710').replace(/\/+$/, '');
+const DB_URL = arg('db', 'mysql://mico:mico@127.0.0.1:3594/bk2_e2e');
+const MAIL = path.resolve(arg('mail', 'C:/mico-dev/tmp/bk2/srv-e2e/mail'));
+const BACKUPS = path.resolve(arg('backups', 'C:/mico-dev/tmp/bk2/srv-e2e/backups'));
+const OUT = path.resolve(process.env.BACKUPS_E2E_OUT || 'C:/mico-dev/tmp/bk2/shots');
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+const PW = process.env.PLAYWRIGHT_MODULE || 'D:/mico-release/audit-tools/node_modules/playwright/index.mjs';
+const { chromium } = await import(pathToFileURL(PW).href);
+const AXE = fs.readFileSync(process.env.AXE_PATH || 'D:/mico-release/audit-tools/node_modules/axe-core/axe.min.js', 'utf8');
+const PASSWORD = /const DEV_PASSWORD = '([^']+)'/.exec(fs.readFileSync(path.resolve(here, '../prisma/seed.ts'), 'utf8'))[1];
+const backendRequire = createRequire(path.resolve(here, '../package.json'));
+const { PrismaClient } = backendRequire('@prisma/client');
+const { PrismaMariaDb } = backendRequire('@prisma/adapter-mariadb');
+const prisma = new PrismaClient({ adapter: new PrismaMariaDb(DB_URL) });
+
+let pass = 0;
+let fail = 0;
+let n = 0;
+const check = (name, ok, detail = '') => {
+  n++;
+  if (ok) pass++;
+  else fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${n}. ${name}${detail && !ok ? ` — ${detail}` : ''}`);
+  return ok;
+};
+async function block(title, fn) {
+  console.log(`\n── ${title}`);
+  try {
+    await fn();
+  } catch (e) {
+    fail++;
+    console.log(`FAIL ${title}: ${e?.message?.slice(0, 1800) ?? e}`);
+  }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function login(identifier) {
+  const r = await fetch(`${BASE}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier, password: PASSWORD, acceptChallenge: true }) });
+  const body = await r.json();
+  if (!body?.data?.accessToken) throw new Error(`API sign-in as ${identifier} failed (${r.status})`);
+  return body.data;
+}
+const api = async (session, method, p, body) => {
+  const isForm = body instanceof FormData;
+  const r = await fetch(`${BASE}/api/v1${p}`, { method, headers: { ...(session ? { authorization: `Bearer ${session.accessToken}` } : {}), ...(body && !isForm ? { 'content-type': 'application/json' } : {}) }, body: body ? (isForm ? body : JSON.stringify(body)) : undefined });
+  const text = await r.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  return { status: r.status, body: json };
+};
+const must = (r, what) => {
+  if (r.status >= 300) throw new Error(`${what}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  return r.body?.data;
+};
+const KB = 1024;
+const SAVED = { automatic: true, frequency: '6h', hour: 5, weekDay: 0, keepDaily: 5, keepWeekly: 2, keepManual: 2, driveCopy: true, notifySuccess: true };
+const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false };
+
+// ─────────────────────────────────────────── set-up ──────────────────────────────
+let admin = await login('admin');
+const omar = await login('omar'); // an employee
+const hana = await login('hana'); // a company Manager
+const setLocale = (session, locale) => api(session, 'PUT', '/users/me/preferences', { locale });
+await setLocale(admin, 'en');
+// "Complete your profile" opens by itself once for each account: have it done with, so it never covers this page.
+for (const s of [admin, omar, hana]) await api(s, 'POST', '/users/me/profile-setup/shown', {});
+const stamp = Date.now().toString(36).slice(-4).toUpperCase();
+const project = must(await api(admin, 'POST', '/projects', { name: `Contoso tower ${stamp}`, code: `BK${stamp}`, color: '#1E5A8B', status: 'ACTIVE' }), 'project');
+const columns = must(await api(admin, 'GET', `/projects/${project.id}/columns`), 'columns').filter((c) => c.enabled !== false).sort((a, b) => a.position - b.position);
+const newTask = async (title) => must(await api(admin, 'POST', '/tasks', { title, projectId: project.id, columnId: columns[0].id, assigneeIds: [admin.user.id] }), `task ${title}`);
+const upload = async (taskId, name, bytes) => {
+  const form = new FormData();
+  form.append('file', new Blob([Buffer.alloc(bytes, 'a')], { type: 'text/plain' }), name);
+  return must(await api(admin, 'POST', `/tasks/${taskId}/attachments`, form), `upload ${name}`);
+};
+const before = await newTask(`Contoso slab before the copy ${stamp}`);
+await upload(before.id, `before-${stamp}.txt`, 40 * KB);
+const overview = async () => must(await api(admin, 'GET', '/backups'), 'overview');
+const backupNow = async () => {
+  must(await api(admin, 'POST', '/backups'), 'back up now');
+  for (let i = 0; i < 120; i++) { await sleep(1000); const o = await overview(); if (!o.running && !o.copies.some((c) => c.checking)) return o; }
+  throw new Error('the backup did not finish');
+};
+const mailText = () => (fs.existsSync(MAIL) ? fs.readdirSync(MAIL, { recursive: true }).filter((f) => fs.statSync(path.join(MAIL, String(f))).isFile()).map((f) => fs.readFileSync(path.join(MAIL, String(f)), 'utf8')).join('\n') : '');
+const notices = async (type) => (must(await api(admin, 'GET', '/notifications?limit=100'), 'notices') ?? []).filter((x) => x.type === type);
+must(await api(admin, 'PUT', '/backups/settings', DEFAULTS), 'default settings');
+
+const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
+async function contextFor(session, { width = 1440, height = 900, lang = 'en', theme = 'light', phone = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', bypassCSP: true, colorScheme: theme, serviceWorkers: 'block', ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+  await ctx.addInitScript(({ s, l, th }) => {
+    if (window !== window.top || sessionStorage.getItem('e2e.ready')) return;
+    localStorage.setItem('mico360.theme', th);
+    localStorage.setItem('mico360.lang', l);
+    localStorage.setItem('mico360.accessToken', s.accessToken);
+    localStorage.setItem('mico360.refreshToken', s.refreshToken);
+    localStorage.setItem('mico360.user', JSON.stringify(s.user));
+    sessionStorage.setItem('e2e.ready', '1');
+  }, { s: session, l: lang, th: theme });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { ctx, page, errors };
+}
+const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true }).catch(() => {});
+const open = async (page) => {
+  await page.goto(`${BASE}/admin/backups`);
+  await page.locator('[data-backups-page] [data-backups-section="history"]').waitFor({ timeout: 30000 });
+};
+async function axeCheck(page, name, scope = 'main') {
+  await page.addScriptTag({ content: AXE });
+  const v = await page.evaluate(async (sel) => (await window.axe.run(document.querySelector(sel) ?? document, { resultTypes: ['violations'] })).violations.map((x) => `${x.id} (${x.impact}): ${x.nodes.slice(0, 3).map((q) => `${q.target} ${q.failureSummary?.slice(0, 120)}`).join(' ; ')}`), scope);
+  check(`${name}: no accessibility problems (axe)`, v.length === 0, v.join(' | '));
+}
+const noSideways = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const region = (page, name) => page.getByRole('region', { name, exact: true });
+
+const main = await contextFor(admin);
+const page = main.page;
+
+await block('The page', async () => {
+  await page.goto(`${BASE}/dashboard`);
+  const link = page.getByRole('link', { name: 'Backups', exact: true }).first();
+  await link.waitFor({ timeout: 30000 });
+  await link.click();
+  await page.waitForURL(/\/admin\/backups$/, { timeout: 15000 });
+  await page.locator('[data-backups-page] [data-backups-section="history"]').waitFor({ timeout: 30000 });
+  check('the Admin menu opens Backups', page.url().endsWith('/admin/backups'));
+  check('the tab title is the page', /Backups/.test(await page.title()), await page.title());
+  for (const name of ['Status', 'Copies', 'Settings', 'Google Drive', 'Restore history']) check(`section "${name}" is there`, (await region(page, name).count()) === 1);
+  check('no copies yet: says so', (await region(page, 'Copies').innerText()).includes('No copies yet'));
+  check('no restore yet: says so', (await region(page, 'Restore history').innerText()).includes('No copy has been restored'));
+  await shot(page, '01-empty');
+  await page.goto(`${BASE}/admin/settings`);
+  const card = page.getByRole('link', { name: 'Open Backups', exact: true });
+  await card.waitFor({ timeout: 30000 });
+  await card.click();
+  await page.waitForURL(/\/admin\/backups$/, { timeout: 15000 });
+  check('System Settings still leads to Backups', page.url().endsWith('/admin/backups'));
+});
+
+await block('Settings: saved and applied', async () => {
+  await open(page);
+  const form = region(page, 'Settings');
+  await form.getByLabel('How often').selectOption('6h');
+  await form.getByLabel(/^Start time/).selectOption('5');
+  check('the form says when copies start', (await form.locator('[data-schedule-summary]').innerText()) === 'Every 6 hours: 05:00, 11:00, 17:00, 23:00', await form.locator('[data-schedule-summary]').innerText());
+  await form.getByLabel('Daily copies').fill('5');
+  await form.getByLabel('Weekly copies').fill('2');
+  await form.getByLabel('Copies made with Back up now').fill('2');
+  check('the space note counts the copies', /keeps up to 9 copies/.test(await form.locator('[data-space-estimate]').innerText()), await form.locator('[data-space-estimate]').innerText());
+  await form.getByLabel('Tell administrators when a backup is made').check();
+  await form.getByRole('button', { name: 'Save backup settings' }).click();
+  await form.getByText('Backup settings saved.').waitFor({ timeout: 10000 });
+  const o = await overview();
+  check('the server holds the chosen settings', JSON.stringify(o.settings) === JSON.stringify(SAVED), JSON.stringify(o.settings));
+  const next = new Date(o.nextRunAt);
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: o.nightly.timeZone }).format(next));
+  check('the next automatic backup is at one of the chosen hours', [5, 11, 17, 23].includes(hour) && next.getTime() > Date.now(), o.nextRunAt);
+  await page.reload();
+  await page.locator('[data-backups-section="settings"]').waitFor({ timeout: 30000 });
+  check('after a reload the form shows what was saved', (await region(page, 'Settings').getByLabel('How often').inputValue()) === '6h' && (await region(page, 'Settings').getByLabel('Daily copies').inputValue()) === '5');
+  check('Status shows the new schedule', (await region(page, 'Status').innerText()).includes('Every 6 hours: 05:00, 11:00, 17:00, 23:00'));
+  check('a number out of range is refused by the server (400)', (await api(admin, 'PUT', '/backups/settings', { ...SAVED, keepDaily: 0 })).status === 400);
+  check('an unknown setting is refused by the server (400)', (await api(admin, 'PUT', '/backups/settings', { ...SAVED, hourly: true })).status === 400);
+});
+
+let good; // the copy that is restored later
+await block('Back up now, and every new copy is checked', async () => {
+  const mailBefore = mailText().length;
+  await open(page);
+  await page.locator('[data-back-up-now]').click();
+  await page.getByText('The copy is ready.').waitFor({ timeout: 120000 });
+  const row = page.locator('[data-copy]').first();
+  await row.locator('[data-check="ok"]').waitFor({ timeout: 60000 });
+  const o = await overview();
+  good = o.copies[0];
+  check('one copy is kept, made with Back up now', o.copies.length === 1 && good.kind === 'manual');
+  check('the new copy was checked by itself', good.check?.status === 'OK');
+  check('the copy’s file is in the backup folder', fs.existsSync(path.join(BACKUPS, good.fileName)));
+  check('the row says Checked', /Checked \(/.test(await row.innerText()), await row.innerText());
+  check('Status shows the last backup', !(await region(page, 'Status').innerText()).includes('No copies yet'));
+  let told = [];
+  for (let i = 0; i < 15; i++) { told = (await notices('BACKUP')).filter((x) => x.title === 'A backup copy was made'); if (told.length) break; await sleep(1000); }
+  check('"Tell administrators" is on: a bell notice says a copy was made', told.length === 1, String(told.length));
+  check('and an email went to the outbox', mailText().slice(mailBefore).includes('A backup copy was made'));
+  await shot(page, '02-one-copy');
+});
+
+await block('Check this copy', async () => {
+  const at = good.check.at;
+  await sleep(1100);
+  await page.locator(`[data-copy="${good.id}"]`).getByRole('button', { name: /^Check the copy of/ }).click();
+  let c = null;
+  for (let i = 0; i < 60; i++) { await sleep(1000); c = (await overview()).copies.find((x) => x.id === good.id); if (c?.check && c.check.at !== at && !c.checking) break; }
+  check('the copy was read back again, and passed', c?.check?.status === 'OK' && c.check.at !== at, JSON.stringify(c?.check));
+  await page.locator(`[data-copy="${good.id}"] [data-check="ok"]`).waitFor({ timeout: 20000 });
+  check('the row shows the new check', true);
+});
+
+// Data and a file made AFTER the copy: the restore must take them away.
+const after = await newTask(`Fabrikam fit-out after the copy ${stamp}`);
+await upload(after.id, `after-${stamp}.txt`, 30 * KB);
+await upload(before.id, `after-on-old-task-${stamp}.txt`, 20 * KB);
+
+await block('The keep counts are applied, and a damaged copy can’t be restored', async () => {
+  await backupNow();
+  const o3 = await backupNow();
+  const manual = o3.copies.filter((c) => c.kind === 'manual');
+  check('only the 2 newest copies made by hand are kept (the setting)', manual.length === 2, String(manual.length));
+  check('the oldest copy’s file was removed from the folder', !fs.existsSync(path.join(BACKUPS, good.fileName)));
+  // The copy to restore later: the older of the two (made after the "after" data — so one more is needed).
+  // Damage the newest on the disk.
+  const bad = manual[0];
+  const file = path.join(BACKUPS, bad.fileName);
+  const bytes = fs.readFileSync(file);
+  for (let i = 0; i < 64; i++) bytes[Math.floor(bytes.length / 2) + i] ^= 0xff;
+  fs.writeFileSync(file, bytes);
+  await open(page);
+  const row = page.locator(`[data-copy="${bad.id}"]`);
+  await row.getByRole('button', { name: /^Check the copy of/ }).click();
+  await row.locator('[data-check="damaged"]').waitFor({ timeout: 60000 });
+  check('the damaged copy is marked Damaged', (await row.innerText()).includes('Damaged'));
+  check('its Restore button is off', await row.getByRole('button', { name: /^Restore the copy of/ }).isDisabled());
+  const refused = await api(admin, 'POST', '/backups/restore-now', { copyId: bad.id, word: 'RESTORE', password: PASSWORD });
+  check('the server refuses to restore it too (409)', refused.status === 409 && /damaged/.test(refused.body?.error?.message ?? ''), `${refused.status} ${refused.body?.error?.message}`);
+  await shot(page, '03-damaged');
+});
+
+await block('Who may use it, and what the server refuses', async () => {
+  const anyCopy = (await overview()).copies[0].id;
+  const calls = [['GET', '/backups'], ['POST', '/backups'], ['PUT', '/backups/settings', DEFAULTS], ['POST', `/backups/${anyCopy}/check`], ['POST', `/backups/${anyCopy}/download-link`], ['POST', '/backups/restore-now', { copyId: anyCopy, word: 'RESTORE', password: PASSWORD }]];
+  for (const [who, s] of [['an employee', omar], ['a Manager', hana]]) {
+    const got = [];
+    for (const [method, p, body] of calls) got.push((await api(s, method, p, body)).status);
+    check(`${who} gets 403 from every backup address`, got.every((x) => x === 403), got.join(','));
+  }
+  const out = [];
+  for (const [method, p, body] of calls) out.push((await api(null, method, p, body)).status);
+  check('without signing in: 401 from every one', out.every((x) => x === 401), out.join(','));
+  check('the settings were not changed by them', JSON.stringify((await overview()).settings) === JSON.stringify(SAVED));
+  for (const [who, s] of [['an employee', omar], ['a Manager', hana]]) {
+    const c = await contextFor(s);
+    await c.page.goto(`${BASE}/admin/backups`);
+    await c.page.waitForLoadState('networkidle').catch(() => {});
+    await sleep(1500);
+    check(`${who} who types the address doesn’t get the page`, (await c.page.locator('[data-backups-page]').count()) === 0, c.page.url());
+    check(`${who} has no Backups in the menu`, (await c.page.getByRole('link', { name: 'Backups', exact: true }).count()) === 0);
+    await c.ctx.close();
+  }
+  const word = await api(admin, 'POST', '/backups/restore-now', { copyId: anyCopy, word: 'restore', password: PASSWORD });
+  check('the wrong word is refused (400)', word.status === 400, String(word.status));
+  const pw = await api(admin, 'POST', '/backups/restore-now', { copyId: anyCopy, word: 'RESTORE', password: 'not my password' });
+  check('the wrong password is refused (403), in plain words', pw.status === 403 && pw.body?.error?.message === 'That is not your password. Nothing was changed.', `${pw.status} ${pw.body?.error?.message}`);
+  const gone = await api(admin, 'POST', '/backups/restore-now', { copyId: 'no-such-copy', word: 'RESTORE', password: PASSWORD });
+  check('a copy that is not kept is refused (404)', gone.status === 404, String(gone.status));
+  check('nothing was restored by any of that', (await overview()).restore.history.length === 0 && (await overview()).restore.current === null);
+  check('the site was never paused', (await (await fetch(`${BASE}/api/v1/restore-status`)).json()).data.restoring === false);
+});
+
+// The copy that is restored: made now — it holds "before", NOT what is made after this line.
+// (The "after" task above is deleted first, so the copy is from before it; it is made again after the copy.)
+must(await api(admin, 'DELETE', `/tasks/${after.id}`), 'remove the after task');
+const copyToRestore = (await backupNow()).copies.filter((c) => c.kind === 'manual')[0];
+const late = await newTask(`Northwind handover after the copy ${stamp}`);
+const lateFile = await upload(late.id, `late-${stamp}.txt`, 30 * KB);
+const lateOnOld = await upload(before.id, `late-on-old-task-${stamp}.txt`, 20 * KB);
+const uploadsDir = path.join(path.dirname(BACKUPS), 'uploads');
+const filesOnDisk = () => fs.readdirSync(uploadsDir, { recursive: true }).filter((f) => fs.statSync(path.join(uploadsDir, String(f))).isFile()).length;
+const filesBeforeRestore = filesOnDisk();
+
+await block('One-click Restore, through the dialog', async () => {
+  const mailBefore = mailText().length;
+  await open(page);
+  const row = page.locator(`[data-copy="${copyToRestore.id}"]`);
+  const trigger = row.getByRole('button', { name: /^Restore the copy of/ });
+  await trigger.click();
+  const dialog = page.getByRole('alertdialog', { name: 'Restore this copy?' });
+  await dialog.waitFor({ timeout: 10000 });
+  const text = await dialog.innerText();
+  check('the dialog says the whole site goes back to the copy’s date', /The whole site goes back to how it was on \d{1,2} \w{3} \d{4}, \d\d:\d\d\./.test(text), text.slice(0, 200));
+  check('and what is lost', text.includes('Everything added or changed after that is lost'));
+  check('and that a safety backup is made first', text.includes('safety backup of today’s data is made'));
+  check('focus starts in the confirm box', await dialog.getByLabel(/Type RESTORE to confirm/).evaluate((el) => el === document.activeElement));
+  const go = dialog.getByRole('button', { name: 'Restore this copy' });
+  check('the button is off until the word and the password are typed', await go.isDisabled());
+  await axeCheck(page, 'the restore dialog', '[data-restore-dialog]');
+  await shot(page, '04-dialog');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+  check('Escape closes it and focus returns to the Restore button', await trigger.evaluate((el) => el === document.activeElement));
+  await trigger.click();
+  await dialog.waitFor({ timeout: 10000 });
+  await dialog.getByLabel(/Type RESTORE to confirm/).fill('restore');
+  await dialog.getByLabel(/Your password/).fill(PASSWORD);
+  check('"restore" in small letters does not switch the button on', await go.isDisabled());
+  await dialog.getByLabel(/Type RESTORE to confirm/).fill('RESTORE');
+  await dialog.getByLabel(/Your password/).fill('not my password');
+  await go.click();
+  await dialog.getByRole('alert').waitFor({ timeout: 10000 });
+  check('a wrong password is said in the dialog, which stays open', (await dialog.getByRole('alert').innerText()) === 'That is not your password. Nothing was changed.');
+  await dialog.getByLabel(/Your password/).fill(PASSWORD);
+  await go.click();
+
+  // The site pauses: the full-page screen, and the API answers 503 to everything but health and the status.
+  const screen = page.locator('[data-site-restoring]');
+  await screen.waitFor({ timeout: 120000 });
+  check('"The site is being restored" covers the page', (await screen.innerText()).includes('The site is being restored'));
+  await shot(page, '05-paused');
+  const during = await api(admin, 'GET', '/tasks?limit=1');
+  const status = await (await fetch(`${BASE}/api/v1/restore-status`)).json();
+  const health = await fetch(`${BASE}/api/v1/health`);
+  if (status.data.restoring) {
+    check('while paused the API answers 503 "the site is being restored"', during.status === 503 && during.body?.error?.code === 'SITE_RESTORING', `${during.status} ${during.body?.error?.code}`);
+    check('the liveness check still answers', health.status === 200, String(health.status));
+    check('the website’s own files are still served', (await fetch(`${BASE}/`)).status === 200);
+  } else {
+    check('the pause was seen by the test (the restore ended before it could ask)', false, 'the restore was too quick to probe');
+  }
+  // It ends by itself: the page loads again and asks to sign in.
+  await page.waitForURL(/\/login/, { timeout: 300000 });
+  check('when it is over the page opens again at the sign-in page (everyone was signed out)', /\/login/.test(page.url()), page.url());
+  check('the pause is over', (await (await fetch(`${BASE}/api/v1/restore-status`)).json()).data.restoring === false);
+  check('the administrator’s old sign-in no longer works (401)', (await api(admin, 'GET', '/tasks?limit=1')).status === 401);
+  check('nor does the employee’s', (await api(omar, 'GET', '/tasks?limit=1')).status === 401);
+  await shot(page, '06-signed-out');
+
+  admin = await login('admin');
+  check('the task made after the copy is gone', (await api(admin, 'GET', `/tasks/${late.id}`)).status === 404);
+  const old = await api(admin, 'GET', `/tasks/${before.id}`);
+  check('the task from before the copy is there', old.status === 200 && old.body?.data?.title === before.title, String(old.status));
+  const files = must(await api(admin, 'GET', `/tasks/${before.id}/attachments`), 'attachments').map((a) => a.filename);
+  const kept = must(await api(admin, 'GET', `/tasks/${before.id}/attachments`), 'attachments').find((a) => a.filename.startsWith('before-'));
+  const got = kept ? await fetch(`${BASE}${kept.url}`) : null;
+  check('the file from before the copy opens, whole', got?.status === 200 && (await got.arrayBuffer()).byteLength === 40 * KB, String(got?.status));
+  check('its file from before the copy is listed, the one added after is not', files.some((f) => String(f).startsWith('before-')) && !files.some((f) => String(f).startsWith('late-on-old-task-')), files.join(', '));
+  check('the files on the disk are the copy’s (the two added after are gone)', filesOnDisk() === filesBeforeRestore - 2, `${filesOnDisk()} vs ${filesBeforeRestore}`);
+  const asideRoot = path.join(path.dirname(uploadsDir), '.restored-aside');
+  const aside = fs.existsSync(asideRoot) ? fs.readdirSync(asideRoot, { recursive: true }).filter((f) => fs.statSync(path.join(asideRoot, String(f))).isFile()) : [];
+  check('today’s files were moved aside, not deleted', aside.length >= filesBeforeRestore && aside.some((f) => String(f).includes('uploads')), `${aside.length} files aside, ${filesBeforeRestore} before`);
+  void lateFile;
+  void lateOnOld;
+  const o = await overview();
+  check('the settings in the copy are in force', JSON.stringify(o.settings) === JSON.stringify(SAVED));
+  check('the restore history has it as Restored', o.restore.history[0]?.state === 'done' && o.restore.history[0]?.copyId === copyToRestore.id, JSON.stringify(o.restore.history[0]));
+  const safety = o.copies.filter((c) => c.kind === 'safety');
+  check('the safety backup of the data from before is in the list, checked', safety.length === 1 && safety[0].check?.status === 'OK' && fs.existsSync(path.join(BACKUPS, safety[0].fileName)), JSON.stringify(safety));
+  check('the copy restored from is still in the list', o.copies.some((c) => c.id === copyToRestore.id));
+  let told = [];
+  for (let i = 0; i < 20; i++) { told = await notices('BACKUP_RESTORE'); if (told.some((x) => x.title === 'The restore is finished')) break; await sleep(1000); }
+  check('administrators get a bell notice that the restore is finished', told.some((x) => x.title === 'The restore is finished'), told.map((x) => x.title).join(' | '));
+  const mail = mailText().slice(mailBefore);
+  check('and emails: it started, and it finished', mail.includes('A restore has started') && mail.includes('The restore is finished'));
+  const audit = await prisma.auditLog.findMany({ where: { module: 'backups', action: { startsWith: 'backup.restore' } }, orderBy: { createdAt: 'asc' } });
+  check('the audit log (in the restored data) has the restore', audit.some((a) => a.action === 'backup.restore-done'), audit.map((a) => a.action).join(','));
+  check('nothing is left locked: Back up now works straight away', (await api(admin, 'POST', '/backups')).status === 202);
+  for (let i = 0; i < 120; i++) { await sleep(1000); const x = await overview(); if (!x.running && !x.copies.some((c) => c.checking)) break; }
+});
+
+const main2 = await contextFor(admin);
+await block('After the restore, on the page', async () => {
+  const p = main2.page;
+  await open(p);
+  const history = region(p, 'Restore history');
+  await history.locator('[data-restore]').first().waitFor({ timeout: 20000 });
+  check('Restore history shows the restore, who started it and "Restored"', /restored/i.test(await history.innerText()) && /started by Aisha Khan/.test(await history.innerText()), (await history.innerText()).slice(0, 200));
+  check('the copies list has the Safety backup', /safety backup/i.test(await region(p, 'Copies').innerText()));
+  await shot(p, '07-after-restore');
+  await p.goto(`${BASE}/notifications`);
+  const item = p.getByText('The restore is finished').first();
+  await item.waitFor({ timeout: 20000 });
+  await item.click();
+  await p.waitForURL(/\/admin\/backups/, { timeout: 15000 }).catch(() => {});
+  check('the bell’s notice opens Backups', p.url().includes('/admin/backups'), p.url());
+});
+
+for (const lang of ['en', 'ar']) {
+  await setLocale(admin, lang);
+  for (const theme of ['light', 'dark']) {
+    for (const [width, height, phone] of [[390, 844, true], [768, 1024, true], [1440, 900, false]]) {
+      const tag = `${width}-${lang}-${theme}`;
+      await block(tag, async () => {
+        const c = await contextFor(admin, { width, height, lang, theme, phone });
+        await open(c.page);
+        check(`${tag}: in the right direction`, ((await c.page.evaluate(() => document.documentElement.dir)) === 'rtl') === (lang === 'ar'));
+        check(`${tag}: no sideways scroll`, await noSideways(c.page));
+        if (lang === 'ar') {
+          const latin = await c.page.locator('[data-backups-page] h1, [data-backups-page] h2, [data-backups-page] h3, [data-backups-page] label, [data-backups-page] dt, [data-backups-page] button, [data-backups-page] option, [data-backups-page] legend').evaluateAll((els) => els.map((e) => e.textContent.trim()).filter((s) => s && s !== 'Google Drive' && /^[A-Za-z][A-Za-z ,.'’-]+$/.test(s)));
+          check(`${tag}: no English left in headings, labels and buttons`, latin.length === 0, latin.slice(0, 8).join(' | '));
+        }
+        if (width >= 1440) {
+          const w = await c.page.evaluate(() => { const m = document.querySelector('[data-backups-page]').getBoundingClientRect(); const p = document.querySelector('main').getBoundingClientRect(); return [m.width, p.width]; });
+          check(`${tag}: the page uses the full width`, w[0] >= w[1] * 0.9, w.join(' of '));
+        }
+        if (width === 768) {
+          const small = await c.page.locator('[data-backups-page] button:visible, [data-backups-page] input:visible, [data-backups-page] select:visible, [data-backups-page] a:visible').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); const box = e.type === 'checkbox'; return r.height > 0 && r.height < (box ? 23.5 : 43.5) && !e.closest('[data-page-header]'); }).map((e) => `${e.tagName.toLowerCase()} "${(e.textContent || e.getAttribute('aria-label') || e.id || '').trim().slice(0, 30)}" ${Math.round(e.getBoundingClientRect().height)}px`));
+          check(`${tag}: every control is tall enough for a finger`, small.length === 0, small.slice(0, 8).join(' | '));
+        }
+        await axeCheck(c.page, tag);
+        await shot(c.page, `page-${tag}`);
+        // The restore dialog at this size (opened, looked at, closed — nothing is restored).
+        await c.page.locator('[data-copy]').first().getByRole('button').last().click();
+        const dialog = c.page.locator('[data-restore-dialog]');
+        await dialog.waitFor({ timeout: 10000 });
+        check(`${tag}: the restore dialog fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1; }));
+        await axeCheck(c.page, `${tag} dialog`, '[data-restore-dialog]');
+        await shot(c.page, `dialog-${tag}`);
+        await c.page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'detached', timeout: 5000 });
+        check(`${tag}: no errors on the page`, c.errors.length === 0, c.errors.join(' | '));
+        await c.ctx.close();
+      });
+    }
+  }
+}
+await setLocale(admin, 'en');
+
+await block('Tidy', async () => {
+  must(await api(admin, 'PUT', '/backups/settings', DEFAULTS), 'default settings');
+  check('with the settings put back, the schedule is once a day at 02:00', (await overview()).settings.frequency === 'daily');
+  check('no errors on the main pages all the way through', main.errors.length === 0 && main2.errors.length === 0, [...main.errors, ...main2.errors].join(' | '));
+});
+
+await browser.close();
+await prisma.$disconnect();
+console.log(`\n${pass} passed, ${fail} failed (${n} checks). Screens: ${OUT}`);
+process.exit(fail ? 1 : 0);

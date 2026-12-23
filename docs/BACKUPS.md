@@ -3,8 +3,13 @@
 MICO360 Tasks makes its own backup copies. This page says what they hold, where they are kept, how to
 download one, how to send them to Google Drive, and — step by step — how to restore one.
 
-**Restoring replaces data, so it is never a button in the app.** It is done deliberately, on the server,
-with the restore tool described below — ideally with someone who has done it before.
+Everything is on one page: **Admin → Backups** (administrators only). It has the status, the kept copies
+(each with **Check this copy**, **Download** and **Restore**), the settings, Google Drive and the history of
+restores. System Settings keeps a small Backups card that opens it.
+
+**Restoring replaces all of today's data with the copy.** There are two ways: the **Restore** button
+("One-click Restore" below — it makes a safety backup first and undoes itself if it fails), and the
+restore tool on the server, which restores side by side into a new database.
 
 ## What a copy holds
 
@@ -24,26 +29,38 @@ Not in a copy:
 
 ## When copies are made
 
-- **Every night from 02:00, company time** (Oman time unless `COMPANY_TIMEZONE` says otherwise). If the
-  server was off at 02:00, the copy is made as soon as it is running again that day.
+- **Every night from 02:00, company time** (Oman time unless `COMPANY_TIMEZONE` says otherwise) — until an
+  administrator chooses otherwise in **Admin → Backups → Settings**: automatic copies on or off; once a
+  day, every 12 hours, every 6 hours, or once a week on a chosen day; and the start hour. "Every 6 hours"
+  from 02:00 means 02:00, 08:00, 14:00 and 20:00. If the server was off at a start time, the copy is made
+  as soon as it is running again (before the next start time; a weekly copy only on its own day).
 - The nightly copy is on for both real servers — the Hostinger site and the Windows server run with
   `NODE_ENV=production` — and off on development, QA and test servers (their copies would land in the
   repository). `BACKUP_NIGHTLY=true` / `false` says otherwise.
-- If a nightly copy fails, it is tried again an hour later, three tries a night. When the third fails, every
-  administrator gets an email (if email is set up) and System Settings shows the reason — also when the
+- If an automatic copy fails, it is tried again an hour later, three tries for each start time. When the third
+  fails, every administrator gets a notification and an email (if email is set up) and the Backups page shows the reason — also when the
   server was stopped part-way through a copy (a restart, a deployment, too little memory). A copy that
-  works is quiet.
+  works is quiet — unless **Tell administrators when a backup is made** is switched on in the settings.
+  A copy started with Back up now that fails is told to the administrators at once.
 - If no new copy has been made for a day and a half (the server isn't running at night, say), System
   Settings says so and the administrators get **one** email about it; the next good copy resets it.
 - A copy still running after 3 hours is stopped and counts as a failed try, so a stuck disk can't block
   the next ones.
-- An administrator can make one at any time: **System Settings → Backups → Back up now**. It takes a few
+- An administrator can make one at any time: **Admin → Backups → Back up now**. It takes a few
   minutes on a busy server; the page says when it is ready.
 - On Hostinger the app can be paused when nobody uses it. The cron job in
   [DEPLOY-HOSTINGER.md](DEPLOY-HOSTINGER.md) (Step 6) keeps it running, so the nightly copy happens.
 
 For scale: a test company with 129,000 rows and 150 MB of files made a **152 MB copy in about
 8 seconds** and restored it in about 30 seconds on an ordinary PC.
+
+## Every copy is checked
+
+Right after a copy is made the server reads it back: every table and every file against its checksum. The
+list shows **Checked ✔** with the date, or **Damaged ✖** with the reason; administrators are told when a
+new copy does not pass. **Check this copy** does the same check again at any time (for example before a
+restore, or after the disk had trouble). A damaged copy, or one locked with a different backup key, can't
+be restored: its Restore button is off.
 
 ## What is kept
 
@@ -52,12 +69,17 @@ For scale: a test company with 129,000 rows and 150 MB of files made a **152 MB 
 - **The 3 newest copies made with "Back up now"**, on top of those. Pressing it never pushes out a
   nightly copy — useful if you press it *after* noticing a mistake.
 - Older copies are deleted automatically: on the server **and** in Google Drive.
+- These numbers are the starting values. **Admin → Backups → Settings** changes them: daily copies 1–60,
+  weekly copies 0–52, copies made with Back up now 1–20. The form shows about how much disk space the
+  chosen numbers need (from the size of the newest copy) beside the free space.
+- A **safety backup** (made just before a restore) is kept for 7 days, outside these numbers, and is not
+  sent to Google Drive.
 
 Room needed: about 14 copies, each roughly the size of the uploaded files plus the compressed database.
-Every copy holds everything (the data **and** the files). System Settings → Backups shows how many copies
+Every copy holds everything (the data **and** the files). Admin → Backups shows how many copies
 are kept on the server and how much room they take in all.
 
-**Size warning.** System Settings → Backups shows a warning — and the administrators get **one** email —
+**Size warning.** Admin → Backups shows a warning — and the administrators get **one** email —
 when either of these first happens:
 
 - the copies kept on the server take more than **5 GB** in all (`BACKUP_WARN_GB` changes the limit); or
@@ -135,7 +157,7 @@ With a key, every copy is encrypted (AES-256), on the server and in Google Drive
      variables**: add `BACKUP_ENCRYPTION_KEY` with the key as its value, save, then **Restart**.
    - **Windows server**: tray icon → **Edit server settings**: add the line
      `BACKUP_ENCRYPTION_KEY=<the key>`, save, then tray icon → **Restart the server**.
-4. **Check**: System Settings → Backups now says "Copies are encrypted with the backup key", and the
+4. **Check**: Admin → Backups now says "Copies are encrypted with the backup key", and the
    "aren't locked" warning is gone. Press **Back up now**: the new copy's name ends in `.tar.gz.enc`.
 
 Copies made before the key was set stay unlocked until they are deleted by the 7 + 4 rule (about five
@@ -187,7 +209,7 @@ The client secret is a secret: keep it out of emails and chats.
 
 ### 3. Connect
 
-System Settings → Backups → **Connect Google Drive** → choose the owner's Google account → **Allow**.
+Admin → Backups → **Connect Google Drive** → choose the owner's Google account → **Allow**.
 You come back to System Settings: "Google Drive is connected", "Connected as <the account>". The next copy
 goes to Drive too, and each copy in the list shows ✓ Sent to Google Drive.
 
@@ -199,7 +221,63 @@ goes to Drive too, and each copy in the list shows ✓ Sent to Google Drive.
   email after the next nightly copy. Press **Connect again**.
 - If someone deletes the folder in Drive, the next copy makes it again.
 
-## Restoring a copy
+## One-click Restore (Admin → Backups)
+
+Each kept copy has a **Restore** button. It puts the whole site back to how it was when the copy was
+made: everything added or changed after that is lost (tasks, comments, files, meetings, people).
+
+What happens, in order:
+
+1. The dialog shows the copy's date and what is lost. You type **RESTORE** (capital letters) and your own
+   password. The server checks both; a wrong word or password changes nothing.
+2. **Checking the copy** — the whole copy is read against its checksums, and the free disk space is
+   checked. A damaged copy, a copy locked with another backup key, a copy made by a newer version, too
+   little disk space, or a backup being made at that moment: the restore stops here and nothing is changed.
+3. **Making a safety backup** — a full copy of today's data is made and checked. If it can't be made the
+   restore stops; nothing is changed.
+4. **The site pauses.** Every page shows "The site is being restored. Please wait a few minutes." and the
+   background jobs (emails, reminders, the automatic backup) wait.
+5. Today's file folders are **moved aside** (not deleted) and the copy's data and files are put in place.
+6. Everything is read back and compared with the copy.
+7. The site opens again and **everyone signs in again**. Administrators get a notification and an email
+   when a restore starts and when it finishes or fails. The restore is in **Restore history** and in the
+   audit log.
+
+If step 5 or 6 fails, the server **undoes the restore by itself**: the moved folders are put back and the
+safety backup is loaded, so the site has the data from just before the restore. History then says
+"Failed and undone" with the reason.
+
+Afterwards:
+
+- The files from before the restore stay on the server for 7 days, in a folder called `.restored-aside`
+  beside the uploads folder, then they are removed.
+- The safety backup stays in the list of copies for 7 days. To go back to the data from before the
+  restore, restore the safety backup.
+- The list of copies is kept as it was (a restore never removes a copy from the folder).
+- Only one backup or restore runs at a time.
+
+### If the server stops during a restore
+
+The restore writes each step into a small file in the backup folder (`restore-state.json`). When the
+server starts and finds a restore that did not finish, it puts the safety backup back **before** it serves
+anything, then opens the site. Nothing needs to be done by hand.
+
+### If a restore gets stuck
+
+"Stuck" means the restore failed **and** the safety backup could not be put back (for example the disk
+is full). The site stays paused on purpose, so half-loaded data is never shown. The Backups page and the
+email name the safety backup's file.
+
+1. Fix the cause (usually: free disk space).
+2. Restart the app from the hosting panel. At start it tries again to put the safety backup back; when
+   that works the site opens.
+3. If it still can't: restore the safety backup by hand with the restore tool below
+   (`npm run backup:restore -- <the safety backup file> --into <the live database> --force`, with the app
+   stopped), move the folders in `.restored-aside/<restore id>/` back to their places, then create an
+   empty file called `restore-resolved` in the backup folder and start the app. The file tells the
+   server the restore was fixed by hand; it closes the stuck restore and opens the site.
+
+## Restoring a copy with the restore tool
 
 The restore tool puts a copy into a database **that you name**, and its files into a folder that you
 name. The safe way, described here, is **side by side**: restore into a *new* database and a *new* files
