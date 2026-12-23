@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planRetention, planBackupRetention, MANUAL_KEEP, type RetentionCopy } from './retention';
+import { planRetention, planBackupRetention, MANUAL_KEEP, SAFETY_KEEP_MS, type RetentionCopy } from './retention';
 
 const TZ = 'Asia/Muscat';
 /** A copy made at hh:mm company time (Muscat is UTC+4) on a company date. */
@@ -90,5 +90,60 @@ describe('retention: 7 nightly + 4 weekly copies (company calendar)', () => {
     expect([...plan.keep.entries()].filter(([, k]) => k === 'manual').map(([id]) => id).sort()).toEqual(['2026-10-29@15:00', '2026-10-30@11:00', '2026-10-30@11:30']);
     expect(plan.remove).toContain('2026-10-01@09:00');
     expect(plan.keep.size).toBe(14);
+  });
+});
+
+// Backup and recovery (23 Dec 2026): the numbers are chosen on Admin → Backups; safety backups stand outside them.
+describe('retention with the numbers an administrator chose', () => {
+  const nights = days('2026-09-01', '2026-10-30').map((d) => ({ ...copy(d), manual: false }));
+  const manualCopies = ['10:00', '11:00', '12:00', '13:00', '14:00'].map((h) => ({ ...copy('2026-10-30', h), manual: true }));
+  const count = (plan: ReturnType<typeof planBackupRetention>, kind: string) => [...plan.keep.values()].filter((k) => k === kind).length;
+
+  it('keeps as many daily, weekly and manual copies as chosen', () => {
+    const plan = planBackupRetention([...nights, ...manualCopies], { timeZone: TZ, weekStart: 0, nightly: 10, weekly: 2, manual: 1 });
+    expect(count(plan, 'nightly')).toBe(10);
+    expect(count(plan, 'weekly')).toBe(2);
+    expect(count(plan, 'manual')).toBe(1);
+    expect(plan.keep.get('2026-10-30@14:00')).toBe('manual');
+    expect(plan.remove).toHaveLength(65 - 13);
+  });
+
+  it('no weekly copies when 0 are chosen; one daily copy when 1 is', () => {
+    const plan = planBackupRetention(nights, { timeZone: TZ, weekStart: 0, nightly: 1, weekly: 0 });
+    expect([...plan.keep.keys()]).toEqual(['2026-10-30@02:00']);
+    expect(plan.remove).toHaveLength(59);
+  });
+
+  it('the most allowed: 60 daily and 52 weekly keep everything of 60 nights', () => {
+    const plan = planBackupRetention(nights, { timeZone: TZ, weekStart: 0, nightly: 60, weekly: 52, manual: 20 });
+    expect(plan.keep.size).toBe(60);
+    expect(plan.remove).toEqual([]);
+  });
+
+  it('several copies a day (every 6 hours): the newest of each day is that day’s copy', () => {
+    const today = ['02:00', '08:00', '14:00'].map((h) => ({ ...copy('2026-10-30', h), manual: false }));
+    const plan = planBackupRetention([...today, { ...copy('2026-10-29'), manual: false }], { timeZone: TZ, weekStart: 0, nightly: 7, weekly: 4 });
+    expect([...plan.keep.keys()].sort()).toEqual(['2026-10-29@02:00', '2026-10-30@14:00']);
+    expect(plan.remove.sort()).toEqual(['2026-10-30@02:00', '2026-10-30@08:00']);
+  });
+
+  it('with no numbers given it is the rule as before: 7 + 4 + 3', () => {
+    const plan = planBackupRetention([...nights, ...manualCopies], { timeZone: TZ, weekStart: 0 });
+    expect([count(plan, 'nightly'), count(plan, 'weekly'), count(plan, 'manual')]).toEqual([7, 4, 3]);
+  });
+
+  it('safety backups are kept 7 days, outside the counts, and never push another copy out', () => {
+    const now = at('2026-10-30', '15:00');
+    const safety = [
+      { ...copy('2026-10-30', '09:00'), manual: true, safety: true },
+      { ...copy('2026-10-24', '09:00'), manual: true, safety: true },
+      { id: 'week-old', createdAt: new Date(now.getTime() - SAFETY_KEEP_MS - 1000), manual: true, safety: true },
+      { id: 'just-inside', createdAt: new Date(now.getTime() - SAFETY_KEEP_MS + 1000), manual: true, safety: true },
+    ];
+    const plan = planBackupRetention([...nights, ...manualCopies, ...safety], { timeZone: TZ, weekStart: 0, manual: 2, now });
+    expect([count(plan, 'nightly'), count(plan, 'weekly'), count(plan, 'manual'), count(plan, 'safety')]).toEqual([7, 4, 2, 3]);
+    expect(plan.keep.get('just-inside')).toBe('safety');
+    expect(plan.remove).toContain('week-old');
+    expect(plan.keep.get('2026-10-30@02:00')).toBe('nightly'); // a safety copy on the same day does not replace the night's
   });
 });

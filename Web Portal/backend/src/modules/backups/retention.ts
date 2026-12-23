@@ -5,7 +5,7 @@ export interface RetentionCopy {
   createdAt: Date;
 }
 
-export type CopyKind = 'nightly' | 'weekly' | 'manual';
+export type CopyKind = 'nightly' | 'weekly' | 'manual' | 'safety';
 
 /** How many "Back up now" copies are kept, besides the nightly and weekly ones. */
 export const MANUAL_KEEP = 3;
@@ -15,9 +15,20 @@ export interface RetentionOptions {
   timeZone: string;
   /** The company week start (0 Sunday, 1 Monday, 6 Saturday), from System Settings. */
   weekStart: 0 | 1 | 6;
+  /** How many daily copies are kept (7 unless an administrator chose another number). */
   nightly?: number;
+  /** How many weekly copies (4). */
   weekly?: number;
+  /** How many "Back up now" copies (3). */
+  manual?: number;
+  /** Safety backups (made before a Restore) are kept this long after they were made, outside the counts (7 days). */
+  safetyKeepMs?: number;
+  /** The moment the rule is applied (for the safety backups' age). */
+  now?: Date;
 }
+
+/** Safety backups are kept 7 days. */
+export const SAFETY_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The first day ('YYYY-MM-DD') of the company week a date is in. */
 function weekOf(day: string, weekStart: number): string {
@@ -73,14 +84,22 @@ export function planRetention(copies: RetentionCopy[], opts: RetentionOptions): 
 /**
  * The whole rule: nightly copies keep 7 nightly + 4 weekly (planRetention); copies made with "Back up
  * now" are kept on top — the 3 newest — so pressing it (say, after a mistake) never pushes out the
- * night's copy.
+ * night's copy. The three numbers can be changed on Admin → Backups; safety backups (made before a Restore) are
+ * kept 7 days whatever the numbers say.
  */
-export function planBackupRetention(copies: (RetentionCopy & { manual: boolean })[], opts: RetentionOptions): { keep: Map<string, CopyKind>; remove: string[] } {
-  const plan = planRetention(copies.filter((c) => !c.manual), opts);
-  const manual = copies.filter((c) => c.manual).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+export function planBackupRetention(copies: (RetentionCopy & { manual: boolean; safety?: boolean })[], opts: RetentionOptions): { keep: Map<string, CopyKind>; remove: string[] } {
+  const plan = planRetention(copies.filter((c) => !c.manual && !c.safety), opts);
+  const manualKeep = opts.manual ?? MANUAL_KEEP;
+  const manual = copies.filter((c) => c.manual && !c.safety).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   manual.forEach((c, i) => {
-    if (i < MANUAL_KEEP) plan.keep.set(c.id, 'manual');
+    if (i < manualKeep) plan.keep.set(c.id, 'manual');
     else plan.remove.push(c.id);
   });
+  // Safety backups: never counted against the numbers above, and gone a week after they were made.
+  const oldest = (opts.now ?? new Date()).getTime() - (opts.safetyKeepMs ?? SAFETY_KEEP_MS);
+  for (const c of copies.filter((x) => x.safety)) {
+    if (c.createdAt.getTime() >= oldest) plan.keep.set(c.id, 'safety');
+    else plan.remove.push(c.id);
+  }
   return plan;
 }

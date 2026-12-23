@@ -9,6 +9,9 @@ import type { BackupRepository, BackupRunLock, BackupRunRecord } from './backup-
 import { writeBackupArchive, type ArchiveResult } from './backup-archive';
 import { fakeSqlRunner, fillingDisk } from './backup-fakes';
 import { ConflictError } from '../../lib/http-errors';
+import { BackupDamagedError, BackupKeyError } from './backup-crypto';
+import { BackupFailedError } from './backup-errors';
+import { defaultBackupSettings, type BackupSettings } from './backup-settings';
 
 /** Fails the test instead of waiting forever when `p` never settles. */
 function within<T>(ms: number, p: Promise<T>): Promise<T> {
@@ -188,14 +191,14 @@ describe('Back up now', () => {
     expect(archiveCalls).toBe(1);
   });
 
-  it('a failure is kept with its plain reason, leaves no file behind, and emails nobody (the admin sees it)', async () => {
+  it('a failure is kept with its plain reason, leaves no file behind, and the administrators are told (a failed backup always is)', async () => {
     archiveFails = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
     const svc = service();
     await svc.start('admin1');
     await svc.idle();
     expect(repo.rows[0]).toMatchObject({ status: 'FAILED', error: 'The server’s disk is full.', fileName: null });
     expect(readdirSync(dir)).toEqual([]);
-    expect(alerts).toEqual([]);
+    expect(alerts).toEqual([{ title: 'The backup failed', message: 'The backup started with "Back up now" failed: The server’s disk is full. Open Admin → Backups and try again once the problem is fixed.' }]);
     expect((await svc.overview()).warning).toBe('The last backup failed: The server’s disk is full.');
   });
 
@@ -597,7 +600,7 @@ describe('telling the administrators when copies stop', () => {
     expect(alerts).toEqual([
       {
         title: 'No new backup copy since 27 Oct 2026',
-        message: 'No new backup copy has been made since 27 Oct 2026. Is the server running at night? Open System Settings → Backups to check, and press "Back up now" to make one.',
+        message: 'No new backup copy has been made since 27 Oct 2026. Is the server running at night? Open Admin → Backups to check, and press "Back up now" to make one.',
       },
     ]);
     clock = muscat('2026-10-30', '01:10');
@@ -736,5 +739,239 @@ describe('disk space for the copies (everything is kept in each copy, with a siz
     await svc.idle();
     expect(alerts.map((a) => a.title)).toEqual(['Check the disk space for backups']);
     expect(alerts[0]!.message).toMatch(/^The backup copies kept on the server take 13 B in all, more than the 10 B/);
+  });
+});
+
+// ── Backup and recovery (23 Dec 2026): the settings page, Check this copy, the safety backup ──────────────
+describe('the settings an administrator chose (Admin → Backups)', () => {
+  const chosen = (change: Partial<BackupSettings>) => ({ settings: async () => ({ ...defaultBackupSettings(), ...change }) });
+  /** A good copy made at a company time (its file is in the folder). */
+  async function copyAt(day: string, hhmm: string, trigger: 'NIGHTLY' | 'MANUAL' | 'SAFETY' = 'NIGHTLY') {
+    const row = await repo.create({ trigger, localDate: day, startedAt: muscat(day, hhmm), requestedById: null });
+    const fileName = `mico360-tasks-backup-${day}-${hhmm.replace(':', '')}-${row.id.slice(-6)}.tar.gz`;
+    writeFileSync(join(dir, fileName), 'x');
+    await repo.update(row.id, { status: 'OK', finishedAt: muscat(day, hhmm), fileName, sizeBytes: 1000 });
+    return row.id;
+  }
+
+  it('with nothing chosen the overview says: on, every day at 02:00, 7 + 4 + 3, next run tomorrow 02:00', async () => {
+    const o = await service().overview();
+    expect(o.settings).toEqual(defaultBackupSettings());
+    expect(o.nightly).toEqual({ enabled: true, hour: 2, timeZone: 'Asia/Muscat' });
+    expect(o.nextRunAt).toBe(muscat('2026-10-31', '02:00').toISOString());
+    expect(o.estimate).toEqual({ copies: 14, bytes: null, freeBytes: null });
+  });
+
+  it('BACKUP_NIGHTLY=false stays the starting value while nothing is saved', async () => {
+    const o = await service({ nightlyEnabled: false }).overview();
+    expect(o.settings.automatic).toBe(false);
+    expect(o.nextRunAt).toBeNull();
+  });
+
+  it('turned off on the page: no automatic copy, whatever the hosting setting says', async () => {
+    const svc = service({ nightlyEnabled: true, ...chosen({ automatic: false }) });
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    expect(repo.rows).toEqual([]);
+  });
+
+  it('another hour: nothing before it, a copy from it', async () => {
+    const svc = service(chosen({ hour: 22 }));
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    clock = muscat('2026-10-30', '22:01');
+    expect(await svc.runNightlyIfDue()).toBe(true);
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    expect(repo.rows.map((r) => r.status)).toEqual(['OK']);
+  });
+
+  it('every 6 hours: a copy for each run of the day', async () => {
+    const svc = service(chosen({ frequency: '6h' }));
+    for (const h of ['02:05', '08:05', '08:30', '14:05', '20:05']) {
+      clock = muscat('2026-10-30', h);
+      await svc.runNightlyIfDue();
+    }
+    expect(archiveCalls).toBe(4);
+    // Only the newest copy of a day is kept as that day’s copy.
+    expect(repo.rows.filter((r) => r.status === 'OK')).toHaveLength(1);
+  });
+
+  it('once a week: only on the chosen day', async () => {
+    const svc = service(chosen({ frequency: 'weekly', weekDay: 6 })); // 30 Oct 2026 is a Friday
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    clock = muscat('2026-10-31', '02:05');
+    expect(await svc.runNightlyIfDue()).toBe(true);
+  });
+
+  it('every 12 hours: each run has its own three tries, and the third failure of a run tells the administrators', async () => {
+    archiveFails = new Error('boom');
+    const svc = service(chosen({ frequency: '12h' }));
+    for (const h of ['02:05', '03:10', '04:15']) {
+      clock = muscat('2026-10-30', h);
+      await svc.runNightlyIfDue();
+    }
+    expect(alerts).toHaveLength(1);
+    clock = muscat('2026-10-30', '14:05');
+    await svc.runNightlyIfDue();
+    expect(repo.rows).toHaveLength(4); // the afternoon run tries again
+    expect(alerts).toHaveLength(1); // …and its first failure is not told yet
+  });
+
+  it('keeps as many copies as chosen (the files of the others are deleted)', async () => {
+    for (let d = 20; d <= 30; d += 1) await copyAt(`2026-10-${d}`, '02:00');
+    for (const h of ['09:00', '10:00', '11:00']) await copyAt('2026-10-30', h, 'MANUAL');
+    clock = muscat('2026-10-30', '12:00');
+    const svc = service(chosen({ keepDaily: 2, keepWeekly: 1, keepManual: 1 }));
+    await svc.applyRetention();
+    const o = await svc.overview();
+    expect(o.copies.map((c) => c.kind).sort()).toEqual(['manual', 'nightly', 'nightly', 'weekly']);
+    expect(readdirSync(dir)).toHaveLength(4);
+    expect(o.estimate).toEqual({ copies: 4, bytes: 4000, freeBytes: null });
+  });
+
+  it('the Google Drive copy can be turned off; Drive keeps the chosen numbers too', async () => {
+    const calls: unknown[] = [];
+    const drive: BackupDrive = {
+      state: async () => ({ configured: true, connected: true, stored: true, email: 'owner@example.com', connectedAt: null, problem: null }),
+      upload: async () => {
+        calls.push('upload');
+        return { fileId: 'f' };
+      },
+      applyRetention: async (o) => void calls.push(o),
+      plainError: (e) => String(e),
+    };
+    await service({ drive, ...chosen({ driveCopy: false, keepDaily: 9, keepWeekly: 2, keepManual: 5 }) }).run('MANUAL', 'admin1');
+    expect(repo.rows[0]).toMatchObject({ status: 'OK', driveStatus: null });
+    expect(calls).toEqual([{ timeZone: 'Asia/Muscat', weekStart: 0, nightly: 9, weekly: 2, manual: 5 }]);
+  });
+
+  it('"tell admins when a backup succeeds": off says nothing, on tells them (marked as good news)', async () => {
+    await service().run('MANUAL', 'admin1');
+    expect(alerts).toEqual([]);
+    await service(chosen({ notifySuccess: true })).runNightlyIfDue();
+    expect(alerts).toEqual([{ title: 'A backup copy was made', message: 'A backup copy was made on 30 Oct 2026 (13 B). It is kept on the server.', good: true }]);
+  });
+
+  it('once a week: "no new copy for a day and a half" is not a warning', async () => {
+    await copyAt('2026-10-25', '02:00');
+    const svc = service(chosen({ frequency: 'weekly', weekDay: 0 }));
+    await svc.runNightlyIfDue();
+    expect(alerts).toEqual([]);
+    expect((await svc.overview()).warning).toBeNull();
+  });
+
+  it('settings that can’t be read fall back to how it was before the page', async () => {
+    const svc = service({ settings: async () => Promise.reject(new Error('database away')) });
+    expect((await svc.overview()).settings).toEqual(defaultBackupSettings());
+  });
+});
+
+describe('Check this copy', () => {
+  let verdict: Error | null;
+  let checked: string[];
+  const checker = () => ({
+    verifyCopy: async (path: string) => {
+      checked.push(path);
+      if (verdict) throw verdict;
+    },
+  });
+  beforeEach(() => {
+    verdict = null;
+    checked = [];
+  });
+
+  it('every new copy is read back right after it is made and marked as checked', async () => {
+    const row = await service(checker()).run('MANUAL', 'admin1');
+    expect(checked).toEqual([join(dir, row.fileName!)]);
+    expect(row).toMatchObject({ status: 'OK', checkStatus: 'OK', checkError: null, checkedAt: clock });
+    const [copy] = (await service(checker()).overview()).copies;
+    expect(copy!.check).toEqual({ at: clock.toISOString(), status: 'OK', error: null });
+    expect(copy!.checking).toBe(false);
+  });
+
+  it('a copy that does not match its checksums is marked damaged, with the reason', async () => {
+    const svc = service(checker());
+    const row = await svc.run('MANUAL', 'admin1');
+    verdict = new BackupDamagedError('The file tasks.jsonl does not match its checksum.');
+    clock = muscat('2026-10-30', '09:00');
+    expect(await svc.check(row.id)).toMatchObject({ checkStatus: 'DAMAGED', checkError: 'The file tasks.jsonl does not match its checksum.', checkedAt: clock });
+    expect((await svc.overview()).copies[0]!.check).toMatchObject({ status: 'DAMAGED' });
+  });
+
+  it('a copy locked with a different key is said to be that, not damaged', async () => {
+    const svc = service(checker());
+    const row = await svc.run('MANUAL', 'admin1');
+    verdict = new BackupKeyError('wrong key');
+    expect(await svc.check(row.id)).toMatchObject({ checkStatus: 'KEY', checkError: expect.stringContaining('different backup key') });
+  });
+
+  it('the button starts the check in the background; a second press while it runs starts nothing', async () => {
+    let open!: () => void;
+    const wait = new Promise<void>((r) => (open = r));
+    const svc = service({ verifyCopy: async () => wait });
+    const row = await service().run('MANUAL', 'admin1');
+    expect(await svc.startCheck(row.id)).toEqual({ started: true });
+    expect((await svc.overview()).copies[0]!.checking).toBe(true);
+    expect(await svc.startCheck(row.id)).toEqual({ started: false });
+    open();
+    await svc.checksIdle();
+    expect((await svc.overview()).copies[0]).toMatchObject({ checking: false, check: { status: 'OK' } });
+  });
+
+  it('a copy that is no longer kept can’t be checked', async () => {
+    const svc = service(checker());
+    expect(await svc.startCheck('nope')).toBeNull();
+    const row = await svc.run('MANUAL', 'admin1');
+    rmSync(join(dir, row.fileName!));
+    expect(await svc.startCheck(row.id)).toBeNull();
+  });
+});
+
+describe('the safety backup a restore makes first', () => {
+  it('is made under the lock the restore already holds, checked, and kept apart from the other copies', async () => {
+    await lock.acquire(clock);
+    const checked: string[] = [];
+    const svc = service({ verifyCopy: async (p) => void checked.push(p) });
+    const row = await svc.safetyCopy('admin1');
+    expect(row).toMatchObject({ trigger: 'SAFETY', status: 'OK', checkStatus: 'OK', requestedById: 'admin1' });
+    expect(checked).toHaveLength(1);
+    expect(lock.held).toBe(true); // the restore keeps the lock
+    expect((await svc.overview()).copies.map((c) => c.kind)).toEqual(['safety']);
+    expect(alerts).toEqual([]);
+  });
+
+  it('a safety backup that fails, or does not pass its check, is an error (the restore stops there)', async () => {
+    await lock.acquire(clock);
+    archiveFails = Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+    await expect(service().safetyCopy('admin1')).rejects.toThrow(new BackupFailedError('The server’s disk is full.'));
+    archiveFails = null;
+    const svc = service({ verifyCopy: async () => Promise.reject(new BackupDamagedError('It is cut short.')) });
+    await expect(svc.safetyCopy('admin1')).rejects.toThrow('The safety backup did not pass its check: It is cut short.');
+    expect(lock.held).toBe(true);
+  });
+
+  it('is never sent to Google Drive, is kept 7 days outside the keep counts, then removed', async () => {
+    const uploads: string[] = [];
+    const drive: BackupDrive = {
+      state: async () => ({ configured: true, connected: true, stored: true, email: 'owner@example.com', connectedAt: null, problem: null }),
+      upload: async (f) => {
+        uploads.push(f.name);
+        return { fileId: 'f' };
+      },
+      applyRetention: async () => undefined,
+      plainError: (e) => String(e),
+    };
+    const svc = service({ drive, settings: async () => ({ ...defaultBackupSettings(), keepManual: 1 }) });
+    await lock.acquire(clock);
+    await svc.safetyCopy('admin1');
+    await lock.release();
+    clock = muscat('2026-10-30', '03:00');
+    await svc.run('MANUAL', 'admin1');
+    clock = muscat('2026-10-30', '04:00');
+    await svc.run('MANUAL', 'admin1');
+    expect(uploads).toHaveLength(2);
+    expect((await svc.overview()).copies.map((c) => c.kind)).toEqual(['manual', 'safety']);
+    clock = muscat('2026-11-06', '03:00');
+    await svc.applyRetention();
+    expect((await svc.overview()).copies.map((c) => c.kind)).toEqual(['manual']);
+    expect(readdirSync(dir)).toHaveLength(1);
   });
 });

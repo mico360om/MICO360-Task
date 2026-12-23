@@ -3234,6 +3234,8 @@ model InspectionFollowUp {
 enum BackupTrigger {
   NIGHTLY
   MANUAL
+  /// Made by itself just before a Restore, so the restore can be undone (kept 7 days, outside the keep counts).
+  SAFETY
 }
 
 enum BackupStatus {
@@ -3271,6 +3273,11 @@ model BackupRun {
   driveStatus   BackupDriveStatus?
   driveFileId   String?            @db.VarChar(191)
   driveError    String?            @db.Text
+  /// Check this copy (23 Dec 2026): when every table and file was last read back against its checksum, and how it
+  /// went — OK, DAMAGED, or KEY (locked with a different backup key). Null: never checked.
+  checkedAt     DateTime?
+  checkStatus   String?            @db.VarChar(16)
+  checkError    String?            @db.Text
   /// Who pressed "Back up now" (a plain id, so the row outlives the person).
   requestedById String?
   createdAt     DateTime           @default(now())

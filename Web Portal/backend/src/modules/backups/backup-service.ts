@@ -7,9 +7,11 @@ import { formatDay } from '../../lib/export-format';
 import type { ArchiveResult } from './backup-archive';
 import { backupFileName, isBackupFileName, plainReason } from './backup-config';
 import { BACKUP_KEY_MIN_LENGTH } from './backup-crypto';
-import { BackupFailedError } from './backup-errors';
+import { BackupFailedError, RestoreError } from './backup-errors';
 import type { BackupRepository, BackupRunLock, BackupRunRecord, BackupTrigger } from './backup-repository';
-import { MAX_NIGHTLY_ATTEMPTS, NIGHTLY_HOUR, nightlyDue } from './nightly-schedule';
+import { defaultBackupSettings, spaceEstimate, type BackupSettings } from './backup-settings';
+import { BackupDamagedError, BackupKeyError } from './backup-crypto';
+import { MAX_NIGHTLY_ATTEMPTS, currentSlot, nextRunAt, scheduleDue } from './nightly-schedule';
 import { planBackupRetention, type CopyKind } from './retention';
 
 export interface DriveState {
@@ -30,7 +32,7 @@ export interface BackupDrive {
   state(): Promise<DriveState>;
   upload(file: { path: string; name: string; sizeBytes: number; createdAt: Date; sha256: string; md5: string; manual: boolean }): Promise<{ fileId: string }>;
   /** Keep Drive's own copies by the same rule (7 nightly + 4 weekly, and the 3 newest "Back up now"). */
-  applyRetention(opts: { timeZone: string; weekStart: 0 | 1 | 6 }): Promise<void>;
+  applyRetention(opts: { timeZone: string; weekStart: 0 | 1 | 6; nightly?: number; weekly?: number; manual?: number }): Promise<void>;
   /** A Drive failure in plain words. */
   plainError(err: unknown): string;
 }
@@ -43,6 +45,13 @@ export interface BackupServiceDeps {
    * the copy ran out of time: stop and leave nothing behind.
    */
   writeArchive: (o: { outFile: string; workDir: string; trigger: 'nightly' | 'manual'; signal?: AbortSignal }) => Promise<ArchiveResult>;
+  /**
+   * Reads a copy back — every table and file against its checksum (verifyArchive with this server's key). Throws
+   * when the copy is damaged or locked with a different key. Without it copies are not checked.
+   */
+  verifyCopy?: (path: string) => Promise<unknown>;
+  /** What an administrator chose on Admin → Backups (how often, the hour, how many copies). Default: as before the page. */
+  settings?: () => Promise<BackupSettings>;
   /** The longest a copy may take (3 hours); after it the copy is stopped and marked failed. */
   maxRunMs?: number;
   backupDir: string;
@@ -62,7 +71,7 @@ export interface BackupServiceDeps {
   /** About how many bytes a copy needs while it is made. */
   neededSpace?: () => Promise<number>;
   /** Emails the active administrators (best effort; not called when email isn't set up). */
-  alertAdmins?: (alert: { title: string; message: string }) => Promise<void>;
+  alertAdmins?: (alert: { title: string; message: string; good?: boolean }) => Promise<void>;
   /**
    * What each once-only email was last sent about (kept in system_settings), so it goes out once when
    * its problem first appears, and again only after the problem cleared and came back.
@@ -87,7 +96,14 @@ export interface BackupCopyView {
   encrypted: boolean;
   drive: 'UPLOADED' | 'FAILED' | 'SKIPPED' | null;
   driveError: string | null;
+  /** Check this copy: when it was last read back against its checksums and how it went; null: never checked. */
+  check: { at: string; status: CopyCheckStatus; error: string | null } | null;
+  /** It is being checked right now. */
+  checking: boolean;
 }
+
+/** OK: every table and file matches; DAMAGED: it can't be restored; KEY: locked with a different backup key. */
+export type CopyCheckStatus = 'OK' | 'DAMAGED' | 'KEY';
 
 /** The once-only emails: no new copy for 36 hours, copies not locked with a key, disk space. */
 export type BackupNoticeName = 'noCopy' | 'unlocked' | 'space';
@@ -127,6 +143,11 @@ export interface BackupOverview {
   spaceWarning: string | null;
   encrypted: boolean;
   nightly: { enabled: boolean; hour: number; timeZone: string };
+  /** What an administrator chose (Admin → Backups), and when the next automatic copy starts (null: off). */
+  settings: BackupSettings;
+  nextRunAt: string | null;
+  /** About how much room the chosen numbers of copies need, from the newest copy (bytes null: no copy yet). */
+  estimate: { copies: number; bytes: number | null; freeBytes: number | null };
   running: { id: string; trigger: BackupTrigger; startedAt: string } | null;
   lastSuccess: { at: string; sizeBytes: number } | null;
   warning: string | null;
@@ -177,18 +198,33 @@ export function formatBytes(n: number): string {
   return `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${units[i]}`;
 }
 
-const retentionCopy = (r: BackupRunRecord) => ({ id: r.id, createdAt: r.startedAt, manual: r.trigger === 'MANUAL' });
+const retentionCopy = (r: BackupRunRecord) => ({ id: r.id, createdAt: r.startedAt, manual: r.trigger === 'MANUAL', safety: r.trigger === 'SAFETY' });
 
-const failedText = (trigger: BackupTrigger) => (trigger === 'NIGHTLY' ? 'Last night’s backup failed' : 'The last backup failed');
+/** Why a copy did not pass its check, as the list shows it. */
+export function checkFailure(err: unknown): { status: CopyCheckStatus; error: string } {
+  if (err instanceof BackupKeyError || (err instanceof RestoreError && err.kind === 'key')) return { status: 'KEY', error: 'This copy is locked with a different backup key, so it can’t be opened on this server.' };
+  if (err instanceof BackupDamagedError || err instanceof RestoreError) return { status: 'DAMAGED', error: err.message.split('\n')[0]!.slice(0, 500) };
+  const code = (err as NodeJS.ErrnoException | null)?.code ?? '';
+  if (code === 'ENOENT') return { status: 'DAMAGED', error: 'The copy’s file is no longer in the backup folder.' };
+  return { status: 'DAMAGED', error: 'The copy could not be read to the end.' };
+}
+
+const failedText = (trigger: BackupTrigger) => (trigger === 'NIGHTLY' ? 'Last night’s backup failed' : trigger === 'SAFETY' ? 'The safety backup before a restore failed' : 'The last backup failed');
 
 export function createBackupService(deps: BackupServiceDeps) {
   const now = deps.now ?? (() => new Date());
   const tz = deps.timeZone;
   const key = deps.encryptionKey ?? '';
-  const nightlyEnabled = deps.nightlyEnabled ?? true;
+  const nightlyDefault = deps.nightlyEnabled ?? true;
+  /** The chosen settings (as before the settings page when none are saved or they can't be read). */
+  const settings = async (): Promise<BackupSettings> => (deps.settings ? deps.settings().catch(() => defaultBackupSettings(nightlyDefault)) : defaultBackupSettings(nightlyDefault));
+  const keepCounts = (s: BackupSettings) => ({ nightly: s.keepDaily, weekly: s.keepWeekly, manual: s.keepManual });
+  /** Copies being checked right now (Check this copy), by id. */
+  const checking = new Set<string>();
   const maxRunMs = deps.maxRunMs ?? MAX_RUN_MS;
   const warnBytes = deps.warnBytes ?? DEFAULT_WARN_BYTES;
   let current: Promise<void> | null = null;
+  let lastCheck: Promise<void> | null = null;
 
   /** "27 Oct 2026": the company day of an instant, as every other date the app writes (never "Sept"). */
   const dayFormat = { format: (at: Date) => formatDay(zonedDayKey(at, tz)) };
@@ -204,17 +240,20 @@ export function createBackupService(deps: BackupServiceDeps) {
     for (const r of running) {
       if (now().getTime() - r.startedAt.getTime() < STALE_AFTER_MS) continue;
       const marked = await deps.repo.updateIfRunning(r.id, { status: 'FAILED', error: STOPPED, finishedAt: now() });
-      if (marked && r.trigger === 'NIGHTLY') await afterNightlyFailure(r.localDate, STOPPED);
+      if (marked && r.trigger === 'NIGHTLY') await afterNightlyFailure(r, STOPPED);
     }
   }
 
   /** A nightly try failed: when it was the night's last, every administrator gets an email. */
-  async function afterNightlyFailure(localDate: string, reason: string): Promise<void> {
-    const tries = (await deps.repo.nightlyOn(localDate)).filter((r) => r.status === 'FAILED').length;
+  async function afterNightlyFailure(row: Pick<BackupRunRecord, 'localDate' | 'startedAt'>, reason: string): Promise<void> {
+    // The tries of the same run (with several runs a day, each has its own three tries).
+    const today = await deps.repo.nightlyOn(row.localDate);
+    const slot = currentSlot({ now: row.startedAt, timeZone: tz, schedule: await settings(), today });
+    const tries = (slot ? slot.tries : today).filter((r) => r.status === 'FAILED').length;
     if (tries < MAX_NIGHTLY_ATTEMPTS) return;
     await alert(
       failedText('NIGHTLY'),
-      `Last night’s backup failed: ${reason} It was tried ${MAX_NIGHTLY_ATTEMPTS} times. Open System Settings → Backups and press "Back up now" once the problem is fixed.`,
+      `Last night’s backup failed: ${reason} It was tried ${MAX_NIGHTLY_ATTEMPTS} times. Open Admin → Backups and press "Back up now" once the problem is fixed.`,
     );
   }
 
@@ -222,7 +261,7 @@ export function createBackupService(deps: BackupServiceDeps) {
    * The warning System Settings shows: the last try failed, or no new copy for a day and a half
    * (`staleSince` is then the copy the warning is about).
    */
-  function warningFor(recent: BackupRunRecord[], lastOk: BackupRunRecord | undefined, at: Date): { text: string | null; staleSince: BackupRunRecord | null } {
+  function warningFor(recent: BackupRunRecord[], lastOk: BackupRunRecord | undefined, at: Date, nightlyEnabled: boolean): { text: string | null; staleSince: BackupRunRecord | null } {
     const latest = recent.find((r) => r.status !== 'RUNNING');
     if (latest?.status === 'FAILED') return { text: `${failedText(latest.trigger)}: ${latest.error ?? 'no reason was given.'}`, staleSince: null };
     if (lastOk && nightlyEnabled && at.getTime() - (lastOk.finishedAt ?? lastOk.startedAt).getTime() > NO_COPY_WARNING_MS) {
@@ -233,14 +272,16 @@ export function createBackupService(deps: BackupServiceDeps) {
 
   /** The "no new copy" warning, emailed once when it first appears (again only after a newer good copy). */
   async function emailIfNoNewCopy(): Promise<void> {
-    if (!deps.notices || !nightlyEnabled) return;
+    const s = await settings();
+    // Once a week: a week between copies is what was asked for, so "no new copy for a day and a half" says nothing.
+    if (!deps.notices || !s.automatic || s.frequency === 'weekly') return;
     const [recent, kept] = await Promise.all([deps.repo.recent(20), keptCopies()]);
-    const { staleSince } = warningFor(recent, kept[0]?.row, now());
+    const { staleSince } = warningFor(recent, kept[0]?.row, now(), true);
     if (!staleSince || (await deps.notices.read('noCopy')) === staleSince.id) return;
     const since = dayFormat.format(staleSince.startedAt);
     await alert(
       `No new backup copy since ${since}`,
-      `No new backup copy has been made since ${since}. Is the server running at night? Open System Settings → Backups to check, and press "Back up now" to make one.`,
+      `No new backup copy has been made since ${since}. Is the server running at night? Open Admin → Backups to check, and press "Back up now" to make one.`,
     );
     await deps.notices.write('noCopy', staleSince.id);
   }
@@ -317,9 +358,9 @@ export function createBackupService(deps: BackupServiceDeps) {
     }
   }
 
-  async function alert(title: string, message: string): Promise<void> {
+  async function alert(title: string, message: string, good = false): Promise<void> {
     try {
-      await deps.alertAdmins?.({ title, message });
+      await deps.alertAdmins?.(good ? { title, message, good } : { title, message });
     } catch (err) {
       deps.logger?.warn('the backup alert email could not be sent', { err });
     }
@@ -328,7 +369,7 @@ export function createBackupService(deps: BackupServiceDeps) {
   /** The copies that are kept (good, with their file still in the folder), with their kind. */
   async function keptCopies(): Promise<{ row: BackupRunRecord; kind: CopyKind }[]> {
     const rows = (await deps.repo.ok()).filter((r) => r.fileName && isBackupFileName(r.fileName) && existsSync(join(deps.backupDir, r.fileName)));
-    const plan = planBackupRetention(rows.map(retentionCopy), { timeZone: tz, weekStart: await deps.weekStart() });
+    const plan = planBackupRetention(rows.map(retentionCopy), { timeZone: tz, weekStart: await deps.weekStart(), ...keepCounts(await settings()), now: now() });
     return rows.filter((r) => plan.keep.has(r.id)).map((row) => ({ row, kind: plan.keep.get(row.id)! }));
   }
 
@@ -337,7 +378,8 @@ export function createBackupService(deps: BackupServiceDeps) {
     const all = await deps.repo.ok();
     const present = all.filter((r) => r.fileName && isBackupFileName(r.fileName) && existsSync(join(deps.backupDir, r.fileName)));
     const weekStart = await deps.weekStart();
-    const plan = planBackupRetention(present.map(retentionCopy), { timeZone: tz, weekStart });
+    const chosen = await settings();
+    const plan = planBackupRetention(present.map(retentionCopy), { timeZone: tz, weekStart, ...keepCounts(chosen), now: at });
     const gone: string[] = [];
     for (const id of plan.remove) {
       const row = present.find((r) => r.id === id)!;
@@ -357,7 +399,7 @@ export function createBackupService(deps: BackupServiceDeps) {
     await deps.repo.pruneFailed(new Date(at.getTime() - FORGET_FAILED_AFTER_MS));
     if (deps.drive && (await deps.drive.state()).connected) {
       try {
-        await deps.drive.applyRetention({ timeZone: tz, weekStart });
+        await deps.drive.applyRetention({ timeZone: tz, weekStart, ...keepCounts(chosen) });
       } catch (err) {
         deps.logger?.warn('old Google Drive copies could not be cleared', { err: deps.drive.plainError(err) });
       }
@@ -365,7 +407,8 @@ export function createBackupService(deps: BackupServiceDeps) {
   }
 
   async function sendToDrive(row: BackupRunRecord, result: ArchiveResult): Promise<void> {
-    if (!deps.drive) return;
+    // A safety backup stays on the server (it is made while a restore waits), and Drive copies can be turned off.
+    if (!deps.drive || row.trigger === 'SAFETY' || !(await settings()).driveCopy) return;
     const state = await deps.drive.state().catch(() => null);
     if (!state?.connected) return;
     try {
@@ -384,13 +427,13 @@ export function createBackupService(deps: BackupServiceDeps) {
       deps.logger?.error('a backup copy could not be sent to Google Drive', { file: row.fileName, reason });
       await deps.repo.update(row.id, { driveStatus: 'FAILED', driveError: reason });
       if (row.trigger === 'NIGHTLY') {
-        await alert('Last night’s backup was not sent to Google Drive', `Last night’s copy was made and is kept on the server, but it couldn’t be sent to Google Drive: ${reason} Open System Settings → Backups to check the Google Drive connection.`);
+        await alert('Last night’s backup was not sent to Google Drive', `Last night’s copy was made and is kept on the server, but it couldn’t be sent to Google Drive: ${reason} Open Admin → Backups to check the Google Drive connection.`);
       }
     }
   }
 
   /** Makes one copy from start to end (the caller already holds the lock and made the row). */
-  async function work(row: BackupRunRecord): Promise<BackupRunRecord> {
+  async function work(row: BackupRunRecord, opts: { keepLock?: boolean } = {}): Promise<BackupRunRecord> {
     const fileName = backupFileName(row.startedAt, tz, row.id, Boolean(key));
     // The lock is renewed while the copy is made, but never past the time limit: a copy that hangs
     // (a stuck disk or database) is stopped then, marked failed, and the next one can be made.
@@ -417,7 +460,7 @@ export function createBackupService(deps: BackupServiceDeps) {
         return deps.writeArchive({
           outFile: join(deps.backupDir, fileName),
           workDir: join(deps.backupDir, `.work-${row.id}`),
-          trigger: row.trigger === 'NIGHTLY' ? 'nightly' : 'manual',
+          trigger: row.trigger === 'NIGHTLY' ? 'nightly' : 'manual', // a safety backup is written as a manual one
           signal: stop.signal,
         });
       };
@@ -435,16 +478,23 @@ export function createBackupService(deps: BackupServiceDeps) {
         error: null,
       });
       deps.logger?.info('backup copy made', { file: fileName, bytes: result.sizeBytes, tables: result.tables, files: result.files });
+      // Every new copy is read back at once: every table and file against its checksum.
+      await checkRow(done).catch((err) => deps.logger?.warn('the new backup copy could not be checked', { err }));
       await sendToDrive(done, result);
       await applyRetention().catch((err) => deps.logger?.warn('old backup copies could not be cleared', { err }));
       await emailIfUnlocked(row.id).catch((err) => deps.logger?.warn('the "copies aren’t locked" email could not be sent', { err }));
       await emailIfShortOfSpace().catch((err) => deps.logger?.warn('the backup disk space email could not be sent', { err }));
+      if (row.trigger !== 'SAFETY' && (await settings()).notifySuccess) {
+        await alert('A backup copy was made', `A backup copy was made on ${dayFormat.format(row.startedAt)} (${formatBytes(result.sizeBytes)}). It is kept on the server.`, true);
+      }
       return (await deps.repo.find(row.id)) ?? done;
     } catch (err) {
       const reason = plainReason(err);
       deps.logger?.error('backup failed', { err, reason, trigger: row.trigger });
       const failed = await deps.repo.update(row.id, { status: 'FAILED', finishedAt: now(), error: reason });
-      if (row.trigger === 'NIGHTLY') await afterNightlyFailure(row.localDate, reason);
+      if (row.trigger === 'NIGHTLY') await afterNightlyFailure(row, reason);
+      // "Back up now" that failed: the administrators are told as well (a failed backup is always told).
+      else if (row.trigger === 'MANUAL') await alert('The backup failed', `The backup started with "Back up now" failed: ${reason} Open Admin → Backups and try again once the problem is fixed.`);
       return failed;
     } finally {
       clearInterval(beat);
@@ -452,7 +502,25 @@ export function createBackupService(deps: BackupServiceDeps) {
       // Nothing half-made is left behind, whatever happened.
       await rm(join(deps.backupDir, `.work-${row.id}`), { recursive: true, force: true }).catch(() => undefined);
       await rm(join(deps.backupDir, `${fileName}.partial`), { force: true }).catch(() => undefined);
-      await deps.lock.release().catch(() => undefined);
+      if (!opts.keepLock) await deps.lock.release().catch(() => undefined);
+    }
+  }
+
+  /** Reads a copy back against its checksums and writes down how it went (null: this server can't check copies). */
+  async function checkRow(row: BackupRunRecord): Promise<BackupRunRecord | null> {
+    if (!deps.verifyCopy || !row.fileName || !isBackupFileName(row.fileName)) return null;
+    checking.add(row.id);
+    try {
+      let outcome: { status: CopyCheckStatus; error: string | null } = { status: 'OK', error: null };
+      try {
+        await deps.verifyCopy(join(deps.backupDir, row.fileName));
+      } catch (err) {
+        outcome = checkFailure(err);
+        deps.logger?.warn('a backup copy did not pass its check', { file: row.fileName, status: outcome.status, reason: outcome.error });
+      }
+      return await deps.repo.update(row.id, { checkedAt: now(), checkStatus: outcome.status, checkError: outcome.error });
+    } finally {
+      checking.delete(row.id);
     }
   }
 
@@ -490,12 +558,13 @@ export function createBackupService(deps: BackupServiceDeps) {
      * emails the administrators once if there has been no new copy for a day and a half.
      */
     async runNightlyIfDue(): Promise<boolean> {
-      if (!nightlyEnabled) return false;
+      const chosen = await settings();
+      if (!chosen.automatic) return false;
       await reconcile();
       const at = now();
       const today = await deps.repo.nightlyOn(zonedDayKey(at, tz));
       let tried = false;
-      if (nightlyDue({ now: at, timeZone: tz, today, running: await deps.lock.isHeld(at) })) {
+      if (scheduleDue({ now: at, timeZone: tz, schedule: chosen, today, running: await deps.lock.isHeld(at) })) {
         try {
           await work(await begin('NIGHTLY', null));
           tried = true;
@@ -515,6 +584,57 @@ export function createBackupService(deps: BackupServiceDeps) {
 
     applyRetention,
 
+    /**
+     * The safety backup a Restore makes first. The caller already holds the backup lock (and keeps it): the copy is
+     * made, read back against its checksums and returned; a copy that failed or did not pass its check is an error.
+     */
+    async safetyCopy(by: string | null): Promise<BackupRunRecord> {
+      const startedAt = now();
+      const row = await work(await deps.repo.create({ trigger: 'SAFETY', localDate: zonedDayKey(startedAt, tz), startedAt, requestedById: by }), { keepLock: true });
+      if (row.status !== 'OK' || !row.fileName) throw new BackupFailedError(row.error ?? 'The safety backup could not be made.');
+      if (deps.verifyCopy && row.checkStatus !== 'OK') throw new BackupFailedError(`The safety backup did not pass its check: ${row.checkError ?? 'it could not be read back.'}`);
+      return row;
+    },
+
+    /**
+     * Check this copy: starts reading it back in the background (the list says "Checking…", then how it went).
+     * Null when the copy is no longer kept; `started` false when it is being checked already.
+     */
+    async startCheck(id: string): Promise<{ started: boolean } | null> {
+      const row = await deps.repo.find(id);
+      if (!row || row.status !== 'OK' || !row.fileName || !isBackupFileName(row.fileName) || !existsSync(join(deps.backupDir, row.fileName))) return null;
+      if (!deps.verifyCopy) throw new ConflictError('Copies can’t be checked on this server.', 'BACKUP_CHECK_UNAVAILABLE');
+      if (checking.has(id)) return { started: false };
+      checking.add(id); // from this moment the list says so
+      lastCheck = checkRow(row).then(
+        () => undefined,
+        (err: unknown) => deps.logger?.error('a backup copy could not be checked', { err }),
+      );
+      return { started: true };
+    },
+
+    /** Checks a copy and waits for the answer (the restore, and tests). */
+    async check(id: string): Promise<BackupRunRecord | null> {
+      const row = await deps.repo.find(id);
+      return row && row.status === 'OK' ? checkRow(row) : null;
+    },
+
+    /** Resolves once the check started by `startCheck` has ended. */
+    async checksIdle(): Promise<void> {
+      await lastCheck;
+    },
+
+    /** The chosen settings (how often, the hour, how many copies). */
+    settings,
+
+    /** A good copy that is still in the folder, with its path (the restore reads it). */
+    async copyFor(id: string): Promise<(BackupRunRecord & { path: string }) | null> {
+      const row = await deps.repo.find(id);
+      if (!row || row.status !== 'OK' || !row.fileName || !isBackupFileName(row.fileName)) return null;
+      const path = join(deps.backupDir, row.fileName);
+      return existsSync(path) ? { ...row, path } : null;
+    },
+
     /** The copy's file, when it is one of the kept copies and still in the folder. */
     async fileFor(id: string): Promise<{ path: string; fileName: string; sizeBytes: number } | null> {
       const row = await deps.repo.find(id);
@@ -528,6 +648,7 @@ export function createBackupService(deps: BackupServiceDeps) {
     async overview(): Promise<BackupOverview> {
       await reconcile();
       const at = now();
+      const chosen = await settings();
       const [recent, kept, drive, held] = await Promise.all([
         deps.repo.recent(20),
         keptCopies(),
@@ -537,7 +658,9 @@ export function createBackupService(deps: BackupServiceDeps) {
       const running = recent.find((r) => r.status === 'RUNNING');
       // The last backup is the newest copy kept here (a restored database lists copies of another server).
       const lastOk = kept[0]?.row;
-      const warning = warningFor(recent, lastOk, at).text;
+      const warning = warningFor(recent, lastOk, at, chosen.automatic && chosen.frequency !== 'weekly').text;
+      const newestSize = kept.find(({ row }) => (row.sizeBytes ?? 0) > 0)?.row.sizeBytes ?? null;
+      const next = chosen.automatic ? nextRunAt(at, tz, chosen) : null;
       const newestKept = kept[0]?.row;
       const driveWarning =
         drive.problem ?? (drive.connected && newestKept?.driveStatus === 'FAILED' ? `The last copy wasn’t sent to Google Drive: ${newestKept.driveError ?? 'no reason was given.'}` : null);
@@ -547,7 +670,10 @@ export function createBackupService(deps: BackupServiceDeps) {
         keyWarning,
         spaceWarning: await spaceWarningFor(kept),
         encrypted: Boolean(key),
-        nightly: { enabled: nightlyEnabled, hour: NIGHTLY_HOUR, timeZone: tz },
+        nightly: { enabled: chosen.automatic, hour: chosen.hour, timeZone: tz },
+        settings: chosen,
+        nextRunAt: next ? next.toISOString() : null,
+        estimate: { ...spaceEstimate(chosen, newestSize), freeBytes: deps.freeSpace ? await deps.freeSpace(deps.backupDir).catch(() => null) : null },
         running: running && held ? { id: running.id, trigger: running.trigger, startedAt: running.startedAt.toISOString() } : null,
         lastSuccess: lastOk ? { at: (lastOk.finishedAt ?? lastOk.startedAt).toISOString(), sizeBytes: lastOk.sizeBytes ?? 0 } : null,
         warning,
@@ -561,6 +687,8 @@ export function createBackupService(deps: BackupServiceDeps) {
           encrypted: row.encrypted,
           drive: row.driveStatus,
           driveError: row.driveError,
+          check: row.checkedAt && row.checkStatus ? { at: row.checkedAt.toISOString(), status: row.checkStatus, error: row.checkError ?? null } : null,
+          checking: checking.has(row.id),
         })),
         keptBytes: kept.reduce((n, { row }) => n + (row.sizeBytes ?? 0), 0),
         drive: { ...drive, warning: driveWarning },

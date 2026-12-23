@@ -1,4 +1,5 @@
-export type BackupTrigger = 'NIGHTLY' | 'MANUAL';
+/** SAFETY: made by itself just before a Restore (kept 7 days, outside the keep counts). */
+export type BackupTrigger = 'NIGHTLY' | 'MANUAL' | 'SAFETY';
 export type BackupStatus = 'RUNNING' | 'OK' | 'FAILED';
 export type BackupDriveStatus = 'UPLOADED' | 'FAILED' | 'SKIPPED';
 
@@ -23,6 +24,10 @@ export interface BackupRunRecord {
   driveFileId: string | null;
   driveError: string | null;
   requestedById: string | null;
+  /** Check this copy: when it was last read back against its checksums, and how it went (absent/null: never). */
+  checkedAt?: Date | null;
+  checkStatus?: 'OK' | 'DAMAGED' | 'KEY' | null;
+  checkError?: string | null;
 }
 
 export type BackupRunChange = Partial<Omit<BackupRunRecord, 'id' | 'trigger' | 'localDate' | 'startedAt' | 'requestedById'>>;
@@ -40,6 +45,12 @@ export interface BackupRepository {
   running(): Promise<BackupRunRecord[]>;
   nightlyOn(localDate: string): Promise<BackupRunRecord[]>;
   remove(ids: string[]): Promise<void>;
+  /**
+   * After a Restore: the rows of copies that are in the folder but not in the restored database's list (the safety
+   * backup and newer copies) are written again as they were. Rows whose id or file name is already there are left
+   * alone; returns how many were added.
+   */
+  relist?(rows: BackupRunRecord[]): Promise<number>;
   /** Delete failed tries started before `before`; returns how many. */
   pruneFailed(before: Date): Promise<number>;
 }

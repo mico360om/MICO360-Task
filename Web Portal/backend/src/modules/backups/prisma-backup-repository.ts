@@ -22,6 +22,9 @@ function toRecord(r: BackupRun): BackupRunRecord {
     driveFileId: r.driveFileId,
     driveError: r.driveError,
     requestedById: r.requestedById,
+    checkedAt: r.checkedAt,
+    checkStatus: r.checkStatus === 'OK' || r.checkStatus === 'DAMAGED' || r.checkStatus === 'KEY' ? r.checkStatus : null,
+    checkError: r.checkError,
   };
 }
 
@@ -61,6 +64,18 @@ export function createPrismaBackupRepository(prisma: PrismaClient): BackupReposi
     },
     async remove(ids) {
       if (ids.length) await prisma.backupRun.deleteMany({ where: { id: { in: ids } } });
+    },
+    async relist(rows) {
+      let added = 0;
+      for (const r of rows) {
+        if (!r.fileName) continue;
+        const there = await prisma.backupRun.findFirst({ where: { OR: [{ id: r.id }, { fileName: r.fileName }] }, select: { id: true } });
+        if (there) continue;
+        const { sizeBytes, ...rest } = r;
+        await prisma.backupRun.create({ data: { ...rest, sizeBytes: sizeBytes === null ? null : BigInt(sizeBytes) } });
+        added += 1;
+      }
+      return added;
     },
     async pruneFailed(before) {
       return (await prisma.backupRun.deleteMany({ where: { status: 'FAILED', startedAt: { lt: before } } })).count;
