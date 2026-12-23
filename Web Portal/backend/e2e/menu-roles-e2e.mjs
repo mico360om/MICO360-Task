@@ -59,7 +59,7 @@ const EVERYONE = [
   ['People', ['Departments', 'My performance', 'Learning Hub']],
   ['Communication', ['Chat', 'MICO AI', 'Notifications', 'Activity']],
 ];
-const ADMIN = ['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Celebrations', 'Birthdays', 'Appreciations', 'Reporting', 'Management', 'Reports', 'Monthly reports', 'Management reports', 'Monthly reports setup', 'Meeting rooms', 'Manage rooms', 'Room approvals', 'AI Management', 'System Settings'];
+const ADMIN = ['User Management', 'Third Party', 'Clients', 'Guest contacts', 'Celebrations', 'Birthdays', 'Appreciations', 'Reporting', 'Management', 'Reports', 'Monthly reports', 'Management reports', 'Monthly reports setup', 'Meeting rooms', 'Manage rooms', 'Room approvals', 'AI Management', 'System Usage', 'Backups', 'System Settings'];
 const ROLES = [
   { who: 'nadia', title: 'employee', label: 'Employee', extra: [] },
   { who: 'omar', title: 'project manager', label: 'Employee', extra: [['Manage', ['Management']]] },
