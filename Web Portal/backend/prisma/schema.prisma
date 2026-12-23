@@ -4726,3 +4726,19 @@ model MonthlySummaryCache {
 
   @@map("monthly_summary_cache")
 }
+
+/// System Usage & Storage (23 Dec 2026): what the site used on one day — one row a day, written by the server's
+/// daily count. Read by the System Usage page's growth chart only; nothing else depends on it.
+model StorageUsageDay {
+  /// The day in the company's time zone, YYYY-MM-DD.
+  day              String   @id @db.VarChar(10)
+  filesBytes       BigInt
+  databaseBytes    BigInt
+  backupsBytes     BigInt
+  applicationBytes BigInt
+  totalBytes       BigInt
+  createdAt        DateTime @default(now()) @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @db.DateTime(3)
+
+  @@map("storage_usage_days")
+}

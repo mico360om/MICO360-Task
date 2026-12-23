@@ -1,0 +1,6 @@
+{
+  "Hosting space is {percent}% full": "مساحة الاستضافة ممتلئة بنسبة {percent}%",
+  "{used} GB of {plan} GB is used. Open System Usage to see what uses the space.": "تم استخدام {used} غيغابايت من {plan} غيغابايت. افتح «استخدام النظام» لمعرفة ما يشغل المساحة.",
+  "Open System Usage": "فتح استخدام النظام",
+  "The plan size must be between 0 and {MAX_PLAN_GB} GB.": "يجب أن يكون حجم الباقة بين 0 و{MAX_PLAN_GB} غيغابايت."
+}

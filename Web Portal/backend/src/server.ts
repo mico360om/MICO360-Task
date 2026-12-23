@@ -225,6 +225,7 @@ import { readProjectPicture } from './lib/pdf-image';
 import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
+import { createUsageFromPrisma, gb as usageGb, USAGE_WORDS } from './modules/system-usage/usage-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
 import { createSmsGateways, SMS_GATEWAYS_KEY } from './modules/sms/sms-gateways';
@@ -3575,6 +3576,34 @@ async function main(): Promise<void> {
     }).catch(sweepFailed('nightly-backup', 'nightly backup sweep'));
   jobs.every(10 * 60 * 1000, runNightlyBackup, { firstAfterMs: 2 * 60 * 1000 });
 
+  // ── System Usage & Storage (23 Dec 2026, Plans/system-usage/design.md) ─────
+  // Administrators only: what the site uses (files, database, backups, the application) against the hosting plan's
+  // size they typed. Every 6 hours on one instance today's row is written (the growth chart) and, when 80% or 90% of
+  // the plan was crossed since the last warning, every administrator gets one bell notice and one email.
+  const systemUsage = createUsageFromPrisma(prisma, {
+    env,
+    cwd: process.cwd(),
+    timeZone: companyTz,
+    alertAdmins: async ({ level, usedBytes, planBytes }) => {
+      const title = USAGE_WORDS.title(level);
+      const message = USAGE_WORDS.body(usageGb(usedBytes), usageGb(planBytes));
+      const { users, adminIds } = await sweepAudience();
+      for (const userId of adminIds) await notificationService.notify({ userId, type: 'STORAGE_SPACE', title, body: message, entityType: 'system-usage', entityId: null });
+      if (!emailService.isConfigured()) return;
+      for (const u of users) {
+        if (!adminIds.includes(u.id) || !u.email) continue;
+        await emailService
+          .sendAlert(u.email, { title, message, tone: level === 90 ? 'danger' : 'warning', actionLabel: 'Open System Usage', actionLink: `${env.APP_URL.replace(/\/+$/, '')}/admin/system-usage` })
+          .catch((err) => logger.warn('hosting space email failed', { err, to: u.email }));
+      }
+    },
+  });
+  const runUsageCount = () =>
+    runExclusive(jobLock, 'system-usage', 9 * 60 * 1000, () => new Date(), async () => {
+      await systemUsage.service.recordDay();
+    }).catch(sweepFailed('system-usage', 'system usage count'));
+  jobs.every(6 * 60 * 60 * 1000, runUsageCount, { firstAfterMs: 5 * 60 * 1000 });
+
   // Client view: a client follows one project on a read-only page — a private link that opens only
   // with a code emailed to them; nothing in it is a staff account or session.
   // 1.23 Search everything: the text inside task files (read in the background; scans and pictures by
@@ -4541,6 +4570,7 @@ async function main(): Promise<void> {
     // Employee Appreciation (1.24.0).
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
+    systemUsage: systemUsage.routes,
     sms: smsRoutes,
     // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
     automationRules: { rules: ruleService, options: async (companyIds) => ({ ...(await ruleLookups.options(companyIds)), textsOn: await smsService.textsOn('RULE') }), timeZone: companyTz },

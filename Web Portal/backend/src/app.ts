@@ -193,6 +193,7 @@ import { registerPagePdfRoutes } from './modules/page-pdfs/page-pdf-routes';
 import { registerTraining, type TrainingRoutesBundle } from './modules/training/training-wiring';
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
+import { registerUsageRoutes, type UsageRouteDeps } from './modules/system-usage/usage-routes';
 import { registerSmsRoutes, type SmsRouteDeps } from './modules/sms/sms-routes';
 import { registerRuleRoutes, type RuleRouteDeps } from './modules/automation/rule-routes';
 import { registerWhatsAppRoutes, type WhatsAppRouteDeps } from './modules/whatsapp/whatsapp-routes';
@@ -643,6 +644,8 @@ export interface AppDeps extends AuthRouteDeps {
   appreciations?: Omit<AppreciationRouteDeps, 'guard'> & { timeZone: string };
   /** System Settings → Backups: the copies, "Back up now", downloads and Google Drive (administrators only). */
   backups?: Omit<BackupRouteDeps, 'guard' | 'audit'>;
+  /** System Usage & Storage (23 Dec 2026): the hosting space and what uses it (administrators only). */
+  systemUsage?: Omit<UsageRouteDeps, 'guard' | 'audit'>;
   /** SMS alerts (11 Dec 2026): System Settings → SMS, the SMS log, a person's mobile number, delivery reports. */
   sms?: Omit<SmsRouteDeps, 'guard' | 'audit'>;
   /** Automatic rules (15 Dec 2026): System Settings → Automatic rules (administrators). */
@@ -1822,6 +1825,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       if (deps.backups) {
         await registerBackupRoutes(api, { ...deps.backups, guard, audit: deps.auditService });
+      }
+      if (deps.systemUsage) {
+        await registerUsageRoutes(api, { ...deps.systemUsage, guard, audit: deps.auditService });
       }
       if (deps.sms) {
         await registerSmsRoutes(api, { ...deps.sms, guard, audit: deps.auditService });
