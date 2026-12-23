@@ -32,12 +32,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **Faster on large companies:** the Calendar opens about three times faster, the Overdue list about six times faster, and project summaries and the Dashboard's MICO AI brief read less from the database. The answers are exactly the same as before.
 
 ### Bug fixes
-- Learning Hub: two finishes of the same lesson at the same moment no longer both announce "module done".
-- Error Log: a failed MICO AI morning brief is listed once, not twice.
-
-### Fixes
 - **AI buttons hide when AI is not set up:** in the meeting form (Write description, Draft agenda), on the meeting page (Draft agenda) and in the task panel (Suggest steps, the priority suggestion). Before, they showed and only answered that AI is not set up.
 - **System Settings:** the Door screens card says 13 designs (it said 11).
+- Learning Hub: two finishes of the same lesson at the same moment no longer both announce "module done".
+- Error Log: a failed MICO AI morning brief is listed once, not twice.
 
 ## [1.51.0] - 2026-12-22
 
