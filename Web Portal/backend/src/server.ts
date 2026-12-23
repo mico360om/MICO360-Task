@@ -2274,7 +2274,8 @@ async function main(): Promise<void> {
   const aiProjectsMarks = createPrismaSettingsRepository(prisma);
   const weeklyRiskNotice = createWeeklyRiskNotice({
     source: aiProjectsSource,
-    enabled: async () => (await aiProjectSwitches()).warnings && (await aiProjectSwitches()).weeklyNotice,
+    // Never while a Restore replaces the database (this timer is not one of the gated jobs).
+    enabled: async () => !maintenance.paused && (await aiProjectSwitches()).warnings && (await aiProjectSwitches()).weeklyNotice,
     weekStart: () => settingsService.companyWeekStart(),
     dailyLimit: () => settingsService.dailyLimit(),
     mark: {
