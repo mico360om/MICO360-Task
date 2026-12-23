@@ -33,6 +33,8 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   // 1.24.0 Employee Appreciation: "You've been appreciated" opens the Dashboard (its banner and Accept).
   // 12 Dec 2026: the SMS phone went offline (or is back).
   if (type === 'sms-settings') return { kind: 'path', to: '/admin/settings/sms' };
+  // 23 Dec 2026: the hosting space crossed 80% or 90% (administrators): the System Usage page.
+  if (type === 'system-usage') return { kind: 'path', to: '/admin/system-usage' };
   if (type === 'appreciation') return { kind: 'path', to: '/dashboard' };
   // Birthdays (20 Dec 2026): your greeting opens the Dashboard (the cake); the daily list, Today's birthdays.
   if (type === 'birthday') return { kind: 'path', to: '/dashboard' };

@@ -53,6 +53,8 @@ const LOOKS: Record<string, KindLook> = {
   AI_DRAFT_READY: { id: 'ai', name: msg('AI draft ready'), tone: 'text-brand bg-brand/10', paths: SPARKLE },
   AI_DRAFT_FAILED: { id: 'ai-failed', name: msg('AI draft failed'), tone: 'text-danger bg-danger-soft', paths: SPARKLE },
   MICO_AI_ANSWER: { id: 'ai', name: msg('MICO AI answer'), tone: 'text-brand bg-brand/10', paths: SPARKLE },
+  // 23 Dec 2026: the hosting space is 80% or 90% full (administrators).
+  STORAGE_SPACE: { id: 'storage-space', name: msg('Hosting space'), tone: 'text-warning bg-warning-soft', paths: <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></> },
   // 12 Dec 2026: the SMS gateway phone went offline (or is back online).
   SMS_PHONE: { id: 'sms-phone', name: msg('SMS phone'), tone: 'text-warning bg-warning-soft', paths: <><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></> },
   // 12 Dec 2026: a Super Urgent SMS didn't reach the person (to the task's managers).

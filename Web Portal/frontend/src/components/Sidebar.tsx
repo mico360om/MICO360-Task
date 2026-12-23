@@ -353,6 +353,14 @@ const GUEST_CONTACTS_ICON = (
  * Owner, 13 Nov: Third Party — the people outside the company (Clients, Guest contacts): a person with an
  * arrow leading out. Kept out of `I`, the icon set the Android app copies (its menu has no such page).
  */
+/** System Usage & Storage (23 Dec 2026): a storage drum with a level mark. */
+const SYSTEM_USAGE_ICON = (
+  <>
+    <ellipse cx="12" cy="6" rx="7" ry="3" />
+    <path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" />
+    <path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" />
+  </>
+);
 const THIRD_PARTY_ICON = (
   <>
     <circle cx="9" cy="8" r="3.2" />
@@ -443,6 +451,7 @@ const ADMIN: NavItem[] = [
     ],
   },
   { label: msg('AI Management'), to: '/admin/ai', icon: I.aiManagement },
+  { label: msg('System Usage'), to: '/admin/system-usage', icon: SYSTEM_USAGE_ICON },
   { label: msg('System Settings'), to: '/admin/settings', icon: I.sliders },
 ];
 

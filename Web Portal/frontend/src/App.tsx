@@ -72,6 +72,7 @@ const MyTasksPage = lazyPage(() => import('./pages/MyTasksPage'), 'MyTasksPage')
 const AuditPage = lazyPage(() => import('./pages/AuditPage'), 'AuditPage');
 // 1.22.4: System Settings → Error log (administrators).
 const ErrorLogPage = lazyPage(() => import('./pages/ErrorLogPage'), 'ErrorLogPage');
+const SystemUsagePage = lazyPage(() => import('./pages/SystemUsagePage'), 'SystemUsagePage');
 const SystemSettingsPage = lazyPage(() => import('./pages/SystemSettingsPage'), 'SystemSettingsPage');
 const NotificationSchedulingPage = lazyPage(() => import('./pages/NotificationSchedulingPage'), 'NotificationSchedulingPage');
 const AiSettingsPage = lazyPage(() => import('./pages/AiSettingsPage'), 'AiSettingsPage');
@@ -356,6 +357,8 @@ export function App() {
               <Route path="/admin/ai" element={<AiSettingsPage />} />
               <Route path="/admin/audit" element={<AuditPage />} />
               <Route path="/admin/error-log" element={<ErrorLogPage />} />
+              {/* System Usage & Storage (23 Dec 2026): the hosting space and what uses it. */}
+              <Route path="/admin/system-usage" element={<SystemUsagePage />} />
               <Route path="/admin/users" element={<UsersPage />} />
               <Route path="/admin/companies" element={<CompaniesPage />} />
               <Route path="/admin/guests" element={<GuestContactsPage />} />
