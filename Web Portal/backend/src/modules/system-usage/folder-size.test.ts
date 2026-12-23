@@ -51,4 +51,40 @@ describe('kept counts', () => {
     fail = false;
     expect(await get()).toBe(5);
   });
+  it('in the background: a slow count never makes anyone wait once there is a value to show', async () => {
+    let t = 0;
+    let n = 0;
+    let release: (() => void) | null = null;
+    const read = () => new Promise<number>((res) => { n++; const v = n * 10; release = () => res(v); });
+    const get = cached(read, 1000, () => t, { background: true, whileCold: async () => 7 });
+    // Never counted: the last saved value is shown while the count runs.
+    expect(await get()).toBe(7);
+    expect(await get()).toBe(7);
+    expect(n).toBe(1);
+    release!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await get()).toBe(10);
+    // Out of date: the old value at once, the new one after the count.
+    t = 5000;
+    expect(await get()).toBe(10);
+    expect(n).toBe(2);
+    release!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await get()).toBe(20);
+  });
+  it('in the background with nothing saved yet, the first person waits for the count', async () => {
+    const get = cached(async () => 3, 1000, () => 0, { background: true, whileCold: async () => null });
+    expect(await get()).toBe(3);
+  });
+  it('a background count that fails keeps the old value', async () => {
+    let t = 0;
+    let fail = false;
+    const get = cached(async () => { if (fail) throw new Error('x'); return 4; }, 1000, () => t, { background: true });
+    expect(await get()).toBe(4);
+    fail = true;
+    t = 5000;
+    expect(await get()).toBe(4);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await get()).toBe(4);
+  });
 });

@@ -12,7 +12,7 @@ import { createPrismaUsageData } from './prisma-usage-data';
 import { createUsageService, type UsageServiceDeps } from './usage-service';
 
 export const USAGE_SETTING_KEY = 'system-usage';
-const TEN_MINUTES = 10 * 60 * 1000;
+const ONE_MINUTE = 60 * 1000;
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
 /** The words of the warning (the bell notice and the email); `{…}` holes so the Arabic catalog matches them. */
@@ -37,14 +37,19 @@ export function createUsageFromPrisma(prisma: PrismaClient, opts: { env: UsageEn
   const backupDir = resolveBackupDir(env, cwd);
   const fileDirs = [uploadDir, ...backupExtraDirs(env, cwd).map((d) => d.dir)];
   const appDir = appFolder(cwd);
+  const data = createPrismaUsageData(prisma);
   const service = createUsageService({
-    data: createPrismaUsageData(prisma),
+    data,
     folders: {
-      files: cached(() => foldersBytes(fileDirs, [backupDir]), TEN_MINUTES),
-      backups: cached(() => folderBytes(backupDir), TEN_MINUTES),
+      files: cached(() => foldersBytes(fileDirs, [backupDir]), ONE_MINUTE),
+      backups: cached(() => folderBytes(backupDir), ONE_MINUTE),
       // The site's own code and packages: everything in the app folder that isn't counted above. It only changes
       // with a release, and it is the slowest count, so it is kept longest.
-      application: cached(() => folderBytes(appDir, [...fileDirs, backupDir]), SIX_HOURS),
+      // In the background: the page never waits for it once a day's row exists (that row's value is shown meanwhile).
+      application: cached(() => folderBytes(appDir, [...fileDirs, backupDir]), SIX_HOURS, Date.now, {
+        background: true,
+        whileCold: async () => (await data.days(new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10))).at(-1)?.applicationBytes ?? null,
+      }),
       free: () => diskFree(uploadDir),
     },
     kv: prismaSettingKeyValue(prisma, USAGE_SETTING_KEY),

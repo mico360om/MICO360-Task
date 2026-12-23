@@ -43,11 +43,16 @@ const overview = (over: Partial<UsageOverview> = {}): UsageOverview => ({
 let calls: { url: string; method: string; body?: unknown }[];
 let reply: (url: string) => UsageOverview;
 let planReply: () => Response;
+let savedPlan = 10;
 
 beforeEach(() => {
   calls = [];
-  reply = () => overview();
-  planReply = () => json({ data: { planGb: 20 } });
+  savedPlan = 10;
+  reply = () => overview({ plan: { ...overview().plan, planGb: savedPlan } });
+  planReply = () => {
+    savedPlan = 20;
+    return json({ data: { planGb: 20 } });
+  };
   useAuthStore.getState().setSession({ user: { id: 'me', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -118,6 +123,10 @@ describe('System Usage page', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ planGb: 20 });
     expect(await screen.findByText('Plan size saved.')).toBeInTheDocument();
+    // The page reads again and shows the new size; the message stays.
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.url.includes('/system-usage')).length).toBeGreaterThan(1));
+    await waitFor(() => expect(box).toHaveValue(20));
+    expect(screen.getByText('Plan size saved.')).toBeInTheDocument();
     planReply = () => json({ error: { code: 'VALIDATION', message: 'The plan size must be between 0 and 100000 GB.' } }, 400);
     await user.clear(box);
     await user.type(box, '5');
@@ -161,7 +170,7 @@ describe('System Usage page', () => {
     expect(within(companies).getByText('No company')).toBeInTheDocument();
     const people = within(where).getByRole('table', { name: 'Space by person' });
     expect(within(people).getByText('Hana Test')).toBeInTheDocument();
-    expect(within(people).getByText('Unknown uploader')).toBeInTheDocument();
+    expect(within(people).getByText('System files (no uploader)')).toBeInTheDocument();
   });
 
   it('a filter asks the server again and says what is shown; Clear filters removes it', async () => {

@@ -34,22 +34,39 @@ export async function foldersBytes(dirs: string[], skip: string[] = []): Promise
   return total;
 }
 
-/** Keeps a slow count for a while; people asking at the same moment share one count. */
-export function cached<T>(read: () => Promise<T>, keepMs: number, now: () => number = Date.now): () => Promise<T> {
+/**
+ * Keeps a slow count for a while; people asking at the same moment share one count. With `background`, nobody waits
+ * once there is a value to show: an out-of-date value (or, before the first count, `whileCold`'s — the last saved one)
+ * is given at once and the new count replaces it when it is done. A failed count keeps the old value.
+ */
+export function cached<T>(
+  read: () => Promise<T>,
+  keepMs: number,
+  now: () => number = Date.now,
+  opts: { background?: boolean; whileCold?: () => Promise<T | null> } = {},
+): () => Promise<T> {
   let at = -Infinity;
+  let has = false;
   let value: T;
   let running: Promise<T> | null = null;
-  return () => {
-    if (now() - at < keepMs) return Promise.resolve(value);
-    running ??= read()
+  const count = () =>
+    (running ??= read()
       .then((v) => {
         value = v;
+        has = true;
         at = now();
         return v;
       })
       .finally(() => {
         running = null;
-      });
-    return running;
+      }));
+  return async () => {
+    if (has && now() - at < keepMs) return value;
+    const fresh = count();
+    if (!opts.background) return fresh;
+    fresh.catch(() => undefined);
+    if (has) return value;
+    const saved = opts.whileCold ? await opts.whileCold().catch(() => null) : null;
+    return saved ?? fresh;
   };
 }

@@ -3602,7 +3602,9 @@ async function main(): Promise<void> {
     runExclusive(jobLock, 'system-usage', 9 * 60 * 1000, () => new Date(), async () => {
       await systemUsage.service.recordDay();
     }).catch(sweepFailed('system-usage', 'system usage count'));
-  jobs.every(6 * 60 * 60 * 1000, runUsageCount, { firstAfterMs: 5 * 60 * 1000 });
+  // Off the live site a test may ask for a faster count (SYSTEM_USAGE_SWEEP_MS).
+  const usageSweepMs = env.NODE_ENV !== 'production' ? Number(process.env.SYSTEM_USAGE_SWEEP_MS ?? 0) || 0 : 0;
+  jobs.every(usageSweepMs || 6 * 60 * 60 * 1000, runUsageCount, { firstAfterMs: usageSweepMs || 5 * 60 * 1000 });
 
   // Client view: a client follows one project on a read-only page — a private link that opens only
   // with a code emailed to them; nothing in it is a staff account or session.

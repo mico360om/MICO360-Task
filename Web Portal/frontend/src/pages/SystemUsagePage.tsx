@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { systemUsageApi, type OwnedModule, type SpaceLevel, type UsageFilters, type UsageModule, type UsageOverview } from '../api/system-usage';
@@ -12,6 +12,7 @@ import { fmtDate, fmtNumber } from '../lib/i18n/format';
 import { formatBytes, formatBytesChange, sharePercent } from '../lib/usage-format';
 
 const GB = 1024 ** 3;
+const MB = 1024 ** 2;
 const MODULE_NAME: Record<UsageModule, string> = {
   tasks: msg('Tasks'),
   chat: msg('Chat'),
@@ -61,6 +62,8 @@ function PlanForm({ planGb }: { planGb: number | null }) {
   const qc = useQueryClient();
   const [text, setText] = useState(planGb === null ? '' : String(planGb));
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
+  // The saved size changed (here or in another window): show it, and keep the "saved" message on screen.
+  useEffect(() => setText(planGb === null ? '' : String(planGb)), [planGb]);
   const save = useMutation({
     mutationFn: (gb: number | null) => systemUsageApi(apiClient).setPlan(gb),
     onSuccess: (_d, gb) => {
@@ -187,7 +190,7 @@ function HostingSpace({ d }: { d: UsageOverview }) {
           </li>
         ))}
       </ul>
-      <PlanForm key={String(plan.planGb)} planGb={plan.planGb} />
+      <PlanForm planGb={plan.planGb} />
     </Section>
   );
 }
@@ -195,6 +198,8 @@ function HostingSpace({ d }: { d: UsageOverview }) {
 function Growth({ d }: { d: UsageOverview }) {
   const days = d.history;
   const perWeek = d.growthPerWeek;
+  const inMb = Math.max(0, ...days.map((x) => x.totalBytes)) < 2 * GB;
+  const range = days.length ? { from: fmtDate(`${days[0]!.day}T12:00:00Z`), to: fmtDate(`${days[days.length - 1]!.day}T12:00:00Z`) } : { from: '', to: '' };
   return (
     <Section
       title={t('Growth')}
@@ -209,9 +214,9 @@ function Growth({ d }: { d: UsageOverview }) {
     >
       {days.length >= 2 ? (
         <LineChart
-          ariaLabel={t('Space used each day, in GB, from {from} to {to}', { from: fmtDate(`${days[0]!.day}T12:00:00Z`), to: fmtDate(`${days[days.length - 1]!.day}T12:00:00Z`) })}
+          ariaLabel={(inMb ? t('Space used each day, in MB, from {from} to {to}', range) : t('Space used each day, in GB, from {from} to {to}', range))}
           labels={days.map((x) => fmtDate(`${x.day}T12:00:00Z`, { day: 'numeric', month: 'short' }))}
-          series={[{ name: t('Space used (GB)'), color: 'rgb(var(--c-brand))', values: days.map((x) => Math.round((x.totalBytes / GB) * 100) / 100), area: true }]}
+          series={[{ name: inMb ? t('Space used (MB)') : t('Space used (GB)'), color: 'rgb(var(--c-brand))', values: days.map((x) => (inMb ? Math.round(x.totalBytes / MB) : Math.round((x.totalBytes / GB) * 100) / 100)), area: true }]}
           height={200}
         />
       ) : (
@@ -228,11 +233,11 @@ function Bars({ d }: { d: UsageOverview }) {
   return (
     <ul aria-label={t('Space by module')} className="flex flex-col gap-2.5">
       {d.modules.map((m) => (
-        <li key={m.module} data-module={m.module} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]">
+        <li key={m.module} data-module={m.module} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]">
           <span className="truncate text-sm font-medium text-ink" title={t(MODULE_NAME[m.module])}>
             {t(MODULE_NAME[m.module])}
           </span>
-          <span className="relative h-2.5 overflow-hidden rounded-full bg-ground" aria-hidden="true">
+          <span className="relative order-last col-span-2 h-2.5 overflow-hidden rounded-full bg-ground sm:order-none sm:col-span-1" aria-hidden="true">
             <span className="absolute inset-y-0 start-0 rounded-full" style={{ width: `${Math.max(1, (m.bytes / max) * 100)}%`, background: MODULE_COLOR[m.module] }} />
           </span>
           <span className="text-end text-sm tabular-nums text-ink">
@@ -256,22 +261,22 @@ function UseTable({ label, first, rows, whole }: { label: string; first: string;
           <table aria-label={label} className="w-full text-sm">
             <thead className="sticky top-0 bg-ground text-xs text-ink-2">
               <tr>
-                <th scope="col" className="px-3 py-2 text-start font-medium">{first}</th>
+                <th scope="col" className="w-full px-3 py-2 text-start font-medium">{first}</th>
                 <th scope="col" className="px-3 py-2 text-end font-medium">{t('Files')}</th>
                 <th scope="col" className="px-3 py-2 text-end font-medium">{t('Size')}</th>
-                <th scope="col" className="px-3 py-2 text-end font-medium">{t('Share')}</th>
+                <th scope="col" className="hidden px-3 py-2 text-end font-medium sm:table-cell">{t('Share')}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.key} className="border-t border-line">
-                  <th scope="row" className="max-w-0 px-3 py-2 text-start font-medium text-ink">
+                  <th scope="row" className="w-full max-w-0 px-3 py-2 text-start font-medium text-ink">
                     <span className="block truncate" dir="auto" title={r.name}>{r.name}</span>
                     {r.sub ? <span className="block truncate text-xs font-normal text-ink-2" dir="auto">{r.sub}</span> : null}
                   </th>
                   <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums text-ink-2">{fmtNumber(r.files)}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-end font-semibold tabular-nums text-ink">{formatBytes(r.bytes)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-end tabular-nums text-ink-2">{sharePercent(r.bytes, whole)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 text-end tabular-nums text-ink-2 sm:table-cell">{sharePercent(r.bytes, whole)}</td>
                 </tr>
               ))}
             </tbody>
@@ -289,8 +294,8 @@ function Filters({ f, set, d, problem }: { f: UsageFilters; set: (next: UsageFil
   const box = fieldClass(false, 'w-full');
   return (
     <div className="mb-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto] xl:items-end">
-        <div className="flex min-w-0 flex-col gap-1">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto] xl:items-end">
+        <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
           <FieldLabel htmlFor={`${id}-c`}>{t('Company')}</FieldLabel>
           <select id={`${id}-c`} className={box} value={f.companyId ?? ''} onChange={(e) => pick('companyId', e.target.value)}>
             <option value="">{t('All companies')}</option>
@@ -300,17 +305,17 @@ function Filters({ f, set, d, problem }: { f: UsageFilters; set: (next: UsageFil
             <option value="none">{t('No company')}</option>
           </select>
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
           <FieldLabel htmlFor={`${id}-u`}>{t('Person')}</FieldLabel>
           <select id={`${id}-u`} className={box} value={f.userId ?? ''} onChange={(e) => pick('userId', e.target.value)}>
             <option value="">{t('Everyone')}</option>
             {(d?.pick.people ?? []).map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
-            <option value="unknown">{t('Unknown uploader')}</option>
+            <option value="unknown">{t('System files (no uploader)')}</option>
           </select>
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
           <FieldLabel htmlFor={`${id}-m`}>{t('Module')}</FieldLabel>
           <select id={`${id}-m`} className={box} value={f.module ?? ''} onChange={(e) => pick('module', e.target.value)}>
             <option value="">{t('All modules')}</option>
@@ -327,7 +332,7 @@ function Filters({ f, set, d, problem }: { f: UsageFilters; set: (next: UsageFil
           <FieldLabel htmlFor={`${id}-to`}>{t('To', undefined, 'date')}</FieldLabel>
           <input id={`${id}-to`} type="date" className={fieldClass(Boolean(problem), 'w-full')} value={f.to ?? ''} min={f.from} onChange={(e) => pick('to', e.target.value)} aria-describedby={problem ? `${id}-p` : undefined} />
         </div>
-        <Button type="button" variant="secondary" className="touch-wide:!min-h-11" disabled={!on} onClick={() => set({})}>
+        <Button type="button" variant="secondary" className="col-span-2 touch-wide:!min-h-11 lg:col-span-1" disabled={!on} onClick={() => set({})}>
           {t('Clear filters')}
         </Button>
       </div>
@@ -393,13 +398,13 @@ export function SystemUsagePage() {
                   label={t('Space by person')}
                   first={t('Person')}
                   whole={whole}
-                  rows={d.users.map((u) => ({ key: u.id ?? 'unknown', name: u.name ?? t('Unknown uploader'), sub: u.companyName, bytes: u.bytes, files: u.files }))}
+                  rows={d.users.map((u) => ({ key: u.id ?? 'unknown', name: u.name ?? t('System files (no uploader)'), sub: u.companyName, bytes: u.bytes, files: u.files }))}
                 />
               </div>
             </div>
           </Section>
           <p className="mb-2 text-xs text-ink-2" data-usage-footnote>
-            {t('Counted at {time}. Folder sizes are counted again every 10 minutes.', { time: fmtDate(d.countedAt, { hour: 'numeric', minute: '2-digit' }) })}{' '}
+            {t('Counted at {time}. Folder sizes are counted again every minute.', { time: fmtDate(d.countedAt, { hour: 'numeric', minute: '2-digit' }) })}{' '}
             {t('This page shows storage only: the server can’t see the hosting’s processor or memory use — that is in your Hostinger account.')}
           </p>
         </>
