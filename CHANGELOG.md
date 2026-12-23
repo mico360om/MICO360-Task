@@ -35,6 +35,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Learning Hub: two finishes of the same lesson at the same moment no longer both announce "module done".
 - Error Log: a failed MICO AI morning brief is listed once, not twice.
 
+### Fixes
+- **AI buttons hide when AI is not set up:** in the meeting form (Write description, Draft agenda), on the meeting page (Draft agenda) and in the task panel (Suggest steps, the priority suggestion). Before, they showed and only answered that AI is not set up.
+- **System Settings:** the Door screens card says 13 designs (it said 11).
+
 ## [1.51.0] - 2026-12-22
 
 ### New features

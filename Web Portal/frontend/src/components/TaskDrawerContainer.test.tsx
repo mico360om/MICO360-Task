@@ -17,6 +17,8 @@ const fakeSocket = {
   disconnect: vi.fn(),
 };
 vi.mock('socket.io-client', () => ({ io: () => fakeSocket }));
+// AI is set up in these tests (Suggest steps and the priority suggestion are hidden otherwise).
+vi.mock('./ai-daily/useAiDailyStatus', () => ({ useAiDailyStatus: () => ({ morningBrief: false, inboxToTasks: false, smartReply: false, catchUp: false, photos: false, aiReady: true }) }));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

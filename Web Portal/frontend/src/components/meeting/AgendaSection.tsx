@@ -17,6 +17,7 @@ import { DENSE_TEXT } from '../../lib/density-tokens';
 import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 import { plural, t } from '../../lib/i18n';
+import { useAiDailyStatus } from '../ai-daily/useAiDailyStatus';
 
 const minutesValue = (v: string): number | null => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))));
 
@@ -45,6 +46,8 @@ export function AgendaSection({
   /** 1.23.0: List | Table, at the top of the section (when the meeting has topics or action items). */
   switcher?: ReactNode;
 }) {
+  // Draft agenda only when AI is set up (no dead end), like the New meeting form.
+  const aiReady = useAiDailyStatus()?.aiReady === true;
   const offline = useNeedsInternet();
   const qc = useQueryClient();
   const [drafted, setDrafted] = useState<AiAgendaItem[] | null>(null);
@@ -221,7 +224,7 @@ export function AgendaSection({
         </ol>
       )}
 
-      {canEdit && draftFrom ? (
+      {canEdit && draftFrom && aiReady ? (
         <div className="mt-3 flex flex-col gap-2">
           <NeedsInternet>
           <button

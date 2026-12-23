@@ -15,6 +15,8 @@ import { BlockDialog } from '../calendar/scheduling-dialogs';
 import { CarriedItems } from '../meeting/series/CarriedItems';
 import { CategoriesBox } from '../task-drawer/categories';
 import type { CalBlock } from '../../api/calendar';
+// AI is set up in these tests (the AI buttons are hidden otherwise).
+vi.mock('../ai-daily/useAiDailyStatus', () => ({ useAiDailyStatus: () => ({ morningBrief: false, inboxToTasks: false, smartReply: false, catchUp: false, photos: false, aiReady: true }) }));
 
 const ok = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } });
 

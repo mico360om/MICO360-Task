@@ -674,7 +674,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
               <div className="flex flex-col gap-1.5">
                 <FieldLabel htmlFor="mf-desc">{tx('Description')}</FieldLabel>
                 <textarea id="mf-desc" dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder={tx('Optional agenda summary')} className={fieldClass(false)} />
-                <WriteDescription
+                {aiReady ? <WriteDescription
                   current={description}
                   disabled={!title.trim()}
                   onUse={setDescription}
@@ -685,7 +685,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                       ...(sentence.trim() ? { text: sentence.trim() } : {}),
                     })
                   }
-                />
+                /> : null}
               </div>
   );
   // A new meeting's people and agenda (an existing meeting's are on its page).
@@ -698,7 +698,7 @@ export function MeetingFormModal({ meeting, defaultProjectId, prefill, defaultTe
                     leads={leads}
                     minutes={lengthMinutes}
                     draftHint={!title.trim() ? tx('Add a title first.') : !startIso ? tx('Choose when it starts first.') : null}
-                    onDraft={() =>
+                    onDraft={!aiReady ? undefined : () =>
                       aiApi(apiClient).draftAgenda({
                         title: title.trim(),
                         ...(description.trim() ? { description: description.trim() } : {}),

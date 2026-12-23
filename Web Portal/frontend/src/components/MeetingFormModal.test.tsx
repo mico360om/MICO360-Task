@@ -442,13 +442,13 @@ describe('MeetingFormModal: AI help', () => {
   it('Draft agenda waits for a title', async () => {
     renderModal();
     await waitFor(() => expect(screen.getByText(/company time \(Asia\/Muscat\)/i)).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Draft agenda' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Draft agenda' })).toBeDisabled();
     expect(screen.getByText('Add a title first.')).toBeInTheDocument();
   });
 
   it('Write description fills the description only when used, in new and edit forms', async () => {
     renderModal({ ...baseMeeting, description: 'Our usual weekly sync.' });
-    await userEvent.click(screen.getByRole('button', { name: 'Write description' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Write description' }));
     const offer = await screen.findByRole('group', { name: 'Suggested description' });
     expect(screen.getByLabelText(/description/i, { selector: 'textarea' })).toHaveValue('Our usual weekly sync.');
     await userEvent.click(within(offer).getByRole('button', { name: 'Use this description' }));
@@ -479,6 +479,9 @@ describe('MeetingFormModal on a phone', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByLabelText('Describe the meeting')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Describe with AI' })).not.toBeInTheDocument();
+    // The other two AI buttons of the form are hidden as well (they only answered "AI is not configured yet").
+    expect(screen.queryByRole('button', { name: /write description/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /draft agenda/i })).not.toBeInTheDocument();
   });
 
   it('gives the start and end times a full row each, side by side only from sm up, so the time is never cut off', () => {

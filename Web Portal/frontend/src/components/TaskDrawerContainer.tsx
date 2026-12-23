@@ -684,8 +684,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onSuggestReply={aiDaily?.smartReply ? (commentId) => aiDailyApi(apiClient).reply(taskId, commentId) : undefined}
             catchUp={aiDaily?.catchUp ? <Suspense fallback={null}><CatchUpPanel key={taskId} taskId={taskId} /></Suspense> : undefined}
             checklistRestorable={restorable}
-            onSuggestChecklist={archived ? undefined : suggestChecklist}
-            onSuggestPriority={archived ? undefined : suggestPriority}
+            onSuggestChecklist={archived || !aiDaily?.aiReady ? undefined : suggestChecklist}
+            onSuggestPriority={archived || !aiDaily?.aiReady ? undefined : suggestPriority}
             commentsLoaded={commentsQ.isSuccess}
             me={myId ? { name: authorName(myId), avatarUrl: avatarOf(myId) } : undefined}
             myId={myId ?? undefined}

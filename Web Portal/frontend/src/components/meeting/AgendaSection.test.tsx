@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AgendaSection } from './AgendaSection';
+// AI is set up in these tests (the AI buttons are hidden otherwise).
+vi.mock('../ai-daily/useAiDailyStatus', () => ({ useAiDailyStatus: () => ({ morningBrief: false, inboxToTasks: false, smartReply: false, catchUp: false, photos: false, aiReady: true }) }));
 
 const directory = [
   { id: 'u1', username: 'khalid', firstName: 'Khalid', lastName: 'Al Amri', avatarUrl: null },
