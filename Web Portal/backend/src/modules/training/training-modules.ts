@@ -133,14 +133,18 @@ const GROUP_WORDS: Readonly<Record<string, string>> = {
   employees: 'Employees',
   'project-runners': 'People who run a project',
   'training-managers': 'Training managers',
+  managers: 'Managers',
+  'appreciation-managers': 'Appreciation managers',
+  'monthly-report-people': 'People in monthly reports',
 };
 
 /** Who sees a module, in plain words; the feature limits (Reports, Admin settings, Management) win over groups. */
 export function visibilityWords(m: ModuleFacts & { offReason?: string | null }, companyNames: ReadonlyMap<string, string>): string {
   if (!m.enabled) return m.offReason === 'REMOVED' ? 'Off — the old course was removed' : 'Off';
   let who: string;
-  if (m.moduleKey === 'reports' || m.moduleKey === 'admin') who = 'Admins only';
-  else if (m.moduleKey === 'management') who = 'Admins and people who run a project';
+  if (m.moduleKey === 'admin') who = 'Admins only';
+  else if (m.moduleKey === 'reports') who = 'Admins and Managers';
+  else if (m.moduleKey === 'management') who = 'Admins, Managers and people who run a project';
   else if (m.roleKeys.length === 0) who = 'All staff';
   else {
     const words = m.roleKeys.map((k) => GROUP_WORDS[k] ?? k);

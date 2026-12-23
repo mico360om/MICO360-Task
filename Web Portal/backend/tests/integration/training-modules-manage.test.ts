@@ -167,7 +167,7 @@ describe('modules in any course (a Training manager)', () => {
     course = await addModule(course.id, { title: 'Later', enabled: false });
     expect(course.modules.map((m) => [m.title, m.position, m.visibility])).toEqual([
       ['Basics', 0, 'All staff'],
-      ['For admins', 1, 'Admins only'],
+      ['For admins', 1, 'Admins and Managers'],
       ['Later', 2, 'Off'],
     ]);
     const basics = moduleNamed(course, 'Basics');
@@ -652,7 +652,7 @@ describe('the Manage list', () => {
     const rows = await listed('');
     const row = (id: string) => rows.find((r) => r.id === id)!;
     expect(row(all.id)).toMatchObject({ limitedTo: null, everPublished: false, moduleCount: 2, notice: null, status: 'DRAFT' });
-    expect(row(reports.id)).toMatchObject({ limitedTo: 'Admins only', everPublished: true, moduleCount: 0, notice: null, status: 'DRAFT' });
+    expect(row(reports.id)).toMatchObject({ limitedTo: 'Admins and Managers', everPublished: true, moduleCount: 0, notice: null, status: 'DRAFT' });
     expect(row(mine.id)).toMatchObject({ limitedTo: `Training managers only · Beta ${w.tag}`, notice: 'This built-in course was edited, so it wasn’t merged. Its assignments moved to MICO360 Tasks User Training. Archive it when you’re ready.' });
     expect(row(clients.id)).toMatchObject({ limitedTo: null, notice: expect.stringContaining('wasn’t merged') });
     expect(row(clientsB.id)).toMatchObject({ limitedTo: `Clients · Beta ${w.tag}`, notice: null });

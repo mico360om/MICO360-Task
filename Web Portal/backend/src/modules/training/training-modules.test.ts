@@ -122,8 +122,12 @@ describe('visibilityWords', () => {
   const m = (o: Partial<ModuleFacts & { offReason: string | null }> = {}) => ({ moduleKey: 'tasks', roleKeys: [], companyIds: [], enabled: true, ...o });
   it('says who sees it in plain words', () => {
     expect(visibilityWords(m(), names)).toBe('All staff');
-    expect(visibilityWords(m({ moduleKey: 'reports' }), names)).toBe('Admins only');
-    expect(visibilityWords(m({ moduleKey: 'management' }), names)).toBe('Admins and people who run a project');
+    expect(visibilityWords(m({ moduleKey: 'admin' }), names)).toBe('Admins only');
+    expect(visibilityWords(m({ moduleKey: 'reports' }), names)).toBe('Admins and Managers');
+    expect(visibilityWords(m({ moduleKey: 'management' }), names)).toBe('Admins, Managers and people who run a project');
+    expect(visibilityWords(m({ roleKeys: ['managers', 'admins'] }), names)).toBe('Managers or admins');
+    expect(visibilityWords(m({ roleKeys: ['appreciation-managers', 'admins'] }), names)).toBe('Appreciation managers or admins');
+    expect(visibilityWords(m({ roleKeys: ['monthly-report-people', 'admins'] }), names)).toBe('People in monthly reports or admins');
     expect(visibilityWords(m({ roleKeys: ['employees'] }), names)).toBe('Employees only');
     expect(visibilityWords(m({ roleKeys: ['training-managers'] }), names)).toBe('Training managers only');
     expect(visibilityWords(m({ roleKeys: ['project-runners'] }), names)).toBe('People who run a project');

@@ -5,22 +5,56 @@ const staff = (o: Partial<LearnerFacts> = {}): LearnerFacts => ({ id: 'u', clien
 const admin = staff({ admin: true, companyIds: [] });
 const runner = staff({ runsProject: true });
 const tm = staff({ trainingManager: true });
+const manager = staff({ companyManager: true });
 const client = staff({ client: true, companyIds: ['A'] });
 const course = (o: Partial<CourseFacts> = {}): CourseFacts => ({ audience: 'STAFF', moduleKey: 'tasks', roleKeys: [], companyIds: [], status: 'PUBLISHED', ...o });
 
 describe('R1 module visibility (staff courses)', () => {
-  it('Reports and Admin settings: administrators only', () => {
-    for (const m of ['reports', 'admin']) {
-      expect(moduleVisible(m, admin)).toBe(true);
-      expect(moduleVisible(m, runner)).toBe(false);
-      expect(moduleVisible(m, tm)).toBe(false);
-      expect(moduleVisible(m, staff())).toBe(false);
-    }
+  it('Admin settings: administrators only (never a company Manager)', () => {
+    expect(moduleVisible('admin', admin)).toBe(true);
+    expect(moduleVisible('admin', runner)).toBe(false);
+    expect(moduleVisible('admin', tm)).toBe(false);
+    expect(moduleVisible('admin', manager)).toBe(false);
+    expect(moduleVisible('admin', staff())).toBe(false);
   });
-  it('Management: administrators and people who run a project', () => {
+  it('Reports (Dec 2026): administrators and company Managers — they open the Reports page', () => {
+    expect(moduleVisible('reports', admin)).toBe(true);
+    expect(moduleVisible('reports', manager)).toBe(true);
+    expect(moduleVisible('reports', runner)).toBe(false);
+    expect(moduleVisible('reports', tm)).toBe(false);
+    expect(moduleVisible('reports', staff())).toBe(false);
+    expect(moduleVisible('reports', staff({ client: true, companyManager: true }))).toBe(false);
+  });
+  it('Management: administrators, company Managers and people who run a project', () => {
     expect(moduleVisible('management', admin)).toBe(true);
     expect(moduleVisible('management', runner)).toBe(true);
+    expect(moduleVisible('management', manager)).toBe(true);
     expect(moduleVisible('management', staff())).toBe(false);
+  });
+  it('the Dec 2026 groups: Managers, Appreciation managers and the people in monthly reports', () => {
+    const shown = (roleKeys: string[], p: LearnerFacts, moduleKey = 'general') => moduleShown({ moduleKey, roleKeys, companyIds: [], enabled: true }, p);
+    // For Managers: company Managers and administrators.
+    expect(shown(['managers', 'admins'], manager)).toBe(true);
+    expect(shown(['managers', 'admins'], admin)).toBe(true);
+    expect(shown(['managers', 'admins'], runner)).toBe(false);
+    expect(shown(['managers', 'admins'], staff())).toBe(false);
+    // Appreciations: whoever has the Appreciation manager tick, and administrators.
+    expect(shown(['appreciation-managers', 'admins'], staff({ appreciationManager: true }))).toBe(true);
+    expect(shown(['appreciation-managers', 'admins'], admin)).toBe(true);
+    expect(shown(['appreciation-managers', 'admins'], manager)).toBe(false);
+    expect(shown(['appreciation-managers', 'admins'], tm)).toBe(false);
+    // Monthly reports: writers, reviewers and the people a management report reaches, and administrators.
+    expect(shown(['monthly-report-people', 'admins'], staff({ monthlyReports: true }))).toBe(true);
+    expect(shown(['monthly-report-people', 'admins'], admin)).toBe(true);
+    expect(shown(['monthly-report-people', 'admins'], manager)).toBe(false);
+    expect(shown(['monthly-report-people', 'admins'], staff())).toBe(false);
+    // Managing the Learning Hub: Training managers and administrators.
+    expect(shown(['training-managers', 'admins'], tm, 'training')).toBe(true);
+    expect(shown(['training-managers', 'admins'], manager, 'training')).toBe(false);
+    // A Manager's room approvals: hidden with the rooms, like every rooms lesson.
+    expect(shown(['managers', 'admins'], manager, 'rooms')).toBe(true);
+    expect(shown(['managers', 'admins'], { ...manager, roomsOff: true }, 'rooms')).toBe(false);
+    expect(shown(['managers', 'admins'], staff(), 'rooms')).toBe(false);
   });
   it('every other module: all staff; the Client portal module is for clients only', () => {
     for (const m of ['tasks', 'board', 'meetings', 'calendar', 'projects', 'chat', 'mico-ai', 'training', 'general']) expect(moduleVisible(m, staff())).toBe(true);

@@ -27,6 +27,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - Server logs no longer keep the part of a web address after "?", where some links carry secret codes.
 
 ### Improvements
+- **Learning Hub — the built-in course covers the whole site:** MICO360 Tasks User Training now has 23 modules instead of 12, with new ones for Templates and inspections, People, Running projects, Monthly reports, Managers, Room approvals, Appreciations, Managing the Learning Hub and three more for administrators, 38 new step-by-step guides in English and Arabic, more quiz questions, and a place for each planned training video (a video shows once its link is added). The clients’ course gains a guide for a project shared by link. Company Managers now see the Reports module. Nobody loses progress or a certificate: the new lessons simply wait in the course. Sites that edited the built-in course keep their own version.
 - **Design pass on the newer pages:** Departments, Birthdays, Rooms, Manage rooms, Room approvals and Archived tasks now show which menu they belong to above the title, like the other pages. Monthly reports: the Month and Status filters line up. Ready-made report templates: one main "Import all" button, with a quieter Import on each card.
 - **Faster on large companies:** the Calendar opens about three times faster, the Overdue list about six times faster, and project summaries and the Dashboard's MICO AI brief read less from the database. The answers are exactly the same as before.
 

@@ -49,7 +49,7 @@ export const AUDIENCES = ['STAFF', 'CLIENTS'] as const;
 export type Audience = (typeof AUDIENCES)[number];
 
 /** Staff groups a course can be meant for (empty: everyone in the audience). */
-export const ROLE_KEYS = ['admins', 'employees', 'project-runners', 'training-managers'] as const;
+export const ROLE_KEYS = ['admins', 'employees', 'project-runners', 'training-managers', 'managers', 'appreciation-managers', 'monthly-report-people'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 /** Group targets of an assignment or onboarding rule. */
@@ -135,7 +135,7 @@ export const LIMITS = {
   stepBody: 20_000,
   stepsPerLesson: 60,
   imageAlt: 200,
-  lessonsPerCourse: 80,
+  lessonsPerCourse: 200,
   videoUrl: 500,
   questionPrompt: 1000,
   questionExplanation: 1000,

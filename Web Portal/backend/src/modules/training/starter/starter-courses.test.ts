@@ -5,6 +5,7 @@ import { extname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { LEGACY_STARTER_KEYS, RETIRED_VIDEO_COURSES, SHORT_COURSE_MODULES, STARTER_COURSES, STARTER_REVISION, USER_TRAINING_KEY } from './starter-courses';
 import type { StarterCourse, StarterLesson, StarterQuestion, StarterStep } from './starter-types';
+import * as rev11 from './starter-rev11';
 import { normalizeStarterCourse, pictureMimeOf } from '../training-starter';
 import { checkTrainingUpload } from '../training-files';
 import { LIMITS, MODULE_LABELS } from '../training-types';
@@ -22,20 +23,32 @@ const KEYS = ['starter:user-training', 'starter:portal'];
 
 /**
  * The modules in the owner's order: key, title, feature, staff groups, the 1.23.27 short course it replaces (none: a
- * module added later — revision 7's two Meeting rooms modules).
+ * module added later — revision 7's two Meeting rooms modules, revision 11's eleven).
  */
 const MODULES: [string, string, string, string[], string | undefined][] = [
   ['module:getting-started', 'Getting started', 'general', [], 'starter:getting-started'],
   ['module:tasks', 'Tasks', 'tasks', [], 'starter:tasks'],
   ['module:board', 'Kanban board', 'board', [], 'starter:board'],
   ['module:projects', 'Projects', 'projects', [], 'starter:projects'],
+  ['module:templates-inspections', 'Templates and inspections', 'projects', [], undefined],
   ['module:calendar', 'Calendar', 'calendar', [], 'starter:calendar'],
   ['module:meetings', 'Meetings & minutes', 'meetings', [], 'starter:meetings'],
   ['module:rooms', 'Meeting rooms', 'rooms', [], undefined],
   ['module:chat', 'Chat', 'chat', [], 'starter:chat'],
   ['module:mico-ai', 'MICO AI', 'mico-ai', [], 'starter:mico-ai'],
-  ['module:reports', 'Reports', 'reports', ['admins'], 'starter:reports'],
+  ['module:people', 'People', 'general', [], undefined],
+  ['module:running-projects', 'Running projects', 'management', [], undefined],
+  ['module:monthly-reports', 'Monthly reports', 'general', ['monthly-report-people', 'admins'], undefined],
+  // Revision 11: no staff group — the 'reports' feature lets administrators and company Managers in (training-access).
+  ['module:reports', 'Reports', 'reports', [], 'starter:reports'],
+  ['module:for-managers', 'For Managers', 'general', ['managers', 'admins'], undefined],
+  ['module:room-approvals', 'Room approvals', 'rooms', ['managers', 'admins'], undefined],
+  ['module:appreciations', 'Appreciations', 'general', ['appreciation-managers', 'admins'], undefined],
+  ['module:learning-hub', 'Managing the Learning Hub', 'training', ['training-managers', 'admins'], undefined],
   ['module:admin', 'Admin settings', 'admin', ['admins'], 'starter:admin'],
+  ['module:admin-notices', 'Admin: notices and messages', 'admin', ['admins'], undefined],
+  ['module:admin-reports-ai', 'Admin: monthly reports and AI', 'admin', ['admins'], undefined],
+  ['module:admin-logs-backups', 'Admin: logs, space and backups', 'admin', ['admins'], undefined],
   ['module:rooms-admin', 'Meeting rooms for administrators', 'rooms', ['admins'], undefined],
 ];
 
@@ -55,6 +68,26 @@ const REVISION_2: [string, string[]][] = [
   ['starter:mico-ai', ['Video: MICO AI', 'Ask MICO AI', 'Quiz: MICO AI']],
   ['starter:admin', ['Video: Admin setup', 'Manage people', 'Company settings', 'Quiz: Admin settings']],
 ];
+
+/** The twelve modules from before revision 11: their older lessons keep the rules they were written to. */
+const OLDER_MODULES = [
+  'module:getting-started',
+  'module:tasks',
+  'module:board',
+  'module:projects',
+  'module:calendar',
+  'module:meetings',
+  'module:rooms',
+  'module:chat',
+  'module:mico-ai',
+  'module:reports',
+  'module:admin',
+  'module:rooms-admin',
+];
+/** Revision 11's guides (words only, no pictures yet) and quiz questions, wherever starter-courses.ts put them. */
+const REV11_GUIDES = new Set(Object.values(rev11).flat().flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? [x.title] : [])));
+const REV11_STEPS = new Set<StarterStep>(Object.values(rev11).flat().flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? x.steps : [])));
+const REV11_QUESTIONS = new Set<StarterQuestion>(Object.values(rev11).flat().flatMap((x) => ('prompt' in x ? [x] : [])));
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
 
@@ -96,7 +129,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(10);
+    expect(STARTER_REVISION).toBe(11);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -138,9 +171,11 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     expect(portal()).toMatchObject({ title: 'Client portal basics', audience: 'CLIENTS', moduleKey: 'portal', status: 'PUBLISHED', certificateOn: true, certificateMonths: null, completionRule: 'ALL_LESSONS' });
     expect(portal().modules ?? []).toEqual([]);
     expect(portal().lessons.every((l) => l.module === undefined)).toBe(true);
-    expect(portal().lessons.map((l) => l.title)).toEqual(['Video: Client portal', 'Your project, tasks and minutes', 'Quiz: Client portal']);
-    expect(portal().lessons[1]!.was).toEqual(['Tasks, sign-off and minutes']);
-    expect(JSON.stringify(portal())).not.toMatch(/temporary password|6-digit code|Set my password/);
+    // Revision 11: the second video slot and the guide for a project shared by a link (that one has a 6-digit code).
+    expect(portal().lessons.map((l) => l.title)).toEqual(['Video: Client portal', 'Video: A project shared by link', 'Your project, tasks and minutes', 'A project shared by link', 'Quiz: Client portal']);
+    expect(portal().lessons[2]!.was).toEqual(['Tasks, sign-off and minutes']);
+    const older = portal().lessons.filter((l) => !REV11_GUIDES.has(l.title)).map((l) => (l.kind === 'QUIZ' ? { ...l, quiz: { ...l.quiz, questions: l.quiz.questions.filter((q) => !REV11_QUESTIONS.has(q)) } } : l));
+    expect(JSON.stringify(older)).not.toMatch(/temporary password|6-digit code|Set my password/);
   });
 
   it('the modules in the owner’s order (ten, and the two Meeting rooms modules of revision 7), each with its feature, its staff groups and the short course it replaces', () => {
@@ -170,26 +205,41 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('each module: its video first (“Video: …”, no link yet, no words), one to three guides of 4–7 steps with pictures, then one quiz', () => {
+  it('each module: its videos first (“Video: …”, no link yet, no words), then its guides, then one quiz; the older guides have 4–7 steps with pictures', () => {
     for (const [key] of MODULES) {
       const lessons = lessonsOf(key);
       const kinds = lessons.map((l) => l.kind);
-      expect(kinds[0], key).toBe('VIDEO');
-      expect(kinds.filter((k) => k === 'VIDEO'), key).toHaveLength(1);
-      const v = lessons[0]!;
-      if (v.kind === 'VIDEO') {
+      // Revision 11: a module holds every video of the plan that belongs to it (Room approvals has none: its video is
+      // the Manager's desk one, in For Managers). Videos, then guides, then the quiz.
+      const videos = lessons.filter((l) => l.kind === 'VIDEO');
+      if (key !== 'module:room-approvals') expect(kinds[0], key).toBe('VIDEO');
+      expect(kinds.slice(0, videos.length).every((k) => k === 'VIDEO'), key).toBe(true);
+      for (const v of videos) {
+        if (v.kind !== 'VIDEO') continue;
         expect(v.videoUrl).toBeNull();
         expect(v.body ?? '', key).toBe('');
         expect(v.title, key).toMatch(/^Video: /);
+        expect(v.minutes, v.title).toBeGreaterThanOrEqual(1);
       }
       expect(kinds[kinds.length - 1], key).toBe('QUIZ');
       expect(kinds.filter((k) => k === 'QUIZ'), key).toHaveLength(1);
-      const guides = lessons.filter((l) => l.kind === 'GUIDE');
-      expect(guides.length, key).toBeGreaterThanOrEqual(1);
+      const allGuides = lessons.filter((l) => l.kind === 'GUIDE');
+      expect(allGuides.length, key).toBeGreaterThanOrEqual(1);
+      expect(kinds.length, key).toBe(videos.length + allGuides.length + 1);
+      // Revision 11's guides: 3–6 steps, 3–6 minutes, words only (their pictures come later).
+      for (const g of allGuides.filter((l) => REV11_GUIDES.has(l.title))) {
+        if (g.kind !== 'GUIDE') continue;
+        expect(g.steps.length, `${key} ${g.title}`).toBeGreaterThanOrEqual(3);
+        expect(g.steps.length, `${key} ${g.title}`).toBeLessThanOrEqual(6);
+        expect(g.minutes, `${key} ${g.title}`).toBeGreaterThanOrEqual(3);
+        expect(g.minutes, `${key} ${g.title}`).toBeLessThanOrEqual(6);
+        expect(g.steps.some((s) => s.image || s.alt), `${key} ${g.title}`).toBe(false);
+      }
+      const guides = allGuides.filter((l) => !REV11_GUIDES.has(l.title));
+      if (!OLDER_MODULES.includes(key) && key !== 'module:appreciations') expect(guides, key).toEqual([]);
       // Revision 7: a third guide where a module gained a new feature (Projects: import; Meetings: working together;
-      // Admin settings: appreciations).
+      // Admin settings: appreciations — in its own module since revision 11).
       expect(guides.length, key).toBeLessThanOrEqual(3);
-      expect(kinds.length, key).toBe(guides.length + 2);
       for (const g of guides) {
         if (g.kind !== 'GUIDE') continue;
         expect(g.steps.length, `${key} ${g.title}`).toBeGreaterThanOrEqual(4);
@@ -198,28 +248,94 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
         expect(g.minutes, `${key} ${g.title}`).toBeLessThanOrEqual(8);
         expect(g.steps.some((s) => s.image), `${key} ${g.title}`).toBe(true);
       }
-      const st = guideSteps(lessons);
+      const st = guideSteps(lessons).filter((s) => !REV11_STEPS.has(s));
       expect(st.filter((s) => s.image).length * 2, key).toBeGreaterThanOrEqual(st.length - 2);
     }
   });
 
-  it('the owner’s ten module videos, the two Meeting rooms slots (revision 7) and the client one; Meetings start to finish is the long one', () => {
-    expect(STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO').map((l) => l.title))).toEqual([
-      'Video: Getting started',
-      'Video: Tasks',
-      'Video: Kanban board',
-      'Video: Projects',
-      'Video: Calendar',
-      'Video: Meetings start to finish',
-      'Video: Meeting rooms',
-      'Video: Chat',
-      'Video: MICO AI',
-      'Video: Reports and KPIs',
-      'Video: Admin setup',
-      'Video: Meeting rooms for administrators',
-      'Video: Client portal',
-    ]);
+  /** The approved plan of 43 videos (23 Dec 2026): its number → the lesson that holds the link, in the course's order. */
+  const VIDEO_PLAN: [string, string, number][] = [
+    ['A1', 'Video: Getting started', 2],
+    ['A2', 'Video: Your Dashboard and My Priorities Today', 2],
+    ['A3', 'Video: Your settings and notices', 2],
+    ['A4', 'Video: Install the app and work without internet', 2],
+    ['A21', 'Video: Activity and Notifications', 2],
+    ['A5', 'Video: Tasks', 2],
+    ['A6', 'Video: Tasks: checklists, blockers and reminders', 2],
+    ['A7', 'Video: Tasks: tidy up', 2],
+    ['A8', 'Video: Find things: search, Bookmarks and Starred', 2],
+    ['A9', 'Video: Kanban board', 2],
+    ['A10', 'Video: Projects', 2],
+    ['A14', 'Video: Timeline and Workload', 2],
+    ['A11', 'Video: Templates', 2],
+    ['A12', 'Video: Inspections', 2],
+    ['A13', 'Video: Calendar', 2],
+    ['A15', 'Video: Meetings start to finish', 12],
+    ['A16', 'Video: Meeting rooms', 2],
+    ['A17', 'Video: Chat', 2],
+    ['A18', 'Video: MICO AI', 2],
+    ['A19', 'Video: AI helpers around the site', 2],
+    ['A20', 'Video: People: Departments, My performance, Birthdays, Appreciations', 2],
+    ['B1', 'Video: Run a project', 2],
+    ['B2', 'Video: The Management page', 2],
+    ['B4', 'Video: Monthly reports: write and submit', 2],
+    ['B5', 'Video: Monthly reports: review and approve', 2],
+    ['B6', 'Video: Management reports', 2],
+    ['B3', 'Video: Reports and KPIs', 2],
+    ['B7', 'Video: Automatic rules', 2],
+    ['B8', 'Video: Manager’s desk: room approvals and birthdays', 2],
+    ['B9', 'Video: Appreciations: send and schedule', 2],
+    ['B10', 'Video: Manage the Learning Hub', 3],
+    ['C1', 'Video: Admin setup', 3],
+    ['C2', 'Video: Admin: companies, clients and guests', 3],
+    ['C3', 'Video: System Settings tour', 3],
+    ['C4', 'Video: Notification & Scheduling centre', 3],
+    ['C7', 'Video: SMS, WhatsApp, Weather and the email log', 3],
+    ['C5', 'Video: Monthly reports setup', 3],
+    ['C6', 'Video: AI Management', 2],
+    ['C8', 'Video: Logs and space: Error Log, Audit Logs, System Usage', 2],
+    ['C9', 'Video: Backups and restore', 2],
+    ['C10', 'Video: Meeting rooms for administrators', 3],
+    ['D1', 'Video: Client portal', 2],
+    ['D2', 'Video: A project shared by link', 1],
+  ];
+
+  it('revision 11: one video lesson for each of the plan’s 43 videos; the thirteen from before keep their titles; Meetings start to finish is the long one', () => {
+    const videos = STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO'));
+    expect(videos.map((l) => l.title)).toEqual(VIDEO_PLAN.map(([, title]) => title));
+    expect(new Set(VIDEO_PLAN.map(([n]) => n)).size).toBe(43);
+    for (const [n, title, minutes] of VIDEO_PLAN) if (!BEFORE_11.includes(title)) expect(videos.find((l) => l.title === title)!.minutes, n).toBe(minutes);
+    for (const title of BEFORE_11) expect(videos.map((l) => l.title), title).toContain(title);
     expect(lessonsOf('module:meetings')[0]!.minutes).toBe(12);
+  });
+  const BEFORE_11 = [
+    'Video: Getting started',
+    'Video: Tasks',
+    'Video: Kanban board',
+    'Video: Projects',
+    'Video: Calendar',
+    'Video: Meetings start to finish',
+    'Video: Meeting rooms',
+    'Video: Chat',
+    'Video: MICO AI',
+    'Video: Reports and KPIs',
+    'Video: Admin setup',
+    'Video: Meeting rooms for administrators',
+    'Video: Client portal',
+  ];
+
+  it('revision 11: the Appreciations guide moved from Admin settings to the Appreciations module under the same title (so it keeps its id and everyone’s progress)', () => {
+    expect(lessonsOf('module:admin').map((l) => l.title)).not.toContain('Appreciations');
+    expect(lessonsOf('module:appreciations').map((l) => l.title)).toEqual(['Video: Appreciations: send and schedule', 'Appreciations', 'Schedule appreciations and use templates', 'Quiz: Appreciations']);
+  });
+
+  it('revision 11: every new guide and question is in a course (nothing written and left out)', () => {
+    const inCourses = new Set(STARTER_COURSES.flatMap((c) => c.lessons.map((l) => l.title)));
+    for (const title of REV11_GUIDES) expect(inCourses, title).toContain(title);
+    const asked = new Set(STARTER_COURSES.flatMap((c) => questions(c)));
+    for (const q of REV11_QUESTIONS) expect(asked.has(q), q.prompt).toBe(true);
+    expect(REV11_GUIDES.size).toBe(39);
+    expect(STARTER_COURSES.every((c) => c.lessons.length <= LIMITS.lessonsPerCourse)).toBe(true);
   });
 
   it('no step longer than 50 words (title included, give or take); no downloads', () => {
@@ -230,7 +346,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
 
 describe('starter content revision 3: what the modules say', () => {
   it('Getting started: sign in, the Dashboard, the menu, search, notifications, settings and the Learning Hub; then (revision 7) notices, your calendar app and your devices', () => {
-    expect(guideSteps(lessonsOf('module:getting-started')).map((s) => s.title)).toEqual([
+    expect(guideSteps(lessonsOf('module:getting-started')).filter((s) => !REV11_STEPS.has(s)).map((s) => s.title)).toEqual([
       'Sign in',
       'Your Dashboard',
       'The side menu',
@@ -328,14 +444,17 @@ describe('starter content revision 3: what the modules say', () => {
 
   it('Reports teaches who can open it where it is opened (the quiz asks “Who can open Reports?”)', () => {
     const open = guideSteps(lessonsOf('module:reports')).find((s) => s.title === 'Open Reports')!;
-    expect(open.body).toMatch(/<strong>Reports<\/strong> in the side menu \(only administrators see it\)/);
+    // Revision 11: company Managers open Reports too (their own companies' projects).
+    expect(open.body).toMatch(/<strong>Reports<\/strong> in the side menu \(only administrators and Managers see it\)/);
+    const who = questions({ ...training(), lessons: lessonsOf('module:reports') }).find((q) => q.prompt === 'Who can open Reports?')!;
+    expect(who.options.find((o) => o.correct)!.text).toBe('Administrators and Managers');
     const prompts = questions({ ...training(), lessons: lessonsOf('module:reports') }).map((q) => q.prompt);
     expect(prompts).toContain('Who can open Reports?');
   });
 });
 
 describe('starter content revision 3: quizzes', () => {
-  it('each module: one quiz of 3–5 single-choice questions (at most one put-in-order), pass mark 70, unlimited tries, shuffled, no time limit, no draw, no intro', () => {
+  it('each module: one quiz of 3–5 single-choice questions (at most one put-in-order) plus revision 11’s (1–3 more; 4–6 in a new module), pass mark 70, unlimited tries, shuffled, no time limit, no draw, no intro', () => {
     for (const [key] of MODULES) {
       const quizzes = lessonsOf(key).filter((l) => l.kind === 'QUIZ');
       expect(quizzes, key).toHaveLength(1);
@@ -344,8 +463,22 @@ describe('starter content revision 3: quizzes', () => {
       expect(l.title, key).toMatch(/^Quiz: /);
       expect(l.body ?? '', key).toBe('');
       expect(l.quiz).toMatchObject({ passMark: 70, maxAttempts: null, shuffle: true, timeLimitMinutes: null, drawCount: null });
-      expect(l.quiz.questions.length, key).toBeGreaterThanOrEqual(3);
-      expect(l.quiz.questions.length, key).toBeLessThanOrEqual(5);
+      const added = l.quiz.questions.filter((q) => REV11_QUESTIONS.has(q));
+      const before = l.quiz.questions.length - added.length;
+      if (OLDER_MODULES.includes(key)) {
+        expect(before, key).toBeGreaterThanOrEqual(3);
+        expect(before, key).toBeLessThanOrEqual(5);
+        expect(added.length, key).toBeLessThanOrEqual(3);
+        // The older questions first, in their order; the new ones after them.
+        expect(l.quiz.questions.slice(before), key).toEqual(added);
+        // Every older module that gained a guide gained a question or more.
+        expect(added.length > 0, key).toBe(lessonsOf(key).some((x) => REV11_GUIDES.has(x.title)));
+      } else {
+        expect(before, key).toBe(0);
+        expect(added.length, key).toBeGreaterThanOrEqual(4);
+        expect(added.length, key).toBeLessThanOrEqual(6);
+      }
+      for (const q of added) expect(q.kind, q.prompt).toBe('SINGLE');
       for (const q of l.quiz.questions) expect(['SINGLE', 'ORDER'], `${key}: ${q.prompt}`).toContain(q.kind);
       expect(l.quiz.questions.filter((q) => q.kind === 'ORDER').length, key).toBeLessThanOrEqual(1);
     }
@@ -596,7 +729,9 @@ describe('starter content revision 5: pictures for the steps that had none', () 
   });
 
   it('only the steps with no distinct still screen are left without a picture', () => {
-    expect(all().filter((s) => !s.image).map((s) => s.title).sort()).toEqual([...NO_PICTURE].sort());
+    // Revision 11's steps are words only for now (their pictures follow the new videos).
+    expect(all().filter((s) => !s.image && !REV11_STEPS.has(s)).map((s) => s.title).sort()).toEqual([...NO_PICTURE].sort());
+    expect(all().filter((s) => REV11_STEPS.has(s) && (s.image || s.alt))).toEqual([]);
   });
 
   it('the new descriptions say what the pictures show', () => {

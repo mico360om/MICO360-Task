@@ -1,4 +1,6 @@
-import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } from './starter-types';
+import type { StarterCourse, StarterLesson, StarterModule } from './starter-types';
+import { grown, multiple, order, quiz, right, single, trueFalse, video, wrong } from './starter-helpers';
+import * as rev11 from './starter-rev11';
 
 /**
  * The starter courses (owner answer 3, ruling R17; simplified 12 Nov; one course 13 Nov). Since 1.23.30 (revision 3)
@@ -28,8 +30,14 @@ import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion } fro
  * 8 (Manager role, 10 Dec 2026): the people lessons name the new Manager role.
  * 9 (12 Dec 2026): two-step sign-in is for admins and Managers (the sign-in and admin lessons say so).
  * 10 (21 Dec 2026): the side menu in its new groups, and the new AI Management page (words and pictures).
+ * 11 (23 Dec 2026, the Learning Hub video plan): a lesson slot for each of the 43 planned training videos (the 13
+ * there keep their titles), eleven new modules (Templates and inspections, People, Running projects, Monthly reports,
+ * For Managers, Room approvals, Appreciations, Managing the Learning Hub and three more for administrators), a guide
+ * for every feature that had no lesson (starter-rev11.ts; words only, no pictures yet) and a quiz for each new module.
+ * Company Managers now see the Reports module. Every lesson that was there keeps its title, so everyone's progress and
+ * certificates stay; the Appreciations guide moves from Admin settings into the new Appreciations module.
  */
-export const STARTER_REVISION = 10;
+export const STARTER_REVISION = 11;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -67,33 +75,6 @@ export const RETIRED_VIDEO_COURSES: readonly { key: string; into: string }[] = [
 
 // 13 Nov: no starter downloads. The two how-to slide decks are retired (the training videos replace them); the
 // 1.23.25 hotfix removes them from sites that have them, and the starter update here never needs them.
-
-// ── Small helpers (every starter quiz: pass mark 70, unlimited retakes, shuffled, no time limit, no intro —
-//    the quiz's own first line says how many questions and the pass mark) ─────────────────────────────
-
-type Option = StarterQuestion['options'][number];
-
-const right = (text: string, feedback?: string): Option => ({ text, correct: true, ...(feedback ? { feedback } : {}) });
-const wrong = (text: string, feedback?: string): Option => ({ text, correct: false, ...(feedback ? { feedback } : {}) });
-
-function single(prompt: string, options: Option[], explanation: string): StarterQuestion {
-  return { kind: 'SINGLE', prompt, explanation, options };
-}
-function multiple(prompt: string, options: Option[], explanation: string): StarterQuestion {
-  return { kind: 'MULTIPLE', prompt, explanation, options };
-}
-function trueFalse(prompt: string, answer: boolean, explanation: string): StarterQuestion {
-  return { kind: 'TRUE_FALSE', prompt, explanation, options: [{ text: 'True', correct: answer }, { text: 'False', correct: !answer }] };
-}
-/** The steps in the right order (the quiz shuffles them). Kept for two modules only: the rest are single choice. */
-function order(prompt: string, steps: string[], explanation: string): StarterQuestion {
-  return { kind: 'ORDER', prompt, explanation, options: steps.map((text) => ({ text, correct: true })) };
-}
-function quiz(title: string, questions: StarterQuestion[], minutes = 3): StarterLesson {
-  return { kind: 'QUIZ', title, minutes, quiz: { passMark: 70, maxAttempts: null, shuffle: true, timeLimitMinutes: null, drawCount: null, questions } };
-}
-/** The course's training video: hidden until the link is pasted (no words needed around it). */
-const video = (title: string, minutes: number): StarterLesson => ({ kind: 'VIDEO', title, minutes, videoUrl: null });
 
 // ── Module: Getting started ───────────────────────────────────────────────────────────────────
 
@@ -893,7 +874,7 @@ const reports: StarterLesson[] = [
     steps: [
       {
         title: 'Open Reports',
-        body: '<p>Click <strong>Reports</strong> in the side menu (only administrators see it). The tiles at the top show the total tasks, how many are completed and overdue, and the on-time rate. Below them are the tasks by status and the on-time delivery.</p>',
+        body: '<p>Click <strong>Reports</strong> in the side menu (only administrators and Managers see it). The tiles at the top show the total tasks, how many are completed and overdue, and the on-time rate. Below them are the tasks by status and the on-time delivery.</p>',
         image: 'reports-page.webp',
         alt: 'The Reports page: the Export choice with Excel, PDF and CSV buttons, the Filter bar, four tiles and the Tasks by status chart.',
       },
@@ -939,12 +920,12 @@ const reports: StarterLesson[] = [
     single(
       'Who can open Reports?',
       [
-        right('Administrators', 'Yes — Reports is in their side menu.'),
-        wrong('Everyone', 'Only administrators see Reports.'),
+        right('Administrators and Managers', 'Yes — a Manager sees the projects of their own companies.'),
+        wrong('Everyone', 'Only administrators and Managers see Reports.'),
         wrong('Clients', 'Clients never see Reports.'),
-        wrong('Anyone on a project', 'Only administrators see Reports.'),
+        wrong('Anyone on a project', 'Only administrators and Managers see Reports.'),
       ],
-      'Reports is in the side menu for administrators only.',
+      'Reports is in the side menu for administrators and Managers.',
     ),
     single(
       'Which formats can you export a report to?',
@@ -1522,6 +1503,8 @@ const portal: StarterCourse = {
   certificateMonths: null,
   lessons: [
     video('Video: Client portal', 2),
+    // Revision 11: a project shared by a link in an email (no account).
+    video('Video: A project shared by link', 1),
     {
       kind: 'GUIDE',
       title: 'Your project, tasks and minutes',
@@ -1573,6 +1556,7 @@ const portal: StarterCourse = {
         },
       ],
     },
+    ...rev11.portalLinkGuides,
     quiz('Quiz: Client portal', [
       single(
         'A task says “Waiting for your sign-off”. What does it mean?',
@@ -1610,6 +1594,7 @@ const portal: StarterCourse = {
         ],
         'Notification settings is linked at the bottom of every portal page.',
       ),
+      ...rev11.portalLinkQuiz,
     ]),
   ],
 };
@@ -1617,37 +1602,150 @@ const portal: StarterCourse = {
 // ── MICO360 Tasks User Training (1.23.30): the modules, in the owner's order ────────────────────────────
 
 /**
- * Reports, Admin settings and Meeting rooms for administrators are for administrators (as their pages are); the rest
- * for all staff. Both Meeting rooms modules are hidden while an administrator has turned rooms off (training-access).
+ * Who sees a module (training-access): 'general' modules are for all staff unless roleKeys narrows them; Reports
+ * follows its page (administrators and company Managers); Running projects follows the Management page (people who
+ * run a project, Managers, administrators); the admin modules are for administrators. The three Meeting rooms
+ * modules are hidden while an administrator has turned rooms off.
+ * Revision 11: a module's audience is one for all its lessons, so what was planned as "Appreciations and the Learning
+ * Hub" is two modules (Appreciation managers / Training managers), and room approvals have their own small module (so
+ * it hides with rooms) while their video (with birthdays) stays in For Managers.
  */
 const MODULES: StarterModule[] = [
   { key: 'module:getting-started', title: 'Getting started', moduleKey: 'general', from: 'starter:getting-started' },
   { key: 'module:tasks', title: 'Tasks', moduleKey: 'tasks', from: 'starter:tasks' },
   { key: 'module:board', title: 'Kanban board', moduleKey: 'board', from: 'starter:board' },
   { key: 'module:projects', title: 'Projects', moduleKey: 'projects', from: 'starter:projects' },
+  { key: 'module:templates-inspections', title: 'Templates and inspections', moduleKey: 'projects' },
   { key: 'module:calendar', title: 'Calendar', moduleKey: 'calendar', from: 'starter:calendar' },
   { key: 'module:meetings', title: 'Meetings & minutes', moduleKey: 'meetings', from: 'starter:meetings' },
   // Revision 7 (Dec 2026): new modules, no short course before them.
   { key: 'module:rooms', title: 'Meeting rooms', moduleKey: 'rooms' },
   { key: 'module:chat', title: 'Chat', moduleKey: 'chat', from: 'starter:chat' },
   { key: 'module:mico-ai', title: 'MICO AI', moduleKey: 'mico-ai', from: 'starter:mico-ai' },
-  { key: 'module:reports', title: 'Reports', moduleKey: 'reports', roleKeys: ['admins'], from: 'starter:reports' },
+  { key: 'module:people', title: 'People', moduleKey: 'general' },
+  { key: 'module:running-projects', title: 'Running projects', moduleKey: 'management' },
+  { key: 'module:monthly-reports', title: 'Monthly reports', moduleKey: 'general', roleKeys: ['monthly-report-people', 'admins'] },
+  // Revision 11: no roleKeys any more — the 'reports' module key lets administrators and company Managers in.
+  { key: 'module:reports', title: 'Reports', moduleKey: 'reports', from: 'starter:reports' },
+  { key: 'module:for-managers', title: 'For Managers', moduleKey: 'general', roleKeys: ['managers', 'admins'] },
+  { key: 'module:room-approvals', title: 'Room approvals', moduleKey: 'rooms', roleKeys: ['managers', 'admins'] },
+  { key: 'module:appreciations', title: 'Appreciations', moduleKey: 'general', roleKeys: ['appreciation-managers', 'admins'] },
+  { key: 'module:learning-hub', title: 'Managing the Learning Hub', moduleKey: 'training', roleKeys: ['training-managers', 'admins'] },
   { key: 'module:admin', title: 'Admin settings', moduleKey: 'admin', roleKeys: ['admins'], from: 'starter:admin' },
+  { key: 'module:admin-notices', title: 'Admin: notices and messages', moduleKey: 'admin', roleKeys: ['admins'] },
+  { key: 'module:admin-reports-ai', title: 'Admin: monthly reports and AI', moduleKey: 'admin', roleKeys: ['admins'] },
+  { key: 'module:admin-logs-backups', title: 'Admin: logs, space and backups', moduleKey: 'admin', roleKeys: ['admins'] },
   { key: 'module:rooms-admin', title: 'Meeting rooms for administrators', moduleKey: 'rooms', roleKeys: ['admins'] },
 ];
 
+/** The Appreciations guide was in Admin settings until revision 11; it keeps its title, so it keeps everyone's progress. */
+const APPRECIATIONS_GUIDE = 'Appreciations';
+const appreciationsGuide = admin.filter((l) => l.kind === 'GUIDE' && l.title === APPRECIATIONS_GUIDE);
+
+// Revision 11: the video slots follow the approved plan of 43 videos ("Video: <the plan's title>", minutes rounded up).
 const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
-  'module:getting-started': gettingStarted,
-  'module:tasks': tasks,
+  'module:getting-started': grown(gettingStarted, {
+    videos: [
+      video('Video: Your Dashboard and My Priorities Today', 2),
+      video('Video: Your settings and notices', 2),
+      video('Video: Install the app and work without internet', 2),
+      video('Video: Activity and Notifications', 2),
+    ],
+    guides: rev11.gettingStartedGuides,
+    questions: rev11.gettingStartedQuiz,
+  }),
+  'module:tasks': grown(tasks, {
+    videos: [
+      video('Video: Tasks: checklists, blockers and reminders', 2),
+      video('Video: Tasks: tidy up', 2),
+      video('Video: Find things: search, Bookmarks and Starred', 2),
+    ],
+    guides: [...rev11.tasksGuides, ...rev11.tasksFindGuides],
+    questions: [...rev11.tasksQuiz, ...rev11.tasksFindQuiz],
+  }),
   'module:board': board,
-  'module:projects': projects,
-  'module:calendar': calendar,
+  'module:projects': grown(projects, {
+    videos: [video('Video: Timeline and Workload', 2)],
+    guides: rev11.projectsGuides,
+    questions: rev11.projectsQuiz,
+  }),
+  'module:templates-inspections': [
+    video('Video: Templates', 2),
+    video('Video: Inspections', 2),
+    ...rev11.templatesGuides,
+    quiz('Quiz: Templates and inspections', rev11.templatesQuiz),
+  ],
+  'module:calendar': grown(calendar, { guides: rev11.calendarGuides, questions: rev11.calendarQuiz }),
   'module:meetings': meetings,
   'module:rooms': rooms,
   'module:chat': chat,
-  'module:mico-ai': micoAi,
+  'module:mico-ai': grown(micoAi, {
+    videos: [video('Video: AI helpers around the site', 2)],
+    guides: rev11.micoAiGuides,
+    questions: rev11.micoAiQuiz,
+  }),
+  'module:people': [
+    video('Video: People: Departments, My performance, Birthdays, Appreciations', 2),
+    ...rev11.peopleGuides,
+    quiz('Quiz: People', rev11.peopleQuiz),
+  ],
+  'module:running-projects': [
+    video('Video: Run a project', 2),
+    video('Video: The Management page', 2),
+    ...rev11.runningGuides,
+    quiz('Quiz: Running projects', rev11.runningQuiz),
+  ],
+  'module:monthly-reports': [
+    video('Video: Monthly reports: write and submit', 2),
+    video('Video: Monthly reports: review and approve', 2),
+    video('Video: Management reports', 2),
+    ...rev11.monthlyGuides,
+    quiz('Quiz: Monthly reports', rev11.monthlyQuiz),
+  ],
   'module:reports': reports,
-  'module:admin': admin,
+  'module:for-managers': [
+    video('Video: Automatic rules', 2),
+    video('Video: Manager’s desk: room approvals and birthdays', 2),
+    ...rev11.managersGuides,
+    quiz('Quiz: For Managers', rev11.managersQuiz),
+  ],
+  'module:room-approvals': [...rev11.roomApprovalsGuides, quiz('Quiz: Room approvals', rev11.roomApprovalsQuiz)],
+  'module:appreciations': [
+    video('Video: Appreciations: send and schedule', 2),
+    ...appreciationsGuide,
+    ...rev11.appreciationsGuides,
+    quiz('Quiz: Appreciations', rev11.appreciationsQuiz),
+  ],
+  'module:learning-hub': [
+    video('Video: Manage the Learning Hub', 3),
+    ...rev11.lhManageGuides,
+    quiz('Quiz: Managing the Learning Hub', rev11.lhManageQuiz),
+  ],
+  'module:admin': grown(admin.filter((l) => !appreciationsGuide.includes(l)), {
+    videos: [video('Video: Admin: companies, clients and guests', 3), video('Video: System Settings tour', 3)],
+    guides: rev11.adminGuides,
+    questions: rev11.adminQuiz,
+  }),
+  'module:admin-notices': [
+    video('Video: Notification & Scheduling centre', 3),
+    video('Video: SMS, WhatsApp, Weather and the email log', 3),
+    ...rev11.adminNotifyGuides,
+    ...rev11.adminMessagesGuides,
+    quiz('Quiz: Admin: notices and messages', [...rev11.adminNotifyQuiz, ...rev11.adminMessagesQuiz]),
+  ],
+  'module:admin-reports-ai': [
+    video('Video: Monthly reports setup', 3),
+    video('Video: AI Management', 2),
+    ...rev11.adminMonthlyGuides,
+    ...rev11.adminAiGuides,
+    quiz('Quiz: Admin: monthly reports and AI', [...rev11.adminMonthlyQuiz, ...rev11.adminAiQuiz]),
+  ],
+  'module:admin-logs-backups': [
+    video('Video: Logs and space: Error Log, Audit Logs, System Usage', 2),
+    video('Video: Backups and restore', 2),
+    ...rev11.adminLogsGuides,
+    quiz('Quiz: Admin: logs, space and backups', rev11.adminLogsQuiz),
+  ],
   'module:rooms-admin': roomsAdmin,
 };
 
