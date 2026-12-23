@@ -331,12 +331,14 @@ export function createRestoreJob(deps: RestoreJobDeps) {
     async start(input: { copyId: string; word: string; password: string; by: { id: string; name: string } }): Promise<RestoreView> {
       if (input.word !== RESTORE_WORD) throw new ValidationError(`Type ${RESTORE_WORD} in capital letters to confirm.`);
       if (!input.password || !(await deps.verifyPassword(input.by.id, input.password))) throw new ForbiddenError('That is not your password. Nothing was changed.');
+      // First: while a restore runs or is stuck the database may hold half a copy, so the copy isn't looked up in it.
+      const there = deps.store.read().current;
+      if (busy || there) throw new ConflictError(there?.state === 'stuck' ? 'The last restore did not finish and the site is paused. Follow the restore guide first.' : 'A restore is running right now. Wait for it to finish.', 'RESTORE_RUNNING');
       const copy = await deps.findCopy(input.copyId);
       if (!copy) throw new NotFoundError('That copy is no longer kept.');
       if (copy.checkStatus === 'DAMAGED') throw new ConflictError('This copy is damaged, so it can’t be restored. Choose another copy.', 'BACKUP_DAMAGED');
       if (copy.checkStatus === 'KEY') throw new ConflictError('This copy is locked with a different backup key, so it can’t be restored on this server.', 'BACKUP_KEY');
-      const there = deps.store.read().current;
-      if (busy || there) throw new ConflictError(there?.state === 'stuck' ? 'The last restore did not finish and the site is paused. Follow the restore guide first.' : 'A restore is running right now. Wait for it to finish.', 'RESTORE_RUNNING');
+      if (busy) throw new ConflictError('A restore is running right now. Wait for it to finish.', 'RESTORE_RUNNING'); // one started while the copy was looked up
       busy = true;
       let entry: RestoreEntry;
       try {
