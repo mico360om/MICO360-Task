@@ -114,7 +114,7 @@ export const SETTINGS: readonly SettingEntry[] = [
   },
   {
     id: 'door-screens', category: 'meetings', title: msg('Door screens'), icon: 'door', kind: 'link', href: '/admin/settings/door-screens', linkLabel: msg('Open Door screens'),
-    description: msg('How the meeting room door screens look: 11 templates to preview and choose — for every room, or room by room.'),
+    description: msg('How the meeting room door screens look: 13 templates to preview and choose — for every room, or room by room.'),
     keywords: ['door', 'screen', 'tablet', 'display', 'template', 'room display'],
   },
   {
