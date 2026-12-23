@@ -225,6 +225,9 @@ import { readProjectPicture } from './lib/pdf-image';
 import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
+import { createMaintenance } from './lib/maintenance';
+import { recoverInterruptedRestore, startPausedSite } from './modules/backups/restore-recovery';
+import { restoreNoticeWords } from './modules/backups/restore-words';
 import { createUsageFromPrisma, gb as usageGb, USAGE_WORDS } from './modules/system-usage/usage-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
@@ -511,6 +514,20 @@ async function main(): Promise<void> {
   // recorded "Can't reach database server" for the every-minute jobs), try a blip once more, and stop
   // before the database client disconnects (the shutdown below).
   const jobs = createJobGate({ probe: () => prisma.$queryRaw`SELECT 1`, warn: (message, meta) => baseLogger.warn(message, meta) });
+  // Backup and recovery (23 Dec 2026): a restore that was under way when the server stopped is undone from its
+  // safety backup HERE — before anything below reads the database. When even that fails the data is half loaded:
+  // only the paused site is started (the website's files, "the site is being restored", nothing from the database).
+  const maintenance = createMaintenance();
+  const leftover = await recoverInterruptedRestore(prisma, { env, cwd: process.cwd(), maintenance, jobs, logger: logger.job('restore') }).catch((err) => {
+    logger.error('an unfinished restore could not be undone at start', { err });
+    return 'stuck' as const;
+  });
+  if (leftover === 'stuck') {
+    await jobs.stop(0);
+    await startPausedSite({ port: env.PORT, host: env.HOST, webRoot: env.WEB_ROOT ? resolvePath(process.cwd(), env.WEB_ROOT) : null });
+    logger.error('A restore is stuck: the site is paused. Follow "If a restore gets stuck" in docs/BACKUPS.md.', { port: env.PORT });
+    return;
+  }
   const errorReporter = createErrorReporter({
     dsn: env.SENTRY_DSN || undefined,
     // The failed request itself is already in the log and the Error log ("request failed").
@@ -3554,25 +3571,55 @@ async function main(): Promise<void> {
       return Boolean(state?.active && isEffectiveAdmin(state));
     },
     // Failures go to every active administrator by email (when email is set up); success is quiet.
-    alertAdmins: async ({ title, message }) => {
-      // More SMS: an SMS too (System alerts on; once a day).
-      smsSystem.raise({ key: `backup:${new Date().toISOString().slice(0, 10)}`, what: SYSTEM_WORDS.backupFailed, path: '/admin/settings#backups' });
-      smsKick();
-      if (!emailService.isConfigured()) return;
+    alertAdmins: async ({ title, message, good }) => {
+      // More SMS: an SMS too (System alerts on; once a day) — for trouble only, never for "a backup was made".
+      if (!good) {
+        smsSystem.raise({ key: `backup:${new Date().toISOString().slice(0, 10)}`, what: SYSTEM_WORDS.backupFailed, path: '/admin/backups' });
+        smsKick();
+      }
       const { users, adminIds } = await sweepAudience();
+      // 23 Dec 2026: a bell notice too (a failed backup is always told; a good one when the setting is on).
+      for (const userId of adminIds) await notificationService.notify({ userId, type: 'BACKUP', title, body: message, entityType: 'backups', entityId: null }).catch((err) => logger.warn('backup notice failed', { err, userId }));
+      if (!emailService.isConfigured()) return;
       for (const u of users) {
         if (!adminIds.includes(u.id) || !u.email) continue;
         await emailService
-          .sendAlert(u.email, { title, message, tone: 'danger', actionLabel: 'Open System Settings', actionLink: `${env.APP_URL.replace(/\/+$/, '')}/admin/settings#backups` })
+          .sendAlert(u.email, { title, message, tone: good ? 'success' : 'danger', actionLabel: 'Open Backups', actionLink: `${env.APP_URL.replace(/\/+$/, '')}/admin/backups` })
           .catch((err) => logger.warn('backup alert email failed', { err, to: u.email }));
       }
     },
     logger: logger.job('backups'),
+    // One-click Restore: the site and the background jobs pause while the data is replaced.
+    maintenance,
+    jobs,
+    // A restore started, worked, was refused, was undone or is stuck: every active administrator gets a bell
+    // notice and an email, and the audit log an entry (after a restore: in the data that is in place then).
+    announceRestore: async (notice, entry) => {
+      const { title, message, tone } = restoreNoticeWords(notice, entry, companyTz);
+      const { users, adminIds } = await sweepAudience();
+      for (const userId of adminIds) await notificationService.notify({ userId, type: 'BACKUP_RESTORE', title, body: message, entityType: 'backups', entityId: null });
+      // The person may not be in the data that is in place now (an account made after the copy).
+      const by = await prisma.user.findUnique({ where: { id: entry.byId }, select: { id: true } });
+      await auditService.record({ module: 'backups', entityId: entry.copyId, userId: by?.id ?? null, ip: null, action: `backup.restore-${notice}`, oldValue: null, newValue: { restoreId: entry.id, by: entry.byName, copy: entry.copyFileName, copyMadeAt: entry.copyCreatedAt, state: entry.state, reason: entry.error, safetyBackup: entry.safety?.fileName ?? null } });
+      if (!emailService.isConfigured()) return;
+      for (const u of users) {
+        if (!adminIds.includes(u.id) || !u.email) continue;
+        await emailService
+          .sendAlert(u.email, { title, message, tone, actionLabel: 'Open Backups', actionLink: `${env.APP_URL.replace(/\/+$/, '')}/admin/backups` })
+          .catch((err) => logger.warn('restore email failed', { err, to: u.email }));
+      }
+    },
   });
+  // After a restore (or its undoing) nothing remembered about people and sign-ins still holds.
+  maintenance.onResume(() => authGuard.forgetEveryone());
   logger.info('Backups', { folder: backups.backupDir, nightly: env.BACKUP_NIGHTLY, encrypted: Boolean(env.BACKUP_ENCRYPTION_KEY), googleDrive: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) });
   const runNightlyBackup = () =>
     runExclusive(jobLock, 'nightly-backup', 9 * 60 * 1000, () => new Date(), async () => {
+      if (backups.restore.active()) return; // never beside a restore
       await backups.service.runNightlyIfDue();
+      // The files a restore moved aside are removed 7 days after it; a notice left untold is told now.
+      await backups.restore.sweepAside();
+      await backups.restore.flushNotices();
     }).catch(sweepFailed('nightly-backup', 'nightly backup sweep'));
   jobs.every(10 * 60 * 1000, runNightlyBackup, { firstAfterMs: 2 * 60 * 1000 });
 
@@ -4572,6 +4619,7 @@ async function main(): Promise<void> {
     // Employee Appreciation (1.24.0).
     appreciations: { service: appreciations, timeZone: companyTz },
     backups: backups.routes,
+    maintenance: { gate: maintenance, status: () => backups.restore.publicStatus() },
     systemUsage: systemUsage.routes,
     sms: smsRoutes,
     // Automatic rules (15 Dec 2026): System Settings → Automatic rules.
@@ -4879,6 +4927,8 @@ async function main(): Promise<void> {
   });
 
   await app.listen({ port: env.PORT, host: env.HOST });
+  // What a restore undone at start left untold (the administrators' bell notice and email, the audit entry).
+  void backups.restore.flushNotices().catch((err) => logger.warn('a restore notice could not be sent at start', { err }));
   logger.info('MICO360 Tasks API listening', { port: env.PORT, realtime: true, env: env.NODE_ENV });
 
   // 1.23.1: a deploy restart (SIGTERM) or Ctrl+C (SIGINT) stops the jobs first (the ones running finish),

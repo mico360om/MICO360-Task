@@ -32,6 +32,13 @@ export interface JobGate {
   every(everyMs: number, run: () => unknown, opts?: { firstAfterMs?: number; name?: string }): void;
   /** Start nothing more, stop the timers, and wait (at most `graceMs`) for the work running. */
   stop(graceMs?: number): Promise<void>;
+  /**
+   * Backup and recovery (23 Dec 2026): while a Restore replaces the data no job starts (a turn that comes is
+   * skipped, a lock is not given). Waits (at most `graceMs`) for the work running; `resume()` lets jobs start again.
+   */
+  pause(graceMs?: number): Promise<void>;
+  resume(): void;
+  readonly paused: boolean;
 }
 
 export interface JobGateOptions {
@@ -68,6 +75,7 @@ export function createJobGate(opts: JobGateOptions): JobGate {
   const probeEveryMs = opts.probeEveryMs ?? PROBE_EVERY_MS;
   const sleep = opts.sleep ?? realSleep;
   let stopping = false;
+  let paused = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const intervals = new Set<ReturnType<typeof setInterval>>();
   const running = new Set<Promise<unknown>>();
@@ -132,7 +140,7 @@ export function createJobGate(opts: JobGateOptions): JobGate {
       return {
         // runExclusive asks through `attempt` (after `ready`, a blip tried once more): only the stop is checked here.
         async tryAcquire(name, leaseMs, now, holder) {
-          if (stopping) return false;
+          if (stopping || paused) return false;
           return store.tryAcquire(name, leaseMs, now, holder);
         },
         // N7: a run's lease is handed back as it ends — even while the server stops (the next server can start it).
@@ -149,7 +157,7 @@ export function createJobGate(opts: JobGateOptions): JobGate {
       let warnedRun = false;
       const tooLong = Math.max(LONG_RUN_INTERVALS * everyMs, LONG_RUN_MIN_MS);
       const go = () => {
-        if (stopping) return;
+        if (stopping || paused) return;
         if (busy) {
           // Batch 4b (M6): the run this tick skips has gone on far too long — said once, the run left alone.
           const runningForMs = Date.now() - startedAt;
@@ -191,22 +199,37 @@ export function createJobGate(opts: JobGateOptions): JobGate {
         intervals.add(t);
       });
     },
+    get paused() {
+      return paused;
+    },
+    async pause(graceMs = STOP_GRACE_MS) {
+      paused = true;
+      await settle(graceMs);
+    },
+    resume() {
+      paused = false;
+    },
     async stop(graceMs = STOP_GRACE_MS) {
       stopping = true;
       for (const t of intervals) clearInterval(t);
       intervals.clear();
       for (const t of timers) clearTimeout(t);
       timers.clear();
-      if (running.size === 0) return;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        Promise.allSettled([...running]),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, graceMs);
-          timer.unref?.();
-        }),
-      ]);
-      if (timer) clearTimeout(timer);
+      await settle(graceMs);
     },
   };
+
+  /** Waits (at most `graceMs`) for the work running. */
+  async function settle(graceMs: number): Promise<void> {
+    if (running.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([...running]),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, graceMs);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+  }
 }

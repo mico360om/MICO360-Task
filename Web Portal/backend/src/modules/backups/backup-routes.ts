@@ -5,12 +5,20 @@ import type { AuthGuard } from '../auth/auth-guard';
 import type { AuditService } from '../audit/audit-service';
 import { NotFoundError } from '../../lib/http-errors';
 import type { BackupService } from './backup-service';
+import { backupSettingsSchema, type BackupSettingsStore } from './backup-settings';
+import type { RestoreJob } from './restore-job';
 import type { createBackupDrive } from './drive-connection';
 import type { OneTimeTokens } from './one-time-tokens';
 
 export interface BackupRouteDeps {
   guard: AuthGuard;
-  service: Pick<BackupService, 'overview' | 'start' | 'fileFor'>;
+  service: Pick<BackupService, 'overview' | 'start' | 'fileFor'> & Partial<Pick<BackupService, 'startCheck'>>;
+  /** Admin → Backups: how often, the hour, how many copies (the settings store). */
+  settings?: BackupSettingsStore;
+  /** One-click Restore, and the restore history. */
+  restore?: Pick<RestoreJob, 'start' | 'status'>;
+  /** The person's name, for the restore history (kept outside the database). */
+  userName?: (userId: string) => Promise<string>;
   drive: Pick<ReturnType<typeof createBackupDrive>, 'connectUrl' | 'complete' | 'disconnect'>;
   /** Signs the short-lived download links (purpose: backup downloads). */
   downloads: OneTimeTokens;
@@ -25,6 +33,7 @@ export interface BackupRouteDeps {
 const LINK_TTL_MS = 2 * 60 * 1000;
 const idParam = z.object({ id: z.string().min(1).max(64) });
 const tokenQuery = z.object({ token: z.string().max(2000).default('') });
+const restoreBody = z.object({ copyId: z.string().min(1).max(64), word: z.string().max(50), password: z.string().max(200) });
 const callbackQuery = z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() });
 
 /** A plain-text answer for a link opened in the browser (not by the app's own code). */
@@ -41,7 +50,44 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
   const record = (entry: { userId: string | null; ip: string | null; action: string; entityId?: string | null; oldValue?: unknown; newValue?: unknown }) =>
     deps.audit?.record({ module: 'backups', entityId: null, oldValue: null, newValue: null, ...entry });
 
-  app.get('/backups', admin, async () => ({ data: await deps.service.overview() }));
+  // The restore under way and the restore history come from a file in the backup folder (not the database).
+  app.get('/backups', admin, async () => ({ data: { ...(await deps.service.overview()), restore: deps.restore ? deps.restore.status() : { current: null, history: [] } } }));
+
+  // How often, the hour, and how many copies to keep. Every field is sent; a wrong value is refused whole.
+  app.put('/backups/settings', admin, async (req) => {
+    if (!deps.settings) throw new NotFoundError();
+    const next = backupSettingsSchema.parse(req.body);
+    const before = await deps.settings.read();
+    const saved = await deps.settings.write(next);
+    await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.settings', oldValue: before, newValue: saved });
+    return { data: saved };
+  });
+
+  // Check this copy: read back in the background; the list says how it went.
+  app.post('/backups/:id/check', admin, async (req, reply) => {
+    const { id } = idParam.parse(req.params);
+    const started = deps.service.startCheck ? await deps.service.startCheck(id) : null;
+    if (!started) throw new NotFoundError('That copy is no longer kept.');
+    if (started.started) await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.check', entityId: id });
+    return reply.status(202).send({ data: started });
+  });
+
+  // One-click Restore: the typed word and the person's own password are checked here, on the server, every time.
+  app.post('/backups/restore-now', admin, async (req, reply) => {
+    if (!deps.restore) throw new NotFoundError();
+    const body = restoreBody.parse(req.body);
+    const by = { id: req.user!.id, name: (await deps.userName?.(req.user!.id).catch(() => '')) || 'An administrator' };
+    let started;
+    try {
+      started = await deps.restore.start({ ...body, by });
+    } catch (err) {
+      // A refusal is kept too (who tried, which copy, why) — never the password or the typed word.
+      await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.restore-refused', entityId: body.copyId, newValue: { reason: err instanceof Error ? err.message : 'refused' } });
+      throw err;
+    }
+    await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.restore-start', entityId: body.copyId, newValue: { restoreId: started.id, copy: started.copyFileName, copyMadeAt: started.copyCreatedAt } });
+    return reply.status(202).send({ data: started });
+  });
 
   app.post('/backups', admin, async (req, reply) => {
     const run = await deps.service.start(req.user!.id);
@@ -62,7 +108,7 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
   app.get('/backups/download', async (req, reply) => {
     const { token } = tokenQuery.parse(req.query);
     const link = deps.downloads.verify(token);
-    if (!link?.id || !link.userId) return plain(reply, 410, 'This download link has expired or was already used. Go back to System Settings and press Download again.');
+    if (!link?.id || !link.userId) return plain(reply, 410, 'This download link has expired or was already used. Go back to Admin → Backups and press Download again.');
     if (!(await deps.isActiveAdmin(link.userId))) return plain(reply, 403, 'Only administrators can download backups.');
     const file = await deps.service.fileFor(link.id);
     if (!file) return plain(reply, 404, 'That copy is no longer kept.');
@@ -82,7 +128,7 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
     const answer = callbackQuery.safeParse(req.query);
     const done = answer.success ? await deps.drive.complete(answer.data) : { result: 'failed' as const, userId: null, email: null };
     if (done.result === 'connected') await record({ userId: done.userId, ip: req.ip ?? null, action: 'backup.drive-connect', newValue: { email: done.email } });
-    return reply.redirect(`${deps.appUrl.replace(/\/+$/, '')}/admin/settings?drive=${done.result}#backups`, 302);
+    return reply.redirect(`${deps.appUrl.replace(/\/+$/, '')}/admin/backups?drive=${done.result}`, 302);
   });
 
   app.delete('/backups/google', admin, async (req) => {

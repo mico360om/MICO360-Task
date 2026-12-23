@@ -193,6 +193,7 @@ import { registerPagePdfRoutes } from './modules/page-pdfs/page-pdf-routes';
 import { registerTraining, type TrainingRoutesBundle } from './modules/training/training-wiring';
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
+import { RESTORE_STATUS_PATH, registerMaintenance, type Maintenance, type PublicRestoreStatus } from './lib/maintenance';
 import { registerUsageRoutes, type UsageRouteDeps } from './modules/system-usage/usage-routes';
 import { registerSmsRoutes, type SmsRouteDeps } from './modules/sms/sms-routes';
 import { registerRuleRoutes, type RuleRouteDeps } from './modules/automation/rule-routes';
@@ -644,6 +645,11 @@ export interface AppDeps extends AuthRouteDeps {
   appreciations?: Omit<AppreciationRouteDeps, 'guard'> & { timeZone: string };
   /** System Settings → Backups: the copies, "Back up now", downloads and Google Drive (administrators only). */
   backups?: Omit<BackupRouteDeps, 'guard' | 'audit'>;
+  /**
+   * Backup and recovery (23 Dec 2026): while a Restore replaces the data every API request answers 503 "the site is
+   * being restored" (lib/maintenance); `status` is what anyone may know (GET /api/v1/restore-status).
+   */
+  maintenance?: { gate: Maintenance; status: () => PublicRestoreStatus };
   /** System Usage & Storage (23 Dec 2026): the hosting space and what uses it (administrators only). */
   systemUsage?: Omit<UsageRouteDeps, 'guard' | 'audit'>;
   /** SMS alerts (11 Dec 2026): System Settings → SMS, the SMS log, a person's mobile number, delivery reports. */
@@ -701,7 +707,7 @@ export { loggedUrl } from './lib/logged-url';
 
 /** Only the API is rate limited: static files (uploads, brand assets, the web app) and the liveness check are not. */
 function isRateLimitExempt(url: string): boolean {
-  return !url.startsWith('/api/') || url === '/api/v1/health';
+  return !url.startsWith('/api/') || url === '/api/v1/health' || url.split('?')[0] === RESTORE_STATUS_PATH;
 }
 
 /**
@@ -709,7 +715,7 @@ function isRateLimitExempt(url: string): boolean {
  * fingerprint routes too (they take a key or a refresh token instead of a session).
  */
 // 1.51.1 (security audit): changing your password checks the current one, so it is limited like sign-in.
-const SENSITIVE_AUTH_ROUTES = ['/api/v1/auth/login', '/api/v1/auth/otp/', '/api/v1/auth/password/', '/api/v1/auth/biometric-', '/api/v1/auth/challenge/', '/api/v1/users/me/password'];
+const SENSITIVE_AUTH_ROUTES = ['/api/v1/auth/login', '/api/v1/auth/otp/', '/api/v1/auth/password/', '/api/v1/auth/biometric-', '/api/v1/auth/challenge/', '/api/v1/users/me/password', '/api/v1/backups/restore-now'];
 
 /** Whether a route gets the stricter sign-in limit. */
 export function isSensitiveAuthRoute(url: string): boolean {
@@ -796,6 +802,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // 1.23.3: Server-Timing — where a slow request's time went (the website sends it with its report).
     exposedHeaders: ['Content-Disposition', 'X-Collect-Browser-Errors', 'Server-Timing'],
   });
+  // Backup and recovery: a paused site answers here — after the CORS headers, before any rate limit, sign-in
+  // check or database read.
+  if (deps.maintenance) registerMaintenance(app, deps.maintenance.gate, deps.maintenance.status);
   // Must be added before the rate-limit plugin so its per-route config is in place when the
   // plugin's own onRoute hook reads it.
   app.addHook('onRoute', (route) => {

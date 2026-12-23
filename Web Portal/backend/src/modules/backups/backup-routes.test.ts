@@ -181,7 +181,7 @@ describe('backup routes', () => {
       connectResult = { result, userId, email: result === 'connected' ? 'owner@gmail.com' : null };
       const res = await app.inject({ method: 'GET', url: '/api/v1/backups/google/callback?code=c&state=s' });
       expect(res.statusCode).toBe(302);
-      expect(res.headers.location).toBe(`https://task.mico360.com/admin/settings?drive=${result}#backups`);
+      expect(res.headers.location).toBe(`https://task.mico360.com/admin/backups?drive=${result}`);
     }
     expect(audited).toEqual([expect.objectContaining({ userId: 'admin1', module: 'backups', action: 'backup.drive-connect', newValue: { email: 'owner@gmail.com' } })]);
     await app.close();

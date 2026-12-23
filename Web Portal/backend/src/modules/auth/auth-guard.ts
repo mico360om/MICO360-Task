@@ -239,6 +239,12 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     cache.delete(userId);
   }
 
+  /** After a Restore replaced the data: nothing remembered about anyone or any sign-in still holds. */
+  function forgetEveryone(): void {
+    cache.clear();
+    endedCache.clear();
+  }
+
   /** 1.28: drop what is known of a sign-in so the next request asks again (it was just ended here). */
   function forgetSession(sid: string): void {
     endedCache.delete(sid);
@@ -263,7 +269,7 @@ export function createAuthGuard(tokenService: TokenService, opts: AuthGuardOptio
     return found;
   }
 
-  return { authenticate, requireRoles, forgetUser, forgetSession, sessionCurrent, accountState };
+  return { authenticate, requireRoles, forgetUser, forgetEveryone, forgetSession, sessionCurrent, accountState };
 }
 
 export type AuthGuard = ReturnType<typeof createAuthGuard>;

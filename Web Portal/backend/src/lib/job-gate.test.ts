@@ -275,3 +275,57 @@ describe('job gate: a run going on far longer than its interval is reported, nev
     await gate.stop();
   });
 });
+
+// Backup and recovery (23 Dec 2026): while a Restore replaces the data, no background job starts.
+describe('job gate: paused while the site is being restored', () => {
+  const memoryStore = (): JobLockStore => ({ tryAcquire: async () => true });
+
+  it('a paused gate skips the turns that come, gives no lock, and starts again at resume', async () => {
+    vi.useFakeTimers();
+    const gate = createJobGate({ probe: async () => {} });
+    const run = vi.fn(async () => {});
+    gate.every(1000, run);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(run).toHaveBeenCalledTimes(1);
+    await gate.pause();
+    expect(gate.paused).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run).toHaveBeenCalledTimes(1);
+    const lock = gate.lock(memoryStore());
+    const ran = vi.fn(async () => {});
+    expect(await runExclusive(lock, 'sweep', 1000, () => new Date(), ran)).toBe(false);
+    expect(ran).not.toHaveBeenCalled();
+    gate.resume();
+    expect(gate.paused).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(await runExclusive(lock, 'sweep', 1000, () => new Date(), ran)).toBe(true);
+    await gate.stop();
+  });
+
+  it('pause waits for the work that is running (at most the grace time)', async () => {
+    const gate = createJobGate({ probe: async () => {} });
+    let finish!: () => void;
+    let done = false;
+    const work = gate.attempt(
+      () =>
+        new Promise<void>((r) => {
+          finish = () => {
+            done = true;
+            r();
+          };
+        }),
+    );
+    await tick();
+    const started = Date.now();
+    await gate.pause(60);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(50);
+    expect(done).toBe(false); // it ran out of grace time: the pause still holds
+    const second = gate.pause(2000);
+    finish();
+    await second;
+    await work;
+    expect(done).toBe(true);
+    await gate.stop();
+  });
+});

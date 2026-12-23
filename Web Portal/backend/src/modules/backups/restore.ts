@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { PrismaClient } from '@prisma/client';
-import { MIGRATIONS_TABLE, entryLines, extraNamesOf, fileEntryName, openArchiveEntries, verifyArchive, type BackupManifest, type ManifestTable } from './backup-archive';
+import { MIGRATIONS_TABLE, entryLines, extraNamesOf, fileEntryName, openArchiveEntries, verifyArchive, type ArchiveCheck, type BackupManifest, type ManifestTable } from './backup-archive';
 import { isInside } from './backup-config';
 import { RestoreError } from './backup-errors';
 import { dumpRows, insertBatches, listTables, quoteId, type TableInfo } from './db-dump';
@@ -42,6 +42,10 @@ export interface RestoreOptions {
   /** Makes the target database when it doesn't exist yet (the CLI uses the server's own connection). */
   createDatabase?: (name: string) => Promise<void>;
   log?: (line: string) => void;
+  /** The copy was checked a moment ago (checkRestorable): it is not read a second time before loading. */
+  check?: ArchiveCheck;
+  /** Called when everything is loaded and the reading back begins (the Restore button's "verifying" step). */
+  onVerifying?: () => void;
 }
 
 export interface RestoreReport {
@@ -138,8 +142,26 @@ async function wipe(sql: SqlRunner): Promise<void> {
   });
 }
 
+/**
+ * Runs the Prisma CLI without holding the server up (the Restore button runs inside the server, which must keep
+ * answering "the site is being restored" meanwhile).
+ */
+export function runPrismaCli(prismaCli: string, args: string[], opts: { env: NodeJS.ProcessEnv; cwd?: string }): Promise<{ status: number | null; tail: string }> {
+  return new Promise((resolveRun) => {
+    let out = '';
+    const keep = (chunk: Buffer) => {
+      out = (out + chunk.toString('utf8')).slice(-8000);
+    };
+    const child = spawn(process.execPath, [prismaCli, ...args], { env: opts.env, cwd: opts.cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    child.on('error', (err) => resolveRun({ status: 1, tail: err.message }));
+    child.on('close', (status) => resolveRun({ status, tail: out.split(/\r?\n/).filter((l) => l.trim()).slice(-6).join('\n') }));
+  });
+}
+
 /** `prisma migrate deploy` with exactly the copy's database changes, so the tables match the copy. */
-function createTables(opts: RestoreOptions, manifest: BackupManifest): void {
+async function createTables(opts: RestoreOptions, manifest: BackupManifest): Promise<void> {
   const tmp = mkdtempSync(join(tmpdir(), 'mico360-restore-'));
   try {
     copyFileSync(opts.schemaFile, join(tmp, 'schema.prisma'));
@@ -152,15 +174,10 @@ function createTables(opts: RestoreOptions, manifest: BackupManifest): void {
     // loads from the temporary folder.
     const config = join(tmp, 'prisma.config.mjs');
     writeFileSync(config, "export default { schema: './schema.prisma', migrations: { path: './migrations' }, datasource: { url: process.env.DATABASE_URL } };\n");
-    const run = spawnSync(process.execPath, [opts.prismaCli, 'migrate', 'deploy', '--config', config], {
+    const run = await runPrismaCli(opts.prismaCli, ['migrate', 'deploy', '--config', config], {
       env: { ...process.env, DATABASE_URL: opts.targetUrl, CHECKPOINT_DISABLE: '1', PRISMA_HIDE_UPDATE_MESSAGE: '1' },
-      encoding: 'utf8',
-      windowsHide: true,
     });
-    if (run.status !== 0) {
-      const tail = `${run.stderr ?? ''}\n${run.stdout ?? ''}`.split(/\r?\n/).filter((l) => l.trim()).slice(-6).join('\n');
-      throw new RestoreError(`The tables could not be created in the new database:\n${tail || run.error?.message || 'no output'}`);
-    }
+    if (run.status !== 0) throw new RestoreError(`The tables could not be created in the new database:\n${run.tail || 'no output'}`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -236,6 +253,25 @@ function folderHasFiles(dir: string): boolean {
 }
 
 /**
+ * Can this version restore this copy? Reads the whole copy against its checksums (a damaged copy, or one locked
+ * with a different key, throws in plain words) and refuses a copy made by a newer version of the app.
+ */
+export async function checkRestorable(file: string, key: string | undefined, migrationsDir: string, log: (line: string) => void = () => undefined): Promise<ArchiveCheck> {
+  log('Checking the backup file (every table and file against its checksum)…');
+  const check = await verifyArchive(file, key);
+  const { manifest } = check;
+  log(`  Made ${manifest.createdAt} by MICO360 Tasks ${manifest.appVersion}: ${check.tables} tables, ${check.rows} rows, ${check.files} files.`);
+  const known = new Set(localMigrations(migrationsDir));
+  const unknown = manifest.migrations.filter((m) => !known.has(m));
+  if (unknown.length) {
+    throw new RestoreError(
+      `This copy was made by a newer version of MICO360 Tasks (${manifest.appVersion}): it has ${unknown.length} database change${unknown.length === 1 ? '' : 's'} this version doesn't know (${unknown.slice(-3).join(', ')}). Update the app to ${manifest.appVersion} or later, then restore.`,
+    );
+  }
+  return check;
+}
+
+/**
  * Restore a backup copy into a named, empty database (and its files into a folder): check the whole
  * copy first, make the tables with the copy's own database changes, load every table (parents first),
  * write the files, then read everything back and compare it with the copy. Refuses a non-empty
@@ -246,18 +282,8 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreReport
   const name = databaseName(opts.targetUrl);
   const warnings: string[] = [];
 
-  log('Checking the backup file (every table and file against its checksum)…');
-  const check = await verifyArchive(opts.file, opts.key);
+  const check = opts.check ?? (await checkRestorable(opts.file, opts.key, opts.migrationsDir, log));
   const { manifest } = check;
-  log(`  Made ${manifest.createdAt} by MICO360 Tasks ${manifest.appVersion}: ${check.tables} tables, ${check.rows} rows, ${check.files} files.`);
-
-  const known = new Set(localMigrations(opts.migrationsDir));
-  const unknown = manifest.migrations.filter((m) => !known.has(m));
-  if (unknown.length) {
-    throw new RestoreError(
-      `This copy was made by a newer version of MICO360 Tasks (${manifest.appVersion}): it has ${unknown.length} database change${unknown.length === 1 ? '' : 's'} this version doesn't know (${unknown.slice(-3).join(', ')}). Update the app to ${manifest.appVersion} or later, then restore.`,
-    );
-  }
   const filesInto = opts.filesInto ? resolve(opts.filesInto) : null;
   if (filesInto && folderHasFiles(filesInto) && !opts.forceFiles) {
     throw new RestoreError(`The folder ${filesInto} is not empty. Restore the files into a new, empty folder (or add --force-files to write into this one).`);
@@ -301,7 +327,7 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreReport
     }
 
     log(`Creating the tables (database changes up to ${manifest.latestMigration ?? 'none'})…`);
-    createTables(opts, manifest);
+    await createTables(opts, manifest);
     const made = new Map((await listTables(sql)).map((t) => [t.name, t] as const));
     const toLoad = manifest.database.tables.filter((t) => t.name !== MIGRATIONS_TABLE);
     for (const t of toLoad) {
@@ -364,6 +390,7 @@ export async function restoreBackup(opts: RestoreOptions): Promise<RestoreReport
     }
 
     log('Checking the restored data against the copy…');
+    opts.onVerifying?.();
     const problems: string[] = [];
     for (const t of toLoad) {
       const actual = new RowsDigest();
