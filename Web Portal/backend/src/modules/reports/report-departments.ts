@@ -1,6 +1,8 @@
 import { PdfDocument, type TableColumn } from '../../lib/pdf-document';
 import { buildXlsx, type XlsxColumn, type XlsxValue } from '../../lib/xlsx-writer';
-import { BRAND } from '../../lib/export-format';
+import { BRAND, formatDateTime, formatDay, printedLine } from '../../lib/export-format';
+import { isolate } from '../../lib/pdf-text';
+import { resolveBrand } from '../email/brand';
 import { words, type Lang } from '../../lib/export-i18n';
 import type { GroupFigures } from './report-service';
 import type { PdfBrand } from '../companies/company-branding';
@@ -40,11 +42,16 @@ const cells = (r: DepartmentReportRow, lang: Lang) => {
   return [name, r.companyName ?? t('Shared'), r.heads.join(', ') || '—'];
 };
 
+const period = (meta: DepartmentReportMeta, lang: Lang) => {
+  const { t } = words(lang);
+  return meta.from && meta.to ? t('Period: {from} to {to}', { from: formatDay(meta.from, {}, lang), to: formatDay(meta.to, {}, lang) }) : t('Period: all time');
+};
+
 const notes = (meta: DepartmentReportMeta, lang: Lang) => {
   const { t } = words(lang);
   return [
-    meta.from && meta.to ? t('Period: {from} to {to}', { from: meta.from, to: meta.to }) : t('Period: all time'),
-    t('Generated {when}', { when: meta.generatedAt.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' }) + (meta.generatedBy ? ` · ${meta.generatedBy}` : ''),
+    period(meta, lang),
+    t('Generated {when}', { when: `${formatDateTime(meta.generatedAt, meta.timeZone, lang)} (${meta.timeZone})` }) + (meta.generatedBy ? ` · ${meta.generatedBy}` : ''),
   ];
 };
 
@@ -60,12 +67,14 @@ export function departmentReportPdf(rows: DepartmentReportRow[], meta: Departmen
   const { t } = words(lang);
   const doc = new PdfDocument({
     title: t('Departments report'),
+    runningTitle: t('Departments report'),
     orientation: 'landscape',
     lang,
+    footer: { company: company?.companyName ?? resolveBrand().companyName, printed: lang === 'ar' ? printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy, isolate, lang) : printedLine(meta.generatedAt, meta.timeZone, meta.generatedBy) },
+    palette: { brand: BRAND },
     ...(company?.logo ? { logo: company.logo } : {}),
   });
-  doc.heading(t('Departments report'));
-  for (const line of notes(meta, lang)) doc.text(line);
+  doc.reportHeader({ title: t('Departments report'), subtitle: t('All departments'), details: [period(meta, lang)] });
   const columns: TableColumn[] = headers(lang).map((header, i) => ({ header, ...(i >= 3 ? { align: 'right' as const, nowrap: true } : {}) }));
   if (rows.length) doc.table(columns, rows.map((r) => [...cells(r, lang), String(r.people), String(r.projects), String(r.open), String(r.overdue), String(r.done), `${r.onTimeRate}%`, String(r.activity)]), { wide: 0 });
   else doc.text(t('No departments yet.'));

@@ -24,6 +24,8 @@ export interface BoardColumnAsk {
 const STATUS_COLUMN = 'status:';
 const STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE'];
 const PER_PAGE = 5;
+/** A new project's board has six columns: they fit side by side, so the last one never sits alone on a second page. */
+const STANDARD_COLUMNS = 6;
 /** Fewer columns than a full page get wider cards, up to a third of the page each. */
 const MIN_ACROSS = 3;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -84,9 +86,10 @@ export function buildBoardPdf(
   const gap = 8;
   const cardH = 52;
   const all = !opts.project;
-  const across = Math.min(PER_PAGE, Math.max(MIN_ACROSS, shown.length));
-  for (let band = 0; band < shown.length; band += PER_PAGE) {
-    const cols = shown.slice(band, band + PER_PAGE);
+  const perPage = shown.length === STANDARD_COLUMNS ? STANDARD_COLUMNS : PER_PAGE;
+  const across = Math.min(perPage, Math.max(MIN_ACROSS, shown.length));
+  for (let band = 0; band < shown.length; band += perPage) {
+    const cols = shown.slice(band, band + perPage);
     if (band > 0) doc.pageBreak();
     const head = () =>
       doc.canvas(24, (p) => {
