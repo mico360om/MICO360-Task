@@ -76,10 +76,16 @@ describe('every PDF keeps all of its content under the 1.23.11 standard', () => 
       const dropped = new Set(DROPPED[name] ?? []);
 
       const missing: string[] = [];
+      // 24 Dec 2026: a table's date keeps its own line and its note goes under it, without the "·" between them.
+      const LATE = /^(\d{1,2} \w{3} \d{4}) · (Overdue)$/;
+      const drawn = (t: string) => all.filter((l) => !l.artifact && norm(l.text) === norm(t)).length;
+      const late = old.body.filter((l) => LATE.test(l) && !body.includes(norm(l)));
+      if (late.length && drawn('Overdue') < late.length) missing.push(`"Overdue" drawn ${drawn('Overdue')} times, was ${late.length}`);
+      for (const l of late) if (!drawn(LATE.exec(l)![1]!)) missing.push(l);
       for (const line of old.body) {
         if (moved[line]) {
           for (const now of moved[line]) if (!everything.includes(norm(now))) missing.push(`${line} → ${now}`);
-        } else if (!dropped.has(line) && !body.includes(norm(line))) missing.push(line);
+        } else if (!dropped.has(line) && !late.includes(line) && !body.includes(norm(line))) missing.push(line);
       }
       for (const line of old.footer) {
         const pieces = moved[line] ?? line.split(/\s+·\s+/);
