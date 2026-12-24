@@ -16,6 +16,8 @@ const Thumb = ({ down }: { down?: boolean }) => (
  * note. Administrators see ratings without names, and the words of the answer only when "Share" is ticked.
  */
 export function AnswerFeedback({ feature, subjectId, answer, initial = null, onRated }: { feature: FeedbackFeature; subjectId: string; answer?: string; initial?: Rating | null; onRated?: (r: Rating | null) => void }) {
+  // Catch me up and Team update can be asked again: each answer is rated on its own.
+  const [ratedId] = useState(() => (feature === 'MICO AI' ? subjectId : `${subjectId}#${Math.random().toString(36).slice(2, 10)}`));
   const [own, setOwn] = useState<Rating | null | undefined>(undefined);
   const rating = own === undefined ? initial : own;
   const [form, setForm] = useState(false);
@@ -31,7 +33,7 @@ export function AnswerFeedback({ feature, subjectId, answer, initial = null, onR
     setBusy(true);
     setSaid(null);
     try {
-      const r = await aiInsightsApi(apiClient).rate({ feature, subjectId, ...input, ...(input.share && answer ? { answer } : {}) });
+      const r = await aiInsightsApi(apiClient).rate({ feature, subjectId: ratedId, ...input, ...(input.share && answer ? { answer } : {}) });
       setOwn(r);
       onRated?.(r);
       setSaid(done ? { text: done } : null);

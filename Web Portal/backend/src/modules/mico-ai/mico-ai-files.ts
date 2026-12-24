@@ -31,11 +31,20 @@ export interface MicoAiFilesPort {
   find(scope: FileScope, q: { words: string[]; projectId?: string; taskId?: string; limit: number }): Promise<AiFileRec[]>;
 }
 
-const STOP = new Set(['the', 'and', 'for', 'what', 'which', 'with', 'from', 'that', 'this', 'file', 'files', 'pdf', 'photo', 'document', 'attached', 'attachment', 'amount', 'total', 'في', 'من', 'على', 'ما', 'هو', 'هي', 'الملف', 'ملف']);
+const STOP = new Set(['the', 'and', 'for', 'what', 'which', 'with', 'from', 'that', 'this', 'file', 'files', 'pdf', 'photo', 'document', 'attached', 'attachment', 'amount', 'total', 'في', 'من', 'على', 'علي', 'الى', 'الي', 'ما', 'هو', 'هي', 'الملف', 'ملف']);
 /** The words of a question worth looking for in files, at most six. */
 export function fileWords(text: string | undefined): string[] {
   const words = normalizeForSearch(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w));
   return [...new Set(words)].slice(0, 6);
+}
+
+/**
+ * A folded word as the database looks for it in text as written: letters that Arabic writes in several ways (أ/إ/ا,
+ * ة/ه, ى/ي, ؤ/و, ک/ك) match any one letter, so "فاتوره" finds "فاتورة". A word with too few other letters stays as it is.
+ */
+export function likeWord(word: string): string {
+  const open = word.replace(/[اهيوك]/g, '_');
+  return open.replace(/_/g, '').length >= 2 ? open : word;
 }
 
 const PASSAGE = 280;
@@ -70,10 +79,11 @@ export function createPrismaMicoAiFiles(prisma: PrismaClient, on: () => Promise<
         deletedAt: null,
         ...(q.taskId ? { id: q.taskId } : {}),
         ...(q.projectId ? { projectId: q.projectId } : {}),
-        OR: [
-          scope.projectIds === null ? {} : { projectId: { in: scope.projectIds } },
+        // Null: every project. (An empty branch inside an OR would match nothing.)
+        ...(scope.projectIds === null ? {} : { OR: [
+          { projectId: { in: scope.projectIds } },
           ...(scope.own ? [{ assignees: { some: { userId: scope.own.userId } }, ...(scope.own.projectIds === null ? {} : { projectId: { in: scope.own.projectIds } }) }] : []),
-        ],
+        ] }),
       };
       const ids = async (where: Prisma.AttachmentWhereInput) => (await prisma.attachment.findMany({ where: { AND: [{ task: inScope }, where] }, select: { id: true }, orderBy: { createdAt: 'desc' }, take: 200 })).map((a) => a.id);
       const score = new Map<string, number>();
@@ -82,7 +92,7 @@ export function createPrismaMicoAiFiles(prisma: PrismaClient, on: () => Promise<
       // The facts are JSON: the newest files that have them, looked through here.
       const facts = q.words.length ? await prisma.aiFileFacts.findMany({ where: { file: { task: inScope } }, select: { fileId: true, facts: true }, orderBy: { readAt: 'desc' }, take: 300 }) : [];
       const hits = await Promise.all(
-        q.words.map(async (w) => new Set([...(await ids({ OR: [{ filename: { contains: w } }, { searchText: { is: { text: { contains: w } } } }, { task: { title: { contains: w } } }] })), ...facts.filter((f) => normalizeForSearch(JSON.stringify(f.facts)).includes(w)).map((f) => f.fileId)])),
+        q.words.map(async (w) => new Set([...(await ids({ OR: [{ filename: { contains: likeWord(w) } }, { searchText: { is: { text: { contains: likeWord(w) } } } }, { task: { title: { contains: likeWord(w) } } }] })), ...facts.filter((f) => normalizeForSearch(JSON.stringify(f.facts)).includes(w)).map((f) => f.fileId)])),
       );
       for (const found of hits) add([...found], 1);
       if (!score.size) return [];
@@ -90,7 +100,7 @@ export function createPrismaMicoAiFiles(prisma: PrismaClient, on: () => Promise<
         where: { id: { in: [...score.keys()] }, task: inScope },
         select: { id: true, createdAt: true },
       });
-      const best = rows.sort((a, b) => score.get(b.id)! - score.get(a.id)! || b.createdAt.getTime() - a.createdAt.getTime()).slice(0, q.limit).map((r) => r.id);
+      const best = rows.sort((a, b) => score.get(b.id)! - score.get(a.id)! || b.createdAt.getTime() - a.createdAt.getTime()).slice(0, q.limit * 3).map((r) => r.id);
       const full = await prisma.attachment.findMany({
         where: { id: { in: best } },
         select: {
@@ -103,8 +113,16 @@ export function createPrismaMicoAiFiles(prisma: PrismaClient, on: () => Promise<
         },
       });
       const order = new Map(best.map((id, i) => [id, i]));
+      // Counted again on the folded words: the database's look at Arabic letters is a loose one.
+      const holds = (a: (typeof full)[number]) => {
+        const said = normalizeForSearch([a.filename, a.task.title, a.searchText?.text ?? '', a.aiFacts ? JSON.stringify(a.aiFacts.facts) : ''].join(' '));
+        return q.words.filter((w) => said.includes(w)).length;
+      };
+      const held = new Map(full.map((a) => [a.id, holds(a)]));
       return full
-        .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+        .filter((a) => q.taskId || !q.words.length || held.get(a.id)! > 0)
+        .sort((a, b) => held.get(b.id)! - held.get(a.id)! || order.get(a.id)! - order.get(b.id)!)
+        .slice(0, q.limit)
         .map((a) => ({
           id: a.id,
           filename: a.filename,

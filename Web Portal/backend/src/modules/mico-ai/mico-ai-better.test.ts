@@ -84,6 +84,7 @@ describe('search_tasks by meaning', () => {
     const out = await make({ nearTasks: async () => near }).run(OMAR, 'search_tasks', { text: 'valve', status: 'open' });
     expect(out.rows.map((r) => [r.values.key, r.values.found])).toEqual([['RIG-9', 'Words'], ['RIG-14', 'Meaning']]);
     expect(out.total).toBe(2);
+    expect(out.details).toMatchObject({ tasksWithTheWords: 1, tasksOnlyNearInMeaning: 1 });
     expect(out.columns.at(-1)).toMatchObject({ key: 'found' });
   });
   it('is the plain search without an embedding model, or when it fails', async () => {
@@ -98,14 +99,34 @@ describe('search_tasks by meaning', () => {
 describe('Ask MICO AI on a record', () => {
   it('names the record only for someone who may open it', async () => {
     const t = make();
-    await expect(t.about(OMAR, { type: 'task', id: 't14' })).resolves.toEqual({ ref: 'task:t14', label: 'RIG-14 Pressure test report' });
+    await expect(t.about(OMAR, { type: 'task', id: 't14' })).resolves.toEqual({ ref: 'task:t14', label: 'RIG-14 Pressure test report', focus: { type: 'task', id: 't14', projectId: 'p-rig' } });
     await expect(t.about(OMAR, { type: 'task', id: 'f1' })).resolves.toBeNull();
     await expect(t.about(OMAR, { type: 'task', id: 'RIG-14' })).resolves.toBeNull();
-    await expect(t.about(LAYLA, { type: 'project', id: 'p-falcon' })).resolves.toEqual({ ref: 'project:p-falcon', label: 'Falcon CRM (FAL)' });
+    await expect(t.about(LAYLA, { type: 'project', id: 'p-falcon' })).resolves.toEqual({ ref: 'project:p-falcon', label: 'Falcon CRM (FAL)', focus: { type: 'project', id: 'p-falcon', projectId: 'p-falcon' } });
     await expect(t.about(LAYLA, { type: 'project', id: 'p-rig' })).resolves.toBeNull();
     await expect(t.about(OMAR, { type: 'meeting', id: 'm-weekly' })).resolves.toEqual({ ref: 'meeting:m-weekly', label: 'Weekly review' });
     await expect(t.about(OMAR, { type: 'meeting', id: 'm-falcon' })).resolves.toBeNull();
     await expect(t.about(ADMIN, { type: 'meeting', id: 'gone' })).resolves.toBeNull();
+  });
+  it('lets the lookups read that one record when "Show my projects only" or a picked company hides it, and nothing else', async () => {
+    const base = createMemoryMicoAiData(company());
+    const port = files([rec('scan', 't14', 'p-rig', 'words')]);
+    const t = make({ data: { ...base, accessibleProjectIds: async () => ['p-falcon'] }, files: port });
+    const task = { ...ADMIN, focus: { type: 'task' as const, id: 't14', projectId: 'p-rig' } };
+    expect((await t.run(ADMIN, 'task_details', { task: 'task:t14' })).error).toMatch(/No task you can see/);
+    expect((await t.run(task, 'task_details', { task: 'task:t14' })).error).toBeUndefined();
+    expect((await t.run(task, 'task_details', { task: 'RIG-14' })).error).toBeUndefined();
+    expect((await t.run(task, 'task_details', { task: 'RIG-9' })).error).toMatch(/No task you can see/);
+    expect((await t.run(task, 'read_files', { task: 'RIG-14' })).rows).toHaveLength(1);
+    expect(JSON.stringify((await t.run(task, 'search_tasks', {})).rows)).not.toContain('RIG-');
+    const project = { ...ADMIN, focus: { type: 'project' as const, id: 'p-rig', projectId: 'p-rig' } };
+    expect((await t.run(ADMIN, 'search_tasks', { project: 'project:p-rig' })).error).toMatch(/No project you can see/);
+    expect((await t.run(project, 'search_tasks', { project: 'project:p-rig' })).rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify((await t.run(project, 'search_tasks', {})).rows)).not.toContain('RIG-');
+  });
+  it('takes a project’s ref only for a project the person sees', async () => {
+    expect((await make().run(LAYLA, 'search_tasks', { project: 'project:p-falcon' })).error).toBeUndefined();
+    expect((await make().run(LAYLA, 'search_tasks', { project: 'project:p-rig' })).error).toMatch(/No project you can see/);
   });
   it('tells the model which one "this" is, as data', async () => {
     let prompt = '';

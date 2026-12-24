@@ -5,6 +5,7 @@ import type { AiConfigRepository } from '../ai/ai-config-repository';
 import type { AiFeatureUsage } from '../ai/ai-feature-usage';
 import { AI_SLOW_MS } from '../ai/ai-feature-usage';
 import { createAiFeatureService, type AiFeatureServiceDeps } from '../ai/ai-feature-service';
+import { createPrismaBackupLock } from '../backups/prisma-backup-repository';
 import { createMicoAiTools } from '../mico-ai/mico-ai-tools';
 import { createMemoryMicoAiData } from '../mico-ai/mico-ai-memory-data';
 import { runTurn } from '../mico-ai/mico-ai-loop';
@@ -141,7 +142,9 @@ export function createAiQualityService(deps: QualityDeps) {
             status = 'STOPPED';
             break outer;
           }
-          const r = await one(ai, m.id, q, stop);
+          // Switched off meanwhile: the site would quietly answer with another model, so say so instead.
+          const ready = usableModels(await deps.repo.load(), 'chat').some((x) => x.id === m.id);
+          const r: QualityResult = ready ? await one(ai, m.id, q, stop) : { model: m.id, question: q.id, mark: 'failed', ms: 0, answer: '', why: 'This model was switched off while the check was running.' };
           if (stop.aborted) {
             status = 'STOPPED';
             break outer;
@@ -207,9 +210,18 @@ export function createAiQualityService(deps: QualityDeps) {
     if (!ids.length || ids.length > MAX_QUALITY_MODELS) throw new ValidationError('Choose 1 to 3 models.');
     if (ids.some((id) => !usable.has(id))) throw new ValidationError('One of these models can’t be used now. Reload the page and choose again.');
     await closeStale();
-    if (await prisma.aiQualityRun.count({ where: { status: 'RUNNING' } })) throw new ConflictError('A quality check is already running. Wait for it, or stop it first.');
     const models = ids.map((id) => ({ id, name: nameOf(config, id) }));
-    const row = await prisma.aiQualityRun.create({ data: { startedById: userId, status: 'RUNNING', models, results: [], total: models.length * questions.length } });
+    // Two administrators pressing at the same moment: one starts.
+    const busy = () => new ConflictError('A quality check is already running. Wait for it, or stop it first.');
+    const lock = createPrismaBackupLock(prisma, { name: 'ai-quality-start', leaseMs: 30_000 });
+    if (!(await lock.acquire(new Date()))) throw busy();
+    let row: Row;
+    try {
+      if (await prisma.aiQualityRun.count({ where: { status: 'RUNNING' } })) throw busy();
+      row = await prisma.aiQualityRun.create({ data: { startedById: userId, status: 'RUNNING', models, results: [], total: models.length * questions.length } });
+    } finally {
+      await lock.release();
+    }
     await deps.audit?.record({ userId, module: 'ai', action: 'ai.quality.run', entityId: row.id, newValue: { models: models.map((m) => m.name) } }).catch(() => undefined);
     const old = await prisma.aiQualityRun.findMany({ orderBy: { createdAt: 'desc' }, skip: QUALITY_KEEP_RUNS, take: 100, select: { id: true } });
     if (old.length) await prisma.aiQualityRun.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });

@@ -40,6 +40,7 @@
   "Newest ratings": "أحدث التقييمات",
   "No AI requests in this period": "لا توجد طلبات للذكاء الاصطناعي في هذه الفترة",
   "No answer within 2 minutes.": "لا إجابة خلال دقيقتين.",
+  "This model was switched off while the check was running.": "أُوقف هذا النموذج أثناء تشغيل الفحص.",
   "No answer.": "لا إجابة.",
   "No chat model is ready to use. Switch one on in Models first.": "لا يوجد نموذج محادثة جاهز للاستخدام. شغّل واحدًا في «النماذج» أولًا.",
   "No quality check yet": "لا يوجد فحص جودة بعد",

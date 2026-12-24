@@ -36,7 +36,7 @@ describe('Was this helpful?', () => {
     click('Send');
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[0]).not.toHaveProperty('answer');
-    expect(sent[1]).toEqual({ feature: 'catch me up', subjectId: 't1', helpful: false, reason: 'WRONG', note: 'two days off', share: false });
+    expect(sent[1]).toEqual({ feature: 'catch me up', subjectId: expect.stringMatching(/^t1#\w+$/), helpful: false, reason: 'WRONG', note: 'two days off', share: false });
     await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
     click('Helpful');
     await screen.findByText('Thank you.');

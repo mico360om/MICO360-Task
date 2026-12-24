@@ -15,7 +15,7 @@ import type { AiMeetingRec, AiPersonRec, AiProjectRec, AiTaskLink, AiTaskRec, Mi
 import { createRuleTools, isRuleTool } from './rules/rule-tools';
 import type { MicoAiRulesPort } from './rules/rules-port';
 import { overdueAt, periodFigures, periodPair, verdict, type PeriodFigures } from './mico-ai-compare';
-import { filePassages, fileWords, type MicoAiFilesPort } from './mico-ai-files';
+import { filePassages, fileWords, type FileScope, type MicoAiFilesPort } from './mico-ai-files';
 import { createRecordTools, isRecordTool, type MicoAiRecordsPort } from './mico-ai-records';
 
 /**
@@ -277,8 +277,9 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
    * Everything a tool needs to know about who is asking — companies: their projects in the company the
    * question was asked under (viewer.pick), the people they may know, and their active companies.
    */
-  async function scopeOf(viewer: Viewer) {
-    const projectIds = await data.accessibleProjectIds(viewer);
+  async function scopeOf(viewer: Viewer, focusProject?: string) {
+    const listed = await data.accessibleProjectIds(viewer);
+    const projectIds = listed && focusProject && !listed.includes(focusProject) ? [...listed, focusProject] : listed;
     const admin = viewer.roles.includes('ADMIN');
     const [projects, people, companyIds, mineOnly] = await Promise.all([
       data.projects(projectIds),
@@ -298,11 +299,32 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
   }
   type Scope = Awaited<ReturnType<typeof scopeOf>>;
 
+  /** The project the question was asked from, when a lookup names it (never in lookups across all their projects). */
+  async function focusProjectOf(viewer: Viewer, said: unknown): Promise<string | undefined> {
+    const from = viewer.focus;
+    if (from?.type !== 'project' || typeof said !== 'string') return undefined;
+    if (said === `project:${from.id}`) return from.id;
+    return 'found' in matchProject(await data.projects([from.id]), said) ? from.id : undefined;
+  }
+
   function resolveProject(s: Scope, said: string): AiProjectRec {
+    const byRef = /^project:/.test(said) ? s.projects.find((p) => p.id === said.slice(8)) : undefined;
+    if (byRef) return byRef;
     const m = matchProject(s.projects, said);
     if ('found' in m) return m.found;
     if ('several' in m) throw new ToolProblem(`Several projects match “${said}”: ${m.several.slice(0, 6).map((p) => `${p.name} (${p.code})`).join(', ')}. Ask which one.`);
     throw new ToolProblem(`No project you can see matches “${said}”.`);
+  }
+
+  /** A task by its number or id: one the person's lists hold, their own elsewhere, or the one the question was asked from. */
+  async function seenTask(s: Scope, asked: string) {
+    const said = asked.replace(/^task:/, '');
+    const t = (await data.findTask(s.projectIds, said)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, said) : null);
+    if (t && (s.allowed(t.projectId) || s.ownTask(t))) return t;
+    const from = s.viewer.focus;
+    const x = from?.type === 'task' ? await data.findTask([from.projectId], said) : null;
+    if (x && x.id === from!.id) return x;
+    throw new ToolProblem(`No task you can see matches “${said}”.`);
   }
 
   function resolvePerson(s: Scope, said: string): AiPersonRec {
@@ -473,7 +495,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
       };
       const label = { open: 'Open tasks', done: 'Completed tasks', overdue: 'Overdue tasks', blocked: 'Blocked tasks', in_progress: 'Tasks in progress', todo: 'To-do tasks', review: 'Tasks in review', backlog: 'Backlog tasks', any: 'Tasks' }[status];
       const title = `${label}${project ? ` in ${project.name}` : ''}${person ? ` assigned to ${nameOf(person)}` : ''}`;
-      return { tool: 'search_tasks', args: a, title, columns: near.length ? [...TASK_COLUMNS, { key: 'found', label: 'Found by' }] : TASK_COLUMNS, rows: [...rows.map((t) => row(t, 'Words')), ...near.map((t) => row(t, 'Meaning'))].slice(0, MAX_RESULT_ROWS), total: rows.length + near.length, ...(near.length ? { details: { note: 'Rows found by "Meaning" don’t hold the words: use only the ones that really fit the question, and say they are related.' } } : {}) };
+      return { tool: 'search_tasks', args: a, title, columns: near.length ? [...TASK_COLUMNS, { key: 'found', label: 'Found by' }] : TASK_COLUMNS, rows: [...rows.map((t) => row(t, 'Words')), ...near.map((t) => row(t, 'Meaning'))].slice(0, MAX_RESULT_ROWS), total: rows.length + near.length, ...(near.length ? { details: { tasksWithTheWords: rows.length, tasksOnlyNearInMeaning: near.length, note: 'For "how many", count only tasksWithTheWords. Rows found by "Meaning" don’t hold the words: use only the ones that really fit the question, and say they are related.' } } : {}) };
     },
 
     async compare_periods(s, a) {
@@ -528,15 +550,16 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
       if (!files || !(await files.on())) throw new ToolProblem('Reading files with AI is turned off. An administrator can turn it on in System Settings → AI.');
       const project = a.project ? resolveProject(s, a.project as string) : null;
       let taskId: string | undefined;
+      let within: FileScope = { projectIds: s.projectIds, ...(s.ownIds !== undefined ? { own: { userId: s.viewer.userId, projectIds: s.ownIds } } : {}) };
       if (a.task) {
-        const said = String(a.task).replace(/^task:/, '');
-        const t = (await data.findTask(s.projectIds, said)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, said) : null);
-        if (!t || !(s.allowed(t.projectId) || s.ownTask(t))) throw new ToolProblem(`No task you can see matches “${said}”.`);
+        const t = await seenTask(s, String(a.task));
         taskId = t.id;
+        // The task is theirs to open: its own files, whatever their lists leave out.
+        within = { projectIds: [t.projectId] };
       }
       const wanted = fileWords(a.text as string | undefined);
       if (!wanted.length && !taskId && !project) throw new ToolProblem('Say which file: words from it or its name, a task, or a project.');
-      const found = (await files.find({ projectIds: s.projectIds, ...(s.ownIds !== undefined ? { own: { userId: s.viewer.userId, projectIds: s.ownIds } } : {}) }, { words: wanted, projectId: project?.id, taskId, limit: 5 })).filter((f) => s.allowed(f.task.projectId) || s.ownTask(f.task));
+      const found = (await files.find(within, { words: wanted, projectId: project?.id, taskId, limit: 5 })).filter((f) => (taskId ? f.task.id === taskId : s.allowed(f.task.projectId) || s.ownTask(f.task)));
       const share = found.length === 1 ? [28] : [12, 7, 4, 3, 2];
       return {
         tool: 'read_files',
@@ -573,10 +596,8 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
     },
 
     async task_details(s, a) {
-      const said = String(a.task).replace(/^task:/, '');
       // 1.22 (owner, 4 Nov): the administrator's own task opens whatever the project, as it lists.
-      const t = (await data.findTask(s.projectIds, said)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, said) : null);
-      if (!t || !(s.allowed(t.projectId) || s.ownTask(t))) throw new ToolProblem(`No task you can see matches “${said}”.`);
+      const t = await seenTask(s, String(a.task));
       const x = await data.taskExtras(t.id);
       const link = (l: AiTaskLink) => ({ ref: `task:${l.id}`, key: l.key, title: clip(l.title, 120), status: l.columnName || categoryLabel(l.category) });
       // A blocker in a project the person can't see is left out silently, as the task panel does.
@@ -1124,7 +1145,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
     }
     const args = parsed.data as Record<string, unknown>;
     try {
-      const out = await run[tool](await scopeOf(viewer), args);
+      const out = await run[tool](await scopeOf(viewer, await focusProjectOf(viewer, args.project)), args);
       return { ...out, truncated: out.total > out.rows.length };
     } catch (err) {
       if (err instanceof ToolProblem) return { ...empty(tool, args, err.message), truncated: false };
@@ -1180,7 +1201,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
   }
 
   /** 24 Dec 2026: the record MICO AI was opened from, if this person may open it: its ref and its name for the model and the page. */
-  async function about(viewer: Viewer, a: AboutRef): Promise<{ ref: string; label: string } | null> {
+  async function about(viewer: Viewer, a: AboutRef): Promise<{ ref: string; label: string; focus?: Viewer['focus'] } | null> {
     if (a.type === 'meeting') {
       if (!(await data.canViewMeeting(viewer, a.id))) return null;
       const [m] = await data.meetingsByIds([a.id]);
@@ -1190,10 +1211,10 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
     const s = await scopeOf({ ...viewer, pick: null });
     if (a.type === 'project') {
       const p = s.projects.find((x) => x.id === a.id) ?? (s.ownIds === null || s.ownIds?.includes(a.id) ? (await data.projects([a.id]))[0] : undefined);
-      return p ? { ref: `project:${p.id}`, label: `${clip(p.name, 140)} (${p.code})` } : null;
+      return p ? { ref: `project:${p.id}`, label: `${clip(p.name, 140)} (${p.code})`, focus: { type: 'project', id: p.id, projectId: p.id } } : null;
     }
     const t = (await data.findTask(s.projectIds, a.id)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, a.id) : null);
-    return t && t.id === a.id ? { ref: `task:${t.id}`, label: `${t.key} ${clip(t.title, 140)}` } : null;
+    return t && t.id === a.id ? { ref: `task:${t.id}`, label: `${t.key} ${clip(t.title, 140)}`, focus: { type: 'task', id: t.id, projectId: t.projectId } } : null;
   }
 
   return { catalogue, run: runTool, recheck, about };

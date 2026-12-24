@@ -17,6 +17,11 @@ export interface Viewer {
   pick?: string | null;
   /** 17 Dec 2026 (rule lookups): the asker's language, so a rule's words come back in it. Absent: English. */
   lang?: 'en' | 'ar';
+  /**
+   * 24 Dec 2026: the task or project this question was asked from ("Ask MICO AI"), already checked as theirs to open. The
+   * lookups may read this one record even when the picked company or "Show my projects only" leaves it out of their lists.
+   */
+  focus?: { type: 'task' | 'project'; id: string; projectId: string };
 }
 
 /** companies: a viewer with the pick the question was asked under. */

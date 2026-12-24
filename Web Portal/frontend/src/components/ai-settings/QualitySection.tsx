@@ -47,6 +47,7 @@ export const FIXED_WHYS = [
   msg('The project should be Contoso Warehouse.'),
   msg('It should repeat every month.'),
   msg('No answer within 2 minutes.'),
+  msg('This model was switched off while the check was running.'),
   msg('The server restarted while it was running. Run it again.'),
   msg('Something went wrong. Run it again.'),
 ];
@@ -63,7 +64,7 @@ export default function QualitySection({ config, pollMs = 2000 }: { config: AiCo
   const [chosen, setChosen] = useState<string[] | null>(null);
   const picked = (chosen ?? [inUseFor(config, 'chat')]).filter((id): id is string => !!id && usable.some((m) => m.id === id));
   const [openId, setOpenId] = useState<string | null>(null);
-  const runsQ = useQuery({ queryKey: RUNS_KEY, queryFn: () => api.qualityRuns() });
+  const runsQ = useQuery({ queryKey: RUNS_KEY, queryFn: () => api.qualityRuns(), refetchInterval: (query) => (query.state.data?.runs?.some((r) => r.status === 'RUNNING') ? pollMs * 2 : false) });
   const runs = Array.isArray(runsQ.data?.runs) ? runsQ.data.runs : [];
   const id = openId ?? runs[0]?.id ?? null;
   const runQ = useQuery({ queryKey: ['ai-quality', 'run', id], queryFn: () => api.qualityRun(id!), enabled: !!id, refetchInterval: (query) => (query.state.data?.status === 'RUNNING' ? pollMs : false) });

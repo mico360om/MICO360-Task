@@ -16,7 +16,7 @@ const MAX_LISTED = 200;
 
 export interface FeedbackInput {
   feature: FeedbackFeature;
-  /** A MICO AI answer's id; a task's (Catch me up) or a project's (Team update). */
+  /** A MICO AI answer's id; a task's (Catch me up) or a project's (Team update), then "#" and a mark of its own for each answer. */
   subjectId: string;
   /** Null: take the rating back. */
   helpful: boolean | null;
@@ -48,7 +48,7 @@ export function createAiFeedbackService({ prisma, canOpen, modelName, now = () =
   /** The answer rated, if it is the person's own (MICO AI) or about a record they may open. */
   async function subject(user: { id: string; roles: string[] }, input: FeedbackInput): Promise<{ question: string | null; answer: string | null; model: string | null }> {
     if (input.feature !== 'MICO AI') {
-      if (!(await canOpen(user, input.feature === 'Team update' ? 'project' : 'task', input.subjectId))) throw new NotFoundError('That answer doesn’t exist.');
+      if (!(await canOpen(user, input.feature === 'Team update' ? 'project' : 'task', input.subjectId.split('#')[0]!))) throw new NotFoundError('That answer doesn’t exist.');
       return { question: null, answer: input.answer?.trim() || null, model: await modelName(input.feature).catch(() => null) };
     }
     const a = await prisma.micoAiMessage.findFirst({ where: { id: input.subjectId, role: 'assistant', status: 'DONE', chat: { userId: user.id } }, select: { chatId: true, text: true, content: true, createdAt: true } });
@@ -73,7 +73,7 @@ export function createAiFeedbackService({ prisma, canOpen, modelName, now = () =
       question: input.share ? (about.question?.slice(0, 4000) ?? null) : null,
       answer: input.share ? (about.answer?.slice(0, 20_000) ?? null) : null,
     };
-    return view(await prisma.aiFeedback.upsert({ where: { subjectId_feature_userId: key }, create: { ...key, ...data }, update: data }));
+    return view(await prisma.aiFeedback.upsert({ where: { subjectId_feature_userId: key }, create: { ...key, ...data, createdAt: now() }, update: { ...data, createdAt: now() } }));
   }
 
   /** The person's own ratings of these answers (the page shows them again). */

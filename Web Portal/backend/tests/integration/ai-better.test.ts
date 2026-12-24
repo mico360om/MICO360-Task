@@ -4,7 +4,7 @@ import { createPrismaAiFeatureUsage } from '../../src/modules/ai/ai-feature-usag
 import { createAiFeedbackService } from '../../src/modules/ai/ai-feedback-service';
 import { createMemoryAiConfigRepository } from '../../src/modules/ai/ai-config-repository';
 import { emptyConfig } from '../../src/modules/ai/ai-config';
-import { createPrismaMicoAiFiles } from '../../src/modules/mico-ai/mico-ai-files';
+import { createPrismaMicoAiFiles, fileWords } from '../../src/modules/mico-ai/mico-ai-files';
 import { createPrismaMicoAiRepository } from '../../src/modules/mico-ai/prisma-mico-ai-repository';
 import { createAiQualityService } from '../../src/modules/ai-quality/quality-service';
 import { QUALITY_QUESTIONS } from '../../src/modules/ai-quality/quality-questions';
@@ -102,6 +102,25 @@ describe('Was this helpful?', () => {
     expect((await s.list({ days: 1, feature: 'MICO AI' })).totals).toEqual([]);
   });
 
+  it('dates a changed rating by when it was changed, so it is listed and kept', async () => {
+    const id = await answer();
+    const old = createAiFeedbackService({ prisma, canOpen: async () => true, modelName: async () => null, now: () => new Date(Date.now() - 200 * 86_400_000) });
+    await old.rate(user(ada), { feature: 'MICO AI', subjectId: id, helpful: true });
+    expect((await service().list({ days: 90, feature: 'MICO AI' })).rows).toEqual([]);
+    await service().rate(user(ada), { feature: 'MICO AI', subjectId: id, helpful: false });
+    expect((await service().list({ days: 1, feature: 'MICO AI' })).rows).toHaveLength(1);
+    await service().rate(user(ada), { feature: 'MICO AI', subjectId: id, helpful: null });
+  });
+
+  it('keeps each answer of Catch me up apart, and still asks whether the task is theirs to open', async () => {
+    const s = service();
+    await expect(s.rate(user(ben), { feature: 'catch me up', subjectId: 'task-1#aa', helpful: true })).rejects.toThrow();
+    await s.rate(user(ada), { feature: 'catch me up', subjectId: 'task-1#aa', helpful: false });
+    await s.rate(user(ada), { feature: 'catch me up', subjectId: 'task-1#bb', helpful: true });
+    expect((await s.list({ days: 1, feature: 'catch me up' })).rows).toHaveLength(2);
+    await prisma.aiFeedback.deleteMany({ where: { userId: ada, feature: 'catch me up' } });
+  });
+
   it('rates Catch me up only on a task the person may open', async () => {
     const s = service();
     await expect(s.rate(user(ben), { feature: 'catch me up', subjectId: 'task-1', helpful: true })).rejects.toThrow();
@@ -128,6 +147,11 @@ describe('the words of files on tasks', () => {
     const [first, second] = await port.find({ projectIds: [project] }, { words: ['fabrikam'], limit: 5 }).then((x) => [x.find((f) => f.id === invoice.file)!, x.find((f) => f.id === named.file)!]);
     expect(first).toMatchObject({ text: expect.stringContaining('1,250.500'), waiting: false });
     expect(second).toMatchObject({ text: null, waiting: true });
+    // Every project (an administrator): both, and Arabic however its letters are written — but not a word that only looks alike.
+    expect((await ids({ projectIds: null }, ['fabrikam', 'invoice'], { projectId: undefined })).sort()).toEqual(expect.arrayContaining([invoice.file, secret.file].sort()));
+    const arabic = await taskWithFile(project, 'scan-18.pdf', 'فاتورة ضريبية إلى مؤسسة نورثويند');
+    await taskWithFile(project, 'scan-19.pdf', 'فاتور1');
+    for (const said of ['فاتورة', 'ضريبيه', 'مؤسسه', 'فاتورة الى']) expect(await ids({ projectIds: [project] }, fileWords(said))).toEqual([arabic.file]);
     await prisma.task.update({ where: { id: invoice.task }, data: { deletedAt: new Date() } });
     expect(await ids({ projectIds: [project] }, ['invoice'])).toEqual([]);
   });
@@ -174,6 +198,20 @@ describe('the quality check', () => {
     const usage = await createPrismaAiFeatureUsage(prisma, TZ).read(1);
     expect(usage.rows.filter((r) => r.feature === 'quality check').length).toBeGreaterThan(0);
     expect(usage.rows.some((r) => r.feature === 'MICO AI')).toBe(false);
+  });
+
+  it('starts one of two pressed together, and says when a model was switched off meanwhile', async () => {
+    const s = service();
+    const two = await Promise.allSettled([s.start(ada, ['good']), service().start(ben, ['good'])]);
+    expect(two.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    const first = two.find((x) => x.status === 'fulfilled') as PromiseFulfilledResult<{ id: string }>;
+    if (two[0]!.status === 'fulfilled') await s.settled(first.value.id);
+    else await s.stop(first.value.id);
+    let loads = 0;
+    const off = createAiQualityService({ prisma, questions, repo: { ...repo, load: async () => { const c = await repo.load(); return loads++ ? { ...c, models: c.models.map((m) => (m.id === 'good' ? { ...m, enabled: false } : m)) } : c; } }, fetchImpl: (async () => { throw new Error('asked another model'); }) as unknown as typeof fetch });
+    const run = await off.start(ada, ['good']);
+    await off.settled(run.id);
+    expect((await off.get(run.id)).results.map((r) => r.why)).toEqual(Array(3).fill('This model was switched off while the check was running.'));
   });
 
   it('runs one at a time, stops when asked, and closes a run a restart cut off', async () => {

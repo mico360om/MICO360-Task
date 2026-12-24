@@ -484,7 +484,7 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
         complete: (req: ModelRequest) => model.chat({ ...req, ...(jobId ? { idempotencyKey: `tasks-ai-${jobId}` } : {}) }, viewer.userId),
         onDraft: (text) => draft.set(text),
         tools: tools.catalogue,
-        runTool: (name, args) => tools.run({ ...viewer, lang }, name, args),
+        runTool: (name, args) => tools.run({ ...viewer, lang, ...(about?.focus ? { focus: about.focus } : {}) }, name, args),
         onStep: async (step) => {
           await repo.updateMessage(answerId, { step }, 'PENDING');
         },
