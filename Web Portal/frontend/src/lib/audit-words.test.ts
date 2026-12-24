@@ -27,6 +27,11 @@ describe('auditActionWords (go-live: the Audit log in plain words)', () => {
     expect(auditActionWords('')).toBe('Unknown action');
   });
 
+  it('24 Dec 2026: a backup copy deleted, the error log exported', () => {
+    expect(auditActionWords('backup.delete')).toBe('Deleted a backup copy');
+    expect(auditActionWords('error-log.exported')).toBe('Exported the error log');
+  });
+
   it('1.29: a building’s companies', () => {
     expect(auditActionWords('building.companies')).toBe('Changed building’s companies');
     expect(auditActionWords('building.create')).toBe('Created building');

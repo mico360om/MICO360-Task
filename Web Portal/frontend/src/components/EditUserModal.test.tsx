@@ -878,3 +878,88 @@ describe('EditUserModal: designation (Excel import, 3 Dec 2026; owner, 21 Dec 20
     expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ jobTitle: null });
   });
 });
+
+describe('EditUserModal: the birthday is saved with Save changes (owner, 24 Dec 2026)', () => {
+  const PATH = '/users/u-sam/birthday';
+  const NONE = { month: null, day: null, year: null, shared: true, today: false, declined: false };
+  const has = { ...NONE, month: 3, day: 14, year: 1990 };
+  async function openWith(answer: Record<string, unknown>) {
+    const server = companyServer({ companies: [alpha] });
+    server.answerNext('GET', /\/birthday$/, { data: answer });
+    open(sam);
+    const box = within((await screen.findByRole('group', { name: 'Birthday' })).closest<HTMLElement>('[data-person-birthday]')!);
+    return { server, box };
+  }
+
+  it('typed and saved with the rest, in one press; the window closes', async () => {
+    const { server, box } = await openWith(NONE);
+    expect(box.getByText('No birthday saved for this person yet.')).toBeInTheDocument();
+    expect(box.queryByText('Colleagues are told on their birthday')).toBeNull();
+    await userEvent.selectOptions(box.getByLabelText('Day'), '5');
+    await userEvent.selectOptions(box.getByLabelText('Month'), '7');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    server.answerNext('PUT', /\/birthday$/, { data: { ...NONE, day: 5, month: 7 } });
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server.lastBody('PUT', PATH)).toEqual({ day: 5, month: 7, year: null });
+    expect(server.requests('PUT', '/users/u-sam')).toHaveLength(1);
+  });
+  it('left as it was, it is not sent', async () => {
+    const { server, box } = await openWith(has);
+    expect(box.getByLabelText('Day')).toHaveValue('14');
+    expect(box.getByText('Colleagues are told on their birthday')).toBeInTheDocument();
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server.requests('PUT', PATH)).toHaveLength(0);
+  });
+  it.each([['5', '', '', 'Birthday: Choose a month.'], ['5', '7', '99', /Birthday: Enter a year between 1900/], ['29', '2', '1991', 'Birthday: 29 February 1991 isn’t a real date.']])('%s/%s/%s: says why, and nothing is saved or closed', async (day, month, year, words) => {
+    const { server, box } = await openWith(NONE);
+    await userEvent.selectOptions(box.getByLabelText('Day'), day);
+    if (month) await userEvent.selectOptions(box.getByLabelText('Month'), month);
+    if (year) await userEvent.type(box.getByLabelText('Year (optional)'), year);
+    await save();
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(server.requests('PUT', '/users/u-sam')).toHaveLength(0);
+    expect(server.requests('PUT', PATH)).toHaveLength(0);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  it('everything emptied: Save changes removes it', async () => {
+    const { server, box } = await openWith(has);
+    await userEvent.selectOptions(box.getByLabelText('Day'), '');
+    await userEvent.selectOptions(box.getByLabelText('Month'), '');
+    await userEvent.clear(box.getByLabelText('Year (optional)'));
+    server.answerNext('PUT', /\/birthday$/, { data: NONE });
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server.lastBody('PUT', PATH)).toEqual({ day: null, month: null, year: null });
+  });
+  it('the person would rather not say: it is said, and one can still be added', async () => {
+    const { box } = await openWith({ ...NONE, declined: true });
+    expect(box.getByText('No birthday: they chose “I’d rather not say”.')).toBeInTheDocument();
+    expect(box.getByLabelText('Day')).toBeEnabled();
+  });
+  it('a refused birthday says the profile was saved and why, and the window stays open', async () => {
+    const { server, box } = await openWith(NONE);
+    await userEvent.selectOptions(box.getByLabelText('Day'), '5');
+    await userEvent.selectOptions(box.getByLabelText('Month'), '7');
+    server.refuseNext(400, 'VALIDATION', 'Not this one.', { method: 'PUT', path: /\/birthday$/ });
+    await save();
+    expect(await screen.findByText('Profile saved, but the birthday couldn’t be saved. Not this one.')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(box.getByLabelText('Day')).toHaveValue('5');
+  });
+  it.each(['Escape', 'the button'])('closing with one typed (%s) asks first; without, it just closes', async (how) => {
+    const { box } = await openWith(NONE);
+    const close = async () => (how === 'Escape' ? userEvent.keyboard('{Escape}') : userEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!));
+    await userEvent.selectOptions(box.getByLabelText('Day'), '5');
+    await close();
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard your changes?' });
+    expect(ask).toHaveTextContent('The birthday you entered hasn’t been saved.');
+    await userEvent.click(within(ask).getByRole('button', { name: /Keep editing/ }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(box.getByLabelText('Day')).toHaveValue('5');
+    await userEvent.selectOptions(box.getByLabelText('Day'), '');
+    await close();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

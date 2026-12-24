@@ -4,7 +4,7 @@ MICO360 Tasks makes its own backup copies. This page says what they hold, where 
 download one, how to send them to Google Drive, and — step by step — how to restore one.
 
 Everything is on one page: **Admin → Backups** (administrators only). It has the status, the kept copies
-(each with **Check this copy**, **Download** and **Restore**), the settings, Google Drive and the history of
+(each with **Restore**, **Download**, **Check this copy** and **Delete**), the settings, Google Drive and the history of
 restores. System Settings keeps a small Backups card that opens it.
 
 **Restoring replaces all of today's data with the copy.** There are two ways: the **Restore** button
@@ -69,6 +69,11 @@ be restored: its Restore button is off.
 - **The 3 newest copies made with "Back up now"**, on top of those. Pressing it never pushes out a
   nightly copy — useful if you press it *after* noticing a mistake.
 - Older copies are deleted automatically: on the server **and** in Google Drive.
+- **Delete** beside a copy removes that one from the server at once, for good (it asks first). Its Google
+  Drive copy stays there until Drive's own older copies are cleared. The **only good copy left can't be
+  deleted** — press Back up now first — and nothing can be deleted while a backup or a restore is running or
+  while that copy is being checked. A deleted nightly copy is not made again that night. Who deleted which
+  copy is in the Audit Logs (module `backups`).
 - These numbers are the starting values. **Admin → Backups → Settings** changes them: daily copies 1–60,
   weekly copies 0–52, copies made with Back up now 1–20. The form shows about how much disk space the
   chosen numbers need (from the size of the newest copy) beside the free space.
@@ -86,8 +91,9 @@ when either of these first happens:
 - the free disk space is less than about **twice the newest copy**, so the next copies may not fit.
 
 The email is sent again only after the problem has cleared and come back. What to do: check the disk
-use (on Hostinger: hPanel → the website's **Dashboard** → *Disk usage*), remove old uploaded files that
-are no longer needed, or ask for fewer backup copies to be kept.
+use (on Hostinger: hPanel → the website's **Dashboard** → *Disk usage*), delete copies you no longer need
+(**Admin → Backups → Delete**), keep fewer copies (**Settings** on the same page), or remove old uploaded
+files that are no longer needed.
 
 Before each copy the server also checks the free disk space (it needs about the uploads plus the database,
 and a fifth more). **On shared hosting such as Hostinger, that check may see the whole disk of the
@@ -116,8 +122,8 @@ these names are ever deleted — the Windows tray's own `mico360-….sql` dumps 
 
 ## Downloading a copy
 
-System Settings → **Backups** (administrators only) lists the kept copies: date, size, nightly / weekly /
-Back up now, and whether it reached Google Drive. **Download** saves the file straight to your computer
+**Admin → Backups** (administrators only) lists the kept copies: date, size, nightly / weekly / Back up
+now, how its check went, and whether it reached Google Drive. **Download** saves the file straight to your computer
 (the link works once, for two minutes). Every download is recorded in the Audit Logs (module
 `backups`). A copy holds everything, including password hashes — keep downloaded copies private.
 

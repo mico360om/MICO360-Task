@@ -65,11 +65,16 @@ function overview(over: Partial<BackupOverview> = {}): BackupOverview {
 let current: BackupOverview;
 let requests: { method: string; url: string; body?: unknown }[];
 let restoreReply: () => Response;
+let deleteReply: () => Response;
 
 beforeEach(() => {
   current = overview();
   requests = [];
   restoreReply = () => json({ data: RUN({ state: 'checking', finishedAt: null }) }, 202);
+  deleteReply = () => {
+    current = { ...current, copies: current.copies.filter((c) => c.id !== 'c1') };
+    return json({ data: { deleted: true } });
+  };
   useAuthStore.getState().setSession({ user: { id: 'a1', email: 'a@b.c', username: 'admin', roles: ['ADMIN'] }, accessToken: 'at', refreshToken: 'rt' });
   vi.stubGlobal(
     'fetch',
@@ -94,6 +99,7 @@ beforeEach(() => {
       if (method === 'POST' && u === '/backups/restore-now') return restoreReply();
       if (method === 'POST' && u === '/backups/c1/download-link') return json({ data: { url: '/api/v1/backups/download?token=abc' } });
       if (method === 'POST' && u === '/backups/google/connect') return json({ data: { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' } });
+      if (method === 'DELETE' && u === '/backups/c1') return deleteReply();
       if (method === 'DELETE' && u === '/backups/google') {
         current = { ...current, drive: { ...current.drive, connected: false, stored: false, email: null } };
         return json({ data: { disconnected: true } });
@@ -201,6 +207,68 @@ describe('Admin → Backups', () => {
     renderIt();
     expect(await screen.findAllByText('Locked with a different key')).toHaveLength(2); // the row, and "Newest copy" in Status
     expect(screen.getByRole('button', { name: 'Restore the copy of 30 Oct 2026, 02:01' })).toBeDisabled();
+  });
+
+  describe('Delete a copy (24 Dec 2026)', () => {
+    const WHEN = '30 Oct 2026, 02:01';
+    const button = (when = WHEN) => screen.findByRole('button', { name: `Delete the copy of ${when}` });
+    const ask = async () => {
+      await userEvent.click(await button());
+      return screen.findByRole('alertdialog', { name: 'Delete this backup copy?' });
+    };
+    const deletes = () => requests.filter((r) => r.method === 'DELETE').map((r) => r.url);
+
+    it('asks first, naming the copy; “Keep it” and Escape delete nothing', async () => {
+      renderIt();
+      const dialog = await ask();
+      expect(dialog).toHaveTextContent(`${WHEN}, 24 MB`);
+      expect(dialog).toHaveTextContent('It is removed from the server for good. This can’t be undone.');
+      expect(dialog).not.toHaveTextContent('Google Drive');
+      await userEvent.click(within(dialog).getByRole('button', { name: /Keep it/ }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await ask();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(deletes()).toEqual([]);
+    });
+    it('confirmed: that copy only; the row goes and the page says so', async () => {
+      renderIt();
+      await userEvent.click(within(await ask()).getByRole('button', { name: 'Delete the copy' }));
+      expect(await screen.findByText(`The copy of ${WHEN} is deleted.`)).toBeInTheDocument();
+      expect(deletes()).toEqual(['/backups/c1']);
+      await waitFor(() => expect(screen.queryByRole('button', { name: `Delete the copy of ${WHEN}` })).toBeNull());
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+    it('says that a copy in Google Drive stays there', async () => {
+      current = overview({ copies: [COPY({ drive: 'UPLOADED' }), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z' })] });
+      renderIt();
+      expect(await ask()).toHaveTextContent('Its copy in your Google Drive stays there.');
+    });
+    it('the server’s refusal is shown in the dialog, which stays open', async () => {
+      deleteReply = () => json({ error: { code: 'BACKUP_CHECKING', message: 'This copy is being checked right now. Wait for the check to finish.' } }, 409);
+      renderIt();
+      const dialog = await ask();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete the copy' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('This copy is being checked right now.');
+      expect(await button()).toBeInTheDocument();
+    });
+    it('the last good copy can’t be deleted, and says why; the damaged one beside it can', async () => {
+      current = overview({ copies: [COPY(), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z', check: { at: '2026-10-16T22:02:00.000Z', status: 'DAMAGED', error: 'One file is broken.' } })] });
+      renderIt();
+      expect(await button()).toBeDisabled();
+      expect(await button()).toHaveAccessibleDescription('This is the only good copy, so it can’t be deleted. Make a new one first.');
+      expect(await button('17 Oct 2026, 02:01')).toBeEnabled();
+    });
+    it('not while a backup is made or the copy is checked', async () => {
+      current = overview({ copies: [COPY({ checking: true }), COPY({ id: 'c2', createdAt: '2026-10-16T22:01:00.000Z' })] });
+      const page = renderIt();
+      expect(await button()).toHaveAccessibleDescription('This copy is being checked. Wait for it to finish.');
+      page.unmount();
+      current = overview({ running: { id: 'r9', trigger: 'MANUAL', startedAt: '2026-10-30T06:00:00.000Z' } });
+      renderIt();
+      expect(await button()).toHaveAccessibleDescription('A backup is being made. Wait for it to finish, then delete.');
+      expect(await button()).toBeDisabled();
+    });
   });
 
   it('Download gets a short-lived link and opens it (the browser saves the file)', async () => {

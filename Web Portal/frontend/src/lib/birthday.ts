@@ -25,7 +25,8 @@ export const MARK_WORDS: Record<BirthdayMark, string> = {
 
 /**
  * What a form that saves by itself may save now: the day and month as soon as both are chosen. A year still being
- * typed (or out of range) keeps the saved one, so it never holds the date back. Null: nothing to save yet.
+ * typed, out of range, or without a 29 February keeps the saved one, so it never holds the date back. Null: nothing to
+ * save yet.
  */
 export function savableBirthday(
   draft: { month: number | null; day: number | null; year: string },
@@ -33,12 +34,17 @@ export function savableBirthday(
   thisYear: number,
 ): { month: number; day: number; year: number | null } | null {
   const { month, day } = draft;
-  if (!month || !day || birthdayProblem(month, day, null, thisYear)) return null;
-  const typed = draft.year.trim() ? Number(draft.year.trim()) : null;
-  const unfinished = typed !== null && (typed < 1900 || typed > thisYear);
-  const year = unfinished ? saved.year : typed;
-  if (birthdayProblem(month, day, year, thisYear)) return null; // 29 February in a year without one: they must choose
-  return { month, day, year };
+  if (!month || !day) return null;
+  for (const year of [draft.year.trim() ? Number(draft.year.trim()) : null, saved.year]) {
+    if (!birthdayProblem(month, day, year, thisYear)) return { month, day, year };
+  }
+  return null;
+}
+
+/** What to say while a date is still being filled in: only once the day, month and a whole year are there. */
+export function birthdayProblemSoFar(draft: { month: number | null; day: number | null; year: string }, thisYear: number): string | null {
+  const year = draft.year.trim();
+  return draft.month && draft.day && year.length === 4 ? birthdayProblem(draft.month, draft.day, Number(year), thisYear) : null;
 }
 
 /** What a birthday form checks before saving (the server checks again). Null: fine. */

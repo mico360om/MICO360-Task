@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { profileSetupApi } from '../../api/profile-setup';
-import { useProfileGuide, useProfileState } from '../../lib/profile-setup';
+import { readDraft, useProfileGuide, useProfileState } from '../../lib/profile-setup';
+import { useAuthStore } from '../../stores/auth-store';
 import { ME_KEY } from '../../lib/own-user';
 import { useTourStore } from '../training/tour-store';
 import { useTrainingAccess } from '../training/training-queries';
@@ -83,6 +84,15 @@ export function ProfileGuideHost() {
     const timer = window.setInterval(() => void look(), LOOK_EVERY_MS);
     return stop;
   }, [due, tourOver, start, qc]);
+
+  // A birthday typed on this device and never saved is saved now (owner, 24 Dec 2026: "some users filled but still it's
+  // not showing"). Not while the window is open: it has its own saving.
+  const myId = useAuthStore((s) => s.user?.id);
+  const noBirthday = !open && !!state && state.missing.includes('birthday') && !state.birthdayDeclined;
+  useEffect(() => {
+    if (!noBirthday || !myId || readDraft(myId, 'birthday') === null) return;
+    void import('../birthdays/birthday-refresh').then((m) => m.recoverTypedBirthday(qc, myId)).catch(() => undefined);
+  }, [noBirthday, myId, qc]);
 
   if (!open || !state) return null;
   return (

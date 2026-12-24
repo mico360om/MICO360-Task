@@ -309,5 +309,11 @@
   "birthday|{day}, {time}": "{day}، {time}",
   "Their manager": "مديره",
   "Same project team": "فريق المشروع نفسه",
-  "Same department": "القسم نفسه"
+  "Same department": "القسم نفسه",
+  "No birthday saved for this person yet.": "لم يُحفظ تاريخ ميلاد لهذا الشخص بعد.",
+  "No birthday: they chose “I’d rather not say”.": "لا يوجد تاريخ ميلاد: اختار «أفضّل عدم ذكره».",
+  "Saved by itself as soon as you choose the day and month.": "يُحفظ تلقائيًا بمجرد اختيار اليوم والشهر.",
+  "Saved with Save changes, or on its own with Save birthday.": "يُحفظ مع «حفظ التغييرات»، أو وحده بزر «حفظ تاريخ الميلاد».",
+  "Profile saved, but the birthday couldn’t be saved.": "حُفظ الملف الشخصي، لكن تعذّر حفظ تاريخ الميلاد.",
+  "The birthday you entered hasn’t been saved.": "لم يُحفظ تاريخ الميلاد الذي أدخلته."
 }

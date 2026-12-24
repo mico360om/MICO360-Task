@@ -8,7 +8,7 @@ import { profileSetupApi, type ProfileDetail } from '../../api/profile-setup';
 import { ApiError } from '../../lib/api-client';
 import type { AutosaveState } from '../../lib/autosaver';
 import { useSaver as useAnySaver } from '../useSaver';
-import { birthdayProblem, savableBirthday } from '../../lib/birthday';
+import { birthdayProblem, birthdayProblemSoFar, savableBirthday } from '../../lib/birthday';
 import { cleanDesignation, designationProblem } from '../../lib/designation';
 import { NEEDS_INTERNET_NOW, NeedsInternetError } from '../../lib/offline/online-only';
 import { ME_KEY, updateOwnUser } from '../../lib/own-user';
@@ -18,6 +18,7 @@ import { initialsOf } from '../../lib/my-settings/profile';
 import { useAuthStore } from '../../stores/auth-store';
 import { t } from '../../lib/i18n';
 import { BirthdayDateFields } from '../birthdays/BirthdayFields';
+import { refreshBirthdays } from '../birthdays/birthday-refresh';
 import { useOwnPhoto } from '../my-settings/useOwnPhoto';
 import { PhoneInput } from '../settings/PhoneInput';
 import { phoneDraft, SMS_ME_KEY } from '../settings/SmsSettings';
@@ -321,6 +322,7 @@ function BirthdayForm({ userId, own, declined, leave }: { userId: string; own: O
     writeDraft(userId, 'birthday', null);
     qc.setQueryData(BIRTHDAY_KEYS.mine, b);
     counted();
+    refreshBirthdays(qc, userId, BIRTHDAY_KEYS.mine);
   });
   const empty = (v: DateDraft) => !v.month && !v.day && !v.year.trim();
   const yearOf = (v: DateDraft) => (v.year.trim() ? Number(v.year.trim()) : null);
@@ -328,7 +330,7 @@ function BirthdayForm({ userId, own, declined, leave }: { userId: string; own: O
   const wrong = (v: DateDraft): string | null => (empty(v) ? t('Choose the day and month, or skip this step.') : birthdayProblem(v.month, v.day, yearOf(v), new Date().getFullYear()));
   const change = (v: DateDraft) => {
     setValue(v);
-    setProblem(null);
+    setProblem(birthdayProblemSoFar(v, new Date().getFullYear()));
     writeDraft(userId, 'birthday', same(v) || empty(v) ? null : v);
     // 24 Dec 2026 (owner: "some users filled but still it's not showing"): a day and month are saved even while the
     // year is half typed — before, an unfinished year threw them away when the window was closed.
