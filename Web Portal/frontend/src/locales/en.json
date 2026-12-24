@@ -184,6 +184,7 @@
   "A designation has at most 120 characters.": "A designation has at most 120 characters.",
   "A different choice for a department": "A different choice for a department",
   "A different order for each attempt.": "A different order for each attempt.",
+  "A direct message is only between you and one other person.": "A direct message is only between you and one other person.",
   "A done task is reopened": "A done task is reopened",
   "A door screen has no signed-in person, so the room decides the language its screens show.": "A door screen has no signed-in person, so the room decides the language its screens show.",
   "A door screen shows its building’s weather; a building without a city uses its company’s.": "A door screen shows its building’s weather; a building without a city uses its company’s.",
@@ -244,6 +245,7 @@
   "A private booking shows only “Booked” on the screen.": "A private booking shows only “Booked” on the screen.",
   "A project": "A project",
   "A project can have up to {max} task fields (archived ones count).": "A project can have up to {max} task fields (archived ones count).",
+  "A project channel reaches everyone on that project.": "A project channel reaches everyone on that project.",
   "A project holds one piece of work — a contract, a client job or an in-house task list — with its board, people, meetings and inspections. Create the first one to get started.": "A project holds one piece of work — a contract, a client job or an in-house task list — with its board, people, meetings and inspections. Create the first one to get started.",
   "A project made from this template starts with these task fields. Change them in the project afterwards (Edit project).": "A project made from this template starts with these task fields. Change them in the project afterwards (Edit project).",
   "A project manager must approve it before it counts as done.": "A project manager must approve it before it counts as done.",
@@ -3255,6 +3257,7 @@
   "Everyone on the team is already on it.": "Everyone on the team is already on it.",
   "Everyone on this project is an inspector.": "Everyone on this project is an inspector.",
   "Everyone on this project is assigned.": "Everyone on this project is assigned.",
+  "Everyone on this project sees what you write here.": "Everyone on this project sees what you write here.",
   "Everyone who was invited gets a cancellation notice.": "Everyone who was invited gets a cancellation notice.",
   "Everything": "Everything",
   "Everything added or changed after that is lost: tasks, comments, files, meetings and people.": "Everything added or changed after that is lost: tasks, comments, files, meetings and people.",
@@ -4240,6 +4243,7 @@
   "Latest": "Latest",
   "Latest occurrences": "Latest occurrences",
   "Latest, {month}": "Latest, {month}",
+  "Latest:": "Latest:",
   "Layout": "Layout",
   "Layout jumping": "Layout jumping",
   "Lead": "Lead",
@@ -4436,7 +4440,6 @@
   "MICO AI is working…": "MICO AI is working…",
   "MICO AI isn’t set up yet": "MICO AI isn’t set up yet",
   "MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.": "MICO AI isn’t set up yet. An administrator can add the AI service in AI Management.",
-  "MICO AI only uses what you can see in MICO360 Tasks. Your chats are private to you.": "MICO AI only uses what you can see in MICO360 Tasks. Your chats are private to you.",
   "MICO AI reads": "MICO AI reads",
   "MICO AI stopped.": "MICO AI stopped.",
   "MICO AI suggests changes: {text} Nothing changes until you confirm them.": "MICO AI suggests changes: {text} Nothing changes until you confirm them.",
@@ -5112,6 +5115,7 @@
   "No action items are assigned to you yet. An action item shows up here when it’s assigned to you in a meeting.": "No action items are assigned to you yet. An action item shows up here when it’s assigned to you in a meeting.",
   "No action items found in the notes — try “Ask the AI”.": "No action items found in the notes — try “Ask the AI”.",
   "No action items found in the notes.": "No action items found in the notes.",
+  "No action items match": "No action items match",
   "No action items match these filters": "No action items match these filters",
   "No action items yet.": "No action items yet.",
   "No action items yet. Add them here, or turn an action note into a task.": "No action items yet. Add them here, or turn an action note into a task.",
@@ -5769,6 +5773,7 @@
   "Nothing else.": "Nothing else.",
   "Nothing for this period.": "Nothing for this period.",
   "Nothing has happened yet.": "Nothing has happened yet.",
+  "Nothing here has “{search}” in its words, its task number or its meeting.": "Nothing here has “{search}” in its words, its task number or its meeting.",
   "Nothing here now.": "Nothing here now.",
   "Nothing here right now.": "Nothing here right now.",
   "Nothing here yet": "Nothing here yet",
@@ -5801,6 +5806,7 @@
   "Nothing needs you on the team.": "Nothing needs you on the team.",
   "Nothing new to fill in from that description.": "Nothing new to fill in from that description.",
   "Nothing new to import from “{title}”: everything chosen was already in this meeting.": "Nothing new to import from “{title}”: everything chosen was already in this meeting.",
+  "Nothing of your own is late.": "Nothing of your own is late.",
   "Nothing on this day with these filters.": "Nothing on this day with these filters.",
   "Nothing on this day.": "Nothing on this day.",
   "Nothing on this month’s board yet. Add a task with “New task” or a column’s +.": "Nothing on this month’s board yet. Add a task with “New task” or a column’s +.",
@@ -5840,6 +5846,7 @@
   "Nothing was sent.": "Nothing was sent.",
   "Nothing with a due day finished yet": "Nothing with a due day finished yet",
   "Nothing would change.": "Nothing would change.",
+  "Nothing written here yet": "Nothing written here yet",
   "Nothing written yet.": "Nothing written yet.",
   "Nothing you starred matches": "Nothing you starred matches",
   "Notice": "Notice",
@@ -6062,6 +6069,7 @@
   "Only what is shown now (.md)": "Only what is shown now (.md)",
   "Only what is shown now (.pdf)": "Only what is shown now (.pdf)",
   "Only you and administrators see the year. Colleagues see the day and month.": "Only you and administrators see the year. Colleagues see the day and month.",
+  "Only you and {name} see what you write here.": "Only you and {name} see what you write here.",
   "Only you see it": "Only you see it",
   "Only you see this. Change it in the calendar it comes from.": "Only you see this. Change it in the calendar it comes from.",
   "Only {companies} can book": "Only {companies} can book",
@@ -6144,6 +6152,7 @@
   "Open the inspection first.": "Open the inspection first.",
   "Open the meeting this task was created from": "Open the meeting this task was created from",
   "Open the meeting {title}": "Open the meeting {title}",
+  "Open the newest unread": "Open the newest unread",
   "Open the next task of the list it came from": "Open the next task of the list it came from",
   "Open the previous task of that list": "Open the previous task of that list",
   "Open the project": "Open the project",
@@ -7423,6 +7432,7 @@
   "Search guests by name, company, email or phone": "Search guests by name, company, email or phone",
   "Search in conversation": "Search in conversation",
   "Search in {name}": "Search in {name}",
+  "Search items or meetings": "Search items or meetings",
   "Search meetings": "Search meetings",
   "Search messages for “{q}”": "Search messages for “{q}”",
   "Search messages, files, pages and jobs": "Search messages, files, pages and jobs",
@@ -7446,6 +7456,7 @@
   "Search this page": "Search this page",
   "Search title, place, project, organizer": "Search title, place, project, organizer",
   "Search what you starred": "Search what you starred",
+  "Search your action items": "Search your action items",
   "Search {name} models": "Search {name} models",
   "Search: {words}": "Search: {words}",
   "Search: “{words}”": "Search: “{words}”",
@@ -9107,6 +9118,7 @@
   "This is how your name shows to everyone.": "This is how your name shows to everyone.",
   "This is the beginning of the conversation.": "This is the beginning of the conversation.",
   "This is the newest copy.": "This is the newest copy.",
+  "This is the only copy that has passed its check. Check another copy first.": "This is the only copy that has passed its check. Check another copy first.",
   "This is the only good copy, so it can’t be deleted. Make a new one first.": "This is the only good copy, so it can’t be deleted. Make a new one first.",
   "This is the portal as this client sees it: their buttons are shown, but switched off.": "This is the portal as this client sees it: their buttons are shown, but switched off.",
   "This is version {version}. A newer version ({newest}) exists.": "This is version {version}. A newer version ({newest}) exists.",
@@ -10051,6 +10063,7 @@
   "Withdraw {name}": "Withdraw {name}",
   "Withdrawn. Finished courses are kept.": "Withdrawn. Finished courses are kept.",
   "Withdrew several training assignments": "Withdrew several training assignments",
+  "Without a date": "Without a date",
   "Without a due date (it shows “{words}”)": "Without a due date (it shows “{words}”)",
   "Without a quiz: all lessons.": "Without a quiz: all lessons.",
   "Worded by AI from the project’s figures; every number was checked.": "Worded by AI from the project’s figures; every number was checked.",
@@ -10233,6 +10246,7 @@
   "Your changes haven’t been saved.": "Your changes haven’t been saved.",
   "Your changes that hadn’t reached the server were put back from this browser.": "Your changes that hadn’t reached the server were put back from this browser.",
   "Your changes to this task haven’t been saved.": "Your changes to this task haven’t been saved.",
+  "Your chats are private to you.": "Your chats are private to you.",
   "Your chats couldn’t be loaded.": "Your chats couldn’t be loaded.",
   "Your choice": "Your choice",
   "Your comment": "Your comment",
@@ -11761,6 +11775,10 @@
   "{copied}.": "{copied}.",
   "{copied}; {skipped}.": "{copied}; {skipped}.",
   "{count} / {max}": "{count} / {max}",
+  "{count} SMS phone notices": {
+    "one": "{count} SMS phone notice",
+    "other": "{count} SMS phone notices"
+  },
   "{count} accounts are locked after too many failed sign-in attempts. Unlock them below once you’ve checked it was the account owner.": {
     "one": "{count} account is locked after too many failed sign-in attempts. Unlock it below once you’ve checked it was the account owner.",
     "other": "{count} accounts are locked after too many failed sign-in attempts. Unlock them below once you’ve checked it was the account owner."
@@ -12324,6 +12342,7 @@
     "one": "{count} more today",
     "other": "{count} more today"
   },
+  "{count} more under {group}": "{count} more under {group}",
   "{count} moved": {
     "one": "{count} moved",
     "other": "{count} moved"
@@ -12417,6 +12436,7 @@
     "other": "{count} of {of} active projects had no activity: {names}."
   },
   "{count} of {total} selected": "{count} of {total} selected",
+  "{count} of {total} shown": "{count} of {total} shown",
   "{count} online": "{count} online",
   "{count} open": {
     "one": "{count} open",
@@ -12809,6 +12829,10 @@
   "{count} unarchived": {
     "one": "{count} unarchived",
     "other": "{count} unarchived"
+  },
+  "{count} unread": {
+    "one": "{count} unread",
+    "other": "{count} unread"
   },
   "{count} upcoming bookings": {
     "one": "{count} upcoming booking",

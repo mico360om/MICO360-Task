@@ -44,7 +44,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DayCalendar } from '../ui/DateTimeField';
 import { LoadError } from '../ui/LoadError';
 import { SendBackDialog } from '../approvals/SendBackDialog';
-import { OVERDUE_CLASS } from '../../lib/colour-classes';
+import { OVERDUE_CLASS, statusClass } from '../../lib/colour-classes';
 import { MergedToast } from '../task-merge/MergedToast';
 import { moveTaskOnline } from '../../lib/offline-replay';
 import { NeedsInternet } from '../offline/NeedsInternet';
@@ -674,7 +674,7 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-2.5 text-xs text-ink-2">
               {blocks.filter((b) => b.rows.length === 0).map((b) => (
                 <p key={b.id} data-priority-group={b.id} className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="text-success"><CheckIcon size={13} /></span>
+                  <span aria-hidden="true" className={statusClass('DONE').text}><CheckIcon size={13} /></span>
                   <span>{b.empty}</span>
                   {b.more.length ? <MoreUnder more={b.more} /> : null}
                 </p>
