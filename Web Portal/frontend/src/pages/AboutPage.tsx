@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { aboutApi, deployedWebBuild, type ReleaseEntry } from '../api/about';
@@ -12,6 +12,7 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { RUNNING_BUILD, formatLastUpdated } from '../lib/release';
 import { Highlighted } from '../components/ui/Highlighted';
 import type { HighlightRange } from '../lib/search-highlight';
+import { noteParts, readReleaseNote, type ReleaseNote } from '../lib/release-note';
 import { msg, plural, t } from '../lib/i18n';
 import { dayText } from '../lib/i18n/day-words-l10n';
 
@@ -56,7 +57,7 @@ function findWords(text: string, words: string[]): HighlightRange[] | null {
 }
 
 interface ShownItem {
-  text: string;
+  note: ReleaseNote;
   ranges: HighlightRange[] | null;
 }
 interface ShownRelease {
@@ -79,10 +80,11 @@ function filterReleases(releases: ReleaseEntry[], query: string, kind: SectionKe
       .map((s) => ({
         key: s.key,
         title: s.title,
-        items: (r.sections[s.key] ?? []).flatMap((text): ShownItem[] => {
-          if (words.length === 0 || wholeRelease) return [{ text, ranges: null }];
-          const ranges = findWords(text, words);
-          return ranges ? [{ text, ranges }] : [];
+        items: (r.sections[s.key] ?? []).flatMap((source): ShownItem[] => {
+          const note = readReleaseNote(source);
+          if (words.length === 0 || wholeRelease) return [{ note, ranges: null }];
+          const ranges = findWords(note.text, words);
+          return ranges ? [{ note, ranges }] : [];
         }),
       }))
       .filter((s) => s.items.length > 0);
@@ -117,6 +119,24 @@ function AndroidApp() {
           {t('Download for Android')}</a>
       </section>
     </Card>
+  );
+}
+
+/** One change: its **bold** words in bold, the searched words marked. */
+function NoteText({ item }: { item: ShownItem }) {
+  return (
+    <>
+      {noteParts(item.note, item.ranges ?? []).map((part, i) => {
+        const words = part.ranges.length > 0 ? <Highlighted text={part.text} ranges={part.ranges} /> : part.text;
+        return part.bold ? (
+          <strong key={i} className="font-semibold text-ink">
+            {words}
+          </strong>
+        ) : (
+          <Fragment key={i}>{words}</Fragment>
+        );
+      })}
+    </>
   );
 }
 
@@ -319,7 +339,9 @@ export function AboutPage() {
                           <h4 className="text-sm font-semibold text-ink">{t(s.title)}</h4>
                           <ul className="mt-1 list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-ink-2">
                             {s.items.map((item) => (
-                              <li key={item.text}>{item.ranges ? <Highlighted text={item.text} ranges={item.ranges} /> : item.text}</li>
+                              <li key={item.note.text}>
+                                <NoteText item={item} />
+                              </li>
                             ))}
                           </ul>
                         </section>

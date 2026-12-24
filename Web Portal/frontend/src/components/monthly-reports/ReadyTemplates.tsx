@@ -8,13 +8,22 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { LoadError } from '../ui/LoadError';
 import { Segmented } from '../ui/Segmented';
+import { fieldClass } from '../ui/Field';
 import { TemplateDialog } from './TemplateDialog';
 
 const problemOf = (err: unknown) => (err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : t('Please try again.'));
+/** Letters compared as people type them: no capitals, accents or Arabic vowel marks, and every alef alike. */
+const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+/** Every word looked for is in the template's name, its description or one of its sections. */
+function matches(r: ReadyTemplate, find: string): boolean {
+  const words = plain(find).split(/\s+/).filter(Boolean);
+  const text = plain([r.name, r.about, ...r.sections.map((s) => s.title)].join(' '));
+  return words.every((w) => text.includes(w));
+}
 const fieldCount = (r: ReadyTemplate) => r.sections.reduce((n, s) => n + s.fields.length, 0);
 
 /**
- * "Ready-made templates" (owner, 21 Dec 2026): complete report forms (fifteen) in English or Arabic, with a preview and an
+ * "Ready-made templates" (owner, 21 Dec 2026): complete report forms (24 since 25 Dec 2026) in English or Arabic, with a preview and an
  * Import each, and Import all. An imported one is published at once and can be assigned with no editing; one
  * imported again is a second copy, and nothing that exists is ever changed.
  */
@@ -23,6 +32,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
   const api = monthlyReportsApi(apiClient);
   const [open, setOpen] = useState(startOpen);
   const [lang, setLang] = useState<TemplateLang>(currentLang() === 'ar' ? 'ar' : 'en');
+  const [find, setFind] = useState('');
   const [preview, setPreview] = useState<ReadyKey | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const q = useQuery({ queryKey: MONTHLY_REPORT_KEYS.ready(lang), queryFn: () => api.readyTemplates(lang), enabled: open });
@@ -39,6 +49,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
     onError: (err) => setProblem(problemOf(err)),
   });
   const list = q.data ?? [];
+  const found = list.filter((r) => matches(r, find));
   const missing = list.filter((r) => r.imported === 0).length;
   const shown = list.find((r) => r.key === preview);
   const busyWith = run.isPending ? (run.variables as readonly ReadyKey[]) : [];
@@ -56,7 +67,8 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
           <>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
               <Segmented label={t('Written in')} value={lang} options={[{ value: 'en', label: t('English') }, { value: 'ar', label: t('Arabic') }]} onPick={setLang} />
-              <Button size="sm" className="touch-wide:!min-h-11" disabled={!q.data || missing === 0 || run.isPending} loading={busyWith.length > 1} onClick={() => run.mutate(READY_KEYS)}>
+              <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label={t('Find a template')} placeholder={t('Find a template')} className={fieldClass(false, 'min-w-0 flex-1 basis-48 sm:max-w-xs')} />
+              <Button size="sm" className="touch-wide:!min-h-11 sm:ms-auto" disabled={!q.data || missing === 0 || run.isPending} loading={busyWith.length > 1} onClick={() => run.mutate(READY_KEYS)}>
                 {q.data && missing === 0 ? t('All are imported') : t('Import all')}
               </Button>
             </div>
@@ -64,7 +76,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
             {q.isError ? <LoadError what={t('the ready-made templates')} onRetry={() => void q.refetch()} /> : null}
             {q.isLoading ? <div className="skeleton mt-3 h-40 rounded-xl" aria-hidden="true" /> : null}
             <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {list.map((r) => (
+              {found.map((r) => (
                 <li key={r.key} data-ready={r.key} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
                   <div className="flex items-start gap-2">
                     <bdi className="min-w-0 flex-1 text-sm font-semibold text-ink">{r.name}</bdi>
@@ -83,6 +95,7 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
                 </li>
               ))}
             </ul>
+            <p role="status" className="text-sm text-ink-2 empty:hidden">{list.length > 0 && found.length === 0 ? t('No template matches.') : ''}</p>
           </>
         ) : null}
       </div>

@@ -87,10 +87,18 @@ describe('MonthlyReportsSetupPage', () => {
   it('ready-made templates: a preview, Import one, and Import all (the ones already there are left alone)', async () => {
     server();
     renderAt('/admin/monthly-reports');
-    const hr = (await screen.findByText('hr form en')).closest('li')!;
-    expect(document.querySelectorAll('[data-ready]')).toHaveLength(15);
+    await screen.findByText('hr form en');
+    expect(document.querySelectorAll('[data-ready]')).toHaveLength(READY_KEYS.length);
+    // 25 Dec 2026: a search by name, description or section; nothing found says so.
+    const find = screen.getByRole('searchbox', { name: 'Find a template' });
+    await userEvent.type(find, 'FLEET part');
+    expect([...document.querySelectorAll('[data-ready]')].map((x) => x.getAttribute('data-ready'))).toEqual(['fleet']);
+    await userEvent.clear(find);
+    await userEvent.type(find, 'zzz');
+    expect(screen.getByText('No template matches.')).toBeInTheDocument();
+    await userEvent.clear(find);
     expect(within(screen.getByText('it form en').closest('li')!).getByText('Imported')).toBeInTheDocument();
-    await userEvent.click(within(hr).getByRole('button', { name: 'Preview hr form en' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preview hr form en' }));
     const dialog = await screen.findByRole('dialog', { name: 'hr form en' });
     expect(within(dialog).getByText('Nothing is imported until you press Import.')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
@@ -101,7 +109,7 @@ describe('MonthlyReportsSetupPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Arabic' }));
     await screen.findByText('hr form ar');
     await userEvent.click(screen.getByRole('button', { name: 'Import all' }));
-    expect(await screen.findByText('14 templates imported. They are published and ready to assign. 1 was already there and was left as it is.')).toBeInTheDocument();
+    expect(await screen.findByText(`${READY_KEYS.length - 1} templates imported. They are published and ready to assign. 1 was already there and was left as it is.`)).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ lang: 'ar', missingOnly: true });
   });
 

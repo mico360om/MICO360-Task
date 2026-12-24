@@ -14,6 +14,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Nine more ready-made report templates:** Construction site, Maintenance, Vehicles and equipment, Warehouse and logistics, Training, Government relations (PRO), Tenders and estimation, Document control, and Company or branch — in English and Arabic, ready to assign. There are now 24, with a search box to find one.
+
+### Improvements
+- **Better ready-made report templates:** the first 15 ask for more of what management needs, such as profit and cash, money owed by age, manpower, expected finish and contract changes, safety risks, and a list of next month's actions with who does them. The added questions can be left empty. Templates you already imported, and reports already written, stay as they are; import a template again to get the new version.
+- **Projects page:** tidier project cards. Names, statuses, figures, team, target date and owner line up from card to card, and a long due date is no longer cut off.
+
+### Bug fixes
+- **Project cards:** the colour at the top of a card no longer sticks out past its round corners.
+- **Version history (About page):** the title of each change shows in bold instead of between star marks, and search ignores the marks.
+
 ## [1.53.0] - 2026-12-25
 
 ### New features
@@ -36,7 +47,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **"Show my projects only" for Managers:** a Manager can now turn it on or off, as an administrator can: in Settings → Projects, or with "Only my projects" on the Projects page. When it is on, their lists, Management, Workload, Reports, search and MICO AI show only the projects they own, manage or are on the team of; when it is off, every project of their companies, as before. Their own tasks always show, and any project of theirs still opens by its link. It is off until someone turns it on. An administrator can also set it for a Manager in Manage account.
 
 ### Bug fixes
-- Chat on a phone: with a notice above the chat and the keyboard open, the message box no longer sits a few pixels under the keys.
+- **Chat on a phone:** with a notice above the chat and the keyboard open, the message box no longer sits a few pixels under the keys.
 - **Arabic pages:** a task number no longer touches the title beside it, and a name that wraps to two lines stays on the right.
 - **Birthdays are always saved:** a birthday you choose is kept even with a half-typed year, on 29 February, or when you close the page straight away. A date typed earlier but never saved is saved at your next visit in the same browser. Edit user asks before closing with an unsaved birthday, and the Birthdays page shows a new date at once.
 - **"Show my projects only":** the switch waits until your saved choice has loaded, so a quick click can no longer leave it the wrong way round.

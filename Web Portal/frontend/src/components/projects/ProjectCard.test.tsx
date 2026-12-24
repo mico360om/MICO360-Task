@@ -50,6 +50,22 @@ function renderCard(props: Partial<ProjectCardProps> = {}) {
 const figure = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement!.querySelector('dd')!;
 
 describe('ProjectCard', () => {
+  // Owner, 25 Dec 2026: "top boards are messed up" — the colour stuck out past the round corners, rows did not line up.
+  it('cuts the colour to the card’s round corners without clipping the card, whose menus open over it', () => {
+    renderCard();
+    const layer = document.querySelector<HTMLElement>('[data-colour-strip]')!;
+    expect(layer).toHaveClass('overflow-hidden', 'inset-0', 'pointer-events-none');
+    expect(layer.firstElementChild).toHaveStyle({ background: '#3A6EA5' });
+    expect(document.querySelector('[data-project-card]')).not.toHaveClass('overflow-hidden');
+  });
+
+  it('keeps the owner on a line of its own under the team and target date, also with no owner and no team', () => {
+    renderCard({ project: project({ owner: null, ownerId: null as never, team: [], targetDate: null }) });
+    const owner = screen.getByTestId('project-owner');
+    expect(owner).toHaveTextContent('No owner');
+    expect(owner.previousElementSibling).toHaveTextContent('No target date');
+  });
+
   it('names the project as the link that opens it, with code · number · client underneath', () => {
     renderCard();
     expect(screen.getByRole('link', { name: 'Rig Inspection Portal' })).toHaveAttribute('href', '/projects/p1');

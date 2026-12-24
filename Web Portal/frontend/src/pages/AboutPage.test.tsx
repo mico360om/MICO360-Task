@@ -31,11 +31,11 @@ beforeEach(() => {
         data: admin
           ? [
               { version: '1.1.0', date: '2026-11-02', sections: { ...sections({ features: ['Version history page.'] }), security: ['Sign-in codes expire sooner.'] } },
-              { version: '1.0.0', date: '2026-10-16', sections: { ...sections({ fixes: ['Meetings keep their day.'] }), security: [] } },
+              { version: '1.0.0', date: '2026-10-16', sections: { ...sections({ fixes: ['Meetings keep their day.', '**Long PDFs:** made in the background.'] }), security: [] } },
             ]
           : [
               { version: '1.1.0', date: '2026-11-02', sections: sections({ features: ['Version history page.'] }), securityUpdates: true },
-              { version: '1.0.0', date: '2026-10-16', sections: sections({ fixes: ['Meetings keep their day.'] }), securityUpdates: false },
+              { version: '1.0.0', date: '2026-10-16', sections: sections({ fixes: ['Meetings keep their day.', '**Long PDFs:** made in the background.'] }), securityUpdates: false },
             ],
       });
     }
@@ -150,6 +150,18 @@ describe('AboutPage: searching the version history', () => {
     expect(within(releases[0]!).getByRole('heading', { level: 3 }).textContent).toBe('v1.0.0');
     expect(within(releases[0]!).getAllByText((_, el) => el?.tagName === 'MARK').map((m) => m.textContent)).toEqual(['Meetings', 'day']);
     expect(screen.getByText('1 change in 1 release')).toBeInTheDocument();
+  });
+
+  it('shows the marked words in bold, never the stars, and finds them by search', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup();
+    renderPage();
+    const title = await screen.findByText('Long PDFs:');
+    expect(title.tagName).toBe('STRONG');
+    expect(title.closest('li')!.textContent).toBe('Long PDFs: made in the background.');
+    expect(document.body.textContent).not.toContain('**');
+    await user.type(screen.getByRole('searchbox', { name: /search the version history/i }), 'pdfs: made');
+    expect(screen.getByText('1 change in 1 release')).toBeInTheDocument();
+    expect(screen.getAllByText((_, el) => el?.tagName === 'MARK').map((m) => m.textContent)).toEqual(['PDFs:', 'made']);
   });
 
   it('finds a release by its version number', async () => {

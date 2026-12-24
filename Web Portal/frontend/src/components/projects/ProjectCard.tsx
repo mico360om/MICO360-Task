@@ -37,12 +37,12 @@ const FACES = 4;
 const MORE_BUTTON =
   'grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface text-ink-2 transition-colors hover:border-brand/40 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:-m-1.5 touch-wide:h-11 touch-wide:w-11';
 
-function Figure({ label, children, late }: { label: string; children: ReactNode; late?: boolean }) {
+function Figure({ label, children, late, long }: { label: string; children: ReactNode; late?: boolean; long?: boolean }) {
   return (
     // The value shows above its label; the label comes first for screen readers.
     <div className="flex min-w-0 flex-col-reverse px-4 py-2.5">
       <dt className="truncate text-[11px] text-ink-2">{label}</dt>
-      <dd data-late={late === undefined ? undefined : String(late)} className={`truncate font-display text-lg font-bold tabular-nums leading-tight ${late ? 'text-danger' : 'text-ink'}`}>
+      <dd data-late={late === undefined ? undefined : String(late)} className={`truncate font-display font-bold tabular-nums ${long ? 'text-sm leading-[1.4rem]' : 'text-lg leading-tight'} ${late ? 'text-danger' : 'text-ink'}`}>
         {children}
       </dd>
     </div>
@@ -88,14 +88,18 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
       data-project-card
       className="relative flex flex-col rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-brand/30 hover:shadow-lift focus-within:z-20"
     >
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 rounded-t-2xl" style={{ background: p.color }} />
+      {/* The project's colour, cut to the card's round corners (a thin strip with corners of its own sticks out
+          of them). Its own layer, so the card itself never clips its menus. */}
+      <span aria-hidden="true" data-colour-strip className="pointer-events-none absolute inset-0 overflow-hidden rounded-[calc(1rem-1px)]">
+        <span className="absolute inset-x-0 top-0 h-1" style={{ background: p.color }} />
+      </span>
       <StarredEdge kind="project" id={p.id} className="rounded-2xl" />
 
       <div className="flex items-start gap-3 px-4 pb-3 pt-5">
         {/* Initials as large text (19px bold): white then reads at 3:1 or more on every colour the
             project form offers — at the usual 14px, #B7791F falls short of 4.5:1. */}
         <ProjectAvatar project={p} size="lg" className="shadow-soft !text-[1.2rem]" />
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col self-stretch">
           <h2 className="font-display text-base font-bold leading-snug">
             <Link
               to={`/projects/${p.id}`}
@@ -106,8 +110,9 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
               <bdi>{p.name}</bdi>
             </Link>
           </h2>
-          {/* The status sits under the name, so a long name keeps the card's width. */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {/* The status sits under the name, so a long name keeps the card's width; at the foot of this part, so
+              the statuses and codes of a row of cards line up whether a name takes one line or two. */}
+          <div className="mt-auto flex pt-1.5 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="relative z-10 flex">
               <ProjectStatusMenu project={p} onChange={onChangeStatus ? (s) => onChangeStatus(p, s) : undefined} />
             </span>
@@ -116,7 +121,8 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
                 <HealthBadge rag={p.health.rag} reasons={p.health.reasons} projectName={p.name} />
               </span>
             ) : null}
-            <p data-testid="project-meta" className="min-w-0 text-xs leading-relaxed text-ink-2">
+            {/* One line: a long client name ends in "…" (whole in its tooltip), so it moves nothing. */}
+            <p data-testid="project-meta" title={p.clientName ?? undefined} className="w-full min-w-0 truncate text-xs leading-relaxed text-ink-2">
               {meta.map((part, i) => (
                 <Fragment key={i}>
                   {i ? <span aria-hidden="true" className="text-ink-3"> · </span> : null}
@@ -155,33 +161,40 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
         ) : null}
       </div>
 
-      <dl className="grid grid-cols-3 divide-x divide-line border-y border-line rtl:divide-x-reverse">
+      <dl className="grid grid-cols-[1fr_1fr_1.5fr] divide-x divide-line border-y border-line rtl:divide-x-reverse">
         <Figure label={t('Open', undefined, 'status')}>{p.stats.open}</Figure>
         <Figure label={t('Overdue')} late={p.stats.overdue > 0}>{p.stats.overdue}</Figure>
-        <Figure label={t('Next due')}>
+        <Figure label={t('Next due')} long={next.short.length > 8}>
           <span aria-hidden="true">{next.short}</span>
           <span className="sr-only">{next.long}</span>
         </Figure>
       </dl>
 
-      <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 text-xs text-ink-2">
-        {faces.length ? (
-          <span data-testid="project-team" className="flex flex-none items-center">
-            <span className="sr-only">{teamText}</span>
-            {/* A small overlap, so each face keeps both initials in view. */}
-            <span aria-hidden="true" className="flex items-center -space-x-1 rtl:space-x-reverse">
-              {faces.map((m) => (
-                <span key={m.id} data-face className="flex rounded-full">
-                  <Avatar name={m.name} src={m.avatarUrl} size="sm" />
-                </span>
-              ))}
-              {more ? (
-                <span className="grid h-6 min-w-6 place-items-center rounded-full border border-surface bg-ground px-1 text-[10px] font-semibold text-ink-2">+{more}</span>
-              ) : null}
+      {/* Always two lines — the team and the target date, then who is accountable — so they sit in the same place
+          on every card, however long a name is. */}
+      <div className="mt-auto space-y-2 px-4 py-3 text-xs text-ink-2">
+        <div className="flex min-h-6 items-center gap-x-3">
+          {faces.length ? (
+            <span data-testid="project-team" className="flex flex-none items-center">
+              <span className="sr-only">{teamText}</span>
+              {/* A small overlap, so each face keeps both initials in view. */}
+              <span aria-hidden="true" className="flex items-center -space-x-1 rtl:space-x-reverse">
+                {faces.map((m) => (
+                  <span key={m.id} data-face className="flex rounded-full">
+                    <Avatar name={m.name} src={m.avatarUrl} size="sm" />
+                  </span>
+                ))}
+                {more ? (
+                  <span className="grid h-6 min-w-6 place-items-center rounded-full border border-surface bg-ground px-1 text-[10px] font-semibold text-ink-2">+{more}</span>
+                ) : null}
+              </span>
             </span>
+          ) : null}
+          <span data-late={String(target.late)} className={`ms-auto whitespace-nowrap ${target.late ? `font-semibold ${HEALTH_CLASS.LATE.text}` : ''}`}>
+            {target.text}
           </span>
-        ) : null}
-        <span data-testid="project-owner" className="flex min-w-0 items-center gap-1.5 truncate">
+        </div>
+        <div data-testid="project-owner" className="flex min-h-6 min-w-0 items-center gap-1.5">
           {accountable ? (
             // 1.23.5: who is accountable — its manager (named, else on its team), else its owner.
             <>
@@ -191,16 +204,13 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
               </span>
             </>
           ) : p.owner ? (
-            <>
+            <span className="min-w-0 truncate">
               {t('Owner')} · <bdi className="font-medium text-ink">{p.owner.name}</bdi>
-            </>
+            </span>
           ) : (
             <span className="text-ink-3">{t('No owner')}</span>
           )}
-        </span>
-        <span data-late={String(target.late)} className={`ms-auto whitespace-nowrap ${target.late ? `font-semibold ${HEALTH_CLASS.LATE.text}` : ''}`}>
-          {target.text}
-        </span>
+        </div>
       </div>
     </article>
   );

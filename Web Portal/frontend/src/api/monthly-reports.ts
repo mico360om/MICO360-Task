@@ -88,7 +88,7 @@ export interface ReportTemplate {
   readyKey?: string | null;
 }
 
-export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', 'procurement', 'sales', 'marketing', 'customers', 'quality', 'engineering', 'admin', 'legal'] as const;
+export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', 'procurement', 'sales', 'marketing', 'customers', 'quality', 'engineering', 'admin', 'legal', 'site', 'maintenance', 'fleet', 'warehouse', 'training', 'government', 'tenders', 'documents', 'branch'] as const;
 export type ReadyKey = (typeof READY_KEYS)[number];
 
 /** A ready-made template (ready-templates.ts); `imported`: how many templates were made from it in this language. */

@@ -71,10 +71,10 @@ describe('templates on the database', () => {
   it('imports them all in both languages, published at once; a second import makes copies and changes nothing', async () => {
     const before = await prisma.reportTemplate.findMany({ orderBy: { id: 'asc' } });
     const keys = (await service.readyTemplates(admin, 'en')).map((r) => r.key);
-    expect(keys).toHaveLength(15);
+    expect(keys).toHaveLength(24);
     const made = [...(await service.importReady(admin, { keys, lang: 'en' })).made, ...(await service.importReady(admin, { keys, lang: 'ar' })).made];
     templateIds.push(...made.map((t) => t.id));
-    expect(made).toHaveLength(30);
+    expect(made).toHaveLength(48);
     for (const t of made) {
       expect(t).toMatchObject({ status: 'ACTIVE', version: 1 });
       expect(await prisma.reportTemplateVersion.count({ where: { templateId: t.id, version: 1 } })).toBe(1);

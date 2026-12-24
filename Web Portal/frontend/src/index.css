@@ -501,7 +501,8 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
   }
   @supports (grid-template-rows: subgrid) {
-    .project-grid {
+    /* Twice the class: the grid's own gap-4 comes later and would win, doubling the space between rows. */
+    .project-grid.project-grid {
       row-gap: 0;
     }
     .project-grid > * {

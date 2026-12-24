@@ -1,21 +1,24 @@
+import { withExtras } from './ready-template-extras';
 import { MORE, MORE_KEYS } from './ready-templates-more';
+import { SITE, SITE_KEYS } from './ready-templates-site';
 import { DECISIONS, RACI_HELP, RACI_LABEL, RISK_MATRIX, achievements, challenges, col, matrix, performance, plan, type Ready, type Two } from './ready-template-parts';
 import type { TemplateSection } from './template-rules';
 
 /**
  * Ready-made report templates (owner, 21 Dec 2026: "ready to import and use"): HR, Finance, IT, Operations, Projects,
- * HSE and Management here, and eight more in ready-templates-more.ts, in English and Arabic. Each is complete —
+ * HSE and Management here, eight more in ready-templates-more.ts and nine (25 Dec 2026) in ready-templates-site.ts, in
+ * English and Arabic; ready-template-extras.ts holds what the first fifteen gained. Each is complete —
  * questions, help, what is required, choices, table columns, matrices with their rows and columns, and where every
  * section goes in the management report — and is published the moment it is imported. A template imported before stays
  * exactly as it is.
  *
  * Both languages are built from the same list, so their ids (and with them the figures compared month to month) match.
  */
-export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', ...MORE_KEYS] as const;
+export const READY_KEYS = ['hr', 'finance', 'it', 'operations', 'projects', 'hse', 'management', ...MORE_KEYS, ...SITE_KEYS] as const;
 export type ReadyKey = (typeof READY_KEYS)[number];
 type Lang = 'en' | 'ar';
 
-const LIBRARY: Record<ReadyKey, Ready> = {
+const LIBRARY: Record<ReadyKey, Ready> = withExtras({
   hr: {
     name: ['HR monthly report', 'التقرير الشهري للموارد البشرية'],
     about: ['Headcount, joiners and leavers, absence, vacancies and training.', 'عدد الموظفين، والمنضمون والمغادرون، والغياب، والوظائف الشاغرة، والتدريب.'],
@@ -343,7 +346,8 @@ const LIBRARY: Record<ReadyKey, Ready> = {
     ],
   },
   ...MORE,
-};
+  ...SITE,
+});
 
 export interface ReadyTemplate {
   key: ReadyKey;

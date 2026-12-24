@@ -243,7 +243,7 @@ await block('A. Ready-made templates: preview, Import all, published and ready t
   const { ctx, page } = await contextFor(S.admin);
   await page.goto(`${BASE}/admin/monthly-reports`);
   await page.locator('[data-ready]').first().waitFor({ timeout: 20000 });
-  check('the panel offers fifteen, open while none is imported', (await page.locator('[data-ready]').count()) === 15);
+  check('the panel offers 24, open while none is imported', (await page.locator('[data-ready]').count()) === 24);
   await shot(page, 'A0-ready-panel');
   await page.locator('[data-ready="hr"]').getByRole('button', { name: /^Preview/ }).click();
   const dialog = page.locator('[data-template-dialog]');
@@ -256,12 +256,12 @@ await block('A. Ready-made templates: preview, Import all, published and ready t
   await dialog.getByRole('button', { name: 'Close' }).click();
   check('nothing is imported by looking', must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 0);
   await page.getByRole('button', { name: 'Import all', exact: true }).click();
-  check('“15 templates imported. They are published and ready to assign.”', !!(await until(async () => (await page.getByText('15 templates imported. They are published and ready to assign.').count()) > 0)));
+  check('“24 templates imported. They are published and ready to assign.”', !!(await until(async () => (await page.getByText('24 templates imported. They are published and ready to assign.').count()) > 0)));
   readyTemplates = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
-  check('fifteen templates, version 1, active, with no draft', readyTemplates.length === 15 && readyTemplates.every((x) => x.version === 1 && x.status === 'ACTIVE' && !x.draft && x.readyKey), JSON.stringify(readyTemplates.map((x) => [x.name, x.version, x.status, x.readyKey])));
+  check('24 templates, version 1, active, with no draft', readyTemplates.length === 24 && readyTemplates.every((x) => x.version === 1 && x.status === 'ACTIVE' && !x.draft && x.readyKey), JSON.stringify(readyTemplates.map((x) => [x.name, x.version, x.status, x.readyKey])));
   check('the button then says all are imported, and is off', !!(await until(async () => page.getByRole('button', { name: 'All are imported' }).isDisabled(), 8000)));
   await page.locator('[data-ready-templates]').getByText('Arabic', { exact: true }).click();
-  await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 15);
+  await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 24);
   await page.getByRole('button', { name: 'Import all', exact: true }).click();
   check('the Arabic ones too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 30)));
   const again = must(await api(S.admin, 'POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }), 'again');

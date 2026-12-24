@@ -84,6 +84,7 @@ export const challenges = (help: Two, more: readonly Def[] = []): Sec => ({
   fields: [
     { id: 'f_challenges', type: 'LONG_TEXT', label: ['Problems and risks this month', 'المشكلات والمخاطر هذا الشهر'], help, required: true },
     { id: 'f_risk_level', type: 'CHOICE', label: ['Overall risk level', 'مستوى المخاطر العام'], help: ['How worried should management be?', 'ما مدى أهمية هذه المخاطر للإدارة؟'], options: LEVELS },
+    { id: 'f_risk_actions', type: 'LONG_TEXT', label: ['What is being done about them', 'ما يجري عمله لمعالجتها'], help: ['The steps taken or planned, and the help you need.', 'الخطوات المتخذة أو المخطط لها، والدعم الذي تحتاجونه.'] },
     ...more,
   ],
 });
@@ -96,9 +97,17 @@ export const DECISIONS: Sec = {
     { id: 'f_decisions_by', type: 'DATE', label: ['Needed by', 'مطلوب قبل تاريخ'], help: ['The earliest date one of these decisions is needed.', 'أقرب تاريخ نحتاج فيه إلى أحد هذه القرارات.'] },
   ],
 };
+/** Next month's plan as a list, so it can be followed up one by one. */
+const PLAN_ACTIONS: Def = {
+  id: 'f_plan_actions',
+  type: 'TABLE',
+  label: ['Action list', 'قائمة الإجراءات'],
+  help: ['One row for each action, with the team that will do it.', 'صف واحد لكل إجراء مع الفريق الذي سينفذه.'],
+  columns: [col('action', 'Action', 'الإجراء'), col('team', 'Responsible team', 'الفريق المسؤول'), col('due', 'Finish by', 'ينتهي قبل')],
+};
 export const plan = (help: Two, more: readonly Def[] = []): Sec => ({
   id: 's_next-plan',
   title: ['Plan for next month', 'خطة الشهر القادم'],
   goesTo: 'plans',
-  fields: [{ id: 'f_next-plan', type: 'LONG_TEXT', label: ['Priorities for next month', 'أولويات الشهر القادم'], help, required: true }, ...more],
+  fields: [{ id: 'f_next-plan', type: 'LONG_TEXT', label: ['Priorities for next month', 'أولويات الشهر القادم'], help, required: true }, PLAN_ACTIONS, ...more],
 });

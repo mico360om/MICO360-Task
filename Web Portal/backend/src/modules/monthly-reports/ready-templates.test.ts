@@ -34,7 +34,7 @@ const answer = (f: TemplateField): unknown => {
   }
 };
 
-describe('the ready-made templates (15 × 2 languages)', () => {
+describe('the ready-made templates (24 × 2 languages)', () => {
   for (const key of READY_KEYS) {
     for (const lang of LANGS) {
       const r = readyTemplate(key, lang);
@@ -73,14 +73,26 @@ describe('the ready-made templates (15 × 2 languages)', () => {
   }
 });
 
+// Owner, 25 Dec 2026: "improve existing" — more to say, never more that must be said, and the old months still compare.
+describe('the first fifteen, improved', () => {
+  const REQUIRED: Record<string, number> = { hr: 8, finance: 7, it: 8, operations: 6, projects: 7, hse: 6, management: 5, procurement: 6, sales: 6, marketing: 4, customers: 6, quality: 6, engineering: 5, admin: 6, legal: 6 };
+  it('ask for no more than before, and every one has the action list and what is done about the risks', () => {
+    for (const [key, n] of Object.entries(REQUIRED)) expect(readyTemplate(key as (typeof READY_KEYS)[number], 'en').sections.flatMap((s) => s.fields).filter((f) => f.required).length, key).toBe(n);
+    for (const key of READY_KEYS) {
+      const ids = readyTemplate(key, 'en').sections.flatMap((s) => s.fields.map((f) => f.id));
+      expect(ids, key).toEqual(expect.arrayContaining(['f_plan_actions', 'f_risk_actions', 'f_achievements', 'f_challenges', 'f_decisions', 'f_next-plan']));
+    }
+  });
+});
+
 describe('the matrices', () => {
   const matrices = READY_KEYS.flatMap((key) => readyTemplate(key, 'en').sections.flatMap((s) => s.fields.filter((f) => f.type === 'MATRIX').map((f) => ({ key, label: f.label }))));
-  it('come filled in: risk, responsibility and performance, and one in each of the eight new templates', () => {
-    expect(READY_KEYS).toHaveLength(15);
-    expect(matrices.filter((m) => m.label === 'Risk matrix').map((m) => m.key)).toEqual(['operations', 'projects', 'management', 'engineering']);
+  it('come filled in: risk, responsibility and performance, and at least one in every template', () => {
+    expect(READY_KEYS).toHaveLength(24);
+    expect(matrices.filter((m) => m.label === 'Risk matrix').map((m) => m.key)).toEqual(['operations', 'projects', 'management', 'engineering', 'site', 'branch']);
     expect(matrices.filter((m) => m.label === 'Responsibility matrix').map((m) => m.key)).toEqual(['projects', 'engineering']);
-    expect(matrices.filter((m) => m.label === 'Performance matrix').map((m) => m.key)).toEqual(['operations', 'management']);
-    for (const key of ['procurement', 'sales', 'marketing', 'customers', 'quality', 'engineering', 'admin', 'legal']) expect(matrices.some((m) => m.key === key), key).toBe(true);
+    expect(matrices.filter((m) => m.label === 'Performance matrix').map((m) => m.key)).toEqual(['operations', 'management', 'branch']);
+    for (const key of READY_KEYS) expect(matrices.some((m) => m.key === key), key).toBe(true);
   });
 });
 
