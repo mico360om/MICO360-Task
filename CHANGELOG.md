@@ -31,6 +31,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **All exported files reviewed and tidied:** **Excel** — long titles and filter lines are no longer cut off, number headings sit above their numbers, dates read "24 Dec 2026" and sort as real dates everywhere, and printed sheets are A4 with page numbers. **CSV** — the first row and the statuses are in plain words, in your language, instead of program names. **PDF** — a sharper logo, dates lined up with their headings, the management report's contents on its first page, a tidier room report, and wider cards on a board with few columns.
 - **"Show my projects only" for Managers:** a Manager can now turn it on or off, as an administrator can: in Settings → Projects, or with "Only my projects" on the Projects page. When it is on, their lists, Management, Workload, Reports, search and MICO AI show only the projects they own, manage or are on the team of; when it is off, every project of their companies, as before. Their own tasks always show, and any project of theirs still opens by its link. It is off until someone turns it on. An administrator can also set it for a Manager in Manage account.
 
+### Bug fixes
+- **Birthdays are always saved:** a birthday you choose is kept even with a half-typed year, on 29 February, or when you close the page straight away. A date typed earlier but never saved is saved at your next visit in the same browser. Edit user asks before closing with an unsaved birthday, and the Birthdays page shows a new date at once.
+- **"Show my projects only":** the switch waits until your saved choice has loaded, so a quick click can no longer leave it the wrong way round.
+- **Timeline PDF:** the names of two months no longer print over each other when the range starts at the end of a month.
+
 ## [1.52.1] - 2026-12-24
 
 ### Improvements
