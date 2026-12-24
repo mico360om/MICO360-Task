@@ -278,7 +278,7 @@ describe('Complete your profile: the window', () => {
     page.unmount();
     server.declined = false;
     show();
-    await waitFor(() => expect(birthdays()).toEqual([{ day: 9, month: 11, year: null }]));
+    await waitFor(() => expect(birthdays()).toEqual([{ day: 9, month: 11, year: null, onlyIfEmpty: true }]));
     expect(readDraft('u1', 'birthday')).toBeNull();
   });
 

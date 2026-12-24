@@ -50,7 +50,7 @@ async function setup(over: Partial<ProjectExportRouteDeps> = {}, pages: Record<s
         activity: [{ at: new Date(), who: 'Omar Said', action: 'BLOCKER_ADDED', meta: { dependsOnTaskId: 'secret', key: 'SEC-1', title: 'Secret task' } }],
       })),
     },
-    render: async (d) => (seen.push(d), Buffer.from('%PDF-1.7')),
+    render: async (load) => (seen.push((await load()).data), Buffer.from('%PDF-1.7')),
     canViewProject: async (user, _r, id) => id === 'p1' && user !== 'outsider',
     canViewTask: async (_u, _r, id) => id !== 'secret',
     canViewMeeting: async (_u, _r, id) => id !== 'secret-meeting',
@@ -108,7 +108,7 @@ describe('GET /projects/:id/export.pdf', () => {
 
   it('one at a time per person, and a few a minute', async () => {
     let finish = () => {};
-    const { get } = await setup({ filesPerMinute: 2, render: () => new Promise((resolve) => (finish = () => resolve(Buffer.from('%PDF-1.7')))) });
+    const { get } = await setup({ filesPerMinute: 2, render: async (load) => (await load(), new Promise((resolve) => (finish = () => resolve(Buffer.from('%PDF-1.7'))))) });
     const first = get();
     await new Promise((r) => setTimeout(r, 100));
     const busy = await get();

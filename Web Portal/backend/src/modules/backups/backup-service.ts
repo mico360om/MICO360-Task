@@ -652,15 +652,21 @@ export function createBackupService(deps: BackupServiceDeps) {
         if (good(row) && !kept.some((c) => c.row.id !== id && good(c.row))) {
           throw new ConflictError('This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.', 'BACKUP_LAST_COPY');
         }
+        if (row.checkStatus === 'OK' && !kept.some((c) => c.row.id !== id && c.row.checkStatus === 'OK')) {
+          throw new ConflictError('This is the only copy that has passed its check. Check another copy first, then delete this one.', 'BACKUP_LAST_CHECKED');
+        }
+        // Marked first, so a copy is never gone without its record.
+        const before = row.error;
+        await deps.repo.update(id, { error: DELETED_BY_HAND });
         try {
           await unlink(join(deps.backupDir, row.fileName));
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            await deps.repo.update(id, { error: before });
             deps.logger?.error('a backup copy could not be deleted', { file: row.fileName, err });
             throw new ConflictError('The server couldn’t delete that copy. Nothing was changed.', 'BACKUP_DELETE_FAILED');
           }
         }
-        await deps.repo.update(id, { error: DELETED_BY_HAND });
         deps.logger?.info('backup copy deleted by an administrator', { file: row.fileName });
         return { fileName: row.fileName, createdAt: row.startedAt, sizeBytes: row.sizeBytes ?? 0, trigger: row.trigger };
       } finally {

@@ -217,6 +217,17 @@ describe('Admin → Backups', () => {
       return screen.findByRole('alertdialog', { name: 'Delete this backup copy?' });
     };
     const deletes = () => requests.filter((r) => r.method === 'DELETE').map((r) => r.url);
+    const older = { id: 'c2', createdAt: '2026-10-16T22:01:00.000Z', kind: 'weekly', sizeBytes: 20 * MB } as const;
+    beforeEach(() => {
+      current = overview({ copies: [COPY(), COPY(older)] });
+    });
+
+    it('the only copy that passed its check can’t be deleted while the others were never checked, and says why', async () => {
+      current = overview({ copies: [COPY(), COPY({ ...older, check: null })] });
+      renderIt();
+      expect(await button()).toHaveAccessibleDescription(/only copy that has passed its check/);
+      expect(await button('17 Oct 2026, 02:01')).not.toHaveAccessibleDescription(/only copy/);
+    });
 
     it('asks first, naming the copy; “Keep it” and Escape delete nothing', async () => {
       renderIt();

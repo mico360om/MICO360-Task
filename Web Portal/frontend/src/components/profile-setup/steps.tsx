@@ -12,7 +12,7 @@ import { birthdayProblem, birthdayProblemSoFar, savableBirthday } from '../../li
 import { cleanDesignation, designationProblem } from '../../lib/designation';
 import { NEEDS_INTERNET_NOW, NeedsInternetError } from '../../lib/offline/online-only';
 import { ME_KEY, updateOwnUser } from '../../lib/own-user';
-import { designationText, readDraft, writeDraft } from '../../lib/profile-setup';
+import { designationText, forgetBirthdayDraft, readBirthdayDraft, readDraft, writeBirthdayDraft, writeDraft } from '../../lib/profile-setup';
 import { normalizePhone } from '../../lib/sms-phone';
 import { initialsOf } from '../../lib/my-settings/profile';
 import { useAuthStore } from '../../stores/auth-store';

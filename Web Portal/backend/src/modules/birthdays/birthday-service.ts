@@ -73,6 +73,8 @@ export interface BirthdayInput {
   day?: number | null;
   year?: number | null;
   shared?: boolean;
+  /** The person's own only: nothing changes when there is a birthday already, or they would rather not say (a date kept on a device). */
+  onlyIfEmpty?: boolean;
 }
 
 const nameOf = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
@@ -101,6 +103,7 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
     const before = await data.own(userId);
     if (!before) throw new NotFoundError('Person not found.');
     if (before.client) throw new ValidationError(BIRTHDAY_WORDS.clientNone);
+    if (self && input.onlyIfEmpty && (before.month !== null || before.declined)) return { ...show(before, true), today: todayOf(before) };
     const birthday = parse(input);
     const patch: { birthday?: Birthday | null; shared?: boolean } = {};
     if (birthday !== undefined) patch.birthday = birthday;

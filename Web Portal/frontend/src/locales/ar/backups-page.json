@@ -122,6 +122,7 @@
   "A backup is being made. Wait for it to finish, then delete.": "يجري إنشاء نسخة احتياطية الآن. انتظر حتى تنتهي ثم احذف.",
   "This copy is being checked. Wait for it to finish.": "يجري فحص هذه النسخة. انتظر حتى ينتهي الفحص.",
   "This is the only good copy, so it can’t be deleted. Make a new one first.": "هذه هي النسخة السليمة الوحيدة، لذا لا يمكن حذفها. أنشئ نسخة جديدة أولًا.",
+  "This is the only copy that has passed its check. Check another copy first.": "هذه هي النسخة الوحيدة التي اجتازت الفحص. افحص نسخة أخرى أولًا.",
   "Delete the copy of {when}": "حذف نسخة {when}",
   "Delete this backup copy?": "حذف هذه النسخة الاحتياطية؟",
   "Delete the copy": "حذف النسخة",

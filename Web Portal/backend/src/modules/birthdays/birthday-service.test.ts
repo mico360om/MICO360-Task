@@ -63,6 +63,13 @@ describe('birthdays: entering them', () => {
     expect(await s.service.setMine(EMP('amal'), { month: null, day: null })).toMatchObject({ month: null, day: null, year: null, today: false });
   });
 
+  it('a date kept on a device is saved only while there is none and the person hasn’t declined', async () => {
+    const s = setup([person('amal')]);
+    expect(await s.service.setMine(EMP('amal'), { month: 3, day: 5, onlyIfEmpty: true })).toMatchObject({ month: 3, day: 5 });
+    expect(await s.service.setMine(EMP('amal'), { month: 6, day: 12, onlyIfEmpty: true })).toMatchObject({ month: 3, day: 5 });
+    expect(s.audits).toHaveLength(1);
+  });
+
   it('refuses half a date, impossible days and years, and 29 February of a year without one', async () => {
     const s = setup([person('amal')]);
     await expect(s.service.setMine(EMP('amal'), { month: 3, day: null })).rejects.toMatchObject({ status: 400 });

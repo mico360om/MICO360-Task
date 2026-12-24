@@ -30,7 +30,7 @@ export function createPrismaProjectExportSource(prisma: PrismaClient, timeZone: 
     async facts(projectId) {
       const p = await prisma.project.findFirst({
         where: { id: projectId, deletedAt: null },
-        select: { ownerId: true, managerId: true, createdById: true, columns: { orderBy: { position: 'asc' }, select: { name: true, category: true } } },
+        select: { ownerId: true, managerId: true, createdById: true, columns: { orderBy: { position: 'asc' }, select: { id: true, name: true, category: true } } },
       });
       if (!p) return null;
       const ids = [p.ownerId, p.managerId, p.createdById].filter((id): id is string => !!id);
@@ -54,7 +54,7 @@ export function createPrismaProjectExportSource(prisma: PrismaClient, timeZone: 
           take,
           select: {
             id: true, key: true, title: true, priority: true, dueDate: true, completedAt: true, approvalRequestedAt: true, progress: true, isMilestone: true, archivedAt: true,
-            column: { select: { name: true, category: true } },
+            column: { select: { id: true, name: true, category: true } },
             assignees: { select: { user: person } },
           },
         });
@@ -66,6 +66,7 @@ export function createPrismaProjectExportSource(prisma: PrismaClient, timeZone: 
         key: t.key,
         title: t.title,
         status: t.column.name,
+        statusId: t.column.id,
         category: t.column.category,
         priority: t.priority,
         dueDate: t.dueDate,

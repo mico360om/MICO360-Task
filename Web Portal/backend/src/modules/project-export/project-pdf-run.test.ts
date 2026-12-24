@@ -6,10 +6,12 @@ import { readPdfText } from '../../lib/pdf-read-text';
 import { configureBrand, DEFAULT_BRAND } from '../email/brand';
 import { projectPdf } from './project-export';
 import { context, fullTask, project } from './project-export.fixture';
+import { NotFoundError } from '../../lib/http-errors';
 import { createProjectPdfRunner } from './project-pdf-run';
 
 const textOf = (pdf: Buffer) => readPdfText(pdf).text;
 const { companyName: _none, ...ctx } = context();
+const load = async () => ({ data: project(), ctx });
 
 afterEach(() => configureBrand(DEFAULT_BRAND));
 
@@ -36,7 +38,7 @@ describe('the project PDF, off the main thread', () => {
     let turns = 0;
     const tick = setInterval(() => turns++, 5);
     for (const lang of ['en', 'ar'] as const) {
-      const pdf = await render(d, { ...ctx, logo, lang });
+      const pdf = await render(async () => ({ data: d, ctx: { ...ctx, logo, lang } }));
       expect(textOf(pdf)).toBe(textOf(projectPdf(d, { ...ctx, logo, lang, companyName: 'Fabrikam Site' })));
       expect(textOf(pdf)).toContain('Fabrikam Site');
     }
@@ -48,7 +50,7 @@ describe('the project PDF, off the main thread', () => {
     const f = fakes();
     const errors: unknown[] = [];
     const render = createProjectPdfRunner({ startWorker: f.startWorker, timeLimitMs: 20, onError: (e) => errors.push(e) });
-    const all = Promise.allSettled([1, 2, 3, 4].map(() => render(project(), ctx)));
+    const all = Promise.allSettled([1, 2, 3, 4].map(() => render(load)));
     const next = async (n: number) => {
       await vi.waitFor(() => expect(f.made).toHaveLength(n));
       return f.made[n - 1]!;
@@ -67,10 +69,41 @@ describe('the project PDF, off the main thread', () => {
   it('too many waiting: the same plain error', async () => {
     const f = fakes();
     const render = createProjectPdfRunner({ startWorker: f.startWorker, maxWaiting: 1 });
-    const first = render(project(), ctx);
-    await expect(render(project(), ctx)).rejects.toMatchObject({ code: 'PDF_FAILED' });
+    const first = render(load);
+    await expect(render(load)).rejects.toMatchObject({ code: 'PDF_FAILED' });
     await vi.waitFor(() => expect(f.made).toHaveLength(1));
     f.made[0]!.emit('message', new Uint8Array([1]));
     await first;
+  });
+
+  it('what it needs is read when its turn comes, and an answer like “not found” is passed on', async () => {
+    const f = fakes();
+    const errors: unknown[] = [];
+    const render = createProjectPdfRunner({ startWorker: f.startWorker, onError: (e) => errors.push(e) });
+    const first = render(load);
+    await vi.waitFor(() => expect(f.made).toHaveLength(1));
+    const later = vi.fn(async () => { throw new NotFoundError('Project not found.'); });
+    const second = expect(render(later)).rejects.toMatchObject({ status: 404 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(later).not.toHaveBeenCalled();
+    f.made[0]!.emit('message', new Uint8Array([1]));
+    await first;
+    await second;
+    expect(errors).toEqual([]);
+  });
+
+  it('a closed browser stops the worker, and one still waiting is never read', async () => {
+    const f = fakes();
+    const errors: unknown[] = [];
+    const render = createProjectPdfRunner({ startWorker: f.startWorker, onError: (e) => errors.push(e) });
+    const gone = new AbortController();
+    const waiting = vi.fn(load);
+    const both = Promise.allSettled([render(load, gone.signal), render(waiting, gone.signal)]);
+    await vi.waitFor(() => expect(f.made).toHaveLength(1));
+    gone.abort();
+    expect((await both).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(f.made.map((w) => w.stopped)).toEqual([1]);
+    expect(waiting).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
   });
 });

@@ -54,6 +54,8 @@ const MAX_WIDTH = 60;
 /** Excel's own width for a column nobody sized, and how wide a title or note may run before it wraps (characters). */
 const DEFAULT_WIDTH = 8.43;
 const MAX_LINE = 110;
+/** Excel's tallest row, in points. */
+const MAX_ROW_HEIGHT = 409;
 const MAX_CELL_TEXT = 32_767;
 const EMPTY_TEXT = 'No data for the selected filters.';
 
@@ -228,7 +230,7 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
     const room = Math.max(tableWidth, Math.min(need, MAX_LINE));
     const extra = Math.ceil((room - tableWidth) / DEFAULT_WIDTH); // columns past the table
     const high = Math.ceil(need / room);
-    const height = l.style === S.title ? 24 * high : 15 * high;
+    const height = Math.min(MAX_ROW_HEIGHT, l.style === S.title ? 24 * high : 15 * high);
     rowsXml[l.at] = `<row r="${l.r}" ht="${height}" customHeight="1">${textCell(`A${l.r}`, l.style, l.text)}</row>`;
     if (n + extra > 1) merges.push(`A${l.r}:${colName(n - 1 + extra)}${l.r}`);
   }

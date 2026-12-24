@@ -1016,6 +1016,26 @@ describe('Delete a copy by hand (24 Dec 2026)', () => {
     expect(lock.held).toBe(false);
   });
 
+  it('never the only copy that passed its check while the others were never checked', async () => {
+    const { svc, old, fresh } = await two();
+    Object.assign(repo.rows.find((r) => r.id === old.id)!, { checkStatus: null });
+    Object.assign(repo.rows.find((r) => r.id === fresh.id)!, { checkStatus: 'OK' });
+    await expect(svc.deleteCopy(fresh.id)).rejects.toMatchObject({ status: 409, code: 'BACKUP_LAST_CHECKED' });
+    expect(existsSync(join(dir, fresh.fileName!))).toBe(true);
+    Object.assign(repo.rows.find((r) => r.id === old.id)!, { checkStatus: 'OK' });
+    expect(await svc.deleteCopy(fresh.id)).not.toBeNull();
+  });
+
+  it('a record that can’t be marked: the file stays', async () => {
+    const { svc, old } = await two();
+    const update = repo.update;
+    repo.update = async () => { throw new Error('no connection'); };
+    await expect(svc.deleteCopy(old.id)).rejects.toThrow('no connection');
+    repo.update = update;
+    expect(existsSync(join(dir, old.fileName!))).toBe(true);
+    expect(lock.held).toBe(false);
+  });
+
   it('waits its turn: refused while a backup or a restore holds the lock', async () => {
     const { svc, old } = await two();
     lock.held = true;

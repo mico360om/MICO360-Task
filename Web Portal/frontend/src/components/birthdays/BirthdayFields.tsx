@@ -55,13 +55,13 @@ const sameDraft = (a: Draft, b: Draft) => a.month === b.month && a.day === b.day
  * under them only on a very narrow phone. `shared`: colleagues are told, so the hint shows what they see.
  * (The breakpoint is in em on purpose: with the em screens in tailwind.config, a px `min-[…]` makes no CSS at all.)
  */
-export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled, shared = false, actions }: { value: Draft; onChange: (d: Draft) => void; error?: string | null; idPrefix: string; disabled?: boolean; shared?: boolean; actions?: ReactNode }) {
+export function BirthdayDateFields({ value, onChange, error, idPrefix, disabled, shared = false, onLeave, actions }: { value: Draft; onChange: (d: Draft) => void; error?: string | null; idPrefix: string; disabled?: boolean; shared?: boolean; /** The focus went out of the fields and their buttons. */ onLeave?: () => void; actions?: ReactNode }) {
   const days = daysInBirthdayMonth(value.month);
   const errId = `${idPrefix}-error`;
   const seen = shared ? birthdayText({ month: value.month, day: value.day }) : '';
   const label = 'text-sm font-medium text-ink';
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between" role="group" aria-label={t(BIRTHDAY_WORDS.heading)}>
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between" role="group" aria-label={t(BIRTHDAY_WORDS.heading)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onLeave?.()}>
       <div className="grid w-full max-w-md grid-cols-[4.75rem_minmax(0,1fr)] gap-2 min-[22.5em]:grid-cols-[4.75rem_minmax(0,1fr)_6.75rem] sm:gap-3">
         <label className="flex min-w-0 flex-col gap-1">
           <span className={label}>{t(BIRTHDAY_WORDS.day)}</span>
@@ -223,8 +223,9 @@ export function MyBirthdaySettings() {
     // Kept on this device too until the server has it (closed at once, or no internet).
     writeBirthdayDraft(myId, unsaved ? d : null);
     if (!unsaved) saver.cancel();
-    // One being changed waits until the person leaves the fields: 5 March to 12 June never saves 5 June on the way.
-    else if (own.month && own.day) saver.hold(b);
+    // Only the day or only the month of a saved one changed: it waits until the person leaves the fields, so 5 March to
+    // 12 June never saves 5 June on the way.
+    else if (own.month && own.day && (b.month === own.month) !== (b.day === own.day)) saver.hold(b);
     else saver.later(b);
   };
   /** The button: what waits is sent with the whole form instead (never twice, never out of order). */

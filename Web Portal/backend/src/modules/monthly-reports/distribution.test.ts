@@ -6,7 +6,8 @@ import { createManagementService, type ManagementServiceDeps } from './managemen
 import { createMemoryReportStore, type MemoryReportSeed } from './memory-report-store';
 import { createMemoryReportFileStore } from './report-files';
 import { managementReportPdf } from './management-report-pdf';
-import { PdfFailedError, type RenderManagementPdf } from './management-pdf-run';
+import { PdfFailedError } from '../../lib/pdf-worker';
+import type { RenderManagementPdf } from './management-pdf-run';
 import type { ReportFigures } from './report-figures';
 import type { ReportViewer } from './report-service';
 import type { TemplateSection } from './template-rules';

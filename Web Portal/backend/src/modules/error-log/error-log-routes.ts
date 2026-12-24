@@ -9,7 +9,9 @@ import { HttpError } from '../../lib/http-errors';
 import { requestLang } from '../../lib/export-i18n';
 import { todayKey } from '../../lib/due-date';
 import type { PdfBrand } from '../companies/company-branding';
-import { buildErrorLogMarkdown, buildErrorLogPdf, type ExportScope } from './error-log-export';
+import { closedSignal } from '../../lib/pdf-worker';
+import { buildErrorLogMarkdown, type ExportScope } from './error-log-export';
+import { createErrorLogPdfRunner } from './error-log-pdf-run';
 
 export interface ErrorLogRouteDeps {
   service: ErrorLogService;
@@ -114,6 +116,7 @@ export async function registerErrorLogRoutes(app: FastifyInstance, deps: ErrorLo
 
   // Export (Dec 2026): every matching error as one .md or .pdf file. The Audit Log says who took it and what it covered.
   const made = new Map<string, number[]>();
+  const renderPdf = createErrorLogPdfRunner({ onError: (err) => app.log.error({ err }, 'the Error Log PDF could not be made') });
   app.get('/error-log/export', admin, async (req, reply) => {
     const { format, ...asked } = exportQuery.parse(req.query);
     const scope: ExportScope = { ...asked, q: asked.q?.trim() || null };
@@ -130,7 +133,7 @@ export async function registerErrorLogRoutes(app: FastifyInstance, deps: ErrorLo
       requestLang(req),
     ]);
     const meta = { generatedAt: at, timeZone, generatedBy, company, ...(lang === 'ar' ? { lang } : {}) };
-    const file = format === 'pdf' ? buildErrorLogPdf(data, scope, meta) : Buffer.from(buildErrorLogMarkdown(data, scope, meta), 'utf8');
+    const file = format === 'pdf' ? await renderPdf({ data, scope, meta }, closedSignal(reply)) : Buffer.from(buildErrorLogMarkdown(data, scope, meta), 'utf8');
     await deps.audit?.record({ userId: me, ip: req.ip ?? null, module: 'error-log', action: 'error-log.exported', entityId: null, oldValue: null, newValue: { format, count: data.items.length, kind: scope.kind, range: scope.range, status: scope.status, ...(scope.q ? { q: scope.q } : {}) } });
     return reply
       .header('Content-Type', format === 'pdf' ? 'application/pdf' : 'text/markdown; charset=utf-8')

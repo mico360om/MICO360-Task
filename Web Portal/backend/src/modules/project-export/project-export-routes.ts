@@ -14,15 +14,17 @@ import type { ProjectHealthDetail } from '../project-health/health-service';
 import type { InspectionListItem } from '../inspections/inspection-views';
 import type { ProjectKpis } from '../kpis/kpi-service';
 import { MAX_PICTURES, isPicture, readPdfPicture, type PictureReader, type ProjectTaskExportData, type ProjectTasksSource, type TaskExportLink } from '../tasks/task-export';
-import { MAX_FILE_PICTURES, MAX_PROJECT_ACTIVITY, MAX_TASKS_IN_FULL, MAX_TASKS_LISTED, MAX_TASK_ACTIVITY, MEETING_LIMITS, type ProjectExportContext, type ProjectExportData } from './project-export';
+import { MAX_FILE_PICTURES, MAX_PROJECT_ACTIVITY, MAX_TASKS_IN_FULL, MAX_TASKS_LISTED, MAX_TASK_ACTIVITY, MEETING_LIMITS, type ProjectExportData } from './project-export';
 import type { ProjectExportSource } from './project-export-source';
+import type { RenderProjectPdf } from './project-pdf-run';
+import { closedSignal } from '../../lib/pdf-worker';
 
 export interface ProjectExportRouteDeps {
   guard: AuthGuard;
   source: ProjectExportSource;
   tasks: ProjectTasksSource;
-  /** Lays the file out away from the server's main thread (project-pdf-run.ts). */
-  render: (data: ProjectExportData, ctx: Omit<ProjectExportContext, 'companyName'> & { companyName?: string | null }) => Promise<Buffer>;
+  /** Reads what the file needs once it is its turn, and lays it out away from the server's main thread (project-pdf-run.ts). */
+  render: RenderProjectPdf;
   /** Who may see a project (as GET /projects/:id); undefined leaves the route open (unit tests). */
   canViewProject?: (userId: string, roles: string[], projectId: string) => Promise<boolean>;
   /** Who may see a task or a meeting: linked ones the reader can't open are never named. */
@@ -263,28 +265,32 @@ export async function registerProjectExportRoutes(app: FastifyInstance, deps: Pr
     allow(user.id);
     busy.add(user.id);
     try {
-      const { data, imageUrl } = await load(req, id);
-      const [image, brand, lang, generatedBy] = await Promise.all([
-        readProjectPicture(imageUrl, deps.readProjectImage, deps.printableProjectImage, deps.fitProjectImage),
-        deps.pdfBrand ? deps.pdfBrand(id).catch(() => null) : null,
-        requestLang(req),
-        deps.userName ? deps.userName(user.id).catch(() => null) : null,
-      ]);
-      const pdf = await deps.render(
-        { ...data, project: { ...data.project, image } },
-        { generatedAt: new Date(), timeZone: deps.timeZone, generatedBy, companyName: brand?.companyName ?? null, logo: brand?.logo ?? null, lang },
-      );
+      let of = { code: '', name: '', tasks: 0 };
+      const pdf = await deps.render(async () => {
+        const { data, imageUrl } = await load(req, id);
+        of = { code: data.project.code, name: data.project.name, tasks: data.tasks.length };
+        const [image, brand, lang, generatedBy] = await Promise.all([
+          readProjectPicture(imageUrl, deps.readProjectImage, deps.printableProjectImage, deps.fitProjectImage),
+          deps.pdfBrand ? deps.pdfBrand(id).catch(() => null) : null,
+          requestLang(req),
+          deps.userName ? deps.userName(user.id).catch(() => null) : null,
+        ]);
+        return {
+          data: { ...data, project: { ...data.project, image } },
+          ctx: { generatedAt: new Date(), timeZone: deps.timeZone, generatedBy, companyName: brand?.companyName ?? null, logo: brand?.logo ?? null, lang },
+        };
+      }, closedSignal(reply));
       await deps.audit?.record({
         userId: user.id,
         ip: req.ip ?? null,
         module: 'projects',
         action: 'project.exported',
         entityId: id,
-        newValue: { format: 'pdf', tasks: data.tasks.length, bytes: pdf.length },
+        newValue: { format: 'pdf', tasks: of.tasks, bytes: pdf.length },
       });
       return reply
         .header('Content-Type', 'application/pdf')
-        .header('Content-Disposition', `attachment; filename="${fileSlug(`${data.project.code} ${data.project.name}`)}-project.pdf"`)
+        .header('Content-Disposition', `attachment; filename="${fileSlug(`${of.code} ${of.name}`)}-project.pdf"`)
         .header('Cache-Control', 'no-store')
         .send(pdf);
     } finally {

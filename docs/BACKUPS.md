@@ -71,7 +71,8 @@ be restored: its Restore button is off.
 - Older copies are deleted automatically: on the server **and** in Google Drive.
 - **Delete** beside a copy removes that one from the server at once, for good (it asks first). Its Google
   Drive copy stays there until Drive's own older copies are cleared. The **only good copy left can't be
-  deleted** — press Back up now first — and nothing can be deleted while a backup or a restore is running or
+  deleted** — press Back up now first — nor can the only copy that passed its check while the others were never
+  checked (check another one first), and nothing can be deleted while a backup or a restore is running or
   while that copy is being checked. A deleted nightly copy is not made again that night. Who deleted which
   copy is in the Audit Logs (module `backups`).
 - These numbers are the starting values. **Admin → Backups → Settings** changes them: daily copies 1–60,

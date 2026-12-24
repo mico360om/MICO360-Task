@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { readDraft } from '../../lib/profile-setup';
+import { readDraft, writeDraft } from '../../lib/profile-setup';
 import { useAuthStore } from '../../stores/auth-store';
 import { BirthdayDateFields, MyBirthdaySettings } from './BirthdayFields';
 import { recoverTypedBirthday } from './birthday-refresh';
@@ -116,6 +116,36 @@ describe('My settings → Birthday: what is chosen is never lost', () => {
     expect(screen.getByText('29 February 1991 isn’t a real date.')).toBeInTheDocument();
     page.unmount();
     await waitFor(() => expect(puts).toEqual([{ day: 29, month: 2, year: null }]));
+  });
+  it('changing a saved one: the date in between is never saved; leaving the fields saves what is there', async () => {
+    saved = { month: 3, day: 5, year: null, shared: true };
+    await show();
+    await userEvent.selectOptions(screen.getByLabelText('Month'), '6');
+    await act(() => new Promise((r) => setTimeout(r, 1500)));
+    expect(puts).toEqual([]);
+    await userEvent.selectOptions(screen.getByLabelText('Day'), '12');
+    await waitFor(() => expect(puts).toEqual([{ day: 12, month: 6, year: null }]), { timeout: 4000 });
+    await userEvent.selectOptions(screen.getByLabelText('Day'), '13');
+    await act(async () => screen.getByLabelText('Day').blur());
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(saved).toMatchObject({ day: 13, month: 6 });
+  });
+  it('someone else signed in before it was sent: it is never saved as theirs', async () => {
+    const page = await show();
+    await choose('14', '3');
+    useAuthStore.getState().setSession({ user: { id: 'u2', email: 'omar@contoso.test', username: 'omar', roles: ['ADMIN'] }, accessToken: 'at2', refreshToken: 'rt2' });
+    page.unmount();
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(puts).toEqual([]);
+    expect(readDraft('u1', 'birthday')).toMatchObject({ day: 14, month: 3 });
+  });
+  it('a date kept too long on a device is not saved by itself any more; the server is told “only if there is none”', async () => {
+    writeDraft('u1', 'birthday', { day: 9, month: 11, year: '', at: Date.now() - 40 * 86_400_000 });
+    expect(await recoverTypedBirthday(client(), 'u1')).toBe(false);
+    expect(readDraft('u1', 'birthday')).toBeNull();
+    writeDraft('u1', 'birthday', { day: 9, month: 11, year: '', at: Date.now() - 86_400_000 });
+    expect(await recoverTypedBirthday(client(), 'u1')).toBe(true);
+    expect(puts).toEqual([{ day: 9, month: 11, year: null, onlyIfEmpty: true }]);
   });
   it('Save birthday sends it at once and only once', async () => {
     await show();

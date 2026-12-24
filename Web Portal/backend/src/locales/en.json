@@ -1148,6 +1148,7 @@
   "This is the device you are using. Use Sign out to sign out here.": "This is the device you are using. Use Sign out to sign out here.",
   "This is the last active administrator. Make someone else an administrator first.": "This is the last active administrator. Make someone else an administrator first.",
   "This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.": "This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.",
+  "This is the only copy that has passed its check. Check another copy first, then delete this one.": "This is the only copy that has passed its check. Check another copy first, then delete this one.",
   "This item can’t move that way.": "This item can’t move that way.",
   "This link no longer works. If you still need access, ask the person who shared the project with you to send a new one.": "This link no longer works. If you still need access, ask the person who shared the project with you to send a new one.",
   "This link works once and expires in {count} days. Using it signs you out of {product} on your other devices.": {

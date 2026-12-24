@@ -40,6 +40,7 @@ Whatever a limit leaves out is said on the first page, and again where it happen
 | Decisions · action items | 500 · 1,000 | |
 | Inspections | 500 | |
 | Files | one at a time per person, 5 a minute | a second one gets a plain message (429) |
+| Waiting | one long PDF at a time for the whole site (projects, monthly reports, the Error Log); 10 may wait | a project is read only when its turn comes; closing the page stops it |
 | Making one file | 180 s, 768 MB | then "The PDF couldn’t be made. Please try again." |
 
 Measured on a development PC (24 Dec 2026, MariaDB 11.8, from pressing the button to having the file; descriptions,

@@ -41,7 +41,7 @@ export interface BirthdayRouteDeps {
 
 const idParam = z.object({ id: z.string().min(1).max(191) });
 const num = z.number().int().nullable().optional();
-const body = z.object({ month: num, day: num, year: num, shared: z.boolean().optional() }).strict();
+const body = z.object({ month: num, day: num, year: num, shared: z.boolean().optional(), onlyIfEmpty: z.boolean().optional() }).strict();
 const flag = z.boolean().optional();
 const companyBody = z.object({ circlePush: flag, phone: flag, email: flag, card: flag }).strict();
 const departmentBody = z.object({ circle: z.boolean().nullable() }).strict();

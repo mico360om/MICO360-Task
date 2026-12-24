@@ -25,6 +25,8 @@ export interface ProjectTaskRow {
   key: string;
   title: string;
   status: string;
+  /** Its column (two columns of a board can have the same name). */
+  statusId?: string;
   category: string;
   priority: string;
   dueDate: Date | null;
@@ -63,7 +65,7 @@ export interface ProjectExportData {
   health: Pick<ProjectHealthDetail, 'rag' | 'completion' | 'counts'> & { reasons: Pick<RagReason, 'text'>[] } | null;
   team: Array<{ name: string; manager: boolean }>;
   /** The board's statuses, in its order. */
-  statuses: Array<{ name: string; category: string }>;
+  statuses: Array<{ id?: string; name: string; category: string }>;
   /** Every task in the list's order; `taskTotal` says how many there are when some are left out. */
   taskRows: ProjectTaskRow[];
   taskTotal: number;
@@ -286,7 +288,7 @@ function layOut(d: ProjectExportData, ctx: ProjectExportContext, pages: Pages, m
   if (live.length) {
     // Only the statuses with tasks on them: an empty bar says nothing.
     const bars = d.statuses
-      .map((s) => ({ label: s.name, value: live.filter((t) => t.status === s.name).length, color: CATEGORY_COLOR[s.category] ?? BRAND }))
+      .map((s) => ({ label: s.name, value: live.filter((t) => (s.id && t.statusId ? t.statusId === s.id : t.status === s.name)).length, color: CATEGORY_COLOR[s.category] ?? BRAND }))
       .filter((b) => b.value > 0);
     doc.section(() => {
       doc.subheading(L('Tasks by status'));

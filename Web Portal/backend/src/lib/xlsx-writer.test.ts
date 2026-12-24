@@ -102,6 +102,7 @@ describe('buildXlsx', () => {
     expect(title! > 'B').toBe(true);
     expect(xml).toContain('<autoFilter ref="A4:B5"/>'); // the table itself is as before
     expect(narrow('A long note. '.repeat(30))).toMatch(/<row r="2" ht="(30|45|60|75)"/);
+    expect(narrow('A long note. '.repeat(400))).toMatch(/<row r="2" ht="409"/); // Excel's tallest row
   });
 
   it('sets the header of a number column at the end, like its numbers', () => {
