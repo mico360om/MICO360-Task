@@ -4,6 +4,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import type { AiConfigService } from './ai-config-service';
 import { saidLang } from '../../lib/request-lang';
 import { translateText } from '../../lib/server-i18n';
+import { MODEL_JOBS } from './ai-model-jobs';
 import { AI_CAPABILITIES, PROVIDER_KINDS, PROVIDER_PRESETS } from './ai-config';
 
 export interface AiRouteDeps {
@@ -110,6 +111,13 @@ export async function registerAiRoutes(app: FastifyInstance, deps: AiRouteDeps):
     const cap = capability.parse((req.params as { capability: string }).capability);
     const { modelId } = defaultBody.parse(req.body);
     return { data: shown(req, await svc.setDefault(cap, modelId, actorOf(req))) };
+  });
+
+  // 24 Dec 2026: a model for each job (null: the same as Chat).
+  app.put('/ai/jobs/:job', admin, async (req) => {
+    const job = z.enum(MODEL_JOBS).parse((req.params as { job: string }).job);
+    const { modelId } = defaultBody.parse(req.body);
+    return { data: shown(req, await svc.setJob(job, modelId, actorOf(req))) };
   });
 
   // ── Consumer: usable models only (disabled/unavailable are hidden) ──────────

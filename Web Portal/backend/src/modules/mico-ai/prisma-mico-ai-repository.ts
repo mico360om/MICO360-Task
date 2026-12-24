@@ -158,7 +158,7 @@ export function createPrismaMicoAiRepository(prisma: PrismaClient): MicoAiReposi
         if (Number(pending[0]?.n ?? 0) > 0) return 'busy' as const;
         const askedAt = tick();
         const answering = tick();
-        const question = await tx.micoAiMessage.create({ data: { chatId, role: 'user', text: turn.question, content: Prisma.DbNull, status: 'DONE', createdAt: askedAt, clientId: turn.clientId ?? null }, select: lean });
+        const question = await tx.micoAiMessage.create({ data: { chatId, role: 'user', text: turn.question, content: turn.about ? json({ about: turn.about }) : Prisma.DbNull, status: 'DONE', createdAt: askedAt, clientId: turn.clientId ?? null }, select: lean });
         const answer = await tx.micoAiMessage.create({ data: { chatId, role: 'assistant', text: '', content: Prisma.DbNull, status: 'PENDING', step: turn.step, createdAt: answering }, select: lean });
         await tx.micoAiChat.update({ where: { id: chatId }, data: { lastMessageAt: answering } });
         return { question: toMessage(question), answer: toMessage(answer) };

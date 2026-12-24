@@ -360,6 +360,10 @@ import { createSettingsService } from './modules/settings/settings-service';
 import { createAiConfigService } from './modules/ai/ai-config-service';
 import { createAiFeatureService } from './modules/ai/ai-feature-service';
 import { createPrismaAiUsageStore, pruneAiUsageDays } from './modules/ai/prisma-ai-usage-store';
+import { createPrismaAiFeatureUsage } from './modules/ai/ai-feature-usage';
+import { createAiFeedbackService } from './modules/ai/ai-feedback-service';
+import { createAiQualityService } from './modules/ai-quality/quality-service';
+import { createPrismaMicoAiFiles } from './modules/mico-ai/mico-ai-files';
 import { createPrismaFinalMinutesRepository } from './modules/meetings/final-minutes-repository';
 import { createPrismaMinutesSendRepository } from './modules/meetings/minutes-send-repository';
 import { createMicoAiService } from './modules/mico-ai/mico-ai-service';
@@ -2081,8 +2085,11 @@ async function main(): Promise<void> {
   jobs.every(60 * 60 * 1000, runAiModelRefresh);
   // Product-facing AI features read the same config (default chat model) and call the provider,
   // within per-user limits and each model's concurrency limit.
+  // 24 Dec 2026: usage by feature (AI Management) — counts only, no names and no text.
+  const aiFeatureUsage = createPrismaAiFeatureUsage(prisma, companyTz);
   const aiFeatureService = createAiFeatureService({
     repo: aiConfigRepository,
+    featureUsage: aiFeatureUsage,
     // "Describe it in plain English" may suggest one of the projects the person can see.
     // companies: …in the picked company, when the request has one.
     listProjectsFor: (user, pick) => projectService.listVisibleProjects(user, pick),
@@ -2103,6 +2110,22 @@ async function main(): Promise<void> {
     // 1.34.1 (review 7 Dec 2026, row 60): the day's counts in the database — a restart or a second process never resets them.
     usageStore: createPrismaAiUsageStore(prisma),
     // MICO360 AI (b10): a failure worth an admin's look reaches the Error log with its correlation and job ids.
+    logger,
+  });
+
+  // 24 Dec 2026 (AI Management): "Was this helpful?" ratings, and the quality check on a made-up company.
+  const aiFeedback = createAiFeedbackService({
+    prisma,
+    canOpen: (user, type, id) => (type === 'task' ? projectAccess.canViewTask(user.id, user.roles, id) : projectAccess.canViewProject(user.id, user.roles, id)),
+    modelName: (feature) => aiFeatureService.modelName(feature),
+  });
+  const aiQuality = createAiQualityService({
+    prisma,
+    repo: aiConfigRepository,
+    allowPrivateHosts: env.AI_ALLOW_PRIVATE_HOSTS,
+    usage: aiFeatureUsage,
+    paused: () => maintenance.paused,
+    audit: auditService,
     logger,
   });
 
@@ -2203,11 +2226,21 @@ async function main(): Promise<void> {
   const micoAiService = createMicoAiService({
     langOf: userLang.byId,
     repo: micoAiRepository,
-    tools: createMicoAiTools({ data: micoAiData, timeZone: companyTz, rules: micoAiRules, records: micoAiRecords }),
+    tools: createMicoAiTools({
+      data: micoAiData,
+      timeZone: companyTz,
+      rules: micoAiRules,
+      records: micoAiRecords,
+      // 24 Dec 2026: the words of files on tasks, and tasks near in meaning (both made further down: reached through arrows).
+      files: createPrismaMicoAiFiles(prisma, async () => (await settingsService.aiFileFeatures()).readFiles),
+      nearTasks: async (text) => ((await searchSemantic.ready()) ? (await searchSemantic.nearest(text, { limit: 300, signal: AbortSignal.timeout(8000) })).filter((n) => n.kind === 'task') : []),
+      weekStart: () => settingsService.companyWeekStart(),
+    }),
     actions: micoAiActions,
     model: {
       ready: () => aiFeatureService.chatReady(),
       chat: (req, userId) => aiFeatureService.chat(req, { userId }),
+      name: () => aiFeatureService.modelName('MICO AI'),
       startQuestion: (userId) => aiFeatureService.startMicoAiQuestion(userId),
     },
     // 1.22: each answer is a background job; the person who asked is told by the bell and a push.
@@ -4511,6 +4544,7 @@ async function main(): Promise<void> {
     auditService,
     settingsService,
     aiConfigService,
+    aiInsights: { usage: aiFeatureUsage, feedback: aiFeedback, quality: aiQuality },
     aiFeatureService,
     aiFiles: {
       service: aiFilesService,
@@ -4857,6 +4891,8 @@ async function main(): Promise<void> {
       // 1.34.1 (review 7 Dec 2026, row 60): daily AI request counts older than 35 days go too (ai/prisma-ai-usage-store).
       const aiDays = await pruneAiUsageDays(prisma, companyTz);
       if (aiDays) logger.info('AI request counts: old days removed', { rows: aiDays });
+      await aiFeatureUsage.prune();
+      await aiFeedback.prune();
     }).catch(sweepFailed('sign-in-retention', 'sign-in records clean-up'));
   jobs.every(24 * 60 * 60 * 1000, runSignInRetention);
 

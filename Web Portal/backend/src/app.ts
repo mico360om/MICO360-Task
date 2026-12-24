@@ -166,6 +166,7 @@ import type { AuditService } from './modules/audit/audit-service';
 import { registerSettingsRoutes } from './modules/settings/settings-routes';
 import { registerAboutRoutes, type AboutRouteDeps } from './modules/about/about-routes';
 import type { SettingsService } from './modules/settings/settings-service';
+import { registerAiInsightsRoutes, type AiInsightsDeps } from './modules/ai/ai-insights-routes';
 import { registerAiRoutes } from './modules/ai/ai-config-routes';
 import type { AiConfigService } from './modules/ai/ai-config-service';
 import { registerAiFeatureRoutes } from './modules/ai/ai-feature-routes';
@@ -586,6 +587,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** The running build's version and the changelog (GET /version, /releases). */
   about?: Pick<AboutRouteDeps, 'release'>;
   aiConfigService?: AiConfigService;
+  /** 24 Dec 2026: AI usage by feature, answer ratings and the quality check. */
+  aiInsights?: Omit<AiInsightsDeps, 'guard'>;
   /** Product-facing AI features (task breakdown, NL capture, project summary, priority). */
   aiFeatureService?: AiFeatureService;
   /** AI lane D (16 Dec 2026): Translate (Arabic users) and Read files — /ai/translate, /ai/files/*, minutes translation. */
@@ -1753,6 +1756,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.aiConfigService) {
         await registerAiRoutes(api, { aiConfigService: deps.aiConfigService, guard });
       }
+      if (deps.aiInsights) await registerAiInsightsRoutes(api, { ...deps.aiInsights, guard });
       if (deps.aiFeatureService) {
         await registerAiFeatureRoutes(api, { aiFeatureService: deps.aiFeatureService, guard, agendaSources: deps.meetingAgendaSources, userNames: deps.resolveUserNames, pickOf });
       }

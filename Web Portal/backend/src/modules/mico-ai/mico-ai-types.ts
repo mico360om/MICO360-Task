@@ -97,6 +97,8 @@ export interface AssistantContent {
   proposal?: ProposalDraft;
   /** The stored card of a proposal. */
   proposalId?: string;
+  /** 24 Dec 2026: the model that wrote it (for "Was this helpful?"; never sent to the page). */
+  model?: string | null;
 }
 
 /** At most this many rows of a result are kept (tables and downloads use them all). */

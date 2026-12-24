@@ -113,7 +113,7 @@ export async function registerAiMeetingRoutes(app: FastifyInstance, deps: AiMeet
       const data = job.input.data as SuggestionData;
       const { system, prompt } = actionSuggestionPrompt(data);
       const text = await deps.ai.chat(
-        { system, prompt, maxTokens: 1500, schema: ACTION_ITEMS_SCHEMA, signal, idempotencyKey: `tasks-actions-${job.id}` },
+        { system, prompt, maxTokens: 1500, schema: ACTION_ITEMS_SCHEMA, signal, idempotencyKey: `tasks-actions-${job.id}`, feature: 'meeting action items' },
         { userId: job.requestedById, roles: (job.input.roles as string[]) ?? [] },
       );
       return { items: readAiSuggestions(parseJsonObject(text), data) };
@@ -131,7 +131,7 @@ export async function registerAiMeetingRoutes(app: FastifyInstance, deps: AiMeet
       const { system, prompt } = prepBriefPrompt(facts, locale);
       // The morning sweep's jobs are the site's own (no one's daily limit); one asked for on the page counts for its asker.
       const who = job.input.morning ? undefined : { userId: job.requestedById, roles: (job.input.roles as string[]) ?? [] };
-      const text = await deps.ai.chat({ system, prompt, maxTokens: 500, schema: PREP_BRIEF_SCHEMA, signal, idempotencyKey: `tasks-brief-${job.id}`, user: job.requestedById }, who);
+      const text = await deps.ai.chat({ system, prompt, maxTokens: 500, schema: PREP_BRIEF_SCHEMA, signal, idempotencyKey: `tasks-brief-${job.id}`, user: job.requestedById, feature: 'prep brief' }, who);
       const summary = readBriefSummary(parseJsonObject(text));
       if (!summary) throw new ValidationError('The AI didn’t write a summary. The facts below are complete.');
       return { summary };
@@ -269,7 +269,7 @@ export function scheduleReader(ai: AiMeetingsAi) {
       'earliest/latest: HH:MM limits when said ("morning" = latest 12:00, "afternoon" = earliest 12:00). weekdays: 0=Sunday … 6=Saturday when said, else null.',
       'room: true when a room is wanted. equipment: what the room must have, in English single words (screen, projector, whiteboard, camera, phone). seats: when a number of seats or people is said.',
     ].join('\n');
-    const answer = await ai.chat({ system, prompt: `Request: ${text}`, maxTokens: 400, schema: SCHEDULE_REQUEST_SCHEMA, signal }, { userId: ctx.viewer.id, roles: ctx.viewer.roles });
+    const answer = await ai.chat({ system, prompt: `Request: ${text}`, maxTokens: 400, schema: SCHEDULE_REQUEST_SCHEMA, signal, feature: 'schedule a meeting' }, { userId: ctx.viewer.id, roles: ctx.viewer.roles });
     return parseJsonObject(answer);
   };
 }

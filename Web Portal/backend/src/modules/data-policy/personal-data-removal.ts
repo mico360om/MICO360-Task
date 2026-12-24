@@ -161,6 +161,7 @@ export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, 
       await tx.roomPin.deleteMany({ where: mine });
       await tx.microsoftConnection.deleteMany({ where: mine });
       await tx.micoAiChat.deleteMany({ where: mine });
+      await tx.aiFeedback.deleteMany({ where: mine }); // their ratings of AI answers
       await tx.notification.deleteMany({ where: mine });
       await tx.clientNotice.deleteMany({ where: mine });
       // Copies with their own column for the person.

@@ -8,6 +8,7 @@ import { createSafeFetch, isMico360Provider } from './ai-network';
 import { keyStatus, platformFleet, platformVersion } from './mico360-native';
 import type { RemoteModel } from './ai-model-catalog';
 import * as ops from './ai-config';
+import { setJobModel, type ModelJob } from './ai-model-jobs';
 import type {
   AiCapability,
   AiConfig,
@@ -252,6 +253,13 @@ export function createAiConfigService({
     return ops.redactConfig(config);
   }
 
+  /** 24 Dec 2026: the model of a job (short replies, writing, MICO AI); null: the same as Chat. */
+  async function setJob(job: ModelJob, modelId: string | null, actor?: AiActor) {
+    const { config } = await mutate((c) => ({ config: setJobModel(c, job, modelId), result: null }));
+    await log(actor, 'ai.job.set', job, { job, modelId });
+    return ops.redactConfig(config);
+  }
+
   // Sync / auto-detect
   /** Load a provider's models again. A failure is noted on the provider and reported. */
   async function syncProvider(id: string, actor?: AiActor) {
@@ -312,6 +320,7 @@ export function createAiConfigService({
     removeModel,
     testModel,
     setDefault,
+    setJob,
     syncProvider,
     refreshDueProviders,
   };

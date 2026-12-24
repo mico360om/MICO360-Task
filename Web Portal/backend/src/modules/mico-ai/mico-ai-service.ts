@@ -5,7 +5,7 @@ import type { Logger } from '../../lib/logger';
 import { AiCallStoppedError } from '../ai/ai-network';
 import type { AnswerSchema } from '../ai/ai-completion';
 import { MicoAiError, runTurn, type HistoryTurn, type ModelRequest } from './mico-ai-loop';
-import type { MicoAiTools } from './mico-ai-tools';
+import type { MicoAiTools, AboutRef } from './mico-ai-tools';
 import type { Viewer } from './mico-ai-data';
 import type { AnswerTable, AssistantContent, SourceRef, StoredResult } from './mico-ai-types';
 import type { ChatRecord, MessageRecord, MessageWithResults, MicoAiRepository } from './mico-ai-repository';
@@ -85,13 +85,15 @@ export interface MicoAiModel {
     req: { system: string; prompt: string; maxTokens?: number; json?: boolean; schema?: AnswerSchema; signal?: AbortSignal; onText?: (text: string) => void; idempotencyKey?: string },
     userId: string,
   ): Promise<string>;
+  /** 24 Dec 2026: the name of the model that answers now (kept with the answer, for its feedback). */
+  name?(): Promise<string | null>;
   /** A question starts: counted once against the per-minute limit; throws (429) when the minute or the day is used up. */
   startQuestion(userId: string): void | Promise<void>;
 }
 
 export interface MicoAiServiceDeps {
   repo: MicoAiRepository;
-  tools: Pick<MicoAiTools, 'catalogue' | 'run' | 'recheck'>;
+  tools: Pick<MicoAiTools, 'catalogue' | 'run' | 'recheck'> & Partial<Pick<MicoAiTools, 'about'>>;
   model: MicoAiModel;
   audit?: { record(entry: { userId: string | null; ip: string | null; module: string; action: string; entityId: string | null }): Promise<unknown> };
   timeZone: string;
@@ -139,6 +141,8 @@ export interface MessageView {
   status: 'pending' | 'done' | 'error' | 'stopped';
   text: string;
   createdAt: string;
+  /** 24 Dec 2026, a question: the task, project or meeting MICO AI was opened from. */
+  about?: StoredAbout;
   /** While pending: what MICO AI is doing. */
   step: string | null;
   /** b15, while pending: the answer's words as far as they are written (MICO360 AI's live stream). */
@@ -146,6 +150,12 @@ export interface MessageView {
   answer?: Omit<AssistantContent, 'results' | 'text' | 'proposal' | 'proposalId'> & { proposal?: ProposalView };
   error?: string;
 }
+
+/** "Ask MICO AI" on a record, as its question keeps it. */
+export interface StoredAbout extends AboutRef {
+  label: string;
+}
+const aboutOf = (m: MessageRecord): StoredAbout | undefined => (m.role === 'user' ? (m.content as { about?: StoredAbout } | null)?.about : undefined) ?? undefined;
 
 const summaryOf = (c: ChatRecord, match: string | null = null): ChatSummary => ({
   id: c.id,
@@ -280,7 +290,7 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
 
   function view(m: MessageRecord, cards?: Map<string, ProposalRecord>, working?: ReadonlySet<string>): MessageView {
     const base = { id: m.id, role: m.role, text: m.text, createdAt: m.createdAt.toISOString(), step: null as string | null };
-    if (m.role === 'user') return { ...base, status: 'done' };
+    if (m.role === 'user') return { ...base, status: 'done', ...(aboutOf(m) ? { about: aboutOf(m) } : {}) };
     if (isStale(m, working)) return { ...base, text: '', status: 'error', error: INTERRUPTED };
     if (m.status === 'PENDING') {
       const draft = (m.content as { draft?: unknown } | null)?.draft;
@@ -451,7 +461,11 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
   /** The AI's answer to a question (it calls the tools and the model; it keeps nothing). `jobId`: its background job (b2). */
   async function computeAnswer(viewer: Viewer, chat: ChatRecord, question: string, answerId: string, signal: AbortSignal, jobId?: string) {
     // The recent turns (with their results) before this question: the new question and answer are the last two.
-    const window = (await repo.recentMessages(chat.id, HISTORY_WINDOW + 2)).filter((m) => m.id !== answerId).slice(0, -1);
+    const recent = (await repo.recentMessages(chat.id, HISTORY_WINDOW + 2)).filter((m) => m.id !== answerId);
+    const window = recent.slice(0, -1);
+    // The latest record the chat was opened from: this question's, or an earlier one's ("and who is on it?") — still theirs to open.
+    const from = recent.map(aboutOf).filter((a) => !!a).pop();
+    const about = from && tools.about ? await tools.about(viewer, from) : null;
     const cards = await cardsOf(window);
     const history = window.map((m) => historyTurn(m, cards)).filter((h): h is HistoryTurn => !!h);
     const kept = window.flatMap((m) => (m.role === 'assistant' && m.status === 'DONE' ? resultsOf(m) : [])).slice(-EARLIER_RESULTS);
@@ -476,7 +490,7 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
         context: { today, todayLabel: `${weekday} ${formatDay(today)}`, timeZone, userName: (await deps.userName?.(viewer.userId)) || 'the user', lang },
         ...(actions ? { propose: (changes: Array<Record<string, unknown>>, opts: { final: boolean }) => actions.prepare(viewer, changes, opts) } : {}),
       },
-      { question, history, summary: chat.summary, earlier, signal },
+      { question, history, summary: chat.summary, earlier, about, signal },
     ).finally(() => draft.done());
     if (signal.aborted) throw new AiCallStoppedError();
     return out;
@@ -485,7 +499,8 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
 
   /** Keep an answer into the chat, once: only while it is still pending (false: it was stopped or is gone). */
   async function keepAnswer(viewer: Viewer, answerId: string, out: Answer): Promise<boolean> {
-    const { results, proposal, ...answer } = out;
+    const { results, proposal, ...said } = out;
+    const answer = { ...said, model: (await model.name?.().catch(() => null)) ?? null };
     if (proposal) {
       // The card is kept on its own (with what Undo will need); the answer keeps only its id.
       const card = await repo.createProposal({ messageId: answerId, userId: viewer.userId, items: proposal.items, note: proposal.note });
@@ -543,7 +558,7 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
    * `clientId` (1.22): the page's own id for the message. Sent again — a double click, or a resend after
    * the answer to the first send was lost — it joins the turn already asked (nothing is asked twice).
    */
-  async function ask(viewer: Viewer, chatId: string, text: string, meta: { ip?: string | null; retryOf?: string; clientId?: string } = {}): Promise<{ question: MessageView; answer: MessageView }> {
+  async function ask(viewer: Viewer, chatId: string, text: string, meta: { ip?: string | null; retryOf?: string; clientId?: string; about?: AboutRef } = {}): Promise<{ question: MessageView; answer: MessageView }> {
     const chat = await ownChat(viewer, chatId);
     const question = text.trim();
     if (!question) throw new ValidationError('Type a question first.');
@@ -556,10 +571,13 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
       if (asked) return joined(asked);
     }
     if (!(await model.ready())) throw new MicoAiNotReadyError();
+    const found = meta.about && tools.about ? await tools.about(viewer, meta.about) : null;
+    if (meta.about && !found) throw new ValidationError('You can’t open that task, project or meeting any more.');
+    const about = meta.about && found ? { type: meta.about.type, id: meta.about.id, label: found.label } : undefined;
     // The person's shared AI limit: the question counts once against the minute, up front, so nothing
     // is stored when it is used up; each AI call then counts against the day as it is made.
     await model.startQuestion(viewer.userId);
-    const turn = await repo.startTurn(chat.id, { question, step: 'Thinking…', staleBefore: staleBefore(), interrupted: { error: INTERRUPTED }, clientId: meta.clientId });
+    const turn = await repo.startTurn(chat.id, { question, step: 'Thinking…', staleBefore: staleBefore(), interrupted: { error: INTERRUPTED }, clientId: meta.clientId, about });
     if (turn === 'busy') throw new ConflictError(BUSY, 'MICO_AI_BUSY');
     if (turn.joined) return joined(turn);
     await supersede(chat.id, question, meta.retryOf).catch((err) => log('MICO AI could not replace an earlier card', err));

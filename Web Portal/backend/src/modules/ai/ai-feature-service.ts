@@ -3,6 +3,8 @@ import { markAiErrorReported } from './ai-reported';
 import { ValidationError } from '../../lib/http-errors';
 import { todayKey } from '../../lib/due-date';
 import type { AiConfigRepository } from './ai-config-repository';
+import type { AiFeatureUsage } from './ai-feature-usage';
+import { modelForFeature } from './ai-model-jobs';
 import { effectiveModel, recordOcrFallback, recordStrictJsonRefusal, recordSubstitution, strictJsonPaused, type AiConfig, type AiModel, type AiProvider } from './ai-config';
 import {
   complete,
@@ -16,7 +18,7 @@ import {
   type ProviderCallInfo,
 } from './ai-completion';
 import { embedTexts } from './ai-embeddings';
-import { AiTimeoutError, createSafeFetch, isMico360Provider } from './ai-network';
+import { AiCallStoppedError, AiTimeoutError, createSafeFetch, isMico360Provider } from './ai-network';
 import { idempotencyKey, nativeOcr, NATIVE_OCR_MAX_BYTES, NATIVE_OCR_TYPES, type OcrDocument } from './mico360-native';
 import { createWebpConverter, isWebp } from './mico360-webp';
 import { AGENDA_SCHEMA, MEETING_SCHEMA, MINUTES_SCHEMA, PRIORITY_SCHEMA, ROOM_INSIGHTS_SCHEMA, ROOM_REQUEST_SCHEMA, TASK_SCHEMA } from './ai-schemas';
@@ -54,6 +56,8 @@ export interface AiFeatureServiceDeps {
   limits?: Partial<AiUsageLimits>;
   /** 1.34.1 (review 7 Dec 2026, row 60): where the day's counts are kept (the server: the database). Default: in memory. */
   usageStore?: AiDailyUsageStore;
+  /** 24 Dec 2026: counts each call by feature and model (never its text or who asked). Absent: nothing is counted. */
+  featureUsage?: Pick<AiFeatureUsage, 'record'>;
   /** Company time zone: "today" for date parsing and the daily budget. Default Asia/Muscat. */
   timeZone?: string;
   /** Allow provider URLs on private / internal hosts (e.g. a local Ollama). Default false. */
@@ -135,6 +139,7 @@ export function createAiFeatureService({
   fetchImpl,
   limits,
   usageStore,
+  featureUsage,
   timeZone = 'Asia/Muscat',
   allowPrivateHosts = false,
   timeoutMs = COMPLETION_TIMEOUT_MS,
@@ -166,9 +171,10 @@ export function createAiFeatureService({
     return model && provider ? { model, provider, chat: { provider, modelKey: model.modelKey, parameters: model.parameters } } : null;
   };
 
-  function resolveChatModel(config: AiConfig): Found {
-    // The admin's default chat model while it is usable, otherwise the recommended one ("Automatic").
-    const out = found(config, effectiveModel(config, 'chat'));
+  function resolveChatModel(config: AiConfig, feature: string): Found {
+    // The model of the feature's job when one is chosen and usable; else the admin's default chat model
+    // while it is usable, otherwise the recommended one ("Automatic").
+    const out = found(config, modelForFeature(config, feature));
     if (!out) {
       throw new ValidationError('AI is not configured yet — an admin needs to add a provider and enable a chat model in AI Management.');
     }
@@ -243,10 +249,30 @@ export function createAiFeatureService({
   }
 
   /**
+   * Usage by feature (24 Dec 2026): `work`, counted when it ends — unless a person stopped it. Counting is
+   * never waited for and never what fails.
+   */
+  async function counted<T>(feature: string, model: string, work: () => Promise<T>): Promise<T> {
+    if (!featureUsage) return work();
+    const started = Date.now();
+    const count = (ok: boolean) => void featureUsage.record({ feature, model, ms: Date.now() - started, ok }).catch((err) => warn('AI usage by feature could not be counted', { err }));
+    try {
+      const out = await work();
+      count(true);
+      return out;
+    } catch (err) {
+      if (!(err instanceof AiCallStoppedError)) count(false);
+      throw err;
+    }
+  }
+
+  /**
    * One model call: the model's own concurrency slot and — MICO360 AI — a slot of the key's (b11); what
    * the answer says about itself is noted, and a failure worth it is logged (b10) unless `quiet`.
    */
-  async function invoke(f: Found, input: CompletionInput, opts: CompletionOptions & { feature: string; quiet?: boolean }): Promise<string> {
+  const invoke = (f: Found, input: CompletionInput, opts: CompletionOptions & { feature: string; quiet?: boolean }): Promise<string> =>
+    counted(opts.feature, f.model.modelKey, () => call(f, input, opts));
+  async function call(f: Found, input: CompletionInput, opts: CompletionOptions & { feature: string; quiet?: boolean }): Promise<string> {
     const mico = isMico360Provider(f.provider);
     const { feature, quiet, ...callOpts } = opts;
     const releaseModel = await gate.acquire(f.model.id, f.model.concurrencyLimit);
@@ -294,7 +320,7 @@ export function createAiFeatureService({
       quiet?: boolean;
     },
   ): Promise<string> {
-    const f = resolveChatModel(await repo.load());
+    const f = resolveChatModel(await repo.load(), opts.feature);
     if (requester) {
       if (opts.dailyOnly) await usage.takeDaily(requester.userId);
       else await usage.take(requester.userId);
@@ -321,6 +347,11 @@ export function createAiFeatureService({
   /** Is a chat model set up and usable? (MICO AI says so on its page before anyone types.) */
   async function chatReady(): Promise<boolean> {
     return effectiveModel(await repo.load(), 'chat') !== null;
+  }
+
+  /** The name of the model a feature uses now (kept with an answer, for its feedback). */
+  async function modelName(feature: string): Promise<string | null> {
+    return modelForFeature(await repo.load(), feature)?.modelKey ?? null;
   }
 
   /**
@@ -390,7 +421,8 @@ export function createAiFeatureService({
    * (20–90 s, its guide §7), so a cold model gets the long budget; otherwise the usual 20 seconds.
    */
   async function searchBudgetMs(): Promise<number> {
-    const f = found(await repo.load(), effectiveModel(await repo.load(), 'chat'));
+    const config = await repo.load();
+    const f = found(config, modelForFeature(config, 'AI search'));
     return f && isMico360Provider(f.provider) && isCold(f.model.id) ? AI_SEARCH_COLD_BUDGET_MS : AI_SEARCH_WARM_BUDGET_MS;
   }
 
@@ -402,7 +434,7 @@ export function createAiFeatureService({
   function warmUp(): void {
     void (async () => {
       const config = await repo.load();
-      const f = found(config, effectiveModel(config, 'chat'));
+      const f = found(config, modelForFeature(config, 'AI search'));
       if (!f || !isMico360Provider(f.provider) || !isCold(f.model.id) || now().getTime() < warmUpUntil) return;
       warmUpUntil = now().getTime() + WARM_UP_EVERY_MS;
       await invoke(f, { prompt: 'Reply with OK.', maxTokens: 1 }, { feature: 'warm-up', quiet: true, timeoutMs: COMPLETION_TIMEOUT_MS });
@@ -558,7 +590,7 @@ export function createAiFeatureService({
     const doc = isMico360Provider(f.provider) && isWebp(given.mimeType) ? await webp.readable(given) : given;
     if (isMico360Provider(f.provider) && NATIVE_OCR_TYPES.has(doc.mimeType) && doc.data.length <= NATIVE_OCR_MAX_BYTES && (ocrPausedUntil.get(f.provider.id) ?? 0) <= at) {
       try {
-        const out = await readWhole(f, doc, { language: opts.language ?? null, key: opts.key, signal: opts.signal, deadline });
+        const out = await counted('reading pictures', f.model.modelKey, () => readWhole(f, doc, { language: opts.language ?? null, key: opts.key, signal: opts.signal, deadline }));
         await noteOcrFallback(f, null);
         return { text: out.text, pages: out.pages, whole: true };
       } catch (err) {
@@ -597,7 +629,8 @@ export function createAiFeatureService({
     let releaseKey = () => {};
     try {
       if (mico) releaseKey = await keyGate.acquire(`provider:${f.provider.id}`, keyLimit(f.provider));
-      return { model: f.model.id, vectors: await embedTexts(f.chat, texts, doFetch, { allowPrivateHosts, signal: opts.signal, timeoutMs: wait }) };
+      const vectors = await counted('search by meaning', f.model.modelKey, () => embedTexts(f.chat, texts, doFetch, { allowPrivateHosts, signal: opts.signal, timeoutMs: wait }));
+      return { model: f.model.id, vectors };
     } finally {
       releaseKey();
       releaseModel();
@@ -641,9 +674,9 @@ export function createAiFeatureService({
    * guide, §5): the room a prompt has there, less some for the platform's own framing. Other providers:
    * none (their prompts are built as before).
    */
-  async function promptRoom(): Promise<number | null> {
+  async function promptRoom(feature: string): Promise<number | null> {
     const config = await repo.load();
-    const model = effectiveModel(config, 'chat');
+    const model = modelForFeature(config, feature);
     const provider = model ? config.providers.find((p) => p.id === model.providerId) : undefined;
     return provider && isMico360Provider(provider) ? CONVERSATION_LIMIT - FRAMING_ROOM : null;
   }
@@ -668,7 +701,7 @@ export function createAiFeatureService({
     // "Today" is the company-local date: before 04:00 in Muscat the UTC date is still yesterday.
     const today = input.today ?? todayKey(timeZone, now());
     const projects = await promptProjects(requester);
-    const room = await promptRoom();
+    const room = await promptRoom('describe a task');
     const instructions = [
       `Extract a single task from the user's note. Today is ${today}. Reply with ONLY JSON:`,
       '{"title": string, "description": string|null, "dueDate": string|null, "priority": "LOW"|"NORMAL"|"HIGH"|"URGENT"|null,',
@@ -710,7 +743,7 @@ export function createAiFeatureService({
   async function parseMeeting(input: { text: string; today?: string }, requester?: AiRequester): Promise<DescribedMeeting> {
     const today = input.today ?? todayKey(timeZone, now());
     const projects = await promptProjects(requester);
-    const room = await promptRoom();
+    const room = await promptRoom('describe a meeting');
     // Everyone active is checked for shared names; the first 300 (by name) are listed for the model.
     // companies: only the people the requester knows (colleagues, teammates, chat partners).
     const everyone = (listPeople ? await listPeople(requester) : [])
@@ -785,7 +818,7 @@ export function createAiFeatureService({
   async function draftAgenda(input: DraftAgendaInput, requester?: AiRequester): Promise<DraftedAgendaItem[]> {
     // On MICO360 AI (32,000 characters a conversation) long titles and names are cut and the people fit
     // the room left by everything else; other providers get the prompt as before.
-    const room = await promptRoom();
+    const room = await promptRoom('draft agenda');
     const short = room !== null;
     const title = (t: string) => (short ? cut(t, PROMPT_TITLE_CHARS) : t);
     const system = [
@@ -991,6 +1024,7 @@ export function createAiFeatureService({
     readRoomRequest,
     writeRoomInsights,
     chatReady,
+    modelName,
     chat,
     ask,
     startMicoAiQuestion,

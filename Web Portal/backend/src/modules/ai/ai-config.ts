@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isMico360Provider, validateProviderUrl } from './ai-network';
+import type { ModelJobs } from './ai-model-jobs';
 import { friendlyModelName, inferCapabilities, pickRecommended, type RemoteModel } from './ai-model-catalog';
 
 /** Capabilities a model can serve. "document" = Document Processing. */
@@ -104,6 +105,8 @@ export interface AiConfig {
   providers: AiProvider[];
   models: AiModel[];
   defaults: Partial<Record<AiCapability, string | null>>; // capability -> modelId
+  /** 24 Dec 2026: the model of a job (ai-model-jobs.ts); absent or null: the Chat model. */
+  jobs?: ModelJobs;
 }
 
 export interface Meta {
@@ -126,6 +129,7 @@ export interface RedactedConfig {
   providers: RedactedProvider[];
   models: AiModel[];
   defaults: Partial<Record<AiCapability, string | null>>;
+  jobs: ModelJobs;
   /** The model "Automatic" stands for now, per capability (see automaticModels). */
   automatic: Record<AiCapability, string | null>;
 }
@@ -144,6 +148,7 @@ export function redactConfig(config: AiConfig): RedactedConfig {
     }),
     models: config.models,
     defaults: config.defaults,
+    jobs: config.jobs ?? {},
     automatic: automaticModels(config),
   };
 }
@@ -227,6 +232,7 @@ export function removeProvider(config: AiConfig, id: string): AiConfig {
     providers: config.providers.filter((p) => p.id !== id),
     models: config.models.filter((m) => m.providerId !== id),
     defaults: clearDefaults(config.defaults, removedModelIds),
+    ...(config.jobs ? { jobs: clearDefaults(config.jobs, removedModelIds) } : {}),
   };
 }
 
@@ -284,9 +290,14 @@ export function updateModel(config: AiConfig, id: string, patch: ModelPatch, now
     ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
     updatedAt: now,
   };
-  let defaults = config.defaults;
-  if (patch.enabled === false) defaults = clearDefaults(defaults, new Set([id])); // a disabled model can't stay a default
-  return { ...config, models: config.models.map((m) => (m.id === id ? next : m)), defaults };
+  // A disabled model can't stay a default, nor a job's.
+  const off = patch.enabled === false ? new Set([id]) : new Set<string>();
+  return {
+    ...config,
+    models: config.models.map((m) => (m.id === id ? next : m)),
+    defaults: clearDefaults(config.defaults, off),
+    ...(config.jobs ? { jobs: clearDefaults(config.jobs, off) } : {}),
+  };
 }
 
 export function removeModel(config: AiConfig, id: string): AiConfig {
@@ -295,6 +306,7 @@ export function removeModel(config: AiConfig, id: string): AiConfig {
     ...config,
     models: config.models.filter((m) => m.id !== id),
     defaults: clearDefaults(config.defaults, new Set([id])),
+    ...(config.jobs ? { jobs: clearDefaults(config.jobs, new Set([id])) } : {}),
   };
 }
 
@@ -510,9 +522,9 @@ export function strictJsonPaused(provider: Pick<AiProvider, 'platform'>, nowMs: 
 }
 
 // ── small helpers ────────────────────────────────────────────────────────────
-function clearDefaults(defaults: AiConfig['defaults'], removedModelIds: Set<string>): AiConfig['defaults'] {
-  const next: AiConfig['defaults'] = { ...defaults };
-  for (const cap of Object.keys(next) as AiCapability[]) {
+function clearDefaults<K extends string>(defaults: Partial<Record<K, string | null>>, removedModelIds: Set<string>): Partial<Record<K, string | null>> {
+  const next = { ...defaults };
+  for (const cap of Object.keys(next) as K[]) {
     if (next[cap] && removedModelIds.has(next[cap] as string)) next[cap] = null;
   }
   return next;

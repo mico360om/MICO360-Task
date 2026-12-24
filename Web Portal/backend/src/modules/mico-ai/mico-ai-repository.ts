@@ -108,7 +108,7 @@ export interface MicoAiRepository {
    */
   startTurn(
     chatId: string,
-    turn: { question: string; step: string; staleBefore: Date; interrupted: unknown; clientId?: string },
+    turn: { question: string; step: string; staleBefore: Date; interrupted: unknown; clientId?: string; about?: unknown },
   ): Promise<{ question: MessageRecord; answer: MessageRecord; joined?: boolean } | 'busy'>;
   /** 1.22: the turn a page's message id was asked as in this chat (its question and answer), if any. */
   findTurn(chatId: string, clientId: string): Promise<{ question: MessageRecord; answer: MessageRecord } | null>;
@@ -287,7 +287,7 @@ export function createMemoryMicoAiRepository(
       const open = messages.filter((m) => m.chatId === chatId && m.status === 'PENDING');
       for (const m of open) if (m.updatedAt < turn.staleBefore && !working(m.id)) Object.assign(m, { status: 'ERROR', content: turn.interrupted, step: null, updatedAt: tick() });
       if (open.some((m) => m.status === 'PENDING')) return 'busy';
-      const question = insert(chatId, { role: 'user', text: turn.question, content: null, status: 'DONE' }, turn.clientId ?? null);
+      const question = insert(chatId, { role: 'user', text: turn.question, content: turn.about ? { about: turn.about } : null, status: 'DONE' }, turn.clientId ?? null);
       const answer = insert(chatId, { role: 'assistant', text: '', content: null, status: 'PENDING', step: turn.step });
       return { question: withoutResults(question), answer: withoutResults(answer) };
     },

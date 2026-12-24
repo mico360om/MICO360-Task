@@ -48,7 +48,7 @@ export function createAiProjectsJobs(deps: AiProjectsJobDeps): { status: AiJobHa
     async run(job: AiJobRecord, signal) {
       const input = job.input as unknown as StatusJobInput;
       const text = await deps.chat(
-        { system: statusSystem(input.lang), prompt: statusFactsText(input.facts), maxTokens: 1200, json: true, schema: STATUS_SCHEMA, signal, idempotencyKey: `tasks-status-${job.id}` },
+        { system: statusSystem(input.lang), prompt: statusFactsText(input.facts), maxTokens: 1200, json: true, schema: STATUS_SCHEMA, signal, idempotencyKey: `tasks-status-${job.id}`, feature: 'Team update' },
         { userId: job.requestedById },
       );
       const { report, aiParts } = acceptStatus(parseJsonObject(text), input.facts, input.lang);
@@ -62,7 +62,7 @@ export function createAiProjectsJobs(deps: AiProjectsJobDeps): { status: AiJobHa
     async run(job: AiJobRecord, signal) {
       const input = job.input as unknown as PlanJobInput;
       const text = await deps.chat(
-        { system: planSystem(input.lang), prompt: planPrompt(input.text, input.frame), maxTokens: 3000, json: true, schema: PLAN_SCHEMA, signal, idempotencyKey: `tasks-plan-${job.id}` },
+        { system: planSystem(input.lang), prompt: planPrompt(input.text, input.frame), maxTokens: 3000, json: true, schema: PLAN_SCHEMA, signal, idempotencyKey: `tasks-plan-${job.id}`, feature: 'plan from a sentence' },
         { userId: job.requestedById },
       );
       const draft = acceptPlan(parseJsonObject(text), input.text, input.frame, input.calendar, input.lang);

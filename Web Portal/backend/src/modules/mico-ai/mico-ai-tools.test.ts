@@ -27,6 +27,7 @@ describe('MICO AI tools: the catalogue', () => {
       'report_figures',
       'search_chat',
       'find_people',
+      'compare_periods',
     ]);
     for (const c of t.catalogue) {
       expect(c.name).not.toMatch(/create|update|delete|move|assign|send|set|add|remove/);

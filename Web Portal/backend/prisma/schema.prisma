@@ -259,6 +259,8 @@ model User {
   trustedBrowsers      TrustedBrowser[]
   /// 1.34.1 (review 7 Dec 2026, row 60): this person's AI requests counted per company-local day.
   aiUsageDays          AiUsageDay[]
+  aiFeedback           AiFeedback[]
+  aiQualityRuns        AiQualityRun[]
 
   /// Calendar integration (18 Dec 2026): the person's pasted Google / Outlook calendar links.
   calendarLinks CalendarLink[]
@@ -4008,6 +4010,67 @@ model ImportBatchItem {
   @@id([batchId, entityId])
   @@index([entityId])
   @@map("import_batch_items")
+}
+
+/// 24 Dec 2026: calls to the AI service per company-local day, feature and model (raw SQL: ai/ai-feature-usage).
+/// Counts only: no names, no text. Rows older than 90 days go daily.
+model AiFeatureDay {
+  day       String   @db.VarChar(10)
+  feature   String   @db.VarChar(40)
+  model     String   @db.VarChar(191)
+  calls     Int      @default(0)
+  failures  Int      @default(0)
+  /// Answered, but only after AI_SLOW_MS.
+  slow      Int      @default(0)
+  totalMs   BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@id([day, feature, model])
+  @@map("ai_feature_days")
+}
+
+/// 24 Dec 2026: "Was this helpful?" on an AI answer. The question and the answer only when the person ticked Share.
+model AiFeedback {
+  id        String   @id @default(cuid())
+  userId    String
+  feature   String   @db.VarChar(40)
+  /// A MICO AI answer's message id; a task or project id for the other features.
+  subjectId String
+  helpful   Boolean
+  reason    String?  @db.VarChar(20)
+  note      String?  @db.VarChar(500)
+  model     String?
+  shared    Boolean  @default(false)
+  question  String?  @db.Text
+  answer    String?  @db.MediumText
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, feature, userId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("ai_feedback")
+}
+
+/// 24 Dec 2026: one run of the AI quality check (made-up questions on made-up data; no company data).
+model AiQualityRun {
+  id          String    @id @default(cuid())
+  startedById String?
+  /// RUNNING, DONE, STOPPED or FAILED.
+  status      String    @db.VarChar(12)
+  models      Json
+  results     Json
+  total       Int
+  done        Int       @default(0)
+  error       String?   @db.VarChar(300)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  finishedAt  DateTime?
+  startedBy   User?     @relation(fields: [startedById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("ai_quality_runs")
 }
 
 /// 1.34.1 (review 7 Dec 2026, row 60): each person's AI requests on one company-local day (`day` is

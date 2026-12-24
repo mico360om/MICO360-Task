@@ -14,6 +14,8 @@ import { MAX_RESULT_ROWS, type ResultColumn, type ResultRow, type SourceRef, typ
 import type { AiMeetingRec, AiPersonRec, AiProjectRec, AiTaskLink, AiTaskRec, MicoAiDataPort, Viewer } from './mico-ai-data';
 import { createRuleTools, isRuleTool } from './rules/rule-tools';
 import type { MicoAiRulesPort } from './rules/rules-port';
+import { overdueAt, periodFigures, periodPair, verdict, type PeriodFigures } from './mico-ai-compare';
+import { filePassages, fileWords, type MicoAiFilesPort } from './mico-ai-files';
 import { createRecordTools, isRecordTool, type MicoAiRecordsPort } from './mico-ai-records';
 
 /**
@@ -35,8 +37,17 @@ export const TOOL_NAMES = [
   'report_figures',
   'search_chat',
   'find_people',
+  'compare_periods',
 ] as const;
-export type ToolName = (typeof TOOL_NAMES)[number];
+/** 24 Dec 2026: only when the files port is wired. */
+export const FILE_TOOL = 'read_files';
+export type ToolName = (typeof TOOL_NAMES)[number] | typeof FILE_TOOL;
+
+/** What MICO AI was opened from ("Ask MICO AI" on a task, a project or a meeting). */
+export interface AboutRef {
+  type: 'task' | 'project' | 'meeting';
+  id: string;
+}
 
 export interface MicoAiToolsDeps {
   data: MicoAiDataPort;
@@ -46,7 +57,16 @@ export interface MicoAiToolsDeps {
   rules?: MicoAiRulesPort;
   /** 21 Dec 2026: monthly reports and departments — absent: MICO AI has neither. */
   records?: MicoAiRecordsPort;
+  /** 24 Dec 2026: the words of files on tasks — absent: MICO AI has no read_files. */
+  files?: MicoAiFilesPort;
+  /** 24 Dec 2026: the tasks nearest in meaning to some words, best first (an embedding model is set up); absent: words only. */
+  nearTasks?: (text: string) => Promise<Array<{ id: string; score: number }>>;
+  /** The company's first day of the week (0 Sunday … 6 Saturday), for "this week". Absent: Sunday. */
+  weekStart?: () => Promise<number>;
 }
+
+/** Words that find this many tasks need no look by meaning. */
+const NEAR_UNDER = 25;
 
 type ToolOutput = Omit<ToolResult, 'id' | 'truncated'> & { truncated?: boolean };
 
@@ -96,6 +116,16 @@ const SCHEMAS: Record<ToolName, z.ZodType> = {
   }),
   search_chat: z.object({ text: words(200).optional(), project: words().optional(), person: words().optional(), from: day.optional(), to: day.optional() }),
   find_people: z.object({ name: words().optional(), project: words().optional() }),
+  compare_periods: z.object({
+    period: lower(['week', 'month', 'quarter']).optional(),
+    from: day.optional(),
+    to: day.optional(),
+    beforeFrom: day.optional(),
+    beforeTo: day.optional(),
+    project: words().optional(),
+    person: words().optional(),
+  }),
+  read_files: z.object({ text: words(200).optional(), task: words().optional(), project: words().optional() }),
 };
 
 const short = (v: unknown, n = 40) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -159,6 +189,16 @@ const CATALOGUE: Record<ToolName, Omit<ToolInfo, 'name'>> = {
     args: '{"name"?, "project"?: name|code|number}',
     step: () => 'Looking up people…',
   },
+  compare_periods: {
+    purpose: 'What got better or worse between two periods, and the late tasks behind it. Default: this month so far and the same days of last month.',
+    args: '{"period"?: "week"|"month"|"quarter" or "from","to","beforeFrom","beforeTo"; "project"?, "person"?}',
+    step: (a) => `Comparing the two periods${inProject(a)}…`,
+  },
+  read_files: {
+    purpose: 'What PDFs and photos attached to tasks say (invoices, quotations, reports).',
+    args: '{"text"?: words in the file or its name, "task"?: key, "project"?}',
+    step: () => 'Reading the files…',
+  },
 };
 
 // ── Columns ────────────────────────────────────────────────────────────────────
@@ -218,10 +258,11 @@ const MAX_LINKS = 10;
 const empty = (tool: string, args: Record<string, unknown>, error: string): ToolOutput => ({ tool, args, title: tool, columns: [], rows: [], total: 0, error });
 
 
-export function createMicoAiTools({ data, timeZone, now = () => new Date(), rules, records }: MicoAiToolsDeps) {
+export function createMicoAiTools({ data, timeZone, now = () => new Date(), rules, records, files, nearTasks, weekStart }: MicoAiToolsDeps) {
+  const names: ToolName[] = [...TOOL_NAMES, ...(files ? [FILE_TOOL] as const : [])];
   const ruleTools = rules ? createRuleTools({ data, rules, timeZone, now }) : null;
   const recordTools = records ? createRecordTools({ data, records }) : null;
-  const catalogue: ToolInfo[] = [...TOOL_NAMES.map((name) => ({ name, ...CATALOGUE[name] })), ...(recordTools?.catalogue ?? []), ...(ruleTools?.catalogue ?? [])];
+  const catalogue: ToolInfo[] = [...names.map((name) => ({ name, ...CATALOGUE[name] })), ...(recordTools?.catalogue ?? []), ...(ruleTools?.catalogue ?? [])];
 
   const today = () => todayKey(timeZone, now());
   const startOf = (key: string) => zonedStartOfDay(key, timeZone);
@@ -388,6 +429,16 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
   };
   const dropped = <T,>(page: { rows: T[]; total: number }, kept: T[]) => Math.max(kept.length, page.total - (page.rows.length - kept.length));
 
+  /** Tasks that fit the question's filters and are near its words in meaning, best first (never those already found by words). */
+  async function nearMeaning(text: string, fitting: AiTaskRec[], found: AiTaskRec[]): Promise<AiTaskRec[]> {
+    if (!nearTasks) return [];
+    const near = await nearTasks(text).catch(() => []);
+    const has = new Set(found.map((t) => t.id));
+    const by = new Map(fitting.map((t) => [t.id, t]));
+    const best = near[0]?.score ?? 0;
+    return near.filter((n) => n.score >= 0.3 && n.score >= best * 0.75 && by.has(n.id) && !has.has(n.id)).slice(0, 10).map((n) => by.get(n.id)!);
+  }
+
   // ── The tools ────────────────────────────────────────────────────────────────
   const run: Record<ToolName, (s: Scope, a: Record<string, unknown>) => Promise<ToolOutput>> = {
     async search_tasks(s, a) {
@@ -395,8 +446,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
       const person = a.assignee ? resolvePerson(s, a.assignee as string) : null;
       const status = (a.status as (typeof STATUS)[number] | undefined) ?? 'any';
       const q = normalizeForSearch(a.text as string | undefined);
-      const rows = (await visibleTasks(s, { projectId: project?.id, assigneeId: person?.id }, true))
-        .filter((t) => {
+      const fitting = (await visibleTasks(s, { projectId: project?.id, assigneeId: person?.id }, true)).filter((t) => {
           const done = isTaskDone({ columnCategory: t.category, completedAt: t.completedAt });
           // Task archive: found (marked) with no status or "done"; an archived task is in no open, overdue or column list.
           if (t.archivedAt && status !== 'any' && status !== 'done') return false;
@@ -412,13 +462,114 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
             const c = done && t.completedAt ? zonedDayKey(t.completedAt, timeZone) : null;
             if (!c || (a.completedFrom && c < (a.completedFrom as string)) || (a.completedTo && c > (a.completedTo as string))) return false;
           }
-          if (q && !matchesNormalized(q, t.title, t.key)) return false;
           return true;
-        })
-        .sort(byDue);
+        });
+      const rows = fitting.filter((t) => !q || matchesNormalized(q, t.title, t.key)).sort(byDue);
+      // 24 Dec 2026: also the tasks near in meaning ("problems with the pump" → "motor failure"), after those with the words.
+      const near = q && rows.length < NEAR_UNDER ? await nearMeaning(a.text as string, fitting, rows) : [];
+      const row = (t: AiTaskRec, found: string): ResultRow => {
+        const r = taskRow(s, t);
+        return near.length ? { ...r, values: { ...r.values, found } } : r;
+      };
       const label = { open: 'Open tasks', done: 'Completed tasks', overdue: 'Overdue tasks', blocked: 'Blocked tasks', in_progress: 'Tasks in progress', todo: 'To-do tasks', review: 'Tasks in review', backlog: 'Backlog tasks', any: 'Tasks' }[status];
       const title = `${label}${project ? ` in ${project.name}` : ''}${person ? ` assigned to ${nameOf(person)}` : ''}`;
-      return { tool: 'search_tasks', args: a, title, columns: TASK_COLUMNS, rows: rows.slice(0, MAX_RESULT_ROWS).map((t) => taskRow(s, t)), total: rows.length };
+      return { tool: 'search_tasks', args: a, title, columns: near.length ? [...TASK_COLUMNS, { key: 'found', label: 'Found by' }] : TASK_COLUMNS, rows: [...rows.map((t) => row(t, 'Words')), ...near.map((t) => row(t, 'Meaning'))].slice(0, MAX_RESULT_ROWS), total: rows.length + near.length, ...(near.length ? { details: { note: 'Rows found by "Meaning" don’t hold the words: use only the ones that really fit the question, and say they are related.' } } : {}) };
+    },
+
+    async compare_periods(s, a) {
+      const project = a.project ? resolveProject(s, a.project as string) : null;
+      const person = a.person ? resolvePerson(s, a.person as string) : null;
+      const mayView = await workloadPeople(s, project?.id ?? null);
+      if (person && mayView && !mayView.has(person.id)) throw new ToolProblem('Only administrators and project managers can see a colleague’s figures. You can see your own.');
+      const said = [a.from, a.to, a.beforeFrom, a.beforeTo] as Array<string | undefined>;
+      if (said.some(Boolean) && !said.every(Boolean)) throw new ToolProblem('Give all four dates (from, to, beforeFrom, beforeTo), or only "period".');
+      const pair = said[0]
+        ? { now: { from: said[0], to: said[1]! < today() ? said[1]! : today() }, before: { from: said[2]!, to: said[3]! } }
+        : periodPair((a.period as 'week' | 'month' | 'quarter' | undefined) ?? 'month', today(), weekStart ? await weekStart() : 0);
+      if (pair.now.from > pair.now.to || pair.before.from > pair.before.to) throw new ToolProblem('A period’s first day is after its last day (or it hasn’t started yet).');
+      const tasks = (await visibleTasks(s, { projectId: project?.id, assigneeId: person?.id })).filter(counted);
+      const before = periodFigures(tasks, pair.before, timeZone);
+      const after = periodFigures(tasks, pair.now, timeZone);
+      const LABELS: Array<[keyof PeriodFigures, string]> = [['completed', 'Tasks completed'], ['completedLate', 'Completed late'], ['onTimeRate', 'On-time rate (%)'], ['overdueAtEnd', 'Overdue at the end'], ['created', 'New tasks']];
+      const overdue = tasks.filter((t) => overdueAt(t, pair.now.to, timeZone));
+      const lateBy = (t: AiTaskRec) => Math.round((Date.parse(pair.now.to) - Date.parse(dueDayKey(t.dueDate, timeZone)!)) / 86_400_000);
+      const byProject = [...new Set(tasks.map((t) => t.projectId))]
+        .map((id) => ({ project: projectName(s, id), before: tasks.filter((t) => t.projectId === id && overdueAt(t, pair.before.to, timeZone)).length, now: overdue.filter((t) => t.projectId === id).length }))
+        .filter((p) => p.now > p.before)
+        .sort((x, y) => y.now - y.before - (x.now - x.before))
+        .slice(0, 5);
+      const worst = overdue.sort((x, y) => lateBy(y) - lateBy(x)).slice(0, 10);
+      const span = (p: { from: string; to: string }) => `${p.from} to ${p.to}`;
+      return {
+        tool: 'compare_periods',
+        args: a,
+        title: `${span(pair.now)} compared with ${span(pair.before)}${project ? ` · ${project.name}` : ''}${person ? ` · ${nameOf(person)}` : ''}`,
+        columns: [
+          { key: 'figure', label: 'Figure' },
+          { key: 'before', label: 'Before', kind: 'number' },
+          { key: 'now', label: 'Now', kind: 'number' },
+          { key: 'change', label: 'Change', kind: 'number' },
+          { key: 'result', label: 'Better or worse' },
+        ],
+        rows: LABELS.map(([k, label]) => ({ ref: null, values: { figure: label, before: before[k], now: after[k], change: before[k] === null || after[k] === null ? null : after[k]! - before[k]!, result: verdict(k, before[k], after[k]) } })),
+        total: LABELS.length,
+        details: {
+          why: {
+            projectsWithMoreOverdue: byProject,
+            overdueNow: worst.map((t) => ({ ref: `task:${t.id}`, key: t.key, title: clip(t.title, 100), project: t.projectName, assignees: assigneesText(s, t.assigneeIds) || 'No one', daysLate: lateBy(t), status: t.columnName || categoryLabel(t.category) })),
+          },
+          note: 'Counted with each task’s due date as it is today. Say why only from these tasks and figures; if they don’t show a reason, say so.',
+        },
+        detailRefs: worst.map(taskRef),
+      };
+    },
+
+    async read_files(s, a) {
+      if (!files || !(await files.on())) throw new ToolProblem('Reading files with AI is turned off. An administrator can turn it on in System Settings → AI.');
+      const project = a.project ? resolveProject(s, a.project as string) : null;
+      let taskId: string | undefined;
+      if (a.task) {
+        const said = String(a.task).replace(/^task:/, '');
+        const t = (await data.findTask(s.projectIds, said)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, said) : null);
+        if (!t || !(s.allowed(t.projectId) || s.ownTask(t))) throw new ToolProblem(`No task you can see matches “${said}”.`);
+        taskId = t.id;
+      }
+      const wanted = fileWords(a.text as string | undefined);
+      if (!wanted.length && !taskId && !project) throw new ToolProblem('Say which file: words from it or its name, a task, or a project.');
+      const found = (await files.find({ projectIds: s.projectIds, ...(s.ownIds !== undefined ? { own: { userId: s.viewer.userId, projectIds: s.ownIds } } : {}) }, { words: wanted, projectId: project?.id, taskId, limit: 5 })).filter((f) => s.allowed(f.task.projectId) || s.ownTask(f.task));
+      const share = found.length === 1 ? [28] : [12, 7, 4, 3, 2];
+      return {
+        tool: 'read_files',
+        args: a,
+        title: 'Files on tasks',
+        columns: [
+          { key: 'file', label: 'File' },
+          { key: 'task', label: 'Task', kind: 'key' },
+          { key: 'added', label: 'Added', kind: 'date' },
+          { key: 'amount', label: 'Amount' },
+          { key: 'read', label: 'Read' },
+        ],
+        rows: found.map((f) => ({
+          ref: { type: 'task', id: f.task.id, label: clip(`${f.task.key} · ${f.filename}`, 60), url: `?task=${f.task.id}` },
+          values: {
+            file: f.filename,
+            task: f.task.key,
+            added: zonedDayKey(f.addedAt, timeZone),
+            amount: typeof f.facts?.amount === 'number' ? `${f.facts.amount}${f.facts.currency ? ` ${f.facts.currency}` : ''}` : null,
+            read: f.text || f.facts ? 'Yes' : f.waiting ? 'Not yet' : 'No words found',
+          },
+        })),
+        total: found.length,
+        details: {
+          files: found.map((f, i) => ({
+            file: f.filename,
+            task: `${f.task.key} ${clip(f.task.title, 100)}`,
+            ...(f.facts ? { found: Object.fromEntries(Object.entries(f.facts).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length))) } : {}),
+            ...(f.text ? { text: filePassages(f.text, wanted, share[i] ?? 2) } : {}),
+          })),
+          note: found.length ? 'Name the file and its task in the answer. Give a figure only as the file writes it; if it isn’t here, say so.' : 'No file on a task you can see holds these words.',
+        },
+      };
     },
 
     async task_details(s, a) {
@@ -964,7 +1115,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
     // 17 Dec 2026: the rule lookups check the person themselves (rules/rule-tools.ts).
     if (ruleTools && isRuleTool(name)) return ruleTools.run(viewer, name, rawArgs ?? {});
     if (recordTools && isRecordTool(name)) return recordTools.run(viewer, name, rawArgs ?? {});
-    if (!(TOOL_NAMES as readonly string[]).includes(name)) return { ...empty('unknown', rawArgs, `There is no tool called “${clip(name, 60)}”.`), truncated: false };
+    if (!(names as readonly string[]).includes(name)) return { ...empty('unknown', rawArgs, `There is no tool called “${clip(name, 60)}”.`), truncated: false };
     const tool = name as ToolName;
     const parsed = SCHEMAS[tool].safeParse(rawArgs ?? {});
     if (!parsed.success) {
@@ -988,7 +1139,7 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
    */
   async function recheck(viewer: Viewer, results: StoredResult[]): Promise<StoredResult[]> {
     // Rule answers (what you may do, why) are asked again too: a role or a setting may have changed since.
-    const usable = results.filter((r) => !r.error && r.tool !== 'report_figures' && !isRuleTool(r.tool) && !isRecordTool(r.tool));
+    const usable = results.filter((r) => !r.error && !['report_figures', 'compare_periods', 'read_files'].includes(r.tool) && !isRuleTool(r.tool) && !isRecordTool(r.tool));
     if (!usable.length) return [];
     const s = await scopeOf(viewer);
     const refs = usable.flatMap((r) => [...r.rows.map((x) => x.ref), ...(r.detailRefs ?? [])]).filter((x): x is SourceRef => !!x);
@@ -1028,7 +1179,24 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
     });
   }
 
-  return { catalogue, run: runTool, recheck };
+  /** 24 Dec 2026: the record MICO AI was opened from, if this person may open it: its ref and its name for the model and the page. */
+  async function about(viewer: Viewer, a: AboutRef): Promise<{ ref: string; label: string } | null> {
+    if (a.type === 'meeting') {
+      if (!(await data.canViewMeeting(viewer, a.id))) return null;
+      const [m] = await data.meetingsByIds([a.id]);
+      return m ? { ref: `meeting:${m.id}`, label: clip(m.title, 160) } : null;
+    }
+    // Whatever company is picked: the page it was opened from is already on screen.
+    const s = await scopeOf({ ...viewer, pick: null });
+    if (a.type === 'project') {
+      const p = s.projects.find((x) => x.id === a.id) ?? (s.ownIds === null || s.ownIds?.includes(a.id) ? (await data.projects([a.id]))[0] : undefined);
+      return p ? { ref: `project:${p.id}`, label: `${clip(p.name, 140)} (${p.code})` } : null;
+    }
+    const t = (await data.findTask(s.projectIds, a.id)) ?? (s.ownIds !== undefined ? await data.findTask(s.ownIds, a.id) : null);
+    return t && t.id === a.id ? { ref: `task:${t.id}`, label: `${t.key} ${clip(t.title, 140)}` } : null;
+  }
+
+  return { catalogue, run: runTool, recheck, about };
 }
 
 export type MicoAiTools = ReturnType<typeof createMicoAiTools>;

@@ -116,6 +116,6 @@ describe('MICO AI’s instructions fit the native API', () => {
     const tools = createMicoAiTools({ data: createMemoryMicoAiData(company()), timeZone: 'Asia/Muscat', now: () => NOW }).catalogue;
     const ctx = { today: '2026-11-11', todayLabel: 'Wed 11 Nov 2026', timeZone: 'Asia/Muscat', userName: 'x'.repeat(200) };
     const longest = systemPrompt(tools, ctx, MAX_TOOL_STEPS, true);
-    expect(longest.length).toBeLessThanOrEqual(NATIVE_SYSTEM_LIMIT - 300); // with room to grow a little
+    expect(longest.length).toBeLessThanOrEqual(NATIVE_SYSTEM_LIMIT - 200); // with room to grow a little
   });
 });

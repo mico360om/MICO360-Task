@@ -98,6 +98,8 @@ export interface TurnInput {
   summary: string | null;
   /** Results found in recent turns: still citable, and usable for tables. */
   earlier: StoredResult[];
+  /** 24 Dec 2026: the task, project or meeting MICO AI was opened from ("this", "it"). */
+  about?: { ref: string; label: string } | null;
   signal: AbortSignal;
 }
 
@@ -105,9 +107,10 @@ export const MAX_TOOL_STEPS = 6;
 /**
  * The most characters one prompt (everything but the fixed rules) may have. The chat, earlier
  * results, a result already read and long details are squeezed, step by step, until it fits.
+ * 24 Dec 2026: 22,000 → 21,700 for reading files and comparing periods.
  * 17 Dec 2026: 24,000 → 22,000 to make room for the rule lookups in the fixed rules (ai-prompt-size.test.ts).
  */
-export const PROMPT_BUDGET = 22_000;
+export const PROMPT_BUDGET = 21_700;
 /** Room for the model's reply. */
 const REPLY_TOKENS = 3000;
 const MAX_TEXT = 8000;
@@ -187,7 +190,9 @@ export function systemPrompt(tools: ToolInfo[], ctx: LoopDeps['context'], maxSte
     'Rules:',
     '- Answer only from the tool results in this chat. You see only what this user is allowed to see.',
     '- Never estimate or invent numbers, names, dates, task keys or quotes. If the results don’t contain the answer, say clearly what isn’t available, set "unavailable": true, and offer what you can show instead.',
-    '- MICO360 Tasks keeps tasks, projects, meetings, minutes, action items and chat. It has no budgets, costs, invoices or salaries: say so if asked.',
+    // 24 Dec 2026: an invoice attached to a task can be read (read_files); the site itself still keeps no money figures.
+    `- MICO360 Tasks keeps tasks, projects, meetings, minutes, action items and chat. It has no budgets, costs${tools.some((t) => t.name === 'read_files') ? ' or salaries of its own: say so if asked. What an attached file says (an invoice’s amount) comes from read_files.' : ', invoices or salaries: say so if asked.'}`,
+    '- If a search finds nothing, try once more with other words for it.',
     canPropose
       ? '- You can propose changes when the user asks for them (see Changes below); you never make them yourself. You can’t delete anything.'
       : '- You are read-only. You can’t create, change or delete anything; say so if asked.',
@@ -332,6 +337,7 @@ function buildPrompt(input: TurnInput, results: ToolResult[], note: string | nul
     };
     parts.push(`Results from earlier in this chat (you may cite their refs and build tables from them by id; run a tool again for fresh data):\n${input.earlier.map(line).join('\n')}`);
   }
+  if (input.about) parts.push(`MICO AI was opened from this record; "this", "it" and "here" mean it unless the question names another:\n<data id="about" tool="about">\n${safeJson({ ref: input.about.ref, name: cut(input.about.label, 160) })}\n</data>`);
   parts.push(`The user’s question:\n${input.question}`);
   // The newest result in full; the ones the model has already read as summaries with their refs.
   if (results.length) parts.push(`Tool results for this question:\n${results.map((r, i) => resultForModel(r, q, i < results.length - 1)).join('\n')}`);

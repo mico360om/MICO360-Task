@@ -48,6 +48,7 @@ export function createPrismaAiConfigRepository(prisma: PrismaClient, opts: Prism
       providers,
       models: Array.isArray(doc.models) ? doc.models : [],
       defaults: doc.defaults && typeof doc.defaults === 'object' ? doc.defaults : {},
+      ...(doc.jobs && typeof doc.jobs === 'object' ? { jobs: doc.jobs } : {}),
     };
   }
 
