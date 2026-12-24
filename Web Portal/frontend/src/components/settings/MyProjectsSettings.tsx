@@ -1,4 +1,4 @@
-import { useMyProjectsOnly, useSetMyProjectsOnly } from '../../lib/useMyProjectsOnly';
+import { useMyProjectsOnly, useMyProjectsOnlyLoading, useSetMyProjectsOnly } from '../../lib/useMyProjectsOnly';
 import { useAuthStore } from '../../stores/auth-store';
 import { Toggle } from '../ui/Toggle';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
@@ -22,6 +22,7 @@ export const MY_PROJECTS_WORDS = {
 export function MyProjectsSettings() {
   const may = useAuthStore((s) => mayShowOwnProjectsOnly(s.user?.roles));
   const on = useMyProjectsOnly();
+  const loading = useMyProjectsOnlyLoading();
   const save = useSetMyProjectsOnly();
   if (!may) return null;
   return (
@@ -35,7 +36,7 @@ export function MyProjectsSettings() {
           <div className="text-sm font-medium text-ink">{t(MY_PROJECTS_WORDS.label)}</div>
           <div id="my-projects-hint" className="text-xs text-ink-2">{t(MY_PROJECTS_WORDS.hint)}</div>
         </div>
-        <Toggle on={save.isPending ? save.variables === true : on} onChange={() => save.mutate(!on)} label={t(MY_PROJECTS_WORDS.label)} describedBy="my-projects-hint" disabled={save.isPending} />
+        <Toggle on={save.isPending ? save.variables === true : on} onChange={() => save.mutate(!on)} label={t(MY_PROJECTS_WORDS.label)} describedBy="my-projects-hint" disabled={save.isPending || loading} />
       </div>
     </section>
   );

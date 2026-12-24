@@ -13,9 +13,23 @@ import { DATE_PREFS_KEY } from './useDatePrefs';
  * answer as the date settings (GET /users/me/preferences). Never on for anyone else.
  */
 export function useMyProjectsOnly(): boolean {
+  const { may, query } = useSetting();
+  return may && (query.data as DatePreferences | undefined)?.myProjectsOnly === true;
+}
+
+/**
+ * Still being read? Until then the switch shows off, whatever is saved: pressing it to turn it off would turn it on.
+ * So it can't be pressed yet (24 Dec 2026). A read that failed doesn't lock it.
+ */
+export function useMyProjectsOnlyLoading(): boolean {
+  const { may, query } = useSetting();
+  return may && query.isPending;
+}
+
+function useSetting() {
   const may = useAuthStore((s) => mayShowOwnProjectsOnly(s.user?.roles));
-  const { data } = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: may });
-  return may && (data as DatePreferences | undefined)?.myProjectsOnly === true;
+  const query = useQuery({ queryKey: DATE_PREFS_KEY, queryFn: () => preferencesApi(apiClient).get(), staleTime: 5 * 60_000, enabled: may });
+  return { may, query };
 }
 
 /**

@@ -61,6 +61,8 @@ let updateGate: Promise<void> | null = null;
 let myProjectsOnly = false;
 /** Set: saving the setting fails. */
 let failPreference = false;
+/** Set: reading the settings waits for this. */
+let preferenceGate: Promise<void> | null = null;
 
 beforeEach(() => {
   calls = [];
@@ -71,6 +73,7 @@ beforeEach(() => {
   updateGate = null;
   myProjectsOnly = false;
   failPreference = false;
+  preferenceGate = null;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-23T10:00:00Z'));
   vi.stubGlobal(
@@ -85,6 +88,7 @@ beforeEach(() => {
         if (failPreference) return json({ error: { code: 'INTERNAL', message: 'Something went wrong.' } }, 500);
         if (typeof body?.myProjectsOnly === 'boolean') myProjectsOnly = body.myProjectsOnly;
       }
+      if (url.endsWith('/users/me/preferences') && preferenceGate) await preferenceGate;
       if (url.endsWith('/users/me/preferences')) return json({ data: { timeZone: null, weekStart: null, myProjectsOnly } });
       // With the setting on the server lists the administrator's own projects; ?all=1 every one.
       if (url.endsWith('/projects/overview?all=1')) return json({ data: overview });
@@ -655,6 +659,21 @@ describe('ProjectsPage with “Show my projects only” (1.22)', () => {
     expect(screen.getByText('Showing only your projects')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Change “Show my projects only” in Settings' })).toHaveAttribute('href', '/settings');
     expect(where()).toBe('/projects');
+  });
+
+  it('can’t be ticked before the saved setting is known: a click meant to turn it off never turned it on again', async () => {
+    myProjectsOnly = true;
+    let open = () => {};
+    preferenceGate = new Promise((r) => { open = r; });
+    signIn(['MANAGER']);
+    renderPage();
+    const box = await screen.findByRole('checkbox', { name: 'Only my projects' });
+    expect(box).toBeDisabled();
+    await userEvent.click(box);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    open();
+    await waitFor(() => expect(box).toBeEnabled());
+    expect(box).toBeChecked();
   });
 
   it('unticking saves the setting off: every project shows, and it is still off on the next visit', async () => {

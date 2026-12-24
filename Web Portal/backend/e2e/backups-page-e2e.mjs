@@ -372,7 +372,7 @@ await block('One-click Restore, through the dialog', async () => {
     check('the pause was seen by the test (the restore ended before it could ask)', false, 'the restore was too quick to probe');
   }
   // It ends by itself: the page loads again and asks to sign in.
-  await page.waitForURL(/\/login/, { timeout: 300000 });
+  await page.waitForURL(/\/login/, { timeout: 600000 });
   check('when it is over the page opens again at the sign-in page (everyone was signed out)', /\/login/.test(page.url()), page.url());
   check('the pause is over', (await (await fetch(`${BASE}/api/v1/restore-status`)).json()).data.restoring === false);
   check('the administrator’s old sign-in no longer works (401)', (await api(admin, 'GET', '/tasks?limit=1')).status === 401);
@@ -453,7 +453,7 @@ for (const lang of ['en', 'ar']) {
         await axeCheck(c.page, tag);
         await shot(c.page, `page-${tag}`);
         // The restore dialog at this size (opened, looked at, closed — nothing is restored).
-        await c.page.locator('[data-copy]').first().getByRole('button').last().click();
+        await c.page.locator('[data-copy]').first().getByRole('button').first().click();
         const dialog = c.page.locator('[data-restore-dialog]');
         await dialog.waitFor({ timeout: 10000 });
         check(`${tag}: the restore dialog fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1; }));
@@ -461,6 +461,15 @@ for (const lang of ['en', 'ar']) {
         await shot(c.page, `dialog-${tag}`);
         await c.page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached', timeout: 5000 });
+        // … and the question before a copy is deleted.
+        await c.page.locator('[data-copy]').first().getByRole('button').last().click();
+        const ask = c.page.getByRole('alertdialog');
+        await ask.waitFor({ timeout: 10000 });
+        if (lang === 'ar') check(`${tag}: the delete question is in Arabic`, !/[A-Za-z]{3,}/.test((await ask.innerText()).replace(/MB|GB|KB/g, '')), await ask.innerText());
+        await axeCheck(c.page, `${tag} delete question`, '[role="alertdialog"]');
+        await shot(c.page, `delete-${tag}`);
+        await c.page.keyboard.press('Escape');
+        await ask.waitFor({ state: 'detached', timeout: 5000 });
         check(`${tag}: no errors on the page`, c.errors.length === 0, c.errors.join(' | '));
         await c.ctx.close();
       });

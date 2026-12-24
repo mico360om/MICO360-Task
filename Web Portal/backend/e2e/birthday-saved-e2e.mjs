@@ -60,7 +60,7 @@ const wait = (u, want) => until(async () => (await saved(u)) === want);
 const people = ['yusuf', 'omar', 'mariam'];
 await prisma.user.updateMany({ where: { username: { in: people } }, data: { birthDay: null, birthMonth: null, birthYear: null, birthdayDeclined: false, birthdayShared: true } });
 const admin = await login('admin');
-const own = {}; for (const u of people) own[u] = await login(u);
+const own = {}; for (const u of people) { own[u] = await login(u); await call(own[u], 'PUT', '/users/me/preferences', { locale: 'en' }); }
 const pick = async (root, d, m, y) => { await root.locator('select[id$="-day"]').selectOption(String(d)); await root.locator('select[id$="-month"]').selectOption(String(m)); if (y) await root.locator('input[id$="-year"]').pressSequentially(y); };
 
 // 1. My settings: chosen, then another page without pressing Save.

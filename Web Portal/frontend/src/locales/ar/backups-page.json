@@ -131,10 +131,10 @@
   "The copy of {when} is deleted.": "حُذفت نسخة {when}.",
   "{when}, {size}": "{when}، {size}",
   "Export the error log": "تصدير سجل الأخطاء",
-  "All errors, 30 days (.pdf)": "كل الأخطاء، 30 يومًا (.pdf)",
-  "All errors, 30 days (.md)": "كل الأخطاء، 30 يومًا (.md)",
-  "Only what is shown now (.pdf)": "المعروض الآن فقط (.pdf)",
-  "Only what is shown now (.md)": "المعروض الآن فقط (.md)",
+  "All errors, 30 days (.pdf)": "كل الأخطاء، 30 يومًا (‎.pdf)",
+  "All errors, 30 days (.md)": "كل الأخطاء، 30 يومًا (‎.md)",
+  "Only what is shown now (.pdf)": "المعروض الآن فقط (‎.pdf)",
+  "Only what is shown now (.md)": "المعروض الآن فقط (‎.md)",
   "Deleted a backup copy": "حذف نسخة احتياطية",
   "Exported the error log": "صدّر سجل الأخطاء"
 }

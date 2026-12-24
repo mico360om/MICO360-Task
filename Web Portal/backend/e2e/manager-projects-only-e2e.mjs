@@ -80,6 +80,7 @@ await page.screenshot({ path: `${OUT}/settings.png` });
 await page.goto(`${BASE}/projects`);
 await page.getByText('Showing only your projects').waitFor();
 const tick = page.getByRole('checkbox', { name: 'Only my projects' });
+await page.locator('[role=status], main').getByText(/^([0-9]+ projects? ·|No projects$)/).first().waitFor({ timeout: 20000 }); // the list is read
 check('the Projects page says so, ticked', await tick.isChecked());
 check('…and leaves the other project out', (await page.getByText('Contoso handover').count()) === 0);
 await page.screenshot({ path: `${OUT}/projects-on.png` });
@@ -136,6 +137,7 @@ const now = await prisma.user.findUniqueOrThrow({ where: { id: yusuf.id }, inclu
 check('… a role sent along with their own changes is never taken', now.roles.map((r) => r.role.name).join() === 'MANAGER', now.roles.map((r) => r.role.name));
 await call(boss, 'PUT', '/users/me/preferences', { myProjectsOnly: false });
 check('no page errors', errors.length === 0, errors.join(' | '));
+await call(boss, 'PUT', '/users/me/preferences', { locale: 'en' });
 await browser.close();
 await prisma.$disconnect();
 console.log(`${pass} passed, ${fail} failed`);

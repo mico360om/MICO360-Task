@@ -126,7 +126,7 @@ check('Arabic: the menu is in Arabic', items.length === 4 && items.every((x) => 
 await axe(phone, 'phone, Arabic, the menu open');
 await phone.screenshot({ path: `${OUT}/phone-ar.png` });
 await phone.keyboard.press('Escape');
-const ar = (await take(phone, /كل الأخطاء.*\(\.md\)/)).bytes.toString('utf8');
+const ar = (await take(phone, /كل الأخطاء.*\.md/)).bytes.toString('utf8');
 check('Arabic: the file’s own words are Arabic, the errors as they were', /^# [\u0600-\u06FF ]+/.test(ar) && ar.includes('Contoso slab is undefined') && !ar.includes('Latest occurrences'), ar.slice(0, 300));
 await call(admin, 'PUT', '/users/me/preferences', { locale: 'en' });
 check('no page errors', errors.length === 0, errors.join(' | '));
