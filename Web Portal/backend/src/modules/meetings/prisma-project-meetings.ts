@@ -44,10 +44,19 @@ export function createPrismaMeetingListCounts(prisma: PrismaClient) {
   };
 }
 
+/** The most that is read of each: the project page's own, unless the caller says (the project's PDF). */
+export interface ProjectMeetingsCaps {
+  past: number;
+  coming: number;
+  decisions: number;
+  actionItems: number;
+}
+const PAGE_CAPS: ProjectMeetingsCaps = { past: 200, coming: 300, decisions: 100, actionItems: 200 };
+
 /** Reads a project's meetings in a date range with their people, notes, minutes and action items. */
 export function createPrismaProjectMeetingsSource(prisma: PrismaClient) {
   return {
-    async load(projectId: string, from: Date, to: Date): Promise<ProjectMeetingsData> {
+    async load(projectId: string, from: Date, to: Date, most: ProjectMeetingsCaps = PAGE_CAPS): Promise<ProjectMeetingsData> {
       const select = {
         id: true, title: true, status: true, startAt: true, endAt: true, timeZone: true, location: true, onlineLink: true,
         recurrenceRule: true, recurrenceParentId: true, organizerId: true, recurrenceStart: true,
@@ -56,8 +65,8 @@ export function createPrismaProjectMeetingsSource(prisma: PrismaClient) {
       // (daily series) never loses its upcoming meetings to its history.
       const now = new Date();
       const [past, coming] = await Promise.all([
-        prisma.meeting.findMany({ where: { projectId, deletedAt: null, startAt: { gte: from, lt: now } }, orderBy: { startAt: 'desc' }, take: 200, select }),
-        prisma.meeting.findMany({ where: { projectId, deletedAt: null, startAt: { gte: now, lt: to } }, orderBy: { startAt: 'asc' }, take: 300, select }),
+        prisma.meeting.findMany({ where: { projectId, deletedAt: null, startAt: { gte: from, lt: now } }, orderBy: { startAt: 'desc' }, take: most.past, select }),
+        prisma.meeting.findMany({ where: { projectId, deletedAt: null, startAt: { gte: now, lt: to } }, orderBy: { startAt: 'asc' }, take: most.coming, select }),
       ]);
       const meetings = [...past.reverse(), ...coming];
       const ids = meetings.map((m) => m.id);
@@ -75,7 +84,7 @@ export function createPrismaProjectMeetingsSource(prisma: PrismaClient) {
         prisma.meetingNote.findMany({
           where: { meetingId: { in: ids }, deletedAt: null, type: 'DECISION' },
           orderBy: { createdAt: 'desc' },
-          take: 100,
+          take: most.decisions,
           select: { id: true, meetingId: true, body: true, bodyFormat: true, createdAt: true },
         }),
         prisma.meetingNote.groupBy({ by: ['meetingId'], where: { meetingId: { in: ids }, deletedAt: null }, _count: { _all: true } }),
@@ -89,7 +98,7 @@ export function createPrismaProjectMeetingsSource(prisma: PrismaClient) {
             ],
           },
           orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
-          take: 200,
+          take: most.actionItems,
           select: { id: true, meetingId: true, description: true, status: true, priority: true, dueDate: true, assigneeId: true, completedAt: true },
         }),
       ]);

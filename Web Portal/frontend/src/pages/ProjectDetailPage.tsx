@@ -1,4 +1,5 @@
 import { AskMicoAi } from '../components/mico-ai/AskMicoAi';
+import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { useOpenTask } from '../lib/useOpenTask';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -410,6 +411,8 @@ export function ProjectDetailPage() {
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
         <AskMicoAi about={{ type: 'project', id: project.id, label: project.name }} words="max-sm:sr-only" className="inline-flex flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!min-h-11" />
+        {/* The whole project as one PDF: details, every task in full, meetings, activity (24 Dec 2026). */}
+        <DownloadPdfButton make={() => projectsApi(apiClient).exportPdf(project.id)} fallbackName={`${project.code}-project.pdf`} />
         {canShare ? (
           <button
             type="button"

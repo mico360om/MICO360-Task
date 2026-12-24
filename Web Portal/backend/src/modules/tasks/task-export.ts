@@ -443,10 +443,12 @@ const PROJECT_TASK_TITLE = 12;
  * One task in full inside a project's PDF: its number and title, then the task PDF's own sections, a level lower
  * (subheadings under the task's title) and with at most `maxActivity` changes. `onTitle` runs once its title is drawn.
  */
-export function drawTaskOfProject(doc: PdfDocument, t: ProjectTaskExportData, ctx: { timeZone: string; lang?: Lang; maxActivity: number; onTitle?: () => void }): void {
+export function drawTaskOfProject(doc: PdfDocument, t: ProjectTaskExportData, ctx: { timeZone: string; lang?: Lang; maxActivity: number; first: boolean; onTitle?: () => void }): void {
   W = words(ctx.lang ?? 'en');
   // The title is never left alone at the foot of a page: the strip and the first facts come with it.
-  doc.keepTogether(doc.textHeight(t.title, { size: PROJECT_TASK_TITLE, bold: true }) + 110);
+  if (doc.remaining < doc.textHeight(t.title, { size: PROJECT_TASK_TITLE, bold: true }) + 140) doc.pageBreak();
+  // Between two tasks on a page: a rule, so it is plain where one ends.
+  else if (!ctx.first) doc.canvas(22, (p) => p.line(0, 11, p.width, 11, THREAD, { width: 0.75 }));
   doc.documentTitle(t.title, { key: t.key, size: PROJECT_TASK_TITLE });
   ctx.onTitle?.();
   if (t.archivedAt) doc.statusStrip(L('Archived on {day}', { day: day(t.archivedAt, ctx.timeZone) }));

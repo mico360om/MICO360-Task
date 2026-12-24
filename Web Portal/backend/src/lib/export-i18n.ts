@@ -8,9 +8,10 @@ import { createTranslator, type Lang, type Translator } from './i18n-core';
 import AR_MAIN from '../locales/ar/f-exports.json';
 import AR_A from '../locales/ar/f-exports-a.json';
 import AR_B from '../locales/ar/f-exports-b.json';
+import AR_PROJECT from '../locales/ar/f-exports-project.json';
 
 /** The Arabic words, from the lane's catalog files (one per group of exports). */
-const AR_EXPORTS = { ...AR_B, ...AR_A, ...AR_MAIN } as Record<string, string | { other: string }>;
+const AR_EXPORTS = { ...AR_PROJECT, ...AR_B, ...AR_A, ...AR_MAIN } as Record<string, string | { other: string }>;
 
 export type { Lang };
 

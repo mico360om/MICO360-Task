@@ -220,6 +220,8 @@ export function projectsApi(client: ApiClient) {
       return client.upload<{ data: ApiProject }>(`/projects/${id}/image`, form, opts.onProgress ? { onProgress: opts.onProgress } : undefined).then((r) => r.data);
     },
     removeImage: (id: string) => client.del<{ data: ApiProject }>(`/projects/${id}/image`).then((r) => r.data),
+    /** The whole project as one PDF (its details, every task in full, meetings, activity), named by the server. */
+    exportPdf: (id: string) => client.getBlob(`/projects/${encodeURIComponent(id)}/export.pdf`),
     /** 1.23: "Clients with access" — anyone who can see the project reads it; only administrators change it. */
     clients: (id: string) => client.get<{ data: ProjectClients }>(`/projects/${encodeURIComponent(id)}/clients`).then((r) => r.data),
   };

@@ -294,6 +294,8 @@ function loadFcmServiceAccount(source: { json: string; file: string }, onProblem
 
 import { createReportService } from './modules/reports/report-service';
 import { createPrismaTaskExportSource } from './modules/tasks/task-export';
+import { createPrismaProjectExportSource } from './modules/project-export/project-export-source';
+import { createProjectPdfRunner } from './modules/project-export/project-pdf-run';
 import { createPrismaReportDataSource } from './modules/reports/prisma-report-data-source';
 import { cachedReportData } from './modules/reports/report-scope';
 import { createSearchService, createCachedSearchDataSource } from './modules/search/search-service';
@@ -4380,6 +4382,13 @@ async function main(): Promise<void> {
     reportService,
     // Task exports (Excel / PDF) read the task with its lists in one go.
     taskExportSource: createPrismaTaskExportSource(prisma, companyTz),
+    // The whole project as a PDF: its tasks read in batches, the file laid out in a worker thread.
+    projectExport: {
+      source: createPrismaProjectExportSource(prisma, companyTz),
+      tasks: createPrismaTaskExportSource(prisma, companyTz),
+      render: createProjectPdfRunner({ onError: (err) => logger.error('project PDF: could not be made', { err }) }),
+      meetings: createPrismaProjectMeetingsSource(prisma).load,
+    },
     // The task PDF shows the task's pictures: read back from where attachments are stored, made small.
     readAttachment: async (storageKey: string) => (attachmentStorage.read ? attachmentStorage.read(storageKey) : null),
     pictureThumbnail: imageShrinker.toThumbnail,
