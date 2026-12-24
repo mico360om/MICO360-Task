@@ -4739,7 +4739,7 @@ async function main(): Promise<void> {
 
   // Self-contained installs serve the web app from this server (no nginx in front).
   if (env.WEB_ROOT) {
-    await registerWebApp(app, { root: resolve(process.cwd(), env.WEB_ROOT), downloadsDir });
+    await registerWebApp(app, { root: resolve(process.cwd(), env.WEB_ROOT), downloadsDir, siteUrl: env.APP_URL });
     logger.info('Serving the web app', { root: env.WEB_ROOT });
   }
 

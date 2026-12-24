@@ -19,6 +19,7 @@ export function SettingCardTitle({
   action,
   headingRef,
   focusable = false,
+  level: Heading = 'h3',
 }: {
   id: string;
   icon: IconName;
@@ -28,14 +29,16 @@ export function SettingCardTitle({
   headingRef?: Ref<HTMLHeadingElement>;
   /** The heading takes the keyboard when the page sends people to it (Backups, Daily email). */
   focusable?: boolean;
+  /** h2 where the card sits straight under the page's title (no section heading between them). */
+  level?: 'h2' | 'h3';
 }) {
   return (
     <div className="mb-2 flex flex-wrap items-start gap-x-3 gap-y-2">
       <SettingIcon name={icon} />
       <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 ref={headingRef} id={id} tabIndex={focusable ? -1 : undefined} className="font-display text-base font-semibold text-ink outline-none">
+        <Heading ref={headingRef} id={id} tabIndex={focusable ? -1 : undefined} className="font-display text-base font-semibold text-ink outline-none">
           {children}
-        </h3>
+        </Heading>
         {chip ? (
           <Badge tone={chip.tone} dot>
             {chip.text}

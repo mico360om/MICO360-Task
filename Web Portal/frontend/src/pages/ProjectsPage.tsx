@@ -45,6 +45,7 @@ import { StarredEmpty, StarredFilterButton, useStarredState } from '../component
 import { msg, t } from '../lib/i18n';
 
 // AI for projects (Dec 2026): "Plan with AI" — a new project from a sentence, in its own chunk.
+import { PlanButtonPlace } from '../components/ai-projects/plan-button-place';
 const PlanProjectButton = lazy(() => import('../components/ai-projects/PlanProjectButton'));
 
 /** The list as the server scopes it — and, for an administrator's untick for this visit, every project. */
@@ -244,7 +245,7 @@ export function ProjectsPage() {
         <Button onClick={() => setForm('new')} title={t('New project')} shortcut="new" className="touch-wide:!min-h-11">
           {t('+ New project')}
         </Button>
-        <Suspense fallback={null}>
+        <Suspense fallback={<PlanButtonPlace />}>
           <PlanProjectButton />
         </Suspense>
         {settingsAdmin ? (

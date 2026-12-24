@@ -108,3 +108,20 @@ describe('every page in App.tsx has a tab title (1.34.1)', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('the canonical address (25 Dec 2026)', () => {
+  it('follows the public page and is taken away on a private one', () => {
+    document.head.insertAdjacentHTML('beforeend', '<link rel="canonical" href="https://task.example/login">');
+    const canonical = () => document.head.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null;
+    // The site root: past the dashboard to the sign-in page.
+    applyPageMeta('/');
+    applyPageMeta('/dashboard');
+    expect(canonical()).toBeNull();
+    applyPageMeta('/login');
+    expect(canonical()).toBe('https://task.example/login');
+    applyPageMeta('/privacy/');
+    expect(canonical()).toBe('https://task.example/privacy');
+    applyPageMeta('/projects');
+    expect(canonical()).toBeNull();
+  });
+});

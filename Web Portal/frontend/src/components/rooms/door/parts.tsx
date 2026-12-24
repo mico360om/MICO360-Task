@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { assetUrl } from '../../../api/client';
 import type { DoorCompany, SeatingStyle } from '../../../api/rooms';
-import logo from '../../../assets/logo.png';
+import logo from '../../../assets/logo.webp';
 import { initialsColour, initialsOf, seatingWord, type Timeline } from '../door-layout';
 import { SeatingDrawing } from '../seating-styles';
 import { u } from './door-kit';

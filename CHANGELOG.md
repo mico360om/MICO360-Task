@@ -20,10 +20,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Improvements
 - **Better ready-made report templates:** the first 15 ask for more of what management needs, such as profit and cash, money owed by age, manpower, expected finish and contract changes, safety risks, and a list of next month's actions with who does them. The added questions can be left empty. Templates you already imported, and reports already written, stay as they are; import a template again to get the new version.
 - **Projects page:** tidier project cards. Names, statuses, figures, team, target date and owner line up from card to card, and a long due date is no longer cut off.
+- **Search engines and shared links:** the sign-in, privacy and terms pages now tell Google what they are, with their own title, description and address, and there is a sitemap. A link to the website shared in WhatsApp or email shows the MICO360 logo. Your projects, tasks and client pages stay private and out of search results.
+- **Faster, steadier start:** the logo is downloaded once and is about half the size, and the sign-in and Projects pages no longer jump while they load.
 
 ### Bug fixes
 - **Project cards:** the colour at the top of a card no longer sticks out past its round corners.
 - **Version history (About page):** the title of each change shows in bold instead of between star marks, and search ignores the marks.
+- **Tablets and screen readers:** easier-to-tap links on Starred and Reports, the SMS log’s tables scroll with the keyboard, and the Weather settings headings are in order.
 
 ## [1.53.0] - 2026-12-25
 

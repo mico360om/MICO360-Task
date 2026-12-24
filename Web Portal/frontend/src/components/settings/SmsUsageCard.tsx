@@ -72,7 +72,7 @@ export function SmsUsageCard() {
 
 function UsageTable({ title, rows }: { title: string; rows: SmsUsageLine[] }) {
   return (
-    <div className="min-w-0 overflow-x-auto">
+    <div className="min-w-0 overflow-x-auto" role="region" aria-label={title} tabIndex={0}>
       <table className="w-full text-sm">
         <caption className="mb-1 text-start text-sm font-medium text-ink">{title}</caption>
         <thead>

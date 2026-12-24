@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { pageHtml, publicPathOf, sitemapXml } from './public-pages.js';
 
 /**
  * The folder for the hosted APK that deploys keep: DOWNLOADS_DIR, else `downloads` beside the
@@ -163,17 +164,14 @@ export function isClientRoute(method: string, url: string): boolean {
   return !last.includes('.') || last.endsWith('.html');
 }
 
-/** Pages a search engine may list: the site root (it shows the sign-in page), sign-in, privacy and terms. */
-const INDEXABLE_PAGES = new Set(['/', '/login', '/privacy', '/terms']);
-
 /**
  * The X-Robots-Tag for a page: null for the public pages, `noindex, nofollow` for everything else —
  * the signed-in pages, and password-recovery links (/reset carries a token in its address).
  * The web app sets the same rule in its robots meta tag; deploy/ has it for nginx and Hostinger.
  */
 export function robotsTagFor(url: string): string | null {
-  const path = url.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/';
-  return INDEXABLE_PAGES.has(path) ? null : 'noindex, nofollow';
+  // The site root (it shows the sign-in page), sign-in, privacy and terms: lib/public-pages.ts.
+  return publicPathOf(url) ? null : 'noindex, nofollow';
 }
 
 /** A pre-compressed copy written by the web build (see the frontend's vite.config). */
@@ -217,8 +215,11 @@ function downloadFileOf(url: string): string | null {
  * `downloadsDir`: a folder outside the web root that deploys don't replace (on Hostinger the web
  * root is rebuilt by every Git deploy). The APK there is served at HOSTED_APK_PATH before any copy
  * in the web root; nothing else in that folder is served.
+ *
+ * `siteUrl`: the site's own address (APP_URL), for the canonical addresses, the sitemap and link previews;
+ * without it they use the address the request came to.
  */
-export async function registerWebApp(app: FastifyInstance, opts: { root: string; downloadsDir?: string }): Promise<void> {
+export async function registerWebApp(app: FastifyInstance, opts: { root: string; downloadsDir?: string; siteUrl?: string }): Promise<void> {
   const { default: fastifyStatic } = await import('@fastify/static');
   if (opts.downloadsDir) {
     const roots = [opts.downloadsDir, join(opts.root, 'downloads')];
@@ -240,11 +241,11 @@ export async function registerWebApp(app: FastifyInstance, opts: { root: string;
   // The start page names the build's asset files, so it is re-read whenever a new build replaces it:
   // a web app rebuilt in place is served at once, never an old page pointing at removed files.
   const indexFile = join(opts.root, 'index.html');
-  let index = { mtimeMs: statSync(indexFile).mtimeMs, html: readFileSync(indexFile) };
-  const indexHtml = (): Buffer => {
+  let index = { mtimeMs: statSync(indexFile).mtimeMs, html: readFileSync(indexFile, 'utf8') };
+  const indexHtml = (): string => {
     try {
       const mtimeMs = statSync(indexFile).mtimeMs;
-      if (mtimeMs !== index.mtimeMs) index = { mtimeMs, html: readFileSync(indexFile) };
+      if (mtimeMs !== index.mtimeMs) index = { mtimeMs, html: readFileSync(indexFile, 'utf8') };
     } catch {
       // Mid-deployment (the file is being replaced): keep serving the last good copy.
     }
@@ -283,10 +284,23 @@ export async function registerWebApp(app: FastifyInstance, opts: { root: string;
     return payload;
   });
 
+  const siteOf = (req: FastifyRequest): string => {
+    if (opts.siteUrl) return opts.siteUrl.replace(/\/+$/, '');
+    const host = req.headers.host;
+    return host && SAFE_HOST.test(host) ? `${req.protocol}://${host}` : '';
+  };
+  // The public pages for search engines; robots.txt is the web root's own file with the sitemap's address added.
+  app.get('/sitemap.xml', (req, reply) => reply.header('Cache-Control', 'no-cache').type('application/xml; charset=utf-8').send(sitemapXml(siteOf(req))));
+  app.get('/robots.txt', (req, reply) => {
+    const file = join(opts.root, 'robots.txt');
+    const rules = existsSync(file) ? readFileSync(file, 'utf8').trimEnd() : 'User-agent: *\nDisallow: /api/';
+    return reply.header('Cache-Control', 'no-cache').type('text/plain; charset=utf-8').send(`${rules}\n\nSitemap: ${siteOf(req)}/sitemap.xml\n`);
+  });
+
   const sendIndex = (req: FastifyRequest, reply: FastifyReply) => {
     const robots = robotsTagFor(req.url);
     if (robots) reply.header('X-Robots-Tag', robots);
-    return reply.code(200).header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(indexHtml());
+    return reply.code(200).header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(pageHtml(indexHtml(), req.url, siteOf(req)));
   };
 
   // The static wildcard would answer "/" with a directory 403.

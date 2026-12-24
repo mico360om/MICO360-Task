@@ -82,7 +82,7 @@ describe('App routing', () => {
     const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content') ?? null;
     const signedOut = renderApp('/dashboard');
     // Signed out: the visitor is on the public sign-in page.
-    expect(document.title).toBe('Sign in · MICO360 Tasks');
+    expect(document.title).toBe('Sign in · MICO360 Tasks – project & task management');
     expect(robots()).toBeNull();
     signedOut.unmount();
     useAuthStore.getState().setSession({

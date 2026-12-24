@@ -5,7 +5,6 @@ Disallow: /api/
 Disallow: /uploads/
 Disallow: /socket.io/
 Disallow: /downloads/
-Disallow: /reset
-Disallow: /forgot
-# A client page's address is its private link.
-Disallow: /client/
+# /reset, /forgot and /client/ (a client's private link) are not blocked here on purpose: they answer
+# "noindex", and a search engine must be able to read that answer to keep the address out of its results.
+# The server adds the sitemap's address below.

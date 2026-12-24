@@ -1,8 +1,9 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { aiProjectsApi } from '../../api/ai-projects';
 import { Sparkle } from './parts';
+import { PlanButtonPlace, rememberPlanButton } from './plan-button-place';
 import { t } from '../../lib/i18n';
 
 const PlanWithAiDialog = lazy(() => import('./PlanWithAiDialog'));
@@ -11,7 +12,12 @@ const PlanWithAiDialog = lazy(() => import('./PlanWithAiDialog'));
 export default function PlanProjectButton() {
   const q = useQuery({ queryKey: ['ai-projects', 'plan-ability'], queryFn: () => aiProjectsApi(apiClient).planAbilities(), staleTime: 5 * 60_000, retry: false });
   const [open, setOpen] = useState(false);
-  if (!q.data?.plan) return null;
+  const allowed = q.data?.plan;
+  useEffect(() => {
+    if (allowed !== undefined) rememberPlanButton(allowed);
+  }, [allowed]);
+  if (q.isLoading) return <PlanButtonPlace />;
+  if (!allowed) return null;
   return (
     <>
       <button

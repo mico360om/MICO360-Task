@@ -196,7 +196,7 @@ export function WeatherSettingsPage() {
       ) : (
         <div className="space-y-6">
           <section className="card card-pad" aria-labelledby="weather-switch-heading">
-            <SettingCardTitle id="weather-switch-heading" icon="weather" chip={on ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' }}>
+            <SettingCardTitle level="h2" id="weather-switch-heading" icon="weather" chip={on ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' }}>
               {t('Weather on this site')}
             </SettingCardTitle>
             {toggle.isError ? (

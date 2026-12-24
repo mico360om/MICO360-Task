@@ -263,11 +263,11 @@ await block('A. Ready-made templates: preview, Import all, published and ready t
   await page.locator('[data-ready-templates]').getByText('Arabic', { exact: true }).click();
   await until(async () => (await page.locator('[data-ready] [dir="rtl"]').count()) === 24);
   await page.getByRole('button', { name: 'Import all', exact: true }).click();
-  check('the Arabic ones too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 30)));
+  check('the Arabic ones too', !!(await until(async () => must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates').length === 48)));
   const again = must(await api(S.admin, 'POST', '/monthly-reports/templates/ready/import', { keys: ['hr'], lang: 'en' }), 'again');
   const now = must(await api(S.admin, 'GET', '/monthly-reports/templates'), 'templates');
   const first = readyTemplates.find((x) => /^hr\b/.test(x.readyKey));
-  check('importing one again makes a second copy and leaves the first as it was', now.length === 31 && again.made[0].name !== first.name && JSON.stringify(now.find((x) => x.id === first.id).sections) === JSON.stringify(first.sections), again.made[0]?.name);
+  check('importing one again makes a second copy and leaves the first as it was', now.length === 49 && again.made[0].name !== first.name && JSON.stringify(now.find((x) => x.id === first.id).sections) === JSON.stringify(first.sections), again.made[0]?.name);
   await shot(page, 'A0-ready-imported');
   await ctx.close();
 });

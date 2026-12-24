@@ -64,7 +64,7 @@ export function DepartmentReport({ filters }: { filters: ReportFilters }) {
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line last:border-0">
                 <td className="p-3 font-medium text-ink">
-                  <Link to={`/departments/${encodeURIComponent(r.id)}`} className="hover:text-brand hover:underline"><bdi>{r.active ? r.name : t('{name} (inactive)', { name: r.name })}</bdi></Link>
+                  <Link to={`/departments/${encodeURIComponent(r.id)}`} className="hover:text-brand hover:underline touch-wide:inline-flex touch-wide:items-center"><bdi>{r.active ? r.name : t('{name} (inactive)', { name: r.name })}</bdi></Link>
                   <span className="block text-xs font-normal text-ink-2">{r.companyName ?? t('Shared')}</span>
                 </td>
                 <td className="p-3 text-ink-2"><bdi>{r.heads.join(', ') || '—'}</bdi></td>

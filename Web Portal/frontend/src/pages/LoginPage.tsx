@@ -8,7 +8,7 @@ import { LoginForm } from '../features/auth/LoginForm';
 import { createApiClient, ApiError } from '../lib/api-client';
 import { useAuthStore, type Session } from '../stores/auth-store';
 import { askedTooSoon, forgetCodeStep, NEW_CODE_SENT, recallCodeStep, rememberCodeStep, RESEND_AFTER_MS, waitFromAnswer, type CodeAnswer, type CodeStep } from '../lib/login-code-step';
-import logoW from '../assets/logo-w.png';
+import logoW from '../assets/logo-w.webp';
 import { HeroField } from '../components/HeroField';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { AuthLanguageSwitch } from '../components/i18n/LanguageSwitch';
@@ -355,6 +355,7 @@ export function LoginPage() {
                 onSubmit={handleLogin}
                 onRequestCode={otpOn ? handleRequestCode : undefined}
                 onVerifyCode={otpOn ? handleVerifyCode : undefined}
+                codePending={configQ.isPending}
                 error={error}
                 errorCode={errorCode}
                 lockedForSeconds={lockedForSeconds}

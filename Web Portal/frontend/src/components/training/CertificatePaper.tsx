@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { assetUrl } from '../../api/client';
 import type { CertificateRef } from '../../api/training';
-import logo from '../../assets/logo.png';
+import logo from '../../assets/logo.webp';
 import { QrCode, qrModuleCount } from './QrCode';
 import { dayKeyIn } from '../../lib/day-words';
 import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';

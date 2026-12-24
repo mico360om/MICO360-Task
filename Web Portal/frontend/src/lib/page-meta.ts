@@ -120,11 +120,29 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/portal\/settings$/, 'Notification settings'],
 ];
 
+/** The sign-in page is the one a search engine shows people: its title says what the website is. */
+export const SIGN_IN_TITLE = 'Sign in · MICO360 Tasks – project & task management';
+
 /** The title and search-engine rule for an address (a trailing slash is ignored). */
 export function pageMetaFor(pathname: string): PageMeta {
   const path = pathname.replace(/\/+$/, '') || '/';
   const hit = PAGES.find(([pattern]) => pattern.test(path));
   return hit ? { title: hit[1], indexable: hit[2] === true } : { title: '', indexable: false };
+}
+
+/** The canonical link the server wrote into a public page (backend lib/public-pages.ts), kept while a private page shows. */
+let canonicalLink: HTMLLinkElement | null = null;
+
+/**
+ * The page's one address for search engines. The site root passes a private page on its way to the sign-in page, so
+ * the link is taken off there and put back, not lost.
+ */
+function setCanonical(path: string | null): void {
+  canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]') ?? canonicalLink;
+  if (!canonicalLink) return;
+  if (!path) return canonicalLink.remove();
+  canonicalLink.href = new URL(path, canonicalLink.href).href;
+  if (!canonicalLink.isConnected) document.head.appendChild(canonicalLink);
 }
 
 /**
@@ -133,7 +151,8 @@ export function pageMetaFor(pathname: string): PageMeta {
  */
 export function applyPageMeta(pathname: string, name?: string | null): void {
   const meta = pageMetaFor(pathname);
-  document.title = [name?.trim(), meta.title, PRODUCT_NAME].filter(Boolean).join(' · ');
+  document.title = pathname.replace(/\/+$/, '') === '/login' ? SIGN_IN_TITLE : [name?.trim(), meta.title, PRODUCT_NAME].filter(Boolean).join(' · ');
+  setCanonical(meta.indexable ? pathname.replace(/\/+$/, '') : null);
   let tag = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
   if (meta.indexable) {
     tag?.remove();

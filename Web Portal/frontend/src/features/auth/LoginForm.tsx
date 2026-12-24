@@ -24,6 +24,8 @@ export interface LoginFormProps {
   resume?: { identifier: string } | null;
   /** When another code may be asked for, as the server said (or as remembered): "Resend" waits until then. */
   waitUntil?: number | null;
+  /** The server hasn't said yet whether it can email a code: the choice's place is kept empty. */
+  codePending?: boolean;
   /** Called when the user switches auth mode or edits the email, to clear stale state. */
   onModeChange?: () => void;
   /** Route for the "Forgot password?" link shown next to "Keep me signed in". */
@@ -97,6 +99,7 @@ export function LoginForm({
   codeSent = false,
   resume = null,
   waitUntil = null,
+  codePending = false,
   onModeChange,
   forgotTo,
   canResetByEmail = true,
@@ -258,6 +261,9 @@ export function LoginForm({
             </button>
           ))}
         </div>
+      ) : codePending ? (
+        // Not known yet whether email codes are offered: their place is kept, so the form doesn't jump when they are.
+        <div aria-hidden="true" data-code-place className="h-10 rounded-xl bg-ground touch-wide:h-[3.25rem]" />
       ) : null}
 
       <div className="flex flex-col gap-1.5">
@@ -428,6 +434,8 @@ export function LoginForm({
           className="text-center text-xs font-medium text-ink-2 hover:text-brand"
         >
           {t('Trouble signing in? Get a one-time email code')}</button>
+      ) : codePending && !otpAvailable ? (
+        <div aria-hidden="true" className="h-4 touch-wide:h-11" />
       ) : null}
     </form>
   );

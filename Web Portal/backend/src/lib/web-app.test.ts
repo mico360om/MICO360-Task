@@ -317,6 +317,21 @@ describe('registerWebApp', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toMatch(/^text\/plain/);
     expect(res.body).toContain('Disallow: /api/');
+    expect(res.body).toMatch(/^Sitemap: https?:\/\/[^/]+\/sitemap\.xml$/m);
+  });
+
+  it('serves the sitemap, and the site’s own address (APP_URL) wins over the one asked for', async () => {
+    const map = await app.inject({ method: 'GET', url: '/sitemap.xml' });
+    expect(map.statusCode).toBe(200);
+    expect(map.headers['content-type']).toMatch(/^application\/xml/);
+    const own = Fastify();
+    await registerWebApp(own, { root, siteUrl: 'https://task.example/' });
+    await own.ready();
+    const get = async (url: string) => (await own.inject({ method: 'GET', url, headers: { host: 'other.example' } })).body;
+    expect(await get('/robots.txt')).toContain('Sitemap: https://task.example/sitemap.xml');
+    expect(await get('/sitemap.xml')).toContain('<loc>https://task.example/login</loc>');
+    expect(await get('/privacy')).not.toContain('other.example');
+    await own.close();
   });
 
   it('falls back to index.html for client-side routes', async () => {

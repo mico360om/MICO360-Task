@@ -1,5 +1,5 @@
-import logo from '../../assets/logo.png';
-import logoW from '../../assets/logo-w.png';
+import logo from '../../assets/logo.webp';
+import logoW from '../../assets/logo-w.webp';
 
 export interface BrandLogoProps {
   /** Its height (and any spacing): e.g. "h-9". */

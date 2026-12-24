@@ -172,9 +172,9 @@ export function StarredPage() {
           q ? (
             <EmptyState title={t('Nothing you starred matches')} description={t('Try other words, or clear the search.')} action={<Button variant="secondary" onClick={() => setText('')}>{t('Clear the search')}</Button>} />
           ) : kind === 'project' ? (
-            <EmptyState icon={<StarIcon size={24} />} title={t('No starred projects yet')} description={t('Press the star on a project to keep it here. Only you see your stars.')} action={<Link to="/projects" className={`font-semibold text-brand underline ${TOUCH_TALL}`}>{t('Open Projects')}</Link>} />
+            <EmptyState icon={<StarIcon size={24} />} title={t('No starred projects yet')} description={t('Press the star on a project to keep it here. Only you see your stars.')} action={<Link to="/projects" className={`inline-flex items-center font-semibold text-brand underline ${TOUCH_TALL}`}>{t('Open Projects')}</Link>} />
           ) : (
-            <EmptyState icon={<StarIcon size={24} />} title={t('No starred tasks yet')} description={t('Press the star on a task to keep it here, whoever it is assigned to. Only you see your stars.')} action={<Link to="/my-tasks" className={`font-semibold text-brand underline ${TOUCH_TALL}`}>{t('Open My Tasks')}</Link>} />
+            <EmptyState icon={<StarIcon size={24} />} title={t('No starred tasks yet')} description={t('Press the star on a task to keep it here, whoever it is assigned to. Only you see your stars.')} action={<Link to="/my-tasks" className={`inline-flex items-center font-semibold text-brand underline ${TOUCH_TALL}`}>{t('Open My Tasks')}</Link>} />
           )
         ) : kind === 'project' ? (
           <ul className={CARD_GRID}>

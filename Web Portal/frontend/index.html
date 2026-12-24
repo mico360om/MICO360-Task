@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#8B1E1E" />
-    <meta name="description" content="MICO360 Tasks — modern project & task management for teams." />
+    <meta name="description" content="MICO360 Tasks brings a team’s projects, tasks, Kanban boards, meetings, minutes and reports together in one place, in English and Arabic." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- iPhone and iPad: the home-screen icon (a PNG; iOS ignores an SVG), its name and the status bar
          once added to the home screen. The manifest is linked by the page itself, on staff pages only
@@ -42,16 +42,16 @@
          (lib/theme.ts stamps data-theme first thing). White-lettered logo on the dark ground. */
       @media (prefers-color-scheme: dark) {
         :root:not([data-theme='light']) #app-splash { background: #181413; }
-        :root:not([data-theme='light']) #app-splash img { content: url('/brand/logo-w.png'); }
+        :root:not([data-theme='light']) #app-splash img { content: url('/src/assets/logo-w.webp'); }
       }
       :root[data-theme='dark'] #app-splash { background: #181413; }
-      :root[data-theme='dark'] #app-splash img { content: url('/brand/logo-w.png'); }
+      :root[data-theme='dark'] #app-splash img { content: url('/src/assets/logo-w.webp'); }
     </style>
   </head>
   <body>
     <div id="root">
       <div id="app-splash" aria-label="Loading MICO360 Tasks" role="status">
-        <img src="/brand/logo.png" alt="" width="205" height="96" />
+        <img src="/src/assets/logo.webp" alt="" width="205" height="96" />
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

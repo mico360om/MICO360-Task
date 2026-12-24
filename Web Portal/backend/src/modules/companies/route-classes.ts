@@ -23,6 +23,9 @@ export type RouteClass = 'public' | 'own' | 'admin' | 'object' | 'list' | 'peopl
 export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   // ---- public ---------------------------------------------------------------------------------
   'GET /': 'public',
+  // For search engines (25 Dec 2026): the public pages' addresses and the crawling rules; no company data.
+  'GET /robots.txt': 'public',
+  'GET /sitemap.xml': 'public',
   'GET /api/v1/health': 'public',
   'GET /api/v1/config': 'public',
   'GET /releases': 'public',
