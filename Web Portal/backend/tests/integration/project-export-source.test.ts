@@ -69,7 +69,7 @@ describe('Project export source (integration)', () => {
       manager: null,
       createdBy: 'Ada Test',
       taskFields: [],
-      statuses: [{ name: 'Doing', category: 'IN_PROGRESS' }, { name: 'Finished', category: 'DONE' }],
+      statuses: [{ id: expect.any(String), name: 'Doing', category: 'IN_PROGRESS' }, { id: expect.any(String), name: 'Finished', category: 'DONE' }],
     });
     expect(await source.facts('nope')).toBeNull();
   });

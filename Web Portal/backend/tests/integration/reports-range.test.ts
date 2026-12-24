@@ -97,6 +97,6 @@ describe('Reports date range over the database (work in the period)', () => {
     expect(inspectPdf(pdf.rawPayload).pages.flat().join(' ')).toContain('Period: 1 Mar 2025 – 31 Mar 2025');
     const csv = await api.getRaw(w.as.admin, `/reports/status.csv?${MARCH}`, pick);
     expect(String(csv.headers['content-disposition'])).toContain('2025-03-01-to-2025-03-31.csv');
-    expect(csv.body).toContain('DONE,2');
+    expect(csv.body).toContain('Done,2');
   });
 });
