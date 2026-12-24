@@ -14,6 +14,8 @@ import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { instantDayText } from '../lib/i18n/day-words-l10n';
 import { msg, plural, t as tx } from '../lib/i18n';
 import { fmtDate } from '../lib/i18n/format';
+import { TaskKey } from '../components/TaskKey';
+import { WIDE_CARD_GRID } from '../lib/wide-row';
 import { fill } from '../components/i18n/fill';
 
 /**
@@ -96,8 +98,8 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
   // The site's own status chip (its colours come from the scheme): done, or still open.
   const status = <StatusPill category={b.task.done ? 'DONE' : 'TODO'} label={b.task.done ? tx('Done') : tx('Open')} />;
   return (
-    <article aria-label={name} className="rounded-xl border border-line bg-surface p-3 shadow-soft sm:p-4">
-      <div className="flex items-start gap-3">
+    <article aria-label={name} className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-3 shadow-soft transition-shadow hover:shadow-card sm:p-4">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className="mt-0.5 flex-none text-brand" aria-hidden="true">
           {isComment ? (
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
@@ -107,7 +109,7 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
             <BookmarkIcon filled size={18} />
           )}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col self-stretch">
           <Link to={{ search: openSearch }} aria-label={name} className="block rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
             {isComment ? (
               <>
@@ -125,18 +127,11 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
               </>
             ) : (
               <span className="block text-sm">
-                <span className="me-1.5 font-mono text-xs font-semibold text-ink-3">{b.task.key}</span>
-                <span dir="auto" className="font-semibold text-ink">
-                  {b.task.title}
-                </span>
+                <TaskKey value={b.task.key} className="me-2 align-middle" />
+                <bdi className="font-semibold text-ink [overflow-wrap:anywhere]">{b.task.title}</bdi>
               </span>
             )}
           </Link>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2">
-            <span dir="auto">{b.task.project.name}</span>
-            {b.task.dueDate ? <span>· {tx('Due {date}', { date: dayText(b.task.dueDate) })}</span> : null}
-            {status}
-          </div>
           {editing ? (
             <NoteEditor
               initial={b.note ?? ''}
@@ -147,13 +142,17 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
               }}
             />
           ) : b.note ? (
-            <p dir="auto" className="mt-2 rounded-lg bg-ground/70 px-2.5 py-1.5 text-sm text-ink">
+            <p className="mt-2 max-w-2xl rounded-e-lg border-s-2 border-brand/40 bg-ground/70 px-2.5 py-1.5 text-sm text-ink">
               <span className="sr-only">{tx('Your note:')}{' '}</span>
-              {b.note}
+              <bdi>{b.note}</bdi>
             </p>
           ) : null}
-        </div>
-        <div className="flex flex-none flex-col items-end gap-1 sm:flex-row sm:items-center">
+          {/* The task's facts and the card's two buttons on one line under the words, never a screen apart. */}
+          <div className="mt-auto flex max-w-2xl flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs text-ink-2">
+            {status}
+            <bdi>{b.task.project.name}</bdi>
+            {b.task.dueDate ? <span>{tx('Due {date}', { date: dayText(b.task.dueDate) })}</span> : null}
+            <span className="ms-auto flex flex-none items-center gap-1">
           {!editing ? (
             <button type="button" onClick={() => setEditing(true)} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-ground hover:text-ink touch-wide:h-11">
               {b.note ? tx('Edit note') : tx('Add note')}
@@ -161,6 +160,8 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
           ) : null}
           <button type="button" onClick={onRemove} aria-label={tx('Remove bookmark')} className="h-8 rounded-lg px-2 text-xs font-medium text-ink-2 hover:bg-danger/10 hover:text-danger touch-wide:h-11">
             {tx('Remove')}</button>
+            </span>
+          </div>
         </div>
       </div>
     </article>
@@ -253,7 +254,7 @@ export function BookmarksPage() {
     <div data-bookmarks-page className="flex w-full flex-col">
       <PageHeader eyebrow={tx('Workspace')} title={tx('Bookmarks')} subtitle={tx('The tasks and comments you saved to come back to. Only you see them.')} />
 
-      <div className="mb-4 flex flex-col gap-2">
+      <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-3">
         <input
           type="search"
           aria-label={tx('Search bookmarks')}
@@ -262,9 +263,9 @@ export function BookmarksPage() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={tx('Search by task number, title, comment or note')}
-          className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 touch-wide:h-11"
+          className="h-10 w-full rounded-lg border border-line bg-surface lg:h-9 lg:w-96 px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 touch-wide:h-11"
         />
-        <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
+        <div className="-mx-1 flex min-w-0 items-center gap-2 overflow-x-auto px-1 py-1">
           <Chips<TypeFilter> label={tx('Type')} value={type} onChange={setType} options={[{ value: '', label: msg('All types') }, { value: 'task', label: msg('Tasks') }, { value: 'comment', label: msg('Comments') }]} />
           <Chips<StatusFilter> label={tx('Status')} value={status} onChange={setStatus} options={[{ value: '', label: msg('All') }, { value: 'open', label: msg('Open') }, { value: 'done', label: msg('Done') }]} />
           <select
@@ -308,9 +309,9 @@ export function BookmarksPage() {
       {listQ.isError ? (
         <LoadError what={tx('your bookmarks')} onRetry={() => void listQ.refetch()} />
       ) : listQ.isPending ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label={tx('Loading bookmarks')}>
+        <div className={WIDE_CARD_GRID} aria-busy="true" aria-label={tx('Loading bookmarks')}>
           {[0, 1, 2].map((i) => (
-            <div key={i} className="skeleton h-20 w-full rounded-xl" />
+            <div key={i} className="skeleton h-24 w-full rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -324,7 +325,7 @@ export function BookmarksPage() {
           />
         )
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className={WIDE_CARD_GRID}>
           {items.map((b) => (
             <BookmarkItem
               key={b.id}
@@ -339,7 +340,7 @@ export function BookmarksPage() {
             />
           ))}
           {listQ.hasNextPage ? (
-            <div className="flex justify-center">
+            <div className="col-span-full flex justify-center">
               <button
                 type="button"
                 onClick={() => void listQ.fetchNextPage()}
