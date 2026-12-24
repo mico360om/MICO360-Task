@@ -686,7 +686,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                     <MicoAiMark size="lg" />
                     <h3 className="mt-4 font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">{firstName ? t('How can I help, {name}?', { name: firstName }) : t('How can I help?')}</h3>
                     {/* Redesign (24 Dec 2026): said once to the eye (the sentence); the list is for screen readers. */}
-                    <p className="mt-1.5 max-w-md text-base text-ink-2">{t('I answer from your tasks, projects, meetings, reports and team chat.')}</p>
+                    <p className="mt-1.5 max-w-xl text-base text-ink-2">{t('I answer from your tasks, projects, meetings, reports and team chat.')}</p>
                     <ul aria-label={t('MICO AI reads')} className="sr-only">
                       {SCOPE.map((s) => (
                         <li key={s}>{t(s)}</li>

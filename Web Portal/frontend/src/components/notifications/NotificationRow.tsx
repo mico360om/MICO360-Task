@@ -67,7 +67,7 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       <button type="button" data-open onClick={onOpen} className={`block w-full min-w-0 rounded text-start touch-wide:!min-h-11 [@container(min-width:60rem)]:grid [@container(min-width:60rem)]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] [@container(min-width:60rem)]:items-center [@container(min-width:60rem)]:gap-x-6`}>
         <span className="block min-w-0">
         <span className="sr-only">{t('{kind}:', { kind: kind.name })} </span>
-        <span dir="auto" className={`block text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
+        <span dir="auto" className={`block w-fit max-w-full text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}
         {n.taskKey ? (
           <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
@@ -75,7 +75,7 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
             {body ? <span dir="auto" className="min-w-0 whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span> : null}
           </span>
         ) : body ? (
-          <span dir="auto" className="mt-0.5 block whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span>
+          <span dir="auto" className="mt-0.5 block w-fit max-w-full whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span>
         ) : null}
         </span>
         {n.project ? (

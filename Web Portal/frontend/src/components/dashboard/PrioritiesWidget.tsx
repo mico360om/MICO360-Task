@@ -878,23 +878,26 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     );
 
   const title = t ? (
-    <button type="button" onClick={open!} aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })} className="flex min-w-0 items-center gap-2 text-start">
+    <button type="button" onClick={open!} aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })} className="flex min-h-6 min-w-0 items-center gap-2 text-start phone:min-h-11">
       <span className={KEY_COLUMN_WIDE}><TaskKey value={t.key} dense="compact" /></span>
       <bdi dir="auto" title={t.title} className="truncate text-sm font-medium text-ink hover:text-brand">
         {t.title}
       </bdi>
     </button>
   ) : c ? (
-    <button type="button" onClick={open!} aria-label={tx('Open {key} at “{item}”', { key: c.task.key, item: c.text })} className="flex min-w-0 items-center gap-2 text-start">
+    <button type="button" onClick={open!} aria-label={tx('Open {key} at “{item}”', { key: c.task.key, item: c.text })} className="flex min-h-6 min-w-0 items-center gap-2 text-start phone:min-h-11">
       <span className={KEY_COLUMN_WIDE}><TaskKey value={c.task.key} dense="compact" /></span>
       <bdi dir="auto" title={c.text} className="truncate text-sm font-medium text-ink hover:text-brand">
         {c.text}
       </bdi>
     </button>
   ) : a ? (
-    <p dir="auto" title={a.description} className="truncate text-sm font-medium text-ink [@container(min-width:44rem)]:ps-[5.5rem]">
-      {a.description}
-    </p>
+    // The room for the key is on a box of the page's own direction: an English title in the Arabic page stays in line.
+    <span className="flex min-w-0 [@container(min-width:44rem)]:ps-[5.5rem]">
+      <bdi dir="auto" title={a.description} className="min-w-0 truncate text-sm font-medium text-ink">
+        {a.description}
+      </bdi>
+    </span>
   ) : null;
 
   const priority = t?.priority ?? a?.priority;
@@ -912,7 +915,12 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     ) : row.reason.code === 'blocking' || row.reason.code === 'unassigned' || row.reason.code === 'blocked-status' || row.reason.code === 'team-blocked' ? (
       <span className="truncate">{reasonText(row.reason)}</span>
     ) : a ? (
-      <span className="truncate">{a.meeting ? <>{tx('Action item')} · <bdi dir="auto">{a.meeting.title}</bdi></> : tx('Action item')}</span>
+      // The name is cut in its own box: in the Arabic page an English name then loses its end, not its first words.
+      a.meeting ? (
+        <span className="flex min-w-0 gap-1"><span className="flex-none">{tx('Action item')} ·</span><bdi dir="auto" title={a.meeting.title} className="min-w-0 truncate">{a.meeting.title}</bdi></span>
+      ) : (
+        <span className="truncate">{tx('Action item')}</span>
+      )
     ) : c ? (
       <span className="truncate">
         {tx('Checklist item')}{c.listTitle ? <> · <bdi dir="auto">{c.listTitle}</bdi></> : null} · <bdi dir="auto">{c.task.title}</bdi>

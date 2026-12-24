@@ -450,6 +450,16 @@ describe('ChatPage', () => {
 });
 
 describe('ChatPage sidebar', () => {
+  it('a channel nobody has written in is one quiet line; the empty screen opens the newest unread (24 Dec 2026)', async () => {
+    inbox = [dmSummary({ unread: 2 })];
+    renderWithQuery(<ChatPage />);
+    const channel = await screen.findByRole('button', { name: /^mobile app/i });
+    expect(channel).not.toHaveTextContent('Project channel');
+    expect(within(channel).getByText('Nothing written here yet').parentElement).toHaveClass('sr-only');
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the newest unread' }));
+    expect(await screen.findByRole('heading', { name: /ada lovelace/i })).toBeInTheDocument();
+  });
+
   it('filters conversations by name as you type', async () => {
     inbox = [dmSummary()];
     renderWithQuery(<ChatPage />);

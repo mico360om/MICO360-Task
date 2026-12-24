@@ -222,7 +222,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
       <div className={wide ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,24rem)] items-start gap-5' : 'flex flex-col gap-5'} data-send-columns={wide ? 2 : 1}>
         <div className="flex min-w-0 flex-col gap-5">
           {/* ── 1. People ─────────────────────────────────────────────── */}
-          <section className="card card-pad flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-people`} data-people-step>
+          <section className="card card-pad flex min-w-0 flex-col gap-3 [container-type:inline-size]" aria-labelledby={`${id}-people`} data-people-step>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id={`${id}-people`} className="font-display text-base font-semibold text-ink">
                 <StepNumber n={1} />
@@ -234,11 +234,11 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
             </div>
             {/* One row on a wide screen: find people, narrow by company, then the actions on what is shown. */}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:gap-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:min-w-[14rem] sm:max-w-md">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:min-w-[11rem] sm:max-w-md">
                 <FieldLabel htmlFor={`${id}-search`}>{t('Search')}</FieldLabel>
                 <input id={`${id}-search`} type="search" className={fieldClass(false)} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Name or email')} />
               </div>
-              <div className="flex min-w-0 flex-col gap-1 sm:w-52">
+              <div className="flex min-w-0 flex-col gap-1 sm:w-44">
                 <FieldLabel htmlFor={`${id}-company`}>{t('Company')}</FieldLabel>
                 <select id={`${id}-company`} className={fieldClass(false)} value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
                   <option value="">{t('All my companies')}</option>
@@ -278,7 +278,7 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
             {people.isError ? (
               <LoadError what={t('people')} onRetry={() => void people.refetch()} />
             ) : (
-              <fieldset className="grid max-h-[420px] grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2 overflow-y-auto rounded-xl border border-line bg-ground/40 p-2" aria-label={t('People to appreciate')}>
+              <fieldset className="grid max-h-[420px] grid-cols-1 content-start gap-2 overflow-y-auto rounded-xl border border-line bg-ground/40 p-2 [@container(min-width:30rem)]:grid-cols-2 [@container(min-width:58rem)]:grid-cols-3" aria-label={t('People to appreciate')}>
                 {shown.length === 0 && !people.isPending ? <p className="col-span-full p-2 text-sm text-ink-2">{t('No one matches.')}</p> : null}
                 {people.isPending ? <div role="status" aria-label={t('Loading people')} className="skeleton col-span-full h-24 rounded-lg" /> : null}
                 {shown.map((p) => (
@@ -453,7 +453,7 @@ function PersonRow({ person: p, checked, onToggle }: { person: ApiAppreciationPe
       <input type="checkbox" checked={checked} onChange={onToggle} className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]" />
       <Avatar name={p.name} src={p.avatarUrl} decorative />
       <span className="flex min-w-0 flex-1 flex-col">
-      <bdi title={p.name} className="truncate font-medium text-ink">{p.name}</bdi>
+      <bdi title={p.name} className="max-w-full self-start truncate font-medium text-ink">{p.name}</bdi>
       {main ? (
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
           <span className="truncate text-xs text-ink-2" data-company-chip>

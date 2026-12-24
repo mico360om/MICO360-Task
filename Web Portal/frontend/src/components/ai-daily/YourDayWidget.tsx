@@ -144,10 +144,12 @@ function BriefBody({ brief, onOpenTask, wide }: { brief: BriefAnswer; onOpenTask
           {f.meetings.map((m) => (
             <li key={m.id} className="px-2 py-1 text-sm">
               {/* The time takes the task numbers' column, so meetings and tasks line up. */}
-              <Link to={`/meetings/${m.id}`} className="inline-flex min-h-6 max-w-full items-baseline gap-3 font-medium text-ink hover:underline">
+              <div className="flex min-w-0 items-baseline gap-1">
+              <Link to={`/meetings/${m.id}`} className="inline-flex min-h-6 min-w-0 items-baseline gap-3 font-medium text-ink hover:underline">
                 <span className={`${KEY_COLUMN} tabular-nums text-ink-2`}>{m.time}</span> <bdi dir="auto" className="min-w-0">{m.title}</bdi>
               </Link>
-              {m.location ? <span className="text-ink-2"> · <bdi dir="auto">{m.location}</bdi></span> : null}
+              {m.location ? <span className="max-w-[40%] flex-none truncate text-ink-2"> · <bdi dir="auto" title={m.location}>{m.location}</bdi></span> : null}
+              </div>
               {m.prep ? <p className="mt-0.5 ps-[5.75rem] text-xs text-ink-2"><span className="font-semibold">{tx('Prep:')}</span> <bdi dir="auto">{m.prep}</bdi></p> : null}
             </li>
           ))}
@@ -221,20 +223,17 @@ function Group({ title, tone = 'text-ink-2', children }: { title: string; tone?:
  * column (a phone, a Small widget) the project goes under the title, so neither is squeezed.
  */
 function TaskGroup({ title, tone, tasks, onOpenTask }: { title: string; tone: string; tasks: BriefTask[]; onOpenTask: (taskId: string) => void }) {
-  const late = tasks.some((t) => t.late);
   return (
     <Group title={`${title} (${tasks.length})`} tone={tone}>
       {tasks.map((t) => (
         <li
           key={t.id}
-          className={`grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-0.5 text-sm hover:bg-ground/60 ${
-            late ? '[@container(min-width:34rem)]:grid-cols-[minmax(5rem,auto)_minmax(0,3fr)_minmax(0,2fr)_6.5rem]' : '[@container(min-width:34rem)]:grid-cols-[minmax(5rem,auto)_minmax(0,3fr)_minmax(0,2fr)]'
-          }`}
+          className="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-0.5 text-sm hover:bg-ground/60 [@container(min-width:34rem)]:grid-cols-[minmax(5rem,auto)_minmax(0,3fr)_minmax(0,2fr)_6.5rem]"
         >
           <TaskKeyButton value={t.key} title={t.title} onClick={() => onOpenTask(t.id)} className="justify-self-start" />
           <button type="button" onClick={() => onOpenTask(t.id)} title={t.title} className="min-h-6 max-w-full justify-self-start truncate text-start text-ink hover:underline" dir="auto">{t.title}</button>
           {t.project ? (
-            <bdi title={t.project} className="col-start-2 row-start-2 min-w-0 truncate text-xs text-ink-2 [@container(min-width:34rem)]:col-start-3 [@container(min-width:34rem)]:row-start-1">{t.project}</bdi>
+            <bdi title={t.project} className="col-start-2 row-start-2 min-w-0 max-w-full justify-self-start truncate text-xs text-ink-2 [@container(min-width:34rem)]:col-start-3 [@container(min-width:34rem)]:row-start-1">{t.project}</bdi>
           ) : null}
           {t.late ? (
             <span className={`col-start-3 row-start-1 whitespace-nowrap text-xs font-semibold [@container(min-width:34rem)]:col-start-4 ${OVERDUE_CLASS.text}`}>

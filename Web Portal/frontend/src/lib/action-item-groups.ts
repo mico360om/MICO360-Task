@@ -39,7 +39,7 @@ export function groupActionItems<T extends Item>(items: readonly T[], timeZone: 
   return ORDER.filter((id) => by.get(id)!.length > 0).map((id) => ({
     id,
     label: LABELS[id],
-    items: [...by.get(id)!].sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '')),
+    items: [...by.get(id)!].sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '', 'en')),
   }));
 }
 

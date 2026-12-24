@@ -67,6 +67,17 @@ afterEach(() => {
   useAuthStore.setState({ user: null, isAuthenticated: false } as never);
 });
 
+describe('the people tiles (24 Dec 2026)', () => {
+  it('two, then three columns when there is room; the company is said under the name', async () => {
+    show();
+    await screen.findByText('Ali Noor');
+    expect(screen.getByRole('group', { name: 'People to appreciate' })).toHaveClass('grid-cols-1', '[@container(min-width:30rem)]:grid-cols-2', '[@container(min-width:58rem)]:grid-cols-3');
+    const name = within(row('u-ali')).getByText('Ali Noor');
+    expect(name.parentElement).toHaveClass('flex-col');
+    expect(name.parentElement).toContainElement(row('u-ali').querySelector('[data-company-chip]') as HTMLElement);
+  });
+});
+
 describe('dayShort', () => {
   it('says the day as "Thu 20 Nov"', () => {
     expect(dayShort('2026-11-19')).toBe('Thu 19 Nov');

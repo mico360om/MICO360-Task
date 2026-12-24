@@ -6,6 +6,7 @@ import { apiClient } from '../api/client';
 import { ApiError } from '../lib/api-client';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
+import { SEARCH_WIDTH } from '../lib/wide-row';
 import { fieldClass } from '../components/ui/Field';
 import { PriorityBadge } from '../components/ui/PriorityBadge';
 import { SearchIcon as SearchGlyph } from '../components/chat/icons';
@@ -104,7 +105,7 @@ export function MyActionItemsPage() {
 
       {items.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label className="relative block w-full sm:w-80">
+          <label className={`relative block ${SEARCH_WIDTH}`}>
             <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-ink-3"><SearchGlyph /></span>
             <input
               type="search"
@@ -113,7 +114,7 @@ export function MyActionItemsPage() {
               placeholder={t('Search items or meetings')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className={`${fieldClass(false)} ps-9`}
+              className={`${fieldClass(false)} w-full ps-9`}
             />
           </label>
           <p className="text-sm text-ink-2" role="status">

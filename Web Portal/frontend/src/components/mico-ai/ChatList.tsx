@@ -75,9 +75,9 @@ function ChatRow({ chat, when, active, onOpen, onRename, onDelete }: { chat: Mic
         className={`min-h-9 touch-wide:!min-h-11 min-w-0 flex-1 rounded-lg px-2.5 py-2 text-start text-sm ${active ? 'font-semibold text-ink' : 'text-ink-2 hover:text-ink'}`}
       >
         <span className="flex items-baseline gap-2">
-          <span dir="auto" title={title} className="min-w-0 flex-1 truncate">{title}</span>
+          <span dir="auto" title={title} className="min-w-0 truncate">{title}</span>
           {/* For the eye: the group's heading is read out, and the button's name stays the chat's. */}
-          <span aria-hidden="true" data-chat-when className="flex-none text-[11px] font-normal tabular-nums text-ink-2">{when}</span>
+          <span aria-hidden="true" data-chat-when className="ms-auto flex-none text-[11px] font-normal tabular-nums text-ink-2">{when}</span>
         </span>
         {chat.match ? (
           <span dir="auto" aria-hidden="true" className="mt-0.5 block truncate text-xs font-normal text-ink-3">{chat.match}</span>
