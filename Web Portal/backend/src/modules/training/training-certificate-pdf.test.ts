@@ -147,8 +147,8 @@ describe('certificate PDF: one A4 landscape page like the owner’s picture (1.2
     for (const words of ['Quiz score', '85%', 'Expires', '11 November 2027', 'Issued by', 'Tariq Training, Training manager', 'Contoso LLC', 'Completed', '2 November 2026', 'Issued', '11 November 2026']) expect(text).toContain(words);
     // Issued on another day than finished: two rows, Completed then Issued.
     expect(lineWith(buf, 'Completed and issued')).toBeUndefined();
-    // The company's logo and the signature (both the 155 px test picture); the built-in logo isn't used.
-    expect(pictureWidths(buf)).toContain(155);
+    // The company's logo and the signature (both the 372 px test picture); the built-in logo isn't used.
+    expect(pictureWidths(buf)).toContain(372);
     expect(pictureWidths(buf)).not.toContain(620);
     // The signature sits small above the Issued by row (under the row before it).
     const content = inspectPdf(buf).contents[0]!;

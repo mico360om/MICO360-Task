@@ -22,9 +22,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **MICO AI reads files:** ask about the PDFs and photos attached to tasks you can see ("What is the amount on the Fabrikam invoice?"); the answer names the file it came from.
 - **MICO AI finds tasks by meaning:** "problems with the pump" also finds "motor failure", when an embedding model is set in AI Management.
 - **MICO AI compares periods:** "What got worse since last month, and why?" compares two periods and names the tasks behind the change.
+- **Error Log export (administrators):** download all errors, or only the ones shown now, as a PDF or a text (.md) file.
+- **Delete a backup copy by hand (Backups page):** remove a copy you no longer need. The only good copy can't be deleted, and a copy in Google Drive stays there.
 - **"Ask MICO AI" on tasks, projects and meetings:** opens a new chat that already knows which one you mean, with fitting questions to start from.
 
 ### Improvements
+- **All exported files reviewed and tidied:** **Excel** — long titles and filter lines are no longer cut off, number headings sit above their numbers, dates read "24 Dec 2026" and sort as real dates everywhere, and printed sheets are A4 with page numbers. **CSV** — the first row and the statuses are in plain words, in your language, instead of program names. **PDF** — a sharper logo, dates lined up with their headings, the management report's contents on its first page, a tidier room report, and wider cards on a board with few columns.
 - **"Show my projects only" for Managers:** a Manager can now turn it on or off, as an administrator can: in Settings → Projects, or with "Only my projects" on the Projects page. When it is on, their lists, Management, Workload, Reports, search and MICO AI show only the projects they own, manage or are on the team of; when it is off, every project of their companies, as before. Their own tasks always show, and any project of theirs still opens by its link. It is off until someone turns it on. An administrator can also set it for a Manager in Manage account.
 
 ## [1.52.1] - 2026-12-24
