@@ -183,12 +183,12 @@ function grid(doc: PdfDocument, opts: { view: View; from: string; to: string; to
 }
 
 /** One more line of a name inside its chip. */
-const CHIP_LINE = 9;
+const CHIP_LINE = 11;
 
 /** Draws an item's chip and answers its height. */
 function chip(p: PdfPainter, x: number, y: number, w: number, c: Chip, lines = 1): number {
   // As tall as its own name needs: a short name keeps a one-line chip.
-  const h = lines > 1 ? Math.min(10 + (lines - 1) * CHIP_LINE, Math.max(10, p.textHeight(c.label, { size: TYPE.label, maxWidth: w - 6, maxLines: lines }) + 1)) : 10;
+  const h = lines > 1 ? Math.min(10 + (lines - 1) * CHIP_LINE, Math.max(10, p.textHeight(c.label, { size: TYPE.label, maxWidth: w - 6, maxLines: lines }) + 3)) : 10;
   p.rect(x, y, w, h, c.soft, { radius: 2, ...(c.dashed ? { stroke: c.fill, dash: 1.5 } : {}) });
   p.rect(x, y, 2, h, c.fill);
   if (lines > 1) p.lines(x + 4, y + 0.5, c.label, { size: TYPE.label, color: c.text, maxWidth: w - 6, maxLines: lines });
