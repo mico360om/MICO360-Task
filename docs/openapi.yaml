@@ -616,6 +616,17 @@ paths:
       parameters: [ { name: id, in: path, required: true, schema: { type: string } }, { name: X-Client-Id, in: header, required: false, schema: { type: string, maxLength: 40 } } ]
       requestBody: { content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
       responses: { '200': { description: The same file sent again (X-Client-Id) }, '201': { description: Created }, '400': { description: Too large / disallowed / spoofed type }, '409': { description: CLIENT_ID_IN_USE } }
+  /projects/{id}/export.pdf:
+    get:
+      summary: >-
+        The whole project as one PDF - its details, every task in full, meetings, inspections, KPIs and activity,
+        as this reader sees them. Anyone who can open the project may export it. Limits - docs/PROJECT-PDF.md.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: 'File download named after the project, e.g. cnt-cooling-plant-project.pdf' }
+        '404': { description: No such project, or not visible to you }
+        '429': { description: EXPORT_BUSY (the caller's last one is still being made) / RATE_LIMITED (5 a minute) }
+        '503': { description: PDF_FAILED (try again) }
   /tasks/{id}/export.xlsx:
     get:
       summary: >-

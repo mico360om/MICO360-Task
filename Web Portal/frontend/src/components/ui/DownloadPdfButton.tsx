@@ -16,9 +16,9 @@ function reasonOf(err: unknown): string {
  * Kanban Board, My Tasks): asks the server for a PDF of what the page shows (`make` sends the page's
  * current filters) and saves it under the name the server gives it. "Preparing…" while it is made; a
  * failure is a toast at the foot of the window. On a phone it is an icon button, 44 px, with its label
- * for screen readers.
+ * for screen readers. `icon="file"` draws a page with the arrow, where another download-like icon stands beside it.
  */
-export function DownloadPdfButton({ make, fallbackName, disabled = false }: { make: () => Promise<Blob>; fallbackName: string; disabled?: boolean }) {
+export function DownloadPdfButton({ make, fallbackName, disabled = false, icon = 'arrow' }: { make: () => Promise<Blob>; fallbackName: string; disabled?: boolean; icon?: 'arrow' | 'file' }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -64,7 +64,7 @@ export function DownloadPdfButton({ make, fallbackName, disabled = false }: { ma
           </svg>
         ) : (
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+            <path d={icon === 'file' ? 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 11v6M9.5 14.5 12 17l2.5-2.5' : 'M12 3v12M7 10l5 5 5-5M5 21h14'} />
           </svg>
         )}
         <span className="max-sm:sr-only">{label}</span>

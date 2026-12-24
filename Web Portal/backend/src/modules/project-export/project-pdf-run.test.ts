@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { readPdfText } from '../../lib/pdf-read-text';
 import { configureBrand, DEFAULT_BRAND } from '../email/brand';
 import { projectPdf } from './project-export';
-import { context, fullTask, project } from './project-export-fixture';
+import { context, fullTask, project } from './project-export.fixture';
 import { createProjectPdfRunner } from './project-pdf-run';
 
 const textOf = (pdf: Buffer) => readPdfText(pdf).text;

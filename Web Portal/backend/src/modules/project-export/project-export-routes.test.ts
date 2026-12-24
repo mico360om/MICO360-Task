@@ -5,7 +5,7 @@ import { HttpError } from '../../lib/http-errors';
 import type { AuthGuard } from '../auth/auth-guard';
 import { registerProjectExportRoutes, withProjectPictures, type ProjectExportRouteDeps } from './project-export-routes';
 import type { ProjectExportData } from './project-export';
-import { fullTask, taskRow } from './project-export-fixture';
+import { fullTask, taskRow } from './project-export.fixture';
 import type { ActivityRecord } from '../activity/activity-repository';
 
 // The whole project's PDF: the page's own routes are stand-ins here; what reaches the PDF is what is checked.

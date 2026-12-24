@@ -4,7 +4,7 @@ import { inspectPdf } from '../../lib/pdf-inspect';
 import { buildProjectMeetingsOverview } from '../meetings/project-meetings';
 import type { InspectionListItem } from '../inspections/inspection-views';
 import { MAX_TASK_ACTIVITY, projectPdf } from './project-export';
-import { context, fullTask, project, taskRow } from './project-export-fixture';
+import { context, fullTask, project, taskRow } from './project-export.fixture';
 
 const pagesOf = (pdf: Buffer): string[][] => inspectPdf(pdf).pages;
 const textOf = (pdf: Buffer): string[] => pagesOf(pdf).flat();

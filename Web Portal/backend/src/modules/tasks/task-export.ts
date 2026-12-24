@@ -449,7 +449,8 @@ export function drawTaskOfProject(doc: PdfDocument, t: ProjectTaskExportData, ct
   if (doc.remaining < doc.textHeight(t.title, { size: PROJECT_TASK_TITLE, bold: true }) + 140) doc.pageBreak();
   // Between two tasks on a page: a rule, so it is plain where one ends.
   else if (!ctx.first) doc.canvas(22, (p) => p.line(0, 11, p.width, 11, THREAD, { width: 0.75 }));
-  doc.documentTitle(t.title, { key: t.key, size: PROJECT_TASK_TITLE });
+  // In an Arabic file every task starts at the right, whatever its title is written in ('left' is mirrored).
+  doc.documentTitle(t.title, { key: t.key, size: PROJECT_TASK_TITLE, ...(W.lang === 'ar' ? { align: 'left' as const } : {}) });
   ctx.onTitle?.();
   if (t.archivedAt) doc.statusStrip(L('Archived on {day}', { day: day(t.archivedAt, ctx.timeZone) }));
   drawTaskSections(doc, t, ctx.timeZone, { maxActivity: ctx.maxActivity });

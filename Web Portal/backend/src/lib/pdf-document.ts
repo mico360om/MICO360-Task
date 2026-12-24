@@ -892,9 +892,9 @@ export class PdfDocument {
    * The document's own title under the header (a task's, a meeting's, an inspection's): 15.5 pt,
    * with its number (a task's key) just above it in 9 pt. A long title wraps (never cut).
    */
-  documentTitle(title: string, options: { key?: string; direction?: TextDirection; size?: number } = {}): this {
-    if (options.key) this.text(options.key, { bold: true, size: 9, color: this.pal.brand, direction: 'ltr' });
-    this.text(title, { bold: true, size: Math.min(TYPE.title, Math.max(12, options.size ?? TYPE.title)), color: this.pal.ink, direction: options.direction, gap: PDF_STANDARD.space.m });
+  documentTitle(title: string, options: { key?: string; direction?: TextDirection; size?: number; align?: TextAlign } = {}): this {
+    if (options.key) this.text(options.key, { bold: true, size: 9, color: this.pal.brand, direction: 'ltr', align: options.align });
+    this.text(title, { bold: true, size: Math.min(TYPE.title, Math.max(12, options.size ?? TYPE.title)), color: this.pal.ink, direction: options.direction, align: options.align, gap: PDF_STANDARD.space.m });
     return this;
   }
 

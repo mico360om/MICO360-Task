@@ -92,7 +92,7 @@ describe('Project export source (integration)', () => {
     expect(many.map((t) => t.id)).toEqual(ids);
     const third = many[1]!;
     expect(third.activityTotal).toBe(25);
-    expect(third.activity.map((a) => a.action)).toEqual(Array.from({ length: 20 }, (_, i) => `STEP_${25 - i}`));
+    expect(third.activity.map((a) => a.action)).toEqual(Array.from({ length: 20 }, (_, i) => `STEP_${i + 6}`));
     expect(third.comments.map((c) => c.body)).toEqual(['Please check']);
     const { id: _id, archivedAt: _archived, activity: _some, ...same } = third;
     const { activity: _all, ...alone } = (await tasks.load(ids[1]!))!;

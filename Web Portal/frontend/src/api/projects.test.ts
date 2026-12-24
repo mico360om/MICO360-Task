@@ -26,4 +26,11 @@ describe('projectsApi', () => {
     await projectsApi(client).create({ code: 'MICO', name: 'MICO360' });
     expect(calls[0]).toMatchObject({ method: 'POST', path: '/projects', body: { code: 'MICO', name: 'MICO360' } });
   });
+
+  it('exportPdf() asks for the whole project as a PDF', async () => {
+    const asked: string[] = [];
+    const client = { getBlob: async (path: string) => (asked.push(path), new Blob(['%PDF'])) } as unknown as ApiClient;
+    expect(await projectsApi(client).exportPdf('p/1')).toBeInstanceOf(Blob);
+    expect(asked).toEqual(['/projects/p%2F1/export.pdf']);
+  });
 });
