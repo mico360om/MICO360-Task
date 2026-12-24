@@ -7,7 +7,7 @@ import { WeakPasswordError } from '../auth/errors';
 import { assertRoleSet, assertSameKind, isClientRoles } from '../clients/client-kind';
 import type { AdminHeldUsers, NewUser, TemporaryPasswordMark, UpdateUserData, UserListFilter, UserRepository, UserStatus, UserSummary } from './user-repository';
 import { MY_PROJECTS_ONLY_REFUSED } from './user-preferences';
-import { COMPANY_MANAGER_ROLE, impliedRoles } from '../auth/company-manager';
+import { COMPANY_MANAGER_ROLE, impliedRoles, leadsCompaniesRoles } from '../auth/company-manager';
 
 export interface SessionTokens {
   accessToken: string;
@@ -206,11 +206,12 @@ export function createUserService({ users, revokeSessions, onSessionsRevoked, is
       if (isActiveAdmin(current) && !next.roleNames.includes(ADMIN)) await ensureAnotherActiveAdmin(id);
     }
     // 1.22.3 "Show my projects only" (User Management): an administrator's setting — judged by the
-    // roles this change leaves them with. Off is always allowed; taken off the Administrator role,
-    // it goes off with it (made an administrator again later, they start with every project).
-    const willBeAdmin = (next.roleNames ?? current.roles).includes(ADMIN);
-    if (patch.myProjectsOnly === true && !willBeAdmin) throw new ForbiddenError(MY_PROJECTS_ONLY_REFUSED);
-    if (!willBeAdmin && current.myProjectsOnly === true && patch.myProjectsOnly === undefined) next.myProjectsOnly = false;
+    // roles this change leaves them with. Off is always allowed; left neither an administrator nor a Manager,
+    // it goes off with the role (given it again later, they start with every project).
+    // 24 Dec 2026 (owner): a company Manager has the setting too.
+    const willLead = leadsCompaniesRoles(next.roleNames ?? current.roles);
+    if (patch.myProjectsOnly === true && !willLead) throw new ForbiddenError(MY_PROJECTS_ONLY_REFUSED);
+    if (!willLead && current.myProjectsOnly === true && patch.myProjectsOnly === undefined) next.myProjectsOnly = false;
     // Training Center: "Reports to" is an active staff account other than themselves; a client account
     // has neither "Reports to" nor the Training manager permission (roles never change kind: current's).
     const client = isClientRoles(current.roles);

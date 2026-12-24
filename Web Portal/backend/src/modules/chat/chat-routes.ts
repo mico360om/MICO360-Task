@@ -1,3 +1,4 @@
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import { fileContentMismatchMessage, fileTooLargeMessage, fileTypeNotAllowedMessage, safeUploadName } from '../../lib/upload-safety';
 import { removeStoredFile } from '../../lib/stored-files';
 import { z } from 'zod';
@@ -57,6 +58,8 @@ export interface ChatRouteDeps {
   accessibleProjectIds?: (userId: string, roles: string[], pick?: string | null) => Promise<string[] | null>;
   /** companies: the request's picked company (X-Company-Id). Absent: no pick. */
   pickOf?: PickOf;
+  /** Does this person list only their own projects ("Show my projects only")? Absent: never. */
+  myProjectsOnly?: (viewer: { id: string; roles: string[] }) => Promise<boolean>;
   /** 1.23.29 private file links: each file's `url` is signed for the person it is sent to. Absent: the stored address. */
   fileLinks?: FileLinks;
   /**
@@ -73,10 +76,12 @@ export async function registerChatRoutes(app: FastifyInstance, deps: ChatRouteDe
    * channel the person has. 1.22: an administrator's list (the pick named, even null) also follows
    * "Show my projects only" — the channels of the projects they own, manage or are on the team of.
    */
+  const narrowed = async (id: string, roles: string[]) => roles.includes('ADMIN') || (isCompanyManagerRoles(roles) && !!(await deps.myProjectsOnly?.({ id, roles })));
   async function pickedProjectIds(req: FastifyRequest): Promise<string[] | null> {
     const pick = await (deps.pickOf ?? NO_PICK)(req);
     const roles = req.user!.roles ?? [];
-    if ((!pick && !roles.includes('ADMIN')) || !deps.accessibleProjectIds) return null;
+    // (A company Manager's list too: without the setting it is every project they see, so nothing is left out.)
+    if ((!pick && !(await narrowed(req.user!.id, roles))) || !deps.accessibleProjectIds) return null;
     return (await deps.accessibleProjectIds(req.user!.id, roles, pick)) ?? null;
   }
 

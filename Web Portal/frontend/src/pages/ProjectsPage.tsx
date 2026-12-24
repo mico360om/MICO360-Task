@@ -37,6 +37,7 @@ import {
 import { useProjectListState } from '../lib/useProjectListState';
 import { useNewFromAddress } from '../lib/useNewFromAddress';
 import { revealInRow, useScrollRow } from '../lib/scroll-row';
+import { mayShowOwnProjectsOnly } from '../lib/roles';
 import { useMyProjectsOnly, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
 import { MY_PROJECTS_WORDS } from '../components/settings/MyProjectsSettings';
 import { MyProjectsLine } from '../components/projects/MyProjectsLine';
@@ -83,6 +84,7 @@ const SELECT = 'h-full min-w-0 cursor-pointer rounded-xl bg-transparent pe-2 tex
 export function ProjectsPage() {
   const qc = useQueryClient();
   const admin = useAuthStore((s) => s.isAdmin());
+  const ownOnlyChoice = useAuthStore((s) => mayShowOwnProjectsOnly(s.user?.roles));
   const settingsAdmin = useEffectiveAdmin();
   const timeZone = useCompanyTimeZone();
   const now = useNow();
@@ -100,7 +102,7 @@ export function ProjectsPage() {
   // /projects?new=1 (e.g. "New project" where there is no project yet) opens the form on arrival.
   useNewFromAddress(() => setForm('new'));
 
-  // 1.22.1 (owner, 4 Nov): an administrator's "Only my projects" IS their "Show my projects only"
+  // 1.22.1 (owner, 4 Nov): an administrator's (24 Dec 2026: or a Manager's) "Only my projects" IS their "Show my projects only"
   // (Settings): ticking or unticking it saves it on the server — every device, session and page — and
   // the server then lists only their own projects. Everyone else only sees theirs anyway.
   const myOnly = useMyProjectsOnly();
@@ -355,7 +357,7 @@ export function ProjectsPage() {
         </div>
         <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} />
         <StarredFilterButton filter={starred} className="h-10" />
-        {admin ? (
+        {ownOnlyChoice ? (
           <label className="flex h-10 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-sm text-ink-2 hover:text-ink touch-wide:h-11">
             <input
               type="checkbox"

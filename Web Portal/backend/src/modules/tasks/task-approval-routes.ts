@@ -1,3 +1,4 @@
+import { leadsCompaniesRoles } from '../auth/company-manager';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
@@ -91,8 +92,8 @@ export async function registerTaskApprovalRoutes(app: FastifyInstance, deps: App
       deps.source.canApproveAny(v),
       deps.source.list(v),
       // companies: with a pick, only that company's projects (none = all the person's companies);
-      // 1.22: an administrator's list also follows "Show my projects only" (a list call: the pick named).
-      (pick || v.roles.includes('ADMIN')) && deps.accessibleProjectIds ? deps.accessibleProjectIds(v.id, v.roles, pick) : Promise.resolve(null),
+      // 1.22: an administrator's (24 Dec 2026: and a company Manager's) list also follows "Show my projects only" (a list call: the pick named).
+      (pick || leadsCompaniesRoles(v.roles)) && deps.accessibleProjectIds ? deps.accessibleProjectIds(v.id, v.roles, pick) : Promise.resolve(null),
     ]);
     const inPick = picked ? new Set(picked) : null;
     return { data: { canApprove, tasks: inPick ? tasks.filter((t) => inPick.has(t.projectId)) : tasks } };

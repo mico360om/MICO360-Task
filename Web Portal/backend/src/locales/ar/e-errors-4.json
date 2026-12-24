@@ -181,7 +181,7 @@
   "A department needs a name.": "يحتاج القسم إلى اسم.",
   "A department name has at most {DEPARTMENT_NAME_MAX} characters.": "الحد الأقصى لاسم القسم {DEPARTMENT_NAME_MAX} حرفًا.",
   "Unknown role: {join}": "دور غير معروف: {join}",
-  "Only administrators have this setting.": "هذا الإعداد متاح لمسؤولي النظام فقط.",
+  "Only administrators and managers have this setting.": "هذا الإعداد متاح لمسؤولي النظام والمديرين فقط.",
   "Account not found.": "الحساب غير موجود.",
   "Only your first and last name can be changed here.": "لا يمكن هنا تغيير سوى اسمك الأول واسم العائلة.",
   "Create client accounts with the client form (Role: Client).": "أنشئ حسابات العملاء من نموذج العميل (الدور: عميل).",

@@ -8,7 +8,7 @@
  * Every read below is asked only about those projects.
  */
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { isCompanyManagerRoles } from '../auth/company-manager';
+import { isCompanyManagerRoles, leadsCompaniesRoles } from '../auth/company-manager';
 import { workingDaysLate, type WorkCalendar } from '../../lib/working-days';
 import type { ProjectCalendars } from '../project-health/health-extras-loader';
 import { formatDay } from '../../lib/export-format';
@@ -349,7 +349,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
    */
   async function scopeOf(viewer: ManagementViewer, f: ManagementFilters, pick: string | null = null, opts: { page?: boolean } = {}) {
     const admin = isAdmin(viewer);
-    const teamOf = admin && opts.page && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
+    const teamOf = leadsCompaniesRoles(viewer.roles) && opts.page && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
     const runnable = await source.projects(admin ? null : viewer.id, pick, teamOf ? { teamOf } : undefined);
     if (!admin && !isCompanyManagerRoles(viewer.roles) && runnable.length === 0 && (!pick || (await source.runCount(viewer.id)) === 0)) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');

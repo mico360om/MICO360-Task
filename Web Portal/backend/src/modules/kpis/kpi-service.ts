@@ -14,7 +14,7 @@
  * Who may see a project is checked by the routes (404) before a project's answer is asked for here.
  */
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { isCompanyManagerRoles } from '../auth/company-manager';
+import { isCompanyManagerRoles, leadsCompaniesRoles } from '../auth/company-manager';
 import { todayKey, zonedStartOfDay, shiftDayKey } from '../../lib/due-date';
 import { isWorkingDay, shiftDay, type WorkCalendar, type WorkHours } from '../../lib/working-days';
 import { DEFAULT_STATUSES, type ProjectStatus } from '../management/management-rules';
@@ -512,7 +512,7 @@ export function createKpiService(deps: KpiServiceDeps) {
 
   async function managementScope(viewer: KpiViewer, f: ManagementFiltersLite, pick: string | null) {
     const admin = isAdmin(viewer);
-    const teamOf = admin && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
+    const teamOf = leadsCompaniesRoles(viewer.roles) && deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? viewer.id : null;
     const runnable = await deps.management.projects(admin ? null : viewer.id, pick, teamOf ? { teamOf } : undefined);
     if (!admin && !isCompanyManagerRoles(viewer.roles) && runnable.length === 0 && (!pick || (await deps.management.runCount(viewer.id)) === 0)) {
       throw new ForbiddenError('Only administrators and the people who run a project can see the Management page.');

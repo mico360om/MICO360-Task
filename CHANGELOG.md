@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **"Show my projects only" for Managers:** a Manager can now turn it on or off, as an administrator can: in Settings → Projects, or with "Only my projects" on the Projects page. When it is on, their lists, Management, Workload, Reports, search and MICO AI show only the projects they own, manage or are on the team of; when it is off, every project of their companies, as before. Their own tasks always show, and any project of theirs still opens by its link. It is off until someone turns it on. An administrator can also set it for a Manager in Manage account.
+
 ## [1.52.1] - 2026-12-24
 
 ### Improvements

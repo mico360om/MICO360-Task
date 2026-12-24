@@ -3,7 +3,7 @@ import { PersonSmsSettings } from './settings/SmsSettings';
 import { DesignationInput } from './profile-setup/DesignationInput';
 import { PersonBirthday } from './birthdays/BirthdayFields';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
-import { MANAGER_HINT, ROLE_LABELS } from '../lib/roles';
+import { MANAGER_HINT, mayShowOwnProjectsOnly, ROLE_LABELS } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -418,12 +418,12 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     companyChoices.show &&
     (companyIds.length !== savedCompanyIds.length || companyIds.some((id) => !savedCompanyIds.includes(id)) || primaryCompanyId !== savedPrimary);
 
-  // 1.22.3 "Show my projects only": an administrator's setting (Settings has the same switch for
-  // your own). Shown while Administrator is ticked; sent only when changed, and only then.
+  // 1.22.3 "Show my projects only": an administrator's or a Manager's setting (Settings has the same switch for
+  // your own). Shown while Administrator or Manager is ticked; sent only when changed, and only then.
   const savedMine = user.myProjectsOnly === true;
   const [mine, setMine] = useState(savedMine);
-  const adminInForm = roles.has('ADMIN');
-  const mineChanged = adminInForm && mine !== savedMine;
+  const mineInForm = mayShowOwnProjectsOnly([...roles]);
+  const mineChanged = mineInForm && mine !== savedMine;
 
   // Training Center: Reports to, Department and the Training manager permission — each sent only when changed.
   const training = useTrainingFields(user);
@@ -547,7 +547,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   );
 
   // Outside Access: on your own account the roles are locked, this isn't (Settings has it too).
-  const projectsField = adminInForm ? (
+  const projectsField = mineInForm ? (
     <section aria-labelledby="eu-projects-title" className="flex flex-col gap-2">
       <h3 id="eu-projects-title" className={SECTION}>{t(MY_PROJECTS_WORDS.heading)}</h3>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-line p-2.5">

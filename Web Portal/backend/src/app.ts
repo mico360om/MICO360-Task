@@ -1435,6 +1435,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           shrinkImage: deps.shrinkImage,
           companyOfConversation: deps.uploadPlaces?.companyOfConversation,
           accessibleProjectIds, // companies: with a pick, the conversation list and chat search keep only its projects' channels
+          myProjectsOnly,
           pickOf,
         });
       }

@@ -1,3 +1,4 @@
+import { leadsCompaniesRoles } from '../auth/company-manager';
 import type { PrismaClient } from '@prisma/client';
 import { isAdminRoles, readMyProjectsOnly } from '../companies/company-access';
 import { createPrismaWorkloadStore } from '../planning/prisma-workload-store';
@@ -23,7 +24,7 @@ export function createManagementFromPrisma(prisma: PrismaClient, o: { settings: 
     timeZone: o.timeZone,
     ...(o.now ? { now: o.now } : {}),
     // 1.22 "Show my projects only" (an administrator's own; the page and its PDF, not the weekly email).
-    myProjectsOnly: (viewer) => (isAdminRoles(viewer.roles) ? readMyProjectsOnly(prisma, viewer.id) : Promise.resolve(false)),
+    myProjectsOnly: (viewer) => (leadsCompaniesRoles(viewer.roles) ? readMyProjectsOnly(prisma, viewer.id) : Promise.resolve(false)),
     // 1.23.5 Project overview & health: weighted completion and the new health facts, in the one rule.
     healthExtras: createHealthExtrasLoader(createPrismaHealthSource(prisma), o.timeZone, o.projectCalendars),
     // Notification & Scheduling centre: "days late" in each project's company's working days.

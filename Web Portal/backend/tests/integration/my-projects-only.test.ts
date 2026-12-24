@@ -426,7 +426,7 @@ describe('“Show my projects only” set by another administrator in User Manag
   it('refused for someone who isn’t an administrator; nothing is saved', async () => {
     const res = await api.put(boss, `/users/${w.people.ana}`, { firstName: 'Changed', myProjectsOnly: true });
     expect(res.statusCode).toBe(403);
-    expect((res.json() as { error: { message: string } }).error.message).toBe('Only administrators have this setting.');
+    expect((res.json() as { error: { message: string } }).error.message).toBe('Only administrators and managers have this setting.');
     expect(await prisma.user.findUnique({ where: { id: w.people.ana }, select: { firstName: true, myProjectsOnly: true } })).toEqual({ firstName: 'Ana', myProjectsOnly: false });
   });
 

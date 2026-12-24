@@ -91,6 +91,14 @@ describe('Settings → Projects: “Show my projects only” (1.22)', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('is offered to a company Manager too, and saves (owner, 24 Dec 2026)', async () => {
+    signIn(['MANAGER']);
+    renderIt();
+    await userEvent.click(await screen.findByRole('switch', { name: 'Show my projects only' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Show my projects only' })).toHaveAttribute('aria-checked', 'true'));
+    expect(saved).toEqual([{ myProjectsOnly: true }]);
+  });
+
   it('is not shown to an employee', async () => {
     signIn(['EMPLOYEE']);
     renderIt();

@@ -14,7 +14,7 @@ export interface ProjectServiceDeps {
   people?: PeopleLookup;
   /** companies: which companies a project goes into and who may change them; without it, nothing is said about companies. */
   companies?: ProjectCompanyRules;
-  /** 1.22: has this administrator turned on "Show my projects only"? Absent: never. */
+  /** 1.22: has this administrator (or company Manager) turned on "Show my projects only"? Absent: never. */
   myProjectsOnly?: (userId: string) => Promise<boolean>;
 }
 
@@ -147,6 +147,8 @@ export function createProjectService({ projects, people, companies, myProjectsOn
       if (!opts.everyProject && projects.listTeamOf && (await myProjectsOnly?.(user.id))) return projects.listTeamOf(user.id, pick ?? null);
       return projects.list(pick ?? null);
     }
+    // 24 Dec 2026 (owner): a company Manager's list, the same way, inside their companies.
+    if (!opts.everyProject && projects.listOwnForUser && isCompanyManagerRoles(user.roles) && (await myProjectsOnly?.(user.id))) return projects.listOwnForUser(user.id, pick ?? null);
     return projects.listForUser(user.id, pick ?? null);
   }
 

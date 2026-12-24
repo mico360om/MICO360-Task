@@ -1,3 +1,4 @@
+import { leadsCompaniesRoles } from '../auth/company-manager';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
@@ -72,8 +73,8 @@ const THEME_TO_COLUMN = { light: 'LIGHT', dark: 'DARK', system: 'SYSTEM' } as co
 /** The stored word as the API's; anything unexpected reads as Auto. */
 const themeFromColumn = (v: string | null | undefined): ThemeChoice => (v === 'LIGHT' ? 'light' : v === 'DARK' ? 'dark' : 'system');
 
-/** Said to someone who isn't an administrator asking to turn "Show my projects only" on. */
-export const MY_PROJECTS_ONLY_REFUSED = 'Only administrators have this setting.';
+/** Said to someone who is neither an administrator nor a company Manager asking to turn "Show my projects only" on. */
+export const MY_PROJECTS_ONLY_REFUSED = 'Only administrators and managers have this setting.';
 
 export interface PreferencesRepository {
   get(userId: string): Promise<UserPreferences>;
@@ -160,7 +161,7 @@ export function createPrismaPreferences(prisma: PrismaClient): PreferencesReposi
 
 /**
  * GET / PUT /users/me/preferences — each person's own; a PUT changes only what it names. Turning on
- * "Show my projects only" is an administrator's alone (anyone may send it off); the row mode, the collapsed
+ * "Show my projects only" is for administrators and company Managers (owner, 24 Dec 2026; anyone may send it off); the row mode, the collapsed
  * menu, the board column width (1.23.8), light/dark/Auto (1.40) and the language (Dec 2026) are anyone's.
  */
 export async function registerPreferenceRoutes(app: FastifyInstance, deps: { repo: PreferencesRepository; guard: AuthGuard }): Promise<void> {
@@ -168,7 +169,7 @@ export async function registerPreferenceRoutes(app: FastifyInstance, deps: { rep
   app.get('/users/me/preferences', { preHandler: guard.authenticate }, async (req) => ({ data: await repo.get(req.user!.id) }));
   app.put('/users/me/preferences', { preHandler: guard.authenticate }, async (req) => {
     const patch = patchSchema.parse(req.body ?? {});
-    if (patch.myProjectsOnly === true && !(req.user!.roles ?? []).includes('ADMIN')) throw new ForbiddenError(MY_PROJECTS_ONLY_REFUSED);
+    if (patch.myProjectsOnly === true && !leadsCompaniesRoles(req.user!.roles)) throw new ForbiddenError(MY_PROJECTS_ONLY_REFUSED);
     return { data: await repo.set(req.user!.id, patch as Partial<UserPreferences>) };
   });
 }

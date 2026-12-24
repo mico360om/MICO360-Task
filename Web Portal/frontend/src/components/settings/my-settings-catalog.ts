@@ -161,8 +161,8 @@ export interface MySettingsAccess {
   twoStep: boolean;
   /** May see the Management page (an administrator, or someone who runs a project). */
   management: boolean;
-  /** Administrators: "Show my projects only". */
-  admin: boolean;
+  /** Administrators and company Managers: "Show my projects only". */
+  ownProjects: boolean;
   /** Microsoft Teams links are set up on this site. */
   teams: boolean;
   /** "Sign in as": the person's own password, two-step, devices and calendar link are theirs alone. */
@@ -182,7 +182,7 @@ export function mySettingsEntries(a: MySettingsAccess): MySettingEntry[] {
       case 'weekly-summary':
         return a.management;
       case 'my-projects':
-        return a.admin;
+        return a.ownProjects;
       case 'microsoft-teams':
         return a.teams;
       default:

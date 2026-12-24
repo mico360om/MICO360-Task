@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { categoriesWith, matchesMySetting, MY_SETTINGS, mySettingsEntries, resolveSettingsHash } from './my-settings-catalog';
 
-const EMPLOYEE = { twoStep: false, management: false, admin: false, teams: false, impersonating: false };
-const MANAGER = { ...EMPLOYEE, twoStep: true, management: true, teams: true };
-const ADMIN = { ...MANAGER, admin: true };
+const EMPLOYEE = { twoStep: false, management: false, ownProjects: false, teams: false, impersonating: false };
+const MANAGER = { ...EMPLOYEE, twoStep: true, management: true, ownProjects: true, teams: true };
+const ADMIN = MANAGER;
 const ids = (a: typeof EMPLOYEE) => mySettingsEntries(a).map((e) => e.id);
 
 describe('who sees which card', () => {
@@ -11,9 +11,9 @@ describe('who sees which card', () => {
     expect(ids(EMPLOYEE)).toEqual(['profile', 'birthday', 'session', 'devices', 'notifications', 'push', 'daily-email', 'dates', 'calendar-feed', 'calendar-links', 'appearance', 'layout', 'weather', 'shortcuts']);
     expect(categoriesWith(mySettingsEntries(EMPLOYEE)).map((c) => c.id)).toEqual(['account', 'security', 'notifications', 'emails', 'calendar', 'display']);
   });
-  it('a Manager adds two-step sign-in, the weekly summary and Teams; an administrator adds Projects', () => {
-    expect(ids(MANAGER)).toEqual(expect.arrayContaining(['two-step', 'weekly-summary', 'microsoft-teams']));
-    expect(ids(MANAGER)).not.toContain('my-projects');
+  it('a Manager adds two-step sign-in, the weekly summary, Teams and (24 Dec 2026) Projects, as an administrator', () => {
+    expect(ids(MANAGER)).toEqual(expect.arrayContaining(['two-step', 'weekly-summary', 'microsoft-teams', 'my-projects']));
+    expect(ids(EMPLOYEE)).not.toContain('my-projects');
     expect(ids(ADMIN)).toHaveLength(MY_SETTINGS.length);
   });
   it('signed in as someone else: no two-step, devices or calendar link', () => {

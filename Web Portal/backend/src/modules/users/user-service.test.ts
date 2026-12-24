@@ -423,7 +423,7 @@ describe('UserService — “Show my projects only” (1.22.3, set from Manage a
     const emp = await svc.createUser(person({ email: 'e@x', username: 'emp' }));
     await expect(svc.updateUser(boss.id, { myProjectsOnly: true })).resolves.toMatchObject({ myProjectsOnly: true });
     await expect(svc.updateUser(boss.id, { myProjectsOnly: false })).resolves.toMatchObject({ myProjectsOnly: false });
-    await expect(svc.updateUser(emp.id, { myProjectsOnly: true })).rejects.toMatchObject({ status: 403, message: 'Only administrators have this setting.' });
+    await expect(svc.updateUser(emp.id, { myProjectsOnly: true })).rejects.toMatchObject({ status: 403, message: 'Only administrators and managers have this setting.' });
     await expect(svc.getUser(emp.id)).resolves.toMatchObject({ myProjectsOnly: false });
     await expect(svc.updateUser(emp.id, { myProjectsOnly: false })).resolves.toMatchObject({ myProjectsOnly: false });
   });

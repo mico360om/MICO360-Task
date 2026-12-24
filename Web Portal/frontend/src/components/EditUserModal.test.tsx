@@ -624,6 +624,15 @@ describe('EditUserModal: “Show my projects only” (1.22.3)', () => {
     expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ roleNames: expect.arrayContaining(['ADMIN']), myProjectsOnly: true });
   });
 
+  it('a Manager has the switch too, and it is saved (owner, 24 Dec 2026)', async () => {
+    const server = companyServer({ companies: [alpha] });
+    open({ ...sam, roles: ['MANAGER'] });
+    await userEvent.click(mineSwitch());
+    await save();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(server.lastBody('PUT', '/users/u-sam')).toMatchObject({ myProjectsOnly: true });
+  });
+
   it('Administrator unticked: the switch goes, and nothing about it is sent', async () => {
     const server = companyServer({ companies: [alpha] });
     open(boss);

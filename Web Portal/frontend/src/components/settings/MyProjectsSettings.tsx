@@ -3,26 +3,27 @@ import { useAuthStore } from '../../stores/auth-store';
 import { Toggle } from '../ui/Toggle';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 import { msg, t } from '../../lib/i18n';
+import { mayShowOwnProjectsOnly } from '../../lib/roles';
 
 /** The switch's words (the Projects page and the board say "Showing only your projects"). */
 export const MY_PROJECTS_WORDS = {
   heading: msg('Projects'),
   label: msg('Show my projects only'),
   hint: msg('Lists everywhere show only the projects you own, manage or are on the team of. You can still open any project by its link.'),
-  /** The same, about another administrator (User Management → Manage account, 1.22.3). */
+  /** The same, about another administrator or Manager (User Management → Manage account, 1.22.3). */
   hintTheirs: msg('Lists everywhere show only the projects they own, manage or are on the team of. They can still open any project by its link.'),
   failed: msg('Couldn’t save that change. Please try again.'),
 } as const;
 
 /**
- * Settings → Projects (administrators only): "Show my projects only". Saved on the server for every
+ * Settings → Projects (administrators and company Managers): "Show my projects only". Saved on the server for every
  * device and session; changing it reads every list again.
  */
 export function MyProjectsSettings() {
-  const admin = useAuthStore((s) => s.isAdmin());
+  const may = useAuthStore((s) => mayShowOwnProjectsOnly(s.user?.roles));
   const on = useMyProjectsOnly();
   const save = useSetMyProjectsOnly();
-  if (!admin) return null;
+  if (!may) return null;
   return (
     <section className="card card-pad h-full" aria-labelledby="my-projects-heading">
       <SettingCardTitle id="my-projects-heading" icon="projects" chip={on ? { text: t('On'), tone: 'success' } : { text: t('Off'), tone: 'neutral' }}>

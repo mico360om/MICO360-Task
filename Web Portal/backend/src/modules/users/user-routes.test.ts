@@ -294,7 +294,7 @@ describe('“Show my projects only” from User Management → Manage account (1
     const { id } = await make(['EMPLOYEE']);
     const res = await put(id, { firstName: 'Sarah', myProjectsOnly: true });
     expect(res.statusCode).toBe(403);
-    expect(res.json().error.message).toBe('Only administrators have this setting.');
+    expect(res.json().error.message).toBe('Only administrators and managers have this setting.');
     const after = (await app.inject({ method: 'GET', url: `/api/v1/users/${id}`, headers: await admin() })).json().data;
     expect(after).toMatchObject({ firstName: 'Sara', myProjectsOnly: false });
     expect((await put(id, { myProjectsOnly: false })).statusCode).toBe(200);

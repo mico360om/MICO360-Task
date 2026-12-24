@@ -24,6 +24,14 @@ export function isCompanyManager(roles: readonly string[] | null | undefined): b
   return !!roles && roles.includes(MANAGER_ROLE) && !roles.includes(ADMIN_ROLE);
 }
 
+/**
+ * Lists more than their own projects — every project (an administrator) or every one of their companies (a company
+ * Manager) — so "Show my projects only" is theirs to turn on (owner, 24 Dec 2026: Managers too).
+ */
+export function mayShowOwnProjectsOnly(roles: readonly string[] | null | undefined): boolean {
+  return !!roles && (roles.includes(ADMIN_ROLE) || roles.includes(MANAGER_ROLE));
+}
+
 /** The one word for a person's role, the widest first: Administrator, Manager, Client, else Employee. */
 export function roleLabel(roles: readonly string[] | null | undefined): string {
   const r = roles ?? [];

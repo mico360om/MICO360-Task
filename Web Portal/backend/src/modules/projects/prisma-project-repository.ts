@@ -6,7 +6,7 @@ import { Prisma, type PrismaClient, type Project } from '@prisma/client';
 import { ConflictError } from '../../lib/http-errors';
 import { DEFAULT_COLUMNS, type CreateProjectData, type PeopleLookup, type ProjectRecord, type ProjectRepository, type UpdateProjectData } from './project-repository';
 import { writeStartingTasks } from './prisma-starting-content';
-import { inCompanyWhere, pickedCompanyWhere, teamWhere, visibleProjectWhere } from '../companies/company-access';
+import { inCompanyWhere, pickedCompanyWhere, ownTeamWhere, teamWhere, visibleProjectWhere } from '../companies/company-access';
 import { ARCHIVE_INCLUDE, archivedOf } from '../companies/project-archive';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { uniqueTarget } from '../../lib/driver-error';
@@ -181,6 +181,15 @@ export function createPrismaProjectRepository(prisma: PrismaClient): ProjectRepo
     async listForUser(userId, pick) {
       const ps = await prisma.project.findMany({
         where: pick ? { AND: [visibleProjectWhere(userId), pickedCompanyWhere(userId, pick)] } : visibleProjectWhere(userId),
+        orderBy: { createdAt: 'desc' },
+        include: ARCHIVE_INCLUDE,
+      });
+      return ps.map(toRecord);
+    },
+    // "Show my projects only" for a company Manager (24 Dec 2026): listForUser, without the projects they only lead.
+    async listOwnForUser(userId, pick) {
+      const ps = await prisma.project.findMany({
+        where: { AND: [visibleProjectWhere(userId), ownTeamWhere(userId), ...(pick ? [pickedCompanyWhere(userId, pick)] : [])] },
         orderBy: { createdAt: 'desc' },
         include: ARCHIVE_INCLUDE,
       });

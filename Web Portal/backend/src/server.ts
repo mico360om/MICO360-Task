@@ -455,7 +455,7 @@ import { createManagementService as createMonthlyManagementService, MONTHLY_SUMM
 import { monthlyReportClock, monthlyReportSpreadMs, monthlyReportTestEnv } from './modules/monthly-reports/test-env';
 import { todayKey as monthlyReportDay } from './lib/due-date';
 import { createPrismaTargetStore as createKpiTargetStore } from './modules/kpis/kpi-stores';
-import { managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
+import { leadsCompaniesRoles, managerCompanyIds as departmentManagerCompanyIds } from './modules/auth/company-manager';
 
 async function main(): Promise<void> {
   // 1.23.14: the process's first minute and its stop (SIGTERM) are an update restart's: a database blip then
@@ -1294,8 +1294,8 @@ async function main(): Promise<void> {
     ],
     timeZone: companyTz,
     isManager: (v) => approvalSource.canApproveAny(v),
-    // An administrator's "Show my projects only" (an administrator may set it for them too): part of the key.
-    scopeKeyOf: async (v) => (isAdminRoles(v.roles) && (await myProjectsOnly(v.id)) ? 'mine' : ''),
+    // An administrator's or a Manager's "Show my projects only" (an administrator may set it for them too): part of the key.
+    scopeKeyOf: async (v) => (leadsCompaniesRoles(v.roles) && (await myProjectsOnly(v.id)) ? 'mine' : ''),
   });
 
   const noteTaskService = createNoteTaskService({
@@ -1863,6 +1863,7 @@ async function main(): Promise<void> {
     store: createPrismaBinStore(prisma),
     timeZone: companyTz,
     adminScope: (viewer, pick) => projectAccess.accessibleProjectIds(viewer.id, viewer.roles, pick),
+    myProjectsOnly: (viewer) => companyAccess.myProjectsOnly(viewer),
     isArchived: (projectId) => binArchive.isArchived(projectId),
     canViewProject: (viewer, projectId) => projectAccess.canViewProject(viewer.id, viewer.roles, projectId),
     // Review fix #23: after its rows are gone, a file is tried again when the disk refuses, then logged.

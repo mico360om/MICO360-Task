@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ADMIN_ROLE, isCompanyManager } from '../lib/roles';
+import { ADMIN_ROLE, isCompanyManager, mayShowOwnProjectsOnly } from '../lib/roles';
 import { useAuthStore } from '../stores/auth-store';
 import { DatePreferences } from '../components/DatePreferences';
 import { NotificationSettings } from '../components/settings/NotificationSettings';
@@ -39,7 +39,7 @@ export function SettingsPage() {
   const admin = roles.includes(ADMIN_ROLE);
   const management = useManagementAccess().allowed;
   const teams = useMicrosoftTeams().available;
-  const entries = mySettingsEntries({ twoStep: admin || isCompanyManager(roles), management, admin, teams, impersonating });
+  const entries = mySettingsEntries({ twoStep: admin || isCompanyManager(roles), management, ownProjects: mayShowOwnProjectsOnly(roles), teams, impersonating });
 
   const cards: Record<MySettingId, ReactNode> = {
     profile: <ProfileDetails readOnly={impersonating} />,
@@ -84,7 +84,7 @@ export function SettingsPage() {
         </div>
       </section>
     ),
-    // Projects: "Show my projects only" (administrators).
+    // Projects: "Show my projects only" (administrators and company Managers).
     'my-projects': <MyProjectsSettings />,
     // 1.23: Microsoft Teams — my own Microsoft account makes my meetings' Teams links (when the site has them).
     'microsoft-teams': <MicrosoftTeamsSettings />,

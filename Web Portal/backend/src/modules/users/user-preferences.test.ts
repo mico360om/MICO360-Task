@@ -80,7 +80,7 @@ describe('“Show my projects only” — an administrator’s own setting (1.22
     const emp = await as('e1');
     const res = await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: emp, payload: { myProjectsOnly: true, density: 'comfortable' } });
     expect(res.statusCode).toBe(403);
-    expect(res.json().error.message).toBe('Only administrators have this setting.');
+    expect(res.json().error.message).toBe('Only administrators and managers have this setting.');
     expect((await get(app, emp)).myProjectsOnly).toBe(false);
     expect((await app.inject({ method: 'PUT', url: '/api/v1/users/me/preferences', headers: emp, payload: { weekStart: 1 } })).statusCode).toBe(200);
     // Saying "off" is harmless, so an older client sending the whole object back is not refused.

@@ -670,7 +670,7 @@
   "Only administrators can import {many}, {many2} and guest contacts.": "Only administrators can import {many}, {many2} and guest contacts.",
   "Only administrators change the monthly email.": "Only administrators change the monthly email.",
   "Only administrators choose door screen templates.": "Only administrators choose door screen templates.",
-  "Only administrators have this setting.": "Only administrators have this setting.",
+  "Only administrators and managers have this setting.": "Only administrators and managers have this setting.",
   "Only administrators manage door screens.": "Only administrators manage door screens.",
   "Only administrators manage rooms.": "Only administrators manage rooms.",
   "Only an administrator can create a template from scratch. Anyone who runs a project can save it, or one of its tasks, as a template.": "Only an administrator can create a template from scratch. Anyone who runs a project can save it, or one of its tasks, as a template.",

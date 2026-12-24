@@ -1,3 +1,4 @@
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import { isEffectiveAdmin } from '../auth/manager-view';
 import { z } from 'zod';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -159,7 +160,10 @@ export async function registerPlanningRoutes(app: FastifyInstance, deps: Plannin
         mineOnly ? Promise.resolve([]) : admin && pick ? (deps.companyPeople ? deps.companyPeople(pick) : Promise.resolve([])) : Promise.resolve(null),
       ]);
       const inPick = pick && visible ? new Set(visible) : null;
-      const managed = inPick ? managedAll.filter((id) => inPick.has(id)) : managedAll;
+      // A company Manager with "Show my projects only" (24 Dec 2026): `visible` is their own projects; the page follows it.
+      const ownOnly = !admin && isCompanyManagerRoles(viewer.roles) && visible && !!deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) ? new Set(visible) : null;
+      const kept = inPick ?? ownOnly;
+      const managed = kept ? managedAll.filter((id) => kept.has(id)) : managedAll;
       const scope = resolveWorkloadScope(viewer, { managedProjectIds: managed, visibleProjectIds: visible }, pickPeople ? { peopleIds: pickPeople } : null);
       const { rows, projectId } = await loadWorkload(store, { scope, viewerId: viewer.id, projectId: asked, week, today, timeZone });
       // companies: the days off of the shown project's company (only one the reader may see), else of their company.

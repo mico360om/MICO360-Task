@@ -355,6 +355,15 @@ describe('ProjectsPage', () => {
     expect(where()).toBe('/projects');
   });
 
+  it('offers “Only my projects” to a company Manager too (owner, 24 Dec 2026)', async () => {
+    signIn(['MANAGER']);
+    renderPage();
+    await loaded();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Only my projects' }));
+    await waitFor(() => expect(screen.getByText('Showing only your projects')).toBeInTheDocument());
+    expect(calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/users/me/preferences')).map((c) => c.body)).toEqual([{ myProjectsOnly: true }]);
+  });
+
   it('shows an empty state with Clear filters when nothing matches, and clearing brings everything back', async () => {
     renderPage('/projects?q=zzz&owner=u1');
     expect(await screen.findByText('No projects match')).toBeInTheDocument();

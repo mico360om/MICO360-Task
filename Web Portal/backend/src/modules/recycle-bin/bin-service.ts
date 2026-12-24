@@ -119,6 +119,8 @@ export interface BinServiceDeps {
    * every project; a pick, or "Show my projects only", narrows it like every list).
    */
   adminScope(viewer: BinViewer, pick: string | null): Promise<string[] | null>;
+  /** Does this person list only their own projects ("Show my projects only")? Absent: never. */
+  myProjectsOnly?(viewer: BinViewer): Promise<boolean>;
   /** Is this project archived (its own status, or all its companies)? */
   isArchived(projectId: string): Promise<boolean>;
   /** May this person see the project (its people: "This task was deleted")? */
@@ -170,7 +172,11 @@ export function createBinService(deps: BinServiceDeps) {
   async function scopeOf(viewer: BinViewer, pick: string | null): Promise<string[] | null> {
     if (isAdmin(viewer)) return deps.adminScope(viewer, pick);
     if (!(await store.runsAny(viewer.id))) throw new ForbiddenError(BIN_WORDS.notAllowed);
-    return store.runProjectIds(viewer.id, pick);
+    const runs = await store.runProjectIds(viewer.id, pick);
+    // A company Manager's "Show my projects only" (24 Dec 2026) narrows it like every list.
+    if (!deps.myProjectsOnly || !(await deps.myProjectsOnly(viewer))) return runs;
+    const own = await deps.adminScope(viewer, pick);
+    return own ? runs.filter((id) => own.includes(id)) : runs;
   }
 
   const dayOf = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);

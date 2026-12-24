@@ -181,7 +181,12 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
     const viewer = { id: req.user!.id, roles: req.user!.roles ?? [] };
     if (!isCompanyManagerRoles(viewer.roles)) return;
     const q = (req.query ?? {}) as { projectId?: unknown; userId?: unknown };
-    if (typeof q.projectId === 'string' && q.projectId && !(scope.projectIds ?? []).includes(q.projectId)) throw new NotFoundError('Project not found.');
+    if (typeof q.projectId === 'string' && q.projectId && !(scope.projectIds ?? []).includes(q.projectId)) {
+      // Theirs to see, only left out by their "Show my projects only": an empty report (as an administrator's), not a 404.
+      const leftOut =
+        !!deps.accessibleProjectIds && !!deps.myProjectsOnly && (await deps.myProjectsOnly(viewer)) && ((await deps.accessibleProjectIds(viewer.id, viewer.roles)) ?? []).includes(q.projectId);
+      if (!leftOut) throw new NotFoundError('Project not found.');
+    }
     if (typeof q.userId === 'string' && q.userId && q.userId !== viewer.id && !(deps.isColleague && (await deps.isColleague(viewer, q.userId)))) {
       throw new NotFoundError('User not found.');
     }

@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { CompanyNotAvailableError } from './company-pick';
-import { COMPANY_MANAGER_USER_WHERE, ledByCompanyManagerWhere } from '../auth/company-manager';
+import { COMPANY_MANAGER_USER_WHERE, ledByCompanyManagerWhere, leadsCompaniesRoles } from '../auth/company-manager';
 
 /**
  * Companies: the query pieces every project and people query is built from, and the access service.
@@ -26,7 +26,17 @@ export const isAdminRoles = (roles: readonly string[]): boolean => roles.include
  * Manager of one of the project's active companies, who sees every project of their companies.
  */
 export function teamWhere(userId: string): Prisma.ProjectWhereInput {
-  return { OR: [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId } } }, ledByCompanyManagerWhere(userId)] };
+  return { OR: [...ownTeamLegs(userId), ledByCompanyManagerWhere(userId)] };
+}
+
+const ownTeamLegs = (userId: string): Prisma.ProjectWhereInput[] => [{ ownerId: userId }, { managerId: userId }, { members: { some: { userId } } }];
+
+/**
+ * The projects that are the person's own: they own it, manage it or are on its team — without the company Manager
+ * leg of teamWhere. What "Show my projects only" leaves a company Manager with (owner, 24 Dec 2026).
+ */
+export function ownTeamWhere(userId: string): Prisma.ProjectWhereInput {
+  return { OR: ownTeamLegs(userId) };
 }
 
 /** The project belongs to an active company the person belongs to. */
@@ -77,9 +87,9 @@ export async function hasActiveCompany(db: Pick<PrismaClient, 'companyMember'>, 
 }
 
 /**
- * 1.22 "Show my projects only" (an administrator's own setting, users.myProjectsOnly): is it on? Read
- * on every call, never cached, like the rest of access. Only administrators' lists change with it —
- * see CompanyAccess.myProjectsOnly.
+ * 1.22 "Show my projects only" (an administrator's or, since 24 Dec 2026, a company Manager's own setting,
+ * users.myProjectsOnly): is it on? Read on every call, never cached, like the rest of access. Only their lists
+ * change with it — see CompanyAccess.myProjectsOnly.
  */
 export async function readMyProjectsOnly(db: Pick<PrismaClient, 'user'>, userId: string): Promise<boolean> {
   return (await db.user.findUnique({ where: { id: userId }, select: { myProjectsOnly: true } }))?.myProjectsOnly === true;
@@ -149,8 +159,9 @@ export interface CompanyAccess {
   /** The pick if the person may use it (one of their active companies; for admins any company); otherwise CompanyNotAvailableError. */
   checkPick(viewer: Viewer, pick: string | null): Promise<string | null>;
   /**
-   * 1.22: does this person's every LIST use the team rule although they are an administrator ("Show
-   * my projects only" on)? Always false for anyone else (their lists use it anyway). Object routes
+   * 1.22: does this person's every LIST use the team rule although they are an administrator — or (owner,
+   * 24 Dec 2026) a company Manager, who otherwise lists every project of their companies ("Show my projects
+   * only" on)? Always false for anyone else (their lists use it anyway). Object routes
    * (one thing by its link) and the admin pages never ask.
    */
   myProjectsOnly(viewer: Viewer): Promise<boolean>;
@@ -207,7 +218,7 @@ export function createCompanyAccess(prisma: PrismaClient): CompanyAccess {
   }
 
   async function myProjectsOnly(viewer: Viewer): Promise<boolean> {
-    return isAdminRoles(viewer.roles) && (await readMyProjectsOnly(prisma, viewer.id));
+    return leadsCompaniesRoles(viewer.roles) && (await readMyProjectsOnly(prisma, viewer.id));
   }
 
   /** An administrator's projects: every one — or, `mine`, the ones they own, manage or are on the team of — in the pick. */
@@ -218,8 +229,10 @@ export function createCompanyAccess(prisma: PrismaClient): CompanyAccess {
   /** `list`: a list asks, so "Show my projects only" applies; otherwise an object check (admin-wide). */
   async function scopeOf(viewer: Viewer, pick: string | null, list: boolean): Promise<Prisma.ProjectWhereInput> {
     if (isAdminRoles(viewer.roles)) return { deletedAt: null, ...adminWhere(viewer, pick, list && (await myProjectsOnly(viewer))) };
-    if (!pick) return visibleProjectWhere(viewer.id);
-    return { AND: [visibleProjectWhere(viewer.id), pickedCompanyWhere(viewer.id, pick)] };
+    // A company Manager's list with the setting on: their own projects, always inside what they may see anyway.
+    const mine = list && (await myProjectsOnly(viewer)) ? [ownTeamWhere(viewer.id)] : [];
+    if (!pick && !mine.length) return visibleProjectWhere(viewer.id);
+    return { AND: [visibleProjectWhere(viewer.id), ...(pick ? [pickedCompanyWhere(viewer.id, pick)] : []), ...mine] };
   }
 
   const projectScope = (viewer: Viewer, pick: string | null) => scopeOf(viewer, pick, true);

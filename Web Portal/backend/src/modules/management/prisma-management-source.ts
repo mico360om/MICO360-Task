@@ -4,7 +4,7 @@ import { managedVisibleWhere } from '../projects/project-managers';
 import { ARCHIVE_SELECT, archivedOf } from '../companies/project-archive';
 import type { ProjectStatus } from './management-rules';
 import type { ActionLine, ManagementSource, MgmtPerson, TaskLine } from './management-source';
-import { inCompanyWhere, pickedCompanyWhere, teamWhere } from '../companies/company-access';
+import { inCompanyWhere, pickedCompanyWhere, ownTeamWhere, teamWhere } from '../companies/company-access';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { countedSql } from '../tasks/task-archive-where';
 
@@ -89,7 +89,8 @@ export function createPrismaManagementSource(prisma: PrismaClient, timeZone: str
       // companies: inside the picked company too (a non-admin's pick must be one of their active companies).
       const inPick = pick ? [runBy ? pickedCompanyWhere(runBy, pick) : inCompanyWhere(pick)] : [];
       // 1.22: an administrator's own projects ("Show my projects only": owner, named manager or on the team).
-      const team = opts?.teamOf ? [teamWhere(opts.teamOf)] : [];
+      // A company Manager (runBy): only their own, not every project they lead.
+      const team = opts?.teamOf ? [runBy ? ownTeamWhere(opts.teamOf) : teamWhere(opts.teamOf)] : [];
       const rows = await prisma.project.findMany({
         where: { AND: [{ deletedAt: null }, ...(runBy ? [managedVisibleWhere(runBy)] : []), ...inPick, ...team] },
         select: { id: true, code: true, name: true, status: true, color: true, icon: true, imageUrl: true, ownerId: true, managerId: true, updatedAt: true, companies: ARCHIVE_SELECT.companies },

@@ -1,3 +1,4 @@
+import { isCompanyManagerRoles } from '../auth/company-manager';
 import type { ProjectManagerLookup } from './project-authz';
 
 /** Read-side project access: who may *see* a project's data (owner / named manager / team member). */
@@ -12,6 +13,8 @@ export interface ProjectAccessRepo {
    * company condition — in the pick: an administrator's own projects ("Show my projects only").
    */
   listTeamOf?(userId: string, pick?: string | null): Promise<{ id: string }[]>;
+  /** A company Manager's own projects ("Show my projects only", 24 Dec 2026): of listForUser, those they own, manage or are on the team of. */
+  listOwnForUser?(userId: string, pick?: string | null): Promise<{ id: string }[]>;
 }
 
 /** @deprecated Being assigned no longer grants access on its own; kept so older wiring still compiles. */
@@ -37,7 +40,7 @@ export function createProjectAccess({
   /** @deprecated Ignored — see TaskAssigneeLookup. */
   assignees?: TaskAssigneeLookup;
   /**
-   * 1.22: has this administrator turned on "Show my projects only"? Read on every list (never cached).
+   * 1.22: has this administrator (or company Manager) turned on "Show my projects only"? Read on every list (never cached).
    * Absent: never (everything lists as before).
    */
   myProjectsOnly?: (userId: string) => Promise<boolean>;
@@ -66,12 +69,17 @@ export function createProjectAccess({
    * companies" — is a LIST, and an administrator who turned the setting on gets the projects they own,
    * manage or are on the team of (in the pick), like a team member. A call without a pick is an
    * OBJECT check (one project, task or board by its link; may I use this project) and stays admin-wide.
+   * 24 Dec 2026 (owner): a company Manager has the setting too: their list keeps, of their companies' projects,
+   * the ones they own, manage or are on the team of. It never adds one.
    */
   async function accessibleProjectIds(userId: string, roles: string[], pick?: string | null): Promise<string[] | null> {
     if (isAdmin(roles)) {
       const listing = pick !== undefined;
       if (listing && projects.listTeamOf && (await myProjectsOnly?.(userId))) return (await projects.listTeamOf(userId, pick)).map((p) => p.id);
       return pick ? (await projects.list(pick)).map((p) => p.id) : null;
+    }
+    if (pick !== undefined && projects.listOwnForUser && isCompanyManagerRoles(roles) && (await myProjectsOnly?.(userId))) {
+      return (await projects.listOwnForUser(userId, pick)).map((p) => p.id);
     }
     return (await projects.listForUser(userId, pick ?? null)).map((p) => p.id);
   }

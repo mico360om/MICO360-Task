@@ -1,3 +1,4 @@
+import { leadsCompaniesRoles } from '../auth/company-manager';
 import { z } from 'zod';
 import { dueDayKey, daysUntilDue, shiftDayKey, todayKey, zonedDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { CATEGORY_ORDER, categoryLabel, priorityLabel, wallClock } from '../../lib/export-format';
@@ -242,15 +243,15 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
       data.projects(projectIds),
       data.people(viewer),
       data.companiesOf && !admin ? data.companiesOf(viewer) : Promise.resolve(null),
-      admin && data.myProjectsOnly ? data.myProjectsOnly(viewer) : Promise.resolve(false),
+      leadsCompaniesRoles(viewer.roles) && data.myProjectsOnly ? data.myProjectsOnly(viewer) : Promise.resolve(false),
     ]);
     const visible = projectIds === null ? projects : projects.filter((p) => projectIds.includes(p.id));
     const allowed = (projectId: string | null | undefined) => !!projectId && (projectIds === null || projectIds.includes(projectId));
     // An administrator sees every meeting and channel — 1.22: unless "Show my projects only" (the team rule).
     const everything = admin && !mineOnly;
-    // 1.22 (owner, 4 Nov — as My Tasks): an administrator with "Show my projects only" still has their
+    // 1.22 (owner, 4 Nov — as My Tasks): an administrator (24 Dec 2026: or a company Manager) with "Show my projects only" still has their
     // OWN tasks from every project (in the pick); `ownIds` is where those are looked up (undefined: no wider look).
-    const ownIds = admin && mineOnly && data.ownProjectIds ? await data.ownProjectIds(viewer) : undefined;
+    const ownIds = mineOnly && data.ownProjectIds ? await data.ownProjectIds(viewer) : undefined;
     const ownTask = (t: Pick<AiTaskRec, 'projectId' | 'assigneeIds'>) => ownIds !== undefined && t.assigneeIds.includes(viewer.userId) && (ownIds === null || ownIds.includes(t.projectId));
     return { viewer, pick: viewer.pick ?? null, admin, companyIds, projectIds, projects: visible, people, allowed, everything, ownIds, ownTask, person: new Map(people.map((p) => [p.id, p])) };
   }
@@ -341,11 +342,11 @@ export function createMicoAiTools({ data, timeZone, now = () => new Date(), rule
   const inPick = (s: Scope, m: AiMeetingRec) => !s.pick || s.allowed(m.projectId) || !m.companyIds || m.companyIds.includes(s.pick);
   const meetingVisible = (s: Scope, m: AiMeetingRec) => (s.everything || ownMeeting(s, m) || s.allowed(m.projectId)) && inPick(s, m);
   /**
-   * 1.22 (owner, 4 Nov — as My Action Items): an administrator's own action item is always theirs to
-   * list, whatever the project ("Show my projects only" narrows other people's work only); the
+   * 1.22 (owner, 4 Nov — as My Action Items): an administrator's own action item (24 Dec 2026: and that
+   * of a company Manager with the setting on) is always theirs to list, whatever the project ("Show my projects only" narrows other people's work only); the
    * picked company still applies.
    */
-  const ownAdminItem = (s: Scope, i: { assigneeId: string | null; meeting: AiMeetingRec }) => s.admin && i.assigneeId === s.viewer.userId && inPick(s, i.meeting);
+  const ownAdminItem = (s: Scope, i: { assigneeId: string | null; meeting: AiMeetingRec }) => (s.admin || s.ownIds !== undefined) && i.assigneeId === s.viewer.userId && inPick(s, i.meeting);
   /** companies: invited to a meeting whose project shares none of their companies — no notes, decisions or others' items (§8.8). */
   const invitedTo = (s: Scope, m: AiMeetingRec) =>
     !!s.companyIds && !!m.projectId && !!m.companyIds && !s.allowed(m.projectId) && ownMeeting(s, m) && !m.companyIds.some((c) => s.companyIds!.includes(c));

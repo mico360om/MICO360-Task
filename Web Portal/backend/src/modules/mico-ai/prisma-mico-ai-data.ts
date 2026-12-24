@@ -327,9 +327,11 @@ export function createPrismaMicoAiData({ prisma, projectAccess, meetingAccess, c
       const scope = await meetingScope(viewer, projectIds);
       // 1.22 (owner, 4 Nov — as My Action Items): an administrator with "Show my projects only" always
       // has their own items, whatever the project; the tool keeps the picked company's rule.
-      const ownToo = isAdmin(viewer) && (await myProjectsOnly(viewer));
+      // A company Manager's (24 Dec 2026) stay inside the meetings they may see without the setting.
+      const ownToo = await myProjectsOnly(viewer);
+      const ownScope = ownToo && !isAdmin(viewer) ? { meeting: { is: await meetingScope(viewer, projectAccess.ownProjectIds ? await projectAccess.ownProjectIds(viewer.userId, viewer.roles, viewer.pick ?? null) : projectIds) } } : {};
       const where = {
-        ...(ownToo ? { meeting: { is: meeting }, OR: [{ meeting: { is: scope } }, { assigneeId: viewer.userId }] } : { meeting: { is: { ...meeting, ...scope } } }),
+        ...(ownToo ? { meeting: { is: meeting }, OR: [{ meeting: { is: scope } }, { assigneeId: viewer.userId, ...ownScope }] } : { meeting: { is: { ...meeting, ...scope } } }),
         ...(assigneeId ? { assigneeId } : {}),
         ...(status === 'open' ? { status: OPEN_ACTIONS } : status === 'done' ? { status: CLOSED_ACTIONS } : {}),
       };

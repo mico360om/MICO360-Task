@@ -171,6 +171,8 @@ export interface ProjectRepository {
    * merely created), inside one of their active companies, and with a pick in that company.
    */
   listForUser(userId: string, pick?: string | null): Promise<ProjectRecord[]>;
+  /** Of listForUser, the ones the person owns, manages or is on the team of (a company Manager's "Show my projects only"). */
+  listOwnForUser?(userId: string, pick?: string | null): Promise<ProjectRecord[]>;
   /**
    * 1.22: the live projects this person owns, manages or is on the team of — the team rule alone, no
    * company condition — and with a pick in that company: an administrator's own projects ("Show my
