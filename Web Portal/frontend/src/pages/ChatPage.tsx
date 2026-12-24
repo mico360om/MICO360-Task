@@ -42,7 +42,8 @@ import { MessageItem, type MessageActions } from '../components/chat/MessageItem
 import { MessageList } from '../components/chat/MessageList';
 import { SearchResults } from '../components/chat/SearchResults';
 import { ConnectionBanner, ConversationHeader, ImageViewer, MembersPanel, type MemberRow } from '../components/chat/parts';
-import { CloseIcon, SearchIcon } from '../components/chat/icons';
+import { CloseIcon, HashIcon, MessageIcon, SearchIcon, UsersIcon } from '../components/chat/icons';
+import { fill } from '../components/i18n/fill';
 import { Icon } from '../components/meeting/kit';
 import { currentLang, plural, t, useLanguage } from '../lib/i18n';
 import { intlLocale } from '../lib/i18n/format';
@@ -998,6 +999,8 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
 
   const showThread = active !== null || openError !== null;
   // No channel (no project) and no direct message yet: there is nothing to pick on the left.
+  // With nothing open, the shortest way to what is waiting (never a muted or archived one: they asked for quiet).
+  const newestUnread = [...sections.favorites, ...sections.channels, ...sections.directs].filter((r) => r.unread > 0 && !r.prefs.muted).sort((a, b) => b.activityAt - a.activityAt)[0];
   const nothingYet = projectsQ.isSuccess && inboxQ.isSuccess && projects.length === 0 && !inbox.some((s) => s.conversation.kind === 'DIRECT');
   const waiting = pending.filter((p) => p.state === 'queued').length;
 
@@ -1080,9 +1083,27 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                 ) : (
                   <EmptyState
                     bare
+                    icon={<MessageIcon size={24} />}
                     title={t('Select a conversation')}
                     description={t('Pick a project channel or a direct message to start chatting.')}
-                    action={dmOptions.length ? <Button variant="secondary" onClick={() => setDmOpen(true)} className={TOUCH_TALL}>{t('New message')}</Button> : undefined}
+                    action={
+                      <div className="flex flex-col items-center gap-5">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {newestUnread ? <Button onClick={() => void openRow(newestUnread)} className={TOUCH_TALL}>{t('Open the newest unread')}</Button> : null}
+                          {dmOptions.length ? <Button variant="secondary" onClick={() => setDmOpen(true)} className={TOUCH_TALL}>{t('New message')}</Button> : null}
+                        </div>
+                        <ul className="grid max-w-xl gap-3 text-start text-xs text-ink-2 sm:grid-cols-2">
+                          <li className="flex items-start gap-2.5 rounded-xl border border-line bg-surface p-3">
+                            <span aria-hidden="true" className="mt-0.5 flex-none text-brand"><HashIcon size={16} /></span>
+                            <span>{t('A project channel reaches everyone on that project.')}</span>
+                          </li>
+                          <li className="flex items-start gap-2.5 rounded-xl border border-line bg-surface p-3">
+                            <span aria-hidden="true" className="mt-0.5 flex-none text-brand"><UsersIcon size={16} /></span>
+                            <span>{t('A direct message is only between you and one other person.')}</span>
+                          </li>
+                        </ul>
+                      </div>
+                    }
                   />
                 )}
               </div>
@@ -1166,6 +1187,9 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                       <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
                         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand/10 text-brand">{Icon.chat}</span>
                         <p className="text-sm font-semibold text-ink">{t('No messages yet')}</p>
+                        <p className="max-w-sm text-sm text-ink-2">
+                          {active.kind === 'PROJECT' ? t('Everyone on this project sees what you write here.') : fill(t('Only you and {name} see what you write here.'), { name: <bdi>{activeTitle}</bdi> })}
+                        </p>
                         <p className="text-xs text-ink-2">{t('Say hello to get the conversation started.')}</p>
                       </div>
                     }

@@ -685,23 +685,22 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                   <div className="flex flex-col items-center text-center">
                     <MicoAiMark size="lg" />
                     <h3 className="mt-4 font-display text-2xl font-semibold text-ink sm:text-[1.75rem]">{firstName ? t('How can I help, {name}?', { name: firstName }) : t('How can I help?')}</h3>
-                    <p className="mt-1.5 max-w-md text-sm text-ink-2">{t('I answer from your tasks, projects, meetings, reports and team chat.')}</p>
-                    <ul aria-label={t('MICO AI reads')} className="mt-3 flex flex-wrap justify-center gap-1.5">
+                    {/* Redesign (24 Dec 2026): said once to the eye (the sentence); the list is for screen readers. */}
+                    <p className="mt-1.5 max-w-md text-base text-ink-2">{t('I answer from your tasks, projects, meetings, reports and team chat.')}</p>
+                    <ul aria-label={t('MICO AI reads')} className="sr-only">
                       {SCOPE.map((s) => (
-                        <li key={s} className="rounded-full border border-line bg-ground/60 px-2.5 py-0.5 text-xs font-medium text-ink-2">
-                          {t(s)}
-                        </li>
+                        <li key={s}>{t(s)}</li>
                       ))}
                     </ul>
                   </div>
-                  <ul aria-label={t('Suggested questions')} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+                  <ul aria-label={t('Suggested questions')} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 [@container(min-width:72rem)]:-mx-32 [@container(min-width:72rem)]:grid-cols-4">
                     {(about ? aboutQuestions(about.type) : suggestedQuestions(projectName)).map((q, i) => (
                       <li key={q} className="min-w-0">
                         <button
                           type="button"
                           disabled={!canAsk}
                           onClick={() => void send(q)}
-                          className="group flex h-full w-full items-start gap-3 rounded-2xl border border-line bg-surface p-3.5 text-start text-sm text-ink shadow-soft transition-colors hover:border-brand/30 hover:bg-ground/50 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="group flex h-full w-full items-start gap-3 rounded-2xl border border-line bg-surface p-3.5 [@container(min-width:72rem)]:flex-col [@container(min-width:72rem)]:p-4 text-start text-sm text-ink shadow-soft transition-colors hover:border-brand/30 hover:bg-ground/50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <span aria-hidden="true" className="grid h-8 w-8 flex-none place-items-center rounded-xl bg-brand/5 text-brand transition-colors group-hover:bg-brand/10">
                             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

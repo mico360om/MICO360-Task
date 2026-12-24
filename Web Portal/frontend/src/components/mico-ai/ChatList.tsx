@@ -5,6 +5,8 @@ import { Menu } from '../chat/Popover';
 import { MoreIcon, PlusIcon, SearchIcon } from '../chat/icons';
 import { MicoAiMark } from './AnswerParts';
 import { t } from '../../lib/i18n';
+import { clockText, dayKeyIn, dayText, weekdayText } from '../../lib/i18n/day-words-l10n';
+import { shiftDayKey, todayKey } from '../../lib/due-date';
 
 export interface ChatListProps {
   chats: MicoAiChat[];
@@ -21,7 +23,18 @@ export interface ChatListProps {
   now?: Date;
 }
 
-function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiChat; active: boolean } & Pick<ChatListProps, 'onOpen' | 'onRename' | 'onDelete'>) {
+/** When a chat was last used, short: "14:05" today and yesterday (the heading says which), "Mon" this week, else "30 Nov". */
+export function chatWhen(iso: string, now: Date, timeZone: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const today = todayKey(timeZone, now);
+  const day = dayKeyIn(at, timeZone);
+  if (day >= shiftDayKey(today, -1)) return clockText(at, timeZone);
+  if (day >= shiftDayKey(today, -6)) return weekdayText(at, timeZone);
+  return dayText(day, { year: day.slice(0, 4) !== today.slice(0, 4) });
+}
+
+function ChatRow({ chat, when, active, onOpen, onRename, onDelete }: { chat: MicoAiChat; when: string; active: boolean } & Pick<ChatListProps, 'onOpen' | 'onRename' | 'onDelete'>) {
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -61,7 +74,11 @@ function ChatRow({ chat, active, onOpen, onRename, onDelete }: { chat: MicoAiCha
         onClick={() => onOpen(chat.id)}
         className={`min-h-9 touch-wide:!min-h-11 min-w-0 flex-1 rounded-lg px-2.5 py-2 text-start text-sm ${active ? 'font-semibold text-ink' : 'text-ink-2 hover:text-ink'}`}
       >
-        <span dir="auto" className="block truncate">{title}</span>
+        <span className="flex items-baseline gap-2">
+          <span dir="auto" title={title} className="min-w-0 flex-1 truncate">{title}</span>
+          {/* For the eye: the group's heading is read out, and the button's name stays the chat's. */}
+          <span aria-hidden="true" data-chat-when className="flex-none text-[11px] font-normal tabular-nums text-ink-2">{when}</span>
+        </span>
         {chat.match ? (
           <span dir="auto" aria-hidden="true" className="mt-0.5 block truncate text-xs font-normal text-ink-3">{chat.match}</span>
         ) : null}
@@ -153,14 +170,14 @@ export function ChatList({ chats, activeId, query, onQuery, onOpen, onNew, onRen
               </h2>
               <ul className="space-y-0.5">
                 {g.chats.map((c) => (
-                  <ChatRow key={c.id} chat={c} active={c.id === activeId} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
+                  <ChatRow key={c.id} chat={c} when={chatWhen(c.lastMessageAt, now, timeZone)} active={c.id === activeId} onOpen={onOpen} onRename={onRename} onDelete={onDelete} />
                 ))}
               </ul>
             </div>
           ))
         )}
       </div>
-      <p className="border-t border-line/70 px-4 py-3 text-xs leading-relaxed text-ink-3">{t('MICO AI only uses what you can see in MICO360 Tasks. Your chats are private to you.')}</p>
+      <p className="border-t border-line/70 px-4 py-3 text-xs leading-relaxed text-ink-3">{t('Your chats are private to you.')}</p>
     </nav>
   );
 }

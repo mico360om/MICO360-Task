@@ -75,6 +75,9 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
   const moreRef = useRef<HTMLButtonElement>(null);
   const unread = active ? 0 : row.unread; // the open conversation is being read right now
   const preview = previewOf(row.lastMessage, { myId, kind: row.kind, nameOf });
+  // Redesign (24 Dec 2026): a channel nobody has written in yet is one quiet line — "Project channel" under every one
+  // of them said nothing, and pushed the ones with messages apart. (Read out: "Nothing written here yet".)
+  const unused = row.kind === 'PROJECT' && !row.lastMessage && !unread && !row.prefs.muted;
   const items: MenuItem[] = [
     { label: row.prefs.favorite ? t('Remove from favorites') : t('Add to favorites'), icon: <StarIcon size={16} filled={row.prefs.favorite} />, onSelect: () => onPrefs(row, { favorite: !row.prefs.favorite }) },
     { label: row.prefs.muted ? t('Unmute notifications') : t('Mute notifications'), icon: row.prefs.muted ? <BellIcon size={16} /> : <BellOffIcon size={16} />, onSelect: () => onPrefs(row, { muted: !row.prefs.muted }) },
@@ -87,25 +90,25 @@ function Row({ row, active, opening, myId, nameOf, avatarOf, isOnline, projectOf
         onClick={() => onOpen(row)}
         aria-current={active ? 'true' : undefined}
         aria-busy={opening || undefined}
-        className={`relative flex w-full items-center gap-2.5 rounded-xl py-2 pe-9 ps-2.5 text-start transition-colors ${
+        className={`relative flex w-full items-center gap-2.5 rounded-xl ${unused ? 'min-h-11 py-1' : 'py-2'} pe-9 ps-2.5 text-start transition-colors ${
           active ? 'bg-brand/10 before:absolute before:inset-y-2 before:start-0 before:w-[3px] before:rounded-full before:bg-brand' : 'hover:bg-ground'
         }`}
       >
         {row.kind === 'PROJECT' ? (
-          <ChannelTile project={projectOf(row.projectId)} />
+          <ChannelTile project={projectOf(row.projectId)} size={unused ? 'sm' : 'md'} />
         ) : (
           <PresenceAvatar name={row.title} src={row.partnerId ? avatarOf(row.partnerId) : null} online={isOnline(row.partnerId)} />
         )}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <span dir="auto" title={row.title} className={`truncate text-sm ${active ? 'font-semibold text-brand' : unread ? 'font-semibold text-ink' : 'font-medium text-ink'}`}>
+            <span dir="auto" title={row.title} className={`truncate text-sm ${active ? 'font-semibold text-brand' : unread ? 'font-semibold text-ink' : unused ? 'text-ink-2' : 'font-medium text-ink'}`}>
               {row.title}
             </span>
             {row.lastMessage ? <span className={`ms-auto flex-none text-[11px] ${unread ? 'font-semibold text-brand' : 'text-ink-2'}`}>{when(row.lastMessage.createdAt)}</span> : null}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5">
+          <span className={unused ? 'sr-only' : 'mt-0.5 flex items-center gap-1.5'}>
             <span dir="auto" className={`min-w-0 flex-1 truncate text-xs ${unread ? 'text-ink' : 'text-ink-2'}`}>
-              {preview || (row.kind === 'PROJECT' && !row.conversationId ? t('Project channel') : t('No messages yet'))}
+              {preview || (unused ? t('Nothing written here yet') : t('No messages yet'))}
             </span>
             {row.prefs.muted ? <span title={t('Muted')} aria-label={t('Muted')} role="img" className="flex-none text-ink-2"><BellOffIcon size={13} /></span> : null}
             {unread ? (
