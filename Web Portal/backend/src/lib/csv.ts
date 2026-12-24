@@ -7,6 +7,8 @@ export const UTF8_BOM = String.fromCharCode(0xfeff);
 export interface CsvOptions {
   /** Prefix the output with a UTF-8 BOM (default true). */
   bom?: boolean;
+  /** The header row's words for a column key (default: the key itself). */
+  header?: (column: string) => string;
 }
 
 /**
@@ -18,7 +20,7 @@ export function toCsv<T extends object>(rows: readonly T[], columns?: string[], 
   const cols = columns ?? (rows.length ? Object.keys(rows[0] as object) : []);
   if (cols.length === 0) return '';
 
-  const lines = [cols.map(escapeCsvCell).join(',')];
+  const lines = [cols.map((c) => escapeCsvCell(options.header ? options.header(c) : c)).join(',')];
   for (const row of rows) {
     const rec = row as Record<string, unknown>;
     lines.push(cols.map((c) => escapeCsvCell(rec[c])).join(','));

@@ -24,6 +24,8 @@ export interface BoardColumnAsk {
 const STATUS_COLUMN = 'status:';
 const STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'BLOCKED', 'REVIEW', 'DONE'];
 const PER_PAGE = 5;
+/** Fewer columns than a full page get wider cards, up to a third of the page each. */
+const MIN_ACROSS = 3;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 interface Column {
@@ -82,12 +84,13 @@ export function buildBoardPdf(
   const gap = 8;
   const cardH = 52;
   const all = !opts.project;
+  const across = Math.min(PER_PAGE, Math.max(MIN_ACROSS, shown.length));
   for (let band = 0; band < shown.length; band += PER_PAGE) {
     const cols = shown.slice(band, band + PER_PAGE);
     if (band > 0) doc.pageBreak();
     const head = () =>
       doc.canvas(24, (p) => {
-        const w = (p.width - gap * (PER_PAGE - 1)) / PER_PAGE;
+        const w = (p.width - gap * (across - 1)) / across;
         cols.forEach((c, i) => {
           const x = i * (w + gap);
           p.rect(x, 0, w, 20, SOFT, { radius: 4 });
@@ -103,7 +106,7 @@ export function buildBoardPdf(
       doc.canvas(
         cardH + 5,
         (p) => {
-          const w = (p.width - gap * (PER_PAGE - 1)) / PER_PAGE;
+          const w = (p.width - gap * (across - 1)) / across;
           cols.forEach((c, i) => {
             const x = i * (w + gap);
             const t = c.cards[r];

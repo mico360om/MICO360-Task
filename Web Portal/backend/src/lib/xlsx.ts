@@ -21,9 +21,9 @@ function row(cells: string[]): string {
 }
 
 /**
- * Arabic version (Dec 2026): the header row's words for the reports' column keys. A key not listed stays as written.
+ * The header row's words for the reports' column keys: the CSV files (both languages) and the Arabic .xls. A key not listed stays as written.
  */
-const COLUMN_WORDS: Record<string, string> = {
+export const COLUMN_WORDS: Record<string, string> = {
   date: 'Date',
   created: 'Created',
   completed: 'Completed',

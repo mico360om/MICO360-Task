@@ -73,10 +73,10 @@ export function buildClientTaskListPdf(data: ClientTaskListPdfData): Buffer {
   const rowsOf = (list: ClientTaskRow[]) =>
     list.map((r) => [r.key, r.title, r.late ? t('{status} (late)', { status: t(r.status) }) : t(r.status), day(r.dueDate, tz, lang), r.acceptedOn ? day(r.acceptedOn, tz, lang) : '—']);
   if (data.milestones.length) {
-    doc.subheading(t('Milestones'));
+    doc.heading(t('Milestones'));
     doc.table(columns, rowsOf(data.milestones), { wide: 1 });
   }
-  doc.subheading(t('Tasks'));
+  doc.heading(t('Tasks'));
   if (data.tasks.length) doc.table(columns, rowsOf(data.tasks), { wide: 1 });
   else doc.text(t('No tasks are shared with you yet.'), { size: MINUTES_TYPE.facts });
   return doc.build();

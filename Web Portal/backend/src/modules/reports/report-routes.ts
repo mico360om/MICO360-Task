@@ -5,10 +5,11 @@ import { departmentReportPdf, departmentReportXlsx, type DepartmentReportRow } f
 import { parseDepartmentFilter } from '../departments/department-rules';
 import type { AuthGuard } from '../auth/auth-guard';
 import { toCsv } from '../../lib/csv';
-import { toSpreadsheetXml } from '../../lib/xlsx';
+import { COLUMN_WORDS, toSpreadsheetXml } from '../../lib/xlsx';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import { BRAND } from '../../lib/export-format';
 import { requestLang, words, type Lang } from '../../lib/export-i18n';
+import { categoryLabel } from '../../lib/export-format';
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
 import { isCompanyManagerRoles } from '../auth/company-manager';
 import { ALL_SECTIONS, loadReportBundle, reportFileName, reportPdf, reportSheets, type ReportMeta, type ReportSection } from './report-export';
@@ -68,7 +69,12 @@ interface ReportDef {
   section: ReportSection;
   columns: string[];
   load: (svc: ReportService, filter: ReportFilter) => Promise<Record<string, unknown>[]>;
+  /** The rows as the CSV says them, where a value is a code. */
+  csv?: (rows: Record<string, unknown>[], lang: Lang) => Record<string, unknown>[];
 }
+
+/** The CSV's header row in words, not the program's names, in the reader's language. */
+const csvWords = (lang: Lang) => ({ header: (c: string) => (c === 'completionPct' ? words(lang).t('Completion rate (%)') : words(lang).t(COLUMN_WORDS[c] ?? c)) });
 
 const REPORTS: ReportDef[] = [
   {
@@ -78,6 +84,7 @@ const REPORTS: ReportDef[] = [
     section: 'status',
     columns: ['category', 'count'],
     load: async (svc, filter) => Object.entries(await svc.taskStatusReport(filter)).map(([category, count]) => ({ category, count })),
+    csv: (rows, lang) => rows.map((r) => ({ ...r, category: categoryLabel(String(r.category), lang) })),
   },
   {
     key: 'projects',
@@ -345,7 +352,7 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   const timeSeriesRows = async (req: FastifyRequest): Promise<Record<string, unknown>[]> =>
     (await reportService.timeSeriesReport(await rangeOf(req))).points as unknown as Record<string, unknown>[];
   app.get('/reports/timeseries.csv', adminOnly, async (req, reply) =>
-    download(reply, 'text/csv; charset=utf-8', await fileName(req, 'completion-trend', 'csv'), toCsv(await timeSeriesRows(req), TIME_SERIES_COLUMNS)),
+    download(reply, 'text/csv; charset=utf-8', await fileName(req, 'completion-trend', 'csv'), toCsv(await timeSeriesRows(req), TIME_SERIES_COLUMNS, csvWords(await requestLang(req)))),
   );
   app.get('/reports/timeseries.xls', adminOnly, async (req, reply) => {
     const lang = await requestLang(req);
@@ -363,7 +370,8 @@ export async function registerReportRoutes(app: FastifyInstance, deps: ReportRou
   for (const def of REPORTS) {
     app.get(`/reports/${def.key}.csv`, adminOnly, async (req, reply) => {
       const rows = await def.load(reportService, await filterOf(req));
-      return download(reply, 'text/csv; charset=utf-8', await fileName(req, def.file, 'csv'), toCsv(rows, def.columns));
+      const lang = await requestLang(req);
+      return download(reply, 'text/csv; charset=utf-8', await fileName(req, def.file, 'csv'), toCsv(def.csv ? def.csv(rows, lang) : rows, def.columns, csvWords(lang)));
     });
     app.get(`/reports/${def.key}.xls`, adminOnly, async (req, reply) => {
       const rows = await def.load(reportService, await filterOf(req));

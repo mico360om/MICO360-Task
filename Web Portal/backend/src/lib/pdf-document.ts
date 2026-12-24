@@ -1369,10 +1369,11 @@ export class PdfDocument {
    * the value when it fits there, otherwise under it — never cut; a value too long for its cell
    * shrinks a little, then wraps. Every cell takes the tallest one's height.
    */
-  statTiles(items: StatTile[]): this {
+  statTiles(items: StatTile[], options: { columns?: number } = {}): this {
     if (items.length === 0) return this;
     const gap = 6;
-    const w = (this.contentWidth - gap * (items.length - 1)) / items.length;
+    const across = Math.max(items.length, options.columns ?? 0); // a short last row keeps the width of the rows above it
+    const w = (this.contentWidth - gap * (across - 1)) / across;
     const padX = 8;
     const padY = 4;
     const inner = w - padX * 2 - 2;
@@ -1426,12 +1427,13 @@ export class PdfDocument {
   }
 
   /** Horizontal bars, one per item, scaled to the largest value; each row is kept whole. */
-  barList(items: BarItem[], options: { size?: number } = {}): this {
+  barList(items: BarItem[], options: { size?: number; maxWidth?: number } = {}): this {
     const size = Math.max(TYPE.min, options.size ?? TYPE.data);
     const rowH = 14;
     const labelW = Math.min(170, Math.max(...items.map((it) => measureText(it.label, size)), 40) + 10);
     const valueW = Math.max(...items.map((it) => measureText(String(it.value), size, true)), 14) + 8;
-    const barMax = this.contentWidth - labelW - valueW - 6;
+    const listW = Math.min(this.contentWidth, options.maxWidth ?? this.contentWidth); // on a wide page the values stay near their labels
+    const barMax = listW - labelW - valueW - 6;
     const max = Math.max(...items.map((it) => it.value), 1);
     for (const it of items) {
       this.ensure(rowH);
@@ -1444,7 +1446,7 @@ export class PdfDocument {
       const bw = (barMax * Math.max(0, it.value)) / max;
       if (bw > 0) this.fillRect(this.mirrorX(bx, Math.max(bw, 1.5)), this.y + 4, Math.max(bw, 1.5), rowH - 8, it.color ? hexToRgb(it.color, this.pal.brand) : this.pal.brand);
       const v = layoutText(String(it.value), { size, bold: true })[0]!;
-      drawTextLine(this.ink, v, this.mirrorX(this.margin + this.contentWidth - v.width, v.width), baseline, size, toHex(this.pal.ink));
+      drawTextLine(this.ink, v, this.mirrorX(this.margin + listW - v.width, v.width), baseline, size, toHex(this.pal.ink));
       this.y += rowH;
     }
     this.y += 4;
@@ -1683,8 +1685,8 @@ export class PdfDocument {
    * most to say; a table too wide sets its type smaller, never under 7.5 pt), cells wrap within
    * their column, rows never split across pages (unless one is taller than a page on its own: then
    * its lines continue on the next page under "(continued)", so nothing is cut), and the header row
-   * repeats at the top of every page. Numbers align right and dates centre, the header with its
-   * column; text cells align to their own direction (Arabic right, English left). Light zebra rows.
+   * repeats at the top of every page. Numbers align right, the header with its
+   * column; dates and text start at their column's edge (Arabic text right, English left). Light zebra rows.
    */
   table(
     columns: TableColumn[],
@@ -1793,7 +1795,7 @@ export class PdfDocument {
       if (c.align === 'right') return 'right';
       if (c.align === 'left') return 'start';
       if (c.align === 'center') return 'center';
-      return kinds[ci] === 'number' ? 'right' : kinds[ci] === 'date' ? 'center' : 'start';
+      return kinds[ci] === 'number' ? 'right' : 'start';
     });
 
     // Every line of every cell is kept: a row taller than a page continues on the next (see table()).
@@ -1805,9 +1807,9 @@ export class PdfDocument {
         // The header row is the document's own words (right to left in an Arabic document); cells keep their own direction.
         const opts = { size, bold: bold || (ri !== undefined && cellBold?.(ri, ci) === true), maxWidth: widths[ci]! - padX * 2, ...(ri === undefined && this.rtl ? { direction: 'rtl' as const } : {}) };
         const lines = layoutText(text, opts);
-        // A date whose note doesn't fit beside it: the date on its line, the note (its dot too) under it.
+        // A date whose note doesn't fit beside it: the date on its line, the note under it (without the dot that joined them).
         const date = ri !== undefined && kinds[ci] === 'date' && lines.length > 1 ? DATE_PART.exec(text.trim())?.[0] : undefined;
-        return date ? [...layoutText(date, opts), ...layoutText(text.trim().slice(date.length).trim(), opts)] : lines;
+        return date ? [...layoutText(date, opts), ...layoutText(text.trim().slice(date.length).trim().replace(/^[·•]\s*/, ''), opts)] : lines;
       });
       const lines = Math.max(1, ...laid.map((l) => l.length));
       const rowBox = lineBox(null, size, laid.some((cell) => cell.some((ln) => ln.arabic)));

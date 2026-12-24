@@ -819,16 +819,48 @@ const periodWords = (r: RoomReport) =>
 
 const summaryLine = (r: RoomReport) => (r.summary?.length ? r.summary.map((x) => (ar() ? L('{label}: {value}', { label: x.label, value: x.value }) : `${x.label}: ${x.value}`)).join(' · ') : null);
 
+const DAY_WORDS = /^(\d{1,2}) ([A-Za-z]{3}|[\u0621-\u064A]+) (\d{4})(?:[,،] (\d{1,2}):(\d{2})[\s\u202f](AM|PM|ص|م))?$/;
+/** '12 Jan 2027' or '12 Jan 2027, 7:00 AM' (or in Arabic) as a real Excel day or time; null when it is neither. */
+function dateOf(v: XlsxValue): { date: string } | null {
+  const m = typeof v === 'string' ? DAY_WORDS.exec(v.replace(MARKS, '').trim()) : null;
+  if (!m) return null;
+  const month = Math.max(MONTHS_EN.indexOf(m[2]!), MONTHS_AR.indexOf(m[2]!));
+  if (month < 0) return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const day = `${m[3]}-${two(month + 1)}-${two(Number(m[1]))}`;
+  return { date: m[4] ? `${day} ${two((Number(m[4]) % 12) + (m[6] === 'PM' || m[6] === 'م' ? 12 : 0))}:${m[5]}` : day };
+}
+
+/** The columns that hold only days (or only times) become real Excel dates, so they sort and filter as dates. */
+function realDates(columns: XlsxColumn[], rows: XlsxValue[][]): { columns: XlsxColumn[]; rows: XlsxValue[][] } {
+  const kinds = columns.map((c, ci) => {
+    if ((c.kind ?? 'text') !== 'text') return null;
+    const filled = rows.map((r) => r[ci]).filter((v) => v !== null && v !== undefined && v !== '');
+    const dates = filled.map(dateOf);
+    if (!filled.length || dates.some((d) => !d)) return null;
+    return dates.some((d) => d!.date.length > 10) ? ('datetime' as const) : ('date' as const);
+  });
+  return {
+    columns: columns.map((c, ci) => (kinds[ci] ? { ...c, kind: kinds[ci]! } : c)),
+    rows: rows.map((r) => r.map((v, ci) => (kinds[ci] ? dateOf(v) : v))),
+  };
+}
+
 /** `lang`: the report is already in it (roomReportIn); this sets the workbook's own words and right-to-left sheets. */
 export function roomReportXlsx(r: RoomReport, generatedAt: Date, lang: Lang = 'en'): Buffer {
   W = words(lang);
   const wide = new Set(['title', 'notes', 'what', 'declineReason']);
-  const columns: XlsxColumn[] = r.columns.map((c) => ({ header: c.header, kind: c.kind ?? 'text', wrap: wide.has(c.key) }));
-  const rows: XlsxValue[][] = r.rows.map((row) => r.columns.map((c) => row[c.key] ?? null));
+  const { columns, rows } = realDates(
+    r.columns.map((c): XlsxColumn => ({ header: c.header, kind: c.kind ?? 'text', wrap: wide.has(c.key) })),
+    r.rows.map((row) => r.columns.map((c): XlsxValue => row[c.key] ?? null)),
+  );
   const totals = summaryLine(r);
   const sheets: XlsxSheet[] = [{ name: r.title.slice(0, 31), title: r.title, notes: [periodWords(r), ...(totals ? [totals] : [])], columns, rows }];
   if (r.insights) sheets.push(summarySheet(r, r.insights));
-  if (r.history) sheets.push(historySheet(r, r.history));
+  if (r.history) {
+    const h = historySheet(r, r.history);
+    sheets.push({ ...h, ...realDates(h.columns, h.rows) });
+  }
   return ar() ? buildXlsx(withoutMarks(sheets), { title: r.title.replace(MARKS, ''), brand: BRAND, lang: W.lang }, generatedAt) : buildXlsx(sheets, { title: r.title, brand: BRAND }, generatedAt);
 }
 
@@ -944,6 +976,9 @@ function bookingsPdfTable(rows: Row[]): { columns: Array<{ header: string; align
   };
 }
 
+/** Bars on the landscape page stop here, so each value stays near its label (points). */
+const BAR_LIST_WIDTH = 460;
+
 /**
  * 1.34.0: the PDF's first part — the summaries and charts. Every chart has its numbers written beside it (bars with
  * their values, the heat map's cells with their counts), so nothing is told by colour alone.
@@ -958,26 +993,26 @@ function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
   const num = (n: number) => String(n);
   for (const t of totalsTables(x)) {
     if (!t.rows.length) continue;
-    doc.subheading(t.title, { keepWith: 40 });
+    doc.heading(t.title, { keepWith: 40 });
     doc.table(
       [{ header: t.by }, { header: LC('Bookings'), align: 'right', nowrap: true }, { header: LC('Hours booked'), align: 'right', nowrap: true }, { header: LC('Hours used'), align: 'right', nowrap: true }, { header: LC('No-shows'), align: 'right', nowrap: true }],
       t.rows.map((row) => [row.name, num(row.bookings), num(row.hoursBooked), num(row.hoursUsed), num(row.noShows)]),
       { wide: 0 },
     );
   }
-  doc.subheading(L('Busiest days'), { keepWith: 110 });
-  doc.barList(x.weekdays.map((d) => ({ label: d.day, value: d.bookings })));
-  doc.subheading(L('How bookings were made'), { keepWith: 80 });
-  doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })));
+  doc.heading(L('Busiest days'), { keepWith: 110 });
+  doc.barList(x.weekdays.map((d) => ({ label: d.day, value: d.bookings })), { maxWidth: BAR_LIST_WIDTH });
+  doc.heading(L('How bookings were made'), { keepWith: 80 });
+  doc.barList(x.ways.map((w) => ({ label: w.way, value: w.bookings })), { maxWidth: BAR_LIST_WIDTH });
   doc.text(
     ar()
       ? L('Changed {changed} · Cancelled {cancelled} · Declined {declined} · Released for no check-in {released}', { ...x.outcomes })
       : `Changed ${x.outcomes.changed} · Cancelled ${x.outcomes.cancelled} · Declined ${x.outcomes.declined} · Released for no check-in ${x.outcomes.released}`,
     { gap: 6 },
   );
-  doc.subheading(L('Busiest hours (bookings in the room during each hour)'), { keepWith: 140 });
+  doc.heading(L('Busiest hours (bookings in the room during each hour)'), { keepWith: 140 });
   heatMapPdf(doc, x.heat);
-  doc.subheading(x.overTime.unit === 'week' ? L('Bookings over time (per week)') : L('Bookings over time (per day)'), { keepWith: 150 });
+  doc.heading(x.overTime.unit === 'week' ? L('Bookings over time (per week)') : L('Bookings over time (per day)'), { keepWith: 150 });
   if (x.overTime.points.length > 1)
     doc.lineChart({
       labels: x.overTime.points.map((p) => p.label),
@@ -1001,20 +1036,20 @@ function insightsPdf(doc: PdfDocument, x: RoomBookingInsights): void {
 
 /** The weekday × hour grid: each cell has its number; a darker cell is busier (the number says how busy). */
 function heatMapPdf(doc: PdfDocument, heat: RoomBookingInsights['heat']): void {
-  const rowH = 13;
+  const rowH = 15;
   const labelW = 62;
   const height = rowH * (heat.rows.length + 1) + 4;
   doc.canvas(height, (p) => {
-    const cellW = Math.min(34, (p.width - labelW) / Math.max(1, heat.hours.length));
+    const cellW = Math.min(46, (p.width - labelW) / Math.max(1, heat.hours.length));
     heat.hours.forEach((h, i) => p.text(labelW + i * cellW, 2, hourWord(h), { size: 6.5, color: MUTED, align: 'center', maxWidth: cellW }));
     heat.rows.forEach((row, r) => {
       const y = rowH * (r + 1);
-      p.text(0, y + 2, row.day, { size: 7.5, maxWidth: labelW - 4 });
+      p.text(0, y + 3, row.day, { size: 7.5, maxWidth: labelW - 4 });
       row.counts.forEach((n, i) => {
         const x = labelW + i * cellW;
         const k = heat.max ? n / heat.max : 0;
         p.rect(x + 0.5, y + 0.5, cellW - 1, rowH - 1, n ? mixHex(SOFT, PDF_BRAND, 0.15 + 0.75 * k) : SOFT);
-        if (n) p.text(x, y + 2.5, String(n), { size: 7, bold: true, color: k > 0.5 ? '#FFFFFF' : INK, align: 'center', maxWidth: cellW });
+        if (n) p.text(x, y + 3.5, String(n), { size: 7, bold: true, color: k > 0.5 ? '#FFFFFF' : INK, align: 'center', maxWidth: cellW });
       });
     });
   });
@@ -1051,8 +1086,7 @@ export function roomReportPdf(r: RoomReport, meta: PdfMeta, lang: Lang = 'en'): 
   if (totals) doc.text(totals, { gap: 6 });
   if (r.insights && r.rows.length) {
     insightsPdf(doc, r.insights);
-    doc.pageBreak();
-    doc.subheading(L('Bookings'));
+    doc.heading(L('Bookings'), { keepWith: 80 });
   }
   if (!r.rows.length) doc.text(L('Nothing for this period.'), {});
   else if (r.kind === 'bookings') {

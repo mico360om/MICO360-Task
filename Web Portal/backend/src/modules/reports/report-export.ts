@@ -279,9 +279,13 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
   W = words(lang);
   const runningTitle = `${meta.title}${meta.projectName ? ` · ${meta.projectName}` : ''}`;
   // The tasks table, laid out first: whether it needs a landscape page decides how the report starts.
-  const taskCols: TableColumn[] = [{ header: L('Key'), nowrap: true }, { header: L('Title') }, { header: L('Project') }, { header: L('Status') }, { header: L('Priority') }, { header: L('Assignees') }, { header: L('Due') }, { header: L('Completed') }];
+  // One project chosen: its name is in the header, so the column that would repeat it gives its room to the titles.
+  const oneProject = Boolean(meta.projectName);
+  const withoutProject = <T,>(cells: T[]): T[] => (oneProject ? cells.filter((_, i) => i !== 2) : cells);
+  const dueCol = oneProject ? 5 : 6;
+  const taskCols: TableColumn[] = withoutProject<TableColumn>([{ header: L('Key'), nowrap: true }, { header: L('Title') }, { header: L('Project') }, { header: L('Status') }, { header: L('Priority') }, { header: L('Assignees') }, { header: L('Due') }, { header: L('Completed') }]);
   const shownTasks = b.tasks.slice(0, PDF_TASK_LIMIT);
-  const taskRows = shownTasks.map((t) => [
+  const taskRows = shownTasks.map((t) => withoutProject([
     t.key,
     [
       t.mergedFrom?.length ? (ar() ? L('{title} (merged from {keys})', { title: isolate(t.title), keys: list(t.mergedFrom) }) : `${t.title} (merged from ${t.mergedFrom.join(', ')})`) : t.title,
@@ -297,7 +301,7 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
     list(t.assignees) || '—',
     t.dueDate ? (t.overdue ? (ar() ? L('{due} · Overdue', { due: day(t.dueDate) }) : `${formatDay(t.dueDate)} · Overdue`) : day(t.dueDate)) : '—',
     t.completedAt ? day(wallClock(t.completedAt, meta.timeZone).slice(0, 10)) : '—',
-  ]);
+  ]));
   const tasksWide = sections.includes('tasks') && PdfDocument.needsLandscape(taskCols, taskRows);
   // 1.23.11: portrait (owner: documents stay portrait); a section whose table can't fit across a
   // portrait page turns landscape by itself — from the first page when it is the report's first
@@ -386,7 +390,7 @@ export function reportPdf(b: ReportBundle, meta: ReportMeta, sections: ReportSec
       heading('tasks', doc.tableHeight(taskCols, taskRows, { firstRows: 2 }));
       if (taskRows.length === 0) empty();
       else {
-        doc.table(taskCols, taskRows, { cellColor: (r, c) => (c === 6 && shownTasks[r]!.overdue ? DANGER : null) });
+        doc.table(taskCols, taskRows, { cellColor: (r, c) => (c === dueCol && shownTasks[r]!.overdue ? DANGER : null) });
         if (b.tasks.length > shownTasks.length) doc.text(L('Showing the first {shown} of {total} tasks — the Excel export lists them all.', { shown: shownTasks.length, total: b.tasks.length }), { size: PDF_STANDARD.type.small, color: muted });
       }
       if (tasksWide) doc.orient('portrait');

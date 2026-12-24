@@ -26,7 +26,7 @@ export function buildStatusPdf(r: StatusReport, f: StatusFacts, meta: PdfMeta, o
   doc.reportHeader({ title, subtitle:
       lang === 'ar'
         ? [isolate(f.project.code), f.project.number ? isolate(f.project.number) : null, formatDay(f.today, {}, lang) || f.today].filter(Boolean).join(' · ')
-        : `${f.project.code}${f.project.number ? ` · ${f.project.number}` : ''} · ${f.today}`, details: [word('forTeam', lang)] });
+        : `${f.project.code}${f.project.number ? ` · ${f.project.number}` : ''} · ${formatDay(f.today) || f.today}`, details: [word('forTeam', lang)] });
   doc.text(r.headline, { bold: true, size: 13, gap: 8, ...(dir ? { direction: dir } : {}) });
   doc.heading(word('progress', lang));
   doc.text(r.progress, { gap: 6, ...(dir ? { direction: dir } : {}) });

@@ -170,10 +170,9 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   ]);
   doc.text(W.w('{approved} of {reports} reports approved. Only approved reports are included; the others are listed under "What is missing".', { approved: c.approved, reports: c.reports }), { gap: 6, ...dir });
   doc.text(W.w('For the people on this report’s distribution list. The automatic figures are counts only.'), { size: 8, ...dir });
-  doc.pageBreak();
 
-  // ── The contents page ───────────────────────────────────────────────────────────────────────
-  doc.heading(W.w('Contents'), { topGap: 0 });
+  // ── The contents, under the cover ───────────────────────────────────────────────────────────────────────
+  doc.heading(W.w('Contents'), { topGap: 18 });
   doc.table(
     [{ header: W.w('Section') }, { header: W.w('Page'), align: 'right', nowrap: true }],
     sections.map((s) => [titleOf(s.key), pageNumbers?.[s.key] !== undefined ? String(pageNumbers[s.key]) : '0']),
@@ -194,7 +193,7 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
   };
   const kpis = () => {
     const tiles: StatTile[] = content.kpis.map((t) => ({ label: W.tile(t.label), value: String(t.value), tone: 'brand' }));
-    for (let i = 0; i < tiles.length; i += 4) doc.statTiles(tiles.slice(i, i + 4)).spacer(4);
+    for (let i = 0; i < tiles.length; i += 4) doc.statTiles(tiles.slice(i, i + 4), { columns: 4 }).spacer(4);
     doc.text(W.w('Totals over the approved project reports, each project counted once.'), { size: 8, ...dir });
   };
   const monthOnMonth = () => {
@@ -261,6 +260,7 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
         rows.map((c) => [c.companyId ? W.own(c.name) : W.w('Shared departments'), W.w('{a} of {b}', { a: c.approved, b: c.reports }), String(c.tasksFinished), String(c.tasksOverdue), W.w('{a} of {b}', { a: c.milestonesFinished, b: c.milestonesDue }), String(c.healthGreen), String(c.healthAmber), String(c.healthRed)]),
         { wide: 0 },
       );
+    if (rows.length) doc.spacer(4);
     if (rows.length > 1) doc.text(W.w('A project shared by two companies counts for each of them.'), { size: 8, ...dir });
     doc.subheading(W.w('Month on month'));
     monthOnMonth();
@@ -376,6 +376,7 @@ function condensedBlock(doc: PdfDocument, r: Condensed, W: Words, dir: { directi
       { wide: 0 },
     );
   const f = r.figures;
+  if (r.numbers.length) doc.spacer(8);
   if (f) {
     const health = f.health.rag ? W.w(RAG_WORD[f.health.rag]) : f.health.counts ? W.w('{green} on track · {amber} at risk · {red} in trouble', { green: f.health.counts.GREEN, amber: f.health.counts.AMBER, red: f.health.counts.RED }) : '—';
     doc.table(
@@ -395,16 +396,20 @@ function condensedBlock(doc: PdfDocument, r: Condensed, W: Words, dir: { directi
       ],
       { wide: 0 },
     );
+    doc.spacer(8);
     if (f.risks.length) {
       doc.text(W.w('Risks'), { bold: true, gap: 2, ...dir });
       for (const risk of f.risks) doc.bullet(W.sentence(risk.text), dir);
     }
-    if (f.projectKpis.length)
+    if (f.projectKpis.length) {
+      if (f.risks.length) doc.spacer(6);
       doc.table(
         [{ header: W.w('Project KPI') }, { header: W.w('Value'), align: 'right', nowrap: true }, { header: W.w('Target'), align: 'right', nowrap: true }],
         f.projectKpis.map((k) => [W.own(`${k.name}${k.unit ? ` (${k.unit})` : ''}`), num(k.value), num(k.target)]),
         { wide: 0 },
       );
+      doc.spacer(8);
+    }
   }
   for (const t of r.texts) {
     doc.text(W.own(t.label), { bold: true, gap: 2 });

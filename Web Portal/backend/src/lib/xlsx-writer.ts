@@ -1,11 +1,13 @@
 /**
  * A dependency-free Excel (.xlsx, Office Open XML) writer for report and task exports.
  *
- * Each sheet is one table: an optional title and notes (merged across the table), then a header
+ * Each sheet is one table: an optional title and notes (merged across the table, and past a narrow
+ * one so they are never cut), then a header
  * row in the brand colour (white bold text), frozen in place with filter buttons, and the rows.
  * Columns are sized to their content (long text is capped and wrapped). Numbers stay numbers,
  * dates are real Excel dates and percentages real percentages, so sorting, filters and formulas
- * work. Sheets print landscape, fitted to the page width, with the header row repeated.
+ * work. A number's header sits at the right like its numbers. Sheets print landscape on A4, fitted to
+ * the page width, with the header row repeated and the sheet's name and page number at the foot.
  */
 import { deflateRawSync } from 'node:zlib';
 import { exportT, type Lang } from './export-i18n';
@@ -31,6 +33,8 @@ export interface XlsxSheet {
   notes?: string[];
   columns: XlsxColumn[];
   rows: XlsxValue[][];
+  /** What an empty table says (in the document's language). Default: "No data for the selected filters." */
+  empty?: string;
 }
 
 export interface XlsxOptions {
@@ -47,11 +51,14 @@ export interface XlsxOptions {
 
 const MIN_WIDTH = 8;
 const MAX_WIDTH = 60;
+/** Excel's own width for a column nobody sized, and how wide a title or note may run before it wraps (characters). */
+const DEFAULT_WIDTH = 8.43;
+const MAX_LINE = 110;
 const MAX_CELL_TEXT = 32_767;
 const EMPTY_TEXT = 'No data for the selected filters.';
 
 // Cell style indexes (cellXfs order in styles.xml).
-const S = { header: 1, text: 2, wrap: 3, integer: 4, number: 5, percent: 6, date: 7, datetime: 8, title: 9, note: 10 } as const;
+const S = { header: 1, text: 2, wrap: 3, integer: 4, number: 5, percent: 6, date: 7, datetime: 8, title: 9, note: 10, headerEnd: 11 } as const;
 
 /** Drop what XML 1.0 can't hold: control characters (except tab/newline), U+FFFE/U+FFFF, lone surrogates. */
 function xmlSafe(s: string): string {
@@ -105,7 +112,7 @@ const isWideScript = (cp: number): boolean =>
 /** Rough display width of a value in characters (Excel column width units). */
 function displayLength(v: XlsxValue, kind: XlsxKind): number {
   if (v === null || v === undefined || v === '') return 0;
-  if (isDateValue(v)) return kind === 'datetime' || v.date.length > 10 ? 16 : 10;
+  if (isDateValue(v)) return kind === 'datetime' || v.date.length > 10 ? 17 : 11;
   if (typeof v === 'number') return kind === 'percent' ? 5 : String(Math.round(v * 100) / 100).length;
   let len = 0;
   for (const line of String(v).split('\n')) {
@@ -149,13 +156,14 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
 
   const textCell = (ref: string, style: number, text: string) =>
     `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlText(text.slice(0, MAX_CELL_TEXT))}</t></is></c>`;
-  const mergedLine = (text: string, style: number, height?: number) => {
+  // Written once the column widths are known: a line longer than a narrow table is merged past it, and a very long one wraps.
+  const lines: { r: number; text: string; style: number; at: number }[] = [];
+  const mergedLine = (text: string, style: number) => {
     r += 1;
-    rowsXml.push(`<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${textCell(`A${r}`, style, text)}</row>`);
-    if (n > 1) merges.push(`A${r}:${lastCol}${r}`);
+    lines.push({ r, text, style, at: rowsXml.push('') - 1 });
   };
 
-  if (sheet.title) mergedLine(sheet.title, S.title, 24);
+  if (sheet.title) mergedLine(sheet.title, S.title);
   for (const note of sheet.notes ?? []) mergedLine(note, S.note);
   if (sheet.title || sheet.notes?.length) {
     r += 1;
@@ -165,7 +173,8 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
   // Header row.
   r += 1;
   const headerRow = r;
-  rowsXml.push(`<row r="${r}">${cols.map((c, i) => textCell(`${colName(i)}${r}`, S.header, c.header)).join('')}</row>`);
+  const endKinds = new Set<XlsxKind>(['integer', 'number', 'percent']);
+  rowsXml.push(`<row r="${r}" ht="21" customHeight="1">${cols.map((c, i) => textCell(`${colName(i)}${r}`, endKinds.has(kinds[i]!) ? S.headerEnd : S.header, c.header)).join('')}</row>`);
 
   // Column widths from the header (plus room for the filter button) and the content.
   const widths = cols.map((c) => c.header.length + 4);
@@ -206,16 +215,23 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
   }
   if (body.length === 0) {
     r += 1;
-    rowsXml.push(`<row r="${r}">${textCell(`A${r}`, S.note, exportT(lang).t(EMPTY_TEXT))}</row>`);
+    rowsXml.push(`<row r="${r}">${textCell(`A${r}`, S.note, sheet.empty ?? exportT(lang).t(EMPTY_TEXT))}</row>`);
   }
   const lastRow = r;
 
-  const colsXml = widths
-    .map((w, i) => {
-      const width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, kinds[i] === 'date' ? Math.max(w, 12) : kinds[i] === 'datetime' ? Math.max(w, 17) : w));
-      return `<col min="${i + 1}" max="${i + 1}" width="${Math.round(width * 100) / 100}" customWidth="1"/>`;
-    })
-    .join('');
+  const finalWidths = widths.map((w, i) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, kinds[i] === 'date' ? Math.max(w, 13) : kinds[i] === 'datetime' ? Math.max(w, 19) : w)) * 100) / 100);
+  const colsXml = finalWidths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('');
+
+  const tableWidth = finalWidths.reduce((s, w) => s + w, 0);
+  for (const l of lines) {
+    const need = displayLength(l.text, 'text') * (l.style === S.title ? 1.5 : 1) + 2;
+    const room = Math.max(tableWidth, Math.min(need, MAX_LINE));
+    const extra = Math.ceil((room - tableWidth) / DEFAULT_WIDTH); // columns past the table
+    const high = Math.ceil(need / room);
+    const height = l.style === S.title ? 24 * high : 15 * high;
+    rowsXml[l.at] = `<row r="${l.r}" ht="${height}" customHeight="1">${textCell(`A${l.r}`, l.style, l.text)}</row>`;
+    if (n + extra > 1) merges.push(`A${l.r}:${colName(n - 1 + extra)}${l.r}`);
+  }
 
   const topLeft = `A${headerRow + 1}`;
   const xml =
@@ -233,7 +249,8 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
     `<autoFilter ref="A${headerRow}:${lastCol}${lastRow}"/>` +
     (merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '') +
     `<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>` +
-    `<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>` +
+    `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` +
+    `<headerFooter><oddFooter>&amp;L&amp;8&amp;A&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>` +
     `</worksheet>`;
   return { xml, headerRow, lastRow, lastCol };
 }
@@ -248,7 +265,7 @@ function stylesXml(brand: string, rtl = false): string {
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
     `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/></numFmts>` +
+    `<numFmts count="2"><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="d mmm yyyy hh:mm"/></numFmts>` +
     `<fonts count="4">` +
     `<font><sz val="11"/><color rgb="FF1C1A17"/><name val="Calibri"/><family val="2"/></font>` +
     `<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>` +
@@ -259,7 +276,7 @@ function stylesXml(brand: string, rtl = false): string {
     `<fill><patternFill patternType="solid"><fgColor rgb="${fill}"/><bgColor indexed="64"/></patternFill></fill></fills>` +
     `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${border}</borders>` +
     `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-    `<cellXfs count="11">` +
+    `<cellXfs count="12">` +
     `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
     xf(0, 1, 2, 1, 'vertical="center" wrapText="1"') + // header
     xf(0, 0, 0, 1, 'vertical="top"') + // text
@@ -269,8 +286,9 @@ function stylesXml(brand: string, rtl = false): string {
     xf(9, 0, 0, 1, 'vertical="top"') + // percent
     xf(164, 0, 0, 1, `vertical="top" horizontal="${start}"`) + // date
     xf(165, 0, 0, 1, `vertical="top" horizontal="${start}"`) + // date + time
-    xf(0, 2, 0, 0, 'vertical="center"') + // title
-    xf(0, 3, 0, 0, 'vertical="top"') + // note
+    xf(0, 2, 0, 0, 'vertical="center" wrapText="1"') + // title
+    xf(0, 3, 0, 0, 'vertical="top" wrapText="1"') + // note
+    xf(0, 1, 2, 1, `vertical="center" wrapText="1" horizontal="${rtl ? 'left' : 'right'}"`) + // header of a number column
     `</cellXfs>` +
     `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
     `</styleSheet>`
