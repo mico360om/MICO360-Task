@@ -3,7 +3,7 @@ import { apiClient } from '../../api/client';
 import { BIRTHDAY_KEYS, birthdaysApi } from '../../api/birthdays';
 import { savableBirthday } from '../../lib/birthday';
 import { ME_KEY } from '../../lib/own-user';
-import { readDraft, writeDraft } from '../../lib/profile-setup';
+import { forgetBirthdayDraft, readBirthdayDraft } from '../../lib/profile-setup';
 
 /**
  * A birthday was saved: every other place that shows it reads it again (Settings, Edit user, the person card, the
@@ -20,15 +20,15 @@ export function refreshBirthdays(qc: QueryClient, userId: string | undefined, fr
  * tab closed, no internet): saved now. Only for someone with no birthday; the caller knows it is missing.
  */
 export async function recoverTypedBirthday(qc: QueryClient, userId: string): Promise<boolean> {
-  const draft = readDraft<{ month: number | null; day: number | null; year: string }>(userId, 'birthday');
-  const typed = draft && typeof draft.year === 'string' ? savableBirthday(draft, { year: null }, new Date().getFullYear()) : null;
+  const draft = readBirthdayDraft(userId);
+  const typed = draft ? savableBirthday(draft, { year: null }, new Date().getFullYear()) : null;
   if (!typed) return false;
   try {
-    qc.setQueryData(BIRTHDAY_KEYS.mine, await birthdaysApi(apiClient).setMine(typed));
+    qc.setQueryData(BIRTHDAY_KEYS.mine, await birthdaysApi(apiClient.forUser(userId)).setMine({ ...typed, onlyIfEmpty: true }));
   } catch {
     return false; // still kept on this device: tried again next time
   }
-  writeDraft(userId, 'birthday', null);
+  forgetBirthdayDraft(userId, draft);
   refreshBirthdays(qc, userId, BIRTHDAY_KEYS.mine);
   return true;
 }

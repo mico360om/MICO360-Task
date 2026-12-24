@@ -214,7 +214,7 @@ function ActionRow({
       {/* bdi: an Arabic description reads right-to-left but stays on the row's side. 1.22.3: the linked
           task's number first, as the chip that opens the task in the panel. */}
       <p className={`min-w-0 text-sm font-medium [overflow-wrap:anywhere] ${DENSE_TEXT} ${done ? 'text-ink-3 line-through' : 'text-ink'}`}>
-        {item.taskId && item.taskKey ? <TaskKeyButton value={item.taskKey} title={item.description} onClick={() => onOpenTask(item.taskId!)} className="me-1.5 align-middle" /> : null}
+        {item.taskId && item.taskKey ? <span className="me-1.5 inline-block align-middle"><TaskKeyButton value={item.taskKey} title={item.description} onClick={() => onOpenTask(item.taskId!)} /></span> : null}
         <bdi>{item.description}</bdi>
         {!done && (item.priority === 'HIGH' || item.priority === 'URGENT') ? <span className="ms-2 inline-block align-middle"><PriorityBadge priority={item.priority} /></span> : null}
         {item.offlinePending ? <> <WaitingMark /></> : null}
@@ -224,7 +224,7 @@ function ActionRow({
         {item.meetingId ? (
           <Link to={`/meetings/${item.meetingId}`} title={meetingName ?? undefined} className="tap inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink-2 hover:text-brand lg:text-sm">
             <span className="flex-none text-ink-3">{Icon.calendar}</span>
-            <bdi className="min-w-0 line-clamp-2">{meetingName ?? t('meeting')}</bdi>
+            <span className="min-w-0 line-clamp-2"><bdi>{meetingName ?? t('meeting')}</bdi></span>
           </Link>
         ) : (
           <span className="text-ink-3 lg:text-sm">{t('Not from a meeting')}</span>

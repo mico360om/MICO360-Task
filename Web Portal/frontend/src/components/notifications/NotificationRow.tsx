@@ -27,6 +27,9 @@ const FIRST_LINES = 3;
 export const ICON_BUTTON = `grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition-colors compact:h-7 compact:w-7 hover:bg-ground hover:text-ink focus-visible:text-ink ${TOUCH_SQUARE}`;
 
 /** A row in the day's card: the same boxes, icon and paddings for a notice and for a fold of phone notices. */
+/** Words that wrap keep the page's side, whichever way they read (an English title in the Arabic page: right). */
+const PAGE_SIDE = 'text-left rtl:text-right';
+
 export const ROW = 'relative flex items-start gap-2.5 p-2.5 transition-colors hover:bg-ground/50 sm:gap-3 sm:px-4 sm:py-3 compact:gap-2 compact:py-2';
 
 /** The brand edge of an unread row: drawn over it, so read and unread rows line up. */
@@ -67,15 +70,15 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       <button type="button" data-open onClick={onOpen} className={`block w-full min-w-0 rounded text-start touch-wide:!min-h-11 [@container(min-width:60rem)]:grid [@container(min-width:60rem)]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] [@container(min-width:60rem)]:items-center [@container(min-width:60rem)]:gap-x-6`}>
         <span className="block min-w-0">
         <span className="sr-only">{t('{kind}:', { kind: kind.name })} </span>
-        <span dir="auto" className={`block w-fit max-w-full text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
+        <span dir="auto" className={`block w-fit max-w-full text-sm ${PAGE_SIDE} ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}
         {n.taskKey ? (
           <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
             <TaskKey value={n.taskKey} dense="compact" />
-            {body ? <span dir="auto" className="min-w-0 whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span> : null}
+            {body ? <span dir="auto" className={`min-w-0 whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere] ${PAGE_SIDE}`}>{body}</span> : null}
           </span>
         ) : body ? (
-          <span dir="auto" className="mt-0.5 block w-fit max-w-full whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span>
+          <span dir="auto" className={`mt-0.5 block w-fit max-w-full whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere] ${PAGE_SIDE}`}>{body}</span>
         ) : null}
         </span>
         {n.project ? (

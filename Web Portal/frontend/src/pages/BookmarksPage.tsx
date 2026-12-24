@@ -127,7 +127,8 @@ function BookmarkItem({ b, openSearch, onNote, onRemove, timeZone }: { b: Bookma
               </>
             ) : (
               <span className="block text-sm">
-                <TaskKey value={b.task.key} className="me-2 align-middle" />
+                {/* The gap is on a box of the page’s own direction: the chip itself is always left to right. */}
+                <span className="me-2 inline-block align-middle"><TaskKey value={b.task.key} /></span>
                 <bdi className="font-semibold text-ink [overflow-wrap:anywhere]">{b.task.title}</bdi>
               </span>
             )}

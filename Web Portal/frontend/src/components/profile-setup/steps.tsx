@@ -307,19 +307,20 @@ function BirthdayForm({ userId, own, declined, leave }: { userId: string; own: O
   const id = useId();
   const qc = useQueryClient();
   const counted = useSavedDetail('birthday');
-  const [value, setValue] = useState<DateDraft>(() => readDraft<DateDraft>(userId, 'birthday') ?? { month: own.month, day: own.day, year: own.year ? String(own.year) : '' });
+  const [value, setValue] = useState<DateDraft>(() => readBirthdayDraft(userId) ?? { month: own.month, day: own.day, year: own.year ? String(own.year) : '' });
   const [problem, setProblem] = useState<string | null>(null);
   const has = !!(own.month && own.day);
   const [notSaying, setNotSaying] = useState(declined && !has);
   const { saver, state } = useSaver<BirthdayChange>(async (v) => {
     if ('declined' in v) {
-      await profileSetupApi(apiClient).setBirthdayDeclined(v.declined);
+      await profileSetupApi(apiClient.forUser(userId)).setBirthdayDeclined(v.declined);
       if (v.declined) counted();
       else await qc.invalidateQueries({ queryKey: ME_KEY });
       return;
     }
-    const b = await birthdaysApi(apiClient).setMine(v);
-    writeDraft(userId, 'birthday', null);
+    const draft = readBirthdayDraft(userId);
+    const b = await birthdaysApi(apiClient.forUser(userId)).setMine(v);
+    forgetBirthdayDraft(userId, draft);
     qc.setQueryData(BIRTHDAY_KEYS.mine, b);
     counted();
     refreshBirthdays(qc, userId, BIRTHDAY_KEYS.mine);
@@ -331,7 +332,7 @@ function BirthdayForm({ userId, own, declined, leave }: { userId: string; own: O
   const change = (v: DateDraft) => {
     setValue(v);
     setProblem(birthdayProblemSoFar(v, new Date().getFullYear()));
-    writeDraft(userId, 'birthday', same(v) || empty(v) ? null : v);
+    writeBirthdayDraft(userId, same(v) || empty(v) ? null : v);
     // 24 Dec 2026 (owner: "some users filled but still it's not showing"): a day and month are saved even while the
     // year is half typed — before, an unfinished year threw them away when the window was closed.
     const b = savableBirthday(v, own, new Date().getFullYear());

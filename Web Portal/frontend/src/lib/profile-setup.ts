@@ -67,6 +67,29 @@ const HIDDEN = 'profile-notice.hidden';
 export const noticeHiddenOn = (userId: string | null | undefined): string | null => readUserValue(userId, HIDDEN);
 export const hideNoticeOn = (userId: string | null | undefined, day: string): void => writeUserValue(userId, HIDDEN, day);
 
+/** A birthday typed and not saved yet, with when: one kept longer than this is not saved by itself any more. */
+const BIRTHDAY_DRAFT_DAYS = 30;
+export interface BirthdayDraft {
+  month: number | null;
+  day: number | null;
+  year: string;
+  /** When it was typed (absent: before 24 Dec 2026). */
+  at?: number;
+}
+export const writeBirthdayDraft = (userId: string | null | undefined, d: { month: number | null; day: number | null; year: string } | null): void =>
+  writeDraft(userId, 'birthday', d && { month: d.month, day: d.day, year: d.year, at: Date.now() });
+export function readBirthdayDraft(userId: string | null | undefined): BirthdayDraft | null {
+  const d = readDraft<BirthdayDraft>(userId, 'birthday');
+  if (!d || typeof d.year !== 'string') return null;
+  if (d.at === undefined || Date.now() - d.at < BIRTHDAY_DRAFT_DAYS * 86_400_000) return d;
+  writeDraft(userId, 'birthday', null);
+  return null;
+}
+/** After a save: the draft it was made from is done with; one typed meanwhile stays. */
+export function forgetBirthdayDraft(userId: string | null | undefined, saved: BirthdayDraft | null): void {
+  if (JSON.stringify(readBirthdayDraft(userId)) === JSON.stringify(saved)) writeDraft(userId, 'birthday', null);
+}
+
 /** What is typed and not saved yet (kept on this device until it is valid or emptied; signing out clears it). */
 export function readDraft<T>(userId: string | null | undefined, detail: ProfileDetail): T | null {
   try {

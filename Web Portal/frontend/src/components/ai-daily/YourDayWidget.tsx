@@ -146,7 +146,7 @@ function BriefBody({ brief, onOpenTask, wide }: { brief: BriefAnswer; onOpenTask
               {/* The time takes the task numbers' column, so meetings and tasks line up. */}
               <div className="flex min-w-0 items-baseline gap-1">
               <Link to={`/meetings/${m.id}`} className="inline-flex min-h-6 min-w-0 items-baseline gap-3 font-medium text-ink hover:underline">
-                <span className={`${KEY_COLUMN} tabular-nums text-ink-2`}>{m.time}</span> <bdi dir="auto" className="min-w-0">{m.title}</bdi>
+                <span className={`${KEY_COLUMN} tabular-nums text-ink-2`}>{m.time}</span> <span className="min-w-0"><bdi>{m.title}</bdi></span>
               </Link>
               {m.location ? <span className="max-w-[40%] flex-none truncate text-ink-2"> · <bdi dir="auto" title={m.location}>{m.location}</bdi></span> : null}
               </div>

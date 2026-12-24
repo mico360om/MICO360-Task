@@ -306,7 +306,7 @@ export function TaskChip({
         ) : (
           <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
             <StatusDot item={item} className="me-1 align-middle" />
-            {number ? <TaskKey value={number} dense className="me-1" /> : null}
+            {number ? <span className="me-1 inline-block flex-none"><TaskKey value={number} dense /></span> : null}
             <span dir="auto">{item.task.title}</span>
           </span>
         )}

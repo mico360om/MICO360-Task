@@ -349,7 +349,9 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
           ? t('This copy is being checked. Wait for it to finish.')
           : usable.length === 1 && usable[0]!.id === c.id
             ? t('This is the only good copy, so it can’t be deleted. Make a new one first.')
-            : null;
+            : c.check?.status === 'OK' && !usable.some((o) => o.id !== c.id && o.check?.status === 'OK')
+              ? t('This is the only copy that has passed its check. Check another copy first.')
+              : null;
 
   return (
     <div data-backups-page>

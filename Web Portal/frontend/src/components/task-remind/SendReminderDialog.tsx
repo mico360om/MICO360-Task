@@ -104,7 +104,7 @@ export default function SendReminderDialog({ task, onClose, onSent }: SendRemind
         {results ? t('Reminder sent') : t('Send reminder')}
       </h2>
       <p id={subtitleId} className="mt-1 text-sm text-ink-2">
-        <TaskKey value={task.key} className="me-1.5" />
+        <span className="me-1.5 inline-block flex-none"><TaskKey value={task.key} /></span>
         <span dir="auto">{task.title}</span>
       </p>
     </div>

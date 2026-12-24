@@ -98,6 +98,16 @@ describe('BookmarksPage (1.25.0)', () => {
     expect(comment).toHaveTextContent('Done');
   });
 
+  it('the gap between a task number and its title is on a box of the page’s own direction (Arabic, 24 Dec 2026)', async () => {
+    renderPage();
+    await screen.findAllByRole('article');
+    const chips = [...document.querySelectorAll('article [dir="ltr"]')];
+    expect(chips.length).toBeGreaterThan(0);
+    // The chip is always left to right: a margin of its own would fall on the wrong side in Arabic.
+    for (const chip of chips) expect(chip.className).not.toMatch(/(^| )m[se]-/);
+    expect(chips.some((chip) => chip.parentElement!.classList.contains('me-2'))).toBe(true);
+  });
+
   it('searches as you type', async () => {
     renderPage();
     await screen.findByRole('article', { name: /NET-16/ });

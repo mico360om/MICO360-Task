@@ -181,7 +181,7 @@ export function MoveTaskDialog({ tasks, onClose, onMoved, onBulkMoved, onApply }
   const title = single ? tx('Move to another project') : plural(tasks.length, { one: 'Move {count} task to another project', other: 'Move {count} tasks to another project' });
   const subtitle = single ? (
     <>
-      <TaskKey value={tasks[0]!.key} className="me-1.5" />
+      <span className="me-1.5 inline-block flex-none"><TaskKey value={tasks[0]!.key} /></span>
       <span dir="auto">{tasks[0]!.title}</span>
     </>
   ) : (

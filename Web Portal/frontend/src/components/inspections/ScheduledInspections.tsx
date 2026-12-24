@@ -91,7 +91,7 @@ function CheckRow({ c, today, canStart, onOpenTask, onStart, starting }: { c: Du
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           {/* 1.22.3: the task's number first, as the chip. */}
-          <TaskKey value={c.key} className="me-1.5 align-[1px]" />
+          <span className="me-1.5 inline-block flex-none align-[1px]"><TaskKey value={c.key} /></span>
           {onOpenTask ? (
             <button type="button" onClick={() => onOpenTask(c.taskId)} className={`text-start font-semibold text-ink hover:text-brand hover:underline ${coarse}`}>
               <bdi>{c.title}</bdi>
@@ -213,7 +213,7 @@ function ScheduleRow({ s, timeZone, canChange, onEdit, onStop }: { s: Inspection
         <div className="min-w-0 flex-1">
           {/* 1.22.3: the number of its newest check, as the chip. */}
           <p className="font-semibold text-ink">
-            <TaskKey value={s.key} className="me-1.5 align-[1px]" />
+            <span className="me-1.5 inline-block flex-none align-[1px]"><TaskKey value={s.key} /></span>
             <bdi>{s.title}</bdi>
           </p>
           <Facts>{[<FormName form={s.form} />, s.place ? <span dir="auto">{s.place}</span> : null, <span className="text-ink-2"><Inspectors people={s.assignees} /></span>]}</Facts>

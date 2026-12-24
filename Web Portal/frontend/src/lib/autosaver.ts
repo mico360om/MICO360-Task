@@ -8,6 +8,8 @@ export type AutosaveState = { status: 'idle' | 'saving' | 'saved' } | { status: 
 export interface Autosaver<T> {
   /** Save this a moment from now (a newer value replaces it). */
   later(value: T): void;
+  /** Keep this until flush() (the person left the fields, the page or the tab). */
+  hold(value: T): void;
   /** Save this now. */
   now(value: T): Promise<boolean>;
   /** Not valid (or emptied) any more: forget what was waiting. */
@@ -64,6 +66,10 @@ export function createAutosaver<T>(d: { save: (value: T) => Promise<unknown>; re
       waiting = { value };
       stopTimer();
       timer = setTimeout(() => void send(), delay);
+    },
+    hold(value) {
+      waiting = { value };
+      stopTimer();
     },
     now(value) {
       waiting = { value };

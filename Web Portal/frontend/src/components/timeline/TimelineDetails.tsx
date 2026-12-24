@@ -117,7 +117,7 @@ export function TimelineDetails({
           {list.map((m) => (
             <li key={m.id} className="py-1.5">
               <span aria-hidden="true">◆ </span>
-              <TaskKey value={m.key} className="me-1.5" />
+              <span className="me-1.5 inline-block flex-none"><TaskKey value={m.key} /></span>
               <span dir="auto" className="font-medium text-ink">{m.title}</span>
               <span className="block text-xs text-ink-2">
                 {detail.first === detail.last ? '' : `${shortDay(m.date!, today)} · `}{stateOf(m)}

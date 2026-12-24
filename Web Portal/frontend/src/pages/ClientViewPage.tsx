@@ -577,7 +577,7 @@ function Items({ items, empty, milestone = false }: { items: ClientViewItem[]; e
             {/* bdi: an Arabic title reads right-to-left but starts on the row's side, beside its due date.
                 1.22.3 (owner): the task's number first, the chip the staff see. */}
             <p className="break-words text-sm font-medium text-ink">
-              {t.key ? <TaskKey value={t.key} className="me-1.5 align-[1px]" /> : null}
+              {t.key ? <span className="me-1.5 inline-block flex-none align-[1px]"><TaskKey value={t.key} /></span> : null}
               <bdi>{t.title}</bdi>
             </p>
             <p className="text-xs text-ink-2">{t.dueDate ? tx('Due {day}', { day: dayText(t.dueDate) }) : tx('No due date')}</p>

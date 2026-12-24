@@ -18,6 +18,8 @@ export interface OwnBirthday {
 }
 
 export interface BirthdayInput {
+  /** Only when there is none yet and the person hasn't said they'd rather not (a date kept on this device). */
+  onlyIfEmpty?: boolean;
   month?: number | null;
   day?: number | null;
   year?: number | null;

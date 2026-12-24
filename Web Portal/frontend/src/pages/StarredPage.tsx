@@ -212,8 +212,8 @@ function ProjectItem({ p, onRemoved }: { p: StarredProject; onRemoved: () => voi
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 p-4 [@container(min-width:44rem)]:grid-cols-[auto_minmax(0,1fr)_auto_auto] [@container(min-width:44rem)]:gap-x-4">
         <ProjectAvatar project={p} size="lg" />
         <div className="min-w-0">
-          <Link to={`/projects/${p.id}`} dir="auto" className="line-clamp-2 w-fit max-w-full text-start font-display text-base font-bold text-ink outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand focus-visible:after:ring-2 focus-visible:after:ring-brand/60">
-            {p.name}
+          <Link to={`/projects/${p.id}`} className="line-clamp-2 text-start font-display text-base font-bold text-ink outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand focus-visible:after:ring-2 focus-visible:after:ring-brand/60">
+            <bdi>{p.name}</bdi>
           </Link>
           <p className="mt-0.5 font-mono text-xs text-ink-2">{p.code}</p>
         </div>

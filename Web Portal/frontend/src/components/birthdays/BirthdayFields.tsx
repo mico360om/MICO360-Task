@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayInput, type OwnBirthday } from '../../api/birthdays';
 import { BIRTHDAY_MONTHS, birthdayProblem, birthdayProblemSoFar, birthdayText, daysInBirthdayMonth, savableBirthday } from '../../lib/birthday';
-import { writeDraft } from '../../lib/profile-setup';
+import { forgetBirthdayDraft, readBirthdayDraft, writeBirthdayDraft } from '../../lib/profile-setup';
 import { useAuthStore } from '../../stores/auth-store';
 import { msg, t } from '../../lib/i18n';
 import { ApiError } from '../../lib/api-client';
@@ -197,16 +197,18 @@ export function FormButtons({ f, hasOne }: { f: ReturnType<typeof useBirthdayFor
 /** My settings → Profile → Birthday: the person's own date and the share switch. */
 export function MyBirthdaySettings() {
   const qc = useQueryClient();
-  const api = birthdaysApi(apiClient);
-  const q = useQuery({ queryKey: BIRTHDAY_KEYS.mine, queryFn: () => api.mine() });
   const myId = useAuthStore((s) => s.user?.id);
+  // Only ever as this person: a date still waiting when someone else signs in is not sent as theirs.
+  const api = birthdaysApi(myId ? apiClient.forUser(myId) : apiClient);
+  const q = useQuery({ queryKey: BIRTHDAY_KEYS.mine, queryFn: () => api.mine() });
   const onSaved = (b: OwnBirthday) => {
     qc.setQueryData(BIRTHDAY_KEYS.mine, b);
     refreshBirthdays(qc, myId, BIRTHDAY_KEYS.mine);
   };
   const saveMine = async (b: BirthdayInput) => {
+    const draft = readBirthdayDraft(myId);
     const saved = await api.setMine(b);
-    writeDraft(myId, 'birthday', null);
+    forgetBirthdayDraft(myId, draft);
     return saved;
   };
   const f = useBirthdayForm(q.data, saveMine, onSaved);
@@ -219,9 +221,11 @@ export function MyBirthdaySettings() {
     const b = savableBirthday(d, own, thisYear);
     const unsaved = !!b && !(b.month === own.month && b.day === own.day && b.year === own.year);
     // Kept on this device too until the server has it (closed at once, or no internet).
-    writeDraft(myId, 'birthday', unsaved ? d : null);
-    if (unsaved) saver.later(b);
-    else saver.cancel();
+    writeBirthdayDraft(myId, unsaved ? d : null);
+    if (!unsaved) saver.cancel();
+    // One being changed waits until the person leaves the fields: 5 March to 12 June never saves 5 June on the way.
+    else if (own.month && own.day) saver.hold(b);
+    else saver.later(b);
   };
   /** The button: what waits is sent with the whole form instead (never twice, never out of order). */
   const submit = async (clear = false) => {
@@ -249,6 +253,7 @@ export function MyBirthdaySettings() {
         idPrefix={`${id}-bd`}
         disabled={f.pending}
         shared={sharedNow}
+        onLeave={() => void saver.flush()}
         actions={<FormButtons f={{ ...f, submit, done: f.done || state.status === 'saved' }} hasOne={!!(q.data.month && q.data.day)} />}
       />
       <p className="-mt-2 text-xs text-ink-2">{t(BIRTHDAY_WORDS.bySelf)}</p>

@@ -160,7 +160,7 @@ function UpdateSummary({ item, when }: { item: UpdateTaskChange; when: When }) {
     <div className="space-y-2">
       <p className="min-w-0 [overflow-wrap:anywhere]">
         <Link to={target(item.task.url)} className="font-medium text-ink underline-offset-2 hover:underline">
-          <TaskKey value={item.task.key} className="me-1.5" />
+          <span className="me-1.5 inline-block flex-none"><TaskKey value={item.task.key} /></span>
           <span dir="auto">{item.task.title}</span>
         </Link>
         <span dir="auto" className="ms-1.5 text-xs text-ink-3">{item.task.project}</span>

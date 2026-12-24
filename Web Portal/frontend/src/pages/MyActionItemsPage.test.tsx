@@ -154,6 +154,16 @@ describe('MyActionItemsPage', () => {
     expect(screen.getAllByRole('combobox')).toHaveLength(6);
   });
 
+  it('a meeting name on two lines keeps the page’s side: the box that wraps has no direction of its own (Arabic, 24 Dec 2026)', async () => {
+    routes = (u) => (u.includes('/me/action-items') ? json({ data: [item({ meetingId: 'm1' })] }) : u.endsWith('/meetings') ? json({ data: [{ id: 'm1', title: 'Contoso handover' }] }) : undefined);
+    renderIt(<MyActionItemsPage />);
+    const name = await screen.findByText('Contoso handover');
+    expect(name.tagName).toBe('BDI');
+    expect(name).not.toHaveClass('line-clamp-2');
+    expect(name.parentElement).toHaveClass('line-clamp-2');
+    expect(name.parentElement).not.toHaveAttribute('dir');
+  });
+
   it('marks the meeting link with a drawn icon, not a text arrow', async () => {
     routes = (u) => (u.includes('/me/action-items') ? json({ data: [item({ meetingId: 'm1' })] }) : u.endsWith('/meetings') ? json({ data: [{ id: 'm1', title: 'Weekly review' }] }) : undefined);
     renderIt(<MyActionItemsPage />);
