@@ -64,6 +64,8 @@ const HEALTH_WORD: Record<Health, string> = { 'on-track': 'On track', 'at-risk':
 const MEETING = '#2F6DB5';
 
 const dayNo = (key: string) => Math.round(Date.parse(`${key}T12:00:00Z`) / 86_400_000);
+/** The width a month's name needs above its days. */
+const MONTH_NAME_ROOM = 44;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function buildTimelinePdf(
@@ -121,7 +123,10 @@ export function buildTimelinePdf(
           month = m;
           const x = xOf(p.width, key);
           p.line(x, 0, x, 30, LINE);
-          p.text(x + 3, 3, pageLang() === 'ar' ? arabicMonth(m) : `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`, { size: TYPE.label, bold: true, color: INK, maxWidth: 70 });
+          // Only a few days of a month at either edge: its name would print over the next month's, or past the chart.
+          const daysLeft = Math.min(total - d, new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate() - Number(key.slice(8)) + 1);
+          const room = ((p.width - labelW) * daysLeft) / total;
+          if (room >= MONTH_NAME_ROOM) p.text(x + 3, 3, pageLang() === 'ar' ? arabicMonth(m) : `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`, { size: TYPE.label, bold: true, color: INK, maxWidth: 70 });
         }
       }
       const step = data.weeks.length > 16 ? 2 : 1;

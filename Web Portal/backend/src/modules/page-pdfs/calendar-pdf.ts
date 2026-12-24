@@ -167,7 +167,10 @@ function grid(doc: PdfDocument, opts: { view: View; from: string; to: string; to
           p.text(x + 4, 2, d === opts.today ? L('{day} · Today', { day: label }) : label, { size: TYPE.label, bold: d === opts.today, color: d === opts.today ? BRAND : other ? '#A8A19B' : INK, maxWidth: cw - 8 });
           const chips = byDay.get(d) ?? [];
           const shown = chips.length > fits ? fits - 1 : chips.length;
-          chips.slice(0, shown).forEach((c, k) => chip(p, x + 3, 15 + k * chipH, cw - 6, c));
+          // A week's day is a tall column: names get as many lines (up to three) as leave room for the whole day.
+          const lines = opts.view === 'week' ? [3, 2].find((n) => chips.length * (chipH + (n - 1) * CHIP_LINE) <= rowH - 16) ?? 1 : 1;
+          let y = 15;
+          for (const c of chips.slice(0, shown)) y += chip(p, x + 3, y, cw - 6, c, lines) + 1;
           if (chips.length > shown) {
             p.text(x + 5, 15 + shown * chipH + 1, L('+{count} more', { count: chips.length - shown }), { size: TYPE.label, bold: true, color: MUTED, maxWidth: cw - 10 });
             full.push(d);
@@ -179,10 +182,18 @@ function grid(doc: PdfDocument, opts: { view: View; from: string; to: string; to
   }
 }
 
-function chip(p: PdfPainter, x: number, y: number, w: number, c: Chip): void {
-  p.rect(x, y, w, 10, c.soft, { radius: 2, ...(c.dashed ? { stroke: c.fill, dash: 1.5 } : {}) });
-  p.rect(x, y, 2, 10, c.fill);
-  p.text(x + 4, y + 0.5, c.label, { size: TYPE.label, color: c.text, maxWidth: w - 6 });
+/** One more line of a name inside its chip. */
+const CHIP_LINE = 9;
+
+/** Draws an item's chip and answers its height. */
+function chip(p: PdfPainter, x: number, y: number, w: number, c: Chip, lines = 1): number {
+  // As tall as its own name needs: a short name keeps a one-line chip.
+  const h = lines > 1 ? Math.min(10 + (lines - 1) * CHIP_LINE, Math.max(10, p.textHeight(c.label, { size: TYPE.label, maxWidth: w - 6, maxLines: lines }) + 1)) : 10;
+  p.rect(x, y, w, h, c.soft, { radius: 2, ...(c.dashed ? { stroke: c.fill, dash: 1.5 } : {}) });
+  p.rect(x, y, 2, h, c.fill);
+  if (lines > 1) p.lines(x + 4, y + 0.5, c.label, { size: TYPE.label, color: c.text, maxWidth: w - 6, maxLines: lines });
+  else p.text(x + 4, y + 0.5, c.label, { size: TYPE.label, color: c.text, maxWidth: w - 6 });
+  return h;
 }
 
 /** Each day's whole list: its date, then each item with its details. */

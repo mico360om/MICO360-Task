@@ -171,6 +171,15 @@ describe('GET /timeline.pdf', () => {
     expect(text).toContain('CON-12 · Pour the slab');
   });
 
+  it('a range starting on a month’s last days leaves that month unnamed, so two names never print over each other', async () => {
+    const { a } = await app({ 'GET /timeline': () => ({ ...timeline, from: '2026-11-29', to: '2027-02-06' }) });
+    const text = textOf((await a.inject({ method: 'GET', url: '/api/v1/timeline.pdf?from=2026-11-29&to=2027-02-06&sort=name', headers: await as('mgr') })).rawPayload);
+    const heads = text.slice(text.indexOf('PROJECT'), text.indexOf('Contoso Tower'));
+    expect(heads).toContain('Dec 2026');
+    expect(heads).toContain('Jan 2027');
+    expect(heads).not.toContain('Nov 2026');
+  });
+
   it('"Late" shows only the late projects; a refusal by the page is the PDF’s', async () => {
     const { a } = await app({ 'GET /timeline': () => timeline });
     const text = textOf((await a.inject({ method: 'GET', url: '/api/v1/timeline.pdf?from=2026-11-01&to=2026-12-26&show=late', headers: await as('mgr') })).rawPayload);
@@ -227,6 +236,13 @@ describe('POST /calendar.pdf', () => {
     expect(text).toContain('Days with more than their box shows');
     expect(text).toContain('Busy task 8');
     expect(text).not.toContain('secret');
+  });
+
+  it('the week grid writes a long name out over up to three lines', async () => {
+    const long = 'Check the anchor bolts of the north stair before the pour';
+    const { a } = await app({ ...pages, 'GET /calendar': () => ({ from: '2026-11-16', to: '2026-11-22', tasks: [task('t1', 'CON-1', long)], spanning: [], series: [] }) });
+    const res = await a.inject({ method: 'POST', url: '/api/v1/calendar.pdf', headers: await as('mgr'), payload: { view: 'week', from: '2026-11-16', to: '2026-11-22', days: [{ day: '2026-11-20', items: [{ kind: 'task', id: 't1' }] }] } });
+    expect(textOf(res.rawPayload)).toContain('north stair');
   });
 
   it('the agenda is a list by day; the page’s refusal is the PDF’s', async () => {
