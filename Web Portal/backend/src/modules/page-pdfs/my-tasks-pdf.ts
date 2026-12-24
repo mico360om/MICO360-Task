@@ -39,8 +39,8 @@ export function buildMyTasksPdf(tasks: TaskWire[], groups: MyTasksGroupAsk[], op
     { header: L('Project') },
     { header: L('Status'), nowrap: true },
     { header: L('Priority'), nowrap: true },
-    { header: L('Due'), align: 'center', nowrap: true },
-    { header: L('Checklist'), align: 'center', nowrap: true },
+    { header: L('Due'), nowrap: true },
+    { header: L('Checklist'), nowrap: true },
   ];
   for (const g of shown) {
     const rows = g.rows.map((t) => {

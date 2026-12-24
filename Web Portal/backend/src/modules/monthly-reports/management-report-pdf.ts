@@ -277,7 +277,7 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
 
     section('challenges');
     if ((summary?.recurring ?? []).length) part('recurring');
-    if (!given('challenges')) nothing();
+    if (!given('challenges') && !(summary?.recurring ?? []).length) nothing();
     plain('pending');
 
     section('decisions');
@@ -288,7 +288,7 @@ function render(content: ManagementContent, summary: ManagementSummary | null, m
     if (!given('decisions') && !meta.decisions) nothing();
     section('plans');
     if ((summary?.priorities ?? []).length) part('priorities');
-    if (!given('plans')) nothing();
+    if (!given('plans') && !(summary?.priorities ?? []).length) nothing();
   }
 
   // ── What is missing ─────────────────────────────────────────────────────────────────────────

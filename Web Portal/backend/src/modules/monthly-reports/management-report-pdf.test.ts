@@ -98,14 +98,14 @@ describe('the consolidated report as a PDF (design §4 "Distribution")', () => {
   it('the contents page lists each section with the page its heading is on', () => {
     const { pdf, pages } = layoutManagementReportPdf(content(8, 3), summary, meta());
     const total = readPdfText(pdf).pages;
-    expect(total).toBeGreaterThanOrEqual(5);
-    // The contents page is page 2, after the cover.
-    const contents = pageText(pdf, 2);
+    expect(total).toBeGreaterThanOrEqual(4);
+    // The contents are on the first page, under the cover's figures.
+    const contents = pageText(pdf, 1);
     expect(contents).toContain('Contents');
     let last = 2;
     for (const s of PDF_SECTIONS) {
       const page = pages[s.key];
-      expect(page, s.key).toBeGreaterThan(2);
+      expect(page, s.key).toBeGreaterThan(1);
       expect(page, s.key).toBeGreaterThanOrEqual(last);
       last = page;
       // The contents line: the title and its page number.
@@ -114,7 +114,7 @@ describe('the consolidated report as a PDF (design §4 "Distribution")', () => {
       expect(pageText(pdf, page), s.key).toContain(s.title);
     }
     // A long report spreads over pages: the last sections are not all on page 3.
-    expect(pages.missing).toBeGreaterThan(3);
+    expect(pages.missing).toBeGreaterThan(2);
   });
 
   it('says "Prepared with AI" only when the summary is marked', () => {
@@ -130,7 +130,7 @@ describe('the consolidated report as a PDF (design §4 "Distribution")', () => {
     // "All companies" and the tile labels are stored in English and translated by key.
     expect(text).not.toContain('KPIs at a glance');
     expect(text).not.toContain('Tasks finished');
-    expect(pages.summary).toBeGreaterThan(2);
+    expect(pages.summary).toBe(2);
     const all = upTo(managementReportPdf({ ...content(1, 0), cover: { ...content(1, 0).cover, scopeKey: 'all', scopeName: 'All companies' } }, summary, meta({ lang: 'ar' })), 99);
     expect(all).toContain('جميع الشركات');
     expect(all).not.toContain('All companies');
@@ -170,7 +170,7 @@ describe('the 12 sections (owner, 21 Dec 2026)', () => {
     const text = upTo(pdf, 99);
     PDF_SECTIONS_12.forEach((s, i) => {
       expect(text, s.title).toContain(i < 12 ? `${i + 1}. ${s.title}` : s.title);
-      expect(pages[s.key], s.key).toBeGreaterThan(2);
+      expect(pages[s.key], s.key).toBeGreaterThan(1);
     });
     for (const x of ['Prepared by Acme Admin', 'Approved by Acme Second', 'Please read section 6 first.', 'Approve the second crane.', 'Cost (OMR)', 'Steel', '3 more rows', 'Risk matrix', 'How likely', 'Late steel', 'Red', 'Amber', 'Green', 'Order early', 'Recurring problems', 'Contoso Tower 2 (February 2027)', 'Priorities for next month']) expect(text).toContain(x);
     expect(text).toContain('No approved report gave information for this section. Reports still missing: Northwind Depot.');

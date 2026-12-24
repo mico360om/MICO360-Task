@@ -108,7 +108,7 @@ const snap = (v: number, pageHeight: number) => pageHeight - Math.round((pageHei
 
 /**
  * The built-in logo for PDFs: assets/logo-pdf.png, the brand logo flattened onto white (no alpha
- * channel, so pdfkit embeds it synchronously) at 200 dpi for the 26 pt header, found next to the
+ * channel, so pdfkit embeds it synchronously) at 480 dpi for the 26 pt header (sharp in print, 13 kB), found next to the
  * server or the source.
  */
 let logoCache: Buffer | null | undefined;

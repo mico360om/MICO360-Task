@@ -8,7 +8,7 @@
  */
 import { PdfDocument, PDF_STANDARD, type RGB, type StatTile, type TableColumn } from '../../lib/pdf-document';
 import { buildXlsx, type XlsxColumn, type XlsxSheet, type XlsxValue } from '../../lib/xlsx-writer';
-import { BRAND, formatDay, printedLine } from '../../lib/export-format';
+import { BRAND, formatDay, printedLine, wallClock } from '../../lib/export-format';
 import { words, type Lang } from '../../lib/export-i18n';
 import { isolate } from '../../lib/pdf-text';
 import { zonedDayKey } from '../../lib/due-date';
@@ -127,8 +127,8 @@ export function buildTrainingReportXlsx(r: TrainingReport, meta: ReportFileMeta)
         name: t('By person'),
         title: t('By person'),
         notes,
-        columns: [{ header: t('Name') }, { header: t('Modules done'), kind: 'integer' }, { header: t('Modules needed'), kind: 'integer' }, { header: t('Last activity') }, { header: t('Certificate') }],
-        rows: r.learners.map((l): XlsxValue[] => [l.name, l.modulesDone, l.modulesRequired, lastSeen(l.lastActivityAt, meta.timeZone), l.certificate?.code ?? '']),
+        columns: [{ header: t('Name') }, { header: t('Modules done'), kind: 'integer' }, { header: t('Modules needed'), kind: 'integer' }, { header: t('Last activity'), kind: 'datetime' }, { header: t('Certificate') }],
+        rows: r.learners.map((l): XlsxValue[] => [l.name, l.modulesDone, l.modulesRequired, l.lastActivityAt ? { date: wallClock(new Date(l.lastActivityAt), meta.timeZone) } : null, l.certificate?.code ?? '']),
       },
     );
   }

@@ -271,7 +271,7 @@ describe('the PDF standard: tables', () => {
     for (const page of lines) for (const l of body(page)) expect(l.y).toBeLessThan(841.89 - 12 * MM - 14);
   });
 
-  it('right-aligns numbers and centres dates, the header with its column', () => {
+  it('right-aligns numbers and starts dates at the edge of their column, the header with it', () => {
     const doc = new PdfDocument({ footer });
     doc.table([{ header: 'Task' }, { header: 'Due' }, { header: 'Hours' }], [['Order spare gaskets', '12 Nov 2026', '4'], ['Client walk-down', '3 Dec 2026', '12']]);
     const lines = inspectPdf(doc.build()).lines[0]!;
@@ -280,8 +280,28 @@ describe('the PDF standard: tables', () => {
     const four = lines.find((l) => l.text === '4')!;
     const twelve = lines.find((l) => l.text === '12')!;
     expect(four.x).toBeGreaterThan(twelve.x);
-    // Dates: centred — the shorter date starts further in than the longer one, by half the difference.
-    expect(right('3 Dec 2026')).toBeGreaterThan(right('12 Nov 2026'));
+    // Dates: every one starts where its header starts.
+    expect(right('3 Dec 2026')).toBeCloseTo(right('12 Nov 2026'), 1);
+    expect(right('3 Dec 2026')).toBeCloseTo(right('Due'), 1);
+  });
+
+  it('writes a note that does not fit beside its date under it, without the dot that joined them', () => {
+    const doc = new PdfDocument({ footer });
+    const cols = ['Key', 'Title', 'Project', 'Status', 'Priority', 'Assignees', 'Due', 'Completed'].map((header) => ({ header }));
+    const long = 'A long value that needs a good deal of room in its column';
+    doc.table(cols, [['ACME-1', long, long, 'In progress', 'Urgent', long, '30 Sep 2026 · Overdue', '—']]);
+    const text = inspectPdf(doc.build()).lines[0]!.map((l) => l.text);
+    expect(text).toContain('30 Sep 2026');
+    expect(text).toContain('Overdue');
+  });
+
+  it('keeps a short last row of tiles as wide as the rows above it', () => {
+    const doc = new PdfDocument({ footer });
+    const tile = (label: string) => ({ label, value: '1' });
+    doc.statTiles([tile('One'), tile('Two'), tile('Three'), tile('Four')]).statTiles([tile('Five'), tile('Six')], { columns: 4 });
+    const lines = inspectPdf(doc.build()).lines[0]!;
+    const x = (t: string) => lines.find((l) => l.text === t)!.x;
+    expect(x('Six')).toBeCloseTo(x('Two'), 1);
   });
 });
 

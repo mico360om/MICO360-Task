@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { inspectXlsx } from '../../lib/xlsx-inspect';
+import { excelSerial } from '../../lib/xlsx-writer';
 import { inspectPdf } from '../../lib/pdf-inspect';
 import { bookingInsights } from './room-report-insights';
 import { bookingSource, bookingSummary, cancelledByWord, meetingStatusWord, roomReportPdf, roomReportXlsx, usedMinutes, type RoomReport } from './room-reports';
@@ -149,7 +150,8 @@ describe('the room booking record', () => {
     expect(text).toContain('All | All bookings | Room | Room 1 · HQ | Room | Room 2 · HQ | Company | Contoso | Company | No company');
     expect(text).toContain('Project | Northwind tower | Project | No project | Organizer | Omar Said | Organizer | Sara Ali');
     expect(text).toContain('What happened | Details | Who | Where | When');
-    expect(text).toContain('Changed | Room: Room 2 · HQ → Room 1 · HQ | Omar Said | Website | 12 Jan 2027, 7:00 AM');
+    expect(text).toContain('Changed | Room: Room 2 · HQ → Room 1 · HQ | Omar Said | Website');
+    expect([...x.parts.values()].join('')).toContain(`<v>${excelSerial('2027-01-12 07:00')}</v>`); // a real time, so it sorts
     expect(text).toContain('Changes before 6 Dec 2026 weren’t recorded.');
   });
 

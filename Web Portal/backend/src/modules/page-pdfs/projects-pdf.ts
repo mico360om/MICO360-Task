@@ -67,7 +67,7 @@ export function buildProjectsPdf(list: ProjectOverviewWire[], opts: { ids: strin
   }
   const perRow = 3;
   const gap = 8;
-  const cardH = 96;
+  const cardH = 101;
   for (let i = 0; i < shown.length; i += perRow) {
     const row = shown.slice(i, i + perRow);
     doc.canvas(cardH + gap, (p) => {

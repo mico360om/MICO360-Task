@@ -230,6 +230,7 @@ export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet
       name: L('Guests'),
       title,
       notes,
+      empty: L('None'),
       columns: [
         { header: L('Name') },
         { header: L('Company') },
@@ -245,6 +246,7 @@ export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet
       name: L('Comments'),
       title,
       notes,
+      empty: L('None'),
       columns: [{ header: L('When'), kind: 'datetime' }, { header: L('Author') }, { header: L('Comment'), wrap: true }],
       rows: t.comments.map((c) => [at(c.at), c.author, c.body]),
     },
@@ -252,6 +254,7 @@ export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet
       name: L('Attachments'),
       title,
       notes,
+      empty: L('None'),
       columns: [{ header: L('File') }, { header: L('Size') }, { header: L('Uploaded by') }, { header: L('Uploaded'), kind: 'datetime' }],
       rows: t.attachments.map((a) => [a.filename, formatSize(a.sizeBytes), a.uploadedBy, at(a.uploadedAt)]),
     },
@@ -259,6 +262,7 @@ export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet
       name: L('Dependencies'),
       title,
       notes,
+      empty: L('None'),
       columns: [{ header: L('Relation') }, { header: L('Task') }, { header: L('Title'), wrap: true }, { header: L('Status') }],
       rows: [...t.blockedBy.map((d) => [L('Blocked by'), d.key, d.title, d.status]), ...t.blocks.map((d) => [L('Blocks'), d.key, d.title, d.status])],
     },
@@ -266,6 +270,7 @@ export function taskSheets(t: TaskExportData, ctx: TaskExportContext): XlsxSheet
       name: L('Activity'),
       title,
       notes,
+      empty: L('None'),
       columns: [{ header: L('When'), kind: 'datetime' }, { header: L('Who') }, { header: L('What'), wrap: true }],
       rows: t.activity.map((a) => [at(a.at), a.who, describeActivity(a.action, a.meta)]),
     },
@@ -750,9 +755,9 @@ function checklistGroups(items: TaskExportChecklistItem[]): { title: string | nu
 /** The workbook's Checklist sheet: each item with its checklist (and its count), sub-items indented. */
 function checklistSheet(items: TaskExportChecklistItem[], title: string, notes: string[]) {
   const nested = items.some((c) => c.list !== undefined);
-  if (!nested) return { name: L('Checklist'), title, notes, columns: [{ header: L('Done') }, { header: L('Item'), wrap: true }], rows: items.map((c) => [c.done ? L('Done') : '', c.text]) };
+  if (!nested) return { name: L('Checklist'), title, notes, empty: L('None'), columns: [{ header: L('Done') }, { header: L('Item'), wrap: true }], rows: items.map((c) => [c.done ? L('Done') : '', c.text]) };
   const rows = checklistGroups(items).flatMap((g) => g.items.map((c) => [g.label, c.done ? L('Done') : '', `${'\u00a0'.repeat(4 * Math.min(c.depth ?? 0, CHECKLIST_PDF_LEVELS))}${c.text}`]));
-  return { name: L('Checklist'), title, notes, columns: [{ header: L('Checklist') }, { header: L('Done') }, { header: L('Item'), wrap: true }], rows };
+  return { name: L('Checklist'), title, notes, empty: L('None'), columns: [{ header: L('Checklist') }, { header: L('Done') }, { header: L('Item'), wrap: true }], rows };
 }
 
 /** A task's live checklists as the export lists them (in order, with titles, levels and leaves). */

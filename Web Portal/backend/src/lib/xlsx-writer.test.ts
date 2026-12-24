@@ -61,8 +61,8 @@ describe('buildXlsx', () => {
     // Minutes survive exactly (17:45 must not read back as 17:44:59).
     expect(Math.round(((excelSerial('2026-10-29 17:45') % 1) * 1440) * 1e6) / 1e6).toBe(17 * 60 + 45);
     const styles = files.get('xl/styles.xml')!;
-    expect(styles).toContain('formatCode="yyyy-mm-dd"');
-    expect(styles).toContain('formatCode="yyyy-mm-dd hh:mm"');
+    expect(styles).toContain('formatCode="d mmm yyyy"');
+    expect(styles).toContain('formatCode="d mmm yyyy hh:mm"');
     expect(styles).toMatch(/numFmtId="9"/); // 0%
   });
 
@@ -95,9 +95,33 @@ describe('buildXlsx', () => {
     expect(xml).toContain('No data for the selected filters.');
   });
 
-  it('prints landscape, fitted to the page width, repeating the header row', () => {
+  it('never cuts a title or a note over a narrow table: it runs past the table, and a very long one wraps', () => {
+    const narrow = (note: string) => unzip(buildXlsx([{ name: 'Status', title: 'Tasks report — Status breakdown', notes: [note], columns: [{ header: 'Status' }, { header: 'Tasks', kind: 'integer' }], rows: [['To do', 1]] }])).get('xl/worksheets/sheet1.xml')!;
+    const xml = narrow('Generated 24 Dec 2026, 19:04 (Asia/Muscat) by Omar Said');
+    const [, title] = /<mergeCell ref="A1:([A-Z]+)1"\/>/.exec(xml)!;
+    expect(title! > 'B').toBe(true);
+    expect(xml).toContain('<autoFilter ref="A4:B5"/>'); // the table itself is as before
+    expect(narrow('A long note. '.repeat(30))).toMatch(/<row r="2" ht="(30|45|60|75)"/);
+  });
+
+  it('sets the header of a number column at the end, like its numbers', () => {
     const files = unzip(buildXlsx([sheet()]));
-    expect(files.get('xl/worksheets/sheet1.xml')).toContain('<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
+    const xml = files.get('xl/worksheets/sheet1.xml')!;
+    expect(xml).toMatch(/<c r="B1" s="11"/);
+    const xfs = files.get('xl/styles.xml')!.split('<cellXfs')[1]!.split('</cellXfs>')[0]!.match(/<xf [^>]*>(?:<alignment [^>]*>)?/g)!;
+    expect(xfs[11]).toContain('horizontal="right"');
+    expect(unzip(buildXlsx([sheet()], { lang: 'ar' })).get('xl/styles.xml')!).toContain('wrapText="1" horizontal="left"');
+  });
+
+  it('an empty table can say its own words', () => {
+    const xml = unzip(buildXlsx([sheet({ rows: [], empty: 'No guests' })])).get('xl/worksheets/sheet1.xml')!;
+    expect(xml).toContain('No guests');
+    expect(xml).not.toContain('No data for the selected filters.');
+  });
+
+  it('prints landscape on A4, fitted to the page width, repeating the header row, with page numbers', () => {
+    const files = unzip(buildXlsx([sheet()]));
+    expect(files.get('xl/worksheets/sheet1.xml')).toContain('<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8&amp;A&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>');
     expect(files.get('xl/workbook.xml')).toContain(`<definedName name="_xlnm.Print_Titles" localSheetId="0">'Projects'!$1:$1</definedName>`);
   });
 });

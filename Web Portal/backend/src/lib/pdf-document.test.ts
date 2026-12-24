@@ -151,9 +151,9 @@ describe('PdfDocument — report layout', () => {
     const buf = doc.build();
     const { pages, objects } = inspectPdf(buf);
     expect(pages[0]).toEqual(expect.arrayContaining(['Tasks report', 'MICO360 Platform', 'Generated 1 Oct 2026, 09:00']));
-    // tpdf: 1.23.11 — the built-in logo is stored at 200 dpi for its 26 pt header (155 pixels wide, was 900),
+    // tpdf: 1.23.11 — the built-in logo is stored at 480 dpi for its 26 pt header (372 pixels wide, was 900),
     // and titles are set in the one font family (IBM Plex Sans SemiBold, was Archivo).
-    expect([...objects.values()].some((d) => /\/Subtype \/Image/.test(d) && /\/Width 155/.test(d))).toBe(true);
+    expect([...objects.values()].some((d) => /\/Subtype \/Image/.test(d) && /\/Width 372/.test(d))).toBe(true);
     expect(buf.toString('latin1')).toMatch(/\/FontName \/[A-Z]{6}\+IBMPlexSans-SemiBold/);
     expect(buf.toString('latin1')).not.toMatch(/Archivo/);
   });
@@ -184,7 +184,7 @@ describe('PdfDocument — report layout', () => {
       const buf = doc.build();
       const { pages, contents } = inspectPdf(buf);
       expect(pages.length).toBeGreaterThan(1);
-      expect(widths(buf)).toEqual([300]); // no built-in logo (155 wide), and the company's only once
+      expect(widths(buf)).toEqual([300]); // no built-in logo (372 wide), and the company's only once
       for (let p = 0; p < pages.length; p++) expect(contents[p]).toMatch(/\/I\d+ Do/);
       expect(pages[1]).toContain('Tasks report');
     });
@@ -203,20 +203,20 @@ describe('PdfDocument — report layout', () => {
     });
 
     // tpdf: 1.23.11 (owner) — every header carries a logo: without the company's, the built-in one
-    // (a project header had none before); the built-in logo is 155 pixels wide now (was 900).
+    // (a project header had none before); the built-in logo is 372 pixels wide now (was 900).
     it('without one, a project header and the report header show the built-in logo', () => {
       const plain = new PdfDocument();
       plain.identityHeader({ initials: 'PA', title: 'Project Alpha' });
-      expect(widths(plain.build())).toEqual([155]);
+      expect(widths(plain.build())).toEqual([372]);
       const report = new PdfDocument({ logo: null });
       report.reportHeader({ title: 'Tasks report' });
-      expect(widths(report.build())).toEqual([155]);
+      expect(widths(report.build())).toEqual([372]);
     });
 
     it('a logo the PDF can’t print falls back to the built-in one', () => {
       const doc = new PdfDocument({ logo: Buffer.from('not a picture') });
       doc.reportHeader({ title: 'Tasks report' });
-      expect(widths(doc.build())).toEqual([155]);
+      expect(widths(doc.build())).toEqual([372]);
     });
   });
 

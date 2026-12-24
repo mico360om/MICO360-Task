@@ -81,7 +81,7 @@ describe('Report routes (admin only)', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="project-performance-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = csvLines(res.body);
-    expect(lines[0]).toBe('projectId,projectName,total,completed,overdue,completionPct,activity');
+    expect(lines[0]).toBe('Project ID,Project,Tasks,Completed,Overdue,Completion rate (%),Activity');
     expect(lines[1]).toBe('p1,MICO,2,1,0,50,0');
   });
 
@@ -95,7 +95,7 @@ describe('Report routes (admin only)', () => {
 
     const workload = await app.inject({ method: 'GET', url: '/api/v1/reports/workload.csv?userId=u2', headers: admin });
     // The person's name is in the file, as it is in the Excel version (a username alone says little).
-    expect(csvLines(workload.body).filter(Boolean)[0]).toBe('userId,username,name,assigned,completed,overdue,activity');
+    expect(csvLines(workload.body).filter(Boolean)[0]).toBe('User ID,Username,Name,Assigned,Completed,Overdue,Activity');
     expect(csvLines(workload.body).filter(Boolean).slice(1)).toEqual(['u2,omar,Omar Ahmed,1,0,0,0']);
 
     const status = await app.inject({ method: 'GET', url: '/api/v1/reports/status.xls?projectId=p1&userId=u1', headers: admin });
@@ -228,7 +228,7 @@ describe('Report routes (admin only)', () => {
     expect(res.headers['content-type']).toContain('text/csv');
     expect(res.headers['content-disposition']).toMatch(/completion-trend-2000-01-01-to-2000-01-02\.csv"/);
     const lines = csvLines(res.body);
-    expect(lines[0]).toBe('date,created,completed,overdue,remaining,ideal');
+    expect(lines[0]).toBe('Date,Created,Completed,Overdue,Remaining,Ideal remaining');
     expect(lines[1]).toBe('2000-01-01,2,0,0,2,2');
   });
 });

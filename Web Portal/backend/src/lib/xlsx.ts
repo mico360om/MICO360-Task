@@ -40,6 +40,7 @@ export const COLUMN_WORDS: Record<string, string> = {
   username: 'Username',
   name: 'Name',
   assigned: 'Assigned',
+  activity: 'Activity',
 };
 
 /**

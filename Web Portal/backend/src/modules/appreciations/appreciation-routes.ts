@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import { NotFoundError } from '../../lib/http-errors';
 import { buildXlsx, XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
+import { wallClock } from '../../lib/export-format';
 import { requestLang, words, type Lang } from '../../lib/export-i18n';
 import { localeTag } from '../../lib/i18n-core';
 import { APPRECIATION_ANIMATIONS, APPRECIATION_ICONS, APPRECIATION_STATUSES, APPRECIATION_THEMES, LIMITS, PEER_LIMITS, PEER_WORDS, dayWords, normaliseTheme } from './appreciation-rules';
@@ -111,12 +112,12 @@ export function appreciationXlsx(rows: ManagedRow[], timeZone: string, now: Date
           { header: t('Message'), wrap: true },
           { header: t('Template') },
           { header: t('Status') },
-          { header: t('Accepted at') },
+          { header: t('Accepted at'), kind: 'datetime' },
           { header: t('Note'), wrap: true },
           { header: t('Sent by') },
           { header: t('From a colleague') },
         ],
-        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ? t(STATUS_WORDS[r.status]!, undefined, 'appreciation') : r.status, at(r.acceptedAt), r.acceptNote ?? '', r.sender.name, r.colleague ? t('Yes') : '']),
+        rows: rows.map((r) => [{ date: r.day }, r.recipient.name, r.company.name, r.title, r.message, r.templateName ?? '', STATUS_WORDS[r.status] ? t(STATUS_WORDS[r.status]!, undefined, 'appreciation') : r.status, r.acceptedAt ? { date: wallClock(new Date(r.acceptedAt), timeZone) } : null, r.acceptNote ?? '', r.sender.name, r.colleague ? t('Yes') : '']),
       },
     ],
     { title: t('Employee appreciations'), brand: '#B91C1C', ...(lang === 'ar' ? { lang } : {}) },
