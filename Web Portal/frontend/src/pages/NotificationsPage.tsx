@@ -19,11 +19,14 @@ import {
 import { useOpenNotification } from '../lib/notification-links';
 import { FirstStepsActions, useNoProjectsYet } from '../components/FirstSteps';
 import { NotificationRow } from '../components/notifications/NotificationRow';
+import { PhoneNoticesFold } from '../components/notifications/PhoneNoticesFold';
+import { WIDE_LIST } from '../lib/wide-row';
 import {
   NOTIFICATION_KINDS,
   INBOX_FILTER_PREF,
   chunks,
   emptyInbox,
+  foldPhoneNotices,
   groupByDay,
   newestCreatedAt,
   parseInboxFilter,
@@ -178,7 +181,10 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
     const active = document.activeElement;
     if (active && active !== document.body && document.contains(active)) return;
     const target = 'id' in plan ? visible.find((n) => n.id === plan.id) : visible[Math.min(plan.index, visible.length - 1)];
-    if (target) document.querySelector<HTMLElement>(`[data-notification-id="${CSS.escape(target.id)}"] [data-open]`)?.focus();
+    if (!target) return;
+    const id = CSS.escape(target.id);
+    // A notice folded away with others like it: the fold's own row.
+    (document.querySelector<HTMLElement>(`[data-notification-id="${id}"] [data-open]`) ?? document.querySelector<HTMLElement>(`[data-notification-fold~="${id}"] [data-open-fold]`))?.focus();
   });
 
   // Read state changes at once on the page and in the bell; the server's answer follows.
@@ -243,6 +249,34 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
       else next.add(id);
       return next;
     });
+  // The runs of phone notices that are open, by the notices in them (a new one joining keeps its run open).
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
+  const toggleFold = (ids: string[], open: boolean) =>
+    setOpenFolds((s) => {
+      const next = new Set(s);
+      for (const id of ids) if (open) next.add(id); else next.delete(id);
+      return next;
+    });
+  const toggleMany = (ids: string[]) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      const all = ids.every((id) => next.has(id));
+      for (const id of ids) if (all) next.delete(id); else next.add(id);
+      return next;
+    });
+  const renderRow = (n: ApiNotification) => (
+    <NotificationRow
+      key={n.id}
+      n={n}
+      timeZone={timeZone}
+      selectable={showBoxes}
+      selected={selected.has(n.id)}
+      onToggleSelect={() => toggleOne(n.id)}
+      onOpen={() => open(n)}
+      onToggleRead={() => void setRead([n.id], !n.readAt)}
+      onRemove={() => removeIds([n.id])}
+    />
+  );
   const bulkRead = (read: boolean) => {
     focusPlan.current = { index: indexOf(selectedIds[0]) };
     void setRead(selectedIds, read);
@@ -394,20 +428,28 @@ export function NotificationsPage({ undoMs = 5000 }: { undoMs?: number }) {
                 <h2 id={`notif-day-${g.key}`} className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-2">
                   {g.label}
                 </h2>
-                <ul className="flex flex-col gap-2 compact:gap-1">
-                  {g.rows.map((n) => (
-                    <NotificationRow
-                      key={n.id}
-                      n={n}
-                      timeZone={timeZone}
-                      selectable={showBoxes}
-                      selected={selected.has(n.id)}
-                      onToggleSelect={() => toggleOne(n.id)}
-                      onOpen={() => open(n)}
-                      onToggleRead={() => void setRead([n.id], !n.readAt)}
-                      onRemove={() => removeIds([n.id])}
-                    />
-                  ))}
+                <ul className={`card divide-y divide-line overflow-hidden ${WIDE_LIST}`}>
+                  {foldPhoneNotices(g.rows).map((e) => {
+                    if (!e.fold) return renderRow(e.row);
+                    const ids = e.rows.map((n) => n.id);
+                    const isOpen = ids.some((id) => openFolds.has(id));
+                    return (
+                      <PhoneNoticesFold
+                        key={`fold-${e.key}`}
+                        rows={e.rows}
+                        timeZone={timeZone}
+                        open={isOpen}
+                        onToggle={() => toggleFold(ids, !isOpen)}
+                        selectable={showBoxes}
+                        selectedCount={ids.filter((id) => selected.has(id)).length}
+                        onToggleSelect={() => toggleMany(ids)}
+                        onMarkRead={() => void setRead(e.rows.filter((n) => !n.readAt).map((n) => n.id), true)}
+                        onRemove={() => removeIds(ids)}
+                      >
+                        {e.rows.map(renderRow)}
+                      </PhoneNoticesFold>
+                    );
+                  })}
                 </ul>
               </section>
             ))}

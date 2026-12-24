@@ -114,6 +114,38 @@ describe('page width (owner, 6 Nov: "Increase the width of page")', () => {
   });
 });
 
+describe('a run of SMS phone notices (24 Dec 2026)', () => {
+  const phone = (id: string, at: string, title: string, readAt: string | null = null): Row => ({ id, type: 'SMS_PHONE', title, body: null, readAt, createdAt: at, projectId: null, project: null }) as Row;
+  const RUN = [phone('s1', today(9, 30), "SMS phone 'Main phone' is back online"), phone('s2', today(9, 20), "SMS phone 'Main phone' is offline"), phone('s3', today(9, 10), 'All SMS phones are offline', '2026-11-01T00:00:00.000Z')];
+
+  it('is one row — how many, the newest — that opens to show each, and closes again', async () => {
+    pages = () => ({ data: [...RUN, ...ROWS], nextCursor: null });
+    renderPage();
+    const fold = await screen.findByRole('button', { name: /^3 SMS phone notices/ });
+    expect(fold).toHaveTextContent('2 unread');
+    expect(fold).toHaveTextContent("Latest: SMS phone 'Main phone' is back online");
+    expect(screen.queryByText('All SMS phones are offline')).not.toBeInTheDocument();
+    await userEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelectorAll('[data-notification-fold] [data-notification-id]')).toHaveLength(3);
+    await userEvent.click(fold);
+    expect(document.querySelectorAll('[data-notification-fold] [data-notification-id]')).toHaveLength(0);
+    // Work notices are never folded.
+    expect(screen.getByText('You were mentioned in a comment')).toBeInTheDocument();
+  });
+
+  it('Mark read and Remove act on all of the run, and Undo puts the keyboard back on it', async () => {
+    pages = () => ({ data: [...RUN, ...ROWS], nextCursor: null });
+    renderPage(<NotificationsPage undoMs={5000} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark read: 3 SMS phone notices' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.url.includes('/notifications/bulk'))?.body).toMatchObject({ ids: ['s1', 's2'], action: 'read' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove: 3 SMS phone notices' }));
+    expect(screen.queryByRole('button', { name: /SMS phone notices/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^3 SMS phone notices/ })).toHaveFocus());
+  });
+});
+
 describe('tabs and type chips', () => {
   it('All and “Unread (2)”; the Unread tab asks the server for unread ones only', async () => {
     renderPage();

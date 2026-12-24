@@ -24,12 +24,20 @@ export interface NotificationRowProps {
 const LONG_LINES = 4;
 const FIRST_LINES = 3;
 
-const ICON_BUTTON = `grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition-colors compact:h-7 compact:w-7 hover:bg-ground hover:text-ink focus-visible:text-ink ${TOUCH_SQUARE}`;
+export const ICON_BUTTON = `grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition-colors compact:h-7 compact:w-7 hover:bg-ground hover:text-ink focus-visible:text-ink ${TOUCH_SQUARE}`;
+
+/** A row in the day's card: the same boxes, icon and paddings for a notice and for a fold of phone notices. */
+export const ROW = 'relative flex items-start gap-2.5 p-2.5 transition-colors hover:bg-ground/50 sm:gap-3 sm:px-4 sm:py-3 compact:gap-2 compact:py-2';
+
+/** The brand edge of an unread row: drawn over it, so read and unread rows line up. */
+export const UnreadEdge = () => <span aria-hidden="true" data-unread-edge className="absolute inset-y-0 start-0 w-1 bg-brand" />;
 
 /**
  * One notification on the Notifications page: tick box, its kind's icon, title, details and project
  * (opening what it is about), its time ("09:05"; the day is the group's heading), and Mark read /
  * Mark unread and Remove. Unread rows keep the brand edge and a stronger title, as in the bell.
+ * Redesign (24 Dec 2026): on a wide list the project has its own column between the words and the time, so
+ * the times, the projects and the buttons line up from row to row.
  */
 export function NotificationRow({ n, timeZone, selectable, selected, onToggleSelect, onOpen, onToggleRead, onRemove }: NotificationRowProps) {
   const read = !!n.readAt;
@@ -45,8 +53,9 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
     <li
       data-notification-id={n.id}
       // Compact rows (1.23.0, lib/density): a third less padding, the title a step smaller.
-      className={`flex items-start gap-2.5 rounded-lg border border-line bg-surface p-2.5 transition-colors hover:border-brand/40 sm:gap-3 sm:p-3 compact:gap-2 compact:p-2 ${read ? '' : 'border-s-4 border-s-brand'} ${selected ? 'ring-2 ring-brand/40' : ''}`}
+      className={`${ROW} ${selected ? 'bg-brand/5' : ''}`}
     >
+      {read ? null : <UnreadEdge />}
       {selectable ? (
         <label className="-m-1 grid h-10 w-8 flex-none cursor-pointer place-items-center compact:h-8 touch-wide:h-11 touch-wide:w-11">
           <input type="checkbox" aria-label={t('Select: {title}', { title: n.title })} checked={selected} onChange={onToggleSelect} className="h-4 w-4 cursor-pointer accent-brand" />
@@ -55,7 +64,8 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
       <NotificationKindIcon type={n.type} />
       {/* data-open: where the keyboard goes when a neighbouring row is removed. */}
       <div className="min-w-0 flex-1">
-      <button type="button" data-open onClick={onOpen} className="block w-full min-w-0 rounded text-start touch-wide:!min-h-11">
+      <button type="button" data-open onClick={onOpen} className={`block w-full min-w-0 rounded text-start touch-wide:!min-h-11 [@container(min-width:60rem)]:grid [@container(min-width:60rem)]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] [@container(min-width:60rem)]:items-center [@container(min-width:60rem)]:gap-x-6`}>
+        <span className="block min-w-0">
         <span className="sr-only">{t('{kind}:', { kind: kind.name })} </span>
         <span dir="auto" className={`block text-sm ${DENSE_TEXT} ${read ? 'text-ink-2' : 'font-medium text-ink'}`}>{n.title}</span>
         {/* 1.22.3: the task's number now, as the chip; the words then skip the number they start with. */}
@@ -67,8 +77,9 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
         ) : body ? (
           <span dir="auto" className="mt-0.5 block whitespace-pre-line text-xs text-ink-2 [overflow-wrap:anywhere]">{body}</span>
         ) : null}
+        </span>
         {n.project ? (
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-3 compact:mt-0.5">
+          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-2 compact:mt-0.5 [@container(min-width:60rem)]:mt-0">
             <ProjectAvatar project={n.project} size="xs" />
             <bdi className="truncate">{n.project.name}</bdi>
           </span>
@@ -83,8 +94,8 @@ export function NotificationRow({ n, timeZone, selectable, selected, onToggleSel
         </span>
       ) : null}
       </div>
-      <div className="flex flex-none items-center gap-0.5 self-start">
-        {time ? <time dateTime={n.createdAt} className="me-1 text-xs tabular-nums text-ink-3">{time}</time> : null}
+      <div className="flex flex-none items-center gap-0.5 self-start [@container(min-width:60rem)]:self-center">
+        {time ? <time dateTime={n.createdAt} className="me-1 text-xs tabular-nums text-ink-2">{time}</time> : null}
         <button type="button" onClick={onToggleRead} aria-label={read ? t('Mark unread: {title}', { title: n.title }) : t('Mark read: {title}', { title: n.title })} title={read ? t('Mark unread') : t('Mark read')} className={ICON_BUTTON}>
           {read ? (
             // Unread again: the unread dot.

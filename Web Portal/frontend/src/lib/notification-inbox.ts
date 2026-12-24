@@ -112,6 +112,32 @@ export function groupByDay<T extends { createdAt: string }>(rows: readonly T[], 
   return groups;
 }
 
+/** The notices about an SMS phone going offline and coming back (backend modules/sms/sms-health). */
+const PHONE_TYPE = 'SMS_PHONE';
+
+export type InboxEntry<T> = { fold: false; row: T } | { fold: true; key: string; rows: T[] };
+
+/**
+ * Redesign (24 Dec 2026): a phone on a weak signal says "offline" and "back online" all day long and pushed the
+ * notices about work off the screen. Two or more of them in a row, on one day, are one entry that opens to show
+ * each; one alone stays a row, and any other notice between them starts a new run (the order never changes).
+ */
+export function foldPhoneNotices<T extends { id: string; type: string }>(rows: readonly T[]): InboxEntry<T>[] {
+  const out: InboxEntry<T>[] = [];
+  for (let i = 0; i < rows.length; ) {
+    let end = i;
+    while (end < rows.length && rows[end]!.type === PHONE_TYPE) end++;
+    if (end - i >= 2) {
+      out.push({ fold: true, key: rows[end - 1]!.id, rows: rows.slice(i, end) });
+      i = end;
+    } else {
+      out.push({ fold: false, row: rows[i]! });
+      i += 1;
+    }
+  }
+  return out;
+}
+
 export interface EmptyInbox {
   title: string;
   description: string;
