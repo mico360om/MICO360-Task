@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { meetingsApi, ACTION_STATUS_LABELS, type ActionItem, type ActionItemStatus } from '../api/meetings';
@@ -7,7 +7,10 @@ import { ApiError } from '../lib/api-client';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { fieldClass } from '../components/ui/Field';
-import { formatDueDate, isActionItemOverdue } from '../lib/meetingFormat';
+import { PriorityBadge } from '../components/ui/PriorityBadge';
+import { SearchIcon as SearchGlyph } from '../components/chat/icons';
+import { actionStatusClass, formatDueDate, isActionItemOverdue } from '../lib/meetingFormat';
+import { groupActionItems, matchesActionItem } from '../lib/action-item-groups';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { Icon } from '../components/meeting/kit';
 import { TOUCH_TALL } from '../lib/touch';
@@ -22,10 +25,11 @@ import { plural, t } from '../lib/i18n';
 
 /**
  * A row: one column on a phone (the words, where it came from, the status picker under them); the
- * picker beside them from 40em; and on a laptop, columns — item, meeting, due, status — so a short
- * list fills its width with things to read instead of a gap between the words and the picker.
+ * picker beside them from 40em; and on a laptop, columns — item, meeting, due, status. Redesign (24 Dec
+ * 2026): the item and its meeting share the width half and half, so the meeting starts near the words it
+ * belongs to on any screen and its name has room; a longer one takes a second line instead of being cut.
  */
-const ROW = 'grid grid-cols-1 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-center sm:gap-x-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,18rem)_8rem_11rem] lg:gap-x-6';
+const ROW = 'grid grid-cols-1 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_11rem] sm:items-center sm:gap-x-4 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,1fr)_10rem_10rem] lg:gap-x-6';
 
 const ACTION_STATUSES: ActionItemStatus[] = ['OPEN', 'IN_PROGRESS', 'PENDING', 'COMPLETED', 'CANCELLED'];
 type Scope = 'open' | 'all';
@@ -34,7 +38,9 @@ export function MyActionItemsPage() {
   const qc = useQueryClient();
   const timeZone = useCompanyTimeZone();
   const [scope, setScope] = useState<Scope>('open');
+  const groupsId = useId();
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const openTask = useOpenTask();
 
   const itemsQ = useQuery({
@@ -68,6 +74,9 @@ export function MyActionItemsPage() {
   const items = Array.isArray(itemsQ.data) ? itemsQ.data : [];
   // Overdue by calendar day in the company time zone: an item due today is not overdue yet.
   const overdue = items.filter((i) => isActionItemOverdue(i, timeZone)).length;
+  const nameOfMeeting = (i: ActionItem) => (i.meetingId ? meetingTitle.get(i.meetingId) ?? null : null);
+  const shown = items.filter((i) => matchesActionItem(i, nameOfMeeting(i), search));
+  const groups = groupActionItems(shown, timeZone);
 
   return (
     <div>
@@ -93,9 +102,30 @@ export function MyActionItemsPage() {
         </div>
       ) : null}
 
-      {overdue > 0 ? (
-        <div className={`mb-4 rounded-lg px-3 py-2 text-sm font-medium ${OVERDUE_CLASS.chip}`}>
-          {plural(overdue, { one: '{count} action item overdue.', other: '{count} action items overdue.' })}
+      {items.length > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="relative block w-full sm:w-80">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-ink-3"><SearchGlyph /></span>
+            <input
+              type="search"
+              data-page-search
+              aria-label={t('Search your action items')}
+              placeholder={t('Search items or meetings')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className={`${fieldClass(false)} ps-9`}
+            />
+          </label>
+          <p className="text-sm text-ink-2" role="status">
+            {search.trim()
+              ? t('{count} of {total} shown', { count: shown.length, total: items.length })
+              : plural(items.length, { one: '{count} action item', other: '{count} action items' })}
+          </p>
+          {overdue > 0 ? (
+            <p className={`rounded-full px-3 py-1 text-sm font-medium ${OVERDUE_CLASS.chip}`}>
+              {plural(overdue, { one: '{count} action item overdue.', other: '{count} action items overdue.' })}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -119,6 +149,12 @@ export function MyActionItemsPage() {
               {t('Go to Meetings')}</Link>
           }
         />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          title={t('No action items match')}
+          description={t('Nothing here has “{search}” in its words, its task number or its meeting.', { search: search.trim() })}
+          action={<button type="button" onClick={() => setSearch('')} className={`inline-flex items-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition-colors hover:border-brand/30 hover:bg-ground ${TOUCH_TALL}`}>{t('Clear the search')}</button>}
+        />
       ) : (
         <div className="card overflow-hidden">
           {/* The column names, for the eye; each row's link and picker carry their own names. */}
@@ -128,19 +164,27 @@ export function MyActionItemsPage() {
             <span>{t('Due')}</span>
             <span>{t('Status')}</span>
           </div>
-          <ul className="divide-y divide-line">
-            {items.map((item) => (
-              <ActionRow
-                key={item.id}
-                item={item}
-                overdue={isActionItemOverdue(item, timeZone)}
-                timeZone={timeZone}
-                meetingName={item.meetingId ? meetingTitle.get(item.meetingId) ?? null : null}
-                onStatus={(status) => statusMut.mutate({ item, status })}
-                onOpenTask={openTask}
-              />
-            ))}
-          </ul>
+          {groups.map((g) => (
+            <section key={g.id} aria-labelledby={`${groupsId}-${g.id}`} data-action-group={g.id} className="border-b border-line last:border-b-0">
+              <h2 id={`${groupsId}-${g.id}`} className="flex items-center gap-2 bg-ground/60 px-4 py-2 text-xs font-semibold text-ink-2">
+                <span className={g.id === 'overdue' ? OVERDUE_CLASS.text : undefined}>{t(g.label)}</span>{' '}
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] ${g.id === 'overdue' ? OVERDUE_CLASS.chip : 'bg-surface text-ink-2'}`}>{g.items.length}</span>
+              </h2>
+              <ul aria-labelledby={`${groupsId}-${g.id}`} className="divide-y divide-line">
+                {g.items.map((item) => (
+                  <ActionRow
+                    key={item.id}
+                    item={item}
+                    overdue={g.id === 'overdue'}
+                    timeZone={timeZone}
+                    meetingName={nameOfMeeting(item)}
+                    onStatus={(status) => statusMut.mutate({ item, status })}
+                    onOpenTask={openTask}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
     </div>
@@ -171,6 +215,7 @@ function ActionRow({
       <p className={`min-w-0 text-sm font-medium [overflow-wrap:anywhere] ${DENSE_TEXT} ${done ? 'text-ink-3 line-through' : 'text-ink'}`}>
         {item.taskId && item.taskKey ? <TaskKeyButton value={item.taskKey} title={item.description} onClick={() => onOpenTask(item.taskId!)} className="me-1.5 align-middle" /> : null}
         <bdi>{item.description}</bdi>
+        {!done && (item.priority === 'HIGH' || item.priority === 'URGENT') ? <span className="ms-2 inline-block align-middle"><PriorityBadge priority={item.priority} /></span> : null}
         {item.offlinePending ? <> <WaitingMark /></> : null}
       </p>
       {/* Where it came from and when it's due: one line under the words; their own columns on a laptop. */}
@@ -178,7 +223,7 @@ function ActionRow({
         {item.meetingId ? (
           <Link to={`/meetings/${item.meetingId}`} title={meetingName ?? undefined} className="tap inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink-2 hover:text-brand lg:text-sm">
             <span className="flex-none text-ink-3">{Icon.calendar}</span>
-            <bdi className="truncate">{meetingName ?? t('meeting')}</bdi>
+            <bdi className="min-w-0 line-clamp-2">{meetingName ?? t('meeting')}</bdi>
           </Link>
         ) : (
           <span className="text-ink-3 lg:text-sm">{t('Not from a meeting')}</span>
@@ -195,9 +240,9 @@ function ActionRow({
         aria-label={t('Status for {item}', { item: item.description })}
         value={item.status}
         onChange={(e) => onStatus(e.target.value as ActionItemStatus)}
-        className={`${fieldClass(false)} !py-1.5 text-sm sm:col-start-2 sm:row-span-2 sm:row-start-1 lg:col-start-auto lg:row-span-1 lg:row-start-auto`}
+        className={`w-full cursor-pointer rounded-lg border border-transparent px-3 py-1.5 text-sm font-semibold outline-none transition-colors hover:border-current focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-surface phone:min-h-11 touch-wide:min-h-11 ${actionStatusClass(item.status)} sm:col-start-2 sm:row-span-2 sm:row-start-1 lg:col-start-auto lg:row-span-1 lg:row-start-auto`}
       >
-        {ACTION_STATUSES.map((s) => <option key={s} value={s}>{t(ACTION_STATUS_LABELS[s], undefined, 'status')}</option>)}
+        {ACTION_STATUSES.map((s) => <option key={s} value={s} className="bg-surface font-normal text-ink">{t(ACTION_STATUS_LABELS[s], undefined, 'status')}</option>)}
       </select>
     </li>
   );

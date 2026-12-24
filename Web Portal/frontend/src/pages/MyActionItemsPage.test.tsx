@@ -128,6 +128,32 @@ describe('MyActionItemsPage', () => {
     expect(screen.getByRole('link', { name: /go to meetings/i })).toHaveAttribute('href', '/meetings');
   });
 
+  it('groups by when they are due, soonest first, and finds by item or meeting (24 Dec 2026)', async () => {
+    const day = (n: number) => `${shiftDayKey(todayKey('Asia/Muscat'), n)}T00:00:00.000Z`;
+    routes = (u) =>
+      u.includes('/me/action-items')
+        ? json({ data: [
+            item({ id: 'n', description: 'No day given' }),
+            item({ id: 'l', description: 'Far away', dueDate: day(20) }),
+            item({ id: 'w2', description: 'In five days', dueDate: day(5) }),
+            item({ id: 'w1', description: 'In two days', dueDate: day(2), meetingId: 'm1' }),
+            item({ id: 't', description: 'For now', dueDate: day(0) }),
+            item({ id: 'o', description: 'Was last week', dueDate: day(-7), priority: 'HIGH' }),
+          ] })
+        : u.endsWith('/meetings') ? json({ data: [{ id: 'm1', title: 'Contoso handover' }] }) : undefined;
+    renderIt(<MyActionItemsPage />);
+    await screen.findByText('For now');
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Overdue 1', 'Today 1', 'Next 7 days 2', 'Later 1', 'Without a date 1']);
+    expect([...document.querySelectorAll('[data-action-group="week"] li bdi:first-of-type')].map((x) => x.textContent).filter((x) => /^In /.test(x!))).toEqual(['In two days', 'In five days']);
+    expect(screen.getByText('Was last week').closest('li')).toHaveTextContent('High');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search your action items' }), 'contoso');
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 6 shown');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search your action items' }), 'zzz');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear the search' }));
+    expect(screen.getAllByRole('combobox')).toHaveLength(6);
+  });
+
   it('marks the meeting link with a drawn icon, not a text arrow', async () => {
     routes = (u) => (u.includes('/me/action-items') ? json({ data: [item({ meetingId: 'm1' })] }) : u.endsWith('/meetings') ? json({ data: [{ id: 'm1', title: 'Weekly review' }] }) : undefined);
     renderIt(<MyActionItemsPage />);
