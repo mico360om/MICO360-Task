@@ -35,10 +35,12 @@ export function savableBirthday(
 ): { month: number; day: number; year: number | null } | null {
   const { month, day } = draft;
   if (!month || !day) return null;
-  for (const year of [draft.year.trim() ? Number(draft.year.trim()) : null, saved.year]) {
+  const typed = draft.year.trim() ? Number(draft.year.trim()) : null;
+  for (const year of [typed, saved.year]) {
     if (!birthdayProblem(month, day, year, thisYear)) return { month, day, year };
   }
-  return null;
+  // 29 February and neither year has one: a year being changed is left out for now; an untouched one is theirs to settle.
+  return typed !== saved.year && !birthdayProblem(month, day, null, thisYear) ? { month, day, year: null } : null;
 }
 
 /** What to say while a date is still being filled in: only once the day, month and a whole year are there. */

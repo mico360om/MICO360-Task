@@ -30,6 +30,8 @@ describe('savableBirthday: a date that saves by itself is never held back by its
     expect(can(d(29, 2, '1900'))).toEqual({ day: 29, month: 2, year: null });
     // Their saved year has no 29 February: nothing is thrown away, they choose.
     expect(can(d(29, 2, '1990'), { year: 1990 })).toBeNull();
+    // … but a year they are changing never holds the date back.
+    expect(can(d(29, 2, '1991'), { year: 1990 })).toEqual({ day: 29, month: 2, year: null });
   });
   it('a day the month doesn’t have is never sent', () => {
     expect(can(d(31, 4))).toBeNull();
