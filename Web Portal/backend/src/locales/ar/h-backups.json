@@ -45,5 +45,10 @@
   "The backup copy made on {day} did not pass its check: {reason} It can’t be restored. Open Admin → Backups and press \"Back up now\" to make another.": "النسخة الاحتياطية التي أُنشئت في {day} لم تجتز الفحص: {reason} لا يمكن استعادتها. افتح «الإدارة العامة ← النسخ الاحتياطية» واضغط «نسخ احتياطي الآن» لإنشاء نسخة أخرى.",
   "Last night’s backup was not sent to Google Drive": "لم تُرسل نسخة الليلة الماضية إلى Google Drive",
   "Last night’s copy was made and is kept on the server, but it couldn’t be sent to Google Drive: {reason} Open Admin → Backups to check the Google Drive connection.": "أُنشئت نسخة الليلة الماضية وهي محفوظة على الخادم، لكن تعذّر إرسالها إلى Google Drive: {reason} افتح «الإدارة العامة ← النسخ الاحتياطية» للتحقق من اتصال Google Drive.",
-  "The download link has expired. Open Admin → Backups and press Download again.": "انتهت صلاحية رابط التنزيل. افتح «الإدارة العامة ← النسخ الاحتياطية» واضغط «تنزيل» مرة أخرى."
+  "The download link has expired. Open Admin → Backups and press Download again.": "انتهت صلاحية رابط التنزيل. افتح «الإدارة العامة ← النسخ الاحتياطية» واضغط «تنزيل» مرة أخرى.",
+  "A backup or a restore is running. Wait for it to finish, then delete the copy.": "تجري الآن عملية نسخ احتياطي أو استعادة. انتظر حتى تنتهي ثم احذف النسخة.",
+  "This copy is being checked right now. Wait for the check to finish.": "يجري فحص هذه النسخة الآن. انتظر حتى ينتهي الفحص.",
+  "This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.": "هذه هي النسخة السليمة الوحيدة المتبقية، لذا لا يمكن حذفها. اضغط «نسخ احتياطي الآن» أولًا ثم احذفها.",
+  "The server couldn’t delete that copy. Nothing was changed.": "تعذّر على الخادم حذف هذه النسخة. لم يتغيّر شيء.",
+  "Too many files in a minute. Please wait a moment and try again.": "ملفات كثيرة في دقيقة واحدة. يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى."
 }

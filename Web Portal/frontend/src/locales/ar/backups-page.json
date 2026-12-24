@@ -118,5 +118,23 @@
     "many": "{count} نسخة",
     "other": "{count} نسخة"
   },
-  "{size} on the server": "{size} على الخادم"
+  "{size} on the server": "{size} على الخادم",
+  "A backup is being made. Wait for it to finish, then delete.": "يجري إنشاء نسخة احتياطية الآن. انتظر حتى تنتهي ثم احذف.",
+  "This copy is being checked. Wait for it to finish.": "يجري فحص هذه النسخة. انتظر حتى ينتهي الفحص.",
+  "This is the only good copy, so it can’t be deleted. Make a new one first.": "هذه هي النسخة السليمة الوحيدة، لذا لا يمكن حذفها. أنشئ نسخة جديدة أولًا.",
+  "Delete the copy of {when}": "حذف نسخة {when}",
+  "Delete this backup copy?": "حذف هذه النسخة الاحتياطية؟",
+  "Delete the copy": "حذف النسخة",
+  "It is removed from the server for good. This can’t be undone.": "تُحذف من الخادم نهائيًا. لا يمكن التراجع عن ذلك.",
+  "Its copy in your Google Drive stays there.": "تبقى نسختها في حسابك على Google Drive.",
+  "Couldn’t delete that copy. Please try again.": "تعذّر حذف هذه النسخة. يُرجى المحاولة مرة أخرى.",
+  "The copy of {when} is deleted.": "حُذفت نسخة {when}.",
+  "{when}, {size}": "{when}، {size}",
+  "Export the error log": "تصدير سجل الأخطاء",
+  "All errors, 30 days (.pdf)": "كل الأخطاء، 30 يومًا (‎.pdf)",
+  "All errors, 30 days (.md)": "كل الأخطاء، 30 يومًا (‎.md)",
+  "Only what is shown now (.pdf)": "المعروض الآن فقط (‎.pdf)",
+  "Only what is shown now (.md)": "المعروض الآن فقط (‎.md)",
+  "Deleted a backup copy": "حذف نسخة احتياطية",
+  "Exported the error log": "صدّر سجل الأخطاء"
 }

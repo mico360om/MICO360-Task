@@ -80,6 +80,7 @@ await page.screenshot({ path: `${OUT}/settings.png` });
 await page.goto(`${BASE}/projects`);
 await page.getByText('Showing only your projects').waitFor();
 const tick = page.getByRole('checkbox', { name: 'Only my projects' });
+await page.locator('[role=status], main').getByText(/^([0-9]+ projects? ·|No projects$)/).first().waitFor({ timeout: 20000 }); // the list is read
 check('the Projects page says so, ticked', await tick.isChecked());
 check('…and leaves the other project out', (await page.getByText('Contoso handover').count()) === 0);
 await page.screenshot({ path: `${OUT}/projects-on.png` });
@@ -97,7 +98,19 @@ check('unticked: every project is back, saved on the server', JSON.stringify(awa
 
 const a = await open('admin');
 await a.goto(`${BASE}/admin/users`);
-await a.getByRole('button', { name: /manage/i }).first().waitFor({ timeout: 15000 }).catch(() => {});
+await a.getByRole('searchbox').or(a.getByPlaceholder(/search/i)).last().fill('yusuf');
+await a.getByRole('button', { name: /(manage|edit).*yusuf|^manage$|^edit$/i }).first().click();
+const dialog = a.getByRole('dialog');
+const theirs = dialog.getByRole('switch', { name: 'Show my projects only' });
+await theirs.waitFor({ timeout: 15000 });
+check('Edit user of a Manager: the switch is there, off, and speaks of “they”', (await theirs.getAttribute('aria-checked')) === 'false' && (await dialog.innerText()).includes('they own, manage or are on the team of'));
+await theirs.scrollIntoViewIfNeeded();
+await a.screenshot({ path: `${OUT}/edit-user.png` });
+await theirs.click();
+await dialog.getByRole('button', { name: /^Save changes/ }).click();
+await dialog.waitFor({ state: 'detached', timeout: 15000 });
+check('… saved with Save changes: their lists change', (await list()).length === mine.length, await list());
+await call(boss, 'PUT', '/users/me/preferences', { myProjectsOnly: false });
 check('an administrator may set it for them', (await call(admin, 'PUT', `/users/${yusuf.id}`, { myProjectsOnly: true })).status === 200 && (await list()).length === mine.length);
 await call(boss, 'PUT', '/users/me/preferences', { myProjectsOnly: false, locale: 'ar' });
 const phone = await open('yusuf', { viewport: { width: 390, height: 844 } });
@@ -113,7 +126,18 @@ const hana = await prisma.user.findFirst({ where: { roles: { every: { role: { na
 const emp = await login(hana.username);
 check('an employee is still refused', (await call(emp, 'PUT', '/users/me/preferences', { myProjectsOnly: true })).status === 403);
 check('a Manager is still refused the admin pages', (await call(boss, 'GET', '/users')).status === 403);
+await call(boss, 'PUT', '/users/me/preferences', { myProjectsOnly: true });
+check('a Manager changes their own setting', (await prisma.user.findUniqueOrThrow({ where: { id: yusuf.id } })).myProjectsOnly === true);
+const refused = [];
+for (const [p, body] of [[`/users/${hana.id}`, { myProjectsOnly: true }], [`/users/${yusuf.id}`, { myProjectsOnly: false }], [`/users/${yusuf.id}`, { roleNames: ['ADMIN'] }], [`/users/${hana.id}/birthday`, { month: 1, day: 1 }]]) refused.push((await call(boss, 'PUT', p, body)).status);
+check('… but nobody else’s, nor their own account, role or another’s birthday through the administrator’s address (403)', refused.every((x) => x === 403), refused);
+await call(boss, 'PUT', '/users/me/preferences', { roleNames: ['ADMIN'], locale: 'ar' });
+await call(boss, 'PATCH', '/users/me', { firstName: yusuf.firstName, roleNames: ['ADMIN'], myProjectsOnly: false });
+const now = await prisma.user.findUniqueOrThrow({ where: { id: yusuf.id }, include: { roles: { include: { role: true } } } });
+check('… a role sent along with their own changes is never taken', now.roles.map((r) => r.role.name).join() === 'MANAGER', now.roles.map((r) => r.role.name));
+await call(boss, 'PUT', '/users/me/preferences', { myProjectsOnly: false });
 check('no page errors', errors.length === 0, errors.join(' | '));
+await call(boss, 'PUT', '/users/me/preferences', { locale: 'en' });
 await browser.close();
 await prisma.$disconnect();
 console.log(`${pass} passed, ${fail} failed`);

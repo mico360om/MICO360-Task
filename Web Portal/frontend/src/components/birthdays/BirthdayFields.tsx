@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { BIRTHDAY_KEYS, birthdaysApi, type BirthdayInput, type OwnBirthday } from '../../api/birthdays';
-import { BIRTHDAY_MONTHS, birthdayProblem, birthdayText, daysInBirthdayMonth, savableBirthday } from '../../lib/birthday';
-import { ME_KEY } from '../../lib/own-user';
+import { BIRTHDAY_MONTHS, birthdayProblem, birthdayProblemSoFar, birthdayText, daysInBirthdayMonth, savableBirthday } from '../../lib/birthday';
+import { writeDraft } from '../../lib/profile-setup';
+import { useAuthStore } from '../../stores/auth-store';
 import { msg, t } from '../../lib/i18n';
 import { ApiError } from '../../lib/api-client';
 import { Button } from '../ui/Button';
@@ -11,6 +12,7 @@ import { FieldError, fieldClass } from '../ui/Field';
 import { LoadError } from '../ui/LoadError';
 import { Toggle } from '../ui/Toggle';
 import { useSaver } from '../useSaver';
+import { refreshBirthdays } from './birthday-refresh';
 
 export const BIRTHDAY_WORDS = {
   heading: msg('Birthday'),
@@ -171,7 +173,7 @@ export function useBirthdayForm(saved: OwnBirthday | undefined, save: (b: Birthd
   };
   /** Save the draft as part of a bigger form's Save (throws when it is refused; the reason shows here too). */
   const saveNow = () => mut.mutateAsync({ month: draft.month, day: draft.day, year: yearTyped() });
-  return { draft, setDraft: (d: Draft) => (setDone(false), setError(null), setDraft(d)), error, done, dirty, check, submit, saveNow, pending: mut.isPending };
+  return { draft, setDraft: (d: Draft, problem: string | null = null) => (setDone(false), setError(problem), setDraft(d)), error, done, dirty, check, submit, saveNow, pending: mut.isPending };
 }
 
 export function FormButtons({ f, hasOne }: { f: ReturnType<typeof useBirthdayForm>; hasOne: boolean }) {
@@ -197,20 +199,29 @@ export function MyBirthdaySettings() {
   const qc = useQueryClient();
   const api = birthdaysApi(apiClient);
   const q = useQuery({ queryKey: BIRTHDAY_KEYS.mine, queryFn: () => api.mine() });
+  const myId = useAuthStore((s) => s.user?.id);
   const onSaved = (b: OwnBirthday) => {
     qc.setQueryData(BIRTHDAY_KEYS.mine, b);
-    void qc.invalidateQueries({ queryKey: ME_KEY });
-    void qc.invalidateQueries({ queryKey: ['birthday', 'manage'] });
+    refreshBirthdays(qc, myId, BIRTHDAY_KEYS.mine);
   };
-  const f = useBirthdayForm(q.data, (b) => api.setMine(b), onSaved);
+  const saveMine = async (b: BirthdayInput) => {
+    const saved = await api.setMine(b);
+    writeDraft(myId, 'birthday', null);
+    return saved;
+  };
+  const f = useBirthdayForm(q.data, saveMine, onSaved);
   // 24 Dec 2026: the date saves by itself (as in "Complete your profile"), so leaving the page never loses it.
-  const { saver, state } = useSaver<BirthdayInput>(async (b) => onSaved(await api.setMine(b)), (e) => reason(e, t('Couldn’t save the birthday. Try again.')));
+  const { saver, state } = useSaver<BirthdayInput>(async (b) => onSaved(await saveMine(b)), (e) => reason(e, t('Couldn’t save the birthday. Try again.')));
   const change = (d: Draft) => {
-    f.setDraft(d);
+    const thisYear = new Date().getFullYear();
+    f.setDraft(d, birthdayProblemSoFar(d, thisYear));
     const own = q.data!;
-    const b = savableBirthday(d, own, new Date().getFullYear());
-    if (!b || (b.month === own.month && b.day === own.day && b.year === own.year)) saver.cancel();
-    else saver.later(b);
+    const b = savableBirthday(d, own, thisYear);
+    const unsaved = !!b && !(b.month === own.month && b.day === own.day && b.year === own.year);
+    // Kept on this device too until the server has it (closed at once, or no internet).
+    writeDraft(myId, 'birthday', unsaved ? d : null);
+    if (unsaved) saver.later(b);
+    else saver.cancel();
   };
   /** The button: what waits is sent with the whole form instead (never twice, never out of order). */
   const submit = async (clear = false) => {
@@ -265,8 +276,7 @@ export function usePersonBirthday(userId: string) {
   const q = useQuery({ queryKey: BIRTHDAY_KEYS.user(userId), queryFn: () => api.ofUser(userId) });
   const form = useBirthdayForm(q.data, (b) => api.setForUser(userId, b), (b) => {
     qc.setQueryData(BIRTHDAY_KEYS.user(userId), b);
-    void qc.invalidateQueries({ queryKey: ['birthday', 'manage'] });
-    void qc.invalidateQueries({ queryKey: ME_KEY });
+    refreshBirthdays(qc, userId, BIRTHDAY_KEYS.user(userId));
   });
   return { q, form, dirty: !!q.data && form.dirty };
 }

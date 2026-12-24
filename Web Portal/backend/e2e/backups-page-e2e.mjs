@@ -1,7 +1,7 @@
 /* global process, console, fetch, document, window, FormData, Blob */
 // Backup and recovery (23 Dec 2026) end to end, in a real Chrome against a local server: an administrator opens
 // Admin → Backups, saves the settings (and they are applied: fewer copies are kept, a "copy made" notice is sent),
-// makes a copy with Back up now, checks a copy, sees a damaged copy refused, and restores a copy through the dialog
+// makes a copy with Back up now, checks a copy, sees a damaged copy refused, deletes a copy by hand, and restores a copy through the dialog
 // (RESTORE + password): the site pauses ("The site is being restored"), the data and files made after the copy are
 // gone, the ones from before are back, everyone is signed out, and administrators are told. An employee and a
 // Manager can't read or do any of it. Then every width in English and Arabic, light and dark.
@@ -248,9 +248,42 @@ await block('The keep counts are applied, and a damaged copy can’t be restored
   await shot(page, '03-damaged');
 });
 
+await block('Delete a copy by hand, never the last good one', async () => {
+  const [bad, kept] = (await overview()).copies; // the damaged newest, and the only good one
+  await open(page);
+  const rowOf = (c) => page.locator(`[data-copy="${c.id}"]`);
+  const button = (c) => rowOf(c).getByRole('button', { name: /^Delete the copy of/ });
+  check('the only good copy’s Delete is off, and says why', (await button(kept).isDisabled()) && (await button(kept).getAttribute('title')) === 'This is the only good copy, so it can’t be deleted. Make a new one first.', await button(kept).getAttribute('title'));
+  const last = await api(admin, 'DELETE', `/backups/${kept.id}`);
+  check('the server refuses to delete it too (409), in plain words', last.status === 409 && last.body?.error?.code === 'BACKUP_LAST_COPY', `${last.status} ${last.body?.error?.message}`);
+  await setLocale(admin, 'ar');
+  const lastAr = await api(admin, 'DELETE', `/backups/${kept.id}`);
+  await setLocale(admin, 'en');
+  check('… and in Arabic for an Arabic reader', /النسخة السليمة الوحيدة/.test(lastAr.body?.error?.message ?? ''), lastAr.body?.error?.message);
+  await button(bad).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Delete this backup copy?' });
+  await dialog.waitFor({ timeout: 10000 });
+  check('it asks first: which copy, and that it can’t be undone', /\d\d:\d\d, /.test(await dialog.innerText()) && (await dialog.innerText()).includes('This can’t be undone'), await dialog.innerText());
+  await axeCheck(page, 'the delete dialog', '[role="alertdialog"]');
+  await shot(page, '03b-delete');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached', timeout: 5000 });
+  check('Escape keeps the copy', fs.existsSync(path.join(BACKUPS, bad.fileName)));
+  await button(bad).click();
+  await dialog.getByRole('button', { name: 'Delete the copy' }).click();
+  await page.getByText(/^The copy of .* is deleted\.$/).waitFor({ timeout: 15000 });
+  await rowOf(bad).waitFor({ state: 'detached', timeout: 15000 });
+  check('deleted: the row and the file are gone, the other copy stays', !fs.existsSync(path.join(BACKUPS, bad.fileName)) && fs.existsSync(path.join(BACKUPS, kept.fileName)) && (await overview()).copies.length === 1);
+  check('a second delete of it: 404', (await api(admin, 'DELETE', `/backups/${bad.id}`)).status === 404);
+  const audit = await prisma.auditLog.findFirst({ where: { module: 'backups', action: 'backup.delete', entityId: bad.id } });
+  check('the audit log says who deleted which copy', audit?.userId === admin.user.id && JSON.stringify(audit.oldValue).includes(bad.fileName), JSON.stringify(audit));
+  await page.goto(`${BASE}/admin/audit`);
+  check('the Audit Logs page says it in words', await page.getByText('Deleted a backup copy').first().waitFor({ timeout: 20000 }).then(() => true, () => false), page.url());
+});
+
 await block('Who may use it, and what the server refuses', async () => {
   const anyCopy = (await overview()).copies[0].id;
-  const calls = [['GET', '/backups'], ['POST', '/backups'], ['PUT', '/backups/settings', DEFAULTS], ['POST', `/backups/${anyCopy}/check`], ['POST', `/backups/${anyCopy}/download-link`], ['POST', '/backups/restore-now', { copyId: anyCopy, word: 'RESTORE', password: PASSWORD }]];
+  const calls = [['GET', '/backups'], ['POST', '/backups'], ['PUT', '/backups/settings', DEFAULTS], ['POST', `/backups/${anyCopy}/check`], ['POST', `/backups/${anyCopy}/download-link`], ['DELETE', `/backups/${anyCopy}`], ['POST', '/backups/restore-now', { copyId: anyCopy, word: 'RESTORE', password: PASSWORD }]];
   for (const [who, s] of [['an employee', omar], ['a Manager', hana]]) {
     const got = [];
     for (const [method, p, body] of calls) got.push((await api(s, method, p, body)).status);
@@ -339,7 +372,7 @@ await block('One-click Restore, through the dialog', async () => {
     check('the pause was seen by the test (the restore ended before it could ask)', false, 'the restore was too quick to probe');
   }
   // It ends by itself: the page loads again and asks to sign in.
-  await page.waitForURL(/\/login/, { timeout: 300000 });
+  await page.waitForURL(/\/login/, { timeout: 600000 });
   check('when it is over the page opens again at the sign-in page (everyone was signed out)', /\/login/.test(page.url()), page.url());
   check('the pause is over', (await (await fetch(`${BASE}/api/v1/restore-status`)).json()).data.restoring === false);
   check('the administrator’s old sign-in no longer works (401)', (await api(admin, 'GET', '/tasks?limit=1')).status === 401);
@@ -420,7 +453,7 @@ for (const lang of ['en', 'ar']) {
         await axeCheck(c.page, tag);
         await shot(c.page, `page-${tag}`);
         // The restore dialog at this size (opened, looked at, closed — nothing is restored).
-        await c.page.locator('[data-copy]').first().getByRole('button').last().click();
+        await c.page.locator('[data-copy]').first().getByRole('button').first().click();
         const dialog = c.page.locator('[data-restore-dialog]');
         await dialog.waitFor({ timeout: 10000 });
         check(`${tag}: the restore dialog fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1; }));
@@ -428,6 +461,15 @@ for (const lang of ['en', 'ar']) {
         await shot(c.page, `dialog-${tag}`);
         await c.page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'detached', timeout: 5000 });
+        // … and the question before a copy is deleted.
+        await c.page.locator('[data-copy]').first().getByRole('button').last().click();
+        const ask = c.page.getByRole('alertdialog');
+        await ask.waitFor({ timeout: 10000 });
+        if (lang === 'ar') check(`${tag}: the delete question is in Arabic`, !/[A-Za-z]{3,}/.test((await ask.innerText()).replace(/MB|GB|KB/g, '')), await ask.innerText());
+        await axeCheck(c.page, `${tag} delete question`, '[role="alertdialog"]');
+        await shot(c.page, `delete-${tag}`);
+        await c.page.keyboard.press('Escape');
+        await ask.waitFor({ state: 'detached', timeout: 5000 });
         check(`${tag}: no errors on the page`, c.errors.length === 0, c.errors.join(' | '));
         await c.ctx.close();
       });

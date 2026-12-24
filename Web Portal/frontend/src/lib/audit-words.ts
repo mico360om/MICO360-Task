@@ -72,6 +72,8 @@ const KNOWN: Record<string, string> = {
   'auth.two_step.app_refused': msg('Refused app sign-in (two-step)'),
   'auth.two_step.code_only_refused': msg('Refused code-only sign-in'),
   'backup.download_link': msg('Made backup download link'),
+  'backup.delete': msg('Deleted a backup copy'),
+  'error_log.exported': msg('Exported the error log'),
   'backup.drive_connect': msg('Connected Google Drive for backups'),
   'backup.drive_disconnect': msg('Disconnected Google Drive for backups'),
   'backups.notices': msg('Changed backup notices'),

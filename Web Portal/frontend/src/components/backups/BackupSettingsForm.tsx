@@ -93,7 +93,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
   };
 
   const countField = (key: CountKey, label: string) => (
-    <div className="flex w-full flex-col gap-1 sm:w-56">
+    <div className="flex w-full flex-col gap-1">
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <input
         id={`${id}-${key}`}
@@ -164,7 +164,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
       </p>
 
       <h3 className="mt-5 text-sm font-semibold text-ink">{t('How many copies to keep')}</h3>
-      <div className="mt-2 flex flex-wrap gap-4">
+      <div className="mt-2 grid gap-4 sm:max-w-[46rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(13rem,1fr)]">
         {countField('keepDaily', t('Daily copies'))}
         {countField('keepWeekly', t('Weekly copies'))}
         {countField('keepManual', t('Copies made with Back up now'))}

@@ -219,7 +219,8 @@ export const BIRTHDAY_KEYS = {
 export function birthdaysApi(client: ApiClient) {
   return {
     mine: () => client.get<{ data: OwnBirthday }>('/users/me/birthday').then((r) => r.data),
-    setMine: (b: BirthdayInput) => client.put<{ data: OwnBirthday }>('/users/me/birthday', b).then((r) => r.data),
+    /** keepalive: it is sent even as the tab closes. */
+    setMine: (b: BirthdayInput) => client.put<{ data: OwnBirthday }>('/users/me/birthday', b, { keepalive: true }).then((r) => r.data),
     ofUser: (id: string) => client.get<{ data: OwnBirthday }>(`/users/${encodeURIComponent(id)}/birthday`).then((r) => r.data),
     setForUser: (id: string, b: BirthdayInput) => client.put<{ data: OwnBirthday }>(`/users/${encodeURIComponent(id)}/birthday`, b).then((r) => r.data),
     today: () => client.get<{ data: { day: string; people: TodayBirthday[] } }>('/birthdays/today').then((r) => r.data),

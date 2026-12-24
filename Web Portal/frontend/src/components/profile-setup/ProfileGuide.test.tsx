@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAuthStore } from '../../stores/auth-store';
-import { openProfileGuide, useProfileGuide } from '../../lib/profile-setup';
+import { openProfileGuide, readDraft, useProfileGuide, writeDraft } from '../../lib/profile-setup';
 import { useTourStore } from '../training/tour-store';
 import { ProfileGuideHost } from './ProfileGuideHost';
 import { ProfileNotice } from './ProfileNotice';
@@ -240,6 +240,46 @@ describe('Complete your profile: the window', () => {
     expect(await within(dialog).findByRole('heading', { name: 'Almost there' })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add your designation' }));
     expect(await within(dialog).findByRole('heading', { name: 'What is your designation?' })).toBeInTheDocument();
+  });
+
+  // 24 Dec 2026 (owner: "some users filled but still it's not showing").
+  const birthdayAt = async (day: string, month: string, year = '') => {
+    const dialog = await openAt('birthday');
+    await userEvent.selectOptions(await within(dialog).findByLabelText('Day'), day);
+    await userEvent.selectOptions(within(dialog).getByLabelText('Month'), month);
+    if (year) await userEvent.type(within(dialog).getByLabelText('Year (optional)'), year);
+    return dialog;
+  };
+  const birthdays = () => sent('PUT', '/users/me/birthday').map((c) => c.body);
+  it.each(['Later', 'Close', 'Back'])('birthday: “%s” with a half-typed year still saves the day and month', async (button) => {
+    show();
+    const dialog = await birthdayAt('9', '11', '19');
+    expect(birthdays()).toEqual([]);
+    await userEvent.click(within(dialog).getByRole('button', { name: button }));
+    await waitFor(() => expect(birthdays()).toEqual([{ day: 9, month: 11, year: null }]));
+  });
+  it('birthday: Finish with a half-typed year says so and stays; 29 February without that year is kept', async () => {
+    show();
+    const dialog = await birthdayAt('29', '2', '1991');
+    expect(within(dialog).getByText('29 February 1991 isn’t a real date.')).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Finish' }));
+    expect(within(dialog).getByRole('heading', { name: 'When is your birthday?' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(birthdays()).toEqual([{ day: 29, month: 2, year: null }]));
+  });
+  it('a birthday typed before and never saved is saved by itself; not for someone who would rather not say', async () => {
+    localStorage.clear();
+    writeDraft('u1', 'birthday', { day: 9, month: 11, year: '19' });
+    server.declined = true;
+    const page = show();
+    await screen.findByRole('region', { name: 'Complete your profile' });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(birthdays()).toEqual([]);
+    page.unmount();
+    server.declined = false;
+    show();
+    await waitFor(() => expect(birthdays()).toEqual([{ day: 9, month: 11, year: null }]));
+    expect(readDraft('u1', 'birthday')).toBeNull();
   });
 
   /** The upload answers when the test says so. */

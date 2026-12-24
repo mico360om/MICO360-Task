@@ -38,7 +38,7 @@ import { useProjectListState } from '../lib/useProjectListState';
 import { useNewFromAddress } from '../lib/useNewFromAddress';
 import { revealInRow, useScrollRow } from '../lib/scroll-row';
 import { mayShowOwnProjectsOnly } from '../lib/roles';
-import { useMyProjectsOnly, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
+import { useMyProjectsOnly, useMyProjectsOnlyLoading, useSetMyProjectsOnly } from '../lib/useMyProjectsOnly';
 import { MY_PROJECTS_WORDS } from '../components/settings/MyProjectsSettings';
 import { MyProjectsLine } from '../components/projects/MyProjectsLine';
 import { StarredEmpty, StarredFilterButton, useStarredState } from '../components/stars/StarredFilter';
@@ -106,6 +106,7 @@ export function ProjectsPage() {
   // (Settings): ticking or unticking it saves it on the server — every device, session and page — and
   // the server then lists only their own projects. Everyone else only sees theirs anyway.
   const myOnly = useMyProjectsOnly();
+  const myOnlyLoading = useMyProjectsOnlyLoading();
   const saveMyOnly = useSetMyProjectsOnly();
   const mineTicked = saveMyOnly.isPending ? saveMyOnly.variables === true : myOnly;
   // Companies: a project whose companies are all archived comes as ARCHIVED (the server says so).
@@ -362,7 +363,7 @@ export function ProjectsPage() {
             <input
               type="checkbox"
               checked={mineTicked}
-              disabled={saveMyOnly.isPending}
+              disabled={saveMyOnly.isPending || myOnlyLoading}
               onChange={(e) => saveMyOnly.mutate(e.target.checked)}
               className="h-4 w-4 accent-[rgb(var(--c-brand))]"
             />

@@ -5,16 +5,17 @@ import type { SweepPerson } from './birthday-sweep';
 
 const NOW = new Date('2026-12-20T05:00:00Z'); // 09:00 in Muscat
 
-function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]>; clients?: string[]; years?: Record<string, number> } = {}) {
+function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]>; clients?: string[]; years?: Record<string, number>; declined?: string[] } = {}) {
   const mem = createMemoryBirthdayStore({ people });
   const audits: unknown[] = [];
   const byId = new Map(people.map((p) => [p.id, p]));
   const years = new Map(Object.entries(opts.years ?? {}));
+  const declined = new Set(opts.declined ?? []);
   const data: BirthdayData = {
     async own(id) {
       const p = byId.get(id);
       if (!p) return null;
-      return { month: p.month, day: p.day, year: years.get(id) ?? null, shared: p.shared, client: (opts.clients ?? []).includes(id) } satisfies OwnBirthday & { client: boolean };
+      return { month: p.month, day: p.day, year: years.get(id) ?? null, shared: p.shared, declined: declined.has(id), client: (opts.clients ?? []).includes(id) } satisfies OwnBirthday & { client: boolean; declined: boolean };
     },
     async save(id, patch) {
       const p = byId.get(id)!;
@@ -23,6 +24,7 @@ function setup(people: SweepPerson[], opts: { managers?: Record<string, string[]
         p.day = patch.birthday?.day ?? null;
         if (patch.birthday?.year) years.set(id, patch.birthday.year);
         else years.delete(id);
+        if (patch.birthday) declined.delete(id); // as the database's store
       }
       if (patch.shared !== undefined) p.shared = patch.shared;
     },
@@ -76,6 +78,22 @@ describe('birthdays: entering them', () => {
     await expect(s.service.setForUser(ADMIN, 'cli', { month: 5, day: 1 })).rejects.toMatchObject({ status: 400 });
     await expect(s.service.mine({ id: 'cli', roles: ['CLIENT'] })).rejects.toMatchObject({ status: 404 });
     await expect(s.service.today({ id: 'cli', roles: ['CLIENT'] })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('birthdays: “I’d rather not say” (24 Dec 2026)', () => {
+  it('Edit user is told; a date given after all ends it; clearing one is not declining', async () => {
+    const s = setup([person('amal'), person('badr')], { declined: ['amal'] });
+    expect(await s.service.forUser('amal')).toEqual({ month: null, day: null, year: null, shared: true, declined: true, today: false });
+    expect(await s.service.forUser('badr')).toMatchObject({ month: null, declined: false });
+    await s.service.setForUser(ADMIN, 'amal', { month: 2, day: 29 });
+    expect(await s.service.forUser('amal')).toMatchObject({ month: 2, day: 29, year: null, declined: false });
+    await s.service.setForUser(ADMIN, 'amal', { month: null, day: null, year: null });
+    expect(await s.service.forUser('amal')).toMatchObject({ month: null, declined: false });
+  });
+  it('the person’s own answer never carries it', async () => {
+    const s = setup([person('amal')], { declined: ['amal'] });
+    expect(await s.service.mine(EMP('amal'))).not.toHaveProperty('declined');
   });
 });
 

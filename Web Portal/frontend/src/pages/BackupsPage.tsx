@@ -139,12 +139,12 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
   const deleteReasonId = useId();
   return (
     <li
-      className="grid gap-x-5 gap-y-2 px-3 py-3 [@container(min-width:62rem)]:grid-cols-[11rem_8rem_5rem_minmax(14rem,1fr)_auto] [@container(min-width:62rem)]:items-center [@container(min-width:62rem)]:py-2"
+      className="grid gap-x-5 gap-y-2 px-3 py-3 [@container(min-width:66rem)]:grid-cols-[9.5rem_8.5rem_4rem_minmax(12rem,1fr)_auto] [@container(min-width:66rem)]:items-center [@container(min-width:66rem)]:py-2"
       data-copy={copy.id}
     >
       <div className="text-sm font-semibold tabular-nums text-ink">{when}</div>
       {/* On a narrow card: the kind, size, check and Drive on one wrapping line; on a wide one each has its column. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2 [@container(min-width:62rem)]:contents">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2 [@container(min-width:66rem)]:contents">
         <span className="flex">
           <Badge tone={copy.kind === 'nightly' ? 'info' : copy.kind === 'manual' ? 'brand' : copy.kind === 'safety' ? 'warning' : 'neutral'}>{t(KIND_LABEL[copy.kind])}</Badge>
         </span>
@@ -166,7 +166,7 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
           ) : null}
         </span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 [@container(min-width:66rem)]:flex-nowrap">
         <Button size="sm" variant="secondary" disabled={Boolean(whyNot)} title={whyNot ?? undefined} onClick={onRestore} aria-label={t('Restore the copy of {when}', { when })} aria-describedby={whyNot && bad ? reasonId : undefined} className={COARSE}>
           {t('Restore')}
         </Button>

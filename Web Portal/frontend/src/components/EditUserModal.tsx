@@ -16,6 +16,7 @@ import { Button } from './ui/Button';
 import { FieldLabel, fieldClass } from './ui/Field';
 import { LoadError } from './ui/LoadError';
 import { useDialog } from '../hooks/useDialog';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import { ModalPortal } from './ui/ModalPortal';
 import { dialogLayer, dialogPanel, useTwoColumns, type DialogSize } from './ui/dialog-size';
 import { Avatar } from './ui/Avatar';
@@ -438,6 +439,9 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
   const training = useTrainingFields(user);
   // Their birthday: Save changes saves it with the rest (its own button still saves it alone).
   const birthday = usePersonBirthday(user.id);
+  // … and closing the window with one typed asks first: it was lost without a word.
+  const [askDiscard, setAskDiscard] = useState(false);
+  const close = () => (birthday.dirty ? setAskDiscard(true) : onClose());
 
   // The header reads your own name and photo again too (you may have just edited yourself).
   // (Departments too: a department typed by name may have just been made.)
@@ -641,7 +645,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     birthday.dirty ||
     Object.keys(training.patch).length > 0;
   return (
-    <AccountDialog user={user} onClose={onClose} size="xwide">
+    <AccountDialog user={user} onClose={close} size="xwide">
       <form onSubmit={submit} className="keyboard-flow-body flex min-h-0 flex-1 flex-col">
         <div className="keyboard-flow-body flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
@@ -652,9 +656,14 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
             below={dangerSection}
           />
         </div>
-        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS (it has its own Save).')} />
+        <DialogFooter onClose={close} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS (it has its own Save).')} />
       </form>
       {password.form}
+      {askDiscard ? (
+        <ConfirmDialog title={t('Discard your changes?')} confirmLabel={t('Discard')} keepLabel={t('Keep editing')} onConfirm={onClose} onClose={() => setAskDiscard(false)}>
+          {t('The birthday you entered hasn’t been saved.')}
+        </ConfirmDialog>
+      ) : null}
     </AccountDialog>
   );
 }
