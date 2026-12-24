@@ -118,6 +118,28 @@ for (const lang of ['en', 'ar']) {
   }
 }
 await prisma.user.update({ where: { id: admin.id }, data: { locale: admin.locale } });
+
+// A client account gets none of the staff's files, whatever the project.
+const clientRole = await prisma.role.findFirst({ where: { name: 'CLIENT' } });
+const staff = await prisma.user.findFirst({ where: { username: 'yusuf' }, include: { roles: true } });
+check('the client role and a sample person exist', !!clientRole && !!staff);
+if (clientRole && staff) {
+  await prisma.userRole.deleteMany({ where: { userId: staff.id } });
+  await prisma.userRole.create({ data: { userId: staff.id, roleId: clientRole.id } });
+  try {
+    const r = await fetch(`${BASE}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ identifier: 'yusuf', password: PASSWORD, acceptChallenge: true }) });
+    const theirs = (await r.json())?.data?.accessToken;
+    check('the client account signs in', !!theirs, r.status);
+    if (theirs)
+      for (const [name, method, url, body] of ASKS) {
+        const a = await fetch(`${BASE}/api/v1${url}`, { method, headers: { authorization: `Bearer ${theirs}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+        check(`client account: ${name} refused`, a.status === 403 || a.status === 404, a.status);
+      }
+  } finally {
+    await prisma.userRole.deleteMany({ where: { userId: staff.id } });
+    await prisma.userRole.createMany({ data: staff.roles.map((x) => ({ userId: x.userId, roleId: x.roleId })) });
+  }
+}
 await prisma.$disconnect();
 console.log(`\n${pass} passed, ${fail} failed. Files: ${OUT}`);
 process.exit(fail ? 1 : 0);
