@@ -23,7 +23,7 @@ import {
   rowsFor,
   SHOWN_FIRST,
 } from '../../lib/dashboard-priorities';
-import { bulkConfirmText, dueLabel, GROUP_EMPTY, GROUP_FIRST, groupOf, groupRows, movableOverdue, rowName, type PriorityGroupId } from '../../lib/dashboard-priority-groups';
+import { bulkConfirmText, dueLabel, GROUP_EMPTY, GROUP_FIRST, groupOf, groupRows, movableOverdue, moreUnder, rowName, type PriorityGroupId } from '../../lib/dashboard-priority-groups';
 import { dayText } from '../../lib/i18n/day-words-l10n';
 import { todayKey } from '../../lib/due-date';
 import { useCompanyTimeZone } from '../../lib/company-clock';
@@ -51,6 +51,7 @@ import { NeedsInternet } from '../offline/NeedsInternet';
 import { NEEDS_INTERNET, useNeedsInternet } from '../../lib/offline/online-only';
 import { msg, plural, t as tx } from '../../lib/i18n';
 import { fill } from '../i18n/fill';
+import { KEY_COLUMN_WIDE, WIDE_LIST } from '../../lib/wide-row';
 
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 /** A small button (the Overdue group's actions): finger-sized on a touch screen. */
@@ -63,6 +64,9 @@ const POPOVER = 'rounded-xl border border-line bg-surface shadow-lift';
 const MENU_ITEM = `flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus-visible:bg-ground disabled:opacity-60 ${TOUCH_TALL}`;
 /** The tick and the ⋯ button: 44 × 44 in a narrow card (a phone, a Small widget) and on any touch screen; 32 × 32 in a wide card. */
 const ROW_SQUARE = `h-11 w-11 [@container(min-width:44rem)]:h-8 [@container(min-width:44rem)]:w-8 ${TOUCH_SQUARE}`;
+
+/** An empty column in a wide list (nothing at all in a narrow one). */
+const WIDE_ONLY = 'hidden [@container(min-width:44rem)]:block';
 
 /**
  * 1.23.5: the list a widget shows — the Dashboard's My Priorities Today (the default), or a project's Next
@@ -211,9 +215,14 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
     if (chip !== 'all') {
       const shownRows = rowsFor(rows, chip, true);
       // The chip's own number (the server's; more than the loaded rows when the list is cut at 300).
-      return [{ id: chip as PriorityGroupId, label: tx(CHIP_LABEL[chip]), rows: shownRows, count: data && data.total > data.items.length ? Math.max(shownRows.length, counts?.[chip] ?? 0) : shownRows.length, empty: tx(PRIORITIES_CHIP_EMPTY) }];
+      return [{ id: chip as PriorityGroupId, label: tx(CHIP_LABEL[chip]), rows: shownRows, more: [], count: data && data.total > data.items.length ? Math.max(shownRows.length, counts?.[chip] ?? 0) : shownRows.length, empty: tx(PRIORITIES_CHIP_EMPTY) }];
     }
-    return groupRows(rows, { manager: !!data?.manager }).map((g) => ({ ...g, count: g.rows.length, empty: tx(GROUP_EMPTY[g.id]) }));
+    return groupRows(rows, { manager: !!data?.manager }).map((g) => {
+      const more = moreUnder(rows, g.id);
+      // "Nothing late." would contradict the chip when the team's late work is under Team: it says whose.
+      const empty = g.id === 'overdue' && more.length ? tx('Nothing of your own is late.') : tx(GROUP_EMPTY[g.id]);
+      return { ...g, count: g.rows.length, more, empty };
+    });
   }, [grouped, chip, rows, data, counts]);
   const flat = grouped ? [] : rowsFor(rows, chip, true).slice(0, showAll ? undefined : first);
   const shownOf = (id: string) => groupShown[id] ?? GROUP_FIRST;
@@ -613,8 +622,10 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
           {tx(cfg.empty)}
         </p>
       ) : blocks ? (
-        <div className="flex flex-col gap-4 [container-type:inline-size]">
+        <div className={`flex flex-col gap-4 ${WIDE_LIST}`}>
           {blocks.map((b) => {
+            // Redesign (24 Dec 2026): on All, a group with nothing in it takes no room — one quiet line under the list says so.
+            if (b.rows.length === 0 && blocks.length > 1) return null;
             const hid = `${cfg.headingId}-${b.id}`;
             const shown = shownOf(b.id);
             const n = b.rows.length;
@@ -623,10 +634,12 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
             const set = (k: number) => setGroupShown((g) => ({ ...g, [b.id]: k }));
             return (
               <div key={b.id} data-priority-group={b.id}>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-1.5">
+                <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line pb-1.5">
                   <h3 id={hid} className="text-xs font-semibold uppercase tracking-wide text-ink-2">
                     {b.label} <span className={`ms-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${b.id === 'overdue' && n > 0 ? `${OVERDUE_CLASS.chip}` : 'bg-ground text-ink-2'}`}>{b.count}</span>
                   </h3>
+                  {/* Why the chip's number is higher: a row is shown once, under one group (the team's late work under Team). */}
+                  {b.more.length ? <MoreUnder more={b.more} /> : null}
                   {b.id === 'overdue' ? (
                     <OverdueActions rows={late} today={today} weekStart={weekStart} disabled={busy !== null} onAsk={(day) => setAsking({ day, ...movableOverdue(late) })} />
                   ) : null}
@@ -657,12 +670,23 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
               </div>
             );
           })}
+          {blocks.length > 1 && blocks.some((b) => b.rows.length === 0) ? (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-2.5 text-xs text-ink-2">
+              {blocks.filter((b) => b.rows.length === 0).map((b) => (
+                <p key={b.id} data-priority-group={b.id} className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="text-success"><CheckIcon size={13} /></span>
+                  <span>{b.empty}</span>
+                  {b.more.length ? <MoreUnder more={b.more} /> : null}
+                </p>
+              ))}
+            </div>
+          ) : null}
           {total > (data.items.length ?? 0) ? <p className="text-xs text-ink-2">{tx('Showing the {count} most urgent of {total}.', { count: data.items.length, total })}</p> : null}
         </div>
       ) : flat.length === 0 ? (
         <p className="py-4 text-center text-sm text-ink-2">{tx(PRIORITIES_CHIP_EMPTY)}</p>
       ) : (
-        <ul className="divide-y divide-line [container-type:inline-size]" aria-label={tx('{chip} priorities', { chip: tx(CHIP_LABEL[chip]) })}>
+        <ul className={`divide-y divide-line ${WIDE_LIST}`} aria-label={tx('{chip} priorities', { chip: tx(CHIP_LABEL[chip]) })}>
           {flat.map(renderRow)}
         </ul>
       )}
@@ -727,9 +751,14 @@ export function PrioritiesWidget({ onOpenTask, list }: { onOpenTask: (taskId: st
   );
 }
 
-function CheckIcon() {
+/** "11 more under Team": where the rest of a chip's rows are. */
+function MoreUnder({ more }: { more: { id: PriorityGroupId; label: string; count: number }[] }) {
+  return <span className="text-xs text-ink-2">{more.map((m) => tx('{count} more under {group}', { count: m.count, group: m.label })).join(' · ')}</span>;
+}
+
+function CheckIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="9" />
       <path d="M8 12.5l2.5 2.5L16 9.5" />
     </svg>
@@ -743,7 +772,7 @@ function OverdueActions({ rows, today, weekStart, disabled, onAsk }: { rows: Pri
   if (movableOverdue(rows).movable.length === 0) return null;
   const close = () => setPicking(false);
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5 [@container(min-width:44rem)]:ms-1">
       {/* Offline app (Task 15): the Priorities actions are online only (Task 11/12 rulings). */}
       <NeedsInternet>
         <button type="button" className={ACTION} disabled={disabled} onClick={() => onAsk(today)}>
@@ -850,20 +879,20 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
 
   const title = t ? (
     <button type="button" onClick={open!} aria-label={tx('Open {key}: {title}', { key: t.key, title: t.title })} className="flex min-w-0 items-center gap-2 text-start">
-      <TaskKey value={t.key} dense="compact" />
+      <span className={KEY_COLUMN_WIDE}><TaskKey value={t.key} dense="compact" /></span>
       <bdi dir="auto" title={t.title} className="truncate text-sm font-medium text-ink hover:text-brand">
         {t.title}
       </bdi>
     </button>
   ) : c ? (
     <button type="button" onClick={open!} aria-label={tx('Open {key} at “{item}”', { key: c.task.key, item: c.text })} className="flex min-w-0 items-center gap-2 text-start">
-      <TaskKey value={c.task.key} dense="compact" />
+      <span className={KEY_COLUMN_WIDE}><TaskKey value={c.task.key} dense="compact" /></span>
       <bdi dir="auto" title={c.text} className="truncate text-sm font-medium text-ink hover:text-brand">
         {c.text}
       </bdi>
     </button>
   ) : a ? (
-    <p dir="auto" title={a.description} className="truncate text-sm font-medium text-ink">
+    <p dir="auto" title={a.description} className="truncate text-sm font-medium text-ink [@container(min-width:44rem)]:ps-[5.5rem]">
       {a.description}
     </p>
   ) : null;
@@ -893,8 +922,8 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
   return (
     <li className={`flex items-start gap-1 py-0.5 [@container(min-width:44rem)]:items-center ${open ? 'cursor-pointer rounded-lg hover:bg-ground/60' : ''}`} data-priority-row={row.id} data-kind={row.kind} onClick={onRowClick}>
       {tickBox}
-      <div className="min-w-0 flex-1 [@container(min-width:44rem)]:flex [@container(min-width:44rem)]:items-center [@container(min-width:44rem)]:gap-3">
-        <div data-row-line="1" className="flex min-h-11 min-w-0 items-center gap-2 [@container(min-width:44rem)]:min-h-8 [@container(min-width:44rem)]:flex-1">
+      <div className="min-w-0 flex-1 [@container(min-width:44rem)]:flex [@container(min-width:44rem)]:flex-wrap [@container(min-width:44rem)]:items-center [@container(min-width:44rem)]:gap-x-4">
+        <div data-row-line="1" className="flex min-h-11 min-w-0 items-center gap-2 [@container(min-width:44rem)]:min-h-8 [@container(min-width:44rem)]:flex-[1_1_0]">
           {title}
           {priority === 'SUPER_URGENT' || priority === 'URGENT' || priority === 'HIGH' ? (
             <span className="flex-none">
@@ -910,10 +939,15 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
             </NeedsInternet>
           ) : null}
         </div>
-        <div data-row-line="2" className="-mt-1.5 flex min-w-0 items-center gap-x-3 pb-1.5 text-xs text-ink-2 [@container(min-width:44rem)]:mt-0 [@container(min-width:44rem)]:flex-none [@container(min-width:44rem)]:pb-0">
-          {note ? <span className="flex min-w-0 shrink [@container(min-width:44rem)]:max-w-[14rem]">{note}</span> : null}
+        {/* Wide: the same columns in every row — where it belongs, why it is here, its day, its people. */}
+        <div
+          data-row-line="2"
+          className={`-mt-1.5 flex min-w-0 items-center gap-x-3 pb-1.5 text-xs text-ink-2 [@container(min-width:44rem)]:mt-0 [@container(min-width:44rem)]:grid [@container(min-width:44rem)]:flex-[1_1_0] [@container(min-width:44rem)]:gap-x-4 [@container(min-width:44rem)]:pb-0 ${
+            showProject ? '[@container(min-width:44rem)]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_4.25rem]' : '[@container(min-width:44rem)]:grid-cols-[minmax(0,1fr)_6rem_4.25rem]'
+          }`}
+        >
           {t && showProject ? (
-            <span className={`inline-flex min-w-0 items-center gap-1 [@container(min-width:44rem)]:w-40 [@container(min-width:44rem)]:flex-none ${note ? '[@container(max-width:43.99rem)]:flex-none' : 'shrink'}`}>
+            <span className={`inline-flex min-w-0 items-center gap-1.5 ${note ? '[@container(max-width:43.99rem)]:flex-none' : 'shrink [@container(min-width:44rem)]:col-span-2'}`}>
               <ProjectAvatar project={t.project} size="xs" />
               {/* A phone with a note beside it: the project's picture only (its name is still read out). */}
               <bdi dir="auto" className={`truncate ${note ? '[@container(max-width:43.99rem)]:sr-only' : ''}`} title={t.project.name}>
@@ -921,7 +955,8 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
               </bdi>
             </span>
           ) : null}
-          {due ? <span className={`flex-none [@container(min-width:44rem)]:w-24 ${due.late ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>{due.text}</span> : null}
+          {note ? <span className={`flex min-w-0 shrink ${!t && showProject ? '[@container(min-width:44rem)]:col-span-2' : ''}`}>{note}</span> : !t || !showProject ? <span className={WIDE_ONLY} /> : null}
+          {due ? <span className={`flex-none ${due.late ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>{due.text}</span> : <span className={WIDE_ONLY} />}
           {t ? <Faces people={t.assignees} photos={photos} /> : null}
         </div>
         {problem ? (

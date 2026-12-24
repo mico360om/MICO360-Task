@@ -106,6 +106,23 @@ async function menu(name: string, item?: string) {
 }
 
 describe('the groups', () => {
+  it('a group with nothing in it takes no room: one quiet line says so (24 Dec 2026)', async () => {
+    current = answer([late(1)]);
+    show();
+    await screen.findByRole('list', { name: /^Overdue/ });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Overdue 1']);
+    expect(document.querySelector('[data-priority-group="approvals"]')).toHaveTextContent('Nothing waiting for your approval.');
+    expect(document.querySelector('[data-priority-group="today"]')).toHaveTextContent('Nothing due today.');
+  });
+
+  it('the Overdue group says where the rest of the Overdue chip is: the two add up (24 Dec 2026)', async () => {
+    current = answer([late(1), { ...late(2), chips: ['overdue', 'team'] }, { ...late(3), chips: ['overdue', 'team'] }] as never);
+    show();
+    await screen.findByRole('list', { name: /^Overdue/ });
+    expect(document.querySelector('[data-priority-group="overdue"]')).toHaveTextContent('Overdue 1');
+    expect(document.querySelector('[data-priority-group="overdue"]')).toHaveTextContent('2 more under Team');
+  });
+
   it('Today · Overdue · Approvals · Upcoming in that order, each a list with a heading and its count (Blocked only if any)', async () => {
     current = answer([
       late(1),

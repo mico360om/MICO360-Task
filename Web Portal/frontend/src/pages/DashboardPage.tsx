@@ -354,7 +354,7 @@ export function DashboardPage() {
           <Suspense
             fallback={
               <section className="card card-pad" aria-busy="true" data-testid="your-day-loading">
-                <div className="mb-3 flex min-h-11 items-center"><h2 className="eyebrow">{tx('Your day')}</h2></div>
+                <div className="mb-3 flex items-center"><h2 className="eyebrow">{tx('Your day')}</h2></div>
                 <div style={{ minHeight: yourDayReservedHeight() }} />
               </section>
             }

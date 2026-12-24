@@ -1,0 +1,34 @@
+{
+  "A direct message is only between you and one other person.": "الرسالة المباشرة بينك وبين شخص واحد آخر فقط.",
+  "A project channel reaches everyone on that project.": "قناة المشروع تصل إلى جميع أعضاء ذلك المشروع.",
+  "Everyone on this project sees what you write here.": "يرى جميع أعضاء هذا المشروع ما تكتبه هنا.",
+  "Latest:": "الأحدث:",
+  "No action items match": "لا توجد بنود إجراءات مطابقة",
+  "Nothing here has “{search}” in its words, its task number or its meeting.": "لا يوجد هنا ما يحتوي على «{search}» في نصه أو رقم مهمته أو اسم اجتماعه.",
+  "Nothing of your own is late.": "لا شيء متأخر من مهامك.",
+  "Nothing written here yet": "لم يُكتب شيء هنا بعد",
+  "Only you and {name} see what you write here.": "أنت و{name} فقط تريان ما يُكتب هنا.",
+  "Open the newest unread": "فتح أحدث محادثة غير مقروءة",
+  "Search items or meetings": "ابحث في البنود أو الاجتماعات",
+  "Search your action items": "البحث في بنود إجراءاتك",
+  "Without a date": "بلا تاريخ",
+  "Your chats are private to you.": "محادثاتك خاصة بك.",
+  "{count} SMS phone notices": {
+    "zero": "لا إشعارات عن هاتف الرسائل",
+    "one": "إشعار واحد عن هاتف الرسائل",
+    "two": "إشعاران عن هاتف الرسائل",
+    "few": "{count} إشعارات عن هاتف الرسائل",
+    "many": "{count} إشعارًا عن هاتف الرسائل",
+    "other": "{count} إشعار عن هاتف الرسائل"
+  },
+  "{count} more under {group}": "{count} أخرى ضمن {group}",
+  "{count} of {total} shown": "يظهر {count} من {total}",
+  "{count} unread": {
+    "zero": "لا شيء غير مقروء",
+    "one": "واحد غير مقروء",
+    "two": "اثنان غير مقروءين",
+    "few": "{count} غير مقروءة",
+    "many": "{count} غير مقروء",
+    "other": "{count} غير مقروء"
+  }
+}

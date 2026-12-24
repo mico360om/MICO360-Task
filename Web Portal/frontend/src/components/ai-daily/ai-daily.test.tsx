@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/ai-daily', async (orig) => ({ ...(await orig<typeof import('../../api/ai-daily')>()), aiDailyApi: () => api }));
 vi.mock('socket.io-client', () => ({ io: () => ({ on: vi.fn(), off: vi.fn(), emit: vi.fn(), connect: vi.fn(), disconnect: vi.fn(), io: { on: vi.fn() } }) }));
 
-import { YourDayWidget } from './YourDayWidget';
+import { twoColumns, YourDayWidget } from './YourDayWidget';
 import { InboxToTasksSheet } from './InboxToTasksSheet';
 import { CatchUpPanel } from './CatchUpPanel';
 
@@ -64,6 +64,28 @@ describe('Your day (Morning brief)', () => {
     expect(await screen.findByText('AI took too long — here are the facts.')).toBeInTheDocument();
     expect(screen.getByText('Send the drawings')).toBeInTheDocument();
     expect(screen.queryByTestId('your-day-sentence')).toBeNull();
+  });
+
+  it('says how many days late each late task is, and puts the project beside its title (24 Dec 2026)', async () => {
+    api.brief.mockResolvedValue({
+      facts: facts({ overdue: [{ id: 't1', key: 'ACME-4', title: 'Send the drawings', project: 'Contoso Tower', due: '2026-12-13', late: 3 }, { id: 't9', key: 'ACME-9', title: 'Order the valves', project: null, due: '2026-12-15', late: 1 }], dueToday: [], blocked: [] }),
+      sentence: null, state: 'ready', madeAt: 'x', note: null, canRefresh: false,
+    });
+    wrap(<YourDayWidget onOpenTask={() => {}} size="wide" />);
+    const row = (await screen.findByText('Send the drawings')).closest('li')!;
+    expect(row).toHaveTextContent('3 days late');
+    expect(row).toHaveTextContent('Contoso Tower');
+    expect(screen.getByText('Order the valves').closest('li')).toHaveTextContent('1 day late');
+    // Every row of a group has the same columns, so the titles line up.
+    expect(row.className).toBe(screen.getByText('Order the valves').closest('li')!.className);
+  });
+
+  it('cuts the groups once into two columns of about the same height, never changing their order', () => {
+    const g = (id: string, lines: number) => ({ id, lines });
+    const ids = ([a, b]: [{ id: string }[], { id: string }[]]) => [a.map((x) => x.id).join(), b.map((x) => x.id).join()];
+    expect(ids(twoColumns([g('late', 9), g('today', 2), g('blocked', 2), g('meetings', 3)]))).toEqual(['late', 'today,blocked,meetings']);
+    expect(ids(twoColumns([g('late', 2), g('today', 2), g('meetings', 6)]))).toEqual(['late,today', 'meetings']);
+    expect(ids(twoColumns([g('late', 4)]))).toEqual(['late', '']);
   });
 
   it('its task and meeting rows are at least 24px tall to tap (speed and ease of use, Dec 2026)', async () => {

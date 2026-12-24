@@ -68,6 +68,20 @@ export function groupRows(rows: readonly PriorityRow[], { manager }: { manager: 
   }).map((g) => ({ id: g, label: t(GROUP_LABEL[g]), rows: by.get(g)! }));
 }
 
+/**
+ * Redesign (24 Dec 2026): why the Overdue chip can say 16 while the Overdue group says 5. A chip counts every row that
+ * is late — the person's own, their team's, an approval — but a row is drawn once, under one group. This says where
+ * the rest of a group's chip is ("11 more under Team"), so the group and the note add up to the chip.
+ */
+export function moreUnder(rows: readonly PriorityRow[], id: PriorityGroupId): { id: PriorityGroupId; label: string; count: number }[] {
+  if (id !== 'today' && id !== 'overdue' && id !== 'blocked' && id !== 'upcoming') return [];
+  const n = new Map<PriorityGroupId, number>();
+  for (const r of rows) {
+    const g = groupOf(r);
+    if (g !== id && r.chips.includes(id)) n.set(g, (n.get(g) ?? 0) + 1);
+  }
+  return GROUP_ORDER.filter((g) => n.has(g)).map((g) => ({ id: g, label: t(GROUP_LABEL[g]), count: n.get(g)! }));
+}
 
 /** Days between two 'YYYY-MM-DD' keys (b − a). */
 function daysBetween(a: string, b: string): number {
