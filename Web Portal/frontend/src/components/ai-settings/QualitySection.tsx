@@ -160,7 +160,7 @@ function Compare({ run }: { run: QualityDetail }) {
         const good = m.right + m.slow;
         const line = (label: string, n: number, tone: string) => <li className="flex justify-between gap-2"><span>{label}</span><span className={`tabular-nums ${n ? `font-semibold ${tone}` : ''}`}>{fmtNumber(n)}</span></li>;
         return (
-          <li key={m.id} data-quality-model={m.name} className="card p-4">
+          <li key={m.id} data-quality-model={m.name} className="card card-pad">
             <p className="break-words text-sm font-semibold text-ink"><bdi>{m.name}</bdi></p>
             <p className="mt-1"><span className="text-2xl font-semibold tabular-nums text-ink">{percent(good, m.answered)}</span> <span className="text-sm text-ink-2">{t('right: {good} of {total}', { good: fmtNumber(good), total: fmtNumber(m.answered) })}</span></p>
             <div aria-hidden="true" className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-ground">

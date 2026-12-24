@@ -41,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 function renderIt(node: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>{node}</MemoryRouter>
     </QueryClientProvider>,
@@ -95,10 +95,10 @@ describe('a meeting waiting for its Teams link', () => {
 describe('the meeting header', () => {
   it('a Teams link joins "on Teams"; a pasted one "online"', () => {
     const props = { project: null, organizerName: 'Khalid', timeZone: 'Asia/Muscat', live: false, primary: null, onPrimary: () => {}, menu: [] };
-    const { unmount } = render(<MemoryRouter><MeetingHeader meeting={{ ...meeting, teamsLinkPending: false, onlineLink: 'https://teams.microsoft.com/l/meetup-join/x' }} {...props} /></MemoryRouter>);
+    const { unmount } = renderIt(<MeetingHeader meeting={{ ...meeting, teamsLinkPending: false, onlineLink: 'https://teams.microsoft.com/l/meetup-join/x' }} {...props} />);
     expect(screen.getByRole('link', { name: 'Join on Teams' }).getAttribute('href')).toBe('https://teams.microsoft.com/l/meetup-join/x');
     unmount();
-    render(<MemoryRouter><MeetingHeader meeting={{ ...meeting, onlineMeetingProvider: null, teamsLinkPending: false, onlineLink: 'https://meet.example.com/x' }} {...props} /></MemoryRouter>);
+    renderIt(<MeetingHeader meeting={{ ...meeting, onlineMeetingProvider: null, teamsLinkPending: false, onlineLink: 'https://meet.example.com/x' }} {...props} />);
     expect(screen.getByRole('link', { name: 'Join online' })).toBeTruthy();
   });
 

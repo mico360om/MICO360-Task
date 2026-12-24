@@ -43,7 +43,7 @@ export const percent = (part: number, whole: number) => (whole ? fmtNumber(part 
 /** A figure with its words, for the row of totals. */
 export function Figure({ label, value, note, tone = 'text-ink' }: { label: string; value: string; note?: string; tone?: string }) {
   return (
-    <div className="card p-4 phone:p-3">
+    <div className="card card-pad">
       <dt className="text-xs font-medium text-ink-2">{label}</dt>
       <dd className={`mt-0.5 text-2xl font-semibold leading-8 tabular-nums ${tone}`}>{value}</dd>
       {note ? <dd className="text-xs text-ink-2">{note}</dd> : null}
