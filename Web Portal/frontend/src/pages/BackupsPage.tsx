@@ -61,6 +61,18 @@ function Section({ title, children, aside, name }: { title: string; children: Re
   );
 }
 
+/** Something to act on, above the sections: a sign and the server's words. */
+function Warning({ tone, children }: { tone: 'danger' | 'warning'; children: ReactNode }) {
+  return (
+    <div role="alert" className={`mb-3 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${tone === 'danger' ? 'border-danger/30 bg-danger-soft text-danger' : 'border-warning/30 bg-warning-soft text-warning'}`}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-px flex-none">
+        <path d="M12 3.5 22 20H2L12 3.5ZM12 10v4.5M12 17.4v.1" />
+      </svg>
+      <p className="min-w-0 max-w-[90ch] break-words">{children}</p>
+    </div>
+  );
+}
+
 function Fact({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (
     <div className="rounded-xl border border-line bg-ground px-4 py-3">
@@ -111,23 +123,33 @@ interface RowProps {
   downloading: boolean;
   checking: boolean;
   restoreBlocked: string | null;
+  /** Why this copy can't be deleted now (null: it can). */
+  deleteBlocked: string | null;
+  onDelete: () => void;
   onDownload: () => void;
   onCheck: () => void;
   onRestore: () => void;
 }
 
-function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restoreBlocked, onDownload, onCheck, onRestore }: RowProps) {
+function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restoreBlocked, deleteBlocked, onDownload, onCheck, onRestore, onDelete }: RowProps) {
   const when = copyWhen(copy.createdAt, timeZone);
   const bad = copy.check && copy.check.status !== 'OK' ? copy.check : null;
   const whyNot = bad ? (bad.status === 'KEY' ? t('This copy is locked with a different backup key, so it can’t be restored here.') : t('This copy is damaged, so it can’t be restored.')) : restoreBlocked;
   const reasonId = useId();
+  const deleteReasonId = useId();
   return (
-    <li className="flex flex-col gap-3 py-3 md:flex-row md:items-center" data-copy={copy.id}>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-ink">{when}</div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+    <li
+      className="grid gap-x-5 gap-y-2 px-3 py-3 [@container(min-width:62rem)]:grid-cols-[11rem_8rem_5rem_minmax(14rem,1fr)_auto] [@container(min-width:62rem)]:items-center [@container(min-width:62rem)]:py-2"
+      data-copy={copy.id}
+    >
+      <div className="text-sm font-semibold tabular-nums text-ink">{when}</div>
+      {/* On a narrow card: the kind, size, check and Drive on one wrapping line; on a wide one each has its column. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2 [@container(min-width:62rem)]:contents">
+        <span className="flex">
           <Badge tone={copy.kind === 'nightly' ? 'info' : copy.kind === 'manual' ? 'brand' : copy.kind === 'safety' ? 'warning' : 'neutral'}>{t(KIND_LABEL[copy.kind])}</Badge>
-          <span>{sizeText(copy.sizeBytes)}</span>
+        </span>
+        <span className="tabular-nums">{sizeText(copy.sizeBytes)}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <CheckState copy={copy} timeZone={timeZone} />
           {copy.drive === 'UPLOADED' ? (
             <span className="flex items-center gap-1 font-medium text-success">
@@ -142,25 +164,38 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
           ) : driveConnected && copy.kind !== 'safety' ? (
             <span className="text-ink-3">{t('Not in Google Drive')}</span>
           ) : null}
-        </div>
-        {bad?.error ? <p className="mt-1 text-xs text-danger">{bad.error}</p> : null}
-        {whyNot && bad ? (
-          <p id={reasonId} className="mt-1 text-xs text-ink-2">
-            {whyNot}
-          </p>
-        ) : null}
+        </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" loading={checking || Boolean(copy.checking)} onClick={onCheck} aria-label={t('Check the copy of {when}', { when })} className={COARSE}>
-          {t('Check this copy')}
+        <Button size="sm" variant="secondary" disabled={Boolean(whyNot)} title={whyNot ?? undefined} onClick={onRestore} aria-label={t('Restore the copy of {when}', { when })} aria-describedby={whyNot && bad ? reasonId : undefined} className={COARSE}>
+          {t('Restore')}
         </Button>
         <Button size="sm" variant="secondary" loading={downloading} onClick={onDownload} aria-label={t('Download the copy of {when}', { when })} className={COARSE}>
           {t('Download')}
         </Button>
-        <Button size="sm" variant="secondary" disabled={Boolean(whyNot)} title={whyNot ?? undefined} onClick={onRestore} aria-label={t('Restore the copy of {when}', { when })} aria-describedby={whyNot && bad ? reasonId : undefined} className={`${COARSE} !border-danger/40 !text-danger hover:!bg-danger/5`}>
-          {t('Restore')}
+        <Button size="sm" variant="secondary" loading={checking || Boolean(copy.checking)} onClick={onCheck} aria-label={t('Check the copy of {when}', { when })} className={COARSE}>
+          {t('Check this copy')}
         </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={Boolean(deleteBlocked)}
+          title={deleteBlocked ?? undefined}
+          onClick={onDelete}
+          aria-label={t('Delete the copy of {when}', { when })}
+          aria-describedby={deleteBlocked ? deleteReasonId : undefined}
+          className={`${COARSE} ${deleteBlocked ? '' : '!text-danger hover:!bg-danger-soft'}`}
+        >
+          {t('Delete')}
+        </Button>
+        {deleteBlocked ? <span id={deleteReasonId} className="sr-only">{deleteBlocked}</span> : null}
       </div>
+      {bad ? (
+        <div className="col-span-full text-xs">
+          {bad.error ? <p className="text-danger">{bad.error}</p> : null}
+          {whyNot ? <p id={reasonId} className="text-ink-2">{whyNot}</p> : null}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -200,7 +235,7 @@ function RestoreNow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
 
 function HistoryRow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
   return (
-    <li className="py-3" data-restore={run.id}>
+    <li className="px-3 py-3" data-restore={run.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-medium text-ink">{copyWhen(run.startedAt, timeZone)}</span>
         <Badge tone={restoreTone(run.state)}>{t(RESTORE_STATE_LABEL[run.state])}</Badge>
@@ -224,6 +259,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
   const [driveNote, setDriveNote] = useState<Note | null>(null);
   const [askDisconnect, setAskDisconnect] = useState(false);
   const [restoring, setRestoring] = useState<BackupCopy | null>(null);
+  const [deleting, setDeleting] = useState<BackupCopy | null>(null);
 
   const q = useQuery({
     queryKey: ['backups'],
@@ -271,6 +307,16 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
     },
     onError: (e) => setNote({ ok: false, text: problemText(e, t('Couldn’t check that copy. Please try again.')) }),
   });
+  const remove = useMutation({
+    mutationFn: (copy: BackupCopy) => backupsApi(apiClient).remove(copy.id),
+    onSuccess: async (_done, copy) => {
+      setDeleting(null);
+      setNote({ ok: true, text: t('The copy of {when} is deleted.', { when: copyWhen(copy.createdAt, tz) }) });
+      await refresh();
+    },
+    // Already gone (deleted in another window, or by the clean-up): the list says what is left.
+    onError: () => void refresh(),
+  });
   const connect = useMutation({
     mutationFn: () => backupsApi(apiClient).connectDrive(),
     onSuccess: (url) => open(url),
@@ -292,6 +338,18 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
   const history = data?.restore?.history ?? [];
   const restoreBlocked = restoreNow ? t('A restore is running. Wait for it to finish.') : running ? t('A backup is being made. Wait for it to finish, then restore.') : null;
   const newest = data?.copies[0] ?? null;
+  // The server's own rule (it refuses these too): never the only copy that can be restored.
+  const usable = (data?.copies ?? []).filter((c) => !c.check || c.check.status === 'OK');
+  const deleteBlockedFor = (c: BackupCopy): string | null =>
+    restoreNow
+      ? t('A restore is running. Wait for it to finish.')
+      : running
+        ? t('A backup is being made. Wait for it to finish, then delete.')
+        : c.checking
+          ? t('This copy is being checked. Wait for it to finish.')
+          : usable.length === 1 && usable[0]!.id === c.id
+            ? t('This is the only good copy, so it can’t be deleted. Make a new one first.')
+            : null;
 
   return (
     <div data-backups-page>
@@ -314,10 +372,10 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
       ) : (
         <>
           {restoreNow ? <RestoreNow run={restoreNow} timeZone={tz} /> : null}
-          {data.warning ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{data.warning}</p> : null}
-          {data.folderWarning ? <p role="alert" className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{data.folderWarning}</p> : null}
-          {data.keyWarning ? <p role="alert" className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{data.keyWarning}</p> : null}
-          {data.spaceWarning ? <p role="alert" className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{data.spaceWarning}</p> : null}
+          {data.warning ? <Warning tone="danger">{data.warning}</Warning> : null}
+          {data.folderWarning ? <Warning tone="warning">{data.folderWarning}</Warning> : null}
+          {data.keyWarning ? <Warning tone="warning">{data.keyWarning}</Warning> : null}
+          {data.spaceWarning ? <Warning tone="warning">{data.spaceWarning}</Warning> : null}
           {note ? <p role="status" className={`mb-3 ${noteClass(note.ok)}`}>{note.text}</p> : null}
 
           <Section title={t('Status')} name="status">
@@ -346,7 +404,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
 
           <Section title={t('Copies')} name="copies">
             {data.copies.length ? (
-              <ul aria-label={t('Kept copies')} className="divide-y divide-line border-t border-line">
+              <ul aria-label={t('Kept copies')} className="divide-y divide-line overflow-hidden rounded-xl border border-line [container-type:inline-size]">
                 {data.copies.map((c) => (
                   <CopyRow
                     key={c.id}
@@ -359,6 +417,11 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
                     onDownload={() => download.mutate(c.id)}
                     onCheck={() => check.mutate(c.id)}
                     onRestore={() => setRestoring(c)}
+                    deleteBlocked={deleteBlockedFor(c)}
+                    onDelete={() => {
+                      remove.reset();
+                      setDeleting(c);
+                    }}
                   />
                 ))}
               </ul>
@@ -382,8 +445,8 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
             {!data.drive.configured ? (
               data.drive.stored ? (
                 // A connection kept from before, on a server without the Google settings: it does nothing; let it go.
-                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 text-sm text-ink-2 sm:flex-1">
+                <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-6">
+                  <div className="min-w-0 max-w-[80ch] text-sm text-ink-2">
                     <p>{t('Google Drive isn’t set up on this server yet.')}</p>
                     <p className="mt-1">{t('A connection to {account} is still kept from before; nothing is sent with it.', { account: data.drive.email ?? t('a Google account') })}</p>
                   </div>
@@ -395,8 +458,8 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
                 <p className="text-sm text-ink-2">{t('Google Drive isn’t set up on this server yet.')}</p>
               )
             ) : !data.drive.connected ? (
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="min-w-0 text-sm text-ink-2 sm:flex-1">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <p className="min-w-0 max-w-[80ch] text-sm text-ink-2">
                   {t('Send each new copy to your own Google Drive too, into a folder called {folder}. The app can only see the files it puts there.', { folder: FOLDER })}
                 </p>
                 <Button size="sm" variant="secondary" loading={connect.isPending} onClick={() => connect.mutate()} className={COARSE}>
@@ -404,8 +467,8 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
                 </Button>
               </div>
             ) : (
-              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div className="min-w-0 max-w-[80ch]">
                   <p className="text-sm font-medium text-ink">{t('Connected as {account}', { account: data.drive.email ?? t('your Google account') })}</p>
                   <p className="text-xs text-ink-2">
                     {data.drive.connectedAt ? `${t('Since {when}.', { when: copyWhen(data.drive.connectedAt, tz) })} ` : ''}
@@ -430,7 +493,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
 
           <Section title={t('Restore history')} name="history">
             {history.length ? (
-              <ul aria-label={t('Restores so far')} className="divide-y divide-line border-t border-line">
+              <ul aria-label={t('Restores so far')} className="divide-y divide-line rounded-xl border border-line">
                 {history.map((r) => (
                   <HistoryRow key={r.id} run={r} timeZone={tz} />
                 ))}
@@ -452,6 +515,21 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
             void refresh();
           }}
         />
+      ) : null}
+      {deleting ? (
+        <ConfirmDialog
+          title={t('Delete this backup copy?')}
+          confirmLabel={t('Delete the copy')}
+          keepLabel={t('Keep it')}
+          busy={remove.isPending}
+          error={remove.isError ? problemText(remove.error, t('Couldn’t delete that copy. Please try again.')) : null}
+          onConfirm={() => remove.mutate(deleting)}
+          onClose={() => setDeleting(null)}
+        >
+          <p className="font-medium text-ink">{t('{when}, {size}', { when: copyWhen(deleting.createdAt, tz), size: sizeText(deleting.sizeBytes) })}</p>
+          <p className="mt-1">{t('It is removed from the server for good. This can’t be undone.')}</p>
+          {deleting.drive === 'UPLOADED' ? <p className="mt-1">{t('Its copy in your Google Drive stays there.')}</p> : null}
+        </ConfirmDialog>
       ) : null}
       {askDisconnect ? (
         <ConfirmDialog

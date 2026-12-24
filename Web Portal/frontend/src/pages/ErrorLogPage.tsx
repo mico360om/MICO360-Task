@@ -14,6 +14,7 @@ import { intlLocale } from '../lib/i18n/format';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
 import { TOUCH_SQUARE, TOUCH_TALL } from '../lib/touch';
 import { TrashIcon } from '../components/chat/icons';
+import { ErrorLogExport } from '../components/admin/ErrorLogExport';
 import { DatabaseCheckLine } from '../components/admin/DatabaseCheckLine';
 import { KIND_FILTERS, KIND_WORDS, RANGES, browserText, databaseText, detailText, interactionWords, isNewSince, lastTimeText, groupNote, partsText, peopleText, personText, placeText, slowTimingText, timesText, topFrameText, triesText } from '../components/admin/error-log-words';
 import { currentLang, plural, t as tx } from '../lib/i18n';
@@ -124,6 +125,7 @@ export function ErrorLogPage() {
         eyebrow={<Link to="/admin/settings" className="tap hover:text-ink hover:underline">{tx('System Settings')}</Link>}
         title={tx('Error Log')}
         subtitle={tx('What went wrong in people’s browsers and on the server — kept 30 days.')}
+        actions={<ErrorLogExport shown={{ kind, range, q: search, status: showFixed ? 'fixed' : 'open' }} />}
       />
 
       {databaseCheck ? (

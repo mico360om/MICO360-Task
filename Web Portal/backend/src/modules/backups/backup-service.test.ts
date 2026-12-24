@@ -984,3 +984,60 @@ describe('the safety backup a restore makes first', () => {
     expect(readdirSync(dir)).toHaveLength(1);
   });
 });
+
+describe('Delete a copy by hand (24 Dec 2026)', () => {
+  const two = async (extra: Partial<BackupServiceDeps> = {}) => {
+    const svc = service(extra);
+    await svc.start('admin1');
+    await svc.idle();
+    clock = muscat('2026-10-30', '09:00');
+    await svc.start('admin1');
+    await svc.idle();
+    return { svc, old: repo.rows[0]!, fresh: repo.rows[1]! };
+  };
+
+  it('removes the file and takes it off the list; the other copy stays', async () => {
+    const { svc, old, fresh } = await two();
+    expect(await svc.deleteCopy(old.id)).toMatchObject({ fileName: old.fileName, sizeBytes: 13, trigger: 'MANUAL' });
+    expect(existsSync(join(dir, old.fileName!))).toBe(false);
+    expect(existsSync(join(dir, fresh.fileName!))).toBe(true);
+    expect((await svc.overview()).copies.map((c) => c.id)).toEqual([fresh.id]);
+    expect(lock.held).toBe(false);
+    expect(await svc.deleteCopy(old.id)).toBeNull();
+    expect(await svc.deleteCopy('nope')).toBeNull();
+  });
+
+  it('never the only good copy (a damaged one doesn’t count, and can be deleted)', async () => {
+    const { svc, old, fresh } = await two();
+    Object.assign(repo.rows[0]!, { checkStatus: 'DAMAGED' });
+    await expect(svc.deleteCopy(fresh.id)).rejects.toMatchObject({ status: 409, code: 'BACKUP_LAST_COPY' });
+    expect(existsSync(join(dir, fresh.fileName!))).toBe(true);
+    expect(await svc.deleteCopy(old.id)).not.toBeNull();
+    expect(lock.held).toBe(false);
+  });
+
+  it('waits its turn: refused while a backup or a restore holds the lock', async () => {
+    const { svc, old } = await two();
+    lock.held = true;
+    await expect(svc.deleteCopy(old.id)).rejects.toMatchObject({ status: 409, code: 'BACKUP_RUNNING' });
+    expect(existsSync(join(dir, old.fileName!))).toBe(true);
+    expect(lock.held).toBe(true);
+  });
+
+  it('the newest copy deleted: last night’s isn’t made again, and no “no new copy” warning or email follows', async () => {
+    const svc = service();
+    await svc.runNightlyIfDue();
+    await svc.idle();
+    clock = muscat('2026-10-31', '02:05');
+    await svc.runNightlyIfDue();
+    await svc.idle();
+    expect(archiveCalls).toBe(2);
+    await svc.deleteCopy(repo.rows[1]!.id);
+    clock = muscat('2026-10-31', '23:00');
+    await svc.runNightlyIfDue();
+    await svc.idle();
+    expect(archiveCalls).toBe(2);
+    expect((await svc.overview()).warning).toBeNull();
+    expect(alerts).toEqual([]);
+  });
+});

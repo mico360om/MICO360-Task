@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react';
+import { useId, useRef, useState, type MutableRefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, assetUrl } from '../../api/client';
 import { usersApi, type OwnUser } from '../../api/users';
@@ -6,8 +6,9 @@ import { smsApi, type SmsPersonSettings } from '../../api/sms';
 import { BIRTHDAY_KEYS, birthdaysApi, type OwnBirthday } from '../../api/birthdays';
 import { profileSetupApi, type ProfileDetail } from '../../api/profile-setup';
 import { ApiError } from '../../lib/api-client';
-import { createAutosaver, type Autosaver, type AutosaveState } from '../../lib/autosaver';
-import { birthdayProblem } from '../../lib/birthday';
+import type { AutosaveState } from '../../lib/autosaver';
+import { useSaver as useAnySaver } from '../useSaver';
+import { birthdayProblem, savableBirthday } from '../../lib/birthday';
 import { cleanDesignation, designationProblem } from '../../lib/designation';
 import { NEEDS_INTERNET_NOW, NeedsInternetError } from '../../lib/offline/online-only';
 import { ME_KEY, updateOwnUser } from '../../lib/own-user';
@@ -46,15 +47,7 @@ function useSavedDetail(detail: ProfileDetail) {
   };
 }
 
-function useSaver<T>(save: (value: T) => Promise<unknown>): { saver: Autosaver<T>; state: AutosaveState } {
-  const [state, setState] = useState<AutosaveState>({ status: 'idle' });
-  const latest = useRef(save);
-  latest.current = save;
-  const [saver] = useState(() => createAutosaver<T>({ save: (v) => latest.current(v), reason, onState: setState }));
-  // Closing the window sends what was about to be saved.
-  useEffect(() => () => void saver.flush(), [saver]);
-  return { saver, state };
-}
+const useSaver = <T,>(save: (value: T) => Promise<unknown>) => useAnySaver<T>(save, reason);
 
 /** "Saving…", "Saved", or why not, with Try again. */
 function SaveLine({ state, onRetry }: { state: AutosaveState; onRetry: () => void }) {
@@ -337,8 +330,11 @@ function BirthdayForm({ userId, own, declined, leave }: { userId: string; own: O
     setValue(v);
     setProblem(null);
     writeDraft(userId, 'birthday', same(v) || empty(v) ? null : v);
-    if (wrong(v) || same(v)) saver.cancel();
-    else saver.later({ month: v.month!, day: v.day!, year: yearOf(v) });
+    // 24 Dec 2026 (owner: "some users filled but still it's not showing"): a day and month are saved even while the
+    // year is half typed — before, an unfinished year threw them away when the window was closed.
+    const b = savableBirthday(v, own, new Date().getFullYear());
+    if (!b || (b.month === own.month && b.day === own.day && b.year === own.year)) saver.cancel();
+    else saver.later(b);
   };
   leave.current = async () => {
     if (notSaying) return saver.flush();

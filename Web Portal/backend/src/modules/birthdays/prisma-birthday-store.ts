@@ -173,10 +173,10 @@ export function createPrismaBirthdayStore(prisma: PrismaClient): BirthdayStore &
     async own(userId) {
       const u = await prisma.user.findFirst({
         where: { id: userId, deletedAt: null },
-        select: { birthMonth: true, birthDay: true, birthYear: true, birthdayShared: true, roles: { select: { role: { select: { name: true } } } } },
+        select: { birthMonth: true, birthDay: true, birthYear: true, birthdayShared: true, birthdayDeclined: true, roles: { select: { role: { select: { name: true } } } } },
       });
       if (!u) return null;
-      return { month: u.birthMonth, day: u.birthDay, year: u.birthYear, shared: u.birthdayShared, client: isClientRoles(u.roles.map((r) => r.role.name)) };
+      return { month: u.birthMonth, day: u.birthDay, year: u.birthYear, shared: u.birthdayShared, declined: u.birthdayDeclined, client: isClientRoles(u.roles.map((r) => r.role.name)) };
     },
     async save(userId, patch) {
       const data: Prisma.UserUpdateInput = {};

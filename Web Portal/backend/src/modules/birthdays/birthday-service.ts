@@ -31,7 +31,7 @@ export interface OwnBirthday {
 /** What the service reads and writes beyond the daily check's store. */
 export interface BirthdayData {
   /** A person's birthday and switch (null: no such person, or removed). `client`: a client account. */
-  own(userId: string): Promise<(OwnBirthday & { client: boolean }) | null>;
+  own(userId: string): Promise<(OwnBirthday & { client: boolean; declined?: boolean }) | null>;
   save(userId: string, patch: { birthday?: Birthday | null; shared?: boolean }): Promise<void>;
   /** Details the lists show. */
   profiles(ids: string[]): Promise<Map<string, { email: string; jobTitle: string | null; avatarUrl: string | null }>>;
@@ -131,7 +131,7 @@ export function createBirthdayService(deps: BirthdayServiceDeps) {
     async forUser(userId: string) {
       const b = await data.own(userId);
       if (!b) throw new NotFoundError('Person not found.');
-      return { ...show(b, true), today: todayOf(b) };
+      return { ...show(b, true), declined: b.declined === true, today: todayOf(b) };
     },
     async setForUser(actor: BirthdayViewer, userId: string, input: BirthdayInput) {
       // The switch is the person's own: an administrator's request never changes it.

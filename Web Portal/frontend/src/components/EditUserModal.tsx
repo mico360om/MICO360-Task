@@ -1,7 +1,7 @@
 import { departmentMisfit } from '../lib/department-filter';
 import { PersonSmsSettings } from './settings/SmsSettings';
 import { DesignationInput } from './profile-setup/DesignationInput';
-import { PersonBirthday } from './birthdays/BirthdayFields';
+import { PersonBirthday, usePersonBirthday } from './birthdays/BirthdayFields';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MANAGER_HINT, mayShowOwnProjectsOnly, ROLE_LABELS } from '../lib/roles';
 import { ME_KEY } from '../lib/own-user';
@@ -67,6 +67,15 @@ const SECTION = 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2'
 function reason(err: unknown, fallback: string): string {
   if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.message && !/^Request failed/.test(err.message)) return err.message;
   return fallback;
+}
+
+/** The profile was saved, the birthday wasn't (24 Dec 2026). */
+class BirthdaySaveError extends Error {
+  readonly inner: unknown;
+  constructor(inner: unknown) {
+    super('birthday save failed');
+    this.inner = inner;
+  }
 }
 
 /** Marks a failure of the second step (status change) after the profile update succeeded. */
@@ -427,6 +436,8 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
 
   // Training Center: Reports to, Department and the Training manager permission — each sent only when changed.
   const training = useTrainingFields(user);
+  // Their birthday: Save changes saves it with the rest (its own button still saves it alone).
+  const birthday = usePersonBirthday(user.id);
 
   // The header reads your own name and photo again too (you may have just edited yourself).
   // (Departments too: a department typed by name may have just been made.)
@@ -446,6 +457,13 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
         ...(mineChanged ? { myProjectsOnly: mine } : {}),
         ...training.patch,
       });
+      if (birthday.dirty) {
+        try {
+          await birthday.form.saveNow();
+        } catch (err) {
+          throw new BirthdaySaveError(err);
+        }
+      }
       if (!isSelf && status !== user.status) {
         try {
           await usersApi(apiClient).setStatus(user.id, status, statusReason);
@@ -466,6 +484,11 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
       onClose();
     },
     onError: (err) => {
+      if (err instanceof BirthdaySaveError) {
+        invalidate(); // the profile part was saved
+        setError(`${t('Profile saved, but the birthday couldn’t be saved.')} ${reason(err.inner, '')}`.trim());
+        return;
+      }
       if (err instanceof StatusChangeError) {
         invalidate(); // the profile part was saved
         setError(`${t('Profile saved, but the status couldn’t be changed.')} ${reason(err.inner, '')}`.trim());
@@ -501,6 +524,11 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     }
     if (!isSelf && roles.size === 0) {
       setError(t('Give the account at least one role.'));
+      return;
+    }
+    const birthdayWrong = birthday.dirty ? birthday.form.check() : null;
+    if (birthdayWrong) {
+      setError(`${t('Birthday')}: ${birthdayWrong}`);
       return;
     }
     saveMut.mutate();
@@ -577,12 +605,12 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     </section>
   );
 
-  // Birthdays (20 Dec 2026): day and month, the year optional (its own Save; telling colleagues is the person's choice).
+  // Birthdays (20 Dec 2026): day and month, the year optional (Save changes saves it too; telling colleagues is the person's choice).
   const birthdaySection = (
     <section aria-labelledby="eu-birthday-title" className="flex flex-col gap-2 border-t border-line pt-4">
       <h3 id="eu-birthday-title" className={SECTION}>{t('Birthday')}</h3>
-      <p className="text-xs text-ink-2">{t('Saved by its own Save button, not by Save changes.')}</p>
-      <PersonBirthday userId={user.id} />
+      <p className="text-xs text-ink-2">{t('Saved with Save changes, or on its own with Save birthday.')}</p>
+      <PersonBirthday of={birthday} />
     </section>
   );
 
@@ -610,6 +638,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
     (!isSelf && (status !== user.status || roles.size !== savedRoles.size || [...roles].some((r) => !savedRoles.has(r)))) ||
     !!companiesChanged ||
     mineChanged ||
+    birthday.dirty ||
     Object.keys(training.patch).length > 0;
   return (
     <AccountDialog user={user} onClose={onClose} size="xwide">
@@ -623,7 +652,7 @@ function StaffAccountDialog({ user, onClose }: EditUserModalProps) {
             below={dangerSection}
           />
         </div>
-        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS and Birthday (each has its own Save).')} />
+        <DialogFooter onClose={onClose} saving={saveMut.isPending} dirty={dirty} saves={t('Save changes saves everything except SMS (it has its own Save).')} />
       </form>
       {password.form}
     </AccountDialog>

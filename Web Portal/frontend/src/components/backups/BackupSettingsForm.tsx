@@ -93,7 +93,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
   };
 
   const countField = (key: CountKey, label: string) => (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-full flex-col gap-1 sm:w-56">
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <input
         id={`${id}-${key}`}
@@ -120,11 +120,13 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
 
   return (
     <form onSubmit={submit} noValidate data-backup-settings>
+      <div className="grid gap-x-12 gap-y-6 2xl:grid-cols-[minmax(0,46rem)_minmax(0,1fr)]">
+      <div className="min-w-0">
       <Switch id={`${id}-automatic`} checked={form.automatic} onChange={(v) => set('automatic', v)} label={t('Make backups automatically')} help={t('When this is off, copies are made only with Back up now.')} />
 
-      <fieldset disabled={!form.automatic} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 disabled:opacity-60">
+      <fieldset disabled={!form.automatic} className="mt-4 flex flex-wrap gap-4 disabled:opacity-60">
         <legend className="sr-only">{t('When automatic backups are made')}</legend>
-        <div className="flex flex-col gap-1">
+        <div className="flex w-full flex-col gap-1 sm:w-56">
           <FieldLabel htmlFor={`${id}-frequency`}>{t('How often')}</FieldLabel>
           <select id={`${id}-frequency`} className={fieldClass(false, 'w-full')} value={form.frequency} onChange={(e) => set('frequency', e.target.value as BackupFrequency)}>
             {FREQUENCIES.map((f) => (
@@ -135,7 +137,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
           </select>
         </div>
         {form.frequency === 'weekly' ? (
-          <div className="flex flex-col gap-1">
+          <div className="flex w-full flex-col gap-1 sm:w-56">
             <FieldLabel htmlFor={`${id}-day`}>{t('Day of the week')}</FieldLabel>
             <select id={`${id}-day`} className={fieldClass(false, 'w-full')} value={form.weekDay} onChange={(e) => set('weekDay', Number(e.target.value))}>
               {DAYS.map((d) => (
@@ -146,7 +148,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
             </select>
           </div>
         ) : null}
-        <div className="flex flex-col gap-1">
+        <div className="flex w-full flex-col gap-1 sm:w-56">
           <FieldLabel htmlFor={`${id}-hour`}>{t('Start time ({zone} time)', { zone: zoneName(timeZone) })}</FieldLabel>
           <select id={`${id}-hour`} dir="ltr" className={fieldClass(false, 'w-full')} value={form.hour} onChange={(e) => set('hour', Number(e.target.value))}>
             {HOURS.map((h) => (
@@ -162,7 +164,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
       </p>
 
       <h3 className="mt-5 text-sm font-semibold text-ink">{t('How many copies to keep')}</h3>
-      <div className="mt-2 grid gap-4 sm:grid-cols-3">
+      <div className="mt-2 flex flex-wrap gap-4">
         {countField('keepDaily', t('Daily copies'))}
         {countField('keepWeekly', t('Weekly copies'))}
         {countField('keepManual', t('Copies made with Back up now'))}
@@ -176,7 +178,8 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
       </p>
       <p className="mt-2 text-xs text-ink-2">{t('Older copies are removed by themselves. A safety backup made before a restore is kept for 7 days and is not counted.')}</p>
 
-      <div className="mt-5 space-y-3">
+      </div>
+      <div className="min-w-0 space-y-4 2xl:border-s 2xl:border-line 2xl:ps-12">
         <Switch
           id={`${id}-drive`}
           checked={form.driveCopy}
@@ -187,7 +190,8 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
         <Switch id={`${id}-notify`} checked={form.notifySuccess} onChange={(v) => set('notifySuccess', v)} label={t('Tell administrators when a backup is made')} help={t('A failed backup is always told to administrators, by notification and email.')} />
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <Button type="submit" loading={save.isPending} className="touch-wide:!min-h-11" data-shortcut-save>
           {t('Save backup settings')}
         </Button>

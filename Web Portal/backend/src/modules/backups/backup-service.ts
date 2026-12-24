@@ -165,6 +165,8 @@ const FORGET_MISSING_AFTER_MS = 60 * 24 * 60 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
 /** A copy still being made after this long is stopped (a hung disk or database must not hold the lock forever). */
 const MAX_RUN_MS = 3 * 60 * 60 * 1000;
+/** Written on the row of a copy an administrator deleted: its file is gone, but that it was made still counts (it is not made again, and no "no new copy" warning). */
+const DELETED_BY_HAND = 'Deleted by an administrator.';
 const STOPPED = 'It stopped before it finished (the server may have restarted).';
 /** BACKUP_WARN_GB when it isn't set: 5 GB. */
 const DEFAULT_WARN_BYTES = 5 * 1024 * 1024 * 1024;
@@ -261,7 +263,10 @@ export function createBackupService(deps: BackupServiceDeps) {
    * The warning System Settings shows: the last try failed, or no new copy for a day and a half
    * (`staleSince` is then the copy the warning is about).
    */
-  function warningFor(recent: BackupRunRecord[], lastOk: BackupRunRecord | undefined, at: Date, nightlyEnabled: boolean): { text: string | null; staleSince: BackupRunRecord | null } {
+  function warningFor(recent: BackupRunRecord[], newestKept: BackupRunRecord | undefined, at: Date, nightlyEnabled: boolean): { text: string | null; staleSince: BackupRunRecord | null } {
+    // A newer copy that was made and then deleted by hand was still made.
+    const deleted = recent.find((r) => r.status === 'OK' && r.error === DELETED_BY_HAND);
+    const lastOk = newestKept && deleted && deleted.startedAt > newestKept.startedAt ? deleted : newestKept;
     const latest = recent.find((r) => r.status !== 'RUNNING');
     if (latest?.status === 'FAILED') return { text: `${failedText(latest.trigger)}: ${latest.error ?? 'no reason was given.'}`, staleSince: null };
     if (lastOk && nightlyEnabled && at.getTime() - (lastOk.finishedAt ?? lastOk.startedAt).getTime() > NO_COPY_WARNING_MS) {
@@ -629,6 +634,38 @@ export function createBackupService(deps: BackupServiceDeps) {
     /** Resolves once the check started by `startCheck` has ended. */
     async checksIdle(): Promise<void> {
       await lastCheck;
+    },
+
+    /**
+     * Delete one kept copy from the server (its Google Drive copy stays). Null when it is no longer kept. Refused while
+     * a backup or a restore runs (the lock is held meanwhile), while the copy is being checked, and for the only good
+     * copy left. The row stays, marked, so the night's copy isn't made a second time; it is forgotten in time.
+     */
+    async deleteCopy(id: string): Promise<{ fileName: string; createdAt: Date; sizeBytes: number; trigger: BackupTrigger } | null> {
+      if (!(await deps.lock.acquire(now()))) throw new ConflictError('A backup or a restore is running. Wait for it to finish, then delete the copy.', 'BACKUP_RUNNING');
+      try {
+        const kept = await keptCopies();
+        const row = kept.find((c) => c.row.id === id)?.row;
+        if (!row?.fileName) return null;
+        if (checking.has(id)) throw new ConflictError('This copy is being checked right now. Wait for the check to finish.', 'BACKUP_CHECKING');
+        const good = (r: BackupRunRecord) => !r.checkStatus || r.checkStatus === 'OK';
+        if (good(row) && !kept.some((c) => c.row.id !== id && good(c.row))) {
+          throw new ConflictError('This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.', 'BACKUP_LAST_COPY');
+        }
+        try {
+          await unlink(join(deps.backupDir, row.fileName));
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            deps.logger?.error('a backup copy could not be deleted', { file: row.fileName, err });
+            throw new ConflictError('The server couldn’t delete that copy. Nothing was changed.', 'BACKUP_DELETE_FAILED');
+          }
+        }
+        await deps.repo.update(id, { error: DELETED_BY_HAND });
+        deps.logger?.info('backup copy deleted by an administrator', { file: row.fileName });
+        return { fileName: row.fileName, createdAt: row.startedAt, sizeBytes: row.sizeBytes ?? 0, trigger: row.trigger };
+      } finally {
+        await deps.lock.release().catch(() => undefined);
+      }
     },
 
     /** The chosen settings (how often, the hour, how many copies). */

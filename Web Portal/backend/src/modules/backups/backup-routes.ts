@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { AuditService } from '../audit/audit-service';
-import { NotFoundError } from '../../lib/http-errors';
+import { ConflictError, NotFoundError } from '../../lib/http-errors';
 import type { BackupService } from './backup-service';
 import { backupSettingsSchema, type BackupSettingsStore } from './backup-settings';
 import type { RestoreJob } from './restore-job';
@@ -12,7 +12,7 @@ import type { OneTimeTokens } from './one-time-tokens';
 
 export interface BackupRouteDeps {
   guard: AuthGuard;
-  service: Pick<BackupService, 'overview' | 'start' | 'fileFor'> & Partial<Pick<BackupService, 'startCheck'>>;
+  service: Pick<BackupService, 'overview' | 'start' | 'fileFor'> & Partial<Pick<BackupService, 'startCheck' | 'deleteCopy'>>;
   /** Admin → Backups: how often, the hour, how many copies (the settings store). */
   settings?: BackupSettingsStore;
   /** One-click Restore, and the restore history. */
@@ -70,6 +70,16 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
     if (!started) throw new NotFoundError('That copy is no longer kept.');
     if (started.started) await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.check', entityId: id });
     return reply.status(202).send({ data: started });
+  });
+
+  // Delete one copy from the server (confirmed in the page; the only good copy left is refused).
+  app.delete('/backups/:id', admin, async (req) => {
+    const { id } = idParam.parse(req.params);
+    if (deps.restore?.status().current) throw new ConflictError('A backup or a restore is running. Wait for it to finish, then delete the copy.', 'BACKUP_RUNNING');
+    const gone = deps.service.deleteCopy ? await deps.service.deleteCopy(id) : null;
+    if (!gone) throw new NotFoundError('That copy is no longer kept.');
+    await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.delete', entityId: id, oldValue: { fileName: gone.fileName, copyMadeAt: gone.createdAt.toISOString(), sizeBytes: gone.sizeBytes, madeBy: gone.trigger } });
+    return { data: { deleted: true } };
   });
 
   // One-click Restore: the typed word and the person's own password are checked here, on the server, every time.

@@ -283,3 +283,40 @@ describe('POST /error-log/database-check runs the check again', () => {
     expect(runs).toBe(0);
   });
 });
+
+describe('GET /error-log/export (Dec 2026)', () => {
+  const get = async (app: FastifyInstance, q: string, roles = ['ADMIN']) => app.inject({ method: 'GET', url: `/api/v1/error-log/export?${q}`, headers: await bearer('admin1', roles) });
+
+  it('is for administrators only', async () => {
+    const app = await makeApp();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/error-log/export?format=md' })).statusCode).toBe(401);
+    for (const role of ['EMPLOYEE', 'MANAGER', 'PROJECT_MANAGER', 'CLIENT', 'GUEST']) expect((await get(app, 'format=md', [role])).statusCode).toBe(403);
+    expect(audited).toEqual([]);
+  });
+
+  it('downloads a named .md or .pdf file and the Audit Log says who took what', async () => {
+    const app = await makeApp();
+    service.acceptClientBatch({ body: { reports: [report] }, ip: '10.0.0.1', userAgent: undefined, userId: null });
+    await service.settled();
+    const md = await get(app, 'format=md');
+    expect(md.statusCode).toBe(200);
+    expect(md.headers['content-type']).toBe('text/markdown; charset=utf-8');
+    expect(md.headers['content-disposition']).toMatch(/^attachment; filename="Error log \d{4}-\d\d-\d\d\.md"$/);
+    expect(md.headers['cache-control']).toBe('no-store');
+    expect(md.body).toContain('TypeError: boom');
+    const pdf = await get(app, 'format=pdf&range=7d&status=open&kind=errors&q=boom');
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(audited.map((a) => [a.action, a.newValue])).toEqual([
+      ['error-log.exported', { format: 'md', count: 1, kind: 'all', range: '30d', status: 'all' }],
+      ['error-log.exported', { format: 'pdf', count: 1, kind: 'errors', range: '7d', status: 'open', q: 'boom' }],
+    ]);
+  });
+
+  it('refuses another format, and more than six files a minute', async () => {
+    const app = await makeApp();
+    expect((await get(app, 'format=exe')).statusCode).toBe(400);
+    for (let i = 0; i < 6; i++) expect((await get(app, 'format=md')).statusCode).toBe(200);
+    expect((await get(app, 'format=md')).statusCode).toBe(429);
+  });
+});

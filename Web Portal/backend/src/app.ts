@@ -1884,7 +1884,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
       // 1.22.4: the Error log — browsers' reports (any page, signed in or not) and its admin page.
       if (deps.errorLog) {
-        await registerErrorLogRoutes(api, { service: deps.errorLog, guard, userIdOf, audit: deps.auditService, databaseCheck: deps.databaseCheck });
+        await registerErrorLogRoutes(api, {
+          service: deps.errorLog,
+          guard,
+          userIdOf,
+          audit: deps.auditService,
+          databaseCheck: deps.databaseCheck,
+          timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone(),
+          userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
+          pdfBrand: scopeBrand ? (req) => scopeBrand(req, null) : undefined,
+        });
       }
       // Site-down alert (Dec 2026): System Settings → Site alerts (administrators).
       if (deps.siteAlerts) await registerSiteAlertRoutes(api, { service: deps.siteAlerts, guard, audit: deps.auditService });

@@ -42,6 +42,11 @@ async function makeApp() {
         checks.push(id);
         return { started: id !== 'busy' };
       },
+      deleteCopy: async (id: string) => {
+        if (id === 'gone') return null;
+        removed.push(id);
+        return { fileName: 'copy.tar.gz', createdAt: new Date('2026-12-19T22:00:00.000Z'), sizeBytes: 13, trigger: 'NIGHTLY' as const };
+      },
     },
     settings: createBackupSettingsStore({ read: async () => saved, write: async (v) => void (saved = v) }),
     restore: {
@@ -51,7 +56,7 @@ async function makeApp() {
         restores.push(input);
         return { id: 'r1', copyId: input.copyId, copyFileName: 'copy.tar.gz', copyCreatedAt: '2026-12-19T22:00:00.000Z', byName: input.by.name, startedAt: 'now', finishedAt: null, state: 'checking', error: null, safetyFileName: null, filesKeptAside: false };
       },
-      status: () => ({ current: null, history: [{ id: 'r0', state: 'done' } as never] }),
+      status: () => ({ current: restoreNow, history: [{ id: 'r0', state: 'done' } as never] }),
     },
     userName: async (id) => (id === 'admin1' ? 'Hana Test' : ''),
     drive: { connectUrl: () => '', complete: async () => ({ result: 'failed', userId: null, email: null }), disconnect: async () => null },
@@ -64,7 +69,11 @@ async function makeApp() {
   return app;
 }
 
+let removed: string[] = [];
+let restoreNow: never = null as never;
 beforeEach(() => {
+  removed = [];
+  restoreNow = null as never;
   audited = [];
   saved = undefined;
   restores = [];
@@ -74,6 +83,7 @@ beforeEach(() => {
 const NEW_ROUTES: [string, string, unknown][] = [
   ['PUT', '/api/v1/backups/settings', defaultBackupSettings()],
   ['POST', '/api/v1/backups/c1/check', undefined],
+  ['DELETE', '/api/v1/backups/c1', undefined],
   ['POST', '/api/v1/backups/restore-now', { copyId: 'c1', word: 'RESTORE', password: 'right password' }],
 ];
 
@@ -89,8 +99,22 @@ describe('backup and recovery routes', () => {
     }
     expect(restores).toEqual([]);
     expect(checks).toEqual([]);
+    expect(removed).toEqual([]);
     expect(saved).toBeUndefined();
     expect(audited).toEqual([]);
+    await app.close();
+  });
+
+  it('Delete a copy: gone, and in the Audit Log; 404 when it is no longer kept; refused while a restore runs', async () => {
+    const app = await makeApp();
+    const del = async (id: string) => app.inject({ method: 'DELETE', url: `/api/v1/backups/${id}`, headers: await bearer('admin1', ['ADMIN']) });
+    expect((await del('c1')).statusCode).toBe(200);
+    expect(removed).toEqual(['c1']);
+    expect(audited).toEqual([expect.objectContaining({ userId: 'admin1', action: 'backup.delete', entityId: 'c1', oldValue: expect.objectContaining({ fileName: 'copy.tar.gz', sizeBytes: 13 }) })]);
+    expect((await del('gone')).statusCode).toBe(404);
+    restoreNow = { id: 'r1', state: 'replacing' } as never;
+    expect((await del('c1')).statusCode).toBe(409);
+    expect(removed).toEqual(['c1']);
     await app.close();
   });
 

@@ -5,6 +5,11 @@ import type { AuditService } from '../audit/audit-service';
 import { NotFoundError } from '../../lib/http-errors';
 import type { ErrorLogService } from './error-log-service';
 import type { DatabaseCheckResult } from './database-check';
+import { HttpError } from '../../lib/http-errors';
+import { requestLang } from '../../lib/export-i18n';
+import { todayKey } from '../../lib/due-date';
+import type { PdfBrand } from '../companies/company-branding';
+import { buildErrorLogMarkdown, buildErrorLogPdf, type ExportScope } from './error-log-export';
 
 export interface ErrorLogRouteDeps {
   service: ErrorLogService;
@@ -14,6 +19,11 @@ export interface ErrorLogRouteDeps {
   audit?: AuditService;
   /** 1.23.1: the database self-check's latest result (null until it ran), shown above the rows; 1.23.2: run it again. */
   databaseCheck?: { latest(): DatabaseCheckResult | null; run?(): Promise<DatabaseCheckResult> };
+  /** Export (Dec 2026): the company's time zone, who made the file and the logo on its PDF. */
+  timeZone?: string;
+  userName?: (userId: string) => Promise<string | null>;
+  pdfBrand?: (req: FastifyRequest) => Promise<PdfBrand>;
+  now?: () => Date;
 }
 
 /** A batch of the page's reports, or one of the browser's security-policy reports, is never bigger than this. */
@@ -31,6 +41,16 @@ const listQuery = z.object({
   /** 1.23.14: the page knows the Update restart kind (an older page's code gets those rows as Server rows). */
   updates: z.enum(['0', '1']).optional(),
 });
+/** Export: the same filters, `all` for fixed and not fixed together. */
+const exportQuery = z.object({
+  format: z.enum(['md', 'pdf']),
+  kind: z.enum(['all', 'errors', 'blocked', 'slow', 'server']).default('all'),
+  range: z.enum(['today', '7d', '30d']).default('30d'),
+  q: z.string().max(100).optional(),
+  status: z.enum(['open', 'fixed', 'all']).default('all'),
+});
+/** Files one administrator can make in a minute (each reads the whole log). */
+export const EXPORTS_PER_MINUTE = 6;
 const idParam = z.object({ id: z.string().min(1).max(64) });
 /** Delete several errors at once: 1 to 500 different ids. */
 export const DELETE_MANY_LIMIT = 500;
@@ -90,6 +110,34 @@ export async function registerErrorLogRoutes(app: FastifyInstance, deps: ErrorLo
   app.post('/error-log/database-check', admin, async (req, reply) => {
     if (!deps.databaseCheck?.run) return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'The database check isn’t available.' } });
     return { data: await deps.databaseCheck.run() };
+  });
+
+  // Export (Dec 2026): every matching error as one .md or .pdf file. The Audit Log says who took it and what it covered.
+  const made = new Map<string, number[]>();
+  app.get('/error-log/export', admin, async (req, reply) => {
+    const { format, ...asked } = exportQuery.parse(req.query);
+    const scope: ExportScope = { ...asked, q: asked.q?.trim() || null };
+    const at = deps.now?.() ?? new Date();
+    const me = req.user!.id;
+    const recent = (made.get(me) ?? []).filter((t) => at.getTime() - t < 60_000);
+    if (recent.length >= EXPORTS_PER_MINUTE) throw new HttpError('Too many files in a minute. Please wait a moment and try again.', 'RATE_LIMITED', 429);
+    made.set(me, [...recent, at.getTime()]);
+    const timeZone = deps.timeZone ?? 'UTC';
+    const [data, generatedBy, company, lang] = await Promise.all([
+      service.exportRows(scope),
+      deps.userName?.(me).catch(() => null) ?? null,
+      format === 'pdf' && deps.pdfBrand ? deps.pdfBrand(req).catch(() => null) : null,
+      requestLang(req),
+    ]);
+    const meta = { generatedAt: at, timeZone, generatedBy, company, ...(lang === 'ar' ? { lang } : {}) };
+    const file = format === 'pdf' ? buildErrorLogPdf(data, scope, meta) : Buffer.from(buildErrorLogMarkdown(data, scope, meta), 'utf8');
+    await deps.audit?.record({ userId: me, ip: req.ip ?? null, module: 'error-log', action: 'error-log.exported', entityId: null, oldValue: null, newValue: { format, count: data.items.length, kind: scope.kind, range: scope.range, status: scope.status, ...(scope.q ? { q: scope.q } : {}) } });
+    return reply
+      .header('Content-Type', format === 'pdf' ? 'application/pdf' : 'text/markdown; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="Error log ${todayKey(timeZone, at)}.${format}"`)
+      .header('Cache-Control', 'no-store')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(file);
   });
 
   app.get('/error-log/:id', admin, async (req) => {

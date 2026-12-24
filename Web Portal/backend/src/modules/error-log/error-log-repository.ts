@@ -89,6 +89,8 @@ export interface ErrorLogRepository {
   get(id: string): Promise<ErrorGroupRow | null>;
   /** A group's kept events, newest first. */
   events(groupId: string): Promise<ErrorEventRow[]>;
+  /** Export: the newest `each` kept events of several groups, newest first. */
+  newestEvents(groupIds: string[], each: number): Promise<Map<string, ErrorEventRow[]>>;
   setFixed(id: string, by: string, version: string | null, at: Date): Promise<ErrorGroupRow | null>;
   setOpen(id: string): Promise<ErrorGroupRow | null>;
   /** 1.35.x: deletes these rows with all their occurrences, in one transaction; returns the ones that existed (id and title). */
@@ -214,6 +216,9 @@ export function createMemoryErrorLogRepository(): ErrorLogRepository & { groups:
     },
     async events(groupId) {
       return eventRows.filter((e) => e.groupId === groupId).sort((a, b) => b.at.getTime() - a.at.getTime());
+    },
+    async newestEvents(ids, each) {
+      return new Map(ids.map((id) => [id, eventRows.filter((e) => e.groupId === id).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, each)]));
     },
     async setFixed(id, by, version, at) {
       const g = groups.find((x) => x.id === id);

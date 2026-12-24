@@ -98,6 +98,8 @@ export function backupsApi(client: ApiClient) {
     saveSettings: (settings: BackupSettingsValue) => client.put<{ data: BackupSettingsValue }>('/backups/settings', settings).then((r) => r.data),
     /** Check this copy: starts reading it back against its checksums (the overview shows the result). */
     check: (id: string) => client.post<{ data: { started: boolean } }>(`/backups/${encodeURIComponent(id)}/check`).then((r) => r.data),
+    /** Delete one copy from the server (its Google Drive copy stays). */
+    remove: (id: string) => client.del(`/backups/${encodeURIComponent(id)}`),
     /** One-click Restore, confirmed with the word RESTORE and the administrator's own password. */
     restore: (input: { copyId: string; word: string; password: string }) => client.post<{ data: RestoreRun }>('/backups/restore-now', input).then((r) => r.data),
   };

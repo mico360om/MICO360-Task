@@ -148,6 +148,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /backups/:id/download-link': 'admin',
   'POST /backups/google/connect': 'admin',
   'DELETE /backups/google': 'admin',
+  'DELETE /backups/:id': 'admin',
   // Backup and recovery (23 Dec 2026): the settings, Check this copy and one-click Restore.
   'PUT /backups/settings': 'admin',
   'POST /backups/:id/check': 'admin',
@@ -483,6 +484,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /client-errors/csp': 'public',
   'GET /error-log': 'admin',
   'GET /error-log/:id': 'admin',
+  'GET /error-log/export': 'admin',
   'POST /error-log/:id/fixed': 'admin',
   'DELETE /error-log/:id/fixed': 'admin',
   'POST /error-log/visit': 'admin',

@@ -23,6 +23,24 @@ export const MARK_WORDS: Record<BirthdayMark, string> = {
   department: msg('Your department'),
 };
 
+/**
+ * What a form that saves by itself may save now: the day and month as soon as both are chosen. A year still being
+ * typed (or out of range) keeps the saved one, so it never holds the date back. Null: nothing to save yet.
+ */
+export function savableBirthday(
+  draft: { month: number | null; day: number | null; year: string },
+  saved: { year: number | null },
+  thisYear: number,
+): { month: number; day: number; year: number | null } | null {
+  const { month, day } = draft;
+  if (!month || !day || birthdayProblem(month, day, null, thisYear)) return null;
+  const typed = draft.year.trim() ? Number(draft.year.trim()) : null;
+  const unfinished = typed !== null && (typed < 1900 || typed > thisYear);
+  const year = unfinished ? saved.year : typed;
+  if (birthdayProblem(month, day, year, thisYear)) return null; // 29 February in a year without one: they must choose
+  return { month, day, year };
+}
+
 /** What a birthday form checks before saving (the server checks again). Null: fine. */
 export function birthdayProblem(month: number | null, day: number | null, year: number | null, thisYear: number): string | null {
   if (!month && !day && !year) return null;

@@ -13,6 +13,10 @@ export const KEEP_DAYS = 30;
 const SAME_VIOLATION_MS = 3 * 60 * 1000;
 /** Reports being written at once; more are dropped (a slow database must not pile up memory). */
 const MAX_IN_FLIGHT = 200;
+/** Export: at most this many errors in a file, read this many at a time, each with this many occurrences. */
+const EXPORT_ROWS = 2000;
+const EXPORT_CHUNK = 100;
+const EXPORT_EVENTS = 3;
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 
@@ -140,6 +144,8 @@ export interface ErrorLogServiceDeps {
     newRowsPerHour?: number;
     /** Server errors a minute. */
     serverPerMinute?: number;
+    /** Errors in one exported file. */
+    exportRows?: number;
   };
 }
 
@@ -522,42 +528,85 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     };
   }
 
+  /** One occurrence as the page (and the export) shows it. */
+  const toOccurrence = (e: ErrorEventRow, names: Map<string, string>) => ({
+    id: e.id,
+    at: e.at,
+    kind: e.kind,
+    detail: e.detail,
+    message: e.message,
+    // 1.23.3: a slow request's stack holds its timing, shown in words (timing), never as a stack.
+    stack: e.kind === 'SLOW' || e.kind === 'UPDATE' ? null : e.stack,
+    timing: slowTiming(e),
+    page: e.page,
+    job: e.job,
+    // A server error's resource is its database diagnosis (1.22.5): the page says "Database said: …".
+    // 1.23.14: so is an update restart's the server saw itself. (b) bundles, b10: or a MICO360 AI
+    // failure's correlation and job ids, shown as they are.
+    // 1.34.2: or what was running while the server was stuck on other work, shown as it is.
+    resource: fromServer(e) && !isRunning(e.resource) ? null : e.resource,
+    database: fromServer(e) && !isAiIds(e.resource) && !isRunning(e.resource) ? e.resource : null,
+    ai: e.kind === 'SERVER' && isAiIds(e.resource) ? e.resource : null,
+    value: e.value,
+    count: e.count,
+    version: e.version,
+    browser: e.browser,
+    system: e.system,
+    screen: e.screen,
+    signedIn: e.signedIn,
+    person: e.userId ? { id: e.userId, name: names.get(e.userId) ?? null } : null,
+  });
+
+  /** People's names by id (a failed read: none, never a failed page). */
+  async function namesOf(events: ErrorEventRow[]): Promise<Map<string, string>> {
+    const ids = [...new Set(events.map((e) => e.userId).filter((u): u is string => !!u))];
+    return ids.length && deps.userNames ? deps.userNames(ids).catch(() => new Map<string, string>()) : new Map<string, string>();
+  }
+
+  /**
+   * Export: every matching error (not just the page's rows), newest first, each with its latest occurrences — read
+   * a hundred at a time, at most EXPORT_ROWS (`more`: there were others).
+   */
+  async function exportRows(q: { kind: KindFilter; range: RangeFilter; q: string | null; status: 'open' | 'fixed' | 'all' }) {
+    const since = sinceFor(q.range, now(), deps.timeZone);
+    const search = q.q?.trim().slice(0, 100) || null;
+    const max = deps.limits?.exportRows ?? EXPORT_ROWS;
+    const found: ErrorGroupRow[] = [];
+    for (const status of q.status === 'all' ? (['OPEN', 'FIXED'] as const) : ([q.status === 'fixed' ? 'FIXED' : 'OPEN'] as const)) {
+      let before: { lastSeenAt: Date; id: string } | null = null;
+      for (let taken = 0; taken <= max; ) {
+        const rows: ErrorGroupRow[] = await deps.repo.list({ kinds: kindsFor(q.kind), since, search, status, limit: EXPORT_CHUNK, before });
+        found.push(...rows);
+        taken += rows.length;
+        const last = rows[rows.length - 1];
+        if (!last || rows.length < EXPORT_CHUNK) break;
+        before = { lastSeenAt: last.lastSeenAt, id: last.id };
+      }
+    }
+    // (An error can be marked fixed between the two reads: it is in the file once.)
+    const groups = [...new Map(found.map((g) => [g.id, g])).values()].sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime() || (a.id < b.id ? 1 : -1));
+    const items = [];
+    for (let i = 0; i < Math.min(groups.length, max); i += EXPORT_CHUNK) {
+      const part = groups.slice(i, Math.min(i + EXPORT_CHUNK, max));
+      const ids = part.map((g) => g.id);
+      const [pages, events] = await Promise.all([deps.repo.topPages(ids), deps.repo.newestEvents(ids, EXPORT_EVENTS)]);
+      const names = await namesOf([...events.values()].flat());
+      for (const g of part) {
+        items.push({ ...toItem(g, pages.get(g.id) ?? null), topFile: g.topFile, topLine: g.topLine, topFunction: g.topFunction, events: (events.get(g.id) ?? []).map((e) => toOccurrence(e, names)) });
+      }
+    }
+    return { items, more: groups.length > max };
+  }
+
   /** One row: its top frame, and its latest occurrences with each person's name (null: no longer here). */
   async function detail(id: string) {
     const group = await deps.repo.get(id);
     if (!group) return null;
     const [events, pages] = await Promise.all([deps.repo.events(id), deps.repo.topPages([id])]);
-    const ids = [...new Set(events.map((e) => e.userId).filter((u): u is string => !!u))];
-    const names = ids.length && deps.userNames ? await deps.userNames(ids).catch(() => new Map<string, string>()) : new Map<string, string>();
+    const names = await namesOf(events);
     return {
       group: { ...toItem(group, pages.get(id) ?? null), topFile: group.topFile, topLine: group.topLine, topFunction: group.topFunction },
-      events: events.map((e: ErrorEventRow) => ({
-        id: e.id,
-        at: e.at,
-        kind: e.kind,
-        detail: e.detail,
-        message: e.message,
-        // 1.23.3: a slow request's stack holds its timing, shown in words (timing), never as a stack.
-        stack: e.kind === 'SLOW' || e.kind === 'UPDATE' ? null : e.stack,
-        timing: slowTiming(e),
-        page: e.page,
-        job: e.job,
-        // A server error's resource is its database diagnosis (1.22.5): the page says "Database said: …".
-        // 1.23.14: so is an update restart's the server saw itself. (b) bundles, b10: or a MICO360 AI
-        // failure's correlation and job ids, shown as they are.
-        // 1.34.2: or what was running while the server was stuck on other work, shown as it is.
-        resource: fromServer(e) && !isRunning(e.resource) ? null : e.resource,
-        database: fromServer(e) && !isAiIds(e.resource) && !isRunning(e.resource) ? e.resource : null,
-        ai: e.kind === 'SERVER' && isAiIds(e.resource) ? e.resource : null,
-        value: e.value,
-        count: e.count,
-        version: e.version,
-        browser: e.browser,
-        system: e.system,
-        screen: e.screen,
-        signedIn: e.signedIn,
-        person: e.userId ? { id: e.userId, name: names.get(e.userId) ?? null } : null,
-      })),
+      events: events.map((e) => toOccurrence(e, names)),
     };
   }
 
@@ -609,7 +658,10 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     }
   }
 
-  return { acceptClientBatch, acceptCspReports, recordServer, list, detail, markFixed, reopen, deleteErrors, visit, sweep, settled, collectingNow };
+  return { acceptClientBatch, acceptCspReports, recordServer, list, detail, exportRows, markFixed, reopen, deleteErrors, visit, sweep, settled, collectingNow };
 }
 
 export type ErrorLogService = ReturnType<typeof createErrorLogService>;
+/** What an export holds. */
+export type ErrorExport = Awaited<ReturnType<ErrorLogService['exportRows']>>;
+export type ErrorExportItem = ErrorExport['items'][number];

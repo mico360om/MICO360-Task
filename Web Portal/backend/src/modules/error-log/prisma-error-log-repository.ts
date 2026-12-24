@@ -172,6 +172,18 @@ export function createPrismaErrorLogRepository(prisma: PrismaClient): ErrorLogRe
       return rows.map(eventRow);
     },
 
+    async newestEvents(ids, each) {
+      const out = new Map<string, ErrorEventRow[]>(ids.map((id) => [id, []]));
+      if (!ids.length) return out;
+      // At most EVENTS_KEPT a group, newest first: the first `each` of each group are its newest.
+      const rows = await prisma.errorEvent.findMany({ where: { groupId: { in: ids } }, orderBy: [{ at: 'desc' }, { id: 'desc' }] });
+      for (const r of rows) {
+        const list = out.get(r.groupId);
+        if (list && list.length < each) list.push(eventRow(r));
+      }
+      return out;
+    },
+
     async setFixed(id, by, version, at) {
       const done = await prisma.errorGroup.updateMany({ where: { id }, data: { status: 'FIXED', fixedAt: at, fixedById: by, fixedInVersion: version } });
       return done.count ? get(id) : null;

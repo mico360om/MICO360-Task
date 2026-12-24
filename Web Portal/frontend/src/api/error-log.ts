@@ -128,6 +128,15 @@ export class PartialDeleteError extends Error {
   }
 }
 
+export interface ErrorLogExportQuery {
+  format: 'md' | 'pdf';
+  kind?: ErrorKindFilter;
+  range?: ErrorRange;
+  q?: string;
+  /** 'all': fixed and not fixed together. */
+  status?: 'open' | 'fixed' | 'all';
+}
+
 export function errorLogApi(client: ApiClient) {
   return {
     list: (query: ErrorLogQuery) => {
@@ -136,6 +145,12 @@ export function errorLogApi(client: ApiClient) {
       if (query.q.trim()) params.set('q', query.q.trim().slice(0, 100));
       if (query.before) params.set('before', query.before);
       return client.get<{ data: ErrorLogPage }>(`/error-log?${params}`).then((r) => r.data);
+    },
+    /** Dec 2026: every matching error as one file, named by the server. */
+    exportFile: (query: ErrorLogExportQuery) => {
+      const params = new URLSearchParams({ format: query.format, kind: query.kind ?? 'all', range: query.range ?? '30d', status: query.status ?? 'all' });
+      if (query.q?.trim()) params.set('q', query.q.trim().slice(0, 100));
+      return client.getBlob(`/error-log/export?${params}`);
     },
     detail: (id: string) => client.get<{ data: ErrorGroupDetail }>(`/error-log/${encodeURIComponent(id)}`).then((r) => r.data),
     markFixed: (id: string) => client.post<{ data: ErrorGroup }>(`/error-log/${encodeURIComponent(id)}/fixed`).then((r) => r.data),

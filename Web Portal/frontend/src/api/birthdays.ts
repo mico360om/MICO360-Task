@@ -13,6 +13,8 @@ export interface OwnBirthday {
   shared: boolean;
   /** Today is it (company time). */
   today: boolean;
+  /** Administrators reading someone's: they chose "I'd rather not say" (so there is none). */
+  declined?: boolean;
 }
 
 export interface BirthdayInput {
