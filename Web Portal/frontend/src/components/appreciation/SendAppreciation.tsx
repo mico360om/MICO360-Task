@@ -232,8 +232,9 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
                 {t('{count} picked', { count: picked.size })}
               </p>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {/* One row on a wide screen: find people, narrow by company, then the actions on what is shown. */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end sm:gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:min-w-[14rem] sm:max-w-md">
                 <FieldLabel htmlFor={`${id}-search`}>{t('Search')}</FieldLabel>
                 <input id={`${id}-search`} type="search" className={fieldClass(false)} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Name or email')} />
               </div>
@@ -245,6 +246,15 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
+              </div>
+              <div className="flex min-h-10 flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={selectAllShown} disabled={shown.length === 0}>
+                  {t('Select all shown')}
+                </Button>
+                <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => setPicked(new Map())} disabled={picked.size === 0}>
+                  {t('Clear')}
+                </Button>
+                <span className="text-xs text-ink-2">{people.data ? t('{count} shown', { count: shown.length }) : ''}</span>
               </div>
             </div>
             {picked.size ? (
@@ -265,21 +275,12 @@ export function SendTab({ today, onSent }: { today: string; onSent: () => void }
                 ))}
               </ul>
             ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" className={TOUCH_TALL} onClick={selectAllShown} disabled={shown.length === 0}>
-                {t('Select all shown')}
-              </Button>
-              <Button variant="ghost" size="sm" className={TOUCH_TALL} onClick={() => setPicked(new Map())} disabled={picked.size === 0}>
-                {t('Clear')}
-              </Button>
-              <span className="text-xs text-ink-2">{people.data ? t('{count} shown', { count: shown.length }) : ''}</span>
-            </div>
             {people.isError ? (
               <LoadError what={t('people')} onRetry={() => void people.refetch()} />
             ) : (
-              <fieldset className="max-h-[420px] overflow-y-auto rounded-xl border border-line" aria-label={t('People to appreciate')}>
-                {shown.length === 0 && !people.isPending ? <p className="p-3 text-sm text-ink-2">{t('No one matches.')}</p> : null}
-                {people.isPending ? <div role="status" aria-label={t('Loading people')} className="skeleton m-2 h-24 rounded-lg" /> : null}
+              <fieldset className="grid max-h-[420px] grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2 overflow-y-auto rounded-xl border border-line bg-ground/40 p-2" aria-label={t('People to appreciate')}>
+                {shown.length === 0 && !people.isPending ? <p className="col-span-full p-2 text-sm text-ink-2">{t('No one matches.')}</p> : null}
+                {people.isPending ? <div role="status" aria-label={t('Loading people')} className="skeleton col-span-full h-24 rounded-lg" /> : null}
                 {shown.map((p) => (
                   <PersonRow key={p.id} person={p} checked={picked.has(p.id)} onToggle={() => toggle(p)} />
                 ))}
@@ -446,15 +447,16 @@ function PersonRow({ person: p, checked, onToggle }: { person: ApiAppreciationPe
   const all = p.companies.map((c) => c.name).join(', ');
   return (
     <label
-      className={`flex min-h-11 cursor-pointer items-center gap-3 border-b border-line px-3 py-2 text-sm last:border-b-0 hover:bg-ground has-[:focus-visible]:bg-ground ${checked ? 'bg-brand/5' : ''}`}
+      className={`flex min-h-14 min-w-0 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand ${checked ? 'border-brand bg-brand/10' : 'border-line bg-surface hover:border-brand/40'}`}
       data-person={p.id}
     >
       <input type="checkbox" checked={checked} onChange={onToggle} className="h-4 w-4 flex-none accent-[rgb(var(--c-brand))]" />
       <Avatar name={p.name} src={p.avatarUrl} decorative />
-      <bdi className="min-w-0 flex-1 truncate text-ink">{p.name}</bdi>
+      <span className="flex min-w-0 flex-1 flex-col">
+      <bdi title={p.name} className="truncate font-medium text-ink">{p.name}</bdi>
       {main ? (
-        <span className="flex min-w-0 max-w-[45%] flex-none items-center gap-1">
-          <span className="truncate rounded-full border border-line bg-ground px-2 py-0.5 text-xs text-ink-2" data-company-chip>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-xs text-ink-2" data-company-chip>
             <bdi>{main.name}</bdi>
           </span>
           {others.length ? (
@@ -465,6 +467,7 @@ function PersonRow({ person: p, checked, onToggle }: { person: ApiAppreciationPe
           ) : null}
         </span>
       ) : null}
+      </span>
     </label>
   );
 }
