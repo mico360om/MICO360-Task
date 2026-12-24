@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.53.0] - 2026-12-25
+
 ### New features
 - **Quality check (AI Management, administrators):** one button asks your AI 30 fixed questions, half in English and half in Arabic, about a made-up company, and shows which answers are right, wrong or slow. Choose up to 3 models to compare them. It uses some of your AI allowance; no company data is read or sent.
 - **"Was this helpful?" on AI answers:** thumbs up or down under answers from MICO AI, Catch me up and Team update, with an optional reason and note. Administrators see the ratings in AI Management → Feedback, without names; the words of an answer show only when the person ticks "Share".
