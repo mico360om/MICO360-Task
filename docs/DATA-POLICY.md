@@ -93,6 +93,14 @@ periods, read-only, under **Data keeping**.
   may open, the chat conversations they are part of) and changes nothing.
 - The audit log records only that MICO AI was used (`mico-ai.ask`), never the question or the
   answer. The question and the data it needs are sent to the AI service set up in AI Management.
+- When someone asks about a file attached to a task they can see, the text read from it is sent to that
+  AI service as well.
+- **Ratings** ("Was this helpful?", `ai_feedback`) are kept for one year. Administrators see them without
+  names, and the question and answer only when the person ticked "Share". They are deleted with the
+  person's data.
+- **AI usage counts** (`ai_feature_days`) hold only the day, feature, model, number of requests, failures
+  and times, for 90 days: no names and no text.
+- **The quality check** asks fixed questions about a made-up company. It reads and sends no company data.
 
 The public privacy notice for staff (`/privacy` in the web app, linked from sign-in and the phone
 app) summarises this policy in plain language. `/terms` holds the terms of use.

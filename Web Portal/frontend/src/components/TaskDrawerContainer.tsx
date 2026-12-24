@@ -75,6 +75,7 @@ import { loadWithRecovery } from '../lib/update-recovery';
 import { onTheTask, othersAssigned } from '../lib/task-remind';
 import { useAiDailyStatus } from './ai-daily/useAiDailyStatus';
 import { aiDailyApi } from '../api/ai-daily';
+import { AskMicoAi } from './mico-ai/AskMicoAi';
 
 // Dec 2026 Catch me up: its own chunk, loaded when the task opens with the switch on.
 const CatchUpPanel = lazy(loadWithRecovery(() => import('./ai-daily/CatchUpPanel')));
@@ -682,7 +683,12 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             bookmarks={bookmarks}
             focusCommentId={focusCommentId}
             onSuggestReply={aiDaily?.smartReply ? (commentId) => aiDailyApi(apiClient).reply(taskId, commentId) : undefined}
-            catchUp={aiDaily?.catchUp ? <Suspense fallback={null}><CatchUpPanel key={taskId} taskId={taskId} /></Suspense> : undefined}
+            catchUp={
+              <div className="mt-2 flex flex-wrap items-start gap-x-1 gap-y-1 empty:hidden">
+                {aiDaily?.catchUp ? <Suspense fallback={null}><CatchUpPanel key={taskId} taskId={taskId} /></Suspense> : null}
+                <AskMicoAi about={{ type: 'task', id: taskQ.data.id, label: `${taskQ.data.key} ${taskQ.data.title}` }} className="tap inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-ground touch-wide:!min-h-11" />
+              </div>
+            }
             checklistRestorable={restorable}
             onSuggestChecklist={archived || !aiDaily?.aiReady ? undefined : suggestChecklist}
             onSuggestPriority={archived || !aiDaily?.aiReady ? undefined : suggestPriority}

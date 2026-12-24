@@ -4,6 +4,8 @@ import { copyTextOf } from '../../lib/mico-ai';
 import { CopyIcon } from '../chat/icons';
 import { AnswerTable, AnswerText, MicoAiMark, SourceChips, Thinking } from './AnswerParts';
 import { ProposalCard, type ProposalActions } from './ProposalCard';
+import { AnswerFeedback } from '../ai-feedback/AnswerFeedback';
+import type { Rating } from '../../api/ai-insights';
 import { t } from '../../lib/i18n';
 
 export interface MessageActions {
@@ -17,6 +19,9 @@ export interface MessageActions {
   report: () => void;
   /** Whether a new question can be sent now (no answer is being written). */
   canAsk: boolean;
+  /** The person's own rating of this answer (absent: no rating here). */
+  rating?: Rating | null;
+  onRated?: (r: Rating | null) => void;
   /** Confirm, cancel or undo a card of proposed changes (absent: the card can't be acted on). */
   proposal?: ProposalActions;
 }
@@ -157,6 +162,7 @@ export function MessageView({ message, actions, latest }: { message: MicoAiMessa
               <RetryIcon />
               {t('Retry')}
             </button>
+            {a && message.status === 'done' && actions.rating !== undefined ? <AnswerFeedback feature="MICO AI" subjectId={message.id} initial={actions.rating} onRated={actions.onRated} /> : null}
           </div>
         ) : null}
         {latest && a?.followUps.length && message.status === 'done' && a.kind === 'answer' ? (

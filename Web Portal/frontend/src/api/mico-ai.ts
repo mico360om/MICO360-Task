@@ -171,6 +171,13 @@ export interface MicoAiAnswer {
   proposal?: MicoAiProposal;
 }
 
+/** The task, project or meeting a question was asked from ("Ask MICO AI"). */
+export interface MicoAiAbout {
+  type: 'task' | 'project' | 'meeting';
+  id: string;
+  label: string;
+}
+
 export interface MicoAiMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -184,6 +191,8 @@ export interface MicoAiMessage {
   draft?: string | null;
   answer?: MicoAiAnswer;
   error?: string;
+  /** On a question: what it was asked about. */
+  about?: MicoAiAbout;
 }
 
 export interface MicoAiChat {
@@ -218,12 +227,13 @@ export function micoAiApi(client: ApiClient) {
      * Ask a question; `retryOf`: the answer being asked again (its unconfirmed card is replaced).
      * `clientId` (1.22): this page's id for the message — sent again, it joins the turn already asked.
      */
-    ask: (id: string, text: string, opts: { retryOf?: string; clientId?: string } = {}) =>
+    ask: (id: string, text: string, opts: { retryOf?: string; clientId?: string; about?: MicoAiAbout | null } = {}) =>
       client
         .post<{ data: { question: MicoAiMessage; answer: MicoAiMessage } }>(`${chat(id)}/messages`, {
           text,
           ...(opts.retryOf ? { retryOf: opts.retryOf } : {}),
           ...(opts.clientId ? { clientId: opts.clientId } : {}),
+          ...(opts.about ? { about: { type: opts.about.type, id: opts.about.id } } : {}),
         })
         .then((r) => r.data),
     message: (chatId: string, messageId: string) => client.get<{ data: MicoAiMessage }>(message(chatId, messageId)).then((r) => r.data),

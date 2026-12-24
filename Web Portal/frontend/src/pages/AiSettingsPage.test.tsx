@@ -484,7 +484,7 @@ describe('AI Management: at a glance, and the parts', () => {
     fireEvent.keyDown(tab, { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Models' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Models' }), { key: 'End' });
-    expect(screen.getByRole('tab', { name: 'Features' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Quality check' })).toHaveFocus();
   });
 
   it('a provider that fails is named, with the way to its card', async () => {

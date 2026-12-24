@@ -4,7 +4,7 @@
  * app's own wording, the chat list's day groups, what Copy puts on the clipboard, the questions a
  * new chat suggests, and the older messages kept above a chat's newest page.
  */
-import type { CellKind, CellValue, MicoAiChat, MicoAiMessage } from '../api/mico-ai';
+import type { CellKind, CellValue, MicoAiAbout, MicoAiChat, MicoAiMessage } from '../api/mico-ai';
 import { shiftDayKey, todayKey, zonedDayKey } from './due-date';
 import { currentLang, msg, plural, t } from './i18n';
 import { fmtDate } from './i18n/format';
@@ -125,6 +125,13 @@ export function copyTextOf(m: MicoAiMessage): string {
 }
 
 /** What a new chat suggests asking; the last one names one of the person's projects when there is one. */
+/** Quick questions for a chat opened from a task, project or meeting. */
+export function aboutQuestions(type: MicoAiAbout['type']): string[] {
+  if (type === 'task') return [t('Where does this task stand?'), t('What is holding this task up?'), t('What do the files on this task say?'), t('What should happen next?')];
+  if (type === 'project') return [t('What is late in this project, and why?'), t('What got worse since last month?'), t('Who has the most open work in this project?'), t('What is due in the next 7 days?')];
+  return [t('What was decided in this meeting?'), t('Which action items are still open?'), t('What should we prepare for this meeting?'), t('What changed since the last meeting?')];
+}
+
 export function suggestedQuestions(projectName: string | null): string[] {
   return [
     t('Which of my tasks are overdue?'),

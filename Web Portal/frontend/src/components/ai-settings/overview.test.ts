@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { AiConfig, AiModel, RedactedProvider } from '../../api/ai';
-import { aiProblems, featureCounts, providerState, tabOfHash } from './overview';
+import { AI_TABS, aiProblems, featureCounts, providerState, tabHash, tabOfHash } from './overview';
+import { linesOf } from './UsageSection';
+import { whyText } from './QualitySection';
 
 const provider = (over: Partial<RedactedProvider> = {}): RedactedProvider => ({
   id: 'p1', name: 'Contoso AI', kind: 'custom', preset: 'custom', apiBaseUrl: 'https://ai.contoso.test/v1', enabled: true,
@@ -73,5 +75,25 @@ describe('featureCounts', () => {
     ] as never);
     expect(some.on).toBe(12);
     expect(some.groups).toMatchObject({ daily: { on: 3, total: 4 }, rooms: { on: 1, total: 1 }, meetings: { on: 2, total: 3 } });
+  });
+});
+
+describe('the new parts', () => {
+  it('every part opens from its own address', () => {
+    for (const x of AI_TABS) expect(tabOfHash(tabHash(x))).toBe(x);
+    expect(tabOfHash('#ai-default-job-quick')).toBe('defaults');
+  });
+  it('usage is added up by feature and by model, the average weighted by requests', () => {
+    const rows = [
+      { feature: 'smart reply', model: 'c-large', calls: 3, failures: 1, slow: 0, averageMs: 1000 },
+      { feature: 'smart reply', model: 'other', calls: 1, failures: 0, slow: 1, averageMs: 5000 },
+      { feature: 'Final MOM', model: 'c-large', calls: 9, failures: 0, slow: 0, averageMs: 100 },
+    ];
+    expect(linesOf(rows, 'feature', config())).toMatchObject([{ name: 'Final minutes', calls: 9 }, { name: 'Smart reply', calls: 4, failures: 1, slow: 1, averageMs: 2000, sub: 'Contoso Large · other' }]);
+    expect(linesOf(rows, 'model', config())).toMatchObject([{ name: 'Contoso Large', calls: 12 }, { name: 'other', calls: 1 }]);
+  });
+  it('why an answer is wrong keeps its words', () => {
+    for (const w of ['Missing: NOM-4, CWH-1.', 'It should not have: CWH-2.', 'The due date should be 2026-03-20, not empty.', 'It answered in the wrong language.']) expect(whyText(w)).toBe(w);
+    expect(whyText('The priority should be High, not LOW.')).toBe('The priority should be High, not Low.');
   });
 });

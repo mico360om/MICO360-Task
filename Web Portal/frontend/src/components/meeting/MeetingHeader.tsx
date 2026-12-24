@@ -1,3 +1,4 @@
+import { AskMicoAi } from '../mico-ai/AskMicoAi';
 import type { ReactNode } from 'react';
 import { MEETING_STATUS_LABELS, type Meeting } from '../../api/meetings';
 import { Badge } from '../ui/Badge';
@@ -142,6 +143,7 @@ export function MeetingHeader({
             </Button>
             </NeedsInternet>
           ) : null}
+          <AskMicoAi about={{ type: 'meeting', id: meeting.id, label: meeting.title }} words="max-sm:sr-only" className="inline-flex min-h-10 flex-none items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:!min-h-11 max-sm:min-w-10" />
           {/* Below lg the buttons sit at the left under the title: the menu opens rightwards, on screen. */}
           <ActionMenu
             label={t('More meeting actions')}

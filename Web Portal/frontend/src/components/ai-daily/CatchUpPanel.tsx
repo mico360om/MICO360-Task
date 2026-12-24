@@ -1,6 +1,7 @@
 import { apiClient } from '../../api/client';
 import { useState } from 'react';
 import { aiDailyApi, type CatchUp } from '../../api/ai-daily';
+import { AnswerFeedback } from '../ai-feedback/AnswerFeedback';
 import { failureMessage } from '../task-drawer/save-state';
 import { t } from '../../lib/i18n';
 
@@ -10,6 +11,7 @@ import { t } from '../../lib/i18n';
  */
 export function CatchUpPanel({ taskId }: { taskId: string }) {
   const [answer, setAnswer] = useState<CatchUp | null>(null);
+  const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -19,6 +21,7 @@ export function CatchUpPanel({ taskId }: { taskId: string }) {
     setProblem(null);
     try {
       setAnswer(await aiDailyApi(apiClient).catchUp(taskId));
+      setRound((n) => n + 1);
     } catch (err) {
       setProblem(failureMessage(err, t('Couldn’t catch you up just now.')));
     } finally {
@@ -27,7 +30,7 @@ export function CatchUpPanel({ taskId }: { taskId: string }) {
   }
 
   return (
-    <div className="mt-2" data-testid="catch-up">
+    <div className={answer ? 'w-full' : undefined} data-testid="catch-up">
       {answer ? null : (
         <button type="button" onClick={() => void run()} disabled={busy} className="tap inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-ground disabled:opacity-60 touch-wide:min-h-11">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -55,9 +58,10 @@ export function CatchUpPanel({ taskId }: { taskId: string }) {
             </>
           ) : null}
           {answer.note ? <p className="mt-2 text-xs text-ink-2">{answer.note}</p> : null}
-          <div className="mt-2 flex gap-3 text-xs">
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
             <button type="button" onClick={() => void run()} disabled={busy} className="tap font-semibold text-brand hover:underline disabled:opacity-60">{busy ? t('Catching you up…') : t('Again')}</button>
             <button type="button" onClick={() => setAnswer(null)} className="tap text-ink-2 hover:underline">{t('Close')}</button>
+            {answer.source === 'ai' ? <AnswerFeedback key={round} feature="catch me up" subjectId={taskId} answer={[answer.where, ...answer.next, ...answer.risks].join('\n')} /> : null}
           </div>
         </section>
       ) : null}

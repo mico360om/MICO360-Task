@@ -1,0 +1,10 @@
+{
+  "Choose 1 to 3 models.": "اختر من نموذج واحد إلى 3 نماذج.",
+  "A quality check is already running. Wait for it, or stop it first.": "هناك فحص جودة قيد التشغيل. انتظره أو أوقفه أولًا.",
+  "One of these models can’t be used now. Reload the page and choose again.": "لا يمكن استخدام أحد هذه النماذج الآن. أعد تحميل الصفحة واختر مرة أخرى.",
+  "The site is being restored. Try again in a few minutes.": "تجري استعادة الموقع. حاول مرة أخرى بعد بضع دقائق.",
+  "That quality check doesn’t exist.": "فحص الجودة هذا غير موجود.",
+  "That answer doesn’t exist.": "هذه الإجابة غير موجودة.",
+  "You can’t open that task, project or meeting any more.": "لم يعد بإمكانك فتح هذه المهمة أو المشروع أو الاجتماع.",
+  "Switch that model on first.": "شغّل هذا النموذج أولًا."
+}

@@ -125,6 +125,16 @@ const ROUTE = /\b(?:app|api)\.(get|post|put|patch|delete)\(\s*(['`])([^'`]+)\2/g
  * it is put on the AI list or here.
  */
 const NOT_WAITING_ON_AI = new Set([
+  // 24 Dec 2026: ratings, counts and the quality check (it starts in the background and answers at once).
+  'PUT /ai/feedback',
+  'GET /ai/feedback/mine',
+  'GET /ai/feedback',
+  'GET /ai/usage',
+  'GET /ai/quality/runs',
+  'GET /ai/quality/runs/:id',
+  'POST /ai/quality/runs',
+  'POST /ai/quality/runs/:id/stop',
+  'PUT /ai/jobs/:job',
   'GET /ai/config',
   'POST /ai/models',
   'PUT /ai/models/:id',
@@ -227,7 +237,7 @@ describe.skipIf(!existsSync(backend))('the AI list covers every website request 
 
   it('the server’s route files handed the AI are the known ones (a new one needs a look here)', () => {
     const names = files.map((f) => f.slice(backend.length + 1).replace(/\\/g, '/')).sort();
-    expect(names).toEqual(['ai-daily/ai-daily-routes.ts', 'ai-files/ai-files-routes.ts', 'ai-projects/ai-projects-routes.ts', 'ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'meetings/ai-meetings-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'rooms/room-ai-routes.ts', 'search/search-routes.ts']);
+    expect(names).toEqual(['ai-daily/ai-daily-routes.ts', 'ai-files/ai-files-routes.ts', 'ai-projects/ai-projects-routes.ts', 'ai/ai-config-routes.ts', 'ai/ai-feature-routes.ts', 'ai/ai-insights-routes.ts', 'meetings/ai-meetings-routes.ts', 'meetings/minutes-routes.ts', 'mico-ai/mico-ai-routes.ts', 'rooms/room-ai-routes.ts', 'search/search-routes.ts']);
   });
 
   it('the website’s requests were recorded (the API modules ran)', () => {

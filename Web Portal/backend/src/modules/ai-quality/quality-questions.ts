@@ -24,7 +24,15 @@ export function wordsOf(a: AssistantContent): string {
 
 type Need = string | RegExp;
 const has = (text: string, n: Need) => (typeof n === 'string' ? text.toLowerCase().includes(n.toLowerCase()) : n.test(text));
-const show = (n: Need) => (typeof n === 'string' ? n : n.source.split('|')[0]!.replace(/\\b|\(\?[!<=][^)]*\)/g, ''));
+/** What a pattern looks for, in words a person can read ("Missing: NOM-4."). */
+const LOOKS_FOR: Array<[probe: string, say: string]> = [['1,250.500', '1,250.500'], ['8,400', '8,400'], ['banana', 'banana'], ['Omar', 'Omar'], ['Adam', 'Adam'], ['bearing', 'bearing'], ['overdue', 'overdue'], ['server', 'server'], ['march', 'March'], ['two', '2'], ['four', '4'], ['24', '24'], ['99999', '99999']];
+export const show = (n: Need): string => {
+  if (typeof n === 'string') return n;
+  const task = /^[A-Z]+-\d+/.exec(n.source)?.[0];
+  return task ?? LOOKS_FOR.find(([probe]) => n.test(probe))?.[1] ?? n.source;
+};
+/** Every pattern of every question (a test checks each reads as plain words). */
+export const needsOf = () => CHAT.flatMap((q) => [...(q.expect.all ?? []), ...(q.expect.none ?? [])]);
 
 interface Expect {
   /** Each must be there (a pattern may allow several ways to write it). */

@@ -204,7 +204,7 @@ export function createAiQualityService(deps: QualityDeps) {
     const config = await deps.repo.load();
     const usable = new Set(usableModels(config, 'chat').map((m) => m.id));
     const ids = [...new Set(modelIds)];
-    if (!ids.length || ids.length > MAX_QUALITY_MODELS) throw new ValidationError(`Choose 1 to ${MAX_QUALITY_MODELS} models.`);
+    if (!ids.length || ids.length > MAX_QUALITY_MODELS) throw new ValidationError('Choose 1 to 3 models.');
     if (ids.some((id) => !usable.has(id))) throw new ValidationError('One of these models can’t be used now. Reload the page and choose again.');
     await closeStale();
     if (await prisma.aiQualityRun.count({ where: { status: 'RUNNING' } })) throw new ConflictError('A quality check is already running. Wait for it, or stop it first.');

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -13,9 +13,14 @@ import { ProvidersSection } from '../components/ai-settings/ProvidersSection';
 import { ModelsSection } from '../components/ai-settings/ModelsSection';
 import { DefaultsSection } from '../components/ai-settings/DefaultsSection';
 import { AiFeaturesArea, SETTINGS_KEY } from '../components/ai-settings/AiFeaturesArea';
+import { loadWithRecovery } from '../lib/update-recovery';
 import { t } from '../lib/i18n';
 
-const tabLabel = (tab: AiTab) => ({ providers: t('Providers'), models: t('Models'), defaults: t('Defaults'), features: t('Features') })[tab];
+const UsageSection = lazy(loadWithRecovery(() => import('../components/ai-settings/UsageSection')));
+const FeedbackSection = lazy(loadWithRecovery(() => import('../components/ai-settings/FeedbackSection')));
+const QualitySection = lazy(loadWithRecovery(() => import('../components/ai-settings/QualitySection')));
+
+const tabLabel = (tab: AiTab) => ({ providers: t('Providers'), models: t('Models'), defaults: t('Defaults'), features: t('Features'), usage: t('Usage'), feedback: t('Feedback'), quality: t('Quality check') })[tab];
 
 /** Brings an element into view when it starts in the lower part of the window or above it; no jump when it is in view. */
 function bringIntoView(el: HTMLElement | null, block: ScrollLogicalPosition = 'start'): void {
@@ -25,9 +30,9 @@ function bringIntoView(el: HTMLElement | null, block: ScrollLogicalPosition = 's
 }
 
 /**
- * AI Management (admin): what works and what needs doing at a glance, then four parts — connect providers (their models
+ * AI Management (admin): what works and what needs doing at a glance, then its parts — connect providers (their models
  * load by themselves), choose which models people can use, the default model for each kind of work ("Automatic" unless
- * one is picked), and the AI features. The part is in the address (#ai-models), so it can be linked and Back works.
+ * one is picked, and one for each job), the AI features, their usage, what people thought of the answers, and the quality check. The part is in the address (#ai-models), so it can be linked and Back works.
  */
 export function AiSettingsPage() {
   const api = aiApi(apiClient);
@@ -43,6 +48,9 @@ export function AiSettingsPage() {
 
   const tab = tabOfHash(hash);
   const tabsRef = useRef<HTMLDivElement>(null);
+  // Usage, Feedback and Quality check are read from the server only once opened, then stay in place like the others.
+  const [seen, setSeen] = useState<ReadonlySet<AiTab>>(new Set([tab]));
+  if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   /** The provider the Models part shows alone ('' = all). */
   const [modelsOf, setModelsOf] = useState('');
 
@@ -107,6 +115,9 @@ export function AiSettingsPage() {
         models: <ModelsSection config={config} apply={apply} api={api} providerId={modelsOf} onProvider={setModelsOf} onConnect={() => goTo('providers', 'ap-preset')} />,
         defaults: <DefaultsSection config={config} apply={apply} api={api} />,
         features: <AiFeaturesArea />,
+        usage: <UsageSection config={config} />,
+        feedback: <FeedbackSection config={config} />,
+        quality: <QualitySection config={config} />,
       }
     : null;
 
@@ -142,10 +153,10 @@ export function AiSettingsPage() {
               </button>
             ))}
           </div>
-          {/* All four stay in place, one shown: a half-typed key or a search is still there on coming back. */}
+          {/* All stay in place, one shown: a half-typed key or a search is still there on coming back. */}
           {AI_TABS.map((x) => (
             <div key={x} id={`ai-panel-${x}`} role="tabpanel" aria-labelledby={`ai-tab-${x}`} hidden={tab !== x}>
-              {parts[x]}
+              {x === 'usage' || x === 'feedback' || x === 'quality' ? seen.has(x) ? <Suspense fallback={<div className="skeleton h-56 rounded-xl" />}>{parts[x]}</Suspense> : null : parts[x]}
             </div>
           ))}
         </>

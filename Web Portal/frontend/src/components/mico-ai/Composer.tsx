@@ -1,4 +1,6 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import type { MicoAiAbout } from '../../api/mico-ai';
+import { CloseIcon } from '../chat/icons';
 import { t } from '../../lib/i18n';
 
 /** The box grows with what is typed up to this height (px), then scrolls. */
@@ -23,6 +25,9 @@ export interface ComposerProps {
   /** A wide enough screen for the long placeholder and the keyboard hint. */
   wide: boolean;
   error: string | null;
+  /** The task, project or meeting the questions are about, with a cross to take it off. */
+  about?: MicoAiAbout | null;
+  onAboutOff?: () => void;
   maxLength: number;
   onSend: (text: string) => void;
   onStop: () => void;
@@ -34,7 +39,7 @@ export interface ComposerProps {
  * Send — or Stop with "MICO AI is working…" while an answer is written — and a hint line. One row on a
  * phone. What is typed lives here, so typing never redraws the conversation.
  */
-export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ ready, canAsk, pending, sending, wide, error, maxLength, onSend, onStop }, ref) {
+export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ ready, canAsk, pending, sending, wide, error, about, onAboutOff, maxLength, onSend, onStop }, ref) {
   const [draft, setDraft] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({
@@ -70,6 +75,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     >
       {error ? (
         <p role="alert" dir="auto" className="mb-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+      ) : null}
+      {about ? (
+        <p data-mico-about={about.type} className="mb-2 flex w-fit max-w-full items-center gap-1 rounded-full border border-brand/25 bg-brand/5 py-0.5 pe-0.5 ps-3 text-xs text-ink-2">
+          <span className="min-w-0 truncate">
+            {about.type === 'task' ? t('About this task:') : about.type === 'project' ? t('About this project:') : t('About this meeting:')} <bdi className="font-semibold text-ink">{about.label}</bdi>
+          </span>
+          <button type="button" onClick={onAboutOff} aria-label={t('Ask about everything instead')} title={t('Ask about everything instead')} className="grid h-7 w-7 flex-none place-items-center rounded-full text-ink-2 hover:bg-surface hover:text-ink touch-wide:h-11 touch-wide:w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+            <CloseIcon size={13} />
+          </button>
+        </p>
       ) : null}
       {/* One row on a phone (the box and its button side by side); on a wider screen the button sits under the box with the hint. */}
       <div className="flex items-end gap-2 rounded-3xl border border-line bg-surface py-1.5 pe-1.5 ps-3.5 shadow-card transition-colors focus-within:border-brand/60 focus-within:ring-4 focus-within:ring-brand/10 sm:block sm:px-4 sm:pb-2 sm:pt-2.5">

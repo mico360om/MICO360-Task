@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { aiProjectsApi, waitForJob, type StatusAnswer, type StatusReport } from '../../api/ai-projects';
 import { downloadBlob, fileNameOf } from '../../lib/download';
+import { AnswerFeedback } from '../ai-feedback/AnswerFeedback';
 import { Sparkle } from './parts';
 import { t } from '../../lib/i18n';
 
@@ -127,6 +128,7 @@ export default function TeamUpdateCard({ projectId }: { projectId: string }) {
         {aiState === 'writing' ? t('The AI is wording a clearer version — this can take a minute or two. You can keep working.') : aiState === 'done' ? t('Worded by AI from the project’s figures; every number was checked.') : note ?? ''}
         {aiState !== 'writing' && note && aiState === 'done' ? ` ${note}` : ''}
       </p>
+      {aiState === 'done' ? <div className="mt-1"><AnswerFeedback key={text} feature="Team update" subjectId={projectId} answer={text} /></div> : null}
     </section>
   );
 }

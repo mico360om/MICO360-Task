@@ -8,14 +8,14 @@ import { t } from '../../lib/i18n';
 /** AI Management at a glance: what works, what is on and what needs doing — worked out from the config and settings alone. */
 
 /** The page's parts, in order; each has its address (#ai-models). */
-export const AI_TABS = ['providers', 'models', 'defaults', 'features'] as const;
+export const AI_TABS = ['providers', 'models', 'defaults', 'features', 'usage', 'feedback', 'quality'] as const;
 export type AiTab = (typeof AI_TABS)[number];
 export const tabHash = (tab: AiTab): string => `#ai-${tab}`;
 
 /** The part an address opens: the parts' own anchors and anything inside them (#ai-provider-…, #ai-features-projects-h). */
 export function tabOfHash(hash: string): AiTab {
   const id = hash.replace(/^#/, '');
-  return AI_TABS.find((tab) => id.startsWith(`ai-${tab.slice(0, -1)}`)) ?? 'providers';
+  return AI_TABS.find((tab) => id.startsWith(`ai-${tab.replace(/s$/, '')}`)) ?? 'providers';
 }
 
 /** ok: its models loaded; new: never loaded; problem: the last load failed or its key is missing; off: switched off. */

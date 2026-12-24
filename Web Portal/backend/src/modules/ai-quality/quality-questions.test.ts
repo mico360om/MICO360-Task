@@ -3,7 +3,7 @@ import type { AssistantContent, ToolResult } from '../mico-ai/mico-ai-types';
 import { createMemoryMicoAiData } from '../mico-ai/mico-ai-memory-data';
 import { createMicoAiTools } from '../mico-ai/mico-ai-tools';
 import { SAMPLE, SAMPLE_FILES, SAMPLE_NOW, SAMPLE_VIEWER, SAMPLE_ZONE } from './quality-data';
-import { QUALITY_QUESTIONS, type QualityQuestion } from './quality-questions';
+import { QUALITY_QUESTIONS, needsOf, show, type QualityQuestion } from './quality-questions';
 
 const tools = createMicoAiTools({ data: createMemoryMicoAiData(SAMPLE), files: SAMPLE_FILES, timeZone: SAMPLE_ZONE, now: () => SAMPLE_NOW });
 const run = (name: string, args: Record<string, unknown>) => tools.run(SAMPLE_VIEWER, name, args);
@@ -53,5 +53,11 @@ describe('the quality check’s questions', () => {
     const task = { title: 'Send', description: null, dueDate: '2026-03-20', priority: 'HIGH' as const, recurrence: null, project: { id: 'cwh', code: 'CWH', number: null, name: 'Contoso Warehouse' } };
     expect(d.check(task)).toBeNull();
     expect(d.check({ ...task, dueDate: null })).toMatch(/2026-03-20, not empty/);
+  });
+});
+
+describe('why an answer is wrong', () => {
+  it('names what is missing in plain words, never a pattern', () => {
+    for (const n of needsOf()) expect(show(n)).toMatch(/^[A-Za-z0-9,.-]+$/);
   });
 });

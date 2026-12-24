@@ -19,6 +19,7 @@ let ada: string, ben: string, project: string, other: string, column: string;
 async function clean() {
   await prisma.aiQualityRun.deleteMany({});
   await prisma.$executeRaw`DELETE FROM ai_feature_days WHERE \`day\` LIKE '2031-%' OR feature = 'quality check'`;
+  await prisma.task.deleteMany({ where: { project: { code: { in: ['AIB', 'AIC'] } } } });
   await prisma.project.deleteMany({ where: { code: { in: ['AIB', 'AIC'] } } });
   await prisma.user.deleteMany({ where: { email: { endsWith: DOMAIN } } });
 }

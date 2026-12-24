@@ -14,6 +14,16 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Quality check (AI Management, administrators):** one button asks your AI 30 fixed questions, half in English and half in Arabic, about a made-up company, and shows which answers are right, wrong or slow. Choose up to 3 models to compare them. It uses some of your AI allowance; no company data is read or sent.
+- **"Was this helpful?" on AI answers:** thumbs up or down under answers from MICO AI, Catch me up and Team update, with an optional reason and note. Administrators see the ratings in AI Management → Feedback, without names; the words of an answer show only when the person ticks "Share".
+- **Usage by feature (AI Management → Usage):** which AI features are used, how often they fail and how slow they are, by feature and by model. Only counts are kept, for 90 days.
+- **A model for each job (AI Management → Defaults):** choose one model for short, quick answers, another for minutes and reports, and another for MICO AI. Nothing changes until you choose one.
+- **MICO AI reads files:** ask about the PDFs and photos attached to tasks you can see ("What is the amount on the Fabrikam invoice?"); the answer names the file it came from.
+- **MICO AI finds tasks by meaning:** "problems with the pump" also finds "motor failure", when an embedding model is set in AI Management.
+- **MICO AI compares periods:** "What got worse since last month, and why?" compares two periods and names the tasks behind the change.
+- **"Ask MICO AI" on tasks, projects and meetings:** opens a new chat that already knows which one you mean, with fitting questions to start from.
+
 ### Improvements
 - **"Show my projects only" for Managers:** a Manager can now turn it on or off, as an administrator can: in Settings → Projects, or with "Only my projects" on the Projects page. When it is on, their lists, Management, Workload, Reports, search and MICO AI show only the projects they own, manage or are on the team of; when it is off, every project of their companies, as before. Their own tasks always show, and any project of theirs still opens by its link. It is off until someone turns it on. An administrator can also set it for a Manager in Manage account.
 

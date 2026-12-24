@@ -463,8 +463,9 @@ export function createMicoAiService(deps: MicoAiServiceDeps) {
     // The recent turns (with their results) before this question: the new question and answer are the last two.
     const recent = (await repo.recentMessages(chat.id, HISTORY_WINDOW + 2)).filter((m) => m.id !== answerId);
     const window = recent.slice(0, -1);
-    // The latest record the chat was opened from: this question's, or an earlier one's ("and who is on it?") — still theirs to open.
-    const from = recent.map(aboutOf).filter((a) => !!a).pop();
+    // The record this question is about (the page sends it with each question while its chip shows) — still theirs to open.
+    const asked = recent.at(-1);
+    const from = asked && aboutOf(asked);
     const about = from && tools.about ? await tools.about(viewer, from) : null;
     const cards = await cardsOf(window);
     const history = window.map((m) => historyTurn(m, cards)).filter((h): h is HistoryTurn => !!h);

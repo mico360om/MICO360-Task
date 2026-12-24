@@ -986,3 +986,34 @@ describe('MICO AI page: a card of proposed changes', () => {
     expect(posted('/messages/a1/cancel')).toHaveLength(1);
   });
 });
+
+describe('MICO AI page: opened from a task, project or meeting', () => {
+  const about = { type: 'task', id: 't14', label: 'RIG-14 Pressure test report' };
+  it('shows what it is about, asks about it, and stops when it is taken off', async () => {
+    const { container } = renderPage({ pathname: '/mico-ai', state: { about } });
+    expect(await screen.findByText('RIG-14 Pressure test report')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'What is holding this task up?' })).toBeInTheDocument();
+    next = { status: 'done', text: 'It waits.', step: null, answer: { kind: 'answer', unavailable: false, tables: [], sources: [], followUps: [], options: [] } };
+    fireEvent.click(screen.getByRole('button', { name: 'What is holding this task up?' }));
+    await waitFor(() => expect(posted('/messages')).toHaveLength(1));
+    expect(posted('/messages')[0]!.body).toMatchObject({ about: { type: 'task', id: 't14' } });
+    await screen.findByText('It waits.');
+    expect(container.querySelector('[data-mico-about="task"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask about everything instead' }));
+    expect(container.querySelector('[data-mico-about]')).toBeNull();
+    fireEvent.change(box(), { target: { value: 'And everything?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posted('/messages')).toHaveLength(2));
+    expect(posted('/messages')[1]!.body).not.toHaveProperty('about');
+  });
+  it('an ordinary chat has none, and a finished answer can be rated', async () => {
+    chats = [{ id: 'c9', title: 'Old', lastMessageAt: now, messages: [
+      { id: 'q1', role: 'user', status: 'done', text: 'Q', createdAt: now, step: null },
+      { id: 'a1', role: 'assistant', status: 'done', text: 'A', createdAt: now, step: null, answer: { kind: 'answer', unavailable: false, tables: [], sources: [], followUps: [], options: [] } },
+    ] }];
+    const { container } = renderPage('/mico-ai?chat=c9');
+    expect(await screen.findByRole('group', { name: 'Was this helpful?' })).toBeInTheDocument();
+    expect(container.querySelector('[data-mico-about]')).toBeNull();
+    expect(calls.some((c) => c.url.startsWith('/ai/feedback/mine?feature=MICO%20AI&ids=a1'))).toBe(true);
+  });
+});

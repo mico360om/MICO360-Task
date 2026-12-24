@@ -167,7 +167,12 @@ export interface AiConfig {
   defaults: Partial<Record<AiCapability, string | null>>;
   /** The model "Automatic" uses now for each capability (null: nothing usable). */
   automatic?: Partial<Record<AiCapability, string | null>>;
+  /** A model of its own for each job (24 Dec 2026); none: the Chat model. */
+  jobs?: Partial<Record<AiJob, string | null>>;
 }
+/** Short replies · minutes and reports · MICO AI. */
+export const AI_JOBS = ['quick', 'writing', 'assistant'] as const;
+export type AiJob = (typeof AI_JOBS)[number];
 
 export interface ProviderInput {
   name: string;
@@ -234,6 +239,8 @@ export function aiApi(client: ApiClient) {
 
     setDefault: (capability: AiCapability, modelId: string | null) =>
       cfg(client.put<{ data: AiConfig }>(`/ai/defaults/${capability}`, { modelId })),
+
+    setJob: (job: AiJob, modelId: string | null) => cfg(client.put<{ data: AiConfig }>(`/ai/jobs/${job}`, { modelId })),
 
     // ── Product-facing AI features (any signed-in user) ──
     /** Break a task into checklist steps. */

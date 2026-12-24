@@ -3,7 +3,9 @@ import { LearnLink } from '../components/training/LearnLink';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
-import { micoAiApi, micoAiChatKey, MICO_AI_CHATS_KEY, type ConfirmBody, type MicoAiChat, type MicoAiMessage } from '../api/mico-ai';
+import { micoAiApi, micoAiChatKey, MICO_AI_CHATS_KEY, type ConfirmBody, type MicoAiAbout, type MicoAiChat, type MicoAiMessage } from '../api/mico-ai';
+import { aiInsightsApi, type Rating } from '../api/ai-insights';
+import { MICO_AI_STATUS_KEY } from '../components/mico-ai/status-key';
 import { projectsApi } from '../api/projects';
 import { usersApi } from '../api/users';
 import { ApiError } from '../lib/api-client';
@@ -11,7 +13,7 @@ import { queryRetryDelay, retriesLeft } from '../lib/queryRetry';
 import { downloadBlob, fileNameOf } from '../lib/download';
 import { useFrameOffset } from '../lib/useFrameOffset';
 import { useDateSettings } from '../lib/useDatePrefs';
-import { chatTitle, copyTextOf, keepSlidOut, suggestedQuestions } from '../lib/mico-ai';
+import { aboutQuestions, chatTitle, copyTextOf, keepSlidOut, suggestedQuestions } from '../lib/mico-ai';
 import { useAuthStore } from '../stores/auth-store';
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { useDialog } from '../hooks/useDialog';
@@ -166,6 +168,8 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   const [sending, setSending] = useState(false);
+  /** "Ask MICO AI" on a task, project or meeting: what this chat's next questions are about (null: taken off); else as its last question was. */
+  const [picked, setPicked] = useState<{ chatId: string | null; about: MicoAiAbout | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [deleting, setDeleting] = useState<MicoAiChat | null>(null);
@@ -192,7 +196,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
     return () => clearTimeout(t);
   }, [query, searchDebounceMs]);
 
-  const statusQ = useQuery({ queryKey: ['mico-ai', 'status'], queryFn: () => api.status(), staleTime: 60_000 });
+  const statusQ = useQuery({ queryKey: MICO_AI_STATUS_KEY, queryFn: () => api.status(), staleTime: 60_000 });
   const listQ = useQuery({ queryKey: [...MICO_AI_CHATS_KEY, debounced.trim()], queryFn: () => api.list(debounced) });
   const chatQ = useQuery({
     queryKey: micoAiChatKey(chatId ?? ''),
@@ -222,6 +226,12 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   // again, and the next question starts a new chat.
   const messages = isGone ? loaded.map(stoppedIfPending) : loaded;
   const hasMore = older ? older.hasMore : !!chatQ.data?.hasMore;
+  const about = picked && picked.chatId === chatId ? picked.about : ([...messages].reverse().find((m) => m.role === 'user')?.about ?? null);
+  // The person's own ratings of the answers shown.
+  const ratedIds = messages.filter((m) => m.role === 'assistant' && m.status === 'done').map((m) => m.id).slice(-100);
+  const ratingsKey = ['ai-feedback', 'MICO AI', ratedIds.join(',')];
+  const ratingsQ = useQuery({ queryKey: ratingsKey, queryFn: () => aiInsightsApi(apiClient).myRatings('MICO AI', ratedIds), enabled: ratedIds.length > 0, staleTime: 5 * 60_000, retry: false, placeholderData: (old: Rating[] | undefined) => old });
+  const ratings = Array.isArray(ratingsQ.data) ? ratingsQ.data : [];
   // The list is reloaded after every question, so its entry has the name the first question gave the chat.
   const chat = chats.find((c) => c.id === chatId) ?? chatQ.data?.chat ?? null;
   const pending = messages.find((m) => m.role === 'assistant' && m.status === 'pending') ?? null;
@@ -416,6 +426,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   };
 
   const openChat = (id: string | null) => {
+    setPicked(null);
     setDrawer(false);
     setError(null);
     goTo(id);
@@ -427,7 +438,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
    */
   const unsent = useRef<{ chatId: string; text: string; clientId: string } | null>(null);
   const send = useCallback(
-    async (raw: string, opts: { newChat?: boolean; retryOf?: string } = {}) => {
+    async (raw: string, opts: { newChat?: boolean; retryOf?: string; about?: MicoAiAbout | null } = {}) => {
       const text = raw.trim().slice(0, MAX_QUESTION);
       if (!text || sending) return;
       setSending(true);
@@ -440,6 +451,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
           const c = await api.create();
           id = c.id;
           created = true;
+          if (!opts.newChat) setPicked({ chatId: id, about });
           qc.setQueryData(micoAiChatKey(id), { chat: c, messages: [] });
           goTo(id);
         }
@@ -447,7 +459,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
         const again = unsent.current && unsent.current.chatId === id && unsent.current.text === text ? unsent.current.clientId : null;
         const clientId = again ?? messageId();
         unsent.current = { chatId: id, text, clientId };
-        const r = await api.ask(id, text, { ...(!created && opts.retryOf ? { retryOf: opts.retryOf } : {}), clientId });
+        const r = await api.ask(id, text, { ...(!created && opts.retryOf ? { retryOf: opts.retryOf } : {}), clientId, about: opts.newChat ? null : opts.about !== undefined ? opts.about : about });
         unsent.current = null;
         await qc.cancelQueries({ queryKey: micoAiChatKey(id) });
         qc.setQueryData<{ chat: MicoAiChat; messages: MicoAiMessage[] }>(micoAiChatKey(id), (old) => ({
@@ -466,6 +478,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
           // 1.34.1 (review 7 Dec 2026, row 67 item 5): back to a new chat only while that chat is still the one open —
           // another chat opened meanwhile stays open.
           if (chatIdRef.current === id) goTo(null);
+          if (!opts.newChat) setPicked({ chatId: null, about });
         }
         refreshList();
       } finally {
@@ -473,7 +486,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
         composer.current?.focus();
       }
     },
-    [chatId, sending, qc, goTo, refreshList, chats, isGone],
+    [chatId, sending, qc, goTo, refreshList, chats, isGone, about],
   );
 
   // "Ask MICO AI" from Ctrl+K arrives as the page's state: a new chat with that question, asked once.
@@ -485,6 +498,18 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
     navigate({ pathname: location.pathname, search: '' }, { replace: true, state: null });
     void send(ask, { newChat: true });
   }, [location.state, location.key, location.pathname, navigate, send]);
+
+  // "Ask MICO AI" on a task, project or meeting: a new chat about it, the box ready to type in.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    const from = (location.state as { about?: MicoAiAbout } | null)?.about;
+    if (opened.current === location.key || !from?.id || !['task', 'project', 'meeting'].includes(from.type)) return;
+    opened.current = location.key;
+    setPicked({ chatId: null, about: { type: from.type, id: from.id, label: String(from.label ?? '') } });
+    navigate({ pathname: location.pathname, search: '' }, { replace: true, state: null });
+    setChatId(null);
+    setTimeout(() => composer.current?.focus(), 0);
+  }, [location.state, location.key, location.pathname, navigate]);
 
   const stop = async () => {
     if (!chatId || !pending) return;
@@ -562,7 +587,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
   };
 
   const canAsk = ready && !pending && !sending;
-  const questionBefore = (i: number) => [...messages.slice(0, i)].reverse().find((m) => m.role === 'user')?.text ?? '';
+  const questionBefore = (i: number) => [...messages.slice(0, i)].reverse().find((m) => m.role === 'user');
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
   const welcome = !chatId || (chatQ.isSuccess && messages.length === 0);
 
@@ -670,7 +695,7 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                     </ul>
                   </div>
                   <ul aria-label={t('Suggested questions')} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-                    {suggestedQuestions(projectName).map((q, i) => (
+                    {(about ? aboutQuestions(about.type) : suggestedQuestions(projectName)).map((q, i) => (
                       <li key={q} className="min-w-0">
                         <button
                           type="button"
@@ -698,10 +723,12 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
                   latest={m === lastAssistant}
                   actions={{
                     ask: (text) => void send(text),
-                    retry: () => void send(questionBefore(i), { retryOf: m.id }),
+                    retry: () => void send(questionBefore(i)?.text ?? '', { retryOf: m.id, about: questionBefore(i)?.about ?? null }),
                     download: (n, f) => void download(m.id, n, f),
                     report: () => void report(m.id),
                     canAsk,
+                    rating: ratings.find((r) => r.subjectId === m.id) ?? null,
+                    onRated: (r) => qc.setQueryData<Rating[]>(ratingsKey, (old) => [...(old ?? []).filter((x) => x.subjectId !== m.id), ...(r ? [r] : [])]),
                     ...(m.answer?.kind === 'proposal' ? { proposal: cardActions(m.id) } : {}),
                   }}
                 />
@@ -729,6 +756,11 @@ export function MicoAiPage({ pollMs = 1000, draftPollMs = 400, searchDebounceMs 
               sending={sending}
               wide={wide}
               error={error}
+              about={about}
+              onAboutOff={() => {
+                setPicked({ chatId, about: null });
+                composer.current?.focus();
+              }}
               maxLength={MAX_QUESTION}
               onSend={(text) => void send(text)}
               onStop={() => void stop()}

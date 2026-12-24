@@ -354,7 +354,7 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
     owner: 'company',
     where: { label: { en: 'AI Management', ar: 'إدارة الذكاء الاصطناعي' }, url: '/admin/ai', level: 'admin' },
     text: {
-      en: 'Administrators choose the AI provider and models, switch each AI feature on or off, and set each person\'s request limits in AI Management. MICO AI answers with the same access as the person asking.',
+      en: 'Administrators choose the AI provider and models, switch each AI feature on or off, and set each person\'s request limits in AI Management. They can also choose a different model for short answers, for minutes and reports and for MICO AI, see how much each feature is used, read the ratings people gave (without names) and run the quality check. MICO AI answers with the same access as the person asking.',
       ar: 'يختار المسؤولون مزوّد الذكاء الاصطناعي ونماذجه، ويفعّلون كل ميزة أو يوقفونها، ويحددون حدود الطلبات لكل شخص من «إدارة الذكاء الاصطناعي». ويجيب MICO AI بصلاحيات الشخص الذي يسأل نفسها.',
     },
     code: ['modules/ai/ai-config-routes.ts'],
