@@ -22,6 +22,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **MICO AI reads files:** ask about the PDFs and photos attached to tasks you can see ("What is the amount on the Fabrikam invoice?"); the answer names the file it came from.
 - **MICO AI finds tasks by meaning:** "problems with the pump" also finds "motor failure", when an embedding model is set in AI Management.
 - **MICO AI compares periods:** "What got worse since last month, and why?" compares two periods and names the tasks behind the change.
+- **Download a whole project as one PDF:** "Download PDF" on a project's page saves its details, every task in full (description, checklists, comments, pictures, activity), meetings, inspections, KPIs and activity, in English or Arabic. It holds only what you can see in the app, and its first page says if anything was left out.
 - **Error Log export (administrators):** download all errors, or only the ones shown now, as a PDF or a text (.md) file.
 - **Delete a backup copy by hand (Backups page):** remove a copy you no longer need. The only good copy can't be deleted, and a copy in Google Drive stays there.
 - **"Ask MICO AI" on tasks, projects and meetings:** opens a new chat that already knows which one you mean, with fitting questions to start from.
