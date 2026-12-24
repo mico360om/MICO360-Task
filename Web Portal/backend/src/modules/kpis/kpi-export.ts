@@ -139,6 +139,19 @@ function projectPage(doc: PdfDocument, k: ProjectKpis, first: boolean): void {
     doc.heading(`${k.project.name} (${k.project.code})`, { topGap: 0, keepWith: 200 });
     doc.text(periodWords(k.period), { size: PDF_STANDARD.type.small, color: MUTED, gap: 4 });
   }
+  projectFigures(doc, k);
+}
+
+/** The project's KPIs under a heading the caller has drawn: part of the whole project's PDF (project-export). */
+export function drawProjectKpis(doc: PdfDocument, k: ProjectKpis, lang: Lang): void {
+  W = words(lang);
+  doc.text(periodWords(k.period), { size: PDF_STANDARD.type.small, color: MUTED, gap: 4 });
+  projectFigures(doc, k, true);
+}
+
+/** The tiles, the table and the project's own KPIs; `inside` another document's section, its headings are subheadings. */
+function projectFigures(doc: PdfDocument, k: ProjectKpis, inside = false): void {
+  const heading = (text: string, keepWith: number) => (inside ? doc.subheading(text, { keepWith }) : doc.heading(text, { topGap: PDF_STANDARD.space.l, keepWith }));
   const tiles = k.tiles.map((x): StatTile => ({ label: kpiName(x.label), value: valueOf(x), ...(x.target !== null ? { note: lightText(x.words) } : {}), tone: LIGHT_TONE[x.light] }));
   doc.statTiles(tiles.slice(0, 4));
   doc.statTiles(tiles.slice(4));
@@ -146,14 +159,14 @@ function projectPage(doc: PdfDocument, k: ProjectKpis, first: boolean): void {
   const labels = k.trend.points.map((p) => `${pointWords(p, k.trend.kind, k.today)}${p.rebuilt ? '*' : ''}`);
   const cols: TableColumn[] = [{ header: t('KPI') }, { header: t('Now'), align: 'right', nowrap: true }, { header: W.t('Target', undefined, 'kpi'), nowrap: true }, { header: t('Light'), nowrap: true }, ...labels.map((l) => ({ header: l, align: 'right' as const, nowrap: true }))];
   const rows = k.tiles.map((x) => [kpiName(x.label), valueOf(x), targetOf(x), lightWord(x), ...x.trend.map((v) => (v === null ? '—' : shortValue(x.metric, x.unit, v)))]);
-  doc.heading(k.trend.kind === 'week' ? t('Last 12 weeks') : t('Last 6 months'), { topGap: PDF_STANDARD.space.l, keepWith: doc.tableHeight(cols, rows, { firstRows: 2 }) });
+  heading(k.trend.kind === 'week' ? t('Last 12 weeks') : t('Last 6 months'), doc.tableHeight(cols, rows, { firstRows: 2 }));
   doc.table(cols, rows, { cellColor: (r, c) => (c === 3 ? LIGHT_COLOR[k.tiles[r]!.light] : null) });
   if (k.trend.points.some((p) => p.rebuilt)) doc.text(t('* Worked out from task dates and history when the KPIs started (best effort).'), { size: PDF_STANDARD.type.small, color: MUTED, gap: 3 });
   if (k.custom.length) {
     const months = k.custom[0]!.values.map((v) => v.month);
     const ccols: TableColumn[] = [{ header: t('Own KPI') }, { header: W.t('Target', undefined, 'kpi'), nowrap: true }, { header: t('Light'), nowrap: true }, ...months.map((m) => ({ header: monthShort(m), align: 'right' as const, nowrap: true }))];
     const crows = k.custom.map((c) => [`${c.name}${c.unit ? ` (${c.unit})` : ''}`, customTarget(c), lightWord(c), ...c.values.map((v) => formatCustomValue(v.value, c.unit === '%' ? '%' : ''))]);
-    doc.heading(t('The project’s own KPIs'), { topGap: PDF_STANDARD.space.l, keepWith: doc.tableHeight(ccols, crows, { firstRows: 2 }) });
+    heading(t('The project’s own KPIs'), doc.tableHeight(ccols, crows, { firstRows: 2 }));
     doc.table(ccols, crows, { cellColor: (r, c) => (c === 2 ? LIGHT_COLOR[k.custom[r]!.light] : null) });
   }
 }

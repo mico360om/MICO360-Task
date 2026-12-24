@@ -216,6 +216,8 @@ interface Shaped {
 }
 
 const MAX_CACHE = 20_000;
+/** Laid-out paragraphs kept at most (withLayoutCache). */
+const MAX_LAYOUTS = 50_000;
 const shapeCache = new Map<string, Shaped>();
 
 function shape(key: FontKey, text: string): Shaped {
@@ -502,11 +504,40 @@ export function isolate(text: string): string {
   return `${FSI}${text}${PDI}`;
 }
 
+/** Laid-out lines kept while withLayoutCache runs (null: nothing is kept). */
+let layouts: Map<string, TextLine[]> | null = null;
+
+/**
+ * Runs `draw` keeping every paragraph's laid-out lines, so the same words set the same way are laid out once. For a
+ * long document that is measured and then drawn, more than once (a whole project's PDF); it must run synchronously.
+ */
+export function withLayoutCache<T>(draw: () => T): T {
+  const outer = layouts;
+  layouts ??= new Map();
+  try {
+    return draw();
+  } finally {
+    layouts = outer;
+  }
+}
+
 /**
  * Lay out text into visual lines. Embedded "\n" start new paragraphs (each with its
  * own direction); with `maxWidth` each paragraph is word-wrapped to that width.
  */
 export function layoutText(text: string, opts: LayoutOptions): TextLine[] {
+  if (!layouts) return layOutText(text, opts);
+  const key = `${arabicFace}|${opts.size}|${opts.bold ? 1 : 0}|${opts.maxWidth ?? ''}|${opts.direction ?? ''}|${opts.family ?? ''}|${text}`;
+  let lines = layouts.get(key);
+  if (!lines) {
+    lines = layOutText(text, opts);
+    if (layouts.size >= MAX_LAYOUTS) layouts.clear();
+    layouts.set(key, lines);
+  }
+  return [...lines];
+}
+
+function layOutText(text: string, opts: LayoutOptions): TextLine[] {
   const lines: TextLine[] = [];
   for (const para of text.replace(/\r\n?/g, '\n').split('\n')) {
     const p = prepareParagraph(para, opts);

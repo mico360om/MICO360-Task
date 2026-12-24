@@ -196,6 +196,8 @@ export interface PdfFooter {
 export type PageOrientation = 'portrait' | 'landscape';
 
 export interface PdfDocumentOptions {
+  /** Lay everything out without drawing it, to learn which page each thing falls on (pageCount); never built. */
+  measureOnly?: boolean;
   /** The footer on every page. */
   footer?: PdfFooter;
   /** Brand palette; hex strings or RGB triples. Drives headings, rules, labels and the footer. */
@@ -406,6 +408,8 @@ export class PdfDocument {
   private brandMark: { from?: RGB; to?: RGB } | null = null;
   private readonly footers = new Map<PageOrientation, FooterLayout>();
   private lastLine: LastLine | null = null;
+  /** The last main bookmark: those `inside` it go under it. */
+  private lastBookmark: PDFKit.PDFOutline | null = null;
   /** Right to left (an Arabic document): the layout is mirrored. */
   private readonly rtl: boolean;
 
@@ -528,6 +532,11 @@ export class PdfDocument {
   /** The page drawing goes on (added now if it is still waiting); nothing while a section is measured. */
   private get ink(): PDFKit.PDFDocument {
     if (this.dry) {
+      this.pending = false;
+      return SINK;
+    }
+    if (this.opts.measureOnly) {
+      if (this.pending) this.orients.push(this.orientation);
       this.pending = false;
       return SINK;
     }
@@ -883,9 +892,9 @@ export class PdfDocument {
    * The document's own title under the header (a task's, a meeting's, an inspection's): 15.5 pt,
    * with its number (a task's key) just above it in 9 pt. A long title wraps (never cut).
    */
-  documentTitle(title: string, options: { key?: string; direction?: TextDirection; size?: number } = {}): this {
-    if (options.key) this.text(options.key, { bold: true, size: 9, color: this.pal.brand, direction: 'ltr' });
-    this.text(title, { bold: true, size: Math.min(TYPE.title, Math.max(12, options.size ?? TYPE.title)), color: this.pal.ink, direction: options.direction, gap: PDF_STANDARD.space.m });
+  documentTitle(title: string, options: { key?: string; direction?: TextDirection; size?: number; align?: TextAlign } = {}): this {
+    if (options.key) this.text(options.key, { bold: true, size: 9, color: this.pal.brand, direction: 'ltr', align: options.align });
+    this.text(title, { bold: true, size: Math.min(TYPE.title, Math.max(12, options.size ?? TYPE.title)), color: this.pal.ink, direction: options.direction, align: options.align, gap: PDF_STANDARD.space.m });
     return this;
   }
 
@@ -1520,6 +1529,18 @@ export class PdfDocument {
   /** The most a block can take on a page after the first (under the running header, above the footer). */
   get pageRoom(): number {
     return this.contentBottom - CONTINUATION_TOP;
+  }
+
+  /**
+   * A bookmark (the list beside the pages in a PDF reader) to the current page, once something is drawn on it;
+   * `inside`: under the last main one. Nothing while a section is measured.
+   */
+  bookmark(title: string, options: { inside?: boolean } = {}): this {
+    if (this.dry || this.pending || this.opts.measureOnly) return this;
+    const main = (options.inside ? this.lastBookmark : null) ?? this.pdfkit.outline;
+    const item = main.addItem(title);
+    if (!options.inside) this.lastBookmark = item;
+    return this;
   }
 
   /** Go on at the top of a new page (none is added until something is drawn on it). */

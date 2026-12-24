@@ -29,10 +29,21 @@ export function formatDay(key: string | null | undefined, { weekday = false, yea
   return `${day}${d} ${(ar ? MONTHS_AR : MONTHS)[mo - 1]}${year ? ` ${m[1]}` : ''}`;
 }
 
+/** One clock per time zone: making one takes far longer than reading it. */
+const clocks = new Map<string, Intl.DateTimeFormat>();
+function clockOf(timeZone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(timeZone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    clocks.set(timeZone, clock);
+  }
+  return clock;
+}
+
 /** The wall-clock time of an instant in a time zone, 'YYYY-MM-DD HH:mm' (for Excel). */
 export function wallClock(at: Date, timeZone: string): string {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    clockOf(timeZone)
       .formatToParts(at)
       .map((p) => [p.type, p.value]),
   );

@@ -127,6 +127,29 @@ describe('ProjectDetailPage: Previous / Next project (1.22)', () => {
   });
 });
 
+describe('ProjectDetailPage: Download PDF (24 Dec 2026)', () => {
+  it('saves the whole project under the server’s name; a refusal is said in words', async () => {
+    const saved: string[] = [];
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    const base = fetch;
+    let busy = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (!String(url).endsWith('/projects/p1/export.pdf')) return base(url, init);
+      return busy
+        ? json({ error: { code: 'EXPORT_BUSY', message: 'Your last project PDF is still being made. Please wait for it to finish.' } }, 429)
+        : new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="mico-mico-platform-project.pdf"' } });
+    }));
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
+    await waitFor(() => expect(saved).toEqual(['mico-mico-platform-project.pdf']));
+    busy = true;
+    await userEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
+    expect(await screen.findByText(/Your last project PDF is still being made/)).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+  });
+});
+
 describe('ProjectDetailPage: the dashboard', () => {
   it('gives the overview: milestones, deadlines, the manager, and the next meeting', async () => {
     renderPage();

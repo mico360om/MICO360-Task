@@ -175,6 +175,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/:id/archive': 'object',
   'POST /projects/:id/image': 'object',
   'DELETE /projects/:id/image': 'object',
+  'GET /projects/:id/export.pdf': 'object', // 24 Dec 2026: the whole project as a PDF (who may see the project)
   'GET /projects/:id/progress': 'object',
   'GET /projects/:id/columns': 'object',
   'POST /projects/:id/columns': 'object',

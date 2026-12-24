@@ -3,7 +3,7 @@ import { arrange, type ItemRow, type ListRow } from './checklist-tree';
  * One task as a document: an Excel workbook (details, external contacts, checklist, comments,
  * attachments, dependencies and activity, one sheet each) or a PDF of the whole task under its project's badge.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { PDF_STANDARD, PdfDocument, hexToRgb, type GridPicture, type RGB, type TableColumn, type TextOptions } from '../../lib/pdf-document';
 import { isolate, layoutText, lineBox, type StyledRun } from '../../lib/pdf-text';
 import { printableAsStored, printableImage } from '../../lib/pdf-image';
@@ -134,6 +134,13 @@ export interface TaskExportData {
   mergedFrom?: string[];
 }
 
+/** A task of a whole project's PDF: its details with where it is in the project. */
+export interface ProjectTaskExportData extends TaskExportData {
+  id: string;
+  /** Archived when (null: not archived): marked in the project's PDF. */
+  archivedAt: Date | null;
+}
+
 export interface TaskExportContext {
   generatedAt: Date;
   timeZone: string;
@@ -149,6 +156,14 @@ export interface TaskExportContext {
 export interface TaskExportSource {
   load(taskId: string): Promise<TaskExportData | null>;
 }
+
+/** A project's tasks in full, in the order asked: read a batch at a time with their lists (never a query per task). */
+export interface ProjectTasksSource {
+  loadMany(projectId: string, taskIds: string[], maxActivity: number): Promise<ProjectTaskExportData[]>;
+}
+
+/** loadMany reads this many tasks at a time. */
+const TASKS_AT_ONCE = 25;
 
 /**
  * One stored activity entry in the website's words ("Changed priority from Normal to High", "Ticked
@@ -396,7 +411,6 @@ function priorityColors(priority: string) {
 
 export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   W = words(ctx.lang ?? 'en');
-  const { plural } = W;
   const tz = ctx.timeZone;
   const brand = hexToRgb(BRAND);
   // 1.23.11 footer (owner): the company — the project's on a site with 2+ companies, else the site's —
@@ -409,7 +423,6 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     ...(ctx.logo ? { logo: ctx.logo } : {}),
     ...(W.lang === 'ar' ? { lang: W.lang } : {}),
   });
-  const S = PDF_STANDARD.type;
 
   // Header: the project's badge (its picture, else its icon, else its initials, on its colour), name
   // and number, the company's logo; then the task's key just above its title.
@@ -423,6 +436,45 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     subtitle: [t.projectCode, t.projectNumber ? L('Project no. {number}', { number: t.projectNumber }) : null].filter((s): s is string => Boolean(s)).map(isolate).join('  ·  '),
   });
   doc.documentTitle(t.title, { key: t.key, size: titleSize(t.title, doc.pageWidth - doc.margin * 2) });
+
+  drawTaskSections(doc, t, tz);
+  return doc.build();
+}
+
+/** How small a task's title is among a project's tasks (its sections are subheadings there). */
+const PROJECT_TASK_TITLE = 12;
+
+/**
+ * One task in full inside a project's PDF: its number and title, then the task PDF's own sections, a level lower
+ * (subheadings under the task's title) and with at most `maxActivity` changes. `onTitle` runs once its title is drawn.
+ */
+export function drawTaskOfProject(doc: PdfDocument, t: ProjectTaskExportData, ctx: { timeZone: string; lang?: Lang; maxActivity: number; first: boolean; onTitle?: () => void }): void {
+  W = words(ctx.lang ?? 'en');
+  // The title is never left alone at the foot of a page: the strip and the first facts come with it.
+  if (doc.remaining < doc.textHeight(t.title, { size: PROJECT_TASK_TITLE, bold: true }) + 140) doc.pageBreak();
+  // Between two tasks on a page: a rule, so it is plain where one ends.
+  else if (!ctx.first) doc.canvas(22, (p) => p.line(0, 11, p.width, 11, THREAD, { width: 0.75 }));
+  // In an Arabic file every task starts at the right, whatever its title is written in ('left' is mirrored).
+  doc.documentTitle(t.title, { key: t.key, size: PROJECT_TASK_TITLE, ...(W.lang === 'ar' ? { align: 'left' as const } : {}) });
+  ctx.onTitle?.();
+  if (t.archivedAt) doc.statusStrip(L('Archived on {day}', { day: day(t.archivedAt, ctx.timeZone) }));
+  drawTaskSections(doc, t, ctx.timeZone, { maxActivity: ctx.maxActivity });
+}
+
+/** A task's strip and sections (details to activity). `inProject`: as part of its project's PDF, a heading level lower. */
+function drawTaskSections(doc: PdfDocument, t: TaskExportData, tz: string, inProject?: { maxActivity: number }): void {
+  const { plural } = W;
+  const S = PDF_STANDARD.type;
+  const heading = (text: string, options: { topGap?: number; keepWith?: number; aside?: string } = {}) => {
+    if (!inProject) return void doc.heading(text, options);
+    const { aside, ...rest } = options;
+    doc.subheading(aside ? `${text} · ${aside}` : text, { topGap: 7, ...rest });
+  };
+  // Under such a heading: a smaller one (the two sides of the dependencies, "Other files").
+  const under = (text: string, options: { topGap?: number; keepWith?: number }) => {
+    if (!inProject) return void doc.subheading(text, options);
+    doc.keepTogether(14 + (options.keepWith ?? 0)).text(text, { size: S.data, bold: true, color: MUTED, gap: 1, ...(W.lang === 'ar' ? { direction: 'rtl' as const } : {}) });
+  };
 
   // One slim strip: status, priority, due and progress, each in the colour scheme's tones.
   const due = day(t.dueDate, tz);
@@ -449,10 +501,11 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     .join(' · ');
   const rows = (pairs: Array<[string, string]>) => pairs.filter(([, v]) => v !== '');
   doc.section(() => {
-    doc.heading(L('Details'), { topGap: 6, keepWith: 60 });
+    // In a project's PDF the facts follow the task's own title and strip at once, and the project isn't said again.
+    if (!inProject) heading(L('Details'), { topGap: 6, keepWith: 60 });
     doc.keyValueColumns(
       rows([
-        [L('Project'), t.projectName],
+        [L('Project'), inProject ? '' : t.projectName],
         [L('Assignees'), names(t.assignees) || L('Unassigned')],
         [L('Watchers'), names(t.watchers)],
         [L('Tags'), names(t.tags)],
@@ -476,7 +529,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   if (t.fields?.length) {
     const half = Math.ceil(t.fields.length / 2);
     doc.section(() => {
-      doc.heading(L('Task fields'), { keepWith: 40 });
+      heading(L('Task fields'), { keepWith: 40 });
       doc.keyValueColumns(t.fields!.slice(0, half), t.fields!.slice(half));
     });
   }
@@ -498,7 +551,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const contactHeight = (c: ExternalContactFields) => contactLines(c).reduce((h, { text, ...l }) => h + doc.textHeight(text, l), 0) + 4;
   if (t.externalContacts.length) {
     doc.section(() => {
-      doc.heading(L('Guests'), { keepWith: contactHeight(t.externalContacts[0]!) });
+      heading(L('Guests'), { keepWith: contactHeight(t.externalContacts[0]!) });
       for (const c of t.externalContacts) {
         doc.keepTogether(contactHeight(c));
         const lines = contactLines(c);
@@ -512,7 +565,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const paragraphs = description ? description.split('\n') : [];
   if (paragraphs.length) {
     doc.section(() => {
-      doc.heading(L('Description'), { keepWith: opening(paragraphs[0]!, S.body) });
+      heading(L('Description'), { keepWith: opening(paragraphs[0]!, S.body) });
       for (const para of paragraphs) doc.text(para);
     });
   }
@@ -523,7 +576,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     const leaves = t.checklist.filter(isLeaf);
     const checked = L('{done} of {total} done', { done: leaves.filter((c) => c.done).length, total: leaves.length });
     doc.section(() => {
-      doc.heading(L('Checklist'), { keepWith: noteHeight(checked) + opening(t.checklist[0]!.text, S.body), aside: checked });
+      heading(L('Checklist'), { keepWith: noteHeight(checked) + opening(t.checklist[0]!.text, S.body), aside: checked });
       for (const group of checklistGroups(t.checklist)) {
         if (group.title !== null) doc.keepTogether(noteHeight(group.label) + opening(group.items[0]?.text ?? '', S.body)).text(group.label, { size: S.data, bold: true, gap: 1 });
         for (const c of group.items) doc.checkItem(c.text, c.done, { indent: Math.min(c.depth ?? 0, CHECKLIST_PDF_LEVELS) * 14 });
@@ -536,7 +589,7 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   const commentStart = 28;
   if (t.comments.length) {
     doc.section(() => {
-      doc.heading(L('Comments'), { keepWith: commentStart });
+      heading(L('Comments'), { keepWith: commentStart });
       for (const { comment: c, depth } of commentThreads(t.comments)) {
         const inset = Math.min(depth, 3) * 16;
         const bar = depth > 0 ? THREAD : undefined;
@@ -566,10 +619,10 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
     const files = shown.length ? L('{files} · {pictures} shown', { files: fileCount, pictures: plural(shown.length, { one: '{count} picture', other: '{count} pictures' }) }) : fileCount;
     const firstFiles = shown.length ? doc.imageGridFirstRowHeight(shown) : doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 });
     doc.section(() => {
-      doc.heading(L('Attachments'), { keepWith: firstFiles, aside: files });
+      heading(L('Attachments'), { keepWith: firstFiles, aside: files });
       doc.imageGrid(shown);
       if (listed.length) {
-        if (shown.length) doc.subheading(L('Other files'), { topGap: 2, keepWith: doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 }) });
+        if (shown.length) under(L('Other files'), { topGap: 2, keepWith: doc.tableHeight(fileCols, listed, { wide: 0, firstRows: 2 }) });
         doc.table(fileCols, listed, { wide: 0 });
       }
     });
@@ -584,9 +637,9 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   ].map((s) => ({ ...s, keep: { topGap: 2, keepWith: s.rows.length ? doc.tableHeight(linkCols, s.rows, { wide: 2, firstRows: 2 }) : 16 } }));
   if (sides.some((s) => s.rows.length > 0)) {
     doc.section(() => {
-      doc.heading(L('Dependencies'), { keepWith: doc.subheadingRoom(sides[0]!.keep) });
+      heading(L('Dependencies'), { keepWith: doc.subheadingRoom(sides[0]!.keep) });
       for (const side of sides) {
-        doc.subheading(side.label, side.keep);
+        under(side.label, side.keep);
         if (side.rows.length) doc.table(linkCols, side.rows, { wide: 2 });
         else none(side.empty);
       }
@@ -594,123 +647,143 @@ export function taskPdf(t: TaskExportData, ctx: TaskExportContext): Buffer {
   }
 
   // Activity: the latest changes, newest first.
-  const latest = [...t.activity].reverse().sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MAX_ACTIVITY);
+  const latest = [...t.activity].reverse().sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, inProject?.maxActivity ?? MAX_ACTIVITY);
   const changeCols: TableColumn[] = [{ header: L('When') }, { header: L('Who') }, { header: L('What') }];
   const changes = latest.map((a) => [dt(a.at, tz), a.who, describeActivity(a.action, a.meta)]);
   if (changes.length) {
     const earlier = Math.max(t.activityTotal ?? 0, t.activity.length) - latest.length;
     doc.section(() => {
-      doc.heading(L('Activity'), { keepWith: doc.tableHeight(changeCols, changes, { wide: 2, firstRows: 2 }), aside: L('Newest first') });
+      heading(L('Activity'), { keepWith: doc.tableHeight(changeCols, changes, { wide: 2, firstRows: 2 }), aside: L('Newest first') });
       doc.table(changeCols, changes, { wide: 2 });
       if (earlier > 0) doc.spacer(3).text(plural(earlier, { one: '{count} earlier change not shown', other: '{count} earlier changes not shown' }), { size: S.small, color: MUTED });
     });
   }
-  return doc.build();
 }
 
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
 
-const personName = (u: { firstName: string | null; lastName: string | null; username: string } | null | undefined): string =>
+export const personName = (u: { firstName: string | null; lastName: string | null; username: string } | null | undefined): string =>
   u ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.username : 'Someone';
 
 /** Everything a task export shows, read in one go (deleted comments, tasks and meetings left out). */
-export function createPrismaTaskExportSource(prisma: PrismaClient, timeZone: string, now: () => Date = () => new Date()): TaskExportSource {
+export function createPrismaTaskExportSource(prisma: PrismaClient, timeZone: string, now: () => Date = () => new Date()): TaskExportSource & ProjectTasksSource {
   const person = { select: { firstName: true, lastName: true, username: true } } as const;
   const live = { deletedAt: null, project: { is: { deletedAt: null } } } as const;
   const link = { id: true, key: true, title: true, column: { select: { name: true } } } as const;
+  const include = {
+    project: { select: { name: true, code: true, number: true, color: true, icon: true, imageUrl: true } },
+    column: { select: { name: true, category: true } },
+    createdBy: person,
+    meeting: { select: { id: true, title: true, startAt: true, deletedAt: true } },
+    assignees: { include: { user: person } },
+    watchers: { include: { user: person } },
+    tags: { include: { tag: { select: { name: true } } } },
+    // 1.23.3: the live checklists and items, arranged (titles, levels, the real to-do items).
+    checklistLists: { where: { deletedAt: null } },
+    checklist: { where: { deletedAt: null } },
+    externalContacts: { orderBy: { position: 'asc' }, select: { name: true, company: true, designation: true, email: true, phone: true, remarks: true } },
+    // 1.24: its categories.
+    categories: { select: { category: { select: { name: true, position: true } } } },
+    // Custom task fields: its values of live fields.
+    fieldValues: { where: { field: { archivedAt: null } }, include: { field: true } },
+    // Linked tasks that are deleted, or in a deleted project, are left out.
+    dependencies: { where: { dependsOn: live }, include: { dependsOn: { select: link } } },
+    dependedOnBy: { where: { task: live }, include: { task: { select: link } } },
+    attachments: { orderBy: { createdAt: 'asc' }, include: { uploadedBy: person } },
+    comments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, include: { user: person } },
+    _count: { select: { activities: true } },
+  } as const satisfies Prisma.TaskInclude;
+  /** The latest `take` changes (shown oldest first); the count says how many there are in all. */
+  const withActivity = (take: number) => ({ ...include, activities: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, include: { user: person } } }) satisfies Prisma.TaskInclude;
+  type Row = Prisma.TaskGetPayload<{ include: ReturnType<typeof withActivity> }>;
+  /** Who can be @mentioned: the people who can open the project's tasks (as when a comment was written). */
+  const mentionableOf = async (projectId: string) =>
+    (await prisma.user.findMany({ where: { id: { in: await projectAudienceIds(prisma, projectId) } }, select: { username: true } })).map((u) => u.username);
+  const mentions = (t: Row) => t.comments.some((c) => c.body.includes('@'));
   const linked = (t: { id: string; key: string; title: string; column: { name: string } }): TaskExportLink => ({ id: t.id, key: t.key, title: t.title, status: t.column.name });
+  function toData(t: Row, mentionable: string[], merged: { key: string }[]): TaskExportData {
+    const rule = t.recurrenceRule as unknown as RecurrenceRule | null;
+    const done = isTaskDone({ columnCategory: t.column.category, completedAt: t.completedAt });
+    return {
+      key: t.key,
+      title: t.title,
+      description: t.description,
+      projectName: t.project.name,
+      projectCode: t.project.code,
+      projectNumber: t.project.number,
+      projectColor: t.project.color,
+      projectIcon: t.project.icon,
+      projectImageUrl: t.project.imageUrl,
+      status: t.column.name,
+      category: t.column.category,
+      priority: t.priority,
+      startDate: t.startDate,
+      dueDate: t.dueDate,
+      completedAt: t.completedAt,
+      createdAt: t.createdAt,
+      updatedAt: t.updatedAt,
+      progress: t.progress,
+      estimatedHours: t.estimatedHours,
+      actualHours: t.actualHours,
+      createdBy: personName(t.createdBy),
+      assignees: t.assignees.map((a) => personName(a.user)),
+      watchers: t.watchers.map((w) => personName(w.user)),
+      tags: t.tags.map((x) => x.tag.name),
+      repeat: rule ? recurrenceSummary(rule) : t.recurrenceParentId ? 'Part of a repeating series' : null,
+      // Never while it waits for approval (owner, 30 Oct).
+      overdue: !done && !t.approvalRequestedAt && isOverdue(t.dueDate, timeZone, now()),
+      isMilestone: t.isMilestone,
+      meeting: t.meeting && !t.meeting.deletedAt ? { id: t.meeting.id, title: t.meeting.title, startAt: t.meeting.startAt } : null,
+      externalContacts: t.externalContacts,
+      categories: t.categories.map((c) => c.category).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en')).map((c) => c.name),
+      fields: t.fieldValues
+        .sort((a, b) => a.field.position - b.field.position)
+        .map((v): [string, string] => [v.field.name, formatFieldValue(toFieldRecord(v.field), v.value)]),
+      checklist: exportChecklist(t.checklistLists as ListRow[], t.checklist as ItemRow[]),
+      blockedBy: t.dependencies.map((d) => linked(d.dependsOn)),
+      blocks: t.dependedOnBy.map((d) => linked(d.task)),
+      attachments: t.attachments.map((a) => ({
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        storageKey: a.storageKey,
+        uploadedBy: personName(a.uploadedBy),
+        uploadedAt: a.createdAt,
+      })),
+      comments: t.comments.map((c) => ({ id: c.id, parentId: c.parentId, author: personName(c.user), at: c.createdAt, body: c.body, edited: c.editedAt !== null })),
+      mentionable,
+      activity: [...t.activities].reverse().map((a) => ({ at: a.createdAt, who: personName(a.user), action: a.action, meta: a.meta })),
+      activityTotal: t._count.activities,
+      ...(merged.length ? { mergedFrom: merged.map((m) => m.key) } : {}),
+    };
+  }
   return {
     async load(taskId) {
-      const t = await prisma.task.findFirst({
-        where: { id: taskId, deletedAt: null, project: { is: { deletedAt: null } } },
-        include: {
-          project: { select: { name: true, code: true, number: true, color: true, icon: true, imageUrl: true } },
-          column: { select: { name: true, category: true } },
-          createdBy: person,
-          meeting: { select: { id: true, title: true, startAt: true, deletedAt: true } },
-          assignees: { include: { user: person } },
-          watchers: { include: { user: person } },
-          tags: { include: { tag: { select: { name: true } } } },
-          // 1.23.3: the live checklists and items, arranged (titles, levels, the real to-do items).
-          checklistLists: { where: { deletedAt: null } },
-          checklist: { where: { deletedAt: null } },
-          externalContacts: { orderBy: { position: 'asc' }, select: { name: true, company: true, designation: true, email: true, phone: true, remarks: true } },
-          // 1.24: its categories.
-          categories: { select: { category: { select: { name: true, position: true } } } },
-          // Custom task fields: its values of live fields.
-          fieldValues: { where: { field: { archivedAt: null } }, include: { field: true } },
-          // Linked tasks that are deleted, or in a deleted project, are left out.
-          dependencies: { where: { dependsOn: live }, include: { dependsOn: { select: link } } },
-          dependedOnBy: { where: { task: live }, include: { task: { select: link } } },
-          attachments: { orderBy: { createdAt: 'asc' }, include: { uploadedBy: person } },
-          comments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, include: { user: person } },
-          // The latest 500 changes (shown oldest first); the count says how many there are in all.
-          activities: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500, include: { user: person } },
-          _count: { select: { activities: true } },
-        },
-      });
+      const t = await prisma.task.findFirst({ where: { id: taskId, ...live }, include: withActivity(500) });
       if (!t) return null;
       const merged = await prisma.task.findMany({ where: { mergedIntoId: t.id }, select: { key: true }, orderBy: [{ mergedAt: 'asc' }, { key: 'asc' }] });
-      const rule = t.recurrenceRule as unknown as RecurrenceRule | null;
-      const done = isTaskDone({ columnCategory: t.column.category, completedAt: t.completedAt });
-      // Who can be @mentioned: the people who can open the task (as when the comment was written).
-      const mentionable = t.comments.some((c) => c.body.includes('@'))
-        ? (await prisma.user.findMany({ where: { id: { in: await projectAudienceIds(prisma, t.projectId) } }, select: { username: true } })).map((u) => u.username)
-        : [];
-      return {
-        key: t.key,
-        title: t.title,
-        description: t.description,
-        projectName: t.project.name,
-        projectCode: t.project.code,
-        projectNumber: t.project.number,
-        projectColor: t.project.color,
-        projectIcon: t.project.icon,
-        projectImageUrl: t.project.imageUrl,
-        status: t.column.name,
-        category: t.column.category,
-        priority: t.priority,
-        startDate: t.startDate,
-        dueDate: t.dueDate,
-        completedAt: t.completedAt,
-        createdAt: t.createdAt,
-        updatedAt: t.updatedAt,
-        progress: t.progress,
-        estimatedHours: t.estimatedHours,
-        actualHours: t.actualHours,
-        createdBy: personName(t.createdBy),
-        assignees: t.assignees.map((a) => personName(a.user)),
-        watchers: t.watchers.map((w) => personName(w.user)),
-        tags: t.tags.map((x) => x.tag.name),
-        repeat: rule ? recurrenceSummary(rule) : t.recurrenceParentId ? 'Part of a repeating series' : null,
-        // Never while it waits for approval (owner, 30 Oct).
-        overdue: !done && !t.approvalRequestedAt && isOverdue(t.dueDate, timeZone, now()),
-        isMilestone: t.isMilestone,
-        meeting: t.meeting && !t.meeting.deletedAt ? { id: t.meeting.id, title: t.meeting.title, startAt: t.meeting.startAt } : null,
-        externalContacts: t.externalContacts,
-        categories: t.categories.map((c) => c.category).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en')).map((c) => c.name),
-        fields: t.fieldValues
-          .sort((a, b) => a.field.position - b.field.position)
-          .map((v): [string, string] => [v.field.name, formatFieldValue(toFieldRecord(v.field), v.value)]),
-        checklist: exportChecklist(t.checklistLists as ListRow[], t.checklist as ItemRow[]),
-        blockedBy: t.dependencies.map((d) => linked(d.dependsOn)),
-        blocks: t.dependedOnBy.map((d) => linked(d.task)),
-        attachments: t.attachments.map((a) => ({
-          filename: a.filename,
-          mimeType: a.mimeType,
-          sizeBytes: a.sizeBytes,
-          storageKey: a.storageKey,
-          uploadedBy: personName(a.uploadedBy),
-          uploadedAt: a.createdAt,
-        })),
-        comments: t.comments.map((c) => ({ id: c.id, parentId: c.parentId, author: personName(c.user), at: c.createdAt, body: c.body, edited: c.editedAt !== null })),
-        mentionable,
-        activity: [...t.activities].reverse().map((a) => ({ at: a.createdAt, who: personName(a.user), action: a.action, meta: a.meta })),
-        activityTotal: t._count.activities,
-        ...(merged.length ? { mergedFrom: merged.map((m) => m.key) } : {}),
-      };
+      return toData(t, mentions(t) ? await mentionableOf(t.projectId) : [], merged);
+    },
+    async loadMany(projectId, taskIds, maxActivity) {
+      const out: ProjectTaskExportData[] = [];
+      let mentionable: string[] | null = null;
+      for (let i = 0; i < taskIds.length; i += TASKS_AT_ONCE) {
+        const ids = taskIds.slice(i, i + TASKS_AT_ONCE);
+        const [rows, merged] = await Promise.all([
+          prisma.task.findMany({ where: { id: { in: ids }, projectId, ...live }, include: withActivity(maxActivity) }),
+          prisma.task.findMany({ where: { mergedIntoId: { in: ids } }, select: { key: true, mergedIntoId: true }, orderBy: [{ mergedAt: 'asc' }, { key: 'asc' }] }),
+        ]);
+        const byId = new Map(rows.map((t) => [t.id, t]));
+        for (const id of ids) {
+          const t = byId.get(id);
+          if (!t) continue; // deleted or moved away since the list was read
+          if (!mentionable && mentions(t)) mentionable = await mentionableOf(projectId);
+          out.push({ ...toData(t, mentionable ?? [], merged.filter((m) => m.mergedIntoId === id)), id, archivedAt: t.archivedAt });
+        }
+      }
+      return out;
     },
   };
 }

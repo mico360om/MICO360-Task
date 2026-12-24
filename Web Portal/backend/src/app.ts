@@ -227,6 +227,7 @@ import { registerSiteAlertRoutes } from './modules/site-alerts/site-alerts-route
 import type { SiteAlerts } from './modules/site-alerts/site-alerts-service';
 import { registerDashboardRoutes } from './modules/dashboard/dashboard-routes';
 import { registerHealthRoutes } from './modules/project-health/health-routes';
+import { registerProjectExportRoutes, type ProjectExportRouteDeps } from './modules/project-export/project-export-routes';
 import { registerAiProjectRoutes, type AiProjectsRouteDeps } from './modules/ai-projects/ai-projects-routes';
 import type { ProjectHealthService } from './modules/project-health/health-service';
 import type { PrioritiesService } from './modules/dashboard/priorities-service';
@@ -479,6 +480,8 @@ export interface AppDeps extends AuthRouteDeps {
   reportService?: ReportService;
   /** Reads a task with everything its Excel / PDF export shows. */
   taskExportSource?: TaskExportSource;
+  /** The whole project as a PDF (24 Dec 2026): GET /projects/:id/export.pdf. Absent: no such route. */
+  projectExport?: Pick<ProjectExportRouteDeps, 'source' | 'tasks' | 'render' | 'meetings' | 'filesPerMinute'>;
   /** Reads an attached file's stored bytes by its storage key, so a task's PDF shows its pictures. */
   readAttachment?: (storageKey: string) => Promise<Buffer | null>;
   /** Makes a small picture a PDF can print (a JPEG thumbnail) from a stored one: a task PDF's pictures. */
@@ -1203,6 +1206,27 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           fitProjectImage: deps.fitProjectImage,
           // companies: the task's project's company on its PDF (MC1 Task 14).
           pdfBrand: brands ? (taskId) => brands.task(taskId) : undefined,
+        });
+      }
+      if (deps.projectExport) {
+        const activity = deps.activityService;
+        await registerProjectExportRoutes(api, {
+          ...deps.projectExport,
+          guard,
+          canViewProject,
+          canViewTask,
+          // The same meeting check as a task's own PDF.
+          canViewMeeting: deps.taskMeeting?.canView ?? canViewMeetingQuietly,
+          recentActivity: activity ? (projectId, limit) => activity.listRecent(limit, [projectId]) : undefined,
+          userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
+          timeZone: deps.appConfig?.timeZone ?? 'Asia/Muscat',
+          readAttachment: deps.readAttachment,
+          pictureThumbnail: deps.pictureThumbnail,
+          readProjectImage: deps.readProjectImage,
+          printableProjectImage: deps.printableProjectImage,
+          fitProjectImage: deps.fitProjectImage,
+          pdfBrand: brands ? (projectId) => brands.project(projectId) : undefined,
+          audit: deps.auditService,
         });
       }
       if (deps.memberService) {
