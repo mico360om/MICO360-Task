@@ -41,7 +41,7 @@ describe('the “no room” notice on a meeting page', () => {
 
   it('stage 1b: a booking waiting for an administrator says Pending approval', () => {
     render(<RoomClashNotice meeting={meeting({ roomBooking: { status: 'PENDING', clashNote: null } })} onPick={() => {}} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Pending approval: Room 1 · HQ is held for this meeting until an administrator approves it.');
+    expect(screen.getByRole('status')).toHaveTextContent('Pending approval: Room 1 · HQ is held for this meeting until a manager or administrator approves it.');
     expect(screen.queryByRole('button')).toBeNull();
   });
 

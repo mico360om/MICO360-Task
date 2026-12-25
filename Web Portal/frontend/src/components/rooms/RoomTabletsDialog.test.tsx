@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -141,5 +141,26 @@ describe('Door screens: the Room Display app download', () => {
     renderDialog();
     await screen.findByRole('listitem', { name: 'North door' });
     expect(screen.queryByRole('link', { name: /Room Display app/ })).toBeNull();
+  });
+});
+
+describe('A screen waiting to be paired (video findings, Dec 2026)', () => {
+  afterEach(() => vi.useRealTimers());
+  const reads = () => sent.filter((c) => c.method === 'GET' && c.path === '/admin/room-tablets').length;
+
+  it('shows Online by itself soon after the tablet pairs, then stops asking so often', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    tablets = [row('t1', 'North door', 'WAITING')];
+    const view = renderDialog();
+    expect(await screen.findByRole('listitem', { name: 'North door' })).toHaveTextContent('Waiting to be paired');
+    tablets = [row('t1', 'North door', 'ONLINE')];
+    await vi.advanceTimersByTimeAsync(5_500);
+    await waitFor(() => expect(screen.getByRole('listitem', { name: 'North door' })).toHaveTextContent('Online'));
+    const paired = reads();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(reads()).toBe(paired);
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads()).toBe(paired);
   });
 });

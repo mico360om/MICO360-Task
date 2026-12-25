@@ -899,7 +899,7 @@
   "email|Your report is ready: {name}": "email|Your report is ready: {name}",
   "Emails to this address are blocked (an earlier email bounced or was marked as spam). Check the address.": "Emails to this address are blocked (an earlier email bounced or was marked as spam). Check the address.",
   "Employee appreciations": "Employee appreciations",
-  "End early isn’t turned on for this room.": "End early isn’t turned on for this room.",
+  "End now isn’t turned on for this room.": "End now isn’t turned on for this room.",
   "Ended early": "Ended early",
   "Ended early at {time}": "Ended early at {time}",
   "English translation": "English translation",

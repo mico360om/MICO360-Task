@@ -6,6 +6,7 @@ import { roomsApi, ROOMS_KEY, type PendingBooking } from '../api/rooms';
 import { problemText } from '../components/company/company-admin';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -138,6 +139,8 @@ export function RoomApprovalsPage() {
   const api = roomsApi(apiClient);
   const list = useQuery({ queryKey: APPROVALS_KEY, queryFn: () => api.admin.approvals() });
   const [declining, setDeclining] = useState<string[] | null>(null);
+  // "Approve all" asks first (video findings, Dec 2026): the bookings listed when it was pressed.
+  const [approvingAll, setApprovingAll] = useState<string[] | null>(null);
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   // A decision changes the room's hold and the linked meeting's "Pending approval" notice.
@@ -150,6 +153,7 @@ export function RoomApprovalsPage() {
     mutationFn: (input: { ids: string[]; decision: 'approve' | 'decline'; reason?: string }) => api.admin.decide(input),
     onSuccess: () => {
       setDeclining(null);
+      setApprovingAll(null);
       setReason('');
       done();
     },
@@ -162,10 +166,10 @@ export function RoomApprovalsPage() {
         title={tx('Room approvals')}
         learn="rooms"
         learnFor="admins"
-        subtitle={tx('Bookings of rooms that need an administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined.')}
-        actions={rows.length > 1 ? <Button onClick={() => decide.mutate({ ids: rows.map((r) => r.id), decision: 'approve' })} loading={decide.isPending && !declining}>{tx('Approve all {count}', { count: rows.length })}</Button> : undefined}
+        subtitle={tx('Bookings of rooms that need a manager’s or administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined.')}
+        actions={rows.length > 1 ? <Button onClick={() => { decide.reset(); setApprovingAll(rows.map((r) => r.id)); }} disabled={decide.isPending}>{tx('Approve all {count}', { count: rows.length })}</Button> : undefined}
       />
-      {decide.isError && !declining ? (
+      {decide.isError && !declining && !approvingAll ? (
         <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
           {problemText(decide.error, tx('Couldn’t save the decision. Please try again.'))}
         </p>
@@ -192,6 +196,23 @@ export function RoomApprovalsPage() {
           ))}
         </ul>
       )}
+      {approvingAll ? (
+        <ConfirmDialog
+          title={plural(approvingAll.length, { one: 'Approve {count} booking?', other: 'Approve all {count} bookings?' })}
+          confirmLabel={tx('Approve all')}
+          keepLabel={tx('Cancel')}
+          tone="primary"
+          busy={decide.isPending}
+          error={decide.isError ? problemText(decide.error, tx('Couldn’t save the decision. Please try again.')) : null}
+          onConfirm={() => decide.mutate({ ids: approvingAll, decision: 'approve' })}
+          onClose={() => {
+            setApprovingAll(null);
+            decide.reset();
+          }}
+        >
+          {tx('Are you sure? Every booking waiting here will be approved, and the organizers will be told.')}
+        </ConfirmDialog>
+      ) : null}
       {declining ? (
         <RoomFormDialog
           title={tx('Decline the booking')}

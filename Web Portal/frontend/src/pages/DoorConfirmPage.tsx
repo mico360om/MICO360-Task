@@ -10,7 +10,7 @@ import { Phrase } from '../components/portal/Phrase';
 import { doorMessage } from '../components/rooms/door/door-messages';
 import type { DoorAction } from '../api/rooms';
 
-const ACTION_WORDS: Partial<Record<DoorAction, string>> = { BOOK_NOW: msg('Book now'), CHECK_IN: msg('Check in'), END_EARLY: msg('End early'), EXTEND: msg('Extend') };
+const ACTION_WORDS: Partial<Record<DoorAction, string>> = { BOOK_NOW: msg('Book now'), CHECK_IN: msg('Check in'), END_EARLY: msg('End now'), EXTEND: msg('Extend') };
 
 /**
  * 1.28 Meeting rooms stage 1b: the page a door screen's QR code opens on a signed-in phone — "Check in to Room 3 ·

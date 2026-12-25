@@ -122,6 +122,27 @@ describe('Room approvals', () => {
     expect(card.textContent).toContain('Private');
     expect(screen.getByRole('link', { name: 'Site review' }).getAttribute('href')).toBe('/meetings/m1');
   });
+
+  it('Approve all asks first, naming the number: Cancel changes nothing, the answer approves them all', async () => {
+    rowsToSend = [ROW, { ...ROW, id: 'b2', title: 'Northwind call' }, { ...ROW, id: 'b3', title: 'Contoso review' }];
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve all 3' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve all 3 bookings?' });
+    expect(ask).toHaveTextContent('Are you sure?');
+    expect(posted).toEqual([]);
+    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(posted).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Approve all 3' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Approve all' }));
+    await waitFor(() => expect(posted.map((p) => p.body)).toEqual([{ ids: ['b1', 'b2', 'b3'], decision: 'approve' }]));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('says a manager or an administrator approves', async () => {
+    renderPage();
+    expect(await screen.findByText(/^Bookings of rooms that need a manager’s or administrator’s approval\./)).toBeInTheDocument();
+  });
 });
 
 /** Learn this feature (owner, Dec 2026): which module the page's link asks for. */

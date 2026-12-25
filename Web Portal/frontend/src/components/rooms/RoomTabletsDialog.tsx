@@ -18,6 +18,9 @@ const STATE: Record<TabletRow['state'], { word: string; tone: 'success' | 'warni
   OFFLINE: { word: msg('Offline'), tone: 'warning' },
   REVOKED: { word: msg('Turned off'), tone: 'neutral' },
 };
+/** While a screen waits to be paired its row is read this often, so it turns Online by itself (else every 30 s). */
+const WAITING_READ_MS = 5_000;
+const READ_MS = 30_000;
 /** Text with one element in it: the parts before and after the `{name}` value. */
 const around = (text: (hole: string) => string) => text('\u0000').split('\u0000') as [string, string?];
 const stamp = (iso: string | null) => (iso ? new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso)) : '—');
@@ -127,7 +130,11 @@ export function RoomTabletsDialog({ room, onClose }: { room: AdminRoom; onClose:
   const qc = useQueryClient();
   const api = roomsApi(apiClient);
   const key = [...ROOMS_KEY, 'tablets', room.id];
-  const list = useQuery({ queryKey: key, queryFn: () => api.admin.tablets(room.id), refetchInterval: 30_000 });
+  const list = useQuery({
+    queryKey: key,
+    queryFn: () => api.admin.tablets(room.id),
+    refetchInterval: (q) => (q.state.data?.some((t) => t.state === 'WAITING') ? WAITING_READ_MS : READ_MS),
+  });
   const [name, setName] = useState('');
   const [code, setCode] = useState<{ name: string; code: string; expiresAt: string } | null>(null);
   const [hideOff, setHideOff] = useState(true);

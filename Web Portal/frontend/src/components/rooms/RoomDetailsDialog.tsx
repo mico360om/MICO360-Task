@@ -129,7 +129,7 @@ export function RoomDetailsDialog({ roomId, name, onClose }: { roomId: string; n
                   </Fact>
                   <Fact label={t('Who can book')}>
                     <bdi>{room.whoCanBook}</bdi>
-                    {room.needsApproval ? ` · ${t('needs an administrator’s approval')}` : ''}
+                    {room.needsApproval ? ` · ${t('needs a manager’s or administrator’s approval')}` : ''}
                   </Fact>
                   <Fact label={t('Facilities')}>{room.equipment.length ? <FacilityChips items={room.equipment} className="mt-1" /> : t('None listed')}</Fact>
                 </dl>

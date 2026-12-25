@@ -128,7 +128,7 @@ export function RoomPicker({
       ) : null}
       {needsApproval ? (
         <p id={approvalId} className="text-xs font-medium text-warning">
-          {t('This room needs an administrator’s approval. The booking holds the room until then.')}
+          {t('This room needs a manager’s or administrator’s approval. The booking holds the room until then.')}
         </p>
       ) : null}
       {chosen ? <RoomPreviewCard room={chosen} /> : null}

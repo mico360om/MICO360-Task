@@ -63,7 +63,7 @@
   "Delete a digit": "حذف رقم",
   "Door screen templates": "قوالب شاشات الأبواب",
   "Duration": "المدة",
-  "End early isn’t turned on for this room.": "الإنهاء المبكر غير مفعّل لهذه القاعة.",
+  "End now isn’t turned on for this room.": "«إنهاء الآن» غير مفعّل لهذه القاعة.",
   "End now": "إنهاء الآن",
   "Ends in {time}": "ينتهي خلال {time}",
   "Every room uses {template} unless it has its own below.": "تستخدم كل القاعات {template} ما لم يكن لها قالب خاص أدناه.",

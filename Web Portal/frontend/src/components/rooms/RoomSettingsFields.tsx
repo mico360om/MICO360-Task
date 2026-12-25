@@ -126,7 +126,7 @@ export function WhoMayBookFields({ value, onChange }: FieldsProps) {
         ) : null}
       </fieldset>
       <div className="border-t border-line pt-1">
-        <SwitchRow id={`${id}-appr`} on={value.needsApproval} onChange={() => set({ needsApproval: !value.needsApproval })} label={t('Bookings need an administrator’s approval')} hint={t('The room is held until an administrator approves. Administrators’ own bookings never wait.')} />
+        <SwitchRow id={`${id}-appr`} on={value.needsApproval} onChange={() => set({ needsApproval: !value.needsApproval })} label={t('Bookings need a manager’s or administrator’s approval')} hint={t('The room is held until a manager or administrator approves. Administrators’ own bookings never wait.')} />
       </div>
     </>
   );
@@ -213,7 +213,7 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
 const DOOR_ACTIONS = [
   ['doorBookNow', msg('Book now'), msg('Book the free room at the door for 15, 30 or 60 minutes.')],
   ['doorCheckIn', msg('Check in'), msg('People check in at the door; the room is freed if nobody does.')],
-  ['doorEndEarly', msg('End early'), msg('Free the room when a meeting finishes early.')],
+  ['doorEndEarly', msg('End now'), msg('Free the room when a meeting finishes early.')],
   ['doorExtend', msg('Extend'), msg('Add 15 or 30 minutes when the room is free after.')],
 ] as const;
 

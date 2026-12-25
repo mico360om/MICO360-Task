@@ -421,7 +421,7 @@ Merged from the lane glossaries (glossary-b1 … glossary-g, now removed): a ter
 | Book now | احجز الآن | walk-in booking |
 | Book {length} / Book until {time} | احجز {length} / احجز حتى {time} | |
 | Extend +{m} | تمديد +{m} | |
-| End now / End early | إنهاء الآن / إنهاء مبكر | |
+| End now | إنهاء الآن | |
 | Next 7 days | الأيام السبعة القادمة | |
 | Room PIN | رمز PIN الخاص بالقاعات | PIN stays Latin |
 | Pairing code / Pair this screen | رمز الربط / ربط هذه الشاشة | |
@@ -473,7 +473,7 @@ Merged from the lane glossaries (glossary-b1 … glossary-g, now removed): a ter
 | Make it a task | تحويلها إلى مهمة | Action Item note |
 | Pending approval | بانتظار الموافقة | |
 | Private (booking) | خاص | |
-| Book now / End early / Extend | احجز الآن / إنهاء مبكر / تمديد | door screen buttons |
+| Book now / End now / Extend | احجز الآن / إنهاء الآن / تمديد | door screen buttons |
 | Pairing code | رمز الإقران | |
 | Health (project) Green / Amber / Red | الصحة: أخضر / أصفر / أحمر | |
 | Appreciation manager | مدير التقديرات | |

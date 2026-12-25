@@ -12,7 +12,7 @@ import { rolesSatisfying } from '../auth/company-manager';
  * 3 Dec: each person chooses 4–6 digits, everyone starts with 1234, not unique — at the door the person taps their
  * name from the booking's people, then types their PIN; Book now needs no PIN), door
  * screens (a tablet or any browser) paired to one room with a one-time code, what the door shows, the door
- * actions (Book now, Check in, End early, Extend) with the room's way of telling who is at the door (PIN,
+ * actions (Book now, Check in, End now, Extend) with the room's way of telling who is at the door (PIN,
  * anyone, or a QR code confirmed on a signed-in phone), and the sweep that runs every minute (undecided
  * bookings declined at their start, rooms nobody checked in to released, drafts holding a room reminded,
  * screens gone quiet reported to the administrators).
@@ -854,7 +854,7 @@ export function createDoor(deps: DoorDeps) {
     if (!current) throw new ConflictError('Nothing is booked in the room now.', 'NOTHING_NOW');
 
     if (input.action === 'END_EARLY') {
-      if (!s.door.endEarly) throw new ForbiddenError('End early isn’t turned on for this room.');
+      if (!s.door.endEarly) throw new ForbiddenError('End now isn’t turned on for this room.');
       const who = await identify(bookingPeople(current), await offeredFor(current));
       // Several doors (Dec 2026): pressed at two doors at once, only one counts — the other is told plainly.
       const ended = await prisma.roomBooking.updateMany({ where: { id: current.id, status: { in: [...HOLDING] } }, data: { status: 'ENDED_EARLY', freedAt: t } });
@@ -1019,7 +1019,7 @@ export function createDoor(deps: DoorDeps) {
     return { token, url: `${deps.appUrl.replace(/\/$/, '')}/door/confirm/${token}`, expiresAt: expiresAt.toISOString() };
   }
 
-  const ACTION_WORDS: Record<DoorAction, string> = { BOOK_NOW: 'Book now', CHECK_IN: 'Check in', END_EARLY: 'End early', EXTEND: 'Extend' };
+  const ACTION_WORDS: Record<DoorAction, string> = { BOOK_NOW: 'Book now', CHECK_IN: 'Check in', END_EARLY: 'End now', EXTEND: 'Extend' };
 
   async function loadRequest(token: string) {
     const r = token.length >= 20 && token.length <= 64 ? await prisma.roomDoorRequest.findUnique({ where: { id: sha256(token) }, include: { tablet: true } }) : null;

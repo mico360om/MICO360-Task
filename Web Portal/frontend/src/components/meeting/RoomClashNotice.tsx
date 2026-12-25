@@ -15,9 +15,9 @@ export function RoomClashNotice({ meeting, onPick }: { meeting: Meeting; onPick:
       <div role="status" className="mb-4 rounded-lg bg-ground px-3 py-2 text-sm text-ink">
         <span className="font-semibold">{t('Pending approval:')}</span>{' '}
         {meeting.room?.label ? (
-          t('{room} is held for this meeting until an administrator approves it.', { room: meeting.room.label })
+          t('{room} is held for this meeting until a manager or administrator approves it.', { room: meeting.room.label })
         ) : (
-          t('the room is held for this meeting until an administrator approves it.')
+          t('the room is held for this meeting until a manager or administrator approves it.')
         )}
       </div>
     );

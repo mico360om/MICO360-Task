@@ -11,7 +11,7 @@ const PIN_KEY = [...ROOMS_KEY, 'pin'] as const;
 
 /**
  * 1.28 Meeting rooms (owner change 3 Dec): Rooms → Your room PIN. At a room's door screen people tap their name,
- * then type this PIN (Check in, End early, Extend). Everyone starts with 1234; anyone may choose their own 4 to 6
+ * then type this PIN (Check in, End now, Extend). Everyone starts with 1234; anyone may choose their own 4 to 6
  * digits (typed twice, with Show the digits), or go back to 1234. Compact: it sits in the Rooms page's side column. The rooms are for internal use only, so it is kept simple.
  */
 export function RoomPinCard() {
@@ -65,7 +65,7 @@ export function RoomPinCard() {
         <h2 id="room-pin-title" className="font-display text-base font-bold text-ink">
           {t('Your room PIN')}</h2>
       </div>
-      <p className="mt-1 text-xs text-ink-2">{t('At a room’s door screen, tap your name, then type this PIN to check in, end early or extend.')}</p>
+      <p className="mt-1 text-xs text-ink-2">{t('At a room’s door screen, tap your name, then type this PIN to check in, end now or extend.')}</p>
       <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${!status.isLoading && !isDefault ? 'bg-success-soft text-success' : 'bg-ground text-ink'}`} role="status">
         {status.isLoading ? t('Loading…') : isDefault ? t('You’re using the starting PIN 1234.') : t('You chose your own PIN.')}
         {saved ? ` ${t('Saved.')}` : ''}

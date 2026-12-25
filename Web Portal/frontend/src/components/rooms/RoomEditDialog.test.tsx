@@ -125,7 +125,7 @@ describe('Add room / Edit room (1.29)', () => {
     const summary = dialog.querySelector('[data-room-summary]')!;
     expect(summary).toHaveTextContent('Boardroom · 12 seats · Boardroom style · Contoso + Fabrikam');
     await user.click(within(dialog).getByRole('tab', { name: 'Who can book' }));
-    await user.click(within(dialog).getByRole('switch', { name: 'Bookings need an administrator’s approval' }));
+    await user.click(within(dialog).getByRole('switch', { name: 'Bookings need a manager’s or administrator’s approval' }));
     expect(summary).toHaveTextContent('Boardroom · 12 seats · Boardroom style · Contoso + Fabrikam · needs approval');
   });
 
@@ -239,7 +239,7 @@ describe('Add room / Edit room (1.29)', () => {
     const user = userEvent.setup();
     const { dialog } = renderDialog(existing);
     await user.click(within(dialog).getByRole('tab', { name: 'Door screen' }));
-    for (const name of ['Book now', 'Check in', 'End early', 'Extend']) expect(within(dialog).getByRole('switch', { name })).toHaveAccessibleDescription(/\w/);
+    for (const name of ['Book now', 'Check in', 'End now', 'Extend']) expect(within(dialog).getByRole('switch', { name })).toHaveAccessibleDescription(/\w/);
     expect(within(within(dialog).getByRole('group', { name: 'How people say who they are at the door' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).closest('label')!.textContent)).toEqual([
       expect.stringMatching(/^Name and PIN/),
       expect.stringMatching(/^QR code/),

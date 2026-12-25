@@ -19,7 +19,7 @@ const KNOWN = [
   msg('Check in isn’t turned on for this room.'),
   msg('There is nothing to check in to now.'),
   msg('Nothing is booked in the room now.'),
-  msg('End early isn’t turned on for this room.'),
+  msg('End now isn’t turned on for this room.'),
   msg('This meeting already ended.'),
   msg('This booking already ended.'),
   msg('Extend isn’t turned on for this room.'),

@@ -82,10 +82,10 @@ describe('the Room picker', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Room 1 · HQ is booked at this time (Booked 10:00 AM–11:00 AM) — pick another time or room.');
   });
 
-  it('QA: picking a room that needs an administrator’s approval says so under the picker', async () => {
+  it('QA: picking a room that needs a manager’s or administrator’s approval says so under the picker', async () => {
     list = [room({ id: 'r1', name: 'Room 1', needsApproval: true })];
     renderPicker({ value: 'r1' });
-    const hint = await screen.findByText('This room needs an administrator’s approval. The booking holds the room until then.');
+    const hint = await screen.findByText('This room needs a manager’s or administrator’s approval. The booking holds the room until then.');
     expect((await screen.findByLabelText('Room')).getAttribute('aria-describedby')).toBe(hint.id);
   });
 

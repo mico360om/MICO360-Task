@@ -215,7 +215,7 @@ describe('Admin › Rooms (1.28)', () => {
     await user.type(within(dialog).getByLabelText('Longest booking (minutes)'), '120');
     await user.type(within(dialog).getByLabelText('Book up to (days ahead)'), '30');
     await openTab(user, dialog, 'Who can book');
-    await user.click(within(dialog).getByRole('switch', { name: 'Bookings need an administrator’s approval' }));
+    await user.click(within(dialog).getByRole('switch', { name: 'Bookings need a manager’s or administrator’s approval' }));
     await openTab(user, dialog, 'Door screen');
     await user.click(within(dialog).getByRole('switch', { name: 'Check in' }));
     await user.click(within(dialog).getByRole('radio', { name: /QR code/ }));

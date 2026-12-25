@@ -423,7 +423,7 @@ export function BookRoomDialog({
       ) : null}
       {room.needsApproval ? (
         <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
-          {t('This room needs an administrator’s approval. The booking holds the room until then.')}</p>
+          {t('This room needs a manager’s or administrator’s approval. The booking holds the room until then.')}</p>
       ) : null}
       <p className="text-xs text-ink-2">
         {zoneNote(tz)}

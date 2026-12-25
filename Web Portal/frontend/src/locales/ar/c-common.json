@@ -47,7 +47,7 @@
   "Switch": "تبديل",
   "Template": "القالب",
   "Template name": "اسم القالب",
-  "This room needs an administrator’s approval. The booking holds the room until then.": "تحتاج هذه القاعة إلى موافقة مسؤول النظام. يبقى الحجز قائمًا حتى ذلك الحين.",
+  "This room needs a manager’s or administrator’s approval. The booking holds the room until then.": "تحتاج هذه القاعة إلى موافقة مدير أو مسؤول النظام. يبقى الحجز قائمًا حتى ذلك الحين.",
   "Which meetings?": "أي الاجتماعات؟",
   "Writing…": "جارٍ الكتابة…",
   "action|Start": "بدء",
