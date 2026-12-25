@@ -614,7 +614,14 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
           const at = c.publishedAt ?? now();
           const fileIds = new Map(keepIds);
           let filePosition = ((await tx.trainingFile.findFirst({ where: { courseId }, orderBy: [{ position: 'desc' }], select: { position: true } }))?.position ?? -1) + 1;
-          for (const f of toCreate) fileIds.set(f.name, (await tx.trainingFile.create({ data: { courseId, ...f.file, position: filePosition++, starter: true }, select: { id: true } })).id);
+          // In one go: a revision can bring hundreds of pictures, and this transaction has a time limit. Found again by
+          // their storage keys, which are new and different for every copied file.
+          if (toCreate.length) {
+            await tx.trainingFile.createMany({ data: toCreate.map((f) => ({ courseId, ...f.file, position: filePosition++, starter: true })) });
+            const created = await tx.trainingFile.findMany({ where: { courseId, storageKey: { in: toCreate.map((f) => f.file.storageKey) } }, select: { id: true, storageKey: true } });
+            const byKey = new Map(created.map((f) => [f.storageKey, f.id]));
+            for (const f of toCreate) fileIds.set(f.name, byKey.get(f.file.storageKey)!);
+          }
 
           const rows = await tx.trainingLesson.findMany({ where: { courseId }, include: WITH_QUIZ, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
           await applyStarterLessons(tx, courseId, course, rows, fileIds, at);

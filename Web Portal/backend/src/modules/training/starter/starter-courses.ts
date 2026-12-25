@@ -41,8 +41,10 @@ import * as rev11 from './starter-rev11';
  * 13 (25 Dec 2026): the install steps name the new install card (words only).
  * 14 (25 Dec 2026): the names on the site: End now at a room's door, See today's birthdays on the Dashboard (words only).
  * 15 (25 Dec 2026): Make a task from a comment (a sentence in “Write a comment”).
+ * 16 (26 Dec 2026): the complete course: a picture for every step, the older pictures checked and retaken where the site
+ * looks different, every sentence and quiz answer checked against 1.56.0, and a few new steps for what 1.53–1.56 brought.
  */
-export const STARTER_REVISION = 15;
+export const STARTER_REVISION = 16;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -99,6 +101,12 @@ const gettingStarted: StarterLesson[] = [
         alt: 'The sign-in page: the Email or username and Password boxes and the Sign in button.',
       },
       {
+        title: 'Forgot your password?',
+        body: '<p>On the sign-in page, click <strong>Forgot password?</strong>. Type your email or username and click <strong>Send reset link</strong>. The link comes by email. After 5 wrong passwords, sign-in from your internet connection waits 15 minutes.</p>',
+        image: 'start-forgot.webp',
+        alt: 'The page that opens from Forgot password? on the sign-in page: one box for your email or username and the button that sends the reset link.',
+      },
+      {
         title: 'Your Dashboard',
         body: '<p>You start on the <strong>Dashboard</strong>. <strong>My Priorities Today</strong> lists what needs you first, in groups: Today, Overdue, Approvals, Blocked and Upcoming. The <strong>⋯</strong> beside a task has quick actions. <strong>Customize dashboard</strong> chooses what the page shows.</p>',
         image: 'start-dashboard.webp',
@@ -112,21 +120,21 @@ const gettingStarted: StarterLesson[] = [
       },
       {
         title: 'Search',
-        body: '<p>Click the search box at the top, or press <strong>Ctrl+K</strong>, and type a few letters to find a task, a project or a person. Type a page’s name to go there.</p>',
+        body: '<p>Click the search box at the top, or press <strong>Ctrl+K</strong>, and type a few letters to find a task, a meeting, a project, a file or a person. Type a page’s name to go there. <strong>See all results and ask AI</strong> opens the full results.</p>',
         image: 'start-search.webp',
-        alt: 'The search box open at the top of the page, with the tasks, projects and people that match the words typed.',
+        alt: 'The search box at the top with a word typed, and the tasks and meetings that match it listed below.',
       },
       {
         title: 'Notifications',
         body: '<p>The bell at the top shows new notices: tasks given to you, mentions, reminders and answers. Click one to open what it is about.</p>',
         image: 'start-notifications.webp',
-        alt: 'The notifications list open under the bell, with a new comment on your task and tasks given to you.',
+        alt: 'The notifications list open under the bell: a task given to you, a colleague’s birthday, a new comment on your task and your daily digest.',
       },
       {
         title: 'Your settings',
-        body: '<p>Click your picture at the top right to open the account menu. <strong>Your profile</strong> has your details and your password. <strong>Settings</strong> has your notifications and how the site looks; under <strong>Calendar &amp; dates</strong> you choose the day your week starts on and your time zone. <strong>My appreciations</strong> keeps the thank-yous your company sends you.</p>',
+        body: '<p>Click your picture at the top right. <strong>Your profile</strong> has your details and your password. <strong>Settings</strong> has your notifications, emails and how the site looks; under <strong>Calendar &amp; time</strong> you choose the day your week starts on and your time zone. <strong>My appreciations</strong> keeps your thank-yous.</p>',
         image: 'start-settings.webp',
-        alt: 'The account menu open under the person’s picture, with Your profile, Settings, My appreciations, Keyboard shortcuts, Tour of the site, About and version history and Log out.',
+        alt: 'The account menu open under the person’s picture, with Your profile, Settings, My appreciations, Give appreciation, Keyboard shortcuts, Tour of the site, About and version history and Log out.',
       },
       {
         title: 'The Learning Hub',
@@ -144,25 +152,39 @@ const gettingStarted: StarterLesson[] = [
     steps: [
       {
         title: 'Notices on your phone',
-        body: '<p>Under <strong>Notifications</strong>, turn on <strong>Phone notices on this device</strong>. Notices from the <strong>Phone</strong> column then come to this phone or computer, even when the site is closed. On a phone, install the website first (<strong>Install app</strong> in the account menu).</p>',
+        body: '<p>Under <strong>Notifications</strong>, turn on <strong>Phone notices on this device</strong>. Notices from the <strong>Phone</strong> column then come here, even when the site is closed. On a phone, install the website first (<strong>Install App</strong> in the account menu).</p>',
         image: 'start-notices.webp',
-        alt: 'Settings → Notifications: the Phone notices on this device switch, and Pause everything except required with 1 hour, Rest of today and Until Sunday.',
+        alt: 'Settings → Notifications: the Notices on this device card with the Phone notices on this device switch.',
+      },
+      {
+        title: 'Choose how much you hear',
+        body: '<p>Under <strong>Notifications</strong>, pick one ready choice. <strong>Everything</strong> also sends to your phone and email. <strong>Important only</strong> sends your tasks, deadlines, approvals, mentions and meetings to your phone. <strong>Quiet</strong> keeps notices in the app, except what your company requires.</p>',
+        image: 'start-notice-presets.webp',
+        alt: 'Settings → Notifications: the three ready choices Everything, Important only and Quiet, each with a line that says what it sends.',
       },
       {
         title: 'Pause or quiet hours',
-        body: '<p>Need some peace? <strong>Pause everything except required</strong> stops notices for an hour, the rest of the day or longer. <strong>Quiet hours</strong> hold phone notices and emails until the morning; the bell still fills.</p>',
+        body: '<p>Under <strong>Notifications</strong>, <strong>Pause phone notices and emails</strong> stops them for an hour, the rest of the day or longer.</p><p><strong>Quiet hours</strong> hold them until the quiet hours end: your company’s hours, your own, or none. The bell still fills.</p>',
+        image: 'start-quiet-hours.webp',
+        alt: 'Settings → Notifications → Quiet hours: when they start next, what still comes through, and the choice between your company’s hours, your own hours or none.',
+      },
+      {
+        title: 'Your daily email',
+        body: '<p>In Settings, click <strong>Emails</strong>. <strong>Send me the daily email</strong> brings one email each morning with your overdue tasks, today’s tasks and your meetings. Pick the time under <strong>Send it at</strong>, and turn off the parts you don’t need.</p>',
+        image: 'start-daily-email.webp',
+        alt: 'Settings → Emails: the Daily email switch, the time it is sent, and the first of the parts that can be turned on or off.',
       },
       {
         title: 'Your own calendar app',
-        body: '<p>Under <strong>Calendar &amp; dates</strong>, click <strong>Make my calendar link</strong>, then <strong>Copy link</strong> and add it to Outlook, Google Calendar or your phone. Your tasks with a due date and your meetings show there. Anyone with the link sees them, so keep it to yourself; <strong>Reset link</strong> makes a new one.</p>',
+        body: '<p>Under <strong>Calendar &amp; time</strong>, click <strong>Make my calendar link</strong>, then <strong>Copy link</strong>. Add it to Outlook, Google Calendar or your phone to see your due tasks and meetings. Keep the link private; <strong>Reset link</strong> makes a new one.</p>',
         image: 'start-calendar-link.webp',
-        alt: 'Settings → Calendar & dates → Calendar feed: your calendar link with Copy link, the warning to keep it to yourself, and Reset link and Turn off.',
+        alt: 'Settings → Calendar & time → Calendar feed: your calendar link (greyed out here) with Copy link, the warning to keep it to yourself, and Reset link and Turn off.',
       },
       {
         title: 'Your devices',
-        body: '<p>Under <strong>Security &amp; session</strong>, <strong>Your devices</strong> lists where you are signed in. Lost a phone, or signed in on a shared computer? Click <strong>Sign out</strong> beside it, or <strong>Sign out all other devices</strong>. It takes effect at once.</p>',
+        body: '<p>Under <strong>Sign-in &amp; security</strong>, <strong>Your devices</strong> lists where you are signed in. Lost a phone, or used a shared computer? Click <strong>Sign out</strong> beside it, or <strong>Sign out all other devices</strong>. It takes effect at once.</p>',
         image: 'start-devices.webp',
-        alt: 'Settings → Your devices: this device and another browser, each with when it was signed in and last used, a Sign out button, and Sign out all other devices.',
+        alt: 'Settings → Sign-in & security → Your devices: this device and a phone, each with when it was signed in and last used, a Sign out button beside the phone, and Sign out all other devices.',
       },
     ],
   },
@@ -203,22 +225,22 @@ const gettingStarted: StarterLesson[] = [
       single(
         'Where do you choose the day your week starts on?',
         [
-          right('Settings → Calendar & dates', 'Yes — it is a setting of your own.'),
+          right('Settings → Calendar & time', 'Yes — it is a setting of your own.'),
           wrong('The Kanban Board', 'The board doesn’t change your week.'),
           wrong('Chat', 'Chat has no calendar settings.'),
-          wrong('My Tasks', 'Look in Settings → Calendar & dates.'),
+          wrong('My Tasks', 'Look in Settings → Calendar & time.'),
         ],
-        'Your week start and time zone are in Settings → Calendar & dates.',
+        'Your week start and time zone are in Settings → Calendar & time.',
       ),
       single(
         'You think you left yourself signed in on a shared computer. What do you do?',
         [
-          right('Settings → Security & session → Your devices, then Sign out beside it', 'Yes — it takes effect at once.'),
+          right('Settings → Sign-in & security → Your devices, then Sign out beside it', 'Yes — it takes effect at once.'),
           wrong('Change your profile picture', 'That doesn’t sign anyone out.'),
           wrong('Nothing: it signs out by itself the same minute', 'Sign it out yourself in Your devices.'),
           wrong('Turn off your calendar link', 'The calendar link is something else. Use Your devices.'),
         ],
-        'Your devices, in Settings → Security & session, signs out one device or all the others at once.',
+        'Your devices, in Settings → Sign-in & security, signs out one device or all the others at once.',
       ),
     ],
   ),
@@ -236,9 +258,9 @@ const tasks: StarterLesson[] = [
     steps: [
       {
         title: 'Open My Tasks',
-        body: '<p>In the side menu, click <strong>My Tasks</strong>. You see every task assigned to you, across all your projects.</p><p>The chips at the top — <strong>All</strong>, <strong>Open</strong>, <strong>Overdue</strong> and <strong>Completed</strong> — show how many tasks are in each group. Click one to show only those.</p>',
+        body: '<p>In the side menu, click <strong>My Tasks</strong>. You see every task assigned to you.</p><p>The chips <strong>All</strong>, <strong>Open</strong>, <strong>Overdue</strong>, <strong>Due today</strong> and <strong>Completed</strong> show how many tasks are in each group. Click one to show only those.</p>',
         image: 'tasks-my-tasks.webp',
-        alt: 'The My Tasks page: the All, Open, Overdue and Completed chips, the filter boxes, and task cards with their project, status, due date and people.',
+        alt: 'The My Tasks page: the All, Open, Overdue, Due today and Completed chips, the filter boxes, and task cards with their project, status, due date and people.',
       },
       {
         title: 'Filter and sort the list',
@@ -250,15 +272,19 @@ const tasks: StarterLesson[] = [
         title: 'Start a new task',
         body: '<p>Click <strong>New Task</strong> at the top of any page (or press <strong>N</strong> on most pages). The <strong>New task</strong> window opens.</p>',
         image: 'tasks-new-task.webp',
-        alt: 'The New task window with the Project, Column and Task title fields on the left, and Priority, Due date, Repeat and Assignees on the right.',
+        alt: 'The New task window with the Project, Status and Task title fields on the left, and Priority, Due date, Repeat and Assignees on the right.',
       },
       {
         title: 'Fill in the details',
-        body: '<p>The <strong>Project</strong> and its <strong>Column</strong> are filled in for you (change them if you like). Type a <strong>Task title</strong> — the only thing you must type. Add a <strong>Due date</strong>, a <strong>Priority</strong> and the <strong>Assignees</strong> if you like.</p>',
+        body: '<p>The <strong>Project</strong> and its <strong>Status</strong> are filled in for you (change them if you like). Type a <strong>Task title</strong> — the only thing you must type. Add a <strong>Due date</strong>, a <strong>Priority</strong> and the <strong>Assignees</strong> if you like.</p>',
+        image: 'tasks-fill-in.webp',
+        alt: 'The New task form filled in: the project, the title “Check the cable trays on level 2”, High priority, a due date and one person.',
       },
       {
         title: 'Save it',
         body: '<p>Click <strong>Create task</strong> (or press <strong>Ctrl+Enter</strong>). The task goes on the project’s board and into My Tasks for the people it is assigned to.</p>',
+        image: 'tasks-created.webp',
+        alt: 'My Tasks just after saving: the new task’s card is in the list, and a notice says the task was created, with Open.',
       },
     ],
   },
@@ -278,7 +304,7 @@ const tasks: StarterLesson[] = [
         title: 'Change the status, priority or date',
         body: '<p>In <strong>Details</strong>, pick a new <strong>Status</strong> as the work moves on — for example from To Do to In Progress. You can also change the <strong>Priority</strong>, the <strong>Due date</strong>, the <strong>Repeat</strong> and the people under <strong>Assigned</strong>.</p>',
         image: 'tasks-details.webp',
-        alt: 'The Details box of a task: Status To Do, Priority High, a due date, Repeat “Does not repeat” and two assignees.',
+        alt: 'The Details box of a task: Status In Progress, Priority High, a due date, Repeat “Does not repeat”, two assignees and Send reminder.',
       },
       {
         title: 'Tick off checklist steps',
@@ -290,11 +316,13 @@ const tasks: StarterLesson[] = [
         title: 'Write a comment',
         body: '<p>Type in the comment box and click <strong>Comment</strong> (or press <strong>Ctrl+Enter</strong>). Type <strong>@</strong> and a name to mention a colleague.</p><p>When a comment asks for something to be done, click <strong>Make a task</strong> under it: the New task form opens with the comment’s words filled in, ready to check and save.</p>',
         image: 'tasks-comment.webp',
-        alt: 'The Comments box with a reply being typed, the Comment button, and a colleague’s earlier comment below it.',
+        alt: 'The Comments box with a comment being typed, the Comment button, and a colleague’s earlier comment below it with Reply, Bookmark and Make a task.',
       },
       {
         title: 'Finish the task',
         body: '<p>When the work is done, set the <strong>Status</strong> to the project’s last column — <strong>Completed</strong> or <strong>Done</strong>, depending on the project. A task marked <strong>Needs approval</strong> waits for a project manager to approve it before it counts as done.</p>',
+        image: 'tasks-finish.webp',
+        alt: 'The top of a task’s panel with its Status set to Completed and marked Saved.',
       },
       {
         title: 'Bookmark it',
@@ -306,7 +334,7 @@ const tasks: StarterLesson[] = [
         title: 'Find your bookmarks',
         body: '<p>Click <strong>Bookmarks</strong> in the side menu and click one to open it. <strong>Edit note</strong> adds a short note to remind you why you saved it; <strong>Remove</strong> takes it off the list.</p>',
         image: 'tasks-bookmarks-page.webp',
-        alt: 'The Bookmarks page: the search box, the filters for type and status, and a bookmarked task with its note, Edit note and Remove.',
+        alt: 'The Bookmarks page: the search box, the filters for type and status, and two bookmarked tasks, one with a note, Edit note and Remove.',
       },
     ],
   },
@@ -324,12 +352,12 @@ const tasks: StarterLesson[] = [
     single(
       'When you add a task, what must you type in?',
       [
-        right('Only the task title', 'Yes — the project and column are filled in for you; everything else is optional.'),
+        right('Only the task title', 'Yes — the project and status are filled in for you; everything else is optional.'),
         wrong('The due date', 'A due date is optional.'),
         wrong('The assignees', 'People are optional; you can add them later.'),
         wrong('The description', 'A description is optional.'),
       ],
-      'Only the Task title must be typed. The project and column are filled in for you; the description, due date, priority and people are optional.',
+      'Only the Task title must be typed. The project and status are filled in for you; the description, due date, priority and people are optional.',
     ),
     single(
       'What can you do in a task’s details panel?',
@@ -382,19 +410,21 @@ const board: StarterLesson[] = [
       },
       {
         title: 'One day at a time',
-        body: '<p>The board shows one day — today, when you open it. Unfinished tasks from earlier days move on to today by themselves, so nothing gets lost. Use the arrows or the date box to look at another day.</p>',
+        body: '<p>The board opens on today. Each night, unfinished tasks from earlier days move on to today by themselves, unless the project has this switched off. Use the arrows or the date box to look at another day.</p>',
+        image: 'board-day-arrows.webp',
+        alt: 'The buttons Day and Month, and the date box between two arrows.',
       },
       {
         title: 'Read a card',
         body: '<p>A card shows the task number, title, priority, due date, checklist and comment counts, progress and the people on it. A red <strong>Overdue</strong> badge means the task is late. Click a card to open the task.</p>',
         image: 'board-card.webp',
-        alt: 'One card on the board: the task number MICO-13, High priority, its title, the due date, 1 of 3 checklist steps, one comment, its progress and the two people on it.',
+        alt: 'One card on the board: the task number NET-3, High priority, its title, the due date (today), 1 of 3 checklist steps, three comments, its progress and the two people on it.',
       },
       {
         title: 'See the whole month',
         body: '<p>Click <strong>Month</strong> to see the month’s tasks by their start, due and finish dates. Click <strong>Day</strong> to go back to one day.</p>',
         image: 'board-month.webp',
-        alt: 'The board in Month view, with more cards in each column and the month and year picker at the top.',
+        alt: 'The board in Month view: the month and year picker at the top, and cards that show their start and due dates.',
       },
       {
         title: 'Switch to a table',
@@ -418,12 +448,14 @@ const board: StarterLesson[] = [
       {
         title: 'Use the keyboard',
         body: '<p>No mouse? Press <strong>Tab</strong> to reach a card, <strong>Space</strong> to pick it up, the arrow keys to move it and <strong>Space</strong> again to drop it. <strong>Escape</strong> cancels.</p>',
+        image: 'board-keyboard.webp',
+        alt: 'A card picked up with the keyboard and moved from To Do to In Progress.',
       },
       {
         title: 'Add a task to a column',
         body: '<p>Click <strong>+</strong> at the top of a column to add a task straight into it.</p>',
         image: 'board-add.webp',
-        alt: 'The New task window opened from + on the To Do column: the project is MICO360 Platform and the Column is already To Do; a task title is typed.',
+        alt: 'The New task window opened from + on the To Do column: the project is HQ Network Upgrade and the Status is already To Do; a task title is typed.',
       },
       {
         title: 'Change the columns',
@@ -519,7 +551,7 @@ const meetings: StarterLesson[] = [
         title: 'Send the invitations',
         body: '<p>The meeting’s page opens. Nothing is sent until you click <strong>Send invitations</strong>, then <strong>Send to … people</strong>. Each person gets an email with a calendar file. Team members answer Accept, Maybe or Decline on the meeting’s page or in the Calendar.</p>',
         image: 'meetings-page.webp',
-        alt: 'A scheduled meeting’s page: the Send invitations button, the Agenda with two topics, Live notes, and People with their answers.',
+        alt: 'The top of a scheduled meeting’s page: Invitations not sent yet, the Send invitations button, the date, time and room, and the Agenda with three topics.',
       },
     ],
   },
@@ -563,7 +595,7 @@ const meetings: StarterLesson[] = [
         title: 'Follow up',
         body: '<p>A task made in the meeting shows <strong>From meeting</strong> in its details. When the task is done, its action item closes too.</p>',
         image: 'meetings-follow-up.webp',
-        alt: 'The top of a task’s details panel with the link “From meeting: Weekly project sync”: the task was made in that meeting.',
+        alt: 'The top of a task’s details panel with the link “From meeting: Cabling review”: the task was made in that meeting.',
       },
     ],
   },
@@ -575,6 +607,8 @@ const meetings: StarterLesson[] = [
       {
         title: 'Co-organizers',
         body: '<p>A co-organizer runs the meeting with the organizer: they can invite people, email the minutes and mark them final. In the meeting form, click <strong>Co-organizer</strong> beside a team member; on the meeting’s page, open the <strong>⋯</strong> menu beside them under People and choose <strong>Make co-organizer</strong>.</p>',
+        image: 'meetings-co-organizer.webp',
+        alt: 'The People card of a meeting with the ⋯ menu open beside a person: Make optional and Make co-organizer.',
       },
       {
         title: 'More meeting actions',
@@ -584,15 +618,15 @@ const meetings: StarterLesson[] = [
       },
       {
         title: 'Import from a previous meeting',
-        body: '<p><strong>Import from previous MOM…</strong> finds an earlier meeting. Tick what to bring in — its people, agenda items and open action items — then click <strong>Import</strong>. You can change everything afterwards; the earlier meeting stays as it was.</p>',
+        body: '<p><strong>Import from previous MOM…</strong> finds an earlier meeting. Tick what to bring in — its people, agenda, discussion points, decisions and open action items — then click <strong>Import</strong>. You can change everything afterwards; the earlier meeting stays as it was.</p>',
         image: 'meetings-import.webp',
-        alt: 'Import from previous MOM, from Weekly project sync: its people (already here), three agenda items and three open action items ticked, and the Import 9 items button.',
+        alt: 'Import from previous MOM, from Site handover meeting: people, agenda items, open action items, a discussion point and a decision ticked, and the Import 8 items button.',
       },
       {
         title: 'See who changed what',
         body: '<p>At the bottom of a meeting’s page, click <strong>Show history</strong> to see every change to the meeting — who made it and when.</p>',
         image: 'meetings-history.webp',
-        alt: 'The meeting’s History: Omar Ahmed made Sara Ahmed a co-organizer, changed the place, added an agenda topic and created the meeting, each with the date and time.',
+        alt: 'The meeting’s History: Saif Al Hosni added an agenda topic, made Maha Al Jabri a co-organizer, changed the place and created the meeting, each with the date and time.',
       },
     ],
   },
@@ -658,7 +692,7 @@ const calendar: StarterLesson[] = [
         title: 'Open the calendar',
         body: '<p>Click <strong>Calendar</strong> in the side menu. A task shows on its due date, or as a bar from its start to its due date (⚑) when it has a start date. Meetings show at their start time. Switch between <strong>Month</strong>, <strong>Week</strong>, <strong>Day</strong> and <strong>Agenda</strong>; <strong>Today</strong> goes back to today.</p>',
         image: 'calendar-month.webp',
-        alt: 'The Calendar in Month view: tasks and meetings on their days, with the Month, Week, Day and Agenda buttons and the filters at the top.',
+        alt: 'The Calendar in Month view with My tasks on: tasks and meetings on their days, the Month, Week, Day and Agenda buttons and the filters at the top.',
       },
       {
         title: 'Look at a task',
@@ -669,12 +703,14 @@ const calendar: StarterLesson[] = [
       {
         title: 'Move a task to another day',
         body: '<p>Drag a task to another day to move it: a bar moves its start and due dates together, and dragging its ⚑ changes only the due date. A message lets you <strong>Undo</strong> it. Finished tasks can’t be moved.</p>',
+        image: 'calendar-move.webp',
+        alt: 'A task moved to Tuesday 19 on the Calendar, and the message with Undo.',
       },
       {
         title: 'Add a task on a day',
         body: '<p>Click a day’s number to see everything on that day, then click <strong>+ Task</strong> at the top. The new task gets that day as its due date.</p>',
         image: 'calendar-day.webp',
-        alt: 'One day’s window: a meeting with Accept, Maybe and Decline, a task due that day, and the + Task and Plan time buttons at the top.',
+        alt: 'A day beside the calendar (Monday 4 January): + Task and Plan time at the top, a room booking, a meeting with Accept, Maybe and Decline, and the tasks due today and overdue.',
       },
       {
         title: 'Choose what you see',
@@ -720,7 +756,7 @@ const calendar: StarterLesson[] = [
       [
         right('Click the day’s number, then + Task', 'Yes — that day becomes its due date.'),
         wrong('Drag an empty box onto the day', 'Click the day’s number first.'),
-        wrong('Open Settings → Calendar & dates', 'That is for your week start and time zone.'),
+        wrong('Open Settings → Calendar & time', 'That is for your week start and time zone.'),
         wrong('Ask an administrator', 'Anyone can add a task on a day.'),
       ],
       'The day you clicked becomes the task’s due date.',
@@ -744,10 +780,16 @@ const projects: StarterLesson[] = [
         alt: 'The Projects page with status tabs, a search box and three project cards showing progress, open and overdue tasks, the next due date and the manager.',
       },
       {
+        title: 'Show only your projects',
+        body: '<p>Administrators and Managers see many projects. To see only the ones you own, manage or work on, click <strong>Only my projects</strong> on the Projects page, or turn on <strong>Show my projects only</strong> in Settings, under <strong>Projects &amp; apps</strong>. It works in every list.</p>',
+        image: 'projects-mine-only.webp',
+        alt: 'Settings → Projects & apps for a Manager: the Show my projects only switch, with a line that says what the lists show when it is on.',
+      },
+      {
         title: 'Read a project card',
         body: '<p>Each card shows the progress, how many tasks are open and overdue, the next due date, the team and the target date. The word Green, Amber or Red is the project’s health — click it to see why.</p>',
         image: 'projects-card.webp',
-        alt: 'One project card: Rig Inspection Portal, Active, health Red, its client, 9% done, 10 open, 4 overdue, next due Today, the team, the manager and the target date.',
+        alt: 'One project card: HQ Network Upgrade, Active, health Amber, its client and department, 37% done, 17 open, 4 overdue, next due Today, the team, the manager and the target date.',
       },
       {
         title: 'Open a project',
@@ -759,7 +801,7 @@ const projects: StarterLesson[] = [
         title: 'See the team',
         body: '<p>The <strong>Team</strong> tab shows who works on the project. The project’s owner, its managers and administrators can add people with <strong>Add a member</strong> and make someone a manager with <strong>Make manager</strong>.</p>',
         image: 'projects-team.webp',
-        alt: 'The Team tab: five team members, each with Performance and Make manager links, and the Add a member box below.',
+        alt: 'The Team tab: the team members, each with Performance and Make manager links, and the Add a member box below.',
       },
     ],
   },
@@ -777,14 +819,26 @@ const projects: StarterLesson[] = [
       {
         title: 'Name it',
         body: '<p>Type the <strong>Name</strong>. A short <strong>Code</strong> is suggested from the name. Task numbers use it (for example HOM-12), so it can’t be changed later.</p>',
+        image: 'projects-new-name.webp',
+        alt: 'The New project form with a name typed and a free code suggested from it.',
       },
       {
         title: 'Choose the status, owner and team',
         body: '<p>Pick the <strong>Status</strong> and <strong>Priority</strong>, the <strong>Owner</strong> — new tasks go to the owner unless you pick someone else — and the people for the <strong>Team</strong>.</p>',
+        image: 'projects-new-people.webp',
+        alt: 'The status, priority and owner of a new project, and two people chosen for the team.',
       },
       {
         title: 'Create it',
         body: '<p>Click <strong>Create project</strong>. If you aren’t an administrator, you join the team as a manager, so you can keep running it.</p>',
+        image: 'projects-new-create.webp',
+        alt: 'The button Create project, and the line that says you join the team as a manager.',
+      },
+      {
+        title: 'Plan it with AI',
+        body: '<p>Not sure where to start? On the Projects page, click <strong>Plan with AI</strong>, describe the project in a sentence and click <strong>Draft the plan</strong>. Check the tasks and dates, change or untick any, then click <strong>Create the project</strong>. Nothing is saved before that.</p>',
+        image: 'projects-plan-ai.webp',
+        alt: 'Plan a project with AI: a sentence about an office fit-out, and the drafted plan under it with a name, a code and rows of tasks with start and due dates.',
       },
     ],
   },
@@ -797,6 +851,8 @@ const projects: StarterLesson[] = [
       {
         title: 'Start the import',
         body: '<p>On a project’s page, click <strong>Import tasks</strong>. (Administrators: <strong>Import projects</strong> is on the Projects page, <strong>Import users</strong> in User Management and <strong>Import guests</strong> in Guest contacts.) Choose your file, or start from the <strong>Excel template</strong> or <strong>CSV template</strong>.</p>',
+        image: 'projects-import-start.webp',
+        alt: 'The Import tasks page with the project, the file box and the two templates.',
       },
       {
         title: 'Match the columns',
@@ -813,6 +869,8 @@ const projects: StarterLesson[] = [
       {
         title: 'Changed your mind?',
         body: '<p><strong>Undo this import</strong> removes what it added, for 24 hours. <strong>Recent imports</strong>, at the bottom of the page, lists your imports of the last 30 days.</p>',
+        image: 'projects-import-undo.webp',
+        alt: 'Recent imports with one file of 2 tasks and the button Undo this import.',
       },
     ],
   },
@@ -881,21 +939,21 @@ const reports: StarterLesson[] = [
     steps: [
       {
         title: 'Open Reports',
-        body: '<p>Click <strong>Reports</strong> in the side menu (only administrators and Managers see it). The tiles at the top show the total tasks, how many are completed and overdue, and the on-time rate. Below them are the tasks by status and the on-time delivery.</p>',
+        body: '<p>Click <strong>Reports</strong> in the side menu (only administrators and Managers see it). The tiles show the total tasks, how many are completed and overdue, the on-time rate and the activity. Below them are the tasks by status and the on-time delivery.</p>',
         image: 'reports-page.webp',
-        alt: 'The Reports page: the Export choice with Excel, PDF and CSV buttons, the Filter bar, four tiles and the Tasks by status chart.',
+        alt: 'The Reports page: the Export choice with Excel, PDF and CSV buttons, the Period and Filter bar, five tiles and the Tasks by status and On-time delivery charts.',
       },
       {
         title: 'Filter by project or person',
-        body: '<p>Under <strong>Filter</strong>, pick a project in <strong>All projects</strong> or a person in <strong>All team</strong>. The tiles, charts and exports follow the filter. <strong>Clear</strong> shows everything again.</p>',
+        body: '<p>Under <strong>Filter</strong>, pick a project in <strong>All projects</strong>, a person in <strong>All team</strong> or a department in <strong>All departments</strong>. The tiles, charts and exports follow the filter. <strong>Clear</strong> shows every project and person again.</p>',
         image: 'reports-filter.webp',
         alt: 'Reports, under Filter: the All team list open with the people to choose from, beside All projects and Include archived.',
       },
       {
         title: 'Pick a period',
-        body: '<p>Under <strong>Trends &amp; burndown</strong>, click <strong>7d</strong>, <strong>30d</strong> or <strong>90d</strong>, or type your own dates, to see how work was completed over that time.</p>',
+        body: '<p>Beside <strong>Period</strong>, at the top, click <strong>This month</strong>, <strong>Last month</strong>, <strong>This quarter</strong>, <strong>This year</strong> or <strong>Last 30 days</strong>, or <strong>Custom</strong> for your own dates. Every tile, chart, table and export follows the period.</p>',
         image: 'reports-period.webp',
-        alt: 'Trends & burndown: the 7d, 30d and 90d buttons and the two date boxes, with the tasks completed, new tasks, velocity and overdue tasks for that time.',
+        alt: 'The Period buttons at the top of Reports: This month, Last month, This quarter, This year, Last 30 days and Custom, with Custom chosen and its two date boxes.',
       },
       {
         title: 'Compare projects',
@@ -919,7 +977,7 @@ const reports: StarterLesson[] = [
         title: 'Meeting room reports',
         body: '<p>When meeting rooms are in use, click <strong>Show room reports</strong> at the bottom of Reports: <strong>Room usage</strong>, <strong>No-shows and releases</strong>, the <strong>Bookings list</strong> and <strong>Door screen health</strong>, by building and room.</p>',
         image: 'reports-rooms.webp',
-        alt: 'Reports → Meeting rooms: the Report, From, To, Building and Room choices, PDF and Excel, and room usage for three rooms.',
+        alt: 'Reports → Meeting rooms: the Report, Building and Room choices, PDF and Excel, and room usage for three rooms.',
       },
     ],
   },
@@ -995,12 +1053,14 @@ const chat: StarterLesson[] = [
       {
         title: 'Send a message',
         body: '<p>Click a channel or a person, type in the box at the bottom and press <strong>Enter</strong> to send. <strong>Shift+Enter</strong> starts a new line and <strong>@</strong> mentions someone. The paperclip attaches files (up to 10 MB each).</p>',
+        image: 'chat-send.webp',
+        alt: 'A message being written in the box at the bottom of the chat: @ and the start of a name show the people to mention, with the paperclip and the Send button beside the box.',
       },
       {
         title: 'Reply to a message',
         body: '<p>Point at a message and click the reply arrow. The message you are answering shows above the box. Type your reply and send it.</p>',
         image: 'chat-reply.webp',
-        alt: 'A reply being written: “Replying to Zara Ahmed” above the message box, under the message it answers.',
+        alt: 'A reply being written: “Replying to Hassan Ali” above the message box, under the message it answers.',
       },
       {
         title: 'Start a direct message',
@@ -1087,21 +1147,33 @@ const micoAi: StarterLesson[] = [
       },
       {
         title: 'Ask a question',
-        body: '<p>Type your question in the box at the bottom and press <strong>Enter</strong>, or click one of the suggested questions.</p>',
+        body: '<p>Type your question in the box at the bottom and press <strong>Enter</strong>, or click one of the suggested questions. You can also compare two periods, for example “What got worse since last month, and why?”</p>',
         image: 'mico-ai-ask.webp',
         alt: 'A question typed in the MICO AI box: “Which of my tasks are due this week?”, with the send button.',
       },
       {
         title: 'Check the answer',
-        body: '<p>Answers link to their sources, so you can open the records they come from. Check important figures before you share them. Under an answer you can download a <strong>PDF report</strong>, <strong>Copy</strong> it or <strong>Retry</strong>.</p>',
+        body: '<p>Click a source under the answer to open the record it came from. Check important figures before you share them. You can download a <strong>PDF report</strong>, <strong>Copy</strong> or <strong>Retry</strong>. Thumbs up or down says if it helped.</p>',
+        image: 'mico-ai-answer.webp',
+        alt: 'A MICO AI answer with its source and the buttons PDF report, Copy and Retry.',
+      },
+      {
+        title: 'Ask about a file',
+        body: '<p>MICO AI also reads the PDFs and photos attached to tasks you can see. Ask, for example: “What is the amount on the Fabrikam invoice?” The answer names the file it came from.</p>',
+        image: 'mico-ai-file.webp',
+        alt: 'An answer about the amount on an invoice, with the file it came from.',
       },
       {
         title: 'Changes only when you confirm',
         body: '<p>MICO AI can suggest changes, such as new tasks or a meeting. Nothing changes until you click <strong>Confirm</strong>, and you can undo for 15 minutes.</p>',
+        image: 'mico-ai-confirm.webp',
+        alt: 'A new task suggested by MICO AI, with the buttons Confirm and Cancel.',
       },
       {
         title: 'Find your chats again',
         body: '<p>Your earlier chats are listed on the left. Use <strong>Search chats</strong> to find one, or <strong>New chat</strong> to start again. If the page says MICO AI isn’t set up yet, ask an administrator to add the AI service in AI Management.</p>',
+        image: 'mico-ai-chats.webp',
+        alt: 'The list of chats with New chat, Search chats and two earlier chats.',
       },
     ],
   },
@@ -1177,35 +1249,39 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'Add a person',
-        body: '<p>Click <strong>+ New user</strong>. Type the first and last name, a <strong>Username</strong> and an <strong>Email</strong>, and pick the <strong>Role</strong>: Employee, Manager, Administrator or Client. A <strong>Manager</strong> sees and runs every project of their companies, with Management and Reports, but not the admin pages.</p>',
+        body: '<p>Click <strong>+ New user</strong>. Type the first and last name, a <strong>Username</strong>, an <strong>Email</strong> and a <strong>Designation</strong>, and pick the <strong>Role</strong>: Employee, Manager, Administrator or Client. A <strong>Manager</strong> runs every project of their companies, with Management and Reports, but not the admin pages.</p>',
         image: 'admin-new-user.webp',
         alt: 'The New user window: First name, Last name, Username and Email, the “How will they get in?” choice, and the Role.',
       },
       {
         title: 'Choose how they get in',
         body: '<p>Under <strong>How will they get in?</strong>, email them an invitation link (recommended) or give them a temporary password yourself. Either way they choose their own password at their first sign-in. Click <strong>Create user</strong>.</p>',
+        image: 'admin-get-in.webp',
+        alt: 'How will they get in?: Email an invitation link is chosen, or give them a temporary password yourself; the link works for 3 days.',
       },
       {
         title: 'Change an account',
         body: '<p>Click <strong>Edit</strong> on a person’s row. Under <strong>Roles &amp; permissions</strong> tick Administrator, Manager or Employee, and under <strong>Account status</strong> choose Active, Inactive or Suspended. Under <strong>Training</strong>, <strong>Training manager</strong> lets someone run the Learning Hub without other administrator powers. Click <strong>Save changes</strong>.</p>',
         image: 'admin-edit-user.webp',
-        alt: 'The Manage account window: the person’s profile on the left; Account status, Roles & permissions and Training on the right.',
+        alt: 'The Manage account window, right side: Account status, Roles & permissions (Administrator, Manager, Employee) and Training with the Training manager and Appreciation manager switches.',
       },
       {
         title: 'When someone leaves',
         body: '<p>Make the account <strong>Inactive</strong>. The person is signed out everywhere at once; their tasks, comments and history stay.</p>',
         image: 'admin-deactivate.webp',
-        alt: 'Choosing Inactive asks first: “Deactivate Nadia Ahmed?”, what happens (signed out everywhere; tasks and history stay), an optional reason and Deactivate.',
+        alt: 'Choosing Inactive asks first: “Deactivate Imran Siddiq?”, what happens (signed out everywhere; tasks and history stay), an optional reason and Deactivate.',
       },
       {
         title: 'Two-step sign-in',
-        body: '<p>When email is set up: Admins and Managers get a code by email when they sign in on a new browser. A trusted browser asks again after 30 days. Lost a laptop? <strong>Settings → Security &amp; session → Forget all trusted browsers</strong>.</p>',
+        body: '<p>When email is set up: Admins and Managers get a code by email when they sign in on a new browser. A trusted browser asks again after 30 days. Lost a laptop? <strong>Settings → Sign-in &amp; security → Forget all trusted browsers</strong>.</p>',
         image: 'admin-two-step.webp',
-        alt: 'Settings → Security & session for an administrator: Two-step sign-in is on (code by email), how many browsers are trusted, and the Forget all trusted browsers button.',
+        alt: 'Settings → Sign-in & security for an administrator: Two-step sign-in is on (code by email), with how many browsers are trusted; a trusted browser asks again after 30 days.',
       },
       {
         title: 'Sign someone out',
         body: '<p>Click <strong>Edit</strong> on a person’s row: <strong>Devices</strong> lists where they are signed in. Sign out one device, or all of them.</p>',
+        image: 'admin-devices.webp',
+        alt: 'The Devices card of an account: Chrome on Android and Chrome on Windows, each with Sign out, and Sign out of every device above.',
       },
     ],
   },
@@ -1216,9 +1292,9 @@ const admin: StarterLesson[] = [
     steps: [
       {
         title: 'System Settings',
-        body: '<p>Click <strong>System Settings</strong> in the Admin group for the company-wide settings: Notification &amp; Scheduling (working days, holidays, reminders), KPI targets, <strong>Companies</strong>, Door screens, Task carry-forward, the Weekly management summary, Accounts, Meeting rooms, the Learning Hub, Meeting hours, Meeting reminders, the Daily email, Backups and the Error log.</p>',
+        body: '<p>Click <strong>System Settings</strong> in the Admin group. Its cards are in groups: <strong>Company &amp; people</strong>, <strong>Work</strong>, <strong>Meetings &amp; rooms</strong>, <strong>Notifications</strong>, <strong>Security &amp; sign-in</strong>, <strong>AI</strong>, <strong>Data &amp; backups</strong>, <strong>Logs</strong> and <strong>Learning</strong>. Use <strong>Find a setting</strong> to search.</p>',
         image: 'admin-settings.webp',
-        alt: 'The System Settings page with the Notification & Scheduling, KPI targets, Companies, Door screens, Task carry-forward and Current settings cards.',
+        alt: 'The System Settings page: the groups at the top (Company & people, Work, Meetings & rooms and more), Find a setting, and the Companies, User Management, Accounts, Import and Weather cards.',
       },
       {
         title: 'Third Party and Companies',
@@ -1228,9 +1304,9 @@ const admin: StarterLesson[] = [
       },
       {
         title: 'AI Management',
-        body: '<p>In <strong>AI Management</strong> you connect an AI provider (<strong>Providers</strong>), choose the models people can use (<strong>Models</strong>) and the ones used first (<strong>Defaults</strong>), and turn AI features on or off (<strong>Features</strong>). MICO AI and the AI buttons around the site use them.</p>',
+        body: '<p>In <strong>AI Management</strong> you connect an AI provider (<strong>Providers</strong>), choose the models (<strong>Models</strong>) and the ones used first (<strong>Defaults</strong>), and turn AI features on or off (<strong>Features</strong>). <strong>Usage</strong>, <strong>Feedback</strong> and <strong>Quality check</strong> show how well they work.</p>',
         image: 'admin-ai.webp',
-        alt: 'AI Management: the four cards, the Providers, Models, Defaults and Features parts, and Connect a provider with the Service (here MICO360 AI), its name, API key and Connect & load models.',
+        alt: 'The top of AI Management: four cards (providers, models, the chat model now and features on) and the tabs Providers, Models, Defaults, Features, Usage, Feedback and Quality check.',
       },
       {
         title: 'Check what happened',
@@ -1244,25 +1320,31 @@ const admin: StarterLesson[] = [
     kind: 'GUIDE',
     title: 'Appreciations',
     minutes: 4,
-    body: '<p>Thank people on a day you choose. Administrators and people with the <strong>Appreciation manager</strong> permission send them.</p>',
+    body: '<p>Thank people on a day you choose. Administrators and people with the <strong>Appreciation manager</strong> permission use this page. Everyone can thank a colleague with <strong>Give appreciation</strong> in the account menu.</p>',
     steps: [
       {
         title: 'Open Appreciations',
-        body: '<p>Click <strong>Appreciations</strong> in the Admin group. <strong>Send</strong> makes a new one, <strong>Scheduled &amp; history</strong> lists the ones waiting for their day and the ones sent, and <strong>Templates</strong> keeps your ready-made messages and looks.</p>',
+        body: '<p>Administrators: open <strong>Admin</strong>, <strong>Celebrations</strong>, <strong>Appreciations</strong>. Appreciation managers: open <strong>Manage</strong>, <strong>Appreciations</strong>. <strong>Send</strong> makes a new one. <strong>Scheduled &amp; history</strong> lists the waiting and the sent ones. <strong>Templates</strong> keeps your ready-made messages and looks.</p>',
         image: 'admin-appreciations.webp',
         alt: 'The Appreciations page: the Send, Scheduled & history and Templates tabs, step 1 People with the list of people, and the Preview on the right.',
       },
       {
         title: 'Send one in three steps',
         body: '<p><strong>1. People</strong>: choose who to thank. <strong>2. Template</strong>: pick a look. <strong>3. Message &amp; day</strong>: write the message and pick the day. Check the <strong>Preview</strong>, then send it.</p>',
+        image: 'appreciations-steps.webp',
+        alt: 'Step 2, Template, with a look chosen from the cards, and beside it the Preview of the appreciation as the person will see it.',
       },
       {
         title: 'Appreciation managers',
         body: '<p>To let someone else send appreciations, open User Management, click <strong>Edit</strong> on their row and turn on <strong>Appreciation manager</strong>, under Training. It gives no other administrator powers.</p>',
+        image: 'appreciations-manager.webp',
+        alt: 'Two switches when editing a user: Training manager, off, and Appreciation manager, on, each with what it allows.',
       },
       {
         title: 'What the person sees',
-        body: '<p>On the day, the person sees it on their Dashboard and accepts it, with a note if they like. It stays in <strong>My appreciations</strong>, in their account menu. Only they see the special-day look.</p>',
+        body: '<p>On the day, it opens by itself on the person’s screen and shows on their Dashboard. They click <strong>Accept appreciation</strong>, with a note if they like. It stays in <strong>My appreciations</strong>, in their account menu. Only they see the special-day look.</p>',
+        image: 'appreciations-popup.webp',
+        alt: 'An appreciation as the person sees it: the message, who it is from, a box for a note, and the Accept appreciation button.',
       },
     ],
   },
@@ -1270,10 +1352,10 @@ const admin: StarterLesson[] = [
     single(
       'Which roles can you give a new user?',
       [
-        right('Employee, Administrator or Client', 'Yes — pick the Role in the New user window.'),
-        wrong('Only Employee', 'You can also make an Administrator or a Client.'),
-        wrong('Visitor', 'The roles are Employee, Administrator and Client.'),
-        wrong('Owner or Guest', 'The roles are Employee, Administrator and Client.'),
+        right('Employee, Manager, Administrator or Client', 'Yes — pick the Role in the New user window.'),
+        wrong('Only Employee', 'You can also make a Manager, an Administrator or a Client.'),
+        wrong('Visitor', 'The roles are Employee, Manager, Administrator and Client.'),
+        wrong('Owner or Guest', 'The roles are Employee, Manager, Administrator and Client.'),
       ],
       'Pick the Role in the New user window.',
     ),
@@ -1303,14 +1385,14 @@ const admin: StarterLesson[] = [
       'Audit Logs, in the account menu under your name, list who did what, from where, and what changed.',
     ),
     single(
-      'Who can send appreciations?',
+      'Who can schedule appreciations on the Appreciations page?',
       [
         right('Administrators and people with the Appreciation manager permission', 'Yes — give the permission in User Management → Edit.'),
-        wrong('Everyone', 'Only administrators and Appreciation managers send them.'),
-        wrong('Only the person’s project manager', 'Only administrators and Appreciation managers send them.'),
-        wrong('Clients', 'Only administrators and Appreciation managers send them.'),
+        wrong('Everyone', 'Only administrators and Appreciation managers open this page.'),
+        wrong('Only the person’s project manager', 'Only administrators and Appreciation managers open this page.'),
+        wrong('Clients', 'Only administrators and Appreciation managers open this page.'),
       ],
-      'Administrators and Appreciation managers send appreciations from Admin → Appreciations.',
+      'Administrators find Appreciations in Admin → Celebrations, Appreciation managers under Manage.',
     ),
   ]),
 ];
@@ -1337,14 +1419,22 @@ const rooms: StarterLesson[] = [
         alt: 'The Book a room window: Room, Title, Date, Start time, the lengths from 15 min to 1 h 30 min, the free time on a small timeline, the Private switch, the approval notice and the Book button.',
       },
       {
+        title: 'Find a room in your own words',
+        body: '<p>In the <strong>Find a room</strong> box, type what you need, for example “Room for 8 people tomorrow afternoon with a screen”, and click <strong>Find</strong>. Check the day, time and number of people, then click <strong>Book</strong> beside a room that fits.</p>',
+        image: 'rooms-find-words.webp',
+        alt: 'Find a room: “Room for 8 people tomorrow afternoon with a screen” typed in the box, what the page understood from it, and the rooms that fit, each with a Book button.',
+      },
+      {
         title: 'A room for a meeting',
         body: '<p>When you schedule a meeting, pick its <strong>Room</strong> in the meeting form: the room is booked with the meeting and moves with it.</p>',
+        image: 'rooms-meeting.webp',
+        alt: 'The meeting form with a room chosen: Room says it is free, and below it the room’s picture and seats and the Private box.',
       },
       {
         title: 'My bookings',
-        body: '<p><strong>My bookings</strong> lists your bookings. <strong>Make it a meeting</strong> turns a booking into a meeting (to invite people); <strong>Cancel booking</strong> frees the room.</p><p>Some rooms need an administrator’s approval: your booking says <strong>Pending approval</strong> and holds the room until then. One still waiting at its start is declined.</p>',
+        body: '<p><strong>My bookings</strong> lists your bookings, each with <strong>Change</strong>, <strong>Make it a meeting</strong> and <strong>Cancel booking</strong>.</p><p>Some rooms need a manager’s or administrator’s approval: your booking says <strong>Waiting for approval</strong> and holds the room until then. One still waiting at its start is declined.</p>',
         image: 'rooms-mine.webp',
-        alt: 'My bookings: a booking of Meeting room 1 tomorrow, with Make it a meeting and Cancel booking.',
+        alt: 'My bookings by day: three bookings, one marked Waiting for approval, each with Change, Make it a meeting and Cancel booking.',
       },
     ],
   },
@@ -1358,21 +1448,25 @@ const rooms: StarterLesson[] = [
         title: 'Your room PIN',
         body: '<p>On the Rooms page, set <strong>Your room PIN</strong>: type a <strong>New PIN</strong>, type it again and click <strong>Save PIN</strong>. At a door screen you tap your name, then type this PIN.</p>',
         image: 'rooms-pin.webp',
-        alt: 'Your room PIN: the New PIN and Type it again boxes, Show the digits and the Save PIN button.',
+        alt: 'The Your room PIN boxes: New PIN and Type it again, Show the digits and the Save PIN button.',
       },
       {
         title: 'Check in',
         body: '<p>When your booking starts, check in at the door screen. If nobody checks in soon after the start, the room is released so others can use it.</p>',
         image: 'rooms-door.webp',
-        alt: 'A room’s door screen: In use, Design review by Sara Ahmed until 3:00, ends in 57 minutes, and today’s bookings on the right.',
+        alt: 'A room’s door screen: In use, Design review by Saif Al Hosni from 9:00 to 11:00, how long is left, the Extend and End now buttons, and today’s bookings on the right.',
       },
       {
         title: 'End early or extend',
-        body: '<p>Finished early? Tap <strong>End now</strong> to free the room. Need more time? <strong>Extend</strong> adds 15 or 30 minutes when the room is free after you.</p>',
+        body: '<p>Finished early? Tap <strong>End now</strong> to free the room. Need more time? If the room is free after you, tap <strong>Extend +15</strong> or <strong>Extend +30</strong> (minutes). Tap your name and type your PIN.</p>',
+        image: 'rooms-door-extend.webp',
+        alt: 'The door screen of a room in use, with the buttons Extend +15, Extend +30 and End now.',
       },
       {
         title: 'Book at the door',
-        body: '<p>A free room can be booked right at its door with <strong>Book now</strong>, for 15, 30 or 60 minutes. Which buttons a door screen shows depends on the room.</p>',
+        body: '<p>A free room can be booked at its door. Under <strong>Book this room now</strong>, tap how long you need, for example 30 minutes or 1 hour. Then tap your name and type your PIN. Which buttons a door screen shows depends on the room.</p>',
+        image: 'rooms-door-book.webp',
+        alt: 'The door screen of a free room: under Book this room now, buttons from 15 minutes to 2 hours.',
       },
     ],
   },
@@ -1398,14 +1492,14 @@ const rooms: StarterLesson[] = [
       'In a room with check-in, a booking nobody checks in to is released.',
     ),
     single(
-      'You booked a room that needs approval. What does your booking say until an administrator approves it?',
+      'You booked a room that needs approval. What does your booking say until a manager or administrator approves it?',
       [
-        right('Pending approval — it holds the room until then', 'Yes — one still waiting at its start is declined.'),
+        right('Waiting for approval — it holds the room until then', 'Yes — one still waiting at its start is declined.'),
         wrong('Cancelled', 'It waits for approval and holds the room.'),
         wrong('Private', 'Private only changes what the door screen shows.'),
         wrong('Checked in', 'You check in at the door when the booking starts.'),
       ],
-      'A booking that needs approval is Pending approval and holds the room.',
+      'A booking that needs approval says Waiting for approval and holds the room.',
     ),
     single(
       'What does Private do on a booking?',
@@ -1431,31 +1525,33 @@ const roomsAdmin: StarterLesson[] = [
     steps: [
       {
         title: 'Buildings and rooms',
-        body: '<p>Click <strong>Manage rooms</strong> in the Admin group. <strong>Add building</strong> first (and the companies that use it), then <strong>Add room</strong>: its name, floor, seats, equipment and photos, and its rules — for example whether bookings need approval. Each room has <strong>Edit</strong>, <strong>Archive</strong> and <strong>Delete</strong>.</p>',
+        body: '<p>In the Admin group, open <strong>Meeting rooms</strong>, then <strong>Manage rooms</strong>. <strong>Add building</strong> first (and the companies that use it), then <strong>Add room</strong>: its name, floor, seats, equipment and photos, and its rules — for example whether bookings need approval. Each room has <strong>Edit</strong>, <strong>Archive</strong> and <strong>Delete</strong>.</p>',
         image: 'rooms-admin.webp',
         alt: 'Manage rooms: Add building and Add room, the counts, and the building Contoso HQ with three room cards, each with Edit, Door screens, View tablet screen, Archive and Delete.',
       },
       {
         title: 'Approve bookings',
-        body: '<p>Bookings of a room that needs approval wait in <strong>Room approvals</strong>, in the Admin group. Click <strong>Approve</strong> or <strong>Decline</strong>. A waiting booking holds the room; one still waiting at its start is declined.</p>',
+        body: '<p>Bookings of a room that needs approval wait in <strong>Room approvals</strong>, in the Admin group under <strong>Meeting rooms</strong>. Click <strong>Approve</strong> or <strong>Decline</strong>. A waiting booking holds the room; one still waiting at its start is declined.</p>',
         image: 'rooms-approvals.webp',
-        alt: 'Room approvals: a waiting booking of the Board room, “Quarterly review with Northwind”, with when, the organizer and the Approve, Decline and Room details buttons.',
+        alt: 'Room approvals: two waiting bookings of the Boardroom, “Client visit” and “Quarterly review with Northwind”, each with Approve, Decline and Room details, and Approve all at the top.',
       },
       {
         title: 'Door screens',
         body: '<p>On a room’s card, click <strong>Door screens</strong>, type a name for the tablet and click <strong>Add and get a code</strong>. Open the website’s <strong>/door</strong> page on the tablet and type the code within 15 minutes. <strong>View tablet screen</strong> shows what the door shows.</p>',
         image: 'rooms-admin-door.webp',
-        alt: 'The Door screens window of the Board room: the pairing code for Lobby door, the New door screen box with Add and get a code, and Lobby door waiting to be paired.',
+        alt: 'The Door screens window of the Boardroom: the pairing code for Lobby door (hidden here), the New door screen box with Add and get a code, and Lobby door waiting to be paired.',
       },
       {
         title: 'How the door screens look',
         body: '<p>In <strong>System Settings</strong>, open <strong>Door screens</strong> to choose a template for every room, or one room at a time. The door screens change within seconds.</p>',
         image: 'rooms-door-look.webp',
-        alt: 'The Door screens page: the templates (Classic, Split, Full colour and more) shown with a sample room, each with Use for all rooms.',
+        alt: 'The Door screens page: two of the templates, Split and Full colour, shown with a sample room, each with Show the weather and Use for all rooms.',
       },
       {
         title: 'Reports and the on/off switch',
         body: '<p><strong>Reports → Show room reports</strong> shows room usage, no-shows and releases, every booking and door screen health. Not using rooms? In System Settings, turn <strong>Meeting rooms</strong> off: Rooms is hidden for everyone (these lessons too) and nothing is deleted.</p>',
+        image: 'rooms-usage-report.webp',
+        alt: 'The Meeting rooms report on the Reports page: room usage for each room with bookings, hours, occupancy and no-shows, and PDF and Excel buttons.',
       },
     ],
   },
@@ -1547,7 +1643,7 @@ const portal: StarterCourse = {
           title: 'Ask a question or share a file',
           body: '<p>Under <strong>Comments</strong>, write a question or a note for the project team and click <strong>Send comment</strong>. Under <strong>Files</strong> you can download documents, and upload one when your access allows it.</p>',
           image: 'portal-comment.webp',
-          alt: 'A task in the Client portal: Files with a document from the team to download and Upload a document, and Comments with a question typed and Send comment.',
+          alt: 'A task in the Client portal: Files with a document to download and Upload a document, and Comments with a question typed and Send comment.',
         },
         {
           title: 'Read the minutes',
@@ -1559,7 +1655,7 @@ const portal: StarterCourse = {
           title: 'Notices and your password',
           body: '<p>The bell at the top shows your notices. <strong>Notification settings</strong>, at the bottom of the page, chooses what you are told about. <strong>Change password</strong> is at the top.</p>',
           image: 'portal-notices.webp',
-          alt: 'The Client portal’s Notifications page under the bell, with a new document notice, Notification settings, and Change password at the top.',
+          alt: 'The Client portal’s Notifications page: a task ready for your sign-off, Notification settings, and the bell and Change password at the top.',
         },
       ],
     },

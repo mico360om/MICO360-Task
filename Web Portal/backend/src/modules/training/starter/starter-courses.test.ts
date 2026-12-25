@@ -129,7 +129,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(15);
+    expect(STARTER_REVISION).toBe(16);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -205,7 +205,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('each module: its videos first (“Video: …”, no link yet, no words), then its guides, then one quiz; the older guides have 4–7 steps with pictures', () => {
+  it('each module: its videos first (“Video: …”, no link yet, no words), then its guides, then one quiz; the older guides have 4–8 steps with pictures', () => {
     for (const [key] of MODULES) {
       const lessons = lessonsOf(key);
       const kinds = lessons.map((l) => l.kind);
@@ -226,14 +226,14 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       const allGuides = lessons.filter((l) => l.kind === 'GUIDE');
       expect(allGuides.length, key).toBeGreaterThanOrEqual(1);
       expect(kinds.length, key).toBe(videos.length + allGuides.length + 1);
-      // Revision 11's guides: 3–6 steps, 3–6 minutes, words only (their pictures come later).
+      // Revision 11's guides: 3–8 steps (revision 16 added a few), 3–6 minutes, every step with a picture since revision 16.
       for (const g of allGuides.filter((l) => REV11_GUIDES.has(l.title))) {
         if (g.kind !== 'GUIDE') continue;
         expect(g.steps.length, `${key} ${g.title}`).toBeGreaterThanOrEqual(3);
-        expect(g.steps.length, `${key} ${g.title}`).toBeLessThanOrEqual(6);
+        expect(g.steps.length, `${key} ${g.title}`).toBeLessThanOrEqual(8);
         expect(g.minutes, `${key} ${g.title}`).toBeGreaterThanOrEqual(3);
         expect(g.minutes, `${key} ${g.title}`).toBeLessThanOrEqual(6);
-        expect(g.steps.some((s) => s.image || s.alt), `${key} ${g.title}`).toBe(false);
+        expect(g.steps.every((s) => s.image && s.alt), `${key} ${g.title}`).toBe(true);
       }
       const guides = allGuides.filter((l) => !REV11_GUIDES.has(l.title));
       if (!OLDER_MODULES.includes(key) && key !== 'module:appreciations') expect(guides, key).toEqual([]);
@@ -243,7 +243,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       for (const g of guides) {
         if (g.kind !== 'GUIDE') continue;
         expect(g.steps.length, `${key} ${g.title}`).toBeGreaterThanOrEqual(4);
-        expect(g.steps.length, `${key} ${g.title}`).toBeLessThanOrEqual(7);
+        expect(g.steps.length, `${key} ${g.title}`).toBeLessThanOrEqual(8);
         expect(g.minutes, `${key} ${g.title}`).toBeGreaterThanOrEqual(3);
         expect(g.minutes, `${key} ${g.title}`).toBeLessThanOrEqual(8);
         expect(g.steps.some((s) => s.image), `${key} ${g.title}`).toBe(true);
@@ -349,6 +349,7 @@ describe('starter content revision 3: what the modules say', () => {
   it('Getting started: sign in, the Dashboard, the menu, search, notifications, settings and the Learning Hub; then (revision 7) notices, your calendar app and your devices', () => {
     expect(guideSteps(lessonsOf('module:getting-started')).filter((s) => !REV11_STEPS.has(s)).map((s) => s.title)).toEqual([
       'Sign in',
+      'Forgot your password?',
       'Your Dashboard',
       'The side menu',
       'Search',
@@ -356,7 +357,9 @@ describe('starter content revision 3: what the modules say', () => {
       'Your settings',
       'The Learning Hub',
       'Notices on your phone',
+      'Choose how much you hear',
       'Pause or quiet hours',
+      'Your daily email',
       'Your own calendar app',
       'Your devices',
     ]);
@@ -368,9 +371,9 @@ describe('starter content revision 3: what the modules say', () => {
     for (const said of ['MICO360 Tasks User Training', 'your role', 'Continue', 'where you stopped', 'certificate', 'QR code', 'Tour of the site', 'account menu']) expect(text, said).toContain(said);
   });
 
-  it('Getting started → Your settings names Calendar & dates (the week start and time zone, taken from Calendar)', () => {
+  it('Getting started → Your settings names Calendar & time (the week start and time zone, taken from Calendar)', () => {
     const step = guideSteps(lessonsOf('module:getting-started')).find((s) => s.title === 'Your settings')!;
-    expect(step.body).toContain('<strong>Calendar &amp; dates</strong>');
+    expect(step.body).toContain('<strong>Calendar &amp; time</strong>');
     expect(step.body).toMatch(/week starts/);
     expect(step.body).toMatch(/time zone/);
   });
@@ -399,9 +402,9 @@ describe('starter content revision 3: what the modules say', () => {
     expect(quiz).toMatch(/Audit Logs, in the account menu/);
   });
 
-  it('the 1.23.28 labels appear: Third Party, Audit Logs, Error Log, Recycle Bin, Calendar & dates', () => {
+  it('the 1.23.28 labels appear: Third Party, Audit Logs, Error Log, Recycle Bin, Calendar & time', () => {
     const text = courseText(training());
-    for (const said of ['Third Party', 'Audit Logs', 'Error Log', 'Recycle Bin', 'Calendar & dates']) expect(text, said).toContain(said);
+    for (const said of ['Third Party', 'Audit Logs', 'Error Log', 'Recycle Bin', 'Calendar & time']) expect(text, said).toContain(said);
   });
 
   it('no real client name (never OXY) and never “short course”, in either course', () => {
@@ -605,15 +608,15 @@ describe('starter content (revision 3, 4, 5): files', () => {
     for (const f of referenced) expect(filesInFolder, f).toContain(f);
   });
 
-  it('the folder holds the 89 pictures (48, 19 more in revision 5 and 22 more in revision 7), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
-    expect(filesInFolder).toHaveLength(89);
+  it('the folder holds the 353 pictures (89 until revision 15; revision 16 gave every step one), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
+    expect(filesInFolder).toHaveLength(353);
     for (const f of filesInFolder) {
       expect(referenced.has(f), `${f} is not used by any starter course`).toBe(true);
       expect(extname(f), f).toBe('.webp');
     }
   });
 
-  it('pictures are WebP, at most 1280 px wide and 120 KB each, 3 MB together — and pass the upload checks', async () => {
+  it('pictures are WebP, at most 1280 px wide and 120 KB each, 10 MB together — and pass the upload checks', async () => {
     let total = 0;
     for (const f of filesInFolder.filter((x) => x.endsWith('.webp'))) {
       const content = readFileSync(join(ASSETS, f));
@@ -625,7 +628,7 @@ describe('starter content (revision 3, 4, 5): files', () => {
       expect(meta.format, f).toBe('webp');
       expect(meta.width ?? 0, f).toBeLessThanOrEqual(1280);
     }
-    expect(total).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(total).toBeLessThanOrEqual(10 * 1024 * 1024);
   });
 });
 
@@ -681,42 +684,6 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     ['Ask a question or share a file', 'portal-comment.webp'],
     ['Notices and your password', 'portal-notices.webp'],
   ];
-  /**
-   * Still without a picture, on purpose: the same screen as the step before (Fill in the details, Save it, One day at a
-   * time, Name it, Choose the status…, Create it, Choose how they get in, Send a message, Find your chats again), an
-   * action rather than a still screen (Use the keyboard, Move a task to another day), a list the browser draws itself
-   * (Finish the task: the Status list), or an AI answer, which no picture ever shows.
-   */
-  const NO_PICTURE = [
-    'Fill in the details',
-    'Save it',
-    'Finish the task',
-    'One day at a time',
-    'Use the keyboard',
-    'Name it',
-    'Choose the status, owner and team',
-    'Create it',
-    'Move a task to another day',
-    'Send a message',
-    'Check the answer',
-    'Changes only when you confirm',
-    'Find your chats again',
-    'Choose how they get in',
-    // Revision 7: words only — a setting with no screen of its own, the door screen's buttons (only on the room's
-    // tablet), a dialog step already shown, or a step in another person's view.
-    'Pause or quiet hours',
-    'Start the import',
-    'Changed your mind?',
-    'Co-organizers',
-    'Sign someone out',
-    'Send one in three steps',
-    'Appreciation managers',
-    'What the person sees',
-    'A room for a meeting',
-    'End early or extend',
-    'Book at the door',
-    'Reports and the on/off switch',
-  ];
   const all = () => STARTER_COURSES.flatMap((c) => steps(c));
 
   it('each of the 19 steps shows its new picture (one step each, a file of its own)', () => {
@@ -729,10 +696,10 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     for (const [, image] of NEW_PICTURES) expect(all().filter((s) => s.image === image), image).toHaveLength(1);
   });
 
-  it('only the steps with no distinct still screen are left without a picture', () => {
-    // Revision 11's steps are words only for now (their pictures follow the new videos).
-    expect(all().filter((s) => !s.image && !REV11_STEPS.has(s)).map((s) => s.title).sort()).toEqual([...NO_PICTURE].sort());
-    expect(all().filter((s) => REV11_STEPS.has(s) && (s.image || s.alt))).toEqual([]);
+  it('revision 16: every step has a picture, and no picture is used twice', () => {
+    expect(all().filter((s) => !s.image).map((s) => s.title)).toEqual([]);
+    const used = all().map((s) => s.image);
+    expect(new Set(used).size).toBe(used.length);
   });
 
   it('the new descriptions say what the pictures show', () => {
@@ -790,16 +757,16 @@ describe('starter content revision 4: the words match the site', () => {
   });
 
   it('Tasks: the project and column are filled in for you; the title is the one thing you must type', () => {
-    expect(stepOf('module:tasks', 'Fill in the details').body).toMatch(/<strong>Column<\/strong>/);
+    expect(stepOf('module:tasks', 'Fill in the details').body).toMatch(/<strong>Status<\/strong>/);
     expect(stepOf('module:tasks', 'Fill in the details').body).toMatch(/only thing you must type/);
     const q = quizOf('module:tasks').find((x) => /what must you type/.test(x.prompt));
     expect(q?.options.filter((o) => o.correct).map((o) => o.text)).toEqual(['Only the task title']);
   });
 
-  it('Your settings: the password is on Your profile, Settings holds notifications and Calendar & dates', () => {
+  it('Your settings: the password is on Your profile, Settings holds notifications and Calendar & time', () => {
     const s = stepOf('module:getting-started', 'Your settings');
     expect(s.body).toContain('<strong>Your profile</strong>');
-    expect(s.body).toContain('<strong>Calendar &amp; dates</strong>');
+    expect(s.body).toContain('<strong>Calendar &amp; time</strong>');
     expect(s.body).not.toMatch(/Settings<\/strong> to change your profile, password/);
     expect(courseText(training())).not.toMatch(/password is changed in Settings/);
   });
@@ -838,9 +805,9 @@ describe('starter content revision 4: the words match the site', () => {
     expect(see.alt).toMatch(/Show tasks of archived projects/);
   });
 
-  it('Admin settings: System Settings lists its cards in the page’s order, with Companies and the Error log; Training manager is taught', () => {
+  it('Admin settings: System Settings lists its groups in the page’s order (Companies are on its picture); Training manager is taught', () => {
     const sys = stepOf('module:admin', 'System Settings');
-    const order = ['Notification &amp; Scheduling', 'KPI targets', 'Companies', 'Task carry-forward', 'Weekly management summary', 'Accounts', 'Learning Hub', 'Daily email', 'Backups', 'Error log'];
+    const order = ['Company &amp; people', 'Work', 'Meetings &amp; rooms', 'Notifications', 'Security &amp; sign-in', 'AI', 'Data &amp; backups', 'Logs', 'Learning'].map((g) => `<strong>${g}</strong>`);
     let at = -1;
     for (const w of order) {
       const i = sys.body.indexOf(w);
