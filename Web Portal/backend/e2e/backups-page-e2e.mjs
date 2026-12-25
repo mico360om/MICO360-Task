@@ -7,6 +7,9 @@
 // Manager can't read or do any of it. Then every width in English and Arabic, light and dark.
 //
 //   node "Web Portal/backend/e2e/backups-page-e2e.mjs" --base http://localhost:4710 --db mysql://… --mail <outbox dir> --backups <backup dir>
+//        [--google]           the server has the stand-in Google (modules/backups/fake-google.ts) set up: connects to it and looks at its space
+//        [--channel msedge]   another installed browser than Chrome
+//        [--only choices]     the settings and the sizes only (no copies are damaged, deleted or restored)
 //
 // - The server serves the built website and the API on --base, seeded with prisma/seed.ts, EMAIL_OUTBOX_DIR = --mail,
 //   BACKUP_DIR = --backups, on a database of its OWN (the restore replaces everything in it).
@@ -74,8 +77,9 @@ const must = (r, what) => {
   return r.body?.data;
 };
 const KB = 1024;
-const SAVED = { automatic: true, frequency: '6h', hour: 5, weekDay: 0, keepDaily: 5, keepWeekly: 2, keepManual: 2, driveCopy: true, notifySuccess: true };
-const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false };
+const only = arg('only', '') === 'choices';
+const SAVED = { automatic: true, frequency: '6h', hour: 5, weekDay: 0, keepDaily: 5, keepWeekly: 2, keepManual: 2, driveCopy: true, notifySuccess: true, monthDay: 1, keepHourly: 24, keepMonthly: 0 };
+const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false, monthDay: 1, keepHourly: 24, keepMonthly: 0 };
 
 // ─────────────────────────────────────────── set-up ──────────────────────────────
 let admin = await login('admin');
@@ -98,7 +102,10 @@ const before = await newTask(`Contoso slab before the copy ${stamp}`);
 await upload(before.id, `before-${stamp}.txt`, 40 * KB);
 const overview = async () => must(await api(admin, 'GET', '/backups'), 'overview');
 const backupNow = async () => {
-  must(await api(admin, 'POST', '/backups'), 'back up now');
+  // A copy is "made" a moment before it is also in Google Drive: until then the next one is refused (409).
+  let started = await api(admin, 'POST', '/backups');
+  for (let i = 0; started.status === 409 && i < 60; i++) { await sleep(1000); started = await api(admin, 'POST', '/backups'); }
+  must(started, 'back up now');
   for (let i = 0; i < 120; i++) { await sleep(1000); const o = await overview(); if (!o.running && !o.copies.some((c) => c.checking)) return o; }
   throw new Error('the backup did not finish');
 };
@@ -106,7 +113,7 @@ const mailText = () => (fs.existsSync(MAIL) ? fs.readdirSync(MAIL, { recursive: 
 const notices = async (type) => (must(await api(admin, 'GET', '/notifications?limit=100'), 'notices') ?? []).filter((x) => x.type === type);
 must(await api(admin, 'PUT', '/backups/settings', DEFAULTS), 'default settings');
 
-const browser = await chromium.launch({ channel: 'chrome', headless: !flag('headed') });
+const browser = await chromium.launch({ channel: arg('channel', 'chrome'), headless: !flag('headed') });
 async function contextFor(session, { width = 1440, height = 900, lang = 'en', theme = 'light', phone = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', bypassCSP: true, colorScheme: theme, serviceWorkers: 'block', ...(phone ? { isMobile: true, hasTouch: true } : {}) });
   await ctx.addInitScript(({ s, l, th }) => {
@@ -149,8 +156,8 @@ await block('The page', async () => {
   check('the Admin menu opens Backups', page.url().endsWith('/admin/backups'));
   check('the tab title is the page', /Backups/.test(await page.title()), await page.title());
   for (const name of ['Status', 'Copies', 'Settings', 'Google Drive', 'Restore history']) check(`section "${name}" is there`, (await region(page, name).count()) === 1);
-  check('no copies yet: says so', (await region(page, 'Copies').innerText()).includes('No copies yet'));
-  check('no restore yet: says so', (await region(page, 'Restore history').innerText()).includes('No copy has been restored'));
+  if (!only) check('no copies yet: says so', (await region(page, 'Copies').innerText()).includes('No copies yet'));
+  if (!only) check('no restore yet: says so', (await region(page, 'Restore history').innerText()).includes('No copy has been restored'));
   await shot(page, '01-empty');
   await page.goto(`${BASE}/admin/settings`);
   const card = page.getByRole('link', { name: 'Open Backups', exact: true });
@@ -186,6 +193,61 @@ await block('Settings: saved and applied', async () => {
   check('an unknown setting is refused by the server (400)', (await api(admin, 'PUT', '/backups/settings', { ...SAVED, hourly: true })).status === 400);
 });
 
+await block('Every hour, once a month, and monthly copies', async () => {
+  await open(page);
+  const form = region(page, 'Settings');
+  const save = async () => {
+    const put = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/backups/settings'));
+    await form.getByRole('button', { name: 'Save backup settings' }).click();
+    check('… the server accepts it', (await put).status() === 200);
+    await form.getByText('Backup settings saved.').waitFor({ timeout: 10000 });
+    return overview();
+  };
+  await form.getByLabel('How often').selectOption('hourly');
+  check('every hour: no start time to choose', (await form.getByLabel(/^Start time/).count()) === 0);
+  check('the form says when copies start', (await form.locator('[data-schedule-summary]').innerText()) === 'Every hour, on the hour');
+  await form.getByLabel('Hourly copies').fill('6');
+  check('the hourly copies are counted: 6 + 5 + 2 + 0 + 2', /keeps up to 15 copies/.test(await form.locator('[data-space-estimate]').innerText()), await form.locator('[data-space-estimate]').innerText());
+  let o = await save();
+  const next = new Date(o.nextRunAt);
+  check('the next automatic backup is at the next full hour', next.getUTCMinutes() === 0 && next.getTime() > Date.now() && next.getTime() - Date.now() <= 3_600_000, o.nextRunAt);
+  check('Status shows it', (await region(page, 'Status').getByText('Every hour, on the hour').waitFor({ timeout: 10000 }).then(() => true, () => false)));
+  // A page still open from the version before sends none of the new fields.
+  const old = Object.fromEntries(Object.entries({ ...o.settings, keepDaily: 4 }).filter(([k]) => !['monthDay', 'keepHourly', 'keepMonthly'].includes(k)));
+  must(await api(admin, 'PUT', '/backups/settings', old), 'settings from the older page');
+  o = await overview();
+  check('an older page can still save, and the new choices stay as saved', o.settings.keepDaily === 4 && o.settings.frequency === 'hourly' && o.settings.keepHourly === 6, JSON.stringify(o.settings));
+  await page.reload();
+  await page.locator('[data-backups-section="history"]').waitFor({ timeout: 30000 });
+  await form.getByLabel('How often').selectOption('monthly');
+  check('once a month: days 1 to 28 only', (await form.getByLabel('Day of the month').locator('option').count()) === 28);
+  await form.getByLabel('Day of the month').selectOption('28');
+  await form.getByLabel(/^Start time/).selectOption('23');
+  await form.getByLabel('Monthly copies').fill('12');
+  check('the form says when copies start', (await form.locator('[data-schedule-summary]').innerText()) === 'Once a month, on day 28 at 23:00', await form.locator('[data-schedule-summary]').innerText());
+  o = await save();
+  const when = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', hour: '2-digit', hourCycle: 'h23', timeZone: o.nightly.timeZone }).formatToParts(new Date(o.nextRunAt)).map((p) => [p.type, p.value]));
+  check('the next automatic backup is on day 28 at 23:00', Number(when.day) === 28 && Number(when.hour) === 23, o.nextRunAt);
+  await page.reload();
+  await page.locator('[data-backups-section="history"]').waitFor({ timeout: 30000 });
+  check('after a reload the form shows it', (await form.getByLabel('Day of the month').inputValue()) === '28' && (await form.getByLabel('Monthly copies').inputValue()) === '12');
+  for (const wrong of [{ monthDay: 29 }, { keepHourly: 49 }, { keepMonthly: 25 }, { frequency: 'yearly' }]) check(`refused by the server (400): ${JSON.stringify(wrong)}`, (await api(admin, 'PUT', '/backups/settings', { ...SAVED, ...wrong })).status === 400);
+  const audit = await prisma.auditLog.findFirst({ where: { module: 'backups', action: 'backup.settings' }, orderBy: { createdAt: 'desc' } });
+  check('the audit log has who changed it, from what and to what', audit?.userId === admin.user.id && audit.oldValue?.frequency === 'hourly' && audit.newValue?.frequency === 'monthly' && audit.newValue?.keepMonthly === 12, JSON.stringify(audit?.newValue));
+  must(await api(admin, 'PUT', '/backups/settings', SAVED), 'the settings from before');
+});
+
+if (flag('google')) {
+  await block('Google Drive: the room there', async () => {
+    await open(page);
+    await region(page, 'Google Drive').getByRole('button', { name: 'Connect Google Drive' }).click();
+    await page.getByText('Google Drive is connected. Each new copy will also go there.').waitFor({ timeout: 30000 });
+    const text = (await page.locator('[data-drive-space]').innerText()).trim();
+    check('used and total space are shown', text === 'Google Drive space: 3 GB of 15 GB used.', text);
+  });
+}
+
+if (!only) {
 let good; // the copy that is restored later
 await block('Back up now, and every new copy is checked', async () => {
   const mailBefore = mailText().length;
@@ -411,7 +473,10 @@ await block('One-click Restore, through the dialog', async () => {
   for (let i = 0; i < 120; i++) { await sleep(1000); const x = await overview(); if (!x.running && !x.copies.some((c) => c.checking)) break; }
 });
 
+}
+
 const main2 = await contextFor(admin);
+if (!only)
 await block('After the restore, on the page', async () => {
   const p = main2.page;
   await open(p);
@@ -431,7 +496,7 @@ await block('After the restore, on the page', async () => {
 for (const lang of ['en', 'ar']) {
   await setLocale(admin, lang);
   for (const theme of ['light', 'dark']) {
-    for (const [width, height, phone] of [[390, 844, true], [768, 1024, true], [1440, 900, false]]) {
+    for (const [width, height, phone] of [[390, 844, true], [768, 1024, true], [1440, 900, false], [2000, 1100, false]]) {
       const tag = `${width}-${lang}-${theme}`;
       await block(tag, async () => {
         const c = await contextFor(admin, { width, height, lang, theme, phone });
@@ -452,6 +517,16 @@ for (const lang of ['en', 'ar']) {
         }
         await axeCheck(c.page, tag);
         await shot(c.page, `page-${tag}`);
+        // The settings with each of the new choices (chosen, looked at, not saved).
+        for (const choice of ['hourly', 'monthly']) {
+          const settings = c.page.locator('[data-backups-section="settings"]');
+          await settings.locator('select').first().selectOption(choice);
+          check(`${tag}, ${choice}: no sideways scroll, and every number has its box`, (await noSideways(c.page)) && (await settings.locator('input[type="number"]').count()) === (choice === 'hourly' ? 5 : 4));
+          if (lang === 'ar') check(`${tag}, ${choice}: the settings are in Arabic`, !/[A-Za-z]{3,}/.test((await settings.innerText()).replace(/Google Drive|MB|GB|KB/g, '')), await settings.innerText());
+          await axeCheck(c.page, `${tag}, ${choice}`, '[data-backups-section="settings"]');
+          await settings.screenshot({ path: path.join(OUT, `settings-${choice}-${tag}.png`) });
+        }
+        if (!(await c.page.locator('[data-copy]').count())) { await c.ctx.close(); return; }
         // The restore dialog at this size (opened, looked at, closed — nothing is restored).
         await c.page.locator('[data-copy]').first().getByRole('button').first().click();
         const dialog = c.page.locator('[data-restore-dialog]');
@@ -465,7 +540,7 @@ for (const lang of ['en', 'ar']) {
         await c.page.locator('[data-copy]').first().getByRole('button').last().click();
         const ask = c.page.getByRole('alertdialog');
         await ask.waitFor({ timeout: 10000 });
-        if (lang === 'ar') check(`${tag}: the delete question is in Arabic`, !/[A-Za-z]{3,}/.test((await ask.innerText()).replace(/MB|GB|KB/g, '')), await ask.innerText());
+        if (lang === 'ar') check(`${tag}: the delete question is in Arabic`, !/[A-Za-z]{3,}/.test((await ask.innerText()).replace(/Google Drive|MB|GB|KB/g, '')), await ask.innerText());
         await axeCheck(c.page, `${tag} delete question`, '[role="alertdialog"]');
         await shot(c.page, `delete-${tag}`);
         await c.page.keyboard.press('Escape');

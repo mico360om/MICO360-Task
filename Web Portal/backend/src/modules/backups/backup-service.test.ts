@@ -9,6 +9,7 @@ import type { BackupRepository, BackupRunLock, BackupRunRecord } from './backup-
 import { writeBackupArchive, type ArchiveResult } from './backup-archive';
 import { fakeSqlRunner, fillingDisk } from './backup-fakes';
 import { ConflictError } from '../../lib/http-errors';
+import { translateText } from '../../lib/server-i18n';
 import { BackupDamagedError, BackupKeyError } from './backup-crypto';
 import { BackupFailedError } from './backup-errors';
 import { defaultBackupSettings, type BackupSettings } from './backup-settings';
@@ -1059,5 +1060,178 @@ describe('Delete a copy by hand (24 Dec 2026)', () => {
     expect(archiveCalls).toBe(2);
     expect((await svc.overview()).warning).toBeNull();
     expect(alerts).toEqual([]);
+  });
+});
+
+describe('hourly and monthly copies (25 Dec 2026)', () => {
+  const chosen = (change: Partial<BackupSettings>) => ({ settings: async () => ({ ...defaultBackupSettings(), ...change }) });
+  const D = '2026-10-30';
+  const pad = (n: number) => String(n).padStart(2, '0');
+
+  it('every hour: a copy for each hour, over midnight; the newest ones and each day’s last are kept', async () => {
+    const svc = service(chosen({ frequency: 'hourly', keepHourly: 3, keepDaily: 2, keepWeekly: 0 }));
+    for (const [day, h] of [[D, 21], [D, 22], [D, 23], ['2026-10-31', 0], ['2026-10-31', 1]] as const) {
+      for (const m of ['05', '15', '55']) {
+        clock = muscat(day, `${pad(h)}:${m}`);
+        expect(await svc.runNightlyIfDue()).toBe(m === '05');
+      }
+    }
+    const o = await svc.overview();
+    expect(o.copies.map((c) => [c.createdAt, c.kind])).toEqual([
+      [muscat('2026-10-31', '01:05').toISOString(), 'nightly'],
+      [muscat('2026-10-31', '00:05').toISOString(), 'hourly'],
+      [muscat(D, '23:05').toISOString(), 'nightly'],
+    ]);
+    expect(o.nextRunAt).toBe(muscat('2026-10-31', '02:00').toISOString());
+    expect(o.estimate).toEqual({ copies: 8, bytes: 8 * 13, freeBytes: null });
+  });
+
+  it('a hand-made copy still running at the full hour: that hour’s run is skipped, the next one is made', async () => {
+    const svc = service(chosen({ frequency: 'hourly' }));
+    let open!: () => void;
+    gate = new Promise((r) => (open = r));
+    clock = muscat(D, '09:55');
+    await svc.start('admin1');
+    clock = muscat(D, '10:05');
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    open();
+    await svc.idle();
+    gate = null;
+    clock = muscat(D, '10:15');
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    clock = muscat(D, '11:05');
+    expect(await svc.runNightlyIfDue()).toBe(true);
+    expect(repo.rows.map((r) => r.trigger)).toEqual(['MANUAL', 'NIGHTLY']);
+  });
+
+  it('every hour, failing for a day and a half: told at the third failure and once more the next day, not every hour', async () => {
+    archiveFails = new Error('boom');
+    const svc = service(chosen({ frequency: 'hourly' }));
+    const told: number[] = [];
+    for (let i = 0; i < 36; i += 1) {
+      clock = new Date(muscat(D, '09:05').getTime() + i * 60 * 60 * 1000);
+      const n = alerts.length;
+      expect(await svc.runNightlyIfDue()).toBe(true);
+      if (alerts.length > n) told.push(i);
+    }
+    expect(told).toEqual([2, 15]); // 11:05, then 00:05
+    expect(alerts[0]).toEqual({
+      title: 'The automatic backup failed',
+      message: 'The automatic backup failed: Something went wrong while making the copy (the server log has the details). At least 3 tries in a row have failed. The server keeps trying by itself. Open Admin → Backups and press "Back up now" once the problem is fixed.',
+    });
+    // An Arabic reader gets it in Arabic (only the menu path and names of buttons are translated words too).
+    for (const text of [alerts[0]!.title, alerts[0]!.message]) expect(translateText(text, 'ar')).toMatch(/^فشل النسخ الاحتياطي التلقائي/);
+    expect((await svc.overview()).warning).toBe('The automatic backup failed: Something went wrong while making the copy (the server log has the details).');
+  });
+
+  it('every hour with Google Drive full: told once a day, not every hour', async () => {
+    const drive: BackupDrive = {
+      state: async () => ({ configured: true, connected: true, stored: true, email: 'owner@example.com', connectedAt: null, problem: null }),
+      upload: async () => Promise.reject(new Error('Google Drive is full.')),
+      applyRetention: async () => undefined,
+      plainError: (e) => (e as Error).message,
+    };
+    // One hourly copy kept: the copy before is still there when the next one is sent.
+    const svc = service({ drive, ...chosen({ frequency: 'hourly', keepHourly: 1 }) });
+    const told: string[] = [];
+    for (const [day, h] of [[D, '21:05'], [D, '22:05'], [D, '23:05'], ['2026-10-31', '00:05'], ['2026-10-31', '01:05']] as const) {
+      clock = muscat(day, h);
+      const n = alerts.length;
+      await svc.runNightlyIfDue();
+      if (alerts.length > n) told.push(h);
+    }
+    expect(told).toEqual(['21:05', '00:05']);
+    expect(alerts[0]).toEqual({
+      title: 'The automatic backup was not sent to Google Drive',
+      message: 'The automatic copy was made and is kept on the server, but it couldn’t be sent to Google Drive: Google Drive is full. Open Admin → Backups to check the Google Drive connection.',
+    });
+    expect(translateText(alerts[0]!.title, 'ar')).toMatch(/[ء-ي]/);
+    expect(translateText(alerts[0]!.message, 'ar')).toMatch(/^أُنشئت النسخة التلقائية/);
+  });
+
+  it('every hour: no new copy for a day and a half is a warning, as with a copy a day; once a month it is not', async () => {
+    const row = await repo.create({ trigger: 'NIGHTLY', localDate: '2026-10-27', startedAt: muscat('2026-10-27', '02:00'), requestedById: null });
+    const fileName = 'mico360-tasks-backup-2026-10-27-0200-000001.tar.gz';
+    writeFileSync(join(dir, fileName), 'x');
+    await repo.update(row.id, { status: 'OK', finishedAt: muscat('2026-10-27', '02:00'), fileName, sizeBytes: 10 });
+    lock.held = true; // nothing can be made meanwhile
+    expect((await service(chosen({ frequency: 'hourly' })).overview()).warning).toMatch(/^No new copy has been made since 27 Oct 2026/);
+    const monthly = service(chosen({ frequency: 'monthly', monthDay: 27 }));
+    expect((await monthly.overview()).warning).toBeNull();
+    await monthly.runNightlyIfDue();
+    expect(alerts).toEqual([]);
+    await service(chosen({ frequency: 'hourly' })).runNightlyIfDue();
+    expect(alerts.map((a) => a.title)).toEqual(['No new backup copy since 27 Oct 2026']);
+  });
+
+  it('once a month: made on the day, not again that month — even after that copy was deleted by hand', async () => {
+    const svc = service({ verifyCopy: async () => undefined, ...chosen({ frequency: 'monthly', monthDay: 30, hour: 2 }) });
+    // (30 is past what the page allows; the rule itself only needs a day that is there.)
+    clock = muscat(D, '01:55');
+    await svc.run('MANUAL', 'admin1');
+    // No automatic copy since 30 September: the one owed is made at once.
+    expect(await svc.runNightlyIfDue()).toBe(true);
+    clock = muscat(D, '02:05');
+    expect(await svc.runNightlyIfDue()).toBe(true);
+    const made = repo.rows.at(-1)!;
+    clock = muscat(D, '03:05');
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    await svc.deleteCopy(made.id);
+    clock = muscat('2026-11-20', '09:00');
+    expect(await svc.runNightlyIfDue()).toBe(false);
+    clock = muscat('2026-11-30', '02:05');
+    expect(await svc.runNightlyIfDue()).toBe(true);
+  });
+
+  it('a new copy that is damaged does not push out the last good one, on the server and in Google Drive', async () => {
+    const asked: { bad?: string[]; monthly?: number; hourly?: number }[] = [];
+    const drive: BackupDrive = {
+      state: async () => ({ configured: true, connected: true, stored: true, email: 'owner@example.com', connectedAt: null, problem: null }),
+      upload: async (f) => ({ fileId: `drive-${f.name}` }),
+      applyRetention: async (o) => void asked.push(o),
+      plainError: (e) => String(e),
+    };
+    let damaged = false;
+    const verifyCopy = async () => {
+      if (damaged) throw new BackupDamagedError('A table does not match its checksum.');
+    };
+    const svc = service({ drive, verifyCopy, ...chosen({ frequency: 'monthly', monthDay: 1, keepDaily: 1, keepWeekly: 0, keepMonthly: 0 }) });
+    clock = muscat('2026-10-01', '02:05');
+    await svc.runNightlyIfDue();
+    damaged = true;
+    clock = muscat('2026-11-01', '02:05');
+    await svc.runNightlyIfDue();
+    const o = await svc.overview();
+    expect(o.copies.map((c) => c.check?.status)).toEqual(['DAMAGED', 'OK']);
+    expect(asked[1]!.bad).toEqual([`drive-${o.copies[0]!.fileName}`]);
+  });
+
+  it('Google Drive is asked to keep the hourly and monthly numbers too', async () => {
+    const asked: unknown[] = [];
+    const drive: BackupDrive = {
+      state: async () => ({ configured: true, connected: true, stored: true, email: 'owner@example.com', connectedAt: null, problem: null }),
+      upload: async () => ({ fileId: 'f' }),
+      applyRetention: async (o) => void asked.push(o),
+      plainError: (e) => String(e),
+      storage: async () => ({ usedBytes: 3, totalBytes: 15 }),
+    };
+    const svc = service({ drive, ...chosen({ frequency: 'hourly', keepHourly: 12, keepMonthly: 6 }) });
+    await svc.run('MANUAL', 'admin1');
+    expect(asked).toEqual([{ timeZone: 'Asia/Muscat', weekStart: 0, nightly: 7, weekly: 4, manual: 3, hourly: 12, monthly: 6 }]);
+    expect((await svc.overview()).drive.storage).toEqual({ usedBytes: 3, totalBytes: 15 });
+    // It can’t be read: the page simply doesn’t say.
+    expect((await service({ drive: { ...drive, storage: async () => Promise.reject(new Error('away')) } }).overview()).drive.storage).toBeNull();
+  });
+
+  it('the settings changed from every hour to once a day: the hourly copies go with the next clean-up, each day’s last stays', async () => {
+    const hourly = service(chosen({ frequency: 'hourly' }));
+    for (let h = 3; h <= 8; h += 1) {
+      clock = muscat(D, `${pad(h)}:05`);
+      await hourly.runNightlyIfDue();
+    }
+    expect(readdirSync(dir)).toHaveLength(6);
+    const daily = service();
+    await daily.applyRetention();
+    expect((await daily.overview()).copies.map((c) => c.createdAt)).toEqual([muscat(D, '08:05').toISOString()]);
   });
 });

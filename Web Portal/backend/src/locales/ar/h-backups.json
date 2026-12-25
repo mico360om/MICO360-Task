@@ -51,5 +51,9 @@
   "This is the only good copy left, so it can’t be deleted. Press Back up now first, then delete it.": "هذه هي النسخة السليمة الوحيدة المتبقية، لذا لا يمكن حذفها. اضغط «نسخ احتياطي الآن» أولًا ثم احذفها.",
   "This is the only copy that has passed its check. Check another copy first, then delete this one.": "هذه هي النسخة الوحيدة التي اجتازت الفحص. افحص نسخة أخرى أولًا، ثم احذف هذه.",
   "The server couldn’t delete that copy. Nothing was changed.": "تعذّر على الخادم حذف هذه النسخة. لم يتغيّر شيء.",
-  "Too many files in a minute. Please wait a moment and try again.": "ملفات كثيرة في دقيقة واحدة. يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى."
+  "Too many files in a minute. Please wait a moment and try again.": "ملفات كثيرة في دقيقة واحدة. يُرجى الانتظار قليلًا ثم المحاولة مرة أخرى.",
+  "The automatic backup failed": "فشل النسخ الاحتياطي التلقائي",
+  "The automatic backup failed: {reason} At least {count} tries in a row have failed. The server keeps trying by itself. Open Admin → Backups and press \"Back up now\" once the problem is fixed.": "فشل النسخ الاحتياطي التلقائي: {reason} فشلت {count} محاولات متتالية على الأقل. يواصل الخادم المحاولة تلقائيًا. افتح «الإدارة العامة ← النسخ الاحتياطية» واضغط «نسخ احتياطي الآن» بعد حل المشكلة.",
+  "The automatic backup was not sent to Google Drive": "لم تُرسل النسخة الاحتياطية التلقائية إلى Google Drive",
+  "The automatic copy was made and is kept on the server, but it couldn’t be sent to Google Drive: {reason} Open Admin → Backups to check the Google Drive connection.": "أُنشئت النسخة التلقائية وهي محفوظة على الخادم، لكن تعذّر إرسالها إلى Google Drive: {reason} افتح «الإدارة العامة ← النسخ الاحتياطية» للتحقق من اتصال Google Drive."
 }

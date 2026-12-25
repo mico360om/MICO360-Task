@@ -202,6 +202,15 @@ export function createGoogleDrive(opts: GoogleDriveOptions) {
       return { email: r.user?.emailAddress ?? null, name: r.user?.displayName ?? null };
     },
 
+    /** The room in the account's Drive (total null: no limit). */
+    async quota(access: string): Promise<{ usedBytes: number; totalBytes: number | null } | null> {
+      const r = await api<{ storageQuota?: { limit?: string; usage?: string } }>(access, 'GET', '/about', { fields: 'storageQuota(limit,usage)' });
+      const used = Number(r.storageQuota?.usage);
+      const total = Number(r.storageQuota?.limit);
+      if (!r.storageQuota?.usage || !Number.isFinite(used)) return null;
+      return { usedBytes: used, totalBytes: r.storageQuota.limit && Number.isFinite(total) ? total : null };
+    },
+
     /** The backups folder: the stored one while it is there, else one found by name, else a new one. */
     async ensureFolder(access: string, folderId: string | null): Promise<string> {
       if (folderId) {

@@ -5,7 +5,7 @@ import type { AuthGuard } from '../auth/auth-guard';
 import type { AuditService } from '../audit/audit-service';
 import { ConflictError, NotFoundError } from '../../lib/http-errors';
 import type { BackupService } from './backup-service';
-import { backupSettingsSchema, type BackupSettingsStore } from './backup-settings';
+import { backupSettingsInput, type BackupSettingsStore } from './backup-settings';
 import type { RestoreJob } from './restore-job';
 import type { createBackupDrive } from './drive-connection';
 import type { OneTimeTokens } from './one-time-tokens';
@@ -53,12 +53,13 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
   // The restore under way and the restore history come from a file in the backup folder (not the database).
   app.get('/backups', admin, async () => ({ data: { ...(await deps.service.overview()), restore: deps.restore ? deps.restore.status() : { current: null, history: [] } } }));
 
-  // How often, the hour, and how many copies to keep. Every field is sent; a wrong value is refused whole.
+  // How often, the hour, and how many copies to keep. A wrong value is refused whole. A field a page from the version
+  // before doesn't know (hourly and monthly copies) keeps what is saved.
   app.put('/backups/settings', admin, async (req) => {
     if (!deps.settings) throw new NotFoundError();
-    const next = backupSettingsSchema.parse(req.body);
+    const next = backupSettingsInput.parse(req.body);
     const before = await deps.settings.read();
-    const saved = await deps.settings.write(next);
+    const saved = await deps.settings.write({ ...before, ...next });
     await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.settings', oldValue: before, newValue: saved });
     return { data: saved };
   });

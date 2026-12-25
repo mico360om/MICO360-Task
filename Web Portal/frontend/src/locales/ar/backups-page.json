@@ -137,5 +137,16 @@
   "Only what is shown now (.pdf)": "المعروض الآن فقط (‎.pdf)",
   "Only what is shown now (.md)": "المعروض الآن فقط (‎.md)",
   "Deleted a backup copy": "حذف نسخة احتياطية",
-  "Exported the error log": "صدّر سجل الأخطاء"
+  "Exported the error log": "صدّر سجل الأخطاء",
+  "Hourly": "كل ساعة",
+  "Every hour": "كل ساعة",
+  "Once a month": "مرة في الشهر",
+  "Every hour, on the hour": "كل ساعة، عند بداية الساعة",
+  "Once a month, on day {day} at {time}": "مرة في الشهر، يوم {day} من الشهر الساعة {time}",
+  "Hourly copies": "النسخ كل ساعة",
+  "Monthly copies": "النسخ الشهرية",
+  "That is more than the free space: keep fewer hourly copies, or make backups less often.": "هذا أكثر من المساحة الفارغة: احفظ عددًا أقل من نسخ كل ساعة، أو أنشئ النسخ الاحتياطية بمعدل أقل.",
+  "Google Drive space: {used} used.": "مساحة Google Drive: المستخدم {used}.",
+  "Google Drive space: {used} of {total} used.": "مساحة Google Drive: المستخدم {used} من {total}.",
+  "The next copy may not fit there: free some space, or keep fewer copies.": "قد لا تتسع المساحة هناك للنسخة القادمة: أفرغ بعض المساحة أو احفظ عددًا أقل من النسخ."
 }

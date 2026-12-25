@@ -12,9 +12,13 @@ import { FREQUENCIES, FREQUENCY_LABEL, hourText, scheduleSummary, weekDayName } 
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
+/** Up to 28, so every month has the day. */
+const MONTH_DAYS = Array.from({ length: 28 }, (_, d) => d + 1);
 /** The server's own limits (backup-settings.ts). */
-const LIMITS = { keepDaily: [1, 60], keepWeekly: [0, 52], keepManual: [1, 20] } as const;
+const LIMITS = { keepDaily: [1, 60], keepWeekly: [0, 52], keepManual: [1, 20], keepHourly: [1, 48], keepMonthly: [0, 24] } as const;
 type CountKey = keyof typeof LIMITS;
+const COUNT_KEYS = Object.keys(LIMITS) as CountKey[];
+const countTexts = (s: BackupSettingsValue) => Object.fromEntries(COUNT_KEYS.map((k) => [k, String(s[k])])) as Record<CountKey, string>;
 
 interface Props {
   saved: BackupSettingsValue;
@@ -49,13 +53,13 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
   const qc = useQueryClient();
   const [form, setForm] = useState<BackupSettingsValue>(saved);
   // The counts as typed (a box may be empty for a moment).
-  const [counts, setCounts] = useState<Record<CountKey, string>>({ keepDaily: String(saved.keepDaily), keepWeekly: String(saved.keepWeekly), keepManual: String(saved.keepManual) });
+  const [counts, setCounts] = useState<Record<CountKey, string>>(() => countTexts(saved));
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
   const savedKey = JSON.stringify(saved);
   // Saved here or in another window: show what the server holds.
   useEffect(() => {
     setForm(saved);
-    setCounts({ keepDaily: String(saved.keepDaily), keepWeekly: String(saved.keepWeekly), keepManual: String(saved.keepManual) });
+    setCounts(countTexts(saved));
     // `saved` is a new object at every read; its contents decide.
   }, [savedKey]);
 
@@ -68,10 +72,13 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
     const n = Number(text);
     return text && Number.isInteger(n) && n >= LIMITS[key][0] && n <= LIMITS[key][1] ? n : null;
   };
-  const wrong: Record<CountKey, boolean> = { keepDaily: countOf('keepDaily') === null, keepWeekly: countOf('keepWeekly') === null, keepManual: countOf('keepManual') === null };
-  const valid = !wrong.keepDaily && !wrong.keepWeekly && !wrong.keepManual;
-  const chosen: BackupSettingsValue = { ...form, keepDaily: countOf('keepDaily') ?? form.keepDaily, keepWeekly: countOf('keepWeekly') ?? form.keepWeekly, keepManual: countOf('keepManual') ?? form.keepManual };
-  const total = chosen.keepDaily + chosen.keepWeekly + chosen.keepManual;
+  const hourly = form.frequency === 'hourly';
+  /** The hourly number is asked for, checked and counted only while copies are made every hour. */
+  const isWrong = (key: CountKey) => (key !== 'keepHourly' || hourly) && countOf(key) === null;
+  const valid = !COUNT_KEYS.some(isWrong);
+  const chosen: BackupSettingsValue = { ...form };
+  for (const key of COUNT_KEYS) chosen[key] = countOf(key) ?? form[key];
+  const total = chosen.keepDaily + chosen.keepWeekly + chosen.keepMonthly + chosen.keepManual + (hourly ? chosen.keepHourly : 0);
   const needBytes = lastCopyBytes && lastCopyBytes > 0 ? total * lastCopyBytes : null;
   const tight = needBytes !== null && freeBytes !== null && needBytes > freeBytes;
 
@@ -103,16 +110,16 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
         min={LIMITS[key][0]}
         max={LIMITS[key][1]}
         step={1}
-        aria-invalid={wrong[key] || undefined}
+        aria-invalid={isWrong(key) || undefined}
         aria-describedby={`${id}-${key}-help`}
-        className={fieldClass(wrong[key], 'w-full')}
+        className={fieldClass(isWrong(key), 'w-full')}
         value={counts[key]}
         onChange={(e) => {
           setCounts((c) => ({ ...c, [key]: e.target.value }));
           setNote(null);
         }}
       />
-      <p id={`${id}-${key}-help`} className={`text-xs ${wrong[key] ? 'font-medium text-danger' : 'text-ink-2'}`}>
+      <p id={`${id}-${key}-help`} className={`text-xs ${isWrong(key) ? 'font-medium text-danger' : 'text-ink-2'}`}>
         {t('From {min} to {max}', { min: LIMITS[key][0], max: LIMITS[key][1] })}
       </p>
     </div>
@@ -148,16 +155,30 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
             </select>
           </div>
         ) : null}
-        <div className="flex w-full flex-col gap-1 sm:w-56">
-          <FieldLabel htmlFor={`${id}-hour`}>{t('Start time ({zone} time)', { zone: zoneName(timeZone) })}</FieldLabel>
-          <select id={`${id}-hour`} dir="ltr" className={fieldClass(false, 'w-full')} value={form.hour} onChange={(e) => set('hour', Number(e.target.value))}>
-            {HOURS.map((h) => (
-              <option key={h} value={h}>
-                {hourText(h)}
-              </option>
-            ))}
-          </select>
-        </div>
+        {form.frequency === 'monthly' ? (
+          <div className="flex w-full flex-col gap-1 sm:w-56">
+            <FieldLabel htmlFor={`${id}-month-day`}>{t('Day of the month')}</FieldLabel>
+            <select id={`${id}-month-day`} dir="ltr" className={fieldClass(false, 'w-full')} value={form.monthDay} onChange={(e) => set('monthDay', Number(e.target.value))}>
+              {MONTH_DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {hourly ? null : (
+          <div className="flex w-full flex-col gap-1 sm:w-56">
+            <FieldLabel htmlFor={`${id}-hour`}>{t('Start time ({zone} time)', { zone: zoneName(timeZone) })}</FieldLabel>
+            <select id={`${id}-hour`} dir="ltr" className={fieldClass(false, 'w-full')} value={form.hour} onChange={(e) => set('hour', Number(e.target.value))}>
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {hourText(h)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </fieldset>
       <p className="mt-2 text-sm text-ink-2" data-schedule-summary>
         {scheduleSummary(form)}
@@ -165,8 +186,10 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
 
       <h3 className="mt-5 text-sm font-semibold text-ink">{t('How many copies to keep')}</h3>
       <div className="mt-2 grid gap-4 sm:max-w-[46rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(13rem,1fr)]">
+        {hourly ? countField('keepHourly', t('Hourly copies')) : null}
         {countField('keepDaily', t('Daily copies'))}
         {countField('keepWeekly', t('Weekly copies'))}
+        {countField('keepMonthly', t('Monthly copies'))}
         {countField('keepManual', t('Copies made with Back up now'))}
       </div>
       <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${tight ? 'bg-warning-soft text-warning' : 'bg-ground text-ink-2'}`} data-space-estimate role={tight ? 'alert' : undefined}>
@@ -174,7 +197,7 @@ export function BackupSettingsForm({ saved, timeZone, lastCopyBytes, freeBytes, 
           ? plural(total, { one: 'The server keeps up to {count} copy. The space it needs is shown after the first copy is made.', other: 'The server keeps up to {count} copies. The space they need is shown after the first copy is made.' })
           : plural(total, { one: 'The server keeps up to {count} copy: about {size} of disk space.', other: 'The server keeps up to {count} copies: about {size} of disk space.' }, { size: sizeText(needBytes) })}{' '}
         {freeBytes !== null ? t('Free disk space now: {size}.', { size: sizeText(freeBytes) }) : null}{' '}
-        {tight ? t('That is more than the free space: keep fewer copies.') : null}
+        {tight ? (hourly ? t('That is more than the free space: keep fewer hourly copies, or make backups less often.') : t('That is more than the free space: keep fewer copies.')) : null}
       </p>
       <p className="mt-2 text-xs text-ink-2">{t('Older copies are removed by themselves. A safety backup made before a restore is kept for 7 days and is not counted.')}</p>
 

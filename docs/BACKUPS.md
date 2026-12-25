@@ -30,20 +30,26 @@ Not in a copy:
 ## When copies are made
 
 - **Every night from 02:00, company time** (Oman time unless `COMPANY_TIMEZONE` says otherwise) — until an
-  administrator chooses otherwise in **Admin → Backups → Settings**: automatic copies on or off; once a
-  day, every 12 hours, every 6 hours, or once a week on a chosen day; and the start hour. "Every 6 hours"
+  administrator chooses otherwise in **Admin → Backups → Settings**: automatic copies on or off; every
+  hour, every 6 hours, every 12 hours, once a day, once a week on a chosen day, or once a month on a
+  chosen day (1 to 28, so every month has it); and the start hour. "Every 6 hours"
   from 02:00 means 02:00, 08:00, 14:00 and 20:00. If the server was off at a start time, the copy is made
-  as soon as it is running again (before the next start time; a weekly copy only on its own day).
+  as soon as it is running again (before the next start time; a weekly copy only on its own day; a monthly
+  copy on any later day until the next month's).
+- **Every hour** starts at minute 0 (the server looks every 10 minutes, so up to 10 minutes later). An hour
+  that begins while another backup is still running, or being sent to Google Drive, is skipped: nothing waits in a queue.
 - The nightly copy is on for both real servers — the Hostinger site and the Windows server run with
   `NODE_ENV=production` — and off on development, QA and test servers (their copies would land in the
   repository). `BACKUP_NIGHTLY=true` / `false` says otherwise.
 - If an automatic copy fails, it is tried again an hour later, three tries for each start time. When the third
-  fails, every administrator gets a notification and an email (if email is set up) and the Backups page shows the reason — also when the
+  fails (hourly: the next hour is the next try, so after three failed hours; monthly: three tries a day until one
+  works; both tell again once a day while it lasts), every administrator gets a notification and an email (if email is set up) and the Backups page shows the reason — also when the
   server was stopped part-way through a copy (a restart, a deployment, too little memory). A copy that
   works is quiet — unless **Tell administrators when a backup is made** is switched on in the settings.
   A copy started with Back up now that fails is told to the administrators at once.
 - If no new copy has been made for a day and a half (the server isn't running at night, say), System
-  Settings says so and the administrators get **one** email about it; the next good copy resets it.
+  Settings says so and the administrators get **one** email about it; the next good copy resets it. With
+  copies once a week or once a month this is not checked.
 - A copy still running after 3 hours is stopped and counts as a failed try, so a stuck disk can't block
   the next ones.
 - An administrator can make one at any time: **Admin → Backups → Back up now**. It takes a few
@@ -68,6 +74,11 @@ be restored: its Restore button is off.
   following the company week in System Settings) — so about five weeks back.
 - **The 3 newest copies made with "Back up now"**, on top of those. Pressing it never pushes out a
   nightly copy — useful if you press it *after* noticing a mistake.
+- **Hourly copies** (only while copies are made every hour): the newest 24 automatic copies, on top of the
+  others. When another choice is made, they go with the next clean-up; the last copy of each day stays.
+- **Monthly copies** (none unless a number is chosen): the last copy of each month, for that many months
+  before the daily and weekly copies.
+- The **newest copy that passed its check is never deleted** by the clean-up, even when newer copies are damaged.
 - Older copies are deleted automatically: on the server **and** in Google Drive.
 - **Delete** beside a copy removes that one from the server at once, for good (it asks first). Its Google
   Drive copy stays there until Drive's own older copies are cleared. The **only good copy left can't be
@@ -76,7 +87,7 @@ be restored: its Restore button is off.
   while that copy is being checked. A deleted nightly copy is not made again that night. Who deleted which
   copy is in the Audit Logs (module `backups`).
 - These numbers are the starting values. **Admin → Backups → Settings** changes them: daily copies 1–60,
-  weekly copies 0–52, copies made with Back up now 1–20. The form shows about how much disk space the
+  weekly copies 0–52, monthly copies 0–24, hourly copies 1–48, copies made with Back up now 1–20. The form shows about how much disk space the
   chosen numbers need (from the size of the newest copy) beside the free space.
 - A **safety backup** (made just before a restore) is kept for 7 days, outside these numbers, and is not
   sent to Google Drive.
@@ -182,7 +193,8 @@ holding the key exactly as it was set), or in quotes in the settings file —
 
 Each new copy can also go to the owner's own Google Drive, into a folder called **MICO360 Tasks
 backups**. The app asks only for Google's `drive.file` permission: it can see and change **only the files
-it puts there** — nothing else in the Drive. The same 7 + 4 (+ 3) rule is applied there.
+it puts there** — nothing else in the Drive. The same 7 + 4 (+ 3) rule, or the numbers chosen in the
+settings, is applied there. The page shows how much of the Drive's space is used.
 
 ### 1. Make the Google sign-in for the app (once, in Google Cloud)
 

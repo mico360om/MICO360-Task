@@ -4,15 +4,17 @@ import { weekdayText } from '../../lib/i18n/day-words-l10n';
 
 /** Plain words for Admin → Backups. */
 
-export const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: msg('Automatic'), weekly: msg('Weekly'), manual: msg('Back up now'), safety: msg('Safety backup') };
+export const KIND_LABEL: Record<BackupCopy['kind'], string> = { nightly: msg('Automatic'), weekly: msg('Weekly'), monthly: msg('Monthly'), hourly: msg('Hourly'), manual: msg('Back up now'), safety: msg('Safety backup') };
 
 export const FREQUENCY_LABEL: Record<BackupFrequency, string> = {
+  hourly: msg('Every hour'),
   daily: msg('Once a day'),
   '12h': msg('Every 12 hours'),
   '6h': msg('Every 6 hours'),
   weekly: msg('Once a week'),
+  monthly: msg('Once a month'),
 };
-export const FREQUENCIES: BackupFrequency[] = ['daily', '12h', '6h', 'weekly'];
+export const FREQUENCIES: BackupFrequency[] = ['hourly', '6h', '12h', 'daily', 'weekly', 'monthly'];
 
 export const hourText = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
 
@@ -30,6 +32,8 @@ export function startHours(settings: Pick<BackupSettingsValue, 'frequency' | 'ho
 /** "Once a day at 02:00", "Every 6 hours: 02:00, 08:00, 14:00, 20:00", "Once a week, on Friday at 02:00". */
 export function scheduleSummary(s: BackupSettingsValue): string {
   if (!s.automatic) return t('Automatic backups are off.');
+  if (s.frequency === 'hourly') return t('Every hour, on the hour');
+  if (s.frequency === 'monthly') return t('Once a month, on day {day} at {time}', { day: s.monthDay, time: hourText(s.hour) });
   if (s.frequency === 'weekly') return t('Once a week, on {day} at {time}', { day: weekDayName(s.weekDay), time: hourText(s.hour) });
   if (s.frequency === 'daily') return t('Once a day at {time}', { time: hourText(s.hour) });
   const times = startHours(s).map(hourText).join(', ');
