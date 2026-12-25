@@ -197,6 +197,10 @@ await block('Back up now, and every new copy is checked', async () => {
   await open(page);
   await page.locator('[data-back-up-now]').click();
   await page.getByText('The copy is ready.').waitFor({ timeout: 120000 });
+  // The page may have read the list in the very moment of the check, and then doesn't read it again by itself: once
+  // the server has the result, open it afresh.
+  for (let i = 0; i < 60; i++) { const [c] = (await overview()).copies; if (c?.check && !c.checking) break; await sleep(1000); }
+  await open(page);
   const row = page.locator('[data-copy]').first();
   await row.locator('[data-check="ok"]').waitFor({ timeout: 60000 });
   const o = await overview();

@@ -326,7 +326,8 @@ describe('only chosen files', () => {
       expect(allFiles()).toEqual({ ...before.files, uploads: { ...before.files.uploads, 'photo.png': copy.files.uploads['photo.png'] }, training: copy.files.training });
       expect(await everything()).toEqual(before.data); // nobody signed out either
       expect(events).toEqual([]);
-      expect(notices).toEqual([['done', 'done']]);
+      // (A 'rolled-back' before it is the restore above, undone at a start: its notice waited for the next chance to send.)
+      expect(notices.filter(([n]) => n !== 'rolled-back')).toEqual([['done', 'done']]);
       // Today's photo is kept aside for 7 days, then removed; the live file stays.
       expect(filesUnder(asideRoot)).toEqual({ [`${started.id}/uploads/photo.png`]: sha(Buffer.from('today’s photo')) });
       const store = createRestoreStateStore(dirs.backups);
@@ -385,6 +386,8 @@ describe('only chosen files', () => {
       expect(events).toEqual([]);
       expect({ data: await everything(), files: allFiles() }).toEqual(before);
       expect(filesUnder(asideRoot)).toEqual({});
+      // The stopped server's lock lapses by itself after 5 minutes (as after an interrupted backup): make them pass.
+      await db.jobLock.updateMany({ where: { name: 'backup-run', lockedUntil: { lte: new Date(Date.now() + 5 * 60_000) } }, data: { lockedUntil: new Date(0) } });
       expect((await wiring().service.run('MANUAL', ids.user!)).status).toBe('OK');
     },
     LONG,

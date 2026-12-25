@@ -529,7 +529,14 @@ export function createRestoreJob(deps: RestoreJobDeps) {
         return 'closed';
       }
       if (scopeOf(entry) === 'files') {
-        await undoFiles(entry, entry.state === 'rolling-back' ? (entry.error ?? STOPPED_DURING) : STOPPED_DURING);
+        busy = true;
+        try {
+          await deps.lock.acquire(now()).catch(() => false); // best effort: the stopped server's own lock lapses after its 5 minutes
+          await undoFiles(entry, entry.state === 'rolling-back' ? (entry.error ?? STOPPED_DURING) : STOPPED_DURING);
+        } finally {
+          await deps.lock.release().catch(() => undefined);
+          busy = false;
+        }
         return 'rolled-back';
       }
       busy = true;
