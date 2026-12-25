@@ -68,9 +68,10 @@ export function ReadyTemplates({ startOpen, onNotice }: { startOpen: boolean; on
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
               <Segmented label={t('Written in')} value={lang} options={[{ value: 'en', label: t('English') }, { value: 'ar', label: t('Arabic') }]} onPick={setLang} />
               <input type="search" value={find} onChange={(e) => setFind(e.target.value)} aria-label={t('Find a template')} placeholder={t('Find a template')} className={fieldClass(false, 'min-w-0 flex-1 basis-48 sm:max-w-xs')} />
-              <Button size="sm" className="touch-wide:!min-h-11 sm:ms-auto" disabled={!q.data || missing === 0 || run.isPending} loading={busyWith.length > 1} onClick={() => run.mutate(READY_KEYS)}>
+              {/* Not while searching: it imports every template, not only the ones found. */}
+              {find.trim() ? null : <Button size="sm" className="touch-wide:!min-h-11 sm:ms-auto" disabled={!q.data || missing === 0 || run.isPending} loading={busyWith.length > 1} onClick={() => run.mutate(READY_KEYS)}>
                 {q.data && missing === 0 ? t('All are imported') : t('Import all')}
-              </Button>
+              </Button>}
             </div>
             {problem && !preview ? <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
             {q.isError ? <LoadError what={t('the ready-made templates')} onRetry={() => void q.refetch()} /> : null}

@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { appPath, appSource as src, hasWeb, sha256, webPath } from '../testing/web-source';
 
-describe.skipIf(!hasWeb('frontend/src/assets/logo.png', 'frontend/src/assets/logo-w.png'))('the website’s logos', () => {
+describe.skipIf(!hasWeb('frontend/public/brand/logo.png', 'frontend/public/brand/logo-w.png'))('the website’s logos', () => {
   it('assets/brand holds the website’s logo files, byte for byte', () => {
-    for (const f of ['logo.png', 'logo-w.png']) expect(sha256(appPath(`assets/brand/${f}`)), f).toBe(sha256(webPath(`frontend/src/assets/${f}`)));
+    for (const f of ['logo.png', 'logo-w.png']) expect(sha256(appPath(`assets/brand/${f}`)), f).toBe(sha256(webPath(`frontend/public/brand/${f}`)));
   });
 });
 

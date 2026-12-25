@@ -514,6 +514,10 @@
       grid-template-rows: subgrid;
       row-gap: 0;
     }
+    /* "Start another project" beside them takes the same four rows: in one row alone it stretched every name part. */
+    .project-grid > button {
+      grid-row: span 4;
+    }
   }
   /* 1.23.8 Dashboard: the widgets of a row end level (each card as tall as the row). */
   .dash-cell > .card,

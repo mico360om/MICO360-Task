@@ -104,7 +104,7 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
             <Link
               to={`/projects/${p.id}`}
               state={order ? projectOrderState(order) : undefined}
-              title={p.name}
+              title={p.clientName ? `${p.name} · ${p.clientName}` : p.name}
               className="line-clamp-2 text-ink outline-none [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand focus-visible:after:ring-2 focus-visible:after:ring-brand/60"
             >
               <bdi>{p.name}</bdi>
@@ -121,8 +121,9 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
                 <HealthBadge rag={p.health.rag} reasons={p.health.reasons} projectName={p.name} />
               </span>
             ) : null}
-            {/* One line: a long client name ends in "…" (whole in its tooltip), so it moves nothing. */}
-            <p data-testid="project-meta" title={p.clientName ?? undefined} className="w-full min-w-0 truncate text-xs leading-relaxed text-ink-2">
+            {/* Two lines at most, so the client is readable beside the code and number; the card's link covers this
+                line, so the whole client name is in the link's tooltip. */}
+            <p data-testid="project-meta" className="line-clamp-2 w-full min-w-0 text-xs [overflow-wrap:anywhere] leading-relaxed text-ink-2">
               {meta.map((part, i) => (
                 <Fragment key={i}>
                   {i ? <span aria-hidden="true" className="text-ink-3"> · </span> : null}
@@ -170,10 +171,10 @@ export function ProjectCard({ project: p, today, now, timeZone, onChangeStatus, 
         </Figure>
       </dl>
 
-      {/* Always two lines — the team and the target date, then who is accountable — so they sit in the same place
+      {/* Two lines (three on a very narrow card) — the team and the target date, then who is accountable — so they sit in the same place
           on every card, however long a name is. */}
       <div className="mt-auto space-y-2 px-4 py-3 text-xs text-ink-2">
-        <div className="flex min-h-6 items-center gap-x-3">
+        <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
           {faces.length ? (
             <span data-testid="project-team" className="flex flex-none items-center">
               <span className="sr-only">{teamText}</span>
