@@ -156,8 +156,8 @@ await block('The page', async () => {
   check('the Admin menu opens Backups', page.url().endsWith('/admin/backups'));
   check('the tab title is the page', /Backups/.test(await page.title()), await page.title());
   for (const name of ['Status', 'Copies', 'Settings', 'Google Drive', 'Restore history']) check(`section "${name}" is there`, (await region(page, name).count()) === 1);
-  check('no copies yet: says so', (await region(page, 'Copies').innerText()).includes('No copies yet'));
-  check('no restore yet: says so', (await region(page, 'Restore history').innerText()).includes('No copy has been restored'));
+  if (!only) check('no copies yet: says so', (await region(page, 'Copies').innerText()).includes('No copies yet'));
+  if (!only) check('no restore yet: says so', (await region(page, 'Restore history').innerText()).includes('No copy has been restored'));
   await shot(page, '01-empty');
   await page.goto(`${BASE}/admin/settings`);
   const card = page.getByRole('link', { name: 'Open Backups', exact: true });
