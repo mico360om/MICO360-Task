@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.55.0] - 2026-12-25
+
 ### New features
 - **A smarter offer to install the app:** from the second day you use the website on a device, a small card in the corner offers to install MICO360 Tasks, with Install Now, Remind Me Later (a week) and Dismiss (for good). It replaces the card on the Dashboard, waits for a quiet moment, and does not come up once the app is installed. Where the browser has no install button of its own (iPhone, iPad, Safari on a Mac, Firefox on Android), it shows the steps. Install App in your account menu is always there.
 - **Backups every hour or once a month (Backups page, administrators):** two more choices beside once a day, every 12 or 6 hours and once a week. You choose how many hourly and monthly copies to keep, and the page shows the space they need. The page also shows how full the connected Google Drive is, and the newest good copy is never cleaned up. Until you change something, backups work exactly as before.
