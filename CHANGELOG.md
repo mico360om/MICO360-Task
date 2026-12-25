@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.56.0] - 2026-12-26
+
 ### New features
 - **Make a task from a comment:** under every comment and reply in a task there is now “Make a task”. It opens the New task form in the same project with the comment’s words filled in and the people mentioned in it chosen. You check it, change what you like and save. The comment then shows the new task’s number, and the new task says which task’s comment it came from.
 
