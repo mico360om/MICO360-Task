@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.56.1] - 2026-12-26
+
 ### Improvements
 - **Learning Hub — the built-in courses are complete:** every step of every step-by-step guide now has a picture of the real screen (353 pictures; 264 are new and the 89 older ones were taken again). Every guide and quiz was checked against today’s site and corrected where a button or page has changed. There are 15 new steps, among them a forgotten password, Plan with AI, finding a room in your own words, how much you hear, your daily email, saving a page as a PDF and how rooms are used. In English and Arabic. Everyone keeps their progress, certificates and the video links already added; a course an administrator edited keeps its own version.
 
