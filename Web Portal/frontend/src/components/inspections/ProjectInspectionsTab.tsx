@@ -233,7 +233,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
  * A project's inspections: the checks due (late ones first) and the schedules that make them, then
  * those in progress (with how far along) and finished ones (with their result, the task they were
  * for, whether it was done late, and whether the client sees them); anyone on the team starts one
- * from a form or schedules one. Inspections with changes still on this phone are named, so nobody
+ * from a form or schedules one. Inspections with changes still on this device are named, so nobody
  * wonders where they went.
  */
 export function ProjectInspectionsTab({ projectId, tasks, onOpenTask }: { projectId: string; tasks: InspectionTaskOption[]; onOpenTask?: (taskId: string) => void }) {
@@ -294,7 +294,7 @@ export function ProjectInspectionsTab({ projectId, tasks, onOpenTask }: { projec
         <p role="status" className="flex items-start gap-2 rounded-xl border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
           <span className="mt-0.5 flex-none">{InspectIcon.phone}</span>
           <span>
-            {plural(waiting.length, { one: '{count} inspection has changes saved on this phone, waiting to be sent: {names}.', other: '{count} inspections have changes saved on this phone, waiting to be sent: {names}.' }, { names: waiting.map((w) => w.title).join(currentLang() === 'ar' ? '، ' : ', ') })}
+            {plural(waiting.length, { one: '{count} inspection has changes saved on this device, waiting to be sent: {names}.', other: '{count} inspections have changes saved on this device, waiting to be sent: {names}.' }, { names: waiting.map((w) => w.title).join(currentLang() === 'ar' ? '، ' : ', ') })}
           </span>
         </p>
       ) : null}

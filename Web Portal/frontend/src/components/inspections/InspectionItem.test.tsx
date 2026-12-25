@@ -112,7 +112,7 @@ describe('read-only, and follow-ups', () => {
 
   it('says when a follow-up task will be made once back online', () => {
     renderItem({ answer: { itemId: 'v', result: 'FAIL', reading: null, note: null, editedAt: '2026-10-27T08:00:00Z' }, followUp: { task: null, pending: false, queued: true } });
-    expect(screen.getByText('Follow-up task saved on this phone: it’s made when you’re back online.')).toBeInTheDocument();
+    expect(screen.getByText('Follow-up task saved on this device: it’s made when you’re back online.')).toBeInTheDocument();
   });
 });
 

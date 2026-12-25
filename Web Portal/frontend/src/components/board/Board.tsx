@@ -1199,7 +1199,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
 
 /** What a board day with no tasks on it says: why it may be empty, and what to do. */
 export function emptyDayText(day: string, today: string): string {
-  if (day === today) return tx('Nothing on today’s board yet. Add a task with “New task” or a column’s +.');
+  if (day === today) return tx('Nothing on today’s board yet. To see tasks on other days, choose Month. Add a task with “New task” or a column’s +.');
   if (day > today) return tx('Nothing planned for this day yet. A task added with a column’s + waits on this day’s board.');
   return tx('Nothing was on the board this day. Tasks still open move on to the next day by themselves.');
 }

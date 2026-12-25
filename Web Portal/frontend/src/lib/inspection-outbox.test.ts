@@ -458,7 +458,7 @@ describe('follow-up tasks without signal', () => {
   });
 });
 
-describe('what waits on this phone', () => {
+describe('what waits on this device', () => {
   it('lists the person’s inspections with changes waiting, and forgets finished ones once sent', async () => {
     outbox.remember(OWNER, detail());
     outbox.remember(OWNER, detail({ id: 'i2', title: 'Deck check' }));

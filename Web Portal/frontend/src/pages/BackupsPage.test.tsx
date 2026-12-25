@@ -160,7 +160,6 @@ describe('Admin → Backups', () => {
     expect(within(rows[1]!).getByText('Not sent to Google Drive')).toBeInTheDocument();
     expect(within(rows[2]!).getByText('Safety backup')).toBeInTheDocument();
     for (const name of ['Check the copy of 30 Oct 2026, 02:01', 'Download the copy of 30 Oct 2026, 02:01', 'Restore the copy of 30 Oct 2026, 02:01']) expect(screen.getByRole('button', { name })).toBeEnabled();
-    expect(screen.getByText('/home/u/mico360-data/backups')).toBeInTheDocument();
   });
 
   it('no copies yet', async () => {
@@ -169,6 +168,12 @@ describe('Admin → Backups', () => {
     expect(await screen.findByText('No copies yet. Press Back up now to make one.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Kept copies' })).toBeNull();
     expect(screen.getByText(/The server keeps up to 14 copies. The space they need is shown after the first copy is made./)).toBeInTheDocument();
+  });
+
+  it('says the copies are in a private folder, never its path', async () => {
+    renderIt();
+    expect(await screen.findByText(/^Kept on the server in a private folder the website never shows\./)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('/home/u/mico360-data/backups');
   });
 
   it('warns plainly: a failed backup, the folder, copies not locked, disk space', async () => {

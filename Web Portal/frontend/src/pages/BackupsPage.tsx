@@ -452,9 +452,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
               <p className="text-sm text-ink-2">{t('No copies yet. Press Back up now to make one.')}</p>
             )}
             <p className="mt-3 text-xs text-ink-3">
-              <Placed text={t('Kept on the server in {folder}, a private folder the website never shows.')} slot="{folder}">
-                <span dir="ltr" className="break-all font-mono">{data.folder}</span>
-              </Placed>{' '}
+              {t('Kept on the server in a private folder the website never shows.')}{' '}
               {t('Every new copy is checked by itself right after it is made.')}
             </p>
           </Section>

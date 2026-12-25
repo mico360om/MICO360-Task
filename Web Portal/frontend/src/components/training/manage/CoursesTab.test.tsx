@@ -42,7 +42,7 @@ describe('Learning Hub → Manage → Courses', () => {
     // 1.23.33: archived courses are left out of the default list (as Projects' "All" leaves archived projects out).
     expect(within(list).queryByRole('link', { name: 'Old board' })).toBeNull();
     const portal = within(list).getByRole('link', { name: 'Portal tour' }).closest('li')!;
-    expect(within(portal).getByText('Changes not published')).toBeInTheDocument();
+    expect(within(portal).getByText('Edited since last publish')).toBeInTheDocument();
     expect(within(portal).getByText(/Client portal · Clients/)).toBeInTheDocument();
   });
 

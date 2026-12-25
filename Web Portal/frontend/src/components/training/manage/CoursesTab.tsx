@@ -156,7 +156,7 @@ export function CoursesTab() {
                       {c.title}
                     </Link>
                     <CourseStatusChip status={c.status} />
-                    {c.unpublishedChanges ? <Badge tone="info">{t('Changes not published')}</Badge> : null}
+                    {c.unpublishedChanges ? <Badge tone="info">{t('Edited since last publish')}</Badge> : null}
                   </div>
                   <p data-course-facts className="mt-0.5 flex items-start gap-1.5 text-xs text-ink-2">
                     <ModuleIcon moduleKey={courseIconKey(c)} size={14} className="mt-px" />

@@ -110,7 +110,7 @@ function PlanForm({ planGb }: { planGb: number | null }) {
         ) : null}
       </div>
       <p id={`${id}-help`} className="mt-1.5 text-xs text-ink-2">
-        {t('The storage your hosting plan gives you — you find it in your Hostinger account. The server can’t read it by itself.')}
+        {t('The storage your hosting plan gives you — you find it in your hosting account. The server can’t read it by itself.')}
       </p>
       {note ? (
         <p role={note.problem ? 'alert' : 'status'} className={`mt-2 text-sm font-medium ${note.problem ? 'text-danger' : 'text-success-text'}`}>
@@ -395,7 +395,7 @@ export function SystemUsagePage() {
           </Section>
           <p className="mb-2 text-xs text-ink-2" data-usage-footnote>
             {t('Counted at {time}. Folder sizes are counted again every minute.', { time: fmtDate(d.countedAt, { hour: 'numeric', minute: '2-digit' }) })}{' '}
-            {t('This page shows storage only: the server can’t see the hosting’s processor or memory use — that is in your Hostinger account.')}
+            {t('This page shows storage only: the server can’t see the hosting’s processor or memory use — that is in your hosting account.')}
           </p>
         </>
       ) : null}

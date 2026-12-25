@@ -38,7 +38,7 @@ function CompanyCard({ c }: { c: MyBirthdayCard }) {
 /**
  * Birthdays on the Dashboard (20 Dec 2026): on the person's own birthday a warm card (compact under an appreciation's
  * banner — its look wins), and on any day with colleagues' birthdays a slim card naming them (close circle first) with
- * "Wish them well" to Today's birthdays. Nothing at all on an ordinary day (no room taken).
+ * "See today’s birthdays" to Today's birthdays. Nothing at all on an ordinary day (no room taken).
  */
 export function BirthdayDashboard({ appreciated }: { appreciated: boolean }) {
   const mine = useBirthdayToday();
@@ -89,7 +89,7 @@ export function BirthdayDashboard({ appreciated }: { appreciated: boolean }) {
             {people.length > SHOWN ? <li className="text-sm text-ink-2">{t('+{count} more', { count: people.length - SHOWN })}</li> : null}
           </ul>
           <Link to="/birthdays" className="ms-auto inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-brand hover:bg-brand/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 touch-wide:min-h-11">
-            {t('Wish them well')}
+            {t('See today’s birthdays')}
           </Link>
         </section>
       ) : null}

@@ -143,22 +143,22 @@ function noSignal() {
 }
 
 describe('without signal, even after the page reloads', () => {
-  it('opens the copy saved on this phone with the notice (not a page that never loads), and answering goes on', async () => {
+  it('opens the copy saved on this device with the notice (not a page that never loads), and answering goes on', async () => {
     const first = show();
     await screen.findByText('Valves closed');
     first.unmount();
     noSignal();
     show();
-    expect(await screen.findByText('No signal: showing the copy saved on this phone.')).toBeInTheDocument();
+    expect(await screen.findByText('No signal: showing the copy saved on this device.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Pass' }));
     expect(JSON.parse(localStorage.getItem('mico360.inspection.u-ivan.i1')!).answers.v).toMatchObject({ result: 'PASS' });
   });
 
-  it('one never opened on this phone says so plainly, and how it works', async () => {
+  it('one never opened on this device says so plainly, and how it works', async () => {
     noSignal();
     show();
     expect(await screen.findByRole('heading', { name: 'No signal' })).toBeInTheDocument();
-    expect(screen.getByText(/hasn’t been opened on this phone yet/)).toBeInTheDocument();
+    expect(screen.getByText(/hasn’t been opened on this device yet/)).toBeInTheDocument();
     expect(screen.getByText(/keeps working without signal, even if the page reloads, once you’ve opened it here/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Loading inspection')).toBeNull();
   });
@@ -198,9 +198,9 @@ describe('carrying out an inspection', () => {
     server.offline = true;
     show();
     // 1.23.23: the browser still says it is online, so the dropped read is tried 3 times first (about 1.6 s).
-    expect(await screen.findByText('No signal: showing the copy saved on this phone.', {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(await screen.findByText('No signal: showing the copy saved on this device.', {}, { timeout: 4000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Fail' }));
-    await waitFor(() => expect(screen.getByText(/Saved on this phone, will send when online: 1 answer\./)).toBeInTheDocument(), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByText(/Saved on this device, will send when online: 1 answer\./)).toBeInTheDocument(), { timeout: 3000 });
     expect(screen.getByText('1 failed', { exact: false })).toBeInTheDocument();
     // Back online: it goes.
     server.offline = false;

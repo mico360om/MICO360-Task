@@ -187,6 +187,8 @@ describe('BoardPage: who can open the board (1.22)', () => {
 describe('emptyDayText', () => {
   it('today, a day ahead and a day gone each say why they are empty', () => {
     expect(emptyDayText('2026-10-30', '2026-10-30')).toMatch(/^Nothing on today’s board yet/);
+    // Video findings (Dec 2026): the project may have open tasks on other days.
+    expect(emptyDayText('2026-10-30', '2026-10-30')).toContain('To see tasks on other days, choose Month.');
     expect(emptyDayText('2026-10-31', '2026-10-30')).toMatch(/^Nothing planned for this day yet/);
     expect(emptyDayText('2026-10-29', '2026-10-30')).toMatch(/move on to the next day/);
   });

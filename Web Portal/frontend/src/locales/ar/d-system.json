@@ -191,7 +191,7 @@
     "many": "{count} نسخة محفوظة على الخادم · {size} إجمالًا",
     "other": "{count} نسخة محفوظة على الخادم · {size} إجمالًا"
   },
-  "Kept on the server in {folder}, a private folder the website never shows.": "محفوظة على الخادم في {folder}، وهو مجلد خاص لا يعرضه الموقع أبدًا.",
+  "Kept on the server in a private folder the website never shows.": "محفوظة على الخادم في مجلد خاص لا يعرضه الموقع أبدًا.",
   "Copies are encrypted with the backup key: keep that key safe somewhere off the server, because no copy opens without it.": "النسخ مشفّرة بمفتاح النسخ الاحتياطي: احفظ هذا المفتاح في مكان آمن خارج الخادم، لأن أي نسخة لا تُفتح بدونه.",
   "Copies are not encrypted.": "النسخ غير مشفّرة.",
   "Google Drive": "Google Drive",

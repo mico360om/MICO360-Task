@@ -171,9 +171,9 @@ const sameContent = (a: Content, b: Content) => a.result === b.result && a.readi
 
 /** Friendly words for a refusal that trying again won't change. */
 function problemWords(e: ApiError, stage: OutboxProblem['stage']): string {
-  if (e.status === 404) return t('This inspection was deleted (or you can no longer open it), so what is saved on this phone can’t be sent. You can throw it away.');
-  if (e.code === 'INSPECTION_FINISHED') return t('This inspection was finished on another device, so the changes saved on this phone weren’t applied.');
-  if (e.code === 'NOT_THE_INSPECTOR') return t('{message} The changes saved on this phone weren’t sent.', { message: e.message });
+  if (e.status === 404) return t('This inspection was deleted (or you can no longer open it), so what is saved on this device can’t be sent. You can throw it away.');
+  if (e.code === 'INSPECTION_FINISHED') return t('This inspection was finished on another device, so the changes saved on this device weren’t applied.');
+  if (e.code === 'NOT_THE_INSPECTOR') return t('{message} The changes saved on this device weren’t sent.', { message: e.message });
   if (stage === 'finish' || stage === 'follow-ups') return e.message && !/^Request failed/.test(e.message) ? e.message : t('The server refused it.');
   return e.message && !/^Request failed/.test(e.message) ? e.message : t('The server refused these changes.');
 }

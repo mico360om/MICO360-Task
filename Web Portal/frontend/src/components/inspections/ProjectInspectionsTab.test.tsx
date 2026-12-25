@@ -159,13 +159,13 @@ describe('a project’s Inspections tab', () => {
     expect(screen.queryByRole('button', { name: 'Start an inspection' })).toBeNull();
   });
 
-  it('says which of its inspections have changes waiting on this phone', async () => {
+  it('says which of its inspections have changes waiting on this device', async () => {
     localStorage.setItem(
       'mico360.inspection.u-ivan.a',
       JSON.stringify({ v: 1, ownerId: 'u-ivan', inspectionId: 'a', projectId: 'p1', title: 'Rig daily check', snapshot: { ...item('a'), structure: { sections: [], clientSignature: 'NONE', supervisorSignature: 'NONE' }, answers: [] }, answers: { x: { itemId: 'x', result: 'PASS', reading: null, note: null, editedAt: '2026-10-27T08:00:00.000Z' } }, finish: null, followUps: {}, problem: null, savedAt: '', sentAt: null }),
     );
     show();
-    expect(await screen.findByText('1 inspection has changes saved on this phone, waiting to be sent: Rig daily check.')).toBeInTheDocument();
+    expect(await screen.findByText('1 inspection has changes saved on this device, waiting to be sent: Rig daily check.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('region', { name: 'In progress (1)' })).toBeInTheDocument());
   });
 

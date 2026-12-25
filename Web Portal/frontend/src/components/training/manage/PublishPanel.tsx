@@ -134,7 +134,7 @@ export function PublishPanel({ course, startPublishing = false }: { course: Mana
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <CourseStatusChip status={course.status} />
-          {course.unpublishedChanges ? <Badge tone="info">{tx('Changes not published')}</Badge> : null}
+          {course.unpublishedChanges ? <Badge tone="info">{tx('Edited since last publish')}</Badge> : null}
           <span className="text-xs text-ink-2">{tx('Version {version}', { version: course.version })}</span>
         </div>
         <p className="text-sm text-ink-2">{tx('{enrolled} taking it · {completed} finished', { enrolled: course.enrolled.toLocaleString('en-US'), completed: course.completed.toLocaleString('en-US') })}</p>

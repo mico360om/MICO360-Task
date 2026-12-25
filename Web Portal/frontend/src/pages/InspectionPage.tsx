@@ -42,7 +42,7 @@ const noSignal = (e: unknown) => !(e instanceof ApiError) && (!onlineManager.isO
 function changedElsewhere(before: InspectionDetail | undefined, after: InspectionDetail | undefined, me: string | null): string | null {
   if (!before || !after || !me) return null;
   if (before.inspector.id === me && after.inspector.id !== me && after.status === 'IN_PROGRESS') {
-    return t('{name} took this inspection over: only they can answer and sign it now. Anything still saved on this phone for it isn’t sent.', { name: after.inspector.name });
+    return t('{name} took this inspection over: only they can answer and sign it now. Anything still saved on this device for it isn’t sent.', { name: after.inspector.name });
   }
   if ((after.revision ?? 0) > (before.revision ?? 0) && after.reopened && after.reopened.by.id !== me) {
     return t('{name} reopened this inspection: its answers can be changed again, and it is signed again when it’s finished.', { name: after.reopened.by.name });
@@ -199,7 +199,7 @@ export function InspectionPage() {
       return (
         <PageProblem
           title={t('No signal')}
-          message={t('This inspection hasn’t been opened on this phone yet, so there’s no copy saved here. It opens once there’s a signal. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)')}
+          message={t('This inspection hasn’t been opened on this device yet, so there’s no copy saved here. It opens once there’s a signal. (An inspection keeps working without signal, even if the page reloads, once you’ve opened it here.)')}
           backTo="/projects"
           backLabel={t('Back to projects')}
           onRetry={() => void q.refetch()}
@@ -284,7 +284,7 @@ export function InspectionPage() {
             : (completedNote.current ?? t('Finished. The report is ready.')),
       );
     }
-    else if (state === 'offline' || state === 'signed-out' || state === 'retry') setNotice(t('Signed on this phone. It finishes when it can reach the server, and the report is made then.'));
+    else if (state === 'offline' || state === 'signed-out' || state === 'retry') setNotice(t('Signed on this device. It finishes when it can reach the server, and the report is made then.'));
   };
 
   const download = async () => {
@@ -390,7 +390,7 @@ export function InspectionPage() {
         />
         {view && !q.data && (q.isError || q.failureCount > 0) ? (
           <p role="status" className="rounded-xl border border-info/30 bg-info-soft px-3 py-2 text-sm text-info">
-            {t('No signal: showing the copy saved on this phone.')}</p>
+            {t('No signal: showing the copy saved on this device.')}</p>
         ) : null}
       </div>
 
@@ -504,7 +504,7 @@ export function InspectionPage() {
             {t('Finish')}</h2>
           {shown.locked ? (
             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2">
-              <p>{t('Signed on this phone. It finishes as soon as it reaches the server.')}</p>
+              <p>{t('Signed on this device. It finishes as soon as it reaches the server.')}</p>
               <Button variant="secondary" size="sm" onClick={() => ownerId && outbox.cancelFinish(ownerId, id)} className={TOUCH_TALL}>
                 {t('Take the signatures back')}</Button>
             </div>
@@ -644,7 +644,7 @@ export function InspectionPage() {
       ) : null}
       {confirm === 'discard' ? (
         <ConfirmDialog
-          title={t('Throw away what’s on this phone?')}
+          title={t('Throw away what’s on this device?')}
           confirmLabel={t('Throw it away')}
           onConfirm={() => {
             if (ownerId) outbox.discard(ownerId, id);
@@ -653,7 +653,7 @@ export function InspectionPage() {
           }}
           onClose={() => setConfirm(null)}
         >
-          {t('The changes saved on this phone for this inspection are removed. Nothing on the server changes.')}</ConfirmDialog>
+          {t('The changes saved on this device for this inspection are removed. Nothing on the server changes.')}</ConfirmDialog>
       ) : null}
     </div>
   );

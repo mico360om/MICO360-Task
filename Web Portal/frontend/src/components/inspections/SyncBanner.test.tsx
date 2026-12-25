@@ -34,9 +34,9 @@ const show = (v: DraftView, props: Partial<Parameters<typeof SyncBanner>[0]> = {
 };
 
 describe('where the changes are', () => {
-  it('without signal: saved on this phone, will send when online', () => {
+  it('without signal: saved on this device, will send when online', () => {
     show(view(), { online: false, sync: 'offline' });
-    expect(screen.getByTestId('sync-state')).toHaveTextContent('Saved on this phone, will send when online: 2 answers.');
+    expect(screen.getByTestId('sync-state')).toHaveTextContent('Saved on this device, will send when online: 2 answers.');
   });
 
   it('storage full: only in this page', () => {
@@ -64,11 +64,11 @@ describe('where the changes are', () => {
     expect(h.onLookAgain).toHaveBeenCalled();
   });
 
-  it('refused answers: try again, or throw away what is on this phone (a deleted inspection: only throw away)', async () => {
+  it('refused answers: try again, or throw away what is on this device (a deleted inspection: only throw away)', async () => {
     const h = show(view({ problem: problem({ code: 'NOT_THE_INSPECTOR', message: 'Olivia is carrying it out now.' }) }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Still on this phone: 2 answers.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Still on this device: 2 answers.');
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Throw away what’s on this phone' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Throw away what’s on this device' }));
     expect(h.onRetry).toHaveBeenCalled();
     expect(h.onDiscard).toHaveBeenCalled();
   });
@@ -76,14 +76,14 @@ describe('where the changes are', () => {
   it('a deleted inspection offers only throwing it away', () => {
     show(view({ problem: problem({ code: 'INSPECTION_GONE', message: 'Deleted.' }) }));
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Throw away what’s on this phone' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Throw away what’s on this device' })).toBeInTheDocument();
   });
 });
 
 describe('the calm states (server errors never lock anything)', () => {
   it('a server that can’t be reached: will keep trying, with Try now', async () => {
     const h = show(view({ lastFailure: 'unreachable', retryAt: '2026-10-27T08:00:10.000Z' }));
-    expect(screen.getByTestId('sync-state')).toHaveTextContent('Can’t reach the server, will keep trying. Saved on this phone: 2 answers.');
+    expect(screen.getByTestId('sync-state')).toHaveTextContent('Can’t reach the server, will keep trying. Saved on this device: 2 answers.');
     expect(screen.queryByRole('alert')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Try now' }));
     expect(h.onRetry).toHaveBeenCalled();
@@ -96,7 +96,7 @@ describe('what a screen reader hears', () => {
     const region = screen.getByRole('status');
     expect(region).toHaveTextContent('');
     rerender(<SyncAnnouncer view={view()} sync="offline" online={false} />);
-    expect(region).toHaveTextContent('No signal. Changes are saved on this phone');
+    expect(region).toHaveTextContent('No signal. Changes are saved on this device');
     rerender(<SyncAnnouncer view={view()} sync="sending" online />);
     expect(region).toHaveTextContent('No signal.');
     rerender(<SyncAnnouncer view={view({ pending: { answers: 0, finish: false, followUps: 0 } })} sync="idle" online />);

@@ -20,7 +20,7 @@ export interface InspectionItemProps {
   answer: AnswerView | undefined;
   readOnly: boolean;
   onAnswer: (value: ItemAnswer) => void;
-  /** Its follow-up task: made, being made, or waiting on this phone (queued). */
+  /** Its follow-up task: made, being made, or waiting on this device (queued). */
   followUp?: (Pick<FollowUpView, 'task' | 'pending' | 'moved'> & { queued: boolean }) | null;
   canMakeFollowUp?: boolean;
   onMakeFollowUp?: () => void;
@@ -308,7 +308,7 @@ export function InspectionItem({ item, number, answer, readOnly, onAnswer, follo
               ) : followUp?.moved ? (
                 <p className="text-ink-2">{t('Its follow-up task was moved to another project.')}</p>
               ) : followUp?.queued ? (
-                <p className="text-ink-2">{t('Follow-up task saved on this phone: it’s made when you’re back online.')}</p>
+                <p className="text-ink-2">{t('Follow-up task saved on this device: it’s made when you’re back online.')}</p>
               ) : followUp?.pending ? (
                 <p className="text-ink-2">{t('Its follow-up task is being made…')}</p>
               ) : canMakeFollowUp && onMakeFollowUp ? (

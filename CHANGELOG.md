@@ -14,6 +14,20 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Room approvals:** “Approve all” now asks “Are you sure?” first and says how many bookings it approves. The texts about room approval now say that managers approve too, not only administrators.
+- **Room door screens:** the button that ends a booking is called “End now” everywhere on the website, also in the room settings and on the page a QR code opens (it was “End early” in some places).
+- **Inspections:** messages say “on this device” instead of “on this phone”, as they show on computers too.
+- **Kanban Board:** when today’s board is empty, it says you can choose Month to see tasks on other days.
+- **Dashboard:** the link on the birthdays card is now “See today’s birthdays”, which is what it opens.
+- **Learning Hub, managing courses:** a published course that was changed now says “Edited since last publish” instead of “Changes not published”, because learners already see the changes.
+- **System Usage and Backups (administrators):** System Usage says “your hosting account”, and the Backups page no longer shows the folder’s path on the server.
+
+### Bug fixes
+- **Projects page without internet:** when the list isn’t on your device yet, the page says so and asks you to connect, instead of saying there are no projects.
+- **Manage rooms, Door screens:** a tablet you just paired shows as online within a few seconds, without closing and opening the window again.
+- **Arabic:** the messages about a locked or missing offline copy are now in Arabic too.
+
 ## [1.55.0] - 2026-12-25
 
 ### New features

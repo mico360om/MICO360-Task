@@ -19,7 +19,7 @@ function signLabel(role: SignatureRole, needed: boolean): string {
  * Signing ends the inspection: the inspector always signs; the form may ask for the client's or a
  * supervisor's signature too (needed, or optional). Each signature is drawn, or the typed name
  * (keyboard users, anyone who can't draw), and always carries the signer's typed name; the time is
- * stamped here. Without signal the signatures stay on this phone and it finishes once back online.
+ * stamped here. Without signal the signatures stay on this device and it finishes once back online.
  */
 export function SignFinishDialog({
   allowed,
@@ -81,7 +81,7 @@ export function SignFinishDialog({
             <h2 id={ids.title} className="font-display text-lg font-semibold text-ink">
               {t('Sign and finish')}</h2>
             <p id={ids.intro} className="mt-1 text-sm leading-relaxed text-ink-2">
-              {t('Signing finishes the inspection: its answers can’t be changed after this, and the report is made from them.')}{online ? '' : ` ${t('There’s no signal now: the signatures are saved on this phone, and it finishes when you’re back online.')}`}
+              {t('Signing finishes the inspection: its answers can’t be changed after this, and the report is made from them.')}{online ? '' : ` ${t('There’s no signal now: the signatures are saved on this device, and it finishes when you’re back online.')}`}
             </p>
           </div>
           <div ref={firstProblem} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">

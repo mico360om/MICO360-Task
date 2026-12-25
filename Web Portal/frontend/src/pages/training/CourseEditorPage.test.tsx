@@ -206,7 +206,7 @@ describe('Course editor: publish', () => {
     api.publish.mockResolvedValue(manageCourse({ status: 'PUBLISHED', version: 3 }));
     open();
     const panel = await screen.findByRole('region', { name: 'Publish' });
-    expect(within(panel).getByText('Changes not published')).toBeInTheDocument();
+    expect(within(panel).getByText('Edited since last publish')).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole('button', { name: 'Publish changes' }));
     const dialog = screen.getByRole('dialog', { name: 'What kind of change is this?' });
     expect(dialog).toHaveTextContent('version 3');
@@ -263,7 +263,7 @@ describe('Course editor: publish', () => {
     await screen.findByRole('region', { name: 'Publish' });
     expect(api.manageCourse).not.toHaveBeenCalled();
     act(() => qc.setQueryData(manageKeys.course('c1'), { ...published, unpublishedChanges: true }));
-    expect(await screen.findByText('Changes not published')).toBeInTheDocument();
+    expect(await screen.findByText('Edited since last publish')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

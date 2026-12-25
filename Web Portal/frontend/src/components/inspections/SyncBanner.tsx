@@ -16,7 +16,7 @@ function waitingWords(p: DraftView['pending']): string {
 }
 
 /**
- * Where this inspection's changes are: on this phone and waiting for a signal, being sent, all sent,
+ * Where this inspection's changes are: on this device and waiting for a signal, being sent, all sent,
  * or — the phone's storage being full — only in this page. A refusal the server won't change its mind
  * about is said in plain words, with what can be done.
  */
@@ -64,7 +64,7 @@ export function SyncBanner({
           <span className="mt-0.5 flex-none">{InspectIcon.alert}</span>
           <span>
             {problem.message}
-            {waiting ? <span className="block text-xs text-danger/80">{t('Still on this phone: {what}.', { what: waitingWords(pending) })}</span> : null}
+            {waiting ? <span className="block text-xs text-danger/80">{t('Still on this device: {what}.', { what: waitingWords(pending) })}</span> : null}
           </span>
         </p>
         <div className="flex flex-none flex-wrap gap-2">
@@ -73,7 +73,7 @@ export function SyncBanner({
               {t('Try again')}</button>
           ) : null}
           <button type="button" onClick={onDiscard} className="min-h-9 touch-wide:!min-h-11 rounded-lg bg-danger px-3 text-xs font-semibold text-white hover:brightness-95">
-            {t('Throw away what’s on this phone')}</button>
+            {t('Throw away what’s on this device')}</button>
         </div>
       </div>
     );
@@ -87,7 +87,7 @@ export function SyncBanner({
   if (state === 'memory') {
     tone = 'border-warning/40 bg-warning-soft text-warning';
     icon = InspectIcon.alert;
-    text = t('This phone’s storage is full, so your changes are only in this page. Keep it open until they’re sent.');
+    text = t('This device’s storage is full, so your changes are only in this page. Keep it open until they’re sent.');
   } else if (state === 'sent') {
     text = view.sentAt ? t('All changes sent.') : t('Saved.');
   } else if (state === 'sending') {
@@ -95,24 +95,24 @@ export function SyncBanner({
   } else if (state === 'signed-out') {
     tone = 'border-warning/40 bg-warning-soft text-warning';
     icon = InspectIcon.phone;
-    text = t('Saved on this phone: {what}. Sign in again to send them.', { what: waitingWords(pending) });
+    text = t('Saved on this device: {what}. Sign in again to send them.', { what: waitingWords(pending) });
   } else if (state === 'unreachable') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = t('Can’t reach the server, will keep trying. Saved on this phone: {what}.', { what: waitingWords(pending) });
+    text = t('Can’t reach the server, will keep trying. Saved on this device: {what}.', { what: waitingWords(pending) });
     action = { label: t('Try now'), run: onRetry };
   } else if (state === 'retry') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = t('The server had a problem, will keep trying. Saved on this phone: {what}.', { what: waitingWords(pending) });
+    text = t('The server had a problem, will keep trying. Saved on this device: {what}.', { what: waitingWords(pending) });
     action = { label: t('Try now'), run: onRetry };
   } else if (state === 'offline') {
     tone = 'border-info/30 bg-info-soft text-info';
     icon = InspectIcon.phone;
-    text = t('Saved on this phone, will send when online: {what}.', { what: waitingWords(pending) });
+    text = t('Saved on this device, will send when online: {what}.', { what: waitingWords(pending) });
   } else {
     icon = InspectIcon.phone;
-    text = t('Saved on this phone: {what}. Sending soon.', { what: waitingWords(pending) });
+    text = t('Saved on this device: {what}. Sending soon.', { what: waitingWords(pending) });
   }
 
   return (
@@ -151,11 +151,11 @@ export function syncWord(view: DraftView, sync: SyncState, online: boolean): Syn
 }
 
 const ANNOUNCE: Partial<Record<SyncWord, string>> = {
-  offline: msg('No signal. Changes are saved on this phone and sent when you’re back online.'),
-  unreachable: msg('Can’t reach the server. Changes are saved on this phone; it keeps trying.'),
-  retry: msg('The server had a problem. Changes are saved on this phone; it keeps trying.'),
-  memory: msg('This phone’s storage is full: changes are only in this page.'),
-  'signed-out': msg('Signed out. Changes are saved on this phone; sign in again to send them.'),
+  offline: msg('No signal. Changes are saved on this device and sent when you’re back online.'),
+  unreachable: msg('Can’t reach the server. Changes are saved on this device; it keeps trying.'),
+  retry: msg('The server had a problem. Changes are saved on this device; it keeps trying.'),
+  memory: msg('This device’s storage is full: changes are only in this page.'),
+  'signed-out': msg('Signed out. Changes are saved on this device; sign in again to send them.'),
 };
 const AWAY = new Set<SyncWord>(['offline', 'unreachable', 'retry', 'signed-out', 'memory']);
 
