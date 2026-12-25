@@ -56,6 +56,11 @@ async function login() {
   return body.data;
 }
 const session = await login();
+/** The language and look are the account's: they win over this device's. */
+const prefer = async (choice) => {
+  const r = await fetch(`${BASE}/api/v1/users/me/preferences`, { method: 'PUT', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' }, body: JSON.stringify(choice) });
+  if (!r.ok) throw new Error(`saving ${JSON.stringify(choice)} failed (${r.status})`);
+};
 const post = (p) => fetch(`${BASE}/api/v1${p}`, { method: 'POST', headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status);
 
 const WEBKIT = 'AppleWebKit/605.1.15 (KHTML, like Gecko)';
@@ -188,6 +193,11 @@ if (PARTS.includes('A')) {
     check('the first day: not shown', !(await comesUp(page, 5)));
     check('…the day is kept, and the account menu offers Install App', !!(await kept(page, 'firstDay')) && (await menuHasInstall(page)));
     check('the Dashboard has no install card any more', (await page.locator('[data-install-card]').count()) === 0);
+    const cdp = await ctx.newCDPSession(page);
+    const manifest = await cdp.send('Page.getAppManifest');
+    const refused = (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map((e) => e.errorId).filter((id) => id !== 'in-incognito');
+    const { appId } = await cdp.send('Page.getAppId');
+    check('the browser reads the manifest without errors, still finds the site installable, under the same app id', manifest.errors.length === 0 && refused.length === 0 && appId === `${BASE}/`, JSON.stringify([manifest.errors, refused, appId]));
     await ctx.close();
 
     ctx = await contextFor();
@@ -354,7 +364,7 @@ const layout = (page) =>
       coarse: matchMedia('(pointer: coarse)').matches,
       endSide: Math.abs(document.documentElement.dir === 'rtl' ? r.left : innerWidth - r.right),
       dir: document.documentElement.dir || 'ltr',
-      dark: document.documentElement.classList.contains('dark'),
+      dark: document.documentElement.dataset.theme === 'dark',
     };
   });
 async function axe(page, name, selector) {
@@ -389,8 +399,11 @@ if (PARTS.includes('C')) {
       await pass_(page, 1);
       await page.screenshot({ path: path.join(OUT, `steps-${device}.png`) });
       await axe(page, `${device} steps`, '[data-install-steps]');
-      if (device === 'inApp') check('inApp: no “I’ve added it”', (await guide.getByRole('button', { name: 'I’ve added it' }).count()) === 0);
-      else {
+      if (device === 'inApp') {
+        check('inApp: no “I’ve added it”', (await guide.getByRole('button', { name: 'I’ve added it' }).count()) === 0);
+        await page.keyboard.press('Escape');
+        check('inApp: Escape closes the steps', (await page.getByRole('dialog').count()) === 0);
+      } else {
         await guide.getByRole('button', { name: 'I’ve added it' }).click();
         check(`${device}: “I’ve added it” is remembered`, !!(await kept(page, 'installed')) && (await page.getByRole('dialog').count()) === 0);
       }
@@ -416,6 +429,7 @@ if (PARTS.includes('D')) {
       for (const theme of ['light', 'dark']) {
         const tag = `${width}-${lang}-${theme}`;
         await block(`D. ${tag}`, async () => {
+          await prefer({ locale: lang, theme });
           const ctx = await contextFor('desktop', { width, height: width === 390 ? 844 : 1000, lang, theme, touch: width < 1000 });
           const page = await up(ctx, { address: width === 390 ? '/my-tasks' : '/dashboard' });
           const l = await layout(page);
@@ -442,6 +456,7 @@ if (PARTS.includes('D')) {
       }
     }
   }
+  await prefer({ locale: 'en', theme: 'light' });
   check('no script of the pages failed', errors.length === 0, errors.join(' | '));
 }
 
