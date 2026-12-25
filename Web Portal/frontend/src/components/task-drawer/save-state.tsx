@@ -36,7 +36,10 @@ export function useSaveState() {
     }
   }, []);
   const fail = useCallback((message: string) => setState({ status: 'error', message }), []);
-  const reset = useCallback(() => setState({ status: 'idle' }), []);
+  const reset = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setState({ status: 'idle' });
+  }, []);
   return { state, run, fail, reset, busy: state.status === 'saving' };
 }
 

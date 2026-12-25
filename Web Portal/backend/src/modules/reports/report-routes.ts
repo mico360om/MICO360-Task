@@ -96,7 +96,7 @@ const REPORTS: ReportDef[] = [
   },
   {
     key: 'workload',
-    title: 'User Workload',
+    title: 'Employee Workload',
     file: 'user-workload',
     section: 'workload',
     columns: ['userId', 'username', 'name', 'assigned', 'completed', 'overdue', 'activity'],

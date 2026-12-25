@@ -64,6 +64,13 @@ describe('a month’s room numbers', () => {
     expect(checkSentences(ar, n)).toBe(true);
   });
 
+  it('one room and one booking read as one', () => {
+    const one = { ...n, roomCount: 1, bookings: 1 };
+    expect(templateSentences(one, 'en')[0]).toBe('In November 2026, the meeting room had 1 booking and was booked 9% of its open hours.');
+    expect(templateSentences({ ...one, bookings: 0 }, 'en')).toEqual(['In November 2026, the meeting room was not booked.']);
+    expect(templateSentences(one, 'ar')[0]).toContain('قاعة الاجتماعات،');
+  });
+
   it('AI sentences must use only the numbers given', () => {
     expect(checkSentences(['Big Hall is 100% booked Sunday–Tuesday mornings.', 'Rooms had 17 bookings.', 'Focus is under-used.'], n)).toBe(true);
     expect(checkSentences(['Big Hall is 85% booked.', 'Rooms had 17 bookings.', 'Fine.'], n)).toBe(false);

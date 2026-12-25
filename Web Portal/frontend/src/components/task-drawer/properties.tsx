@@ -79,7 +79,7 @@ function Row({ label, labelFor, children, below }: { label: string; labelFor?: s
   );
 }
 
-function StatusField({ task, columns, onChange }: { task: ApiTask; columns: DrawerStatusColumn[]; onChange?: (columnId: string) => Promise<void> | void }) {
+function StatusField({ task, columns, onChange }: { task: ApiTask; columns: DrawerStatusColumn[]; onChange?: (columnId: string) => Promise<void | 'cancelled'> | void }) {
   const save = useSaveState();
   const id = useId();
   const [value, setValue] = useState(task.columnId);
@@ -108,7 +108,13 @@ function StatusField({ task, columns, onChange }: { task: ApiTask; columns: Draw
           onChange={async (e) => {
             const next = e.target.value;
             setValue(next);
-            if (!(await save.run(() => onChange(next)))) setValue(task.columnId);
+            // Cancel in the "Earlier tasks aren’t finished yet" warning: back to the status it has, and no "Saved".
+            let cancelled = false;
+            const ok = await save.run(async () => {
+              cancelled = (await onChange(next)) === 'cancelled';
+            });
+            if (!ok || cancelled) setValue(task.columnId);
+            if (cancelled) save.reset();
           }}
           className={selectClass}
         >
@@ -585,7 +591,7 @@ export function PropertiesPanel({
   task: ApiTask;
   timeZone: string;
   statusColumns: DrawerStatusColumn[];
-  onChangeStatus?: (columnId: string) => Promise<void> | void;
+  onChangeStatus?: (columnId: string) => Promise<void | 'cancelled'> | void;
   onSaveField?: (patch: FieldPatch) => Promise<void> | void;
   onSuggestPriority?: () => Promise<{ priority: Priority; reason: string }>;
   onSetRecurrence?: (rule: RecurrenceRule | null) => Promise<void> | void;

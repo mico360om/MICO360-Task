@@ -19,6 +19,7 @@ import { Button, buttonClass } from '../components/ui/Button';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuthStore } from '../stores/auth-store';
 import { useEffectiveAdmin } from '../lib/manager-view';
+import { useElementWidth } from '../lib/useElementWidth';
 import { shiftDayKey, todayKey } from '../lib/due-date';
 import { blockOf, dayRange, defaultSlot, timeRange } from '../lib/room-day';
 import { bookingStartFor, hhmm, nowMinutes } from '../lib/room-slot';
@@ -60,6 +61,27 @@ const hourLabel = (h: number) =>
   currentLang() === 'ar'
     ? new Intl.DateTimeFormat(intlLocale(), { timeZone: 'UTC', hour: 'numeric' }).format(Date.UTC(2000, 0, 1, h))
     : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+
+/** An hour's name needs about this much room (px) so that two never touch. */
+const HOUR_LABEL_PX = 44;
+/** The hours above the timeline (owner, 4 Dec: the whole day): every hour named where there is room, else every 2nd, 3rd… */
+function HourRow({ hours }: { hours: number[] }) {
+  const lane = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(lane);
+  const step = width ? Math.max(1, Math.ceil((HOUR_LABEL_PX * hours.length) / width)) : 2;
+  return (
+    <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] font-medium tabular-nums text-ink-3">
+      <span className={`${ROOM_COL} sticky start-0 z-10 flex-none bg-surface`} />
+      <div ref={lane} className="flex min-w-0 flex-1" data-hour-row>
+        {hours.map((h, i) => (
+          <span key={h} className="min-w-0 flex-1 border-s border-line ps-1 pb-0.5">
+            {i % step === 0 ? <span className="relative z-[1] whitespace-nowrap bg-surface pe-1">{hourLabel(h)}</span> : <>&nbsp;</>}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /**
  * 1.28 Rooms (staff): find a room for a day — each room's bookings on a 7 AM–8 PM timeline in its own time,
@@ -332,15 +354,7 @@ export function RoomsPage() {
                   {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
                   <div ref={scrollRef} className="overflow-x-auto">
                     <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 1.35}rem)` }}>
-                      <div aria-hidden="true" className="flex whitespace-nowrap text-[11px] font-medium tabular-nums text-ink-3">
-                        <span className={`${ROOM_COL} sticky start-0 z-10 flex-none bg-surface`} />
-                        {HOURS.map((h) => (
-                          <span key={h} className="min-w-0 flex-1 border-s border-line ps-1 pb-0.5">
-                            {/* Owner 4 Dec: the whole day — every hour named on wide screens, every other one below that. */}
-                            <span className={`relative z-[1] whitespace-nowrap bg-surface pe-1 ${h % 2 ? 'hidden 2xl:inline' : ''}`}>{hourLabel(h)}</span>
-                          </span>
-                        ))}
-                      </div>
+                      <HourRow hours={HOURS} />
                       {rooms.map((r) => {
                         const mineToday = (day.data?.bookings ?? []).filter((b) => b.roomId === r.id);
                         const roomToday = todayKey(r.timeZone);

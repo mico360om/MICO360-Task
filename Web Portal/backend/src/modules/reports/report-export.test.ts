@@ -74,8 +74,8 @@ describe('a single-section export', () => {
   it('is titled once, not "Project performance — Project performance"', () => {
     const [sheet] = reportSheets(bundle(), { ...meta, title: 'Project performance' }, ['projects']);
     expect(sheet!.title).toBe('Project performance');
-    const [workload] = reportSheets(bundle(), { ...meta, title: 'User workload' }, ['workload']);
-    expect(workload!.title).toBe('User workload');
+    const [workload] = reportSheets(bundle(), { ...meta, title: 'Employee workload' }, ['workload']);
+    expect(workload!.title).toBe('Employee workload');
     // The full report still names each sheet's section.
     expect(reportSheets(bundle(), meta, ['summary', 'projects']).map((x) => x.title)).toEqual(['Tasks report — Summary', 'Tasks report — Project performance']);
   });

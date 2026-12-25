@@ -792,7 +792,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             onChangeStatus={archived ? undefined : (columnId) =>
               // Task dependencies: Cancel in the "Earlier tasks aren’t finished yet" warning leaves it as it was, quietly.
               attempt(() => moveM.mutateAsync(columnId).catch((e: unknown) => (isStartCancelled(e) ? ('cancelled' as const) : Promise.reject(e))), tx('Couldn’t change the status.')).then((t) => {
-                if (t === 'queued' || t === 'cancelled') return;
+                if (t === 'cancelled') return t;
+                if (t === 'queued') return;
                 // A task that needs approval, finished by someone who can't approve, waits instead.
                 const notice = approvalNotice(columnId, t);
                 if (notice) setToast(notice);

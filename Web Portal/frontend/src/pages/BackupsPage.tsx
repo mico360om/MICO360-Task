@@ -16,6 +16,8 @@ import { plural, t } from '../lib/i18n';
 
 /** While a copy is made or checked, or a restore runs, the page reads itself again this often. */
 const POLL_MS = 3000;
+/** With nothing running the page still looks this often: an automatic copy made meanwhile shows by itself. */
+const IDLE_MS = 60_000;
 const COARSE = 'touch-wide:!min-h-11';
 const FOLDER = '“MICO360 Tasks backups”';
 const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false, monthDay: 1, keepHourly: 24, keepMonthly: 0 } as const;
@@ -272,7 +274,7 @@ function HistoryRow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
  * Admin → Backups (administrators): the status, the kept copies (Check this copy, Download, Restore), the settings
  * (how often, when, how many copies), Google Drive, and the history of restores.
  */
-export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.location.assign(url) }: { pollMs?: number; open?: (url: string) => void } = {}) {
+export function BackupsPage({ pollMs = POLL_MS, idleMs = IDLE_MS, open = (url: string) => window.location.assign(url) }: { pollMs?: number; idleMs?: number; open?: (url: string) => void } = {}) {
   const qc = useQueryClient();
   // "Back up now" was pressed: the run's start (server time) and when its answer came (this browser).
   const [waiting, setWaiting] = useState<{ since: string; at: number } | null>(null);
@@ -287,7 +289,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
     queryFn: () => backupsApi(apiClient).overview(),
     refetchInterval: (query) => {
       const d = isOverview(query.state.data) ? query.state.data : null;
-      return waiting || d?.running || d?.restore?.current || d?.copies.some((c) => c.checking) ? pollMs : false;
+      return waiting || d?.running || d?.restore?.current || d?.copies.some((c) => c.checking) ? pollMs : idleMs;
     },
   });
   const data = isOverview(q.data) ? q.data : null;

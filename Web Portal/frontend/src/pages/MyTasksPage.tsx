@@ -319,6 +319,16 @@ export function MyTasksPage() {
     return { total: enriched.length, open, overdue, upcoming, done, dueToday };
   }, [enriched]);
 
+  // The chips: finished work is never overdue, due today or upcoming, so Completed and a due chip replace each other
+  // (together they always showed an empty list).
+  const pickDue = (d: string) => {
+    setDue(due === d ? '' : d);
+    if (due !== d && status === 'DONE') setStatus('');
+  };
+  const pickDone = () => {
+    setStatus(status === 'DONE' ? '' : 'DONE');
+    if (status !== 'DONE') setDue('');
+  };
   const filtersActive = starred.on || !!(project || status || priority || assignee || due) || guestCategoryFiltersActive(picked) > 0 || Object.keys(fieldAsk).length > 0;
   const clearFilters = () => { setProject(''); setStatus(''); setPriority(''); setAssignee(''); setDue(''); setPicked(EMPTY_GUEST_CATEGORY_FILTERS); setFieldFilter({}); if (starred.on) starred.setOn(false); };
 
@@ -484,12 +494,12 @@ export function MyTasksPage() {
         <div className="phone-scroll-row mb-3 flex flex-wrap items-center gap-2">
           <Chip active={!filtersActive} onClick={clearFilters} label={tx('All')} value={counts.total} />
           <Chip active={status === OPEN_STATUS} onClick={() => setStatus(status === OPEN_STATUS ? '' : OPEN_STATUS)} label={tx('Open')} value={counts.open} tone="info" />
-          <Chip active={due === 'overdue'} onClick={() => setDue(due === 'overdue' ? '' : 'overdue')} label={tx('Overdue')} value={counts.overdue} tone="overdue" />
-          <Chip active={due === 'today'} onClick={() => setDue(due === 'today' ? '' : 'today')} label={tx('Due today')} value={counts.dueToday} tone="info" />
+          <Chip active={due === 'overdue'} onClick={() => pickDue('overdue')} label={tx('Overdue')} value={counts.overdue} tone="overdue" />
+          <Chip active={due === 'today'} onClick={() => pickDue('today')} label={tx('Due today')} value={counts.dueToday} tone="info" />
           {counts.upcoming > 0 || due === 'upcoming' ? (
-            <Chip active={due === 'upcoming'} onClick={() => setDue(due === 'upcoming' ? '' : 'upcoming')} label={tx('Upcoming')} value={counts.upcoming} tone="info" />
+            <Chip active={due === 'upcoming'} onClick={() => pickDue('upcoming')} label={tx('Upcoming')} value={counts.upcoming} tone="info" />
           ) : null}
-          <Chip active={status === 'DONE'} onClick={() => setStatus(status === 'DONE' ? '' : 'DONE')} label={tx('Completed')} value={counts.done} tone="done" />
+          <Chip active={status === 'DONE'} onClick={pickDone} label={tx('Completed')} value={counts.done} tone="done" />
         </div>
       ) : null}
 

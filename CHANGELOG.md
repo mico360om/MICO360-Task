@@ -17,6 +17,17 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - **Make a task from a comment:** under every comment and reply in a task there is now “Make a task”. It opens the New task form in the same project with the comment’s words filled in and the people mentioned in it chosen. You check it, change what you like and save. The comment then shows the new task’s number, and the new task says which task’s comment it came from.
 
+### Improvements
+- **Backups (administrators):** the list of copies now refreshes by itself, so an automatic copy made while the page is open shows up. When you choose single files to bring back, each file’s folder is shown without internal codes.
+- **Reports:** the export is called “Employee workload” everywhere; the file’s title used to say “User workload”.
+- **Meeting rooms:** the monthly summary reads correctly when there is only one room or one booking, and the line under the Room approvals title is short enough to read in full.
+
+### Bug fixes
+- **Task status:** choosing Cancel in “Earlier tasks aren’t finished yet” now puts the status back. The box used to keep the new status and say “Saved”, although nothing had changed.
+- **My Tasks:** “Completed” and the Overdue, Due today and Upcoming buttons now replace each other. Together they always showed an empty list.
+- **Rooms:** the hours above the day’s timeline no longer run into each other.
+- **Today’s birthdays:** a long name is shown in full instead of being cut off.
+
 ## [1.55.1] - 2026-12-25
 
 ### Improvements

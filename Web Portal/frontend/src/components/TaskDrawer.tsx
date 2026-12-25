@@ -145,7 +145,7 @@ export interface TaskDrawerProps {
   onSetRecurrence?: (rule: RecurrenceRule | null) => Promise<void> | void;
   /** The project's columns (Kanban stages) so status can be changed by moving the task. */
   statusColumns?: DrawerStatusColumn[];
-  onChangeStatus?: (columnId: string) => Promise<void> | void;
+  onChangeStatus?: (columnId: string) => Promise<void | 'cancelled'> | void;
   /** Task activity history (newest first). */
   activity?: DrawerActivity[];
   /**

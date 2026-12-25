@@ -166,7 +166,7 @@ export function RoomApprovalsPage() {
         title={tx('Room approvals')}
         learn="rooms"
         learnFor="admins"
-        subtitle={tx('Bookings of rooms that need a manager’s or administrator’s approval. A waiting booking holds the room; one still waiting at its start is declined.')}
+        subtitle={tx('For managers and administrators. A request holds the room until answered, or is declined at its start.')}
         actions={rows.length > 1 ? <Button onClick={() => { decide.reset(); setApprovingAll(rows.map((r) => r.id)); }} disabled={decide.isPending}>{tx('Approve all {count}', { count: rows.length })}</Button> : undefined}
       />
       {decide.isError && !declining && !approvingAll ? (

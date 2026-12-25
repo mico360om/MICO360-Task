@@ -50,8 +50,8 @@ describe('toSimplePdf', () => {
   });
 
   it('renders an empty report with its header and a "no data" note', () => {
-    const { pages } = inspectPdf(toSimplePdf({ title: 'User Workload', columns: ['username', 'assigned'], rows: [] }));
-    expect(pages[0]).toEqual(expect.arrayContaining(['User Workload', '0 rows', 'Username', 'Assigned', 'No data for this report.']));
+    const { pages } = inspectPdf(toSimplePdf({ title: 'Employee Workload', columns: ['username', 'assigned'], rows: [] }));
+    expect(pages[0]).toEqual(expect.arrayContaining(['Employee Workload', '0 rows', 'Username', 'Assigned', 'No data for this report.']));
   });
 });
 

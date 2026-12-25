@@ -521,6 +521,13 @@ describe('Admin → Backups', () => {
     });
   });
 
+  it('looks again by itself while nothing is running, so an automatic copy shows without a reload', async () => {
+    renderIt({ idleMs: 30 });
+    await screen.findByRole('region', { name: 'Copies' });
+    const before = requests.filter((r) => r.url === '/backups').length;
+    await waitFor(() => expect(requests.filter((r) => r.url === '/backups').length).toBeGreaterThan(before + 1));
+  });
+
   describe('Restore only part of a copy (25 Dec 2026)', () => {
     const FILES: CopyFile[] = [
       { entry: 'files/shared/2026/10/u1/task-files/a.pdf', name: 'Contoso drawing.pdf', size: 2048, now: 'missing' },
@@ -552,6 +559,13 @@ describe('Admin → Backups', () => {
       await userEvent.click(d.getByRole('button', { name: 'Restore the database' }));
       await waitFor(() => expect(sent()).toEqual([{ copyId: 'c1', word: 'RESTORE', password: 'my password', scope: 'database' }]));
       expect(requests.some((r) => r.url.includes('/files'))).toBe(false); // the copy isn't opened for its list
+    });
+
+    it('a file’s folder is shown without the company folder’s internal id', async () => {
+      filesReply = () => page([{ entry: 'files/company_acme/2027/01/u1/task-files/a.pdf', name: 'Contoso drawing.pdf', size: 2048, now: 'missing' }]);
+      const d = await open('Only chosen files');
+      expect(await d.findByText('2027/01/u1/task-files/a.pdf')).toBeInTheDocument();
+      expect(d.queryByText(/company_acme/)).toBeNull();
     });
 
     it('back to Everything: sends what it always sent', async () => {

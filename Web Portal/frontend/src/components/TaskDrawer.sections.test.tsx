@@ -204,6 +204,30 @@ describe('TaskDrawer inline editing', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You don’t have permission to do that.');
   });
 
+  it('Cancel in the “Earlier tasks aren’t finished yet” warning puts the status back, without “Saved”', async () => {
+    const onChangeStatus = vi.fn().mockResolvedValue('cancelled');
+    render(
+      <TaskDrawer
+        task={task}
+        checklist={[]}
+        comments={[]}
+        statusColumns={[
+          { id: 'c1', name: 'To Do', category: 'TODO' },
+          { id: 'c2', name: 'In Progress', category: 'IN_PROGRESS' },
+        ]}
+        onChangeStatus={onChangeStatus}
+        onClose={vi.fn()}
+      />,
+    );
+    const status = screen.getByRole('combobox', { name: 'Status' });
+    const before = (status as HTMLSelectElement).value;
+    await userEvent.selectOptions(status, before === 'c2' ? 'c1' : 'c2');
+    await waitFor(() => expect(status).toHaveValue(before));
+    expect(onChangeStatus).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Saved')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('applies edits to the whole series when you choose so', async () => {
     const onSaveEdit = vi.fn(async () => {});
     render(<TaskDrawer task={{ ...task, recurrenceRule: { freq: 'MONTHLY', interval: 1 } }} checklist={[]} comments={[]} onSaveEdit={onSaveEdit} onClose={vi.fn()} />);

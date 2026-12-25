@@ -190,11 +190,17 @@ const monthWords = (n: InsightNumbers, lang: InsightLang) => (lang === 'ar' ? `$
 export function templateSentences(n: InsightNumbers, lang: InsightLang = 'en'): string[] {
   const ar = lang === 'ar';
   const month = monthWords(n, lang);
+  if (!n.bookings && n.roomCount === 1) return [ar ? `في ${month}، لم تُحجز قاعة الاجتماعات.` : `In ${month}, the meeting room was not booked.`];
   if (!n.bookings) return [ar ? `في ${month}، لم تُحجز أي من قاعات الاجتماعات الـ ${n.roomCount}.` : `In ${month}, none of the ${n.roomCount} meeting rooms was booked.`];
+  const bookings = `${n.bookings} ${n.bookings === 1 ? 'booking' : 'bookings'}`;
   const out = [
-    ar
+    n.roomCount === 1
+      ? ar
+        ? `في ${month}، سُجّل ${n.bookings} حجزًا في قاعة الاجتماعات، وكانت محجوزة ${n.bookedPercent}% من ساعات عملها.`
+        : `In ${month}, the meeting room had ${bookings} and was booked ${n.bookedPercent}% of its open hours.`
+      : ar
       ? `في ${month}، سُجّل ${n.bookings} حجزًا في قاعات الاجتماعات الـ ${n.roomCount}، وكانت محجوزة ${n.bookedPercent}% من ساعات عملها.`
-      : `In ${month}, the ${n.roomCount} meeting rooms had ${n.bookings} bookings and were booked ${n.bookedPercent}% of their open hours.`,
+      : `In ${month}, the ${n.roomCount} meeting rooms had ${bookings} and were booked ${n.bookedPercent}% of their open hours.`,
   ];
   for (const b of n.busy.slice(0, 2)) {
     out.push(ar ? `${b.room} محجوزة بنسبة ${b.percent}% أيام ${dayRun(b, lang)} ${BAND_WORDS.ar[b.band]}.` : `${b.room} is ${b.percent}% booked ${dayRun(b, lang)} ${BAND_WORDS.en[b.band]}.`);

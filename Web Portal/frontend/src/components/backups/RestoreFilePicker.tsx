@@ -13,6 +13,9 @@ import { MAX_CHOSEN_FILES, fileNowLabel, fileNowTone } from './backup-page-words
 
 const COARSE = 'touch-wide:!min-h-11';
 
+/** Where the file is kept, without the folder the site gives a company (an internal id, not its name). */
+const shownPath = (entry: string) => entry.replace(/^files\/[^/]+\/(?=\d{4}\/\d{2}\/)/, '');
+
 interface Props {
   copy: BackupCopy;
   chosen: ReadonlySet<string>;
@@ -116,7 +119,7 @@ export function RestoreFilePicker({ copy, chosen, onChange, pollMs = 1500 }: Pro
                     <span className="min-w-0 flex-1">
                       <bdi className="block break-words text-sm font-medium text-ink [overflow-wrap:anywhere]">{f.name ?? f.entry.slice(f.entry.lastIndexOf('/') + 1)}</bdi>
                       <span dir="ltr" className="block break-all text-xs text-ink-2 rtl:text-end">
-                        {f.entry}
+                        {shownPath(f.entry)}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-2">
                         <Badge tone={fileNowTone(f.now)}>{fileNowLabel[f.now]()}</Badge>

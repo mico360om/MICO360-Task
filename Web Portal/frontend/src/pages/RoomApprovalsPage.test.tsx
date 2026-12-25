@@ -141,7 +141,7 @@ describe('Room approvals', () => {
 
   it('says a manager or an administrator approves', async () => {
     renderPage();
-    expect(await screen.findByText(/^Bookings of rooms that need a manager’s or administrator’s approval\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^For managers and administrators\. /)).toBeInTheDocument();
   });
 });
 

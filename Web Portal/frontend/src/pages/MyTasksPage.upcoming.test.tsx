@@ -82,6 +82,20 @@ describe('My Tasks: Upcoming', () => {
     expect(screen.getByText('Set out the site')).toBeInTheDocument();
   });
 
+  it('Completed and a due chip replace each other (together they always gave an empty list)', async () => {
+    renderPage();
+    await screen.findByRole('region', { name: 'Upcoming' });
+    await userEvent.click(chip('Overdue'));
+    await userEvent.click(chip('Completed'));
+    expect(chip('Overdue')).toHaveAttribute('aria-pressed', 'false');
+    expect(chip('Completed')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('Finished early')).toBeInTheDocument();
+    await userEvent.click(chip('Overdue'));
+    expect(chip('Completed')).toHaveAttribute('aria-pressed', 'false');
+    expect(chip('Overdue')).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByText('Late work')).toBeInTheDocument();
+  });
+
   it('the Open chip lists today’s open tasks; the waiting ones stay under Upcoming', async () => {
     renderPage();
     await screen.findByRole('region', { name: 'Upcoming' });

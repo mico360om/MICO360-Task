@@ -53,7 +53,7 @@ export function BirthdaysTodayPage() {
             <li key={p.id} data-birthday-person={p.name} className="card card-pad flex items-center gap-3">
               <Avatar name={p.name} src={p.avatarUrl} size="md" />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-ink">
+                <p className="font-semibold text-ink [overflow-wrap:anywhere]">
                   <bdi>{p.name}</bdi>
                 </p>
                 <p className="truncate text-sm text-ink-2">{p.jobTitle ? <bdi>{p.jobTitle}</bdi> : birthdayText(p.birthday)}</p>
