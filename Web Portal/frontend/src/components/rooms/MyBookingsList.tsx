@@ -97,7 +97,7 @@ function Row({
         <p className="text-xs text-ink-3">{bookingLength(b.startAt, b.endAt)}</p>
       </div>
       <div className="min-w-0 flex-1">
-        <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
+        <p className="font-semibold text-ink [overflow-wrap:anywhere]"><bdi>{name}</bdi></p>
         <p className="mt-0.5 flex items-center gap-1 text-sm text-ink-2 [overflow-wrap:anywhere]">
           <Icon d={PIN} />
           <bdi>{label}</bdi>

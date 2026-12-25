@@ -25,7 +25,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### Bug fixes
 - **Task status:** choosing Cancel in “Earlier tasks aren’t finished yet” now puts the status back. The box used to keep the new status and say “Saved”, although nothing had changed.
 - **My Tasks:** “Completed” and the Overdue, Due today and Upcoming buttons now replace each other. Together they always showed an empty list.
-- **Rooms:** the hours above the day’s timeline no longer run into each other.
+- **Rooms:** the hours above the day’s timeline no longer run into each other. On phones a short booking is wide enough to tap, and in Arabic the date no longer runs into the number of rooms.
 - **Today’s birthdays:** a long name is shown in full instead of being cut off.
 
 ## [1.55.1] - 2026-12-25

@@ -65,8 +65,8 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
       <div className="flex gap-3 border-b border-line bg-surface-2 p-4">
         <RoomCover url={r.coverUrl} className="h-16 w-24 sm:h-20 sm:w-28" />
         <div className="min-w-0 flex-1">
-          <p dir="auto" className="font-semibold text-ink [overflow-wrap:anywhere]">{r.name}</p>
-          <p dir="auto" className="text-sm text-ink-2 [overflow-wrap:anywhere]">{r.buildingName}</p>
+          <p className="font-semibold text-ink [overflow-wrap:anywhere]"><bdi>{r.name}</bdi></p>
+          <p className="text-sm text-ink-2 [overflow-wrap:anywhere]"><bdi>{r.buildingName}</bdi></p>
           {facts.length ? <p dir="auto" className="mt-0.5 text-xs text-ink-2">{facts.join(' · ')}</p> : null}
           {/* 16 Dec 2026: the shared facility chips (icon + plain name, as on the door), four and "+N more". */}
           <FacilityChips items={r.equipment} max={SHOWN_EQUIPMENT} className="mt-2" />

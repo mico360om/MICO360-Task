@@ -338,7 +338,7 @@ export function RoomsPage() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <h2 id={`${dayId}-h`} className="font-display text-base font-bold text-ink">
                       {longDay(date)}
-                      <span className="ms-2 text-sm font-normal text-ink-3">
+                      <span className="ms-2 inline-block text-sm font-normal text-ink-3">
                         {plural(rooms.length, { one: '{count} room', other: '{count} rooms' })}
                       </span>
                     </h2>
@@ -353,7 +353,7 @@ export function RoomsPage() {
                   </div>
                   {/* Phones: the room names stay put (sticky) while the hours scroll under them. */}
                   <div ref={scrollRef} className="overflow-x-auto">
-                    <div className="space-y-2" style={{ minWidth: `max(36rem, ${10 + HOURS.length * 1.35}rem)` }}>
+                    <div className="space-y-2" style={{ minWidth: `max(36rem, ${11 + HOURS.length * 1.6}rem)` }}>
                       <HourRow hours={HOURS} />
                       {rooms.map((r) => {
                         const mineToday = (day.data?.bookings ?? []).filter((b) => b.roomId === r.id);
