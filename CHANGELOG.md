@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.54.0] - 2026-12-25
+
 ### New features
 - **Nine more ready-made report templates:** Construction site, Maintenance, Vehicles and equipment, Warehouse and logistics, Training, Government relations (PRO), Tenders and estimation, Document control, and Company or branch — in English and Arabic, ready to assign. There are now 24, with a search box to find one.
 
