@@ -41,6 +41,25 @@ describe('tooltips on every truncation (1.23.8)', () => {
     expect(tip()).toBeNull();
   });
 
+  it('words behind an open menu show no tooltip over it; a row\'s own covered words still do', () => {
+    document.body.innerHTML = '<span class="truncate" id="t">The whole last message of the conversation in the row underneath</span><button id="b">Open</button><div role="menu"><button id="m">Archive</button></div>';
+    const el = cut(document.getElementById('t')!);
+    const [open, archive] = [document.getElementById('b')!, document.getElementById('m')!];
+    const under = (top: Element) => Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => [top, el, document.body] });
+    try {
+      under(archive);
+      fireEvent.pointerOver(archive, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(HOVER_DELAY_MS * 2);
+      expect(tip()).toBeNull();
+      under(open);
+      fireEvent.pointerOver(open, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(HOVER_DELAY_MS);
+      expect(tip()).toHaveTextContent('The whole last message');
+    } finally {
+      delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
+    }
+  });
+
   it('nothing when the words fit', () => {
     document.body.innerHTML = '<span class="truncate" id="t">Short</span>';
     const el = cut(document.getElementById('t')!, 'none');

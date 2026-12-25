@@ -65,13 +65,20 @@ function cutWithin(control: EventTarget | null): HTMLElement | null {
   return null;
 }
 
+/** What floats over the page: words behind it are not what the pointer is on. */
+const LAYER = '[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
+
 /**
  * The cut words under a point, where the pointer's target is something else on top of them — a row's or a card's
- * click area stretched over it (a button's ::after) covers the words it opens.
+ * click area stretched over it (a button's ::after) covers the words it opens. Words behind an open menu, list
+ * or dialog don't count: their tooltip would cover the menu.
  */
 function cutUnder(doc: Document, x: number, y: number): HTMLElement | null {
   if (typeof doc.elementsFromPoint !== 'function') return null;
-  for (const el of doc.elementsFromPoint(x, y).slice(0, 8)) {
+  const under = doc.elementsFromPoint(x, y).slice(0, 8);
+  const layer = under[0]?.closest(LAYER) ?? null;
+  for (const el of under) {
+    if (layer && !layer.contains(el)) continue;
     if (looksCuttable(el) && isCut(el) && wordsOf(el)) return el;
   }
   return null;

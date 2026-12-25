@@ -31,7 +31,7 @@ export function SeriesMeetingRow({ m, timeZone, now, current = false, actions }:
         <span className={`min-w-[min(10rem,100%)] flex-1 text-sm [overflow-wrap:break-word] ${DENSE_TEXT} ${m.status === 'CANCELLED' ? 'text-ink-3 line-through' : current ? 'font-semibold text-ink' : 'text-ink'}`}>
           <bdi>{m.title}</bdi>
         </span>
-        <span className="flex flex-none flex-wrap items-center gap-1 empty:hidden">
+        <span className="flex max-w-full flex-none flex-wrap items-center gap-1 empty:hidden">
           {current ? <Badge tone="brand">{t('This meeting')}</Badge> : null}
           {m.status !== 'SCHEDULED' ? <Badge tone={meetingStatusTone(m.status)}>{t(MEETING_STATUS_LABELS[m.status])}</Badge> : null}
           {m.minutesFinal ? <Badge tone="success">{t('Minutes final')}</Badge> : null}
