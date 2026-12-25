@@ -478,6 +478,9 @@ function lineOf(kind: TimelineKind, entries: FeedEntry[]): TimelineItem | null {
       // Duplicate Task: on the copy, and on the original (a task the reader can't open isn't named: the server leaves its number out).
       if (newest.action === 'DUPLICATED_FROM') return { ...base, text: str(newest.meta?.fromKey) ? tx('duplicated this task from {key}', { key: str(newest.meta?.fromKey) }) : tx('duplicated this task from another task') };
       if (newest.action === 'DUPLICATED') return { ...base, text: str(newest.meta?.copyKey) ? tx('duplicated this task as {key}', { key: str(newest.meta?.copyKey) }) : tx('duplicated this task') };
+      // Comment to task (25 Dec 2026): on the new task, and on the one the comment is on (named as for a duplicate).
+      if (newest.action === 'FROM_COMMENT') return { ...base, text: str(newest.meta?.fromKey) ? tx('made this task from a comment on {key}', { key: str(newest.meta?.fromKey) }) : tx('made this task from a comment on another task') };
+      if (newest.action === 'COMMENT_TO_TASK') return { ...base, text: str(newest.meta?.madeKey) ? tx('made task {key} from a comment', { key: str(newest.meta?.madeKey) }) : tx('made a task from a comment') };
       // Inspections: one carried out for this task, or the one whose failed item this task follows up.
       if (newest.action === 'INSPECTION_ATTACHED') return { ...base, text: tx('attached {inspection}', { inspection: inspectionName(newest) }) };
       if (newest.action === 'INSPECTION_FINISHED') return { ...base, text: inspectionFinishedText(newest) };

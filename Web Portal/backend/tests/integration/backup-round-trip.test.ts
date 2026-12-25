@@ -111,6 +111,9 @@ async function seed() {
   // The copy's id sorts before its parent's, so a load in key order meets the child first.
   const parent = await prisma.task.create({ data: { id: `zz${MARK}parent`, key: `${MARK}-1`, title: 'Monthly gas test', projectId: project.id, columnId: column.id, createdById: user.id, estimatedHours: 1.1, actualHours: 0.30000000000000004, description: null, recurrenceRule: { freq: 'MONTHLY' } } });
   await prisma.task.create({ data: { id: `aa${MARK}copy`, key: `${MARK}-2`, title: 'Monthly gas test (copy)', projectId: project.id, columnId: column.id, createdById: user.id, recurrenceParentId: parent.id, dueDate: new Date('2026-10-30T09:15:42.123Z'), estimatedHours: 1e-7, description: LINE_BREAKS } });
+  // Comment to task: tasks and comments point at each other (a task made from the first task's comment).
+  await prisma.comment.create({ data: { id: `${MARK}comment`, taskId: parent.id, userId: user.id, body: 'Order the filters' } });
+  await prisma.task.create({ data: { id: `ab${MARK}made`, key: `${MARK}-3`, title: 'Order the filters', projectId: project.id, columnId: column.id, createdById: user.id, sourceCommentId: `${MARK}comment` } });
   const inspection = await prisma.inspection.create({
     data: { projectId: project.id, formVersion: 1, title: 'Pressure check', structure: { sections: [{ title: 'Valves', items: [] }] }, inspectorId: user.id, startedById: user.id },
   });

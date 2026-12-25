@@ -9,8 +9,8 @@ import { CHIP, TaskLink } from './duplicate-links';
  */
 
 /** A page with a tick and a plus: a task made from this. */
-export const MakeTaskIcon = ({ size = 13 }: { size?: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="inline-block flex-none">
+export const MakeTaskIcon = ({ size = 13, className = '' }: { size?: number; className?: string }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`inline-block flex-none ${className}`}>
     <path d="M20 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7" />
     <path d="m8.5 12 2.5 2.5 3.5-3.5" />
     <path d="M19 3v6M16 6h6" />
@@ -30,9 +30,7 @@ export function CommentTaskLinks({ tasks }: { tasks: { id: string; key: string }
   return (
     <p data-comment-tasks className="mt-1.5">
       <span className={CHIP}>
-        <span className="me-1 align-[-2px]">
-          <MakeTaskIcon />
-        </span>
+        <MakeTaskIcon className="me-1 align-[-2px]" />
         {tParts(tasks.length === 1 ? t('Task: {keys}') : t('Tasks: {keys}'), { keys })}
       </span>
     </p>
@@ -43,9 +41,7 @@ export function CommentTaskLinks({ tasks }: { tasks: { id: string; key: string }
 export function FromCommentLink({ from }: { from: { id: string; key: string; commentId: string | null } }) {
   return (
     <span className={CHIP}>
-      <span className="me-1 align-[-2px]">
-        <MakeTaskIcon />
-      </span>
+      <MakeTaskIcon className="me-1 align-[-2px]" />
       {tParts(t('From a comment on {key}'), {
         key: (
           <TaskLink id={from.id} comment={from.commentId} label={t('Open {key}, the task with the comment this was made from', { key: from.key })}>

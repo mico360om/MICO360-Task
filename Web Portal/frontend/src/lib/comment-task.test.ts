@@ -11,13 +11,15 @@ const draft = (body: string) => commentTaskDraft(body, people);
 describe('a new task’s title from a comment', () => {
   it('the comment’s words, without the people it starts with', () => {
     expect(draft('Check the pump').title).toBe('Check the pump');
-    expect(draft('@sara @omar.k, check the pump').title).toBe('check the pump');
-    expect(draft('@sara: check the pump').title).toBe('check the pump');
-    expect(draft('@sara and @omar.k please check the pump').title).toBe('please check the pump');
-    expect(draft('- @sara – check the pump').title).toBe('check the pump');
+    expect(draft('@sara @omar.k, check the pump').title).toBe('Check the pump');
+    expect(draft('@sara: check the pump').title).toBe('Check the pump');
+    expect(draft('@sara and @omar.k please check the pump').title).toBe('Please check the pump');
+    expect(draft('- @sara – check the pump').title).toBe('Check the pump');
+    expect(draft('@sara iPad for the crew').title).toBe('iPad for the crew');
+    expect(draft('check the pump').title).toBe('check the pump');
   });
   it('a person named later in the line stays, by name', () => {
-    expect(draft('@sara ask @omar.k for the  keys').title).toBe('ask Omar Khan for the keys');
+    expect(draft('@sara ask @omar.k for the  keys').title).toBe('Ask Omar Khan for the keys');
     expect(draft('and @sara too').title).toBe('and Sara Ali too');
     expect(draft('Ask @noname').title).toBe('Ask noname');
   });
@@ -49,6 +51,10 @@ describe('a new task’s title from a comment', () => {
 });
 
 describe('its description and people', () => {
+  it('names side by side get a comma, in the comment’s script', () => {
+    expect(draft('@sara @omar.k check it').description).toBe('Sara Ali, Omar Khan check it');
+    expect(draft('@sara @omar.k افحصا المضخة').description).toBe('Sara Ali، Omar Khan افحصا المضخة');
+  });
   it('the whole comment, names in place of @usernames; everyone mentioned once', () => {
     expect(draft(' @Sara check the pump\n\n- valve 1\n- valve 2 (@omar.k)\n@sara ')).toMatchObject({
       description: 'Sara Ali check the pump\n\n- valve 1\n- valve 2 (Omar Khan)\nSara Ali',

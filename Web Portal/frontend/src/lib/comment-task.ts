@@ -3,8 +3,8 @@ import { tokenizeMentions, type MentionPerson, type MentionToken } from './menti
 /**
  * Comment to task (owner, 25 Dec 2026): "Make a task" under a comment opens the New task form filled in from it. The
  * title is the comment's first line that says something, without the people it starts with ("@sara @omar check the
- * pump" → "check the pump"); the description is the whole comment, with names in place of @usernames; the people
- * mentioned are picked. Nothing is added that the comment doesn't say.
+ * pump" → "Check the pump"); the description is the whole comment, with names in place of @usernames; the people
+ * mentioned are picked. Names side by side get a comma ("Sara Ali, Omar Khan check the pump"). Nothing is added that the comment doesn't say.
  */
 export interface CommentTaskDraft {
   title: string;
@@ -46,7 +46,14 @@ export function commentTaskDraft(body: string, people: MentionPerson[]): Comment
   const byName = new Map(people.map((p) => [p.username.toLowerCase(), p]));
   const usernames = people.map((p) => p.username);
   const personOf = (t: MentionToken) => (t.type === 'mention' ? byName.get((t.username ?? '').toLowerCase()) : undefined);
-  const words = (tokens: MentionToken[]) => tokens.map((t) => personOf(t)?.name || (t.type === 'mention' ? (t.username ?? t.value) : t.value)).join('');
+  const comma = /[\u0600-\u06ff]/.test(body) ? '، ' : ', ';
+  const words = (tokens: MentionToken[]) =>
+    tokens
+      .map((t, i) => {
+        if (t.type === 'mention') return personOf(t)?.name || (t.username ?? t.value);
+        return /^[ \t]+$/.test(t.value) && tokens[i - 1]?.type === 'mention' && tokens[i + 1]?.type === 'mention' ? comma : t.value;
+      })
+      .join('');
 
   let title = '';
   for (const line of body.split(/\r?\n/)) {
@@ -59,7 +66,8 @@ export function commentTaskDraft(body: string, people: MentionPerson[]): Comment
     }
     const said = words(tokens.slice(from)).replace(LEAD, '').replace(/\s+/g, ' ').trim();
     if (SAYS_SOMETHING.test(said)) {
-      title = cutAtWord(said);
+      // Without the names before it, the sentence starts here ("iPad …" keeps its own letters).
+      title = cutAtWord(from > 0 && /^\p{Ll}+(?!\p{L})/u.test(said) ? said.charAt(0).toUpperCase() + said.slice(1) : said);
       break;
     }
   }

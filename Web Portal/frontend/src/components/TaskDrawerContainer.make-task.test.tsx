@@ -90,15 +90,15 @@ const create = (form: HTMLElement) => userEvent.click(within(form).getByRole('bu
 describe('Make a task from a comment', () => {
   it('the form starts from the comment; saving links it, and the comment shows the new task', async () => {
     const form = await openForm();
-    expect(within(form).getByLabelText(/^task title/i)).toHaveValue('check the valves');
-    expect(within(form).getByLabelText(/^description/i)).toHaveValue('Sara Test Admin Test check the valves\nand tell Admin Test');
+    expect(within(form).getByLabelText(/^task title/i)).toHaveValue('Check the valves');
+    expect(within(form).getByLabelText(/^description/i)).toHaveValue('Sara Test, Admin Test check the valves\nand tell Admin Test');
     expect(within(form).getByText('From a comment on ACME-1')).toBeInTheDocument();
     expect(posted).toEqual([]);
     await waitFor(() => expect(within(form).getAllByText('Acme plant').length).toBeGreaterThan(0));
     await create(form);
     await waitFor(() => expect(posted).toHaveLength(1));
     // Sara is on the team; the administrator isn't, so isn't picked.
-    expect(posted[0]).toMatchObject({ title: 'check the valves', projectId: 'p1', columnId: 'p1-todo', assigneeIds: ['u2'], sourceCommentId: 'c1' });
+    expect(posted[0]).toMatchObject({ title: 'Check the valves', projectId: 'p1', columnId: 'p1-todo', assigneeIds: ['u2'], sourceCommentId: 'c1' });
     expect(await screen.findByRole('link', { name: 'Open ACME-7, a task made from this comment' })).toBeInTheDocument();
     expect(useTaskNotice.getState().notice).toMatchObject({ text: 'Task ACME-7 created' });
     expect(screen.getByRole('button', { name: /^Make a task from comment/ })).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('Make a task from a comment', () => {
     const form = await openForm();
     await create(form);
     expect(await within(form).findByRole('alert')).toHaveTextContent('Making a task from a comment needs the connection.');
-    expect(within(form).getByLabelText(/^task title/i)).toHaveValue('check the valves');
+    expect(within(form).getByLabelText(/^task title/i)).toHaveValue('Check the valves');
   });
 
   it.each([
