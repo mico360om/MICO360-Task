@@ -28,6 +28,8 @@
   "No changes match “{query}” in {section}.": "لا تغييرات تطابق «{query}» في {section}.",
   "No changes match “{query}”.": "لا تغييرات تطابق «{query}».",
   "No changes of this kind yet.": "لا تغييرات من هذا النوع بعد.",
+  "Connect to the internet once to get your offline copy.": "اتصل بالإنترنت مرة واحدة للحصول على نسختك دون اتصال.",
+  "Your offline copy is locked — connect to the internet to keep working.": "نسختك دون اتصال مقفلة — اتصل بالإنترنت لمتابعة العمل.",
   "No offline copy yet": "لا نسخة دون اتصال بعد",
   "No release notes yet.": "لا ملاحظات إصدار بعد.",
   "Node.js": "Node.js",

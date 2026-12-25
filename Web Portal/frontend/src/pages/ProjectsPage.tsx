@@ -15,6 +15,10 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { LoadError } from '../components/ui/LoadError';
+import { NeedsInternetCard } from '../components/offline/NeedsInternet';
+import { NO_COPY_MESSAGE } from '../lib/offline/lock';
+import { useNeedsInternet } from '../lib/offline/online-only';
+import { useOfflineSyncState } from '../lib/offline/sync-state';
 import { useShortcut } from '../components/shortcuts/ShortcutProvider';
 import { useAuthStore } from '../stores/auth-store';
 import { useCompanyTimeZone } from '../lib/useCompanyTimeZone';
@@ -112,6 +116,10 @@ export function ProjectsPage() {
   const mineTicked = saveMyOnly.isPending ? saveMyOnly.variables === true : myOnly;
   // Companies: a project whose companies are all archived comes as ARCHIVED (the server says so).
   const query = useQuery({ queryKey: OVERVIEW_KEY, queryFn: () => projectsApi(apiClient).overview() });
+  // Offline with no list on this device (the request waits for the connection): never "No projects".
+  const offlineApp = useNeedsInternet();
+  const synced = useOfflineSyncState((s) => s.lastSyncAt !== null);
+  const notOnDevice = query.data === undefined && (offlineApp || query.isPaused);
   const all = useMemo(() => (Array.isArray(query.data) ? query.data : []), [query.data]);
   const owners = useMemo(() => ownerOptions(all), [all]);
   // An owner (from a shared link) who owns none of the projects this person can see is ignored.
@@ -227,7 +235,7 @@ export function ProjectsPage() {
     searchRef.current?.focus();
   }
 
-  const loading = query.isLoading;
+  const loading = query.isLoading && !notOnDevice;
   const summary = loading || query.isError || all.length === 0 ? null : headerSummary(all, today, timeZone);
   // No project at all yet: the tabs, search and filters have nothing to work on, so only the invitation
   // shows. (An administrator who sees only their own may have none of their own: not a first run.)
@@ -275,7 +283,13 @@ export function ProjectsPage() {
         />
       </div>
 
-      {firstRun ? (
+      {notOnDevice ? (
+        offlineApp && !synced ? (
+          <EmptyState icon={FOLDER_ICON} title={t('No offline copy yet')} description={t(NO_COPY_MESSAGE)} />
+        ) : (
+          <NeedsInternetCard />
+        )
+      ) : firstRun ? (
         <EmptyState
           icon={FOLDER_ICON}
           title={t('No projects yet')}

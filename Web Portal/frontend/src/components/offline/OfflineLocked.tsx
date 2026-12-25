@@ -21,7 +21,7 @@ export function OfflineLocked() {
           {noCopy ? t('No offline copy yet') : t('Offline copy locked')}
         </h1>
         <p role="status" className="mb-4 text-sm text-ink-2">
-          {noCopy ? NO_COPY_MESSAGE : LOCKED_MESSAGE}
+          {t(noCopy ? NO_COPY_MESSAGE : LOCKED_MESSAGE)}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" onClick={recheckOfflineLock} className={buttonClass('primary', 'md', TOUCH_TALL)}>

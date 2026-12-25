@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { reportPageError } from '../error-reporting';
+import { msg } from '../i18n';
 import type { DropResult, OfflineStore } from './db';
 
 // First-load size: the offline database code is imported when a database is first touched (never by a tab that has none).
@@ -26,9 +27,9 @@ const db = () => import('./db');
  *   on again starts from an empty copy.
  */
 
-export const LOCKED_MESSAGE = 'Your offline copy is locked — connect to the internet to keep working.';
+export const LOCKED_MESSAGE = msg('Your offline copy is locked — connect to the internet to keep working.');
 /** Final review I5: no copy on this device yet (e.g. the first offline open after an update). */
-export const NO_COPY_MESSAGE = 'Connect to the internet once to get your offline copy.';
+export const NO_COPY_MESSAGE = msg('Connect to the internet once to get your offline copy.');
 export const DEFAULT_MAX_DAYS = 7;
 /** The administrator's choices (0 = no limit). */
 export const MAX_DAY_CHOICES = [1, 7, 14, 30, 0] as const;

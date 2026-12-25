@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,6 +8,11 @@ import { ShortcutProvider } from '../components/shortcuts/ShortcutProvider';
 import { useAuthStore } from '../stores/auth-store';
 import type { ProjectOverview, ProjectStats } from '../api/projects';
 import { invalidateTaskQueries } from '../lib/task-cache';
+import { PAGE_NEEDS_INTERNET } from '../lib/offline/online-only';
+import { resetOfflineSyncState, useOfflineSyncState } from '../lib/offline/sync-state';
+
+const env = vi.hoisted(() => ({ mode: 'tab' as 'installed' | 'tab' }));
+vi.mock('../lib/offline/mode', () => ({ offlineMode: () => env.mode, useOfflineMode: () => env.mode }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const person = (id: string, name: string) => ({ id, name, avatarUrl: null });
@@ -766,5 +771,67 @@ describe('ProjectsPage: Download PDF (1.24.3)', () => {
     expect(sent.ids).toEqual(['p1']);
     expect(sent.filters).toEqual(['Search: “portal”', 'Sort: Needs attention']);
     click.mockRestore();
+  });
+});
+
+// Video findings (Dec 2026): offline with no list on this device is not "No projects".
+describe('ProjectsPage offline without its list', () => {
+  beforeEach(() => {
+    signIn(['EMPLOYEE']);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onlineManager.setOnline(false);
+  });
+  afterEach(() => {
+    env.mode = 'tab';
+    resetOfflineSyncState();
+    onlineManager.setOnline(true);
+  });
+  const nothingClaimed = () => {
+    expect(screen.queryByText(/^No (open )?projects/)).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+  };
+
+  it('the installed app before its first sync: no offline copy yet, connect once', async () => {
+    env.mode = 'installed';
+    renderPage();
+    expect(await screen.findByText('No offline copy yet')).toBeInTheDocument();
+    expect(screen.getByText('Connect to the internet once to get your offline copy.')).toBeInTheDocument();
+    nothingClaimed();
+  });
+
+  it('the installed app with a copy, but this page never opened online: it needs internet', async () => {
+    env.mode = 'installed';
+    useOfflineSyncState.setState({ lastSyncAt: '2026-10-23T09:00:00.000Z' });
+    renderPage();
+    expect(await screen.findByText(PAGE_NEEDS_INTERNET)).toBeInTheDocument();
+    expect(screen.queryByText('No offline copy yet')).toBeNull();
+    nothingClaimed();
+  });
+
+  it('a browser tab that lost its connection before the list came: it needs internet', async () => {
+    renderPage();
+    expect(await screen.findByText(PAGE_NEEDS_INTERNET)).toBeInTheDocument();
+    nothingClaimed();
+  });
+
+  it('a list kept on the device is shown', async () => {
+    env.mode = 'installed';
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['projects', 'overview'], LIST);
+    renderPage('/projects', qc);
+    await loaded();
+    expect(screen.queryByText('No offline copy yet')).toBeNull();
+  });
+
+  it('back online: the list opens by itself', async () => {
+    env.mode = 'installed';
+    renderPage();
+    await screen.findByText('No offline copy yet');
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+      onlineManager.setOnline(true);
+    });
+    await loaded();
   });
 });
