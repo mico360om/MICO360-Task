@@ -29,6 +29,7 @@ const BASE = arg('base', 'http://localhost:4710').replace(/\/+$/, '');
 const DB_URL = arg('db', 'mysql://mico:mico@127.0.0.1:3594/bk2_e2e');
 const MAIL = path.resolve(arg('mail', 'C:/mico-dev/tmp/bk2/srv-e2e/mail'));
 const BACKUPS = path.resolve(arg('backups', 'C:/mico-dev/tmp/bk2/srv-e2e/backups'));
+const uploadsDir = path.join(path.dirname(BACKUPS), 'uploads');
 const OUT = path.resolve(process.env.BACKUPS_E2E_OUT || 'C:/mico-dev/tmp/bk2/shots');
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -390,7 +391,6 @@ const copyToRestore = (await backupNow()).copies.filter((c) => c.kind === 'manua
 const late = await newTask(`Northwind handover after the copy ${stamp}`);
 const lateFile = await upload(late.id, `late-${stamp}.txt`, 30 * KB);
 const lateOnOld = await upload(before.id, `late-on-old-task-${stamp}.txt`, 20 * KB);
-const uploadsDir = path.join(path.dirname(BACKUPS), 'uploads');
 const filesOnDisk = () => fs.readdirSync(uploadsDir, { recursive: true }).filter((f) => fs.statSync(path.join(uploadsDir, String(f))).isFile()).length;
 const filesBeforeRestore = filesOnDisk();
 
@@ -528,7 +528,7 @@ const typeAndGo = async (dialog, button) => {
 };
 const diskOf = async (id) => path.join(uploadsDir, ...(await prisma.attachment.findUniqueOrThrow({ where: { id } })).storageKey.split('/'));
 
-await block('Only chosen files: missing, different and the same', async () => {
+if (!only) await block('Only chosen files: missing, different and the same', async () => {
   const names = ['missing', 'different', 'same'].map((k) => `contoso-${k}-${stamp}.txt`);
   const paths = [];
   for (const [i, name] of names.entries()) paths.push(await diskOf((await upload(before.id, name, (i + 1) * KB)).id));
@@ -591,7 +591,7 @@ await block('Only chosen files: missing, different and the same', async () => {
   check('the Audit Logs page says it in words', await p.getByText('Restored chosen files').first().waitFor({ timeout: 20000 }).then(() => true, () => false));
 });
 
-await block('Only the database: the data goes back, no file is touched', async () => {
+if (!only) await block('Only the database: the data goes back, no file is touched', async () => {
   const copy = (await backupNow()).copies.filter((c) => c.kind === 'manual')[0];
   const gone = await newTask(`Fabrikam made after the third copy ${stamp}`);
   const added = await diskOf((await upload(before.id, `fabrikam-late-${stamp}.txt`, 7 * KB)).id);
