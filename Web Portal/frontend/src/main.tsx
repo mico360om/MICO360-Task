@@ -37,7 +37,7 @@ installErrorReporting({ baseUrl: apiBaseUrl, getToken: () => useAuthStore.getSta
 installPreloadRecovery();
 startUpdateWatcher();
 // Installable website (13 Nov 2026): listen for the browser's install offer from the start (it can come
-// before the page renders); the Dashboard card and the account menu offer it.
+// before the page renders); the install prompt and the account menu offer it.
 startInstallApp();
 
 initTheme(); // apply the persisted light/dark/system choice before first paint

@@ -363,8 +363,8 @@ describe('15 Dec 2026: no jump when the priorities answer comes later (a first v
   });
 });
 
-// 15 Dec 2026: the notes above the widgets — "Overdue learning — N" and "Install MICO360 Tasks on this device" — come with
-// their own answers (the Learning Hub's, the browser's install offer) after the widgets are shown, and pushed them all
+// 15 Dec 2026: the note above the widgets — "Overdue learning — N" — comes with
+// its own answer (the Learning Hub's) after the widgets are shown, and pushed them all
 // down. While they are on their way they keep the room they took last time on this device; none this time → forgotten.
 describe('15 Dec 2026: the notes above the widgets keep their room while they load', () => {
   beforeEach(() => {
@@ -395,7 +395,7 @@ describe('15 Dec 2026: the notes above the widgets keep their room while they lo
     expect(notes.style.minHeight).toBe('64px');
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(0);
     release();
-    // No install offer in this browser: after the wait for one, nothing is held — and nothing next time.
+    // Nothing to say: nothing is held — and nothing next time.
     await waitFor(() => expect(notes.style.minHeight).toBe(''), { timeout: 5000 });
     await waitFor(() => expect(localStorage.getItem('mico360.h.dashboard-notes.u1')).toBe('0'));
   });

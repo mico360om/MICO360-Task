@@ -3,8 +3,8 @@ import { t } from '../../lib/i18n';
 
 /**
  * The account menu's "Install App" (installable website, 13 Nov 2026): while the site can be installed
- * here — the browser's own install (Chrome, Edge, Android) or the Add to Home Screen guide (iPhone, iPad).
- * Gone once it runs installed. Not now on the Dashboard card doesn't hide it.
+ * here — the browser's own install (Chrome, Edge, Android) or this browser's steps (iPhone, iPad, Mac, Firefox on
+ * Android). Gone once it runs installed. Remind Me Later or Dismiss on the install prompt doesn't hide it.
  */
 export function InstallAppMenuItem({ className, onDone }: { className: string; onDone: () => void }) {
   const { showMenu, install } = useInstallApp();
@@ -14,7 +14,7 @@ export function InstallAppMenuItem({ className, onDone }: { className: string; o
       type="button"
       role="menuitem"
       onClick={(e) => {
-        // The keyboard goes back to the account button: the iPhone/iPad guide outlives this menu, and closes
+        // The keyboard goes back to the account button: the steps outlive this menu, and closes
         // back to whatever had focus when it opened.
         e.currentTarget.closest('[role="menu"]')?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus();
         // The browser's install window must open within the click: install() asks for it at once.

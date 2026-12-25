@@ -8,7 +8,7 @@ import { MeetingReminderPopup } from './MeetingReminderPopup';
 import { useMyAppreciations } from './appreciation/useMyAppreciations';
 import { APPRECIATIONS_ME_KEY } from '../api/appreciations';
 import { UpdateToast } from './UpdateToast';
-import { AddToHomeScreenGuide } from './install/AddToHomeScreenGuide';
+import { InstallPromptHost } from './install/InstallPromptHost';
 import { GlobalSearch } from './GlobalSearch';
 import { loadWithRecovery } from '../lib/update-recovery';
 
@@ -309,7 +309,7 @@ export function AppShell() {
               {/* The header's N is the fallback: a page with its own "New …" takes the key. */}
               {/* On a phone it floats above the tab bar (a real app's "+"), bottom right — one button, so N and ?new=task
                   still have one home. The top bar there has no blur: a blurred bar would hold it inside itself. */}
-              <span data-tour="new-task" data-phone-fab className={`inline-flex phone:fixed phone:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] phone:end-4 phone:z-30 ${fabHidden ? 'phone:hidden' : ''}`}>
+              <span data-tour="new-task" data-phone-fab className={`inline-flex phone:fixed phone:bottom-[calc(4.5rem+env(safe-area-inset-bottom)+var(--install-prompt-room,0px))] phone:end-4 phone:z-30 ${fabHidden ? 'phone:hidden' : ''}`}>
                 <NewTaskButton size="sm" compact fab={isPhone} shortcutPriority={0} openFromAddress className="touch-wide:!min-h-11 touch-wide:!min-w-11" />
               </span>
               <span className="hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
@@ -397,14 +397,15 @@ export function AppShell() {
       <BinUndoToast />
       {/* Task archive: "RIG-12 archived · Undo" after an archive (the panel has closed). */}
       <ArchiveUndoToast />
-      {/* Installable website (13 Nov): "A new version of MICO360 Tasks is ready" (Refresh / Later), and the
-          iPhone/iPad "Add to Home Screen" guide the Dashboard card and the account menu open. */}
+      {/* Installable website (13 Nov): "A new version of MICO360 Tasks is ready" (Refresh / Later). */}
       {/* Offline app (Task 15): the Sync panel, from the chip or the account menu. */}
       <SyncPanelSlot />
       {/* Fix round 1: "Needs internet — this works when you’re back online." for a change refused offline. */}
       <NeedsInternetNotice />
       <UpdateToast />
-      <AddToHomeScreenGuide />
+      {/* 25 Dec 2026: "Install MICO360 Tasks" in the corner, at a quiet moment, and the steps for browsers without an
+          install window. Last on the page, so Tab reaches everything else first. */}
+      <InstallPromptHost />
     </div>
     </StarsProvider>
     </AiFilesProvider>

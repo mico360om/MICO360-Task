@@ -16,6 +16,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### New features
 - **Nine more ready-made report templates:** Construction site, Maintenance, Vehicles and equipment, Warehouse and logistics, Training, Government relations (PRO), Tenders and estimation, Document control, and Company or branch — in English and Arabic, ready to assign. There are now 24, with a search box to find one.
+- **A smarter offer to install the app:** from the second day you use the website on a device, a small card in the corner offers to install MICO360 Tasks, with Install Now, Remind Me Later (a week) and Dismiss (for good). It replaces the card on the Dashboard, waits for a quiet moment, and does not come up once the app is installed. Where the browser has no install button of its own (iPhone, iPad, Safari on a Mac, Firefox on Android), it shows the steps. Install App in your account menu is always there.
 
 ### Improvements
 - **Better ready-made report templates:** the first 15 ask for more of what management needs, such as profit and cash, money owed by age, manpower, expected finish and contract changes, safety risks, and a list of next month's actions with who does them. The added questions can be left empty. Templates you already imported, and reports already written, stay as they are; import a template again to get the new version.
