@@ -228,7 +228,7 @@ import { auditMinutesMovedAway } from './modules/client-view/client-view-events'
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { createMaintenance } from './lib/maintenance';
 import { recoverInterruptedRestore, startPausedSite } from './modules/backups/restore-recovery';
-import { restoreNoticeWords } from './modules/backups/restore-words';
+import { restoreAction, restoreNoticeWords } from './modules/backups/restore-words';
 import { createUsageFromPrisma, gb as usageGb, USAGE_WORDS } from './modules/system-usage/usage-wiring';
 import { prismaSettingKeyValue } from './modules/backups/drive-connection';
 import { SMS_BACKUP_GATEWAY_KEY, SMS_COUNTRIES_KEY, SMS_GATEWAY_KEY, SMS_REMINDERS_KEY } from './modules/sms/sms-config';
@@ -3642,7 +3642,7 @@ async function main(): Promise<void> {
       for (const userId of adminIds) await notificationService.notify({ userId, type: 'BACKUP_RESTORE', title, body: message, entityType: 'backups', entityId: null });
       // The person may not be in the data that is in place now (an account made after the copy).
       const by = await prisma.user.findUnique({ where: { id: entry.byId }, select: { id: true } });
-      await auditService.record({ module: 'backups', entityId: entry.copyId, userId: by?.id ?? null, ip: null, action: `backup.restore-${notice}`, oldValue: null, newValue: { restoreId: entry.id, by: entry.byName, copy: entry.copyFileName, copyMadeAt: entry.copyCreatedAt, state: entry.state, reason: entry.error, safetyBackup: entry.safety?.fileName ?? null } });
+      await auditService.record({ module: 'backups', entityId: entry.copyId, userId: by?.id ?? null, ip: null, action: restoreAction(entry.scope, notice), oldValue: null, newValue: { restoreId: entry.id, by: entry.byName, copy: entry.copyFileName, copyMadeAt: entry.copyCreatedAt, state: entry.state, reason: entry.error, safetyBackup: entry.safety?.fileName ?? null, ...(entry.files ? { chosen: entry.files.chosen, added: entry.files.added, replaced: entry.files.replaced, same: entry.files.same } : {}) } });
       if (!emailService.isConfigured()) return;
       for (const u of users) {
         if (!adminIds.includes(u.id) || !u.email) continue;

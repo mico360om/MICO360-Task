@@ -733,6 +733,8 @@ export function createBackupService(deps: BackupServiceDeps) {
     async overview(): Promise<BackupOverview> {
       await reconcile();
       const at = now();
+      // Noted before the rows are read: a check that ends meanwhile still counts as running, so the page asks again.
+      const wasChecking = new Set(checking);
       const chosen = await settings();
       const [recent, kept, drive, held] = await Promise.all([
         deps.repo.recent(20),
@@ -774,7 +776,7 @@ export function createBackupService(deps: BackupServiceDeps) {
           drive: row.driveStatus,
           driveError: row.driveError,
           check: row.checkedAt && row.checkStatus ? { at: row.checkedAt.toISOString(), status: row.checkStatus, error: row.checkError ?? null } : null,
-          checking: checking.has(row.id),
+          checking: checking.has(row.id) || wasChecking.has(row.id),
         })),
         keptBytes: kept.reduce((n, { row }) => n + (row.sizeBytes ?? 0), 0),
         drive: { ...drive, warning: driveWarning, storage },

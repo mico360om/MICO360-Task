@@ -1,4 +1,4 @@
-import type { BackupCopy, BackupFrequency, BackupSettingsValue, RestoreState } from '../../api/backups';
+import type { BackupCopy, BackupFrequency, BackupSettingsValue, CopyFileNow, RestoreScope, RestoreState } from '../../api/backups';
 import { msg, t } from '../../lib/i18n';
 import { weekdayText } from '../../lib/i18n/day-words-l10n';
 
@@ -51,10 +51,26 @@ export const RESTORE_STATE_LABEL: Record<RestoreState, string> = {
   'rolling-back': msg('Undoing the restore'),
   'rolled-back': msg('Failed and undone'),
   stuck: msg('Stuck'),
+  failed: msg('Failed'),
 };
 
+/** What a restore puts back: the choices in the restore window, and the restore history. */
+export const RESTORE_SCOPES: RestoreScope[] = ['everything', 'database', 'files'];
+export const RESTORE_SCOPE_LABEL: Record<RestoreScope, string> = { everything: msg('Everything'), database: msg('Only the database'), files: msg('Only chosen files') };
+export const RESTORE_SCOPE_HINT: Record<RestoreScope, string> = {
+  everything: msg('The database and all uploaded files.'),
+  database: msg('Uploaded files stay as they are.'),
+  files: msg('Choose single files to put back. The site stays open.'),
+};
+
+export const fileNowLabel: Record<CopyFileNow, () => string> = { missing: () => t('Missing now', undefined, 'copy file'), different: () => t('Different now'), same: () => t('Same now'), blocked: () => t('Can’t be restored') };
+export const fileNowTone = (now: CopyFileNow): 'warning' | 'info' | 'neutral' | 'danger' => (now === 'missing' ? 'warning' : now === 'different' ? 'info' : now === 'same' ? 'neutral' : 'danger');
+
+/** The most files one restore may put back (the server's own limit). */
+export const MAX_CHOSEN_FILES = 500;
+
 export const restoreTone = (state: RestoreState): 'success' | 'warning' | 'danger' | 'info' =>
-  state === 'done' ? 'success' : state === 'refused' ? 'warning' : state === 'rolled-back' || state === 'stuck' ? 'danger' : 'info';
+  state === 'done' ? 'success' : state === 'refused' ? 'warning' : state === 'rolled-back' || state === 'stuck' || state === 'failed' ? 'danger' : 'info';
 
 /** The word an administrator types to confirm a restore (the server checks it too). */
 export const RESTORE_WORD = 'RESTORE';

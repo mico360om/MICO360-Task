@@ -156,6 +156,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /backups/settings': 'admin',
   'POST /backups/:id/check': 'admin',
   'POST /backups/restore-now': 'admin',
+  'GET /backups/:id/files': 'admin',
   'GET /system-settings': 'admin',
   'PUT /system-settings/:key': 'admin',
   // 1.23.4 Smarter Dashboard: the two default arrangements (administrators', everyone else's).

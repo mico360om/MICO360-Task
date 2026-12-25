@@ -29,7 +29,7 @@ const BACKEND = resolve(__dirname, '..', '..');
 const PRISMA_CLI = createRequire(join(BACKEND, 'package.json')).resolve('prisma/build/index.js');
 const KEY = 'a test backup key, long enough';
 const PASSWORD = 'Contoso-restore-1!';
-const LONG = 15 * 60 * 1000;
+const LONG = Number(process.env.RESTORE_TEST_MINUTES ?? '15') * 60 * 1000; // (more on a busy computer)
 
 const admin = createPrismaClient(SOURCE_URL);
 let db: PrismaClient;

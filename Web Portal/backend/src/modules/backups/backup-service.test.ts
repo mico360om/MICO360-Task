@@ -926,6 +926,24 @@ describe('Check this copy', () => {
     expect((await svc.overview()).copies[0]).toMatchObject({ checking: false, check: { status: 'OK' } });
   });
 
+  it('a check that ends while the page’s list is being put together never leaves the copy looking unchecked for good', async () => {
+    let open!: () => void;
+    const wait = new Promise<void>((r) => (open = r));
+    const row = await service().run('MANUAL', 'admin1');
+    const svc: ReturnType<typeof service> = service({
+      verifyCopy: async () => wait,
+      // Rows as a real database gives them: a picture of the moment they were read.
+      repo: { ...repo, ok: async () => (await repo.ok()).map((r) => ({ ...r })), recent: async (n: number) => (await repo.recent(n)).map((r) => ({ ...r })) } as never,
+      // Google Drive answers slowly: the rows are read, and the check ends, before the list is finished.
+      drive: { state: async () => { await new Promise((r) => setTimeout(r, 50)); open(); await svc.checksIdle(); return { configured: false, connected: false, stored: false, email: null, connectedAt: null, problem: null }; } } as never,
+    });
+    expect(await svc.startCheck(row.id)).toEqual({ started: true });
+    // Either the result is there, or the page is told to ask again.
+    const copy = (await svc.overview()).copies[0]!;
+    expect(copy.check !== null || copy.checking).toBe(true);
+    expect((await svc.overview()).copies[0]).toMatchObject({ checking: false, check: { status: 'OK' } });
+  });
+
   it('a copy that is no longer kept can’t be checked', async () => {
     const svc = service(checker());
     expect(await svc.startCheck('nope')).toBeNull();

@@ -5,7 +5,7 @@ import { backupsApi, type BackupCopy, type BackupOverview, type RestoreRun } fro
 import { copyWhen, driveResultNote, sizeText } from '../components/admin/backup-words';
 import { BackupSettingsForm } from '../components/backups/BackupSettingsForm';
 import { RestoreDialog } from '../components/backups/RestoreDialog';
-import { KIND_LABEL, RESTORE_STATE_LABEL, restoreTone, scheduleSummary } from '../components/backups/backup-page-words';
+import { KIND_LABEL, RESTORE_SCOPE_LABEL, RESTORE_STATE_LABEL, restoreTone, scheduleSummary } from '../components/backups/backup-page-words';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -238,9 +238,9 @@ function RestoreNow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
   }
   return (
     <div role="status" className="mb-4 rounded-xl border border-info/40 bg-info-soft px-4 py-3 text-sm text-ink" data-restore-running>
-      <p className="font-semibold">{t('Restoring the copy of {when}', { when })}</p>
+      <p className="font-semibold">{run.scope === 'files' ? t('Putting back chosen files from the copy of {when}', { when }) : run.scope === 'database' ? t('Restoring only the database from the copy of {when}', { when }) : t('Restoring the copy of {when}', { when })}</p>
       <p className="mt-1 text-ink-2">
-        {t('Now: {step}.', { step: t(RESTORE_STATE_LABEL[run.state]) })} {t('The site pauses for a few minutes. Everyone signs in again afterwards.')}
+        {t('Now: {step}.', { step: t(RESTORE_STATE_LABEL[run.state]) })} {run.scope === 'files' ? t('The site stays open.') : t('The site pauses for a few minutes. Everyone signs in again afterwards.')}
       </p>
     </div>
   );
@@ -252,10 +252,18 @@ function HistoryRow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-medium text-ink">{copyWhen(run.startedAt, timeZone)}</span>
         <Badge tone={restoreTone(run.state)}>{t(RESTORE_STATE_LABEL[run.state])}</Badge>
+        {run.scope && run.scope !== 'everything' ? <span className="text-xs font-medium text-ink-2">{t(RESTORE_SCOPE_LABEL[run.scope])}</span> : null}
       </div>
       <p className="mt-1 text-xs text-ink-2">{t('Copy of {when} · started by {name}', { when: copyWhen(run.copyCreatedAt, timeZone), name: run.byName || t('an administrator') })}</p>
       {run.error ? <p className="mt-1 text-xs text-danger">{run.error}</p> : null}
-      {run.state === 'done' && run.filesKeptAside ? <p className="mt-1 text-xs text-ink-2">{t('The files from before this restore are kept on the server for 7 days.')}</p> : null}
+      {run.files && run.state === 'done' ? <p className="mt-1 text-xs text-ink-2">{t('Files put back: {restored}. Already the same: {same}.', { restored: run.files.added + run.files.replaced, same: run.files.same })}</p> : null}
+      {run.files?.names.length ? (
+        <p className="mt-1 text-xs text-ink-2 [overflow-wrap:anywhere]">
+          <bdi>{run.files.names.join(', ')}</bdi>
+          {run.files.chosen > run.files.names.length ? ' …' : ''}
+        </p>
+      ) : null}
+      {(run.state === 'done' || run.state === 'failed') && run.filesKeptAside ? <p className="mt-1 text-xs text-ink-2">{run.scope === 'files' ? t('The replaced files are kept on the server for 7 days.') : t('The files from before this restore are kept on the server for 7 days.')}</p> : null}
     </li>
   );
 }
@@ -525,9 +533,10 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
           copy={restoring}
           timeZone={tz}
           onClose={() => setRestoring(null)}
-          onStarted={() => {
+          pollMs={pollMs}
+          onStarted={(run) => {
             setRestoring(null);
-            setNote({ ok: true, text: t('The restore has started. The site will pause in a moment.') });
+            setNote({ ok: true, text: run.scope === 'files' ? t('The chosen files are being put back. The site stays open.') : t('The restore has started. The site will pause in a moment.') });
             void refresh();
           }}
         />

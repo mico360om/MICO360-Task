@@ -8,6 +8,7 @@ import { BackupDamagedError, BackupKeyError } from './backup-crypto';
 import { BackupFailedError, RestoreError } from './backup-errors';
 import type { BackupRunLock } from './backup-repository';
 import { formatBytes } from './backup-service';
+import { MAX_CHOSEN_FILES, type FileRestore, type FileRestoreCounts, type FileRestoreFolder, type FileRestoreItem } from './restore-files';
 
 /**
  * Backup and recovery (23 Dec 2026): one-click Restore, with a safety net. One restore at a time, as one background
@@ -21,8 +22,16 @@ import { formatBytes } from './backup-service';
  * Nothing live is touched before `paused`. From `restoring` on the database is being replaced; a failure there, or
  * a server that stops, is undone by loading the safety backup made in `safety-backup` and putting the moved file
  * folders back. `stuck` keeps the site paused: the administrator follows docs/BACKUPS.md.
+ *
+ * Part 2 (25 Dec 2026), only part of a copy:
+ *  - 'database': the same steps, but no file folder is moved, written or put back;
+ *  - 'files' (restore-files.ts): checking → restoring → verifying → done, with the site open and the database never
+ *    touched. A failure puts back what was changed (rolled-back); when a file can't be put back: `failed` — never
+ *    `stuck`, the site is not paused for it.
  */
-export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck';
+export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck' | 'failed';
+
+export type RestoreScope = 'everything' | 'database' | 'files';
 
 /** The word the administrator types to confirm, exactly. */
 export const RESTORE_WORD = 'RESTORE';
@@ -39,6 +48,9 @@ const IN_FLIGHT: RestoreState[] = ['checking', 'safety-backup', 'paused', 'resto
 /** From these states the live data may have been changed: a stop here is rolled back. */
 const CHANGED: RestoreState[] = ['paused', 'restoring', 'verifying', 'rolling-back', 'stuck'];
 
+/** Finished restores whose set-aside files wait for the 7-day clean-up. */
+const KEEPS_ASIDE: RestoreState[] = ['done', 'failed'];
+
 export interface MovedFolder {
   /** Where the folder lives (the uploads folder, the Training Center's files…). */
   dir: string;
@@ -46,8 +58,20 @@ export interface MovedFolder {
   aside: string;
 }
 
+/** What a chosen-file restore is doing or did. */
+export interface RestoredFiles extends FileRestoreCounts {
+  chosen: number;
+  /** A few of the names, for the history. */
+  names: string[];
+  /** While it runs: where the files go and which ones, so a server that stopped can undo it. */
+  plan: { folders: FileRestoreFolder[]; items: FileRestoreItem[] } | null;
+}
+
 export interface RestoreEntry {
   id: string;
+  /** Absent in records from before part 2: everything. */
+  scope?: RestoreScope;
+  files?: RestoredFiles | null;
   copyId: string;
   copyFileName: string;
   /** When the copy was made. */
@@ -70,7 +94,12 @@ export interface RestoreEntry {
   pendingNotice: RestoreNotice | null;
 }
 
-export type RestoreNotice = 'started' | 'done' | 'refused' | 'rolled-back' | 'stuck';
+export type RestoreNotice = 'started' | 'done' | 'refused' | 'rolled-back' | 'stuck' | 'failed';
+
+/** What a restore puts back; a record without it (or with one this version doesn't know) is a whole restore. */
+export const scopeOf = (e: Pick<RestoreEntry, 'scope'>): RestoreScope => (e.scope === 'database' || e.scope === 'files' ? e.scope : 'everything');
+/** The site is (or stays) paused for this restore: its data may be half changed. */
+const pausesSite = (e: RestoreEntry) => scopeOf(e) !== 'files' && CHANGED.includes(e.state);
 
 export interface RestoreFile {
   version: 1;
@@ -134,9 +163,10 @@ export interface RestoreJobDeps {
   findCopy(id: string): Promise<RestoreCopy | null>;
   /**
    * Reads the whole copy against its checksums and checks this version can restore it. Throws (in plain words) for a
-   * damaged copy, a copy locked with a different key, or one made by a newer version. Returns the room it needs.
+   * damaged copy, a copy locked with a different key, or one made by a newer version. Returns the room it needs
+   * (`databaseBytes`: without its files).
    */
-  checkCopy(path: string): Promise<{ neededBytes: number }>;
+  checkCopy(path: string): Promise<{ neededBytes: number; databaseBytes?: number }>;
   /** Free disk space where the data goes (null: unknown, not checked). */
   freeSpace(): Promise<number | null>;
   /** About how much room the safety backup needs. */
@@ -156,8 +186,8 @@ export interface RestoreJobDeps {
   putBack(moved: MovedFolder[]): Promise<void>;
   /** Removes moved-aside folders for good (7 days after a restore that worked). */
   removeAside(moved: MovedFolder[]): Promise<void>;
-  /** Replaces the database and the files with the copy, then reads everything back (`verifying`) against it. */
-  load(path: string, onVerifying: () => void): Promise<void>;
+  /** Replaces the database and the files (`databaseOnly`: no file or folder) with the copy, then reads everything back (`verifying`) against it. */
+  load(path: string, onVerifying: () => void, opts?: { databaseOnly?: boolean }): Promise<void>;
   /** Loads the safety backup's database back (the rollback). */
   loadSafety(path: string): Promise<void>;
   /** The path of a safety backup by its file name (after a restart the record only has the name). */
@@ -167,6 +197,8 @@ export interface RestoreJobDeps {
    * a restore that worked — sign everyone out.
    */
   afterLoad(kind: 'restored' | 'rolled-back', carry: unknown): Promise<void>;
+  /** Putting back chosen files (restore-files.ts). Absent: not offered here. */
+  files?: Pick<FileRestore, 'prepare' | 'apply' | 'undo' | 'clear' | 'asideOf'>;
   /** Tells the administrators (bell + email) and writes the audit entry. Absent before the server is up. */
   announce?: (notice: RestoreNotice, entry: RestoreEntry) => Promise<void>;
   now?: () => Date;
@@ -178,6 +210,9 @@ export interface RestoreJobDeps {
 /** What Admin → Backups shows of a restore (never the carried data). */
 export interface RestoreView {
   id: string;
+  scope: RestoreScope;
+  /** A chosen-file restore: how many, and a few of their names. */
+  files: { chosen: number; added: number; replaced: number; same: number; names: string[] } | null;
   copyId: string;
   copyFileName: string;
   copyCreatedAt: string;
@@ -193,6 +228,8 @@ export interface RestoreView {
 
 const view = (e: RestoreEntry): RestoreView => ({
   id: e.id,
+  scope: scopeOf(e),
+  files: e.files ? { chosen: e.files.chosen, added: e.files.added, replaced: e.files.replaced, same: e.files.same, names: e.files.names } : null,
   copyId: e.copyId,
   copyFileName: e.copyFileName,
   copyCreatedAt: e.copyCreatedAt,
@@ -202,7 +239,7 @@ const view = (e: RestoreEntry): RestoreView => ({
   state: e.state,
   error: e.error,
   safetyFileName: e.safety?.fileName ?? null,
-  filesKeptAside: e.state === 'done' && e.aside.length > 0 && !e.asideRemovedAt,
+  filesKeptAside: KEEPS_ASIDE.includes(e.state) && e.aside.length > 0 && !e.asideRemovedAt,
 });
 
 /** A failure in words an administrator can act on (the first line; never a stack). */
@@ -226,9 +263,12 @@ export function createRestoreJob(deps: RestoreJobDeps) {
     const state = deps.store.read();
     const final = !IN_FLIGHT.includes(entry.state) && entry.state !== 'stuck';
     const history = state.history.filter((h) => h.id !== entry.id);
-    if (final) deps.store.write({ version: 1, current: null, history: [{ ...entry, carry: null }, ...history].slice(0, HISTORY_KEPT) });
+    if (final) deps.store.write({ version: 1, current: null, history: [finished(entry), ...history].slice(0, HISTORY_KEPT) });
     else deps.store.write({ version: 1, current: entry, history });
   }
+
+  /** As the history keeps it: without the carried data and the list of files. */
+  const finished = (entry: RestoreEntry): RestoreEntry => ({ ...entry, carry: null, ...(entry.files ? { files: { ...entry.files, plan: null } } : {}) });
 
   function step(entry: RestoreEntry, state: RestoreState, change: Partial<RestoreEntry> = {}): void {
     Object.assign(entry, change, { state });
@@ -237,7 +277,7 @@ export function createRestoreJob(deps: RestoreJobDeps) {
   }
 
   function finish(entry: RestoreEntry, state: RestoreState, change: Partial<RestoreEntry> = {}): void {
-    const notice: RestoreNotice = state === 'done' ? 'done' : state === 'refused' ? 'refused' : state === 'rolled-back' ? 'rolled-back' : 'stuck';
+    const notice: RestoreNotice = state === 'done' ? 'done' : state === 'refused' ? 'refused' : state === 'rolled-back' ? 'rolled-back' : state === 'failed' ? 'failed' : 'stuck';
     step(entry, state, { finishedAt: now().toISOString(), pendingNotice: notice, ...change });
   }
 
@@ -262,7 +302,7 @@ export function createRestoreJob(deps: RestoreJobDeps) {
   async function rollback(entry: RestoreEntry, reason: string): Promise<void> {
     step(entry, 'rolling-back', { error: reason });
     try {
-      await deps.putBack(entry.aside);
+      if (entry.aside.length) await deps.putBack(entry.aside);
       if (entry.dbTouched) {
         if (!entry.safety) throw new RestoreError('There is no safety backup to load.');
         await deps.loadSafety(deps.safetyPath(entry.safety.fileName));
@@ -278,13 +318,66 @@ export function createRestoreJob(deps: RestoreJobDeps) {
     await deps.resume();
   }
 
-  async function run(entry: RestoreEntry, copy: RestoreCopy): Promise<void> {
+  /** Undoes a chosen-file restore (nothing else is changed, the site stays open); never throws, never stuck. */
+  async function undoFiles(entry: RestoreEntry, reason: string): Promise<void> {
+    const plan = entry.files?.plan;
+    try {
+      step(entry, 'rolling-back', { error: reason });
+    } catch (err) {
+      deps.logger?.warn('the undoing of a restore could not be written down', { err, id: entry.id }); // undone all the same
+    }
+    try {
+      if (plan && deps.files) await deps.files.undo(plan);
+    } catch (err) {
+      deps.logger?.error('a restore of chosen files could not be undone completely', { err, id: entry.id });
+      // The earlier versions stay in the set-aside folder for 7 days.
+      const aside = plan && deps.files ? await deps.files.asideOf(plan.folders).catch(() => []) : [];
+      finish(entry, 'failed', { error: `${reason} ${reasonOf(err)}`, aside });
+      if (plan) await deps.files?.clear(plan.folders, entry.id).catch(() => undefined);
+      return;
+    }
+    finish(entry, 'rolled-back');
+    if (plan) await deps.files?.clear(plan.folders, entry.id, { aside: true }).catch(() => undefined);
+  }
+
+  /** Only chosen files: the site stays open and the database is not touched. */
+  async function runFiles(entry: RestoreEntry, copy: RestoreCopy, chosen: string[]): Promise<void> {
+    const files = deps.files!;
+    let plan: Awaited<ReturnType<typeof files.prepare>>;
+    try {
+      plan = await files.prepare(copy.path, chosen, entry.id);
+    } catch (err) {
+      deps.logger?.warn('a restore of chosen files was refused before anything changed', { err, id: entry.id });
+      finish(entry, 'refused', { error: reasonOf(err) });
+      await files.clear(null, entry.id).catch(() => undefined);
+      return;
+    }
+    const about = { chosen: chosen.length, names: plan.names };
+    try {
+      // Written down BEFORE the first file is touched: which files, and where they go.
+      step(entry, 'restoring', { files: { ...about, added: 0, replaced: 0, same: plan.same, plan: { folders: plan.folders, items: plan.items } } });
+      const counts = await files.apply(plan, () => step(entry, 'verifying'));
+      const aside = await files.asideOf(plan.folders);
+      finish(entry, 'done', { aside, files: { ...about, added: counts.added, replaced: counts.replaced, same: plan.same + counts.same, plan: entry.files!.plan } });
+    } catch (err) {
+      deps.logger?.error('a restore of chosen files failed: putting back what it changed', { err, id: entry.id });
+      await undoFiles(entry, reasonOf(err));
+      return;
+    }
+    // Only after "done" is written down: `undo` reads the temporary files to know what was changed.
+    await files.clear(plan.folders, entry.id).catch((err: unknown) => deps.logger?.warn('temporary files of a restore could not be removed', { err, id: entry.id }));
+  }
+
+  async function run(entry: RestoreEntry, copy: RestoreCopy, chosen: string[]): Promise<void> {
+    const databaseOnly = scopeOf(entry) === 'database';
     const beat = setInterval(() => void deps.lock.renew(now()).catch(() => undefined), deps.heartbeatMs ?? HEARTBEAT_MS);
     beat.unref?.();
     try {
+      if (scopeOf(entry) === 'files') return await runFiles(entry, copy, chosen);
       // ── Before anything changes ──
       try {
-        const { neededBytes } = await deps.checkCopy(copy.path);
+        const checked = await deps.checkCopy(copy.path);
+        const neededBytes = databaseOnly ? (checked.databaseBytes ?? checked.neededBytes) : checked.neededBytes;
         const free = await deps.freeSpace().catch(() => null);
         if (free !== null) {
           const need = neededBytes + (await deps.safetyNeededBytes());
@@ -294,7 +387,7 @@ export function createRestoreJob(deps: RestoreJobDeps) {
         const safety = await deps.makeSafetyCopy(entry.byId);
         entry.safety = { id: safety.id, fileName: safety.fileName };
         entry.carry = await deps.snapshot();
-        entry.aside = deps.planAside(entry.id);
+        entry.aside = databaseOnly ? [] : deps.planAside(entry.id); // only the database: no folder is moved, or put back
       } catch (err) {
         deps.logger?.warn('restore refused before anything changed', { err, id: entry.id });
         finish(entry, 'refused', { error: reasonOf(err) });
@@ -304,9 +397,9 @@ export function createRestoreJob(deps: RestoreJobDeps) {
       try {
         step(entry, 'paused');
         await deps.pause();
-        await deps.moveAside(entry.aside);
+        if (!databaseOnly) await deps.moveAside(entry.aside);
         step(entry, 'restoring', { dbTouched: true }); // written down BEFORE the database is touched
-        await deps.load(copy.path, () => step(entry, 'verifying'));
+        await (databaseOnly ? deps.load(copy.path, () => step(entry, 'verifying'), { databaseOnly: true }) : deps.load(copy.path, () => step(entry, 'verifying')));
         await deps.afterLoad('restored', entry.carry);
       } catch (err) {
         deps.logger?.error('restore failed: rolling back to the safety backup', { err, id: entry.id });
@@ -328,9 +421,16 @@ export function createRestoreJob(deps: RestoreJobDeps) {
      * The Restore button, confirmed. Refuses (nothing started) a wrong word, a wrong password, a copy that is gone
      * or known to be damaged, and another backup or restore under way; else starts the job and returns at once.
      */
-    async start(input: { copyId: string; word: string; password: string; by: { id: string; name: string } }): Promise<RestoreView> {
+    async start(input: { copyId: string; word: string; password: string; by: { id: string; name: string }; scope?: RestoreScope; files?: string[] }): Promise<RestoreView> {
+      const scope = input.scope ?? 'everything';
+      const chosen = [...new Set(input.files ?? [])];
       if (input.word !== RESTORE_WORD) throw new ValidationError(`Type ${RESTORE_WORD} in capital letters to confirm.`);
       if (!input.password || !(await deps.verifyPassword(input.by.id, input.password))) throw new ForbiddenError('That is not your password. Nothing was changed.');
+      // A list of files with anything but "only chosen files" is never taken for a whole restore.
+      if (scope !== 'files' && input.files) throw new ValidationError('Files were chosen, but not “Only chosen files”. Nothing was changed.');
+      if (scope === 'files' && !chosen.length) throw new ValidationError('Choose at least one file.');
+      if (chosen.length > MAX_CHOSEN_FILES) throw new ValidationError(`Choose at most ${MAX_CHOSEN_FILES} files at a time.`);
+      if (scope === 'files' && !deps.files) throw new ConflictError('Chosen files can’t be restored on this server.', 'RESTORE_FILES_UNAVAILABLE');
       // First: while a restore runs or is stuck the database may hold half a copy, so the copy isn't looked up in it.
       const there = deps.store.read().current;
       if (busy || there) throw new ConflictError(there?.state === 'stuck' ? 'The last restore did not finish and the site is paused. Follow the restore guide first.' : 'A restore is running right now. Wait for it to finish.', 'RESTORE_RUNNING');
@@ -345,6 +445,8 @@ export function createRestoreJob(deps: RestoreJobDeps) {
         if (!(await deps.lock.acquire(now()))) throw new ConflictError('A backup is being made right now. Wait for it to finish, then restore.', 'BACKUP_RUNNING');
         entry = {
           id: newId(),
+          scope,
+          files: scope === 'files' ? { chosen: chosen.length, added: 0, replaced: 0, same: 0, names: [], plan: null } : null,
           copyId: copy.id,
           copyFileName: copy.fileName,
           copyCreatedAt: copy.createdAt.toISOString(),
@@ -374,8 +476,9 @@ export function createRestoreJob(deps: RestoreJobDeps) {
       const shown = view(entry);
       running = (async () => {
         // "A restore started": told at once, into today's data (best effort — it never holds the restore up).
-        await deps.announce?.('started', entry).catch((err: unknown) => deps.logger?.warn('the administrators could not be told a restore started', { err }));
-        await run(entry, copy);
+        // (Not for chosen files: nothing pauses, and the result is told.)
+        if (scope !== 'files') await deps.announce?.('started', entry).catch((err: unknown) => deps.logger?.warn('the administrators could not be told a restore started', { err }));
+        await run(entry, copy, chosen);
       })().catch((err: unknown) => deps.logger?.error('the restore job ended unexpectedly', { err }));
       return shown;
     },
@@ -394,7 +497,7 @@ export function createRestoreJob(deps: RestoreJobDeps) {
     /** For everyone (the "site is being restored" screen): only whether, and whether it is stuck. */
     publicStatus(): PublicRestoreStatus {
       const current = deps.store.read().current;
-      return { restoring: Boolean(current && CHANGED.includes(current.state)), stuck: current?.state === 'stuck' };
+      return { restoring: Boolean(current && pausesSite(current)), stuck: current?.state === 'stuck' };
     },
 
     /** A restore is under way, or stuck: nothing else may start (the nightly backup, another restore). */
@@ -407,6 +510,7 @@ export function createRestoreJob(deps: RestoreJobDeps) {
      * Stopped before the pause: nothing was changed, it is only written down. Stopped later (or stuck): the site
      * is paused, the moved folders are put back and the safety backup is loaded; when that fails it stays stuck
      * and paused. A stuck restore fixed by hand (the `restore-resolved` file) is closed and the site opens.
+     * Only the database: no folder is touched. Only chosen files: the changed files are put back, nothing pauses.
      */
     async recover(): Promise<'nothing' | 'closed' | 'rolled-back' | 'stuck' | 'resolved'> {
       if (busy) return 'nothing';
@@ -421,7 +525,19 @@ export function createRestoreJob(deps: RestoreJobDeps) {
       }
       if (!CHANGED.includes(entry.state)) {
         finish(entry, 'refused', { error: STOPPED_BEFORE });
+        if (scopeOf(entry) === 'files') await deps.files?.clear(null, entry.id).catch(() => undefined);
         return 'closed';
+      }
+      if (scopeOf(entry) === 'files') {
+        busy = true;
+        try {
+          await deps.lock.acquire(now()).catch(() => false); // best effort: the stopped server's own lock lapses after its 5 minutes
+          await undoFiles(entry, entry.state === 'rolling-back' ? (entry.error ?? STOPPED_DURING) : STOPPED_DURING);
+        } finally {
+          await deps.lock.release().catch(() => undefined);
+          busy = false;
+        }
+        return 'rolled-back';
       }
       busy = true;
       try {
@@ -442,7 +558,9 @@ export function createRestoreJob(deps: RestoreJobDeps) {
       const state = deps.store.read();
       let cleared = 0;
       for (const entry of state.history) {
-        if (entry.state !== 'done' || !entry.aside.length || entry.asideRemovedAt || !entry.finishedAt) continue;
+        // A server that stopped right after a chosen-file restore ended may have left its temporary files.
+        if (scopeOf(entry) === 'files') await deps.files?.clear(null, entry.id, { aside: !KEEPS_ASIDE.includes(entry.state) }).catch(() => undefined);
+        if (!KEEPS_ASIDE.includes(entry.state) || !entry.aside.length || entry.asideRemovedAt || !entry.finishedAt) continue;
         if (now().getTime() - new Date(entry.finishedAt).getTime() < ASIDE_KEEP_MS) continue;
         try {
           await deps.removeAside(entry.aside);
