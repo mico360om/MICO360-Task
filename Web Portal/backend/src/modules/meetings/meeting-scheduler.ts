@@ -412,7 +412,7 @@ export function createMeetingScheduler(deps: SchedulerDeps) {
     let note: string | null = null;
     if (!picked.length) note = 'Everyone is free at some times, but no room you can book fits (free, seats, equipment, its hours). Try other days, or without a room.';
     else if (roomWanted && !roomsOn) note = 'Meeting rooms are switched off, so these are times only.';
-    else if (picked.some((o) => o.room?.needsApproval)) note = 'A room marked “needs approval” is booked once an administrator approves it.';
+    else if (picked.some((o) => o.room?.needsApproval)) note = 'A room marked “needs approval” is booked once a manager or administrator approves it.';
     return { ...base0, options: picked, note };
   }
 

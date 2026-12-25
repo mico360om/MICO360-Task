@@ -1026,8 +1026,8 @@ export const STARTER_AR: Record<string, string> = {
     "شاشة باب قاعة: مشغولة، Design review بواسطة Sara Ahmed حتى 3:00، ينتهي بعد 57 دقيقة، وحجوزات اليوم في الجانب.",
   "End early or extend":
     "الإنهاء مبكرًا أو التمديد",
-  "<p>Finished early? Tap <strong>End early</strong> to free the room. Need more time? <strong>Extend</strong> adds 15 or 30 minutes when the room is free after you.</p>":
-    "<p>انتهيت مبكرًا؟ انقر <strong>إنهاء مبكر</strong> لتحرير القاعة. تحتاج إلى وقت أطول؟ يضيف <strong>تمديد</strong> 15 أو 30 دقيقة إذا كانت القاعة متاحة بعدك.</p>",
+  "<p>Finished early? Tap <strong>End now</strong> to free the room. Need more time? <strong>Extend</strong> adds 15 or 30 minutes when the room is free after you.</p>":
+    "<p>انتهيت مبكرًا؟ انقر <strong>إنهاء الآن</strong> لتحرير القاعة. تحتاج إلى وقت أطول؟ يضيف <strong>تمديد</strong> 15 أو 30 دقيقة إذا كانت القاعة متاحة بعدك.</p>",
   "Book at the door":
     "الحجز عند الباب",
   "<p>A free room can be booked right at its door with <strong>Book now</strong>, for 15, 30 or 60 minutes. Which buttons a door screen shows depends on the room.</p>":
@@ -2639,8 +2639,8 @@ export const STARTER_AR: Record<string, string> = {
     "<p>مفتاح <strong>أخبر زملائي بعيد ميلادي</strong> مفعّل في البداية. مفعّل: يصل زملاءك إشعار قصير في ذلك اليوم. متوقف: تصلك أنت فقط تهنئة. يُخبَر مديرك وقسمك وفرق مشاريعك. وقد تختار شركتك إخبار الجميع.</p>",
   "Birthdays today":
     "أعياد الميلاد اليوم",
-  "<p>On a birthday, the Dashboard card <strong>Birthdays today</strong> lists the names. Click <strong>Wish them well</strong> to open the page <strong>Today’s birthdays</strong>. The link only opens the page: it sends nothing. Only colleagues who share their birthday are listed.</p>":
-    "<p>في يوم عيد ميلاد، تعرض بطاقة <strong>أعياد الميلاد اليوم</strong> في لوحة المعلومات الأسماء. انقر <strong>قدّم التهنئة</strong> لفتح صفحة <strong>أعياد ميلاد اليوم</strong>. الرابط يفتح الصفحة فقط: لا يرسل شيئًا. يُعرض فقط الزملاء الذين يشاركون تاريخ ميلادهم.</p>",
+  "<p>On a birthday, the Dashboard card <strong>Birthdays today</strong> lists the names. Click <strong>See today’s birthdays</strong> to open the page <strong>Today’s birthdays</strong>. The link only opens the page: it sends nothing. Only colleagues who share their birthday are listed.</p>":
+    "<p>في يوم عيد ميلاد، تعرض بطاقة <strong>أعياد الميلاد اليوم</strong> في لوحة المعلومات الأسماء. انقر <strong>عرض أعياد ميلاد اليوم</strong> لفتح صفحة <strong>أعياد ميلاد اليوم</strong>. الرابط يفتح الصفحة فقط: لا يرسل شيئًا. يُعرض فقط الزملاء الذين يشاركون تاريخ ميلادهم.</p>",
   "Thank a colleague":
     "اشكر زميلًا",
   "<p>Click your picture at the top, then <strong>Give appreciation</strong>. Under <strong>Colleagues</strong>, tick up to five people. Under <strong>Start from</strong>, choose a blank appreciation or a template. Fill in <strong>Title</strong> and <strong>Message</strong>.</p>":

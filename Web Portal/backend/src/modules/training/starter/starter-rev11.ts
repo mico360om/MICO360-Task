@@ -705,7 +705,7 @@ export const peopleGuides: StarterLesson[] = [
       },
       {
         title: 'Birthdays today',
-        body: '<p>On a birthday, the Dashboard card <strong>Birthdays today</strong> lists the names. Click <strong>Wish them well</strong> to open the page <strong>Today’s birthdays</strong>. The link only opens the page: it sends nothing. Only colleagues who share their birthday are listed.</p>',
+        body: '<p>On a birthday, the Dashboard card <strong>Birthdays today</strong> lists the names. Click <strong>See today’s birthdays</strong> to open the page <strong>Today’s birthdays</strong>. The link only opens the page: it sends nothing. Only colleagues who share their birthday are listed.</p>',
       },
       {
         title: 'Thank a colleague',
