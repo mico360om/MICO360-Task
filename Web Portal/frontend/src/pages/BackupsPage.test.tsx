@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { BackupsPage } from './BackupsPage';
-import type { BackupOverview, BackupSettingsValue, RestoreRun } from '../api/backups';
+import type { BackupOverview, BackupSettingsValue, CopyFile, CopyFilesPage, RestoreRun } from '../api/backups';
 import { useAuthStore } from '../stores/auth-store';
 
 const MB = 1024 * 1024;
@@ -65,12 +65,14 @@ function overview(over: Partial<BackupOverview> = {}): BackupOverview {
 let current: BackupOverview;
 let requests: { method: string; url: string; body?: unknown }[];
 let restoreReply: () => Response;
+let filesReply: (query: URLSearchParams) => Response;
 let deleteReply: () => Response;
 
 beforeEach(() => {
   current = overview();
   requests = [];
   restoreReply = () => json({ data: RUN({ state: 'checking', finishedAt: null }) }, 202);
+  filesReply = () => json({ data: { state: 'reading' } satisfies CopyFilesPage });
   deleteReply = () => {
     current = { ...current, copies: current.copies.filter((c) => c.id !== 'c1') };
     return json({ data: { deleted: true } });
@@ -97,6 +99,7 @@ beforeEach(() => {
         return json({ data: { started: true } }, 202);
       }
       if (method === 'POST' && u === '/backups/restore-now') return restoreReply();
+      if (method === 'GET' && /^\/backups\/c1\/files(\?|$)/.test(u)) return filesReply(new URL(u, 'http://x').searchParams);
       if (method === 'POST' && u === '/backups/c1/download-link') return json({ data: { url: '/api/v1/backups/download?token=abc' } });
       if (method === 'POST' && u === '/backups/google/connect') return json({ data: { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=s' } });
       if (method === 'DELETE' && u === '/backups/c1') return deleteReply();
@@ -367,7 +370,9 @@ describe('Admin → Backups', () => {
       expect(d.getByText('Everything added or changed after that is lost: tasks, comments, files, meetings and people.')).toBeInTheDocument();
       expect(d.getByText('First a safety backup of today’s data is made. If the restore fails, the safety backup is put back.')).toBeInTheDocument();
       expect(d.getByText('The site pauses for a few minutes, then everyone signs in again.')).toBeInTheDocument();
-      expect(document.activeElement).toBe(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }));
+      // The first field is the choice of what to restore: everything, unless something else is chosen.
+      expect(document.activeElement).toBe(d.getByRole('radio', { name: 'Everything' }));
+      expect(d.getByRole('radio', { name: 'Everything' })).toBeChecked();
       expect(d.getByLabelText(/Your password/)).toHaveAttribute('type', 'password');
     });
 
@@ -450,6 +455,120 @@ describe('Admin → Backups', () => {
     it('no restore yet', async () => {
       renderIt();
       expect(await screen.findByText('No copy has been restored on this site yet.')).toBeInTheDocument();
+    });
+  });
+
+  describe('Restore only part of a copy (25 Dec 2026)', () => {
+    const FILES: CopyFile[] = [
+      { entry: 'files/shared/2026/10/u1/task-files/a.pdf', name: 'Contoso drawing.pdf', size: 2048, now: 'missing' },
+      { entry: 'files/shared/2026/10/u1/task-files/b.png', name: 'Fabrikam photo.png', size: 5 * MB, now: 'different' },
+      { entry: 'files/faces/c.webp', name: null, size: 100, now: 'same' },
+      { entry: 'files/odd', name: null, size: 1, now: 'blocked' },
+    ];
+    const page = (items: CopyFile[], over: object = {}) => json({ data: { state: 'ready', items, total: items.length, page: 1, pages: 1, pageSize: 25, ...over } });
+    const open = async (scope: string) => {
+      renderIt();
+      await userEvent.click(await screen.findByRole('button', { name: 'Restore the copy of 30 Oct 2026, 02:01' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Restore this copy?' });
+      await userEvent.click(within(dialog).getByRole('radio', { name: scope }));
+      return within(dialog);
+    };
+    const confirm = async (d: ReturnType<typeof within>) => {
+      await userEvent.type(d.getByRole('textbox', { name: 'Type RESTORE to confirm' }), 'RESTORE');
+      await userEvent.type(d.getByLabelText(/Your password/), 'my password');
+    };
+    const sent = () => requests.filter((r) => r.url === '/backups/restore-now').map((r) => r.body);
+
+    it('only the database: says that files may no longer match, asks for the word and the password, and sends the choice', async () => {
+      const d = await open('Only the database');
+      expect(d.getByText('The database goes back to how it was on 30 Oct 2026, 02:01.')).toBeInTheDocument();
+      expect(d.getByText('Uploaded files are not changed. Files added or deleted since the copy may no longer match.')).toBeInTheDocument();
+      expect(d.queryByText(/The whole site goes back/)).toBeNull();
+      expect(d.getByRole('button', { name: 'Restore the database' })).toBeDisabled();
+      await confirm(d);
+      await userEvent.click(d.getByRole('button', { name: 'Restore the database' }));
+      await waitFor(() => expect(sent()).toEqual([{ copyId: 'c1', word: 'RESTORE', password: 'my password', scope: 'database' }]));
+      expect(requests.some((r) => r.url.includes('/files'))).toBe(false); // the copy isn't opened for its list
+    });
+
+    it('back to Everything: sends what it always sent', async () => {
+      const d = await open('Only the database');
+      await userEvent.click(d.getByRole('radio', { name: 'Everything' }));
+      await confirm(d);
+      await userEvent.click(d.getByRole('button', { name: 'Restore this copy' }));
+      await waitFor(() => expect(sent()).toEqual([{ copyId: 'c1', word: 'RESTORE', password: 'my password' }]));
+    });
+
+    it('only chosen files: waits for the list, shows each file, and sends only the chosen ones', async () => {
+      let asked = 0;
+      filesReply = () => ((asked += 1) < 2 ? json({ data: { state: 'reading' } }) : page(FILES));
+      const d = await open('Only chosen files');
+      expect(d.getByText(/Opening the copy to list its files/)).toBeInTheDocument();
+      const list = await d.findByRole('list', { name: 'Files in this copy' });
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^Contoso drawing\.pdf.*Missing now2 KB$/), expect.stringMatching(/^Fabrikam photo\.png.*Different now5 MB$/), expect.stringMatching(/^c\.webp.*Same now100 B$/), expect.stringMatching(/Can’t be restored/)]);
+      expect(within(rows[3]!).getByRole('checkbox')).toBeDisabled();
+      await confirm(d);
+      expect(d.getByRole('button', { name: 'Restore the chosen files' })).toBeDisabled(); // nothing chosen yet
+      await userEvent.click(within(rows[0]!).getByRole('checkbox'));
+      await userEvent.click(within(rows[1]!).getByRole('checkbox'));
+      await userEvent.click(within(rows[1]!).getByRole('checkbox'));
+      expect(d.getByText('1 file chosen')).toBeInTheDocument();
+      restoreReply = () => json({ data: RUN({ scope: 'files', state: 'checking', finishedAt: null }) }, 202);
+      await userEvent.click(d.getByRole('button', { name: 'Restore 1 file' }));
+      await waitFor(() => expect(sent()).toEqual([{ copyId: 'c1', word: 'RESTORE', password: 'my password', scope: 'files', files: [FILES[0]!.entry] }]));
+      expect(await screen.findByText('The chosen files are being put back. The site stays open.')).toBeInTheDocument();
+    });
+
+    it('search, missing only and pages ask the server; what is chosen stays chosen; Enter in the search restores nothing', async () => {
+      filesReply = (q) => (q.get('page') === '2' ? page([FILES[1]!], { total: 26, page: 2, pages: 2 }) : page([FILES[0]!], { total: 26, page: 1, pages: 2 }));
+      const d = await open('Only chosen files');
+      await userEvent.click(await d.findByRole('checkbox', { name: /Contoso drawing/ }));
+      expect(d.getByText(/26 files · Page 1 of 2/)).toBeInTheDocument();
+      await userEvent.click(d.getByRole('button', { name: 'Next' }));
+      await userEvent.click(await d.findByRole('checkbox', { name: /Fabrikam photo/ }));
+      expect(d.getByText('2 files chosen')).toBeInTheDocument();
+      await confirm(d);
+      await userEvent.type(d.getByRole('searchbox', { name: 'Search the files in this copy' }), 'contoso{Enter}');
+      await waitFor(() => expect(requests.some((r) => r.url === '/backups/c1/files?q=contoso')).toBe(true)); // from the first page again
+      await userEvent.click(d.getByRole('checkbox', { name: 'Show only files that are missing now' }));
+      await waitFor(() => expect(requests.some((r) => r.url === '/backups/c1/files?q=contoso&show=missing')).toBe(true));
+      expect(d.getByText('2 files chosen')).toBeInTheDocument();
+      expect(sent()).toEqual([]);
+      await userEvent.click(d.getByRole('button', { name: 'Clear this page' }));
+      expect(d.getByText('1 file chosen')).toBeInTheDocument();
+    });
+
+    it('a copy that can’t be opened is said in the server’s words, with Try again', async () => {
+      filesReply = () => json({ error: { code: 'BACKUP_KEY', message: 'This copy is locked with a different backup key.' } }, 409);
+      const d = await open('Only chosen files');
+      expect(await d.findByRole('alert')).toHaveTextContent('This copy is locked with a different backup key.');
+      filesReply = () => page([]);
+      await userEvent.click(d.getByRole('button', { name: 'Try again' }));
+      expect(await d.findByText('This copy holds no files.')).toBeInTheDocument();
+    });
+
+    it('while it runs and in the history: which part, and how many files', async () => {
+      current = overview({
+        restore: {
+          current: RUN({ id: 'r3', scope: 'files', state: 'restoring', finishedAt: null }),
+          history: [
+            RUN({ scope: 'files', files: { chosen: 7, added: 2, replaced: 3, same: 2, names: ['Contoso drawing.pdf', 'Fabrikam photo.png'] }, safetyFileName: null }),
+            RUN({ id: 'r2', scope: 'database', filesKeptAside: false }),
+            RUN({ id: 'r0', scope: 'files', state: 'failed', error: 'These files could not be put back as they were: a.pdf' }),
+          ],
+        },
+      });
+      renderIt();
+      expect(await screen.findByText('Putting back chosen files from the copy of 30 Oct 2026, 02:01')).toBeInTheDocument();
+      expect(screen.getByText(/Now: Restoring\. The site stays open\./)).toBeInTheDocument();
+      const rows = within(screen.getByRole('list', { name: 'Restores so far' })).getAllByRole('listitem');
+      expect(rows[0]).toHaveTextContent('Only chosen files');
+      expect(rows[0]).toHaveTextContent('Files put back: 5. Already the same: 2.');
+      expect(rows[0]).toHaveTextContent('Contoso drawing.pdf, Fabrikam photo.png …');
+      expect(rows[0]).toHaveTextContent('The replaced files are kept on the server for 7 days.');
+      expect(rows[1]).toHaveTextContent('Only the database');
+      expect(rows[2]).toHaveTextContent('Failed');
     });
   });
 

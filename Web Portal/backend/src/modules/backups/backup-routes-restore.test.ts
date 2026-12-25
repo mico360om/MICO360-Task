@@ -54,9 +54,14 @@ async function makeApp() {
         if (input.word !== 'RESTORE') throw new ValidationError('Type RESTORE in capital letters to confirm.');
         if (input.password !== 'right password') throw new ForbiddenError('That is not your password. Nothing was changed.');
         restores.push(input);
-        return { id: 'r1', copyId: input.copyId, copyFileName: 'copy.tar.gz', copyCreatedAt: '2026-12-19T22:00:00.000Z', byName: input.by.name, startedAt: 'now', finishedAt: null, state: 'checking', error: null, safetyFileName: null, filesKeptAside: false };
+        return { id: 'r1', scope: input.scope ?? 'everything', files: null, copyId: input.copyId, copyFileName: 'copy.tar.gz', copyCreatedAt: '2026-12-19T22:00:00.000Z', byName: input.by.name, startedAt: 'now', finishedAt: null, state: 'checking', error: null, safetyFileName: null, filesKeptAside: false };
       },
       status: () => ({ current: restoreNow, history: [{ id: 'r0', state: 'done' } as never] }),
+    },
+    copyFiles: async (id, query) => {
+      if (id === 'gone') return null;
+      asked.push(query);
+      return { page: { state: 'reading' }, started: asked.length === 1 };
     },
     userName: async (id) => (id === 'admin1' ? 'Hana Test' : ''),
     drive: { connectUrl: () => '', complete: async () => ({ result: 'failed', userId: null, email: null }), disconnect: async () => null },
@@ -69,10 +74,12 @@ async function makeApp() {
   return app;
 }
 
+let asked: unknown[] = [];
 let removed: string[] = [];
 let restoreNow: never = null as never;
 beforeEach(() => {
   removed = [];
+  asked = [];
   restoreNow = null as never;
   audited = [];
   saved = undefined;
@@ -85,6 +92,8 @@ const NEW_ROUTES: [string, string, unknown][] = [
   ['POST', '/api/v1/backups/c1/check', undefined],
   ['DELETE', '/api/v1/backups/c1', undefined],
   ['POST', '/api/v1/backups/restore-now', { copyId: 'c1', word: 'RESTORE', password: 'right password' }],
+  ['POST', '/api/v1/backups/restore-now', { copyId: 'c1', word: 'RESTORE', password: 'right password', scope: 'files', files: ['files/a'] }],
+  ['GET', '/api/v1/backups/c1/files', undefined],
 ];
 
 describe('backup and recovery routes', () => {
@@ -99,6 +108,7 @@ describe('backup and recovery routes', () => {
     }
     expect(restores).toEqual([]);
     expect(checks).toEqual([]);
+    expect(asked).toEqual([]);
     expect(removed).toEqual([]);
     expect(saved).toBeUndefined();
     expect(audited).toEqual([]);
@@ -170,6 +180,34 @@ describe('backup and recovery routes', () => {
     expect(res.json().data).toMatchObject({ id: 'r1', state: 'checking', byName: 'Hana Test' });
     expect(restores).toEqual([{ copyId: 'c1', word: 'RESTORE', password: 'right password', by: { id: 'admin1', name: 'Hana Test' } }]);
     expect(audited).toEqual([expect.objectContaining({ action: 'backup.restore-start', userId: 'admin1', entityId: 'c1', newValue: { restoreId: 'r1', copy: 'copy.tar.gz', copyMadeAt: '2026-12-19T22:00:00.000Z' } })]);
+    await app.close();
+  });
+
+  it('the files in a copy: page, search and "missing" go through; opening the copy is written down once', async () => {
+    const app = await makeApp();
+    const get = async (url: string) => app.inject({ method: 'GET', url: `/api/v1/backups/${url}`, headers: await bearer('admin1', ['ADMIN']) });
+    const first = await get('c1/files?q=contoso%20plan&page=2&show=missing');
+    expect(first.json()).toEqual({ data: { state: 'reading' } });
+    await get('c1/files');
+    expect(asked).toEqual([{ q: 'contoso plan', page: 2, show: 'missing' }, {}]);
+    expect(audited).toEqual([expect.objectContaining({ action: 'backup.files-list', userId: 'admin1', entityId: 'c1' })]);
+    expect((await get('gone/files')).statusCode).toBe(404);
+    for (const bad of ['page=0', 'pageSize=1000', 'show=everything']) expect((await get(`c1/files?${bad}`)).statusCode).toBe(400);
+    await app.close();
+  });
+
+  it('only part of a copy: what was chosen goes to the restore, and the audit log says which part', async () => {
+    const app = await makeApp();
+    const post = async (extra: object) => app.inject({ method: 'POST', url: '/api/v1/backups/restore-now', payload: { copyId: 'c1', word: 'RESTORE', password: 'right password', ...extra }, headers: await bearer('admin1', ['ADMIN']) });
+    expect((await post({ scope: 'database' })).statusCode).toBe(202);
+    expect((await post({ scope: 'files', files: ['files/a.pdf', 'files/b.png'] })).statusCode).toBe(202);
+    expect((await post({ scope: 'files', files: ['files/a.pdf'], password: 'a guess' })).statusCode).toBe(403);
+    expect(restores).toMatchObject([{ scope: 'database' }, { scope: 'files', files: ['files/a.pdf', 'files/b.png'] }]);
+    expect(audited.map((a) => a.action)).toEqual(['backup.restore-database-start', 'backup.restore-files-start', 'backup.restore-files-refused']);
+    expect(audited[1]!.newValue).toMatchObject({ fileCount: 2, files: ['files/a.pdf', 'files/b.png'] });
+    expect(JSON.stringify(audited)).not.toMatch(/a guess|right password/);
+    for (const bad of [{ scope: 'tables' }, { scope: 'files', files: 'files/a' }, { scope: 'files', files: [''] }, { scope: 'files', files: Array(501).fill('files/a') }]) expect((await post(bad)).statusCode).toBe(400);
+    expect(restores).toHaveLength(2);
     await app.close();
   });
 

@@ -263,11 +263,38 @@ Afterwards:
 - The list of copies is kept as it was (a restore never removes a copy from the folder).
 - Only one backup or restore runs at a time.
 
+### Restoring only part of a copy
+
+At the top of the Restore window, **What to restore** has three choices. *Everything* (described above) is
+chosen unless you change it. All three ask for the word RESTORE and your password.
+
+**Only the database.** The same steps as Everything — safety backup, pause, automatic undo, everyone signs in
+again — but no file folder is moved or changed. Files added or deleted since the copy may no longer match:
+a file added after the copy stays on the disk with nothing pointing to it, and a task can list a file that
+was deleted since (put it back with *Only chosen files*).
+
+**Only chosen files.** The window lists the files inside the copy: search by name, or show only the files
+that are missing now. Each one shows its original name (where the copy knows it), its size, and whether it is
+missing, different or the same now. The first time, the server reads the whole copy to make the list, so a
+large copy takes a few minutes. Choose up to 500 files at a time. Then:
+
+1. The whole copy is checked, and the chosen files are written under temporary names outside the uploads
+   folder and checked against the copy. Nothing on the site has changed yet.
+2. A missing file is put back. A different file is first set aside (kept 7 days in `.restored-aside`), then
+   replaced in one step. A file that is the same is left alone.
+3. Each restored file is read back. If anything fails, all the files changed so far are put back as they were
+   ("Failed and undone").
+
+The site stays open, the database is not changed, no safety backup is made and nobody is signed out. A task
+or message that was deleted does not come back with its file. If a file could not be put back as it was,
+History says "Failed" and names it; the earlier version is in `.restored-aside/<restore id>/` for 7 days.
+
 ### If the server stops during a restore
 
 The restore writes each step into a small file in the backup folder (`restore-state.json`). When the
 server starts and finds a restore that did not finish, it puts the safety backup back **before** it serves
-anything, then opens the site. Nothing needs to be done by hand.
+anything, then opens the site. Nothing needs to be done by hand. After *Only the database* it touches no
+file; after *Only chosen files* it only puts the changed files back.
 
 ### If a restore gets stuck
 

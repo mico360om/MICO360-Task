@@ -6,7 +6,9 @@ import type { AuditService } from '../audit/audit-service';
 import { ConflictError, NotFoundError } from '../../lib/http-errors';
 import type { BackupService } from './backup-service';
 import { backupSettingsSchema, type BackupSettingsStore } from './backup-settings';
+import { MAX_CHOSEN_FILES, type CopyFilesPage, type CopyFilesQuery } from './restore-files';
 import type { RestoreJob } from './restore-job';
+import { restoreAction } from './restore-words';
 import type { createBackupDrive } from './drive-connection';
 import type { OneTimeTokens } from './one-time-tokens';
 
@@ -17,6 +19,8 @@ export interface BackupRouteDeps {
   settings?: BackupSettingsStore;
   /** One-click Restore, and the restore history. */
   restore?: Pick<RestoreJob, 'start' | 'status'>;
+  /** The files inside a copy, for a restore of only chosen ones (null: no such copy). `started`: the copy is being opened for it now. */
+  copyFiles?: (id: string, query: CopyFilesQuery) => Promise<{ page: CopyFilesPage; started: boolean } | null>;
   /** The person's name, for the restore history (kept outside the database). */
   userName?: (userId: string) => Promise<string>;
   drive: Pick<ReturnType<typeof createBackupDrive>, 'connectUrl' | 'complete' | 'disconnect'>;
@@ -33,7 +37,17 @@ export interface BackupRouteDeps {
 const LINK_TTL_MS = 2 * 60 * 1000;
 const idParam = z.object({ id: z.string().min(1).max(64) });
 const tokenQuery = z.object({ token: z.string().max(2000).default('') });
-const restoreBody = z.object({ copyId: z.string().min(1).max(64), word: z.string().max(50), password: z.string().max(200) });
+const restoreBody = z.object({ copyId: z.string().min(1).max(64), word: z.string().max(50), password: z.string().max(200),
+  // Part 2: only the database, or only chosen files. Without it: everything, as before.
+  scope: z.enum(['everything', 'database', 'files']).optional(),
+  files: z.array(z.string().min(1).max(4200)).max(MAX_CHOSEN_FILES).optional(),
+});
+const filesQuery = z.object({
+  q: z.string().max(200).optional(),
+  show: z.enum(['all', 'missing']).optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+});
 const callbackQuery = z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() });
 
 /** A plain-text answer for a link opened in the browser (not by the app's own code). */
@@ -82,6 +96,17 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
     return { data: { deleted: true } };
   });
 
+  // The files inside a copy: name, size, and missing / different / the same now. The first call opens the copy in the
+  // background and answers { state: 'reading' }; the page asks again until the list is there.
+  app.get('/backups/:id/files', admin, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const query = filesQuery.parse(req.query);
+    const listed = deps.copyFiles ? await deps.copyFiles(id, query) : null;
+    if (!listed) throw new NotFoundError('That copy is no longer kept.');
+    if (listed.started) await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.files-list', entityId: id });
+    return { data: listed.page };
+  });
+
   // One-click Restore: the typed word and the person's own password are checked here, on the server, every time.
   app.post('/backups/restore-now', admin, async (req, reply) => {
     if (!deps.restore) throw new NotFoundError();
@@ -92,10 +117,10 @@ export async function registerBackupRoutes(app: FastifyInstance, deps: BackupRou
       started = await deps.restore.start({ ...body, by });
     } catch (err) {
       // A refusal is kept too (who tried, which copy, why) — never the password or the typed word.
-      await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.restore-refused', entityId: body.copyId, newValue: { reason: err instanceof Error ? err.message : 'refused' } });
+      await record({ userId: req.user!.id, ip: req.ip ?? null, action: restoreAction(body.scope, 'refused'), entityId: body.copyId, newValue: { reason: err instanceof Error ? err.message : 'refused' } });
       throw err;
     }
-    await record({ userId: req.user!.id, ip: req.ip ?? null, action: 'backup.restore-start', entityId: body.copyId, newValue: { restoreId: started.id, copy: started.copyFileName, copyMadeAt: started.copyCreatedAt } });
+    await record({ userId: req.user!.id, ip: req.ip ?? null, action: restoreAction(body.scope, 'start'), entityId: body.copyId, newValue: { restoreId: started.id, copy: started.copyFileName, copyMadeAt: started.copyCreatedAt, ...(body.files ? { fileCount: body.files.length, files: body.files.slice(0, 50) } : {}) } });
     return reply.status(202).send({ data: started });
   });
 

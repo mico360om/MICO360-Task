@@ -466,18 +466,36 @@ async function readAll(body: Readable): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** Hash an entry as it is read: its sha256, size and number of lines. */
-async function hashEntry(body: Readable): Promise<{ sha256: string; bytes: number; lines: number }> {
+/** Hash an entry as it is read: its sha256, size and number of lines (`peek` sees each piece as well). */
+async function hashEntry(body: Readable, peek?: (chunk: Buffer) => void): Promise<{ sha256: string; bytes: number; lines: number }> {
   const hash = createHash('sha256');
   let bytes = 0;
   let lines = 0;
   for await (const c of body) {
     const buf = c as Buffer;
     hash.update(buf);
+    peek?.(buf);
     bytes += buf.length;
     for (const b of buf) if (b === 0x0a) lines += 1;
   }
   return { sha256: hash.digest('hex'), bytes, lines };
+}
+
+/** Hands each line of a table entry (without its "\n") to `onLine` as the pieces come; split at "\n" bytes only. */
+export function linePeeker(onLine: (line: string) => void): (chunk: Buffer) => void {
+  let pending: Buffer[] = [];
+  return (chunk) => {
+    let start = 0;
+    let nl = chunk.indexOf(0x0a);
+    while (nl !== -1) {
+      const piece = chunk.subarray(start, nl);
+      onLine((pending.length ? Buffer.concat([...pending, piece]) : piece).toString('utf8'));
+      pending = [];
+      start = nl + 1;
+      nl = chunk.indexOf(0x0a, start);
+    }
+    if (start < chunk.length) pending.push(Buffer.from(chunk.subarray(start)));
+  };
 }
 
 export interface ArchiveCheck {
@@ -492,8 +510,9 @@ export interface ArchiveCheck {
 /**
  * Read a whole copy and check it against its own checksums (every table and every file), without a
  * database. The restore does this first, so a damaged copy is refused before anything is changed.
+ * `peekTable` may look at a table's lines on the way (the list of files takes the original names from them).
  */
-export async function verifyArchive(file: string, key?: string): Promise<ArchiveCheck> {
+export async function verifyArchive(file: string, key?: string, peekTable?: (table: ManifestTable) => ((line: string) => void) | undefined): Promise<ArchiveCheck> {
   let manifest: BackupManifest | null = null;
   let index: FileIndexEntry[] | null = null;
   const tablesSeen = new Map<string, { sha256: string; lines: number }>();
@@ -507,8 +526,10 @@ export async function verifyArchive(file: string, key?: string): Promise<Archive
       if (manifest.formatVersion > BACKUP_FORMAT_VERSION) throw new RestoreError('This copy was made by a newer version of MICO360 Tasks. Update the app first, then restore.');
       extra = new Set(extraNamesOf(manifest));
     } else if (entry.name.startsWith('database/') && entry.name.endsWith('.jsonl')) {
-      const h = await hashEntry(entry.body);
-      tablesSeen.set(entry.name.slice('database/'.length, -'.jsonl'.length), h);
+      const name = entry.name.slice('database/'.length, -'.jsonl'.length);
+      const listed = peekTable ? manifest?.database.tables.find((t) => t.name === name) : undefined;
+      const onLine = listed ? peekTable!(listed) : undefined;
+      tablesSeen.set(name, await hashEntry(entry.body, onLine && linePeeker(onLine)));
     } else if (entry.name.startsWith('files/') || extra.has(entry.name.split('/')[0]!)) {
       filesSeen.set(entry.name, (await hashEntry(entry.body)).sha256);
     } else if (entry.name === 'files-index.json') {

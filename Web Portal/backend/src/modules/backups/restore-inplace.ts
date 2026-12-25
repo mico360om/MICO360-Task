@@ -96,7 +96,7 @@ export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestor
       checked.set(path, check);
       const tables = check.manifest.database.tables.reduce((n, t) => n + t.bytes, 0);
       // The copy's files, its tables twice (rows and their indexes), and some to spare.
-      return { neededBytes: check.manifest.files.bytes + 2 * tables + SPARE };
+      return { neededBytes: check.manifest.files.bytes + 2 * tables + SPARE, databaseBytes: 2 * tables + SPARE };
     },
 
     async freeSpace() {
@@ -139,13 +139,13 @@ export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestor
       await tidy(moved);
     },
 
-    async load(path, onVerifying) {
+    async load(path, onVerifying, { databaseOnly = false } = {}) {
       await restoreBackup({
         file: path,
         key,
         targetUrl: opts.databaseUrl,
-        filesInto: opts.uploadDir,
-        extraInto: Object.fromEntries(opts.extraDirs.map((x) => [x.name, x.dir])),
+        filesInto: databaseOnly ? null : opts.uploadDir,
+        extraInto: Object.fromEntries(opts.extraDirs.map((x) => [x.name, databaseOnly ? null : x.dir])),
         force: true,
         migrationsDir,
         schemaFile,
@@ -154,6 +154,7 @@ export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestor
         onVerifying,
       });
       await bringUpToDate();
+      if (databaseOnly) return; // no file folder is touched
       // A copy without files leaves no folder: the app expects them to be there.
       for (const dir of folders) await mkdir(dir, { recursive: true });
     },

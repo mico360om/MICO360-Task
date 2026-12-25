@@ -40,10 +40,31 @@ export interface BackupSettingsValue {
   notifySuccess: boolean;
 }
 
-export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck';
+export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck' | 'failed';
+
+/** What a restore puts back. */
+export type RestoreScope = 'everything' | 'database' | 'files';
+
+/** missing / different / same: the file on the site against the copy's; blocked: it can't be put back on this server. */
+export type CopyFileNow = 'missing' | 'different' | 'same' | 'blocked';
+
+/** A file inside a copy. */
+export interface CopyFile {
+  /** Its name in the copy: what is sent back to choose it. */
+  entry: string;
+  /** The name it was uploaded with, where the copy knows it. */
+  name: string | null;
+  size: number;
+  now: CopyFileNow;
+}
+/** `reading`: the copy is still being opened for its list (ask again). */
+export type CopyFilesPage = { state: 'reading' } | { state: 'ready'; items: CopyFile[]; total: number; page: number; pages: number; pageSize: number };
 
 export interface RestoreRun {
   id: string;
+  /** Absent: everything. */
+  scope?: RestoreScope;
+  files?: { chosen: number; added: number; replaced: number; same: number; names: string[] } | null;
   copyId: string;
   copyFileName: string;
   copyCreatedAt: string;
@@ -100,7 +121,16 @@ export function backupsApi(client: ApiClient) {
     check: (id: string) => client.post<{ data: { started: boolean } }>(`/backups/${encodeURIComponent(id)}/check`).then((r) => r.data),
     /** Delete one copy from the server (its Google Drive copy stays). */
     remove: (id: string) => client.del(`/backups/${encodeURIComponent(id)}`),
+    /** The files inside a copy, a page at a time. */
+    files: (id: string, query: { q?: string; show?: 'missing'; page?: number }) => {
+      const params = new URLSearchParams();
+      if (query.q) params.set('q', query.q);
+      if (query.show) params.set('show', query.show);
+      if (query.page && query.page > 1) params.set('page', String(query.page));
+      const search = params.toString();
+      return client.get<{ data: CopyFilesPage }>(`/backups/${encodeURIComponent(id)}/files${search ? `?${search}` : ''}`).then((r) => r.data);
+    },
     /** One-click Restore, confirmed with the word RESTORE and the administrator's own password. */
-    restore: (input: { copyId: string; word: string; password: string }) => client.post<{ data: RestoreRun }>('/backups/restore-now', input).then((r) => r.data),
+    restore: (input: { copyId: string; word: string; password: string; scope?: 'database' | 'files'; files?: string[] }) => client.post<{ data: RestoreRun }>('/backups/restore-now', input).then((r) => r.data),
   };
 }

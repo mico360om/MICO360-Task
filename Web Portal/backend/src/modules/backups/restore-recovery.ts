@@ -8,6 +8,7 @@ import { registerWebApp } from '../../lib/web-app';
 import { resolveBackupDir } from './backup-config';
 import { backupExtraDirs } from './backup-wiring';
 import { createPrismaBackupLock, createPrismaBackupRepository } from './prisma-backup-repository';
+import { createFileRestore } from './restore-files';
 import { createInPlaceRestore } from './restore-inplace';
 import { createRestoreJob, createRestoreStateStore, type RestoreJobDeps } from './restore-job';
 
@@ -53,6 +54,7 @@ export async function recoverInterruptedRestore(prisma: PrismaClient, opts: Reco
       appDir: cwd,
       repo: createPrismaBackupRepository(prisma),
     }),
+    files: createFileRestore({ uploadDir: resolve(cwd, env.UPLOAD_DIR), extraDirs: backupExtraDirs(env, cwd), encryptionKey: env.BACKUP_ENCRYPTION_KEY }),
     findCopy: notHere,
     safetyNeededBytes: notHere,
     makeSafetyCopy: notHere,

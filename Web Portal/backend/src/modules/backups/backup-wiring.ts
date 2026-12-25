@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { PrismaClient } from '@prisma/client';
 import type { Env } from '../../config/env';
+import { ConflictError } from '../../lib/http-errors';
 import { secretBoxFromEnv } from '../settings/secret-box';
 import type { JobGate } from '../../lib/job-gate';
 import type { Maintenance } from '../../lib/maintenance';
@@ -10,6 +11,7 @@ import { backupDirProblem, isInside, resolveBackupDir } from './backup-config';
 import type { BackupRouteDeps } from './backup-routes';
 import { createBackupService, noticesIn, type BackupServiceDeps } from './backup-service';
 import { BACKUP_SETTINGS_KEY, createBackupSettingsStore } from './backup-settings';
+import { createFileRestore } from './restore-files';
 import { createInPlaceRestore } from './restore-inplace';
 import { createRestoreJob, createRestoreStateStore, type RestoreJobDeps } from './restore-job';
 import { diskFree, estimateBackupBytes } from './backup-space';
@@ -140,11 +142,15 @@ export function createBackupsFromPrisma(prisma: PrismaClient, opts: BackupWiring
     logger: opts.logger,
   });
 
+  // Only chosen files of a copy: the list of what is inside, and putting them back while the site stays open.
+  const files = createFileRestore({ uploadDir, extraDirs, encryptionKey: env.BACKUP_ENCRYPTION_KEY });
+
   // One-click Restore (restore-job.ts has the steps; restore-inplace.ts the parts that touch this server's data).
   const restore = createRestoreJob({
     store: createRestoreStateStore(backupDir),
     lock,
     ...createInPlaceRestore({ prisma, databaseUrl: env.DATABASE_URL, encryptionKey: env.BACKUP_ENCRYPTION_KEY, backupDir, uploadDir, extraDirs, appDir: cwd, repo }),
+    files,
     findCopy: async (id) => {
       const row = await service.copyFor(id);
       return row ? { id: row.id, fileName: row.fileName!, path: row.path, createdAt: row.startedAt, checkStatus: row.checkStatus ?? null } : null;
@@ -170,6 +176,13 @@ export function createBackupsFromPrisma(prisma: PrismaClient, opts: BackupWiring
     service,
     settings,
     restore,
+    copyFiles: async (id, query) => {
+      const copy = await service.copyFor(id);
+      if (!copy) return null;
+      if (copy.checkStatus === 'DAMAGED') throw new ConflictError('This copy is damaged, so it can’t be restored. Choose another copy.', 'BACKUP_DAMAGED');
+      if (copy.checkStatus === 'KEY') throw new ConflictError('This copy is locked with a different backup key, so it can’t be restored on this server.', 'BACKUP_KEY');
+      return files.list(copy, query);
+    },
     userName: async (userId) => {
       const u = await prisma.user.findUnique({ where: { id: userId }, select: { firstName: true, lastName: true, username: true } });
       return u ? [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.username || '' : '';

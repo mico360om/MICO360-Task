@@ -137,6 +137,8 @@ describe('a restore that works', () => {
       history: [
         {
           id: 'restore1',
+          scope: 'everything',
+          files: null,
           copyId: 'copy1',
           copyFileName: COPY.fileName,
           copyCreatedAt: '2026-12-19T22:00:00.000Z',
@@ -529,7 +531,240 @@ describe('the server stopped part-way: undone at the next start', () => {
   });
 });
 
+// ── Part 2 (25 Dec 2026): only part of a copy ──
+type FileStep = 'prepare' | 'apply' | 'undo' | 'clear' | 'asideOf';
+const PLAN = { folders: [{ root: 'files', dir: '/data/uploads', aside: '/data/.restored-aside/restore1/uploads', staging: '/data/.restored-aside/restore1/.new/files' }], items: [{ entry: 'files/a.pdf', size: 3, sha256: 'x' }, { entry: 'files/b.png', size: 4, sha256: 'y' }], same: 1, names: ['Contoso drawing.pdf'] };
+const CHOSEN = ['files/a.pdf', 'files/b.png', 'files/c.txt'];
+let fileFail: Partial<Record<FileStep, Error>>;
+function fileParts(): NonNullable<RestoreJobDeps['files']> {
+  const at = (name: FileStep, note = '') => {
+    calls.push(`files.${name}${note}`);
+    statesSeen.push(`${name}@${createRestoreStateStore(dir).read().current?.state ?? 'none'}`);
+    if (fileFail[name]) throw fileFail[name];
+  };
+  return {
+    prepare: async (_path, chosen) => {
+      at('prepare', `:${chosen.length}`);
+      return PLAN;
+    },
+    apply: async (_plan, onVerifying) => {
+      at('apply');
+      onVerifying();
+      return { added: 1, replaced: 1, same: 0 };
+    },
+    undo: async (plan) => at('undo', `:${plan.items.length}`),
+    clear: async (_folders, _id, opts) => at('clear', opts?.aside ? ':aside' : ''),
+    asideOf: async () => {
+      at('asideOf');
+      return [{ dir: '/data/uploads', aside: '/data/.restored-aside/restore1/uploads' }];
+    },
+  };
+}
+beforeEach(() => (fileFail = {}));
+
+describe('only the database', () => {
+  const database = { ...confirm, scope: 'database' as const };
+
+  it('the same steps, safety backup and sign-out as everything — but no folder is planned, moved or put back', async () => {
+    const loads: unknown[] = [];
+    const real = deps();
+    const job = createRestoreJob(deps({ load: async (path, onVerifying, opts) => (loads.push(opts), real.load(path, onVerifying)) }));
+    expect(await job.start(database)).toMatchObject({ scope: 'database', files: null });
+    await job.idle();
+    expect(calls).toEqual(['checkCopy', 'makeSafetyCopy', 'snapshot', 'pause', 'load', 'afterLoad:restored', 'resume']);
+    expect(loads).toEqual([{ databaseOnly: true }]);
+    expect(data).toBe('copy');
+    expect(job.status().history[0]).toMatchObject({ state: 'done', scope: 'database', filesKeptAside: false });
+    expect(notices.map((n) => n.notice)).toEqual(['started', 'done']);
+  });
+
+  it('everything is loaded without that option, as before', async () => {
+    const loads: number[] = [];
+    const real = deps();
+    const job = createRestoreJob(deps({ load: async (...args) => (loads.push(args.length), real.load(args[0], args[1])) }));
+    await job.start(confirm);
+    await job.idle();
+    expect(loads).toEqual([2]);
+    expect(calls).toContain('moveAside');
+  });
+
+  it('asks for the room of the database (and the safety backup), not of the files', async () => {
+    free = 700;
+    const job = createRestoreJob(deps({ checkCopy: async () => ({ neededBytes: 1000, databaseBytes: 200 }) }));
+    await job.start(database);
+    await job.idle();
+    expect(job.status().history[0]!.state).toBe('done');
+    free = 699;
+    await job.start(database);
+    await job.idle();
+    expect(job.status().history[0]!.state).toBe('refused');
+  });
+
+  it('a failure loads the safety backup and touches no folder', async () => {
+    fail.load = new RestoreError('The copy could not be loaded.');
+    const job = createRestoreJob(deps());
+    await job.start(database);
+    await job.idle();
+    expect(calls).not.toContain('putBack');
+    expect(data).toBe('safety');
+    expect(job.status().history[0]).toMatchObject({ state: 'rolled-back', scope: 'database' });
+    expect(paused).toBe(false);
+  });
+
+  it('a server that stopped half-way: only the safety backup is loaded at the next start', async () => {
+    let reached!: () => void;
+    const loading = new Promise<void>((r) => (reached = r));
+    const dead = createRestoreJob(deps({ heartbeatMs: 60_000, load: async () => (reached(), new Promise(() => undefined)) }));
+    await dead.start(database);
+    await loading;
+    expect(record().current).toMatchObject({ scope: 'database', state: 'restoring', aside: [], dbTouched: true });
+    calls = [];
+    const next = createRestoreJob(deps());
+    expect(next.publicStatus()).toEqual({ restoring: true, stuck: false });
+    expect(await next.recover()).toBe('rolled-back');
+    expect(calls).toEqual(['pause', 'safety:/backups/mico360-tasks-backup-2026-12-23-0900-saf001.tar.gz', 'loadSafety', 'afterLoad:rolled-back', 'resume']);
+  });
+});
+
+describe('only chosen files', () => {
+  const files = { ...confirm, scope: 'files' as const, files: CHOSEN };
+  const run = async () => {
+    const job = createRestoreJob(deps({ files: fileParts() }));
+    await job.start(files);
+    await job.idle();
+    // Whatever happens: the site is never paused, the database never read or changed, nothing stays locked.
+    for (const c of ['pause', 'resume', 'checkCopy', 'makeSafetyCopy', 'load', 'loadSafety', 'moveAside', 'putBack', 'afterLoad:restored']) expect(calls).not.toContain(c);
+    expect(data).toBe('today');
+    expect(lockHeld).toBe(false);
+    expect(job.active()).toBe(false);
+    return job;
+  };
+
+  it('puts them back, says what it did, and keeps no list of files in the history', async () => {
+    const job = await run();
+    expect(statesSeen).toEqual(['prepare@checking', 'apply@restoring', 'asideOf@verifying', 'clear@none']);
+    expect(job.status().history[0]).toMatchObject({ state: 'done', scope: 'files', files: { chosen: 3, added: 1, replaced: 1, same: 1, names: ['Contoso drawing.pdf'] }, filesKeptAside: true, safetyFileName: null });
+    expect(record().history[0]!.files!.plan).toBeNull();
+    expect(notices.map((n) => n.notice)).toEqual(['done']); // nothing pauses, so "started" isn't sent
+    clock = new Date(clock.getTime() + ASIDE_KEEP_MS + 1);
+    expect(await job.sweepAside()).toBe(1);
+    expect(calls.at(-1)).toBe('removeAside:1');
+  });
+
+  it('while it runs the site is not "being restored", but no backup or second restore can start', async () => {
+    let seen: unknown;
+    const parts = fileParts();
+    const job: ReturnType<typeof createRestoreJob> = createRestoreJob(
+      deps({
+        files: {
+          ...parts,
+          apply: async (p, v) => {
+            seen = [job.publicStatus(), job.active(), lockHeld, await job.start(confirm).then(() => 'started', (e: { code: string }) => e.code)];
+            return parts.apply(p, v);
+          },
+        },
+      }),
+    );
+    await job.start(files);
+    await job.idle();
+    expect(seen).toEqual([{ restoring: false, stuck: false }, true, true, 'RESTORE_RUNNING']);
+  });
+
+  it('a copy or a file that can’t be used: refused, nothing changed, the temporary files removed', async () => {
+    fileFail.prepare = new RestoreError('One of the chosen files is not in this copy.');
+    const job = await run();
+    expect(calls).toEqual(['files.prepare:3', 'files.clear']);
+    expect(job.status().history[0]).toMatchObject({ state: 'refused', error: 'One of the chosen files is not in this copy.' });
+    expect(notices.map((n) => n.notice)).toEqual(['refused']);
+  });
+
+  it('a failure while the files are put back is undone', async () => {
+    fileFail.apply = Object.assign(new Error('full'), { code: 'ENOSPC' });
+    const job = await run();
+    expect(calls).toEqual(['files.prepare:3', 'files.apply', 'files.undo:2', 'files.clear:aside']);
+    expect(statesSeen.slice(-2)).toEqual(['undo@rolling-back', 'clear@none']); // the temporary files go only after it is written down
+    expect(job.status().history[0]).toMatchObject({ state: 'rolled-back', error: 'The server’s disk is full.', filesKeptAside: false });
+  });
+
+  it('when that can’t be undone either: "failed" — the site is never left paused — and today’s versions are kept', async () => {
+    fileFail.apply = new RestoreError('The disk failed.');
+    fileFail.undo = new RestoreError('These files could not be put back as they were: a.pdf');
+    const job = await run();
+    expect(job.status().history[0]).toMatchObject({ state: 'failed', error: 'The disk failed. These files could not be put back as they were: a.pdf', filesKeptAside: true });
+    expect(job.publicStatus()).toEqual({ restoring: false, stuck: false });
+    expect(notices.map((n) => n.notice)).toEqual(['failed']);
+    expect(calls).not.toContain('files.clear:aside');
+    clock = new Date(clock.getTime() + ASIDE_KEEP_MS + 1);
+    expect(await job.sweepAside()).toBe(1);
+  });
+
+  it.each(['restoring', 'verifying'] as const)('a server that stopped (%s): undone at the next start, without pausing the site', async (state) => {
+    let reached!: () => void;
+    const there = new Promise<void>((r) => (reached = r));
+    const dead = createRestoreJob(deps({ heartbeatMs: 60_000, files: { ...fileParts(), apply: async (_p, onVerifying) => (state === 'verifying' && onVerifying(), reached(), new Promise(() => undefined)) } }));
+    await dead.start(files);
+    await there;
+    // An older version that starts on this record must find no folder to swap and no database to load.
+    expect(record().current).toMatchObject({ scope: 'files', state, aside: [], dbTouched: false });
+    calls = [];
+    const next = createRestoreJob(deps({ files: fileParts() }));
+    expect(next.publicStatus()).toEqual({ restoring: false, stuck: false });
+    expect(await next.recover()).toBe('rolled-back');
+    expect(calls).toEqual(['files.undo:2', 'files.clear:aside']);
+    expect(next.status().history[0]).toMatchObject({ state: 'rolled-back', error: STOPPED_DURING, scope: 'files' });
+  });
+
+  it('a server that stopped while the copy was checked: closed, the temporary files removed', async () => {
+    let reached!: () => void;
+    const there = new Promise<void>((r) => (reached = r));
+    await createRestoreJob(deps({ heartbeatMs: 60_000, files: { ...fileParts(), prepare: async () => (reached(), new Promise(() => undefined)) } })).start(files);
+    await there;
+    calls = [];
+    const next = createRestoreJob(deps({ files: fileParts() }));
+    expect(await next.recover()).toBe('closed');
+    expect(calls).toEqual(['files.clear']);
+    expect(next.status().history[0]).toMatchObject({ state: 'refused', error: STOPPED_BEFORE });
+  });
+
+  it('the nightly clean-up also removes temporary files a stopped server left behind', async () => {
+    fileFail.clear = new Error('the server stopped here');
+    const job = await run();
+    expect(job.status().history[0]!.state).toBe('done');
+    fileFail = {};
+    calls = [];
+    expect(await job.sweepAside()).toBe(0);
+    expect(calls).toEqual(['files.clear']); // never the files set aside before the 7 days are over
+  });
+
+  it('refused at once: no files, too many, files without "only chosen files" (never a whole restore), a wrong word or password', async () => {
+    const job = createRestoreJob(deps({ files: fileParts() }));
+    const refusal = (input: object) => job.start({ ...files, ...input }).then(() => 'started', (e: { status: number }) => e.status);
+    expect(await refusal({ files: [] })).toBe(400);
+    expect(await refusal({ files: undefined })).toBe(400);
+    expect(await refusal({ files: Array.from({ length: 501 }, (_, i) => `files/${i}`) })).toBe(400);
+    expect(await refusal({ scope: undefined })).toBe(400);
+    expect(await refusal({ scope: 'everything' })).toBe(400);
+    expect(await refusal({ scope: 'database' })).toBe(400);
+    expect(await refusal({ word: 'restore' })).toBe(400);
+    expect(await refusal({ password: 'wrong' })).toBe(403);
+    copyCheck = 'DAMAGED';
+    expect(await refusal({})).toBe(409);
+    expect(calls).toEqual([]);
+    expect(existsSync(join(dir, RESTORE_STATE_FILE))).toBe(false);
+    expect(job.active()).toBe(false);
+  });
+});
+
 describe('the record on disk', () => {
+  it('a record from before part 2 (no scope) reads, and an unfinished one is undone as a whole restore', async () => {
+    const old = { id: 'old', copyId: 'copy1', copyFileName: COPY.fileName, copyCreatedAt: '2026-12-19T22:00:00.000Z', byId: 'admin1', byName: 'Hana Test', startedAt: clock.toISOString(), finishedAt: null, state: 'restoring', error: null, safety: { id: 's', fileName: 'mico360-tasks-backup-2026-12-23-0900-saf001.tar.gz' }, aside: [{ dir: '/data/uploads', aside: '/data/.restored-aside/old/uploads' }], asideRemovedAt: null, dbTouched: true, carry: { copies: ['copy1', 'safety1'], maxTokenVersion: 4 }, pendingNotice: null };
+    writeFileSync(join(dir, RESTORE_STATE_FILE), JSON.stringify({ version: 1, current: old, history: [{ ...old, id: 'older', state: 'done', finishedAt: clock.toISOString() }] }));
+    const job = createRestoreJob(deps({ files: fileParts() }));
+    expect(job.status()).toMatchObject({ current: { scope: 'everything', files: null }, history: [{ scope: 'everything', filesKeptAside: true }] });
+    expect(await job.recover()).toBe('rolled-back');
+    expect(calls).toEqual(['pause', 'putBack', 'safety:/backups/mico360-tasks-backup-2026-12-23-0900-saf001.tar.gz', 'loadSafety', 'afterLoad:rolled-back', 'resume']);
+  });
+
   it('a record cut short while it was written reads as the last whole one', () => {
     const store = createRestoreStateStore(dir);
     expect(store.read()).toEqual({ version: 1, current: null, history: [] });
