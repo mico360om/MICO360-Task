@@ -164,6 +164,8 @@ export interface ApiTask {
   duplicatedFrom?: { id: string; key: string } | null;
   /** Duplicate Task (single-task responses): its copies the reader can open, oldest first. */
   copies?: { id: string; key: string }[];
+  /** Comment to task (single-task responses): the task whose comment it was made from (`commentId` null: deleted since) — null when none, or the reader can't open it. */
+  fromComment?: { id: string; key: string; commentId: string | null } | null;
 }
 
 /** Duplicate Task: the New task form's pre-fill for a copy (GET /tasks/:id/duplicate). */
@@ -250,6 +252,8 @@ export interface NewTaskInput {
   inspectionPlace?: string | null;
   /** Needs approval; left out, the project's "New tasks in this project need approval" decides. */
   needsApproval?: boolean;
+  /** Comment to task: the comment it is made from (in the same project; the server checks it). */
+  sourceCommentId?: string;
 }
 
 export interface CreateTaskOptions {

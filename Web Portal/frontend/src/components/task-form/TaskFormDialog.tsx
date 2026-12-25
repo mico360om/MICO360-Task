@@ -63,6 +63,8 @@ import { isProjectArchived } from '../../lib/project-archive';
 import { TaskKey } from '../TaskKey';
 import { showTaskNotice, taskCreatedNotice } from '../../lib/task-notice';
 import { alsoCopiedText, carriedStart, duplicatedNotice } from '../../lib/task-duplicate';
+import type { FromComment } from '../../lib/comment-task';
+import { MakeTaskIcon } from '../task-drawer/comment-task-links';
 import { formatSize } from '../task-drawer/attachments';
 import { statusColour } from '../../lib/colour-classes';
 import { taskFieldsApi } from '../../api/task-fields';
@@ -101,6 +103,11 @@ export interface TaskFormDialogProps {
    * "Copy files" is ticked). It needs the connection.
    */
   duplicateOfId?: string;
+  /**
+   * Comment to task: start filled in from this comment (its words, the people mentioned). The new task remembers the
+   * comment while it stays in the comment's project. It needs the connection.
+   */
+  fromComment?: FromComment;
   /** Dec 2026 Inbox to tasks: a way into "several tasks from a message or photo", shown under Describe (new tasks only). */
   aside?: ReactNode;
 }
@@ -201,7 +208,7 @@ function Label({ htmlFor, required, optional, children }: { htmlFor?: string; re
  * can be started from a plain-English description. Saving shows progress and is never sent twice;
  * what was entered stays after a failure, and closing with changes asks first.
  */
-export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: fixedProjectId, defaultProjectId, defaultColumnId, defaultColumnCategory, defaultDueDate, boardDate, onQueued, taskTemplateId, duplicateOfId, aside }: TaskFormDialogProps) {
+export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: fixedProjectId, defaultProjectId, defaultColumnId, defaultColumnCategory, defaultDueDate, boardDate, onQueued, taskTemplateId, duplicateOfId, fromComment, aside }: TaskFormDialogProps) {
   const editing = !!task;
   // Duplicate Task: the form for a copy of another task (a new task, filled in from it).
   const duplicating = !editing && !!duplicateOfId;
@@ -236,7 +243,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
           guests: task.taskGuests ? task.taskGuests.map((g) => pickedGuest({ ...g, id: g.guestId })) : (task.guests ?? []).map(pickedGuest),
           categoryIds: (task.categories ?? []).map((c) => c.id),
         }
-      : { projectId: fixedProjectId ?? '', columnId: defaultColumnId ?? '', title: '', description: '', priority: 'NORMAL', dueDate: defaultDueDate ?? '', startDate: '', rule: null, assigneeIds: [], milestone: false, checklists: blankChecklists, formId: '', place: '', approval: false, guests: [], categoryIds: [] };
+      : { projectId: fixedProjectId ?? '', columnId: defaultColumnId ?? '', title: fromComment?.title ?? '', description: fromComment?.description ?? '', priority: 'NORMAL', dueDate: defaultDueDate ?? '', startDate: '', rule: null, assigneeIds: fromComment?.assigneeIds ?? [], milestone: false, checklists: blankChecklists, formId: '', place: '', approval: false, guests: [], categoryIds: [] };
   // `saved` is what the server has (or, for a new task, how the form opened); `draft` is the form.
   const [saved, setSaved] = useState<Draft>(start);
   const [draft, setDraft] = useState<Draft>(start);
@@ -386,6 +393,9 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
   const prefill = duplicating && prefillOk ? prefillQ.data : undefined;
   const [copyFiles, setCopyFiles] = useState(true);
   const [prefillApplied, setPrefillApplied] = useState(false);
+  // Comment to task: the comment was deleted while the form was open — the next save makes the task without the link.
+  const [commentGone, setCommentGone] = useState(false);
+  const linkedComment = fromComment && !commentGone && draft.projectId === fromComment.projectId ? fromComment.commentId : null;
 
   // ── Where the task goes ──
   // (1.22: with the page's or the task's own project when an administrator's "Show my projects only"
@@ -737,6 +747,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       })(),
       ...(sentBoard ? { boardDate: sentBoard } : {}),
       ...(draft.formId ? { inspectionFormId: draft.formId, inspectionPlace: draft.place.trim() || null } : {}),
+      ...(linkedComment ? { sourceCommentId: linkedComment } : {}),
     };
     // The form's key (above); the offline queue reuses it, so a create that did reach the server is never duplicated.
     const idempotencyKey = keyForTry();
@@ -744,8 +755,9 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       const clientId = (clientIdForTry.current ??= newClientId());
       const online = () => tasksApi(apiClient).create(input, { idempotencyKey, clientId });
       // Offline app (installed): with no files, a task made without a connection waits in the outbox under its own
-      // id (shown at once, "Waiting to send"); files can't wait with it, so with files it goes as before.
-      const created = files.length ? await online() : await runOrQueue(taskCreateAction(input, { clientId, idempotencyKey }, online));
+      // id (shown at once, "Waiting to send"); files can't wait with it, so with files it goes as before. Nor can a
+      // task made from a comment (the server checks the comment).
+      const created = files.length || fromComment ? await online() : await runOrQueue(taskCreateAction(input, { clientId, idempotencyKey }, online));
       afterTry(null);
       if (created === 'queued') {
         // Its fields wait behind it (pointed at the real task once it is sent).
@@ -786,6 +798,15 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       finish(created);
     } catch (err) {
       afterTry(err);
+      if (err instanceof ApiError && err.code === 'SOURCE_COMMENT') {
+        setCommentGone(true);
+        setBanner(tx('{reason} Save again to create the task without the link to it.', { reason: err.message }));
+        return;
+      }
+      if (!(err instanceof ApiError) && fromComment) {
+        setBanner(tx('You’re offline. Making a task from a comment needs the connection. Try again when you’re connected.'));
+        return;
+      }
       // Files can't wait offline with the task: say so rather than save it without them.
       if (!(err instanceof ApiError) && files.length) {
         setBanner(tx('You’re offline, and files can’t be attached offline. Try again when you’re connected, or remove the files to save the task now.'));
@@ -1199,6 +1220,21 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
       <span dir="auto">{alsoCopied}</span>
     </p>
   ) : null;
+  // Comment to task: where the new task comes from — or that it won't say so, in another project.
+  const fromCommentLine = fromComment ? (
+    <p role="status" data-from-comment className="flex items-start gap-2 rounded-xl bg-ground px-3.5 py-2.5 text-xs text-ink-2">
+      <span className="mt-px flex-none text-brand">
+        <MakeTaskIcon size={14} />
+      </span>
+      <span dir="auto">
+        {commentGone
+          ? tx('The new task won’t be linked to the comment.')
+          : draft.projectId && !linkedComment
+            ? tx('The comment is on {key}, in another project, so the new task won’t be linked to it.', { key: fromComment.taskKey })
+            : tx('From a comment on {key}', { key: fromComment.taskKey })}
+      </span>
+    </p>
+  ) : null;
   // A copy: "Copy files (3)", on by default — its files are copied on the server as new files of the copy.
   const copyFilesField =
     duplicating && originalFiles.length ? (
@@ -1560,6 +1596,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
               {twoColumns ? (
                 <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-6">
                   <div data-form-column="task" className="min-w-0 space-y-5">
+                    {fromCommentLine}
                     {templateField}
                     {describeField}
                     {asideField}
@@ -1587,6 +1624,7 @@ export function TaskFormDialog({ onClose, task, onCreated, onSaved, projectId: f
                 </div>
               ) : (
                 <>
+                  {fromCommentLine}
                   {templateField}
                   {phone ? null : describeField}
                   {phone ? null : asideField}

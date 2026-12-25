@@ -84,6 +84,7 @@ const SendReminderDialog = lazy(loadWithRecovery(() => import('./task-remind/Sen
 import { useProjectTaskFields } from '../lib/useProjectTaskFields';
 import { TaskFieldsBox } from './task-fields/TaskFieldsBox';
 import { t as tx } from '../lib/i18n';
+import { commentTaskDraft, type FromComment } from '../lib/comment-task';
 
 export interface TaskDrawerContainerProps {
   taskId: string;
@@ -205,6 +206,8 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
   const [moving, setMoving] = useState(false);
   // Duplicate Task: the New task form, filled in from this task.
   const [duplicating, setDuplicating] = useState(false);
+  // Comment to task (25 Dec 2026): the New task form, filled in from this comment.
+  const [fromComment, setFromComment] = useState<FromComment | null>(null);
   // Send reminder (20 Dec 2026): the dialog.
   const [reminding, setReminding] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -227,6 +230,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     setEditing(false);
     setMoving(false);
     setDuplicating(false);
+    setFromComment(null);
     setReminding(false);
     setSavingTemplate(false);
     setToast(null);
@@ -565,6 +569,18 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
     const u = directory.find((d) => d.id === userId);
     return u ? `${u.firstName} ${u.lastName}`.trim() || u.username : tx('Unknown');
   };
+  // Comment to task: anyone who can open the project may add tasks to it (the server checks) — not a closed project,
+  // an archived task, a client, or offline.
+  const mayMakeTask = !!project && !readOnly && !archived && !isClient && !needsInternet;
+  const makeTaskFrom = (commentId: string) => {
+    const comment = (Array.isArray(commentsQ.data) ? commentsQ.data : []).find((c) => c.id === commentId);
+    if (!comment || !taskQ.data) return;
+    // Names of anyone mentioned: those who can be now, then the rest of the staff (someone who has left the project).
+    const known = new Set(mentionable.map((p) => p.id));
+    const everyone = [...mentionable, ...directory.filter((d) => !known.has(d.id)).map((d) => ({ id: d.id, username: d.username, name: fullName(d) }))];
+    const { mentionedIds, ...words } = commentTaskDraft(comment.body, everyone);
+    setFromComment({ commentId, taskKey: taskQ.data.key, projectId: taskQ.data.projectId, ...words, assigneeIds: mentionedIds.filter((id) => members.some((m) => m.id === id)) });
+  };
   const avatarOf = (userId: string) => directory.find((d) => d.id === userId)?.avatarUrl ?? null;
   const invalidateAssignees = () => {
     queryClient.invalidateQueries({ queryKey: ['assignees', taskId] });
@@ -681,6 +697,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
             }}
             checklistFocusItemId={focusItemId}
             bookmarks={bookmarks}
+            onMakeTask={mayMakeTask ? makeTaskFrom : undefined}
             focusCommentId={focusCommentId}
             onSuggestReply={aiDaily?.smartReply ? (commentId) => aiDailyApi(apiClient).reply(taskId, commentId) : undefined}
             catchUp={
@@ -713,6 +730,7 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
               organisation: c.fromClient ? (c.clientAuthor?.organisation ?? null) : null,
               clientVisible: c.clientVisible === true,
               fromKey: labels?.comments[c.id] ?? null,
+              tasks: c.tasks,
               // The server allows the author to edit, and the author or an admin to delete.
               canEdit: !c.byRule && c.userId === myId,
               canDelete: c.userId === myId || isAdmin,
@@ -967,6 +985,20 @@ function TaskDrawerPanel({ taskId, onClose, stepper, mergeNotice, focusItemId, f
         // Its own layer above the panel; the copy's notice (with Open) comes from the app shell.
         <div onClick={(e) => e.stopPropagation()}>
           <TaskFormDialog duplicateOfId={taskQ.data.id} onClose={() => setDuplicating(false)} onCreated={refreshTaskViews} />
+        </div>
+      ) : null}
+      {fromComment ? (
+        // Comment to task: nothing is made until it is saved; its comment then shows the new task's number.
+        <div onClick={(e) => e.stopPropagation()}>
+          <TaskFormDialog
+            fromComment={fromComment}
+            defaultProjectId={fromComment.projectId}
+            onClose={() => setFromComment(null)}
+            onCreated={() => {
+              void queryClient.invalidateQueries({ queryKey: ['comments', taskId] });
+              refreshTaskViews();
+            }}
+          />
         </div>
       ) : null}
       {reminding && taskQ.data ? (

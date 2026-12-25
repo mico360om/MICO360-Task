@@ -30,6 +30,7 @@ import { AttachmentsSection, type DrawerAttachment, type LoadOfficePreview, type
 import { DependenciesSection, type DrawerDependencies, type DrawerTaskRef } from './task-drawer/dependencies';
 import { ExportMenu, MoreActionsMenu, WatchButton } from './task-drawer/menus';
 import { DuplicateLinks } from './task-drawer/duplicate-links';
+import { FromCommentLink } from './task-drawer/comment-task-links';
 import { ShortcutHint, useShortcut, useShortcutHint, useShortcutSettings } from './shortcuts/ShortcutProvider';
 import { t } from '../lib/i18n';
 import { tParts } from './i18n/fill';
@@ -170,6 +171,8 @@ export interface TaskDrawerProps {
   onToggleWatch?: () => void;
   /** 1.25.0: the person's bookmarks on this task and its comments (Bookmark in the header and beside Reply). */
   bookmarks?: TaskBookmarks;
+  /** Comment to task: open the New task form filled in from a comment (absent: the viewer can't add tasks to this project). */
+  onMakeTask?: (commentId: string) => void;
   /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
   focusCommentId?: string | null;
   /** Dec 2026 Smart reply (its switch on): a suggested answer to a comment, put in the reply box to edit. */
@@ -438,6 +441,7 @@ export function TaskDrawer({
   watcherCount,
   onToggleWatch,
   bookmarks,
+  onMakeTask,
   focusCommentId,
   onExport,
   onEdit,
@@ -773,11 +777,13 @@ export function TaskDrawer({
         <div className="mt-2">
           <InlineTitle title={task.title} onSave={saveField ? (title) => saveField({ title }) : undefined} />
         </div>
-        {inSeries || carried || task.meeting || task.duplicatedFrom || task.copies?.length ? (
+        {inSeries || carried || task.meeting || task.duplicatedFrom || task.copies?.length || task.fromComment ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {task.meeting ? <MeetingLink meeting={task.meeting} timeZone={timeZone} /> : null}
             {/* Duplicate Task: the task it was copied from, and its copies (only those the reader may open). */}
             <DuplicateLinks from={task.duplicatedFrom} copies={task.copies} />
+            {/* Comment to task: the task whose comment it was made from (only for whoever may open it). */}
+            {task.fromComment ? <FromCommentLink from={task.fromComment} /> : null}
             {task.recurrenceRule ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">{Icon.repeat}{recurrenceSummary(task.recurrenceRule)}</span>
             ) : inSeries ? (
@@ -877,7 +883,7 @@ export function TaskDrawer({
             />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-3">
-            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} bookmarks={bookmarks ? { isBookmarked: bookmarks.isCommentBookmarked, toggle: bookmarks.toggleComment } : undefined} focusCommentId={focusCommentId} onSuggestReply={onSuggestReply} />
+            <CommentsSection comments={comments} loaded={commentsLoaded} me={me} people={mentionable} onAdd={onAddComment} onEdit={onEditComment} onDelete={onDeleteComment} onReply={onReplyComment} onMakeTask={onMakeTask} bookmarks={bookmarks ? { isBookmarked: bookmarks.isCommentBookmarked, toggle: bookmarks.toggleComment } : undefined} focusCommentId={focusCommentId} onSuggestReply={onSuggestReply} />
           </div>
           {phone ? <div className="flex min-w-0 flex-col gap-5">{sideParts}</div> : null}
           {activity.length > 0 ? (

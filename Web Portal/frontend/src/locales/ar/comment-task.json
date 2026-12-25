@@ -1,0 +1,17 @@
+{
+  "Make a task": "إنشاء مهمة",
+  "Make a task from comment by {name}": "إنشاء مهمة من تعليق {name}",
+  "Task: {keys}": "المهمة: {keys}",
+  "Tasks: {keys}": "المهام: {keys}",
+  "Open {key}, a task made from this comment": "فتح {key}، وهي مهمة أُنشئت من هذا التعليق",
+  "From a comment on {key}": "من تعليق على {key}",
+  "Open {key}, the task with the comment this was made from": "فتح {key}، المهمة التي فيها التعليق الذي أُنشئت منه هذه المهمة",
+  "The comment is on {key}, in another project, so the new task won’t be linked to it.": "التعليق على {key} في مشروع آخر، لذا لن تُربط المهمة الجديدة به.",
+  "The new task won’t be linked to the comment.": "لن تُربط المهمة الجديدة بالتعليق.",
+  "{reason} Save again to create the task without the link to it.": "{reason} احفظ مرة أخرى لإنشاء المهمة بدون ربطها به.",
+  "You’re offline. Making a task from a comment needs the connection. Try again when you’re connected.": "أنت غير متصل بالإنترنت. إنشاء مهمة من تعليق يحتاج إلى الاتصال. حاول مرة أخرى عندما تتصل.",
+  "made a task from a comment": "أنشأ مهمة من تعليق",
+  "made task {key} from a comment": "أنشأ المهمة {key} من تعليق",
+  "made this task from a comment on another task": "أنشأ هذه المهمة من تعليق على مهمة أخرى",
+  "made this task from a comment on {key}": "أنشأ هذه المهمة من تعليق على {key}"
+}

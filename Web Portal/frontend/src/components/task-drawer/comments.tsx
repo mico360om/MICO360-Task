@@ -11,6 +11,7 @@ import { COMMENTS_PAGE, newestFirst, scrolledPast, scrollToListTop, type Pending
 import { NewCommentsButton } from '../comments/NewCommentsButton';
 import { useCommentArrivals } from '../../hooks/useCommentArrivals';
 import { BookmarkIcon } from '../bookmarks/TaskBookmarks';
+import { CommentTaskLinks, MakeTaskIcon } from './comment-task-links';
 import { markFound } from '../../lib/useFoundAnchor';
 import { usePendingComments } from '../../hooks/usePendingComments';
 import { NeedsInternet } from '../offline/NeedsInternet';
@@ -52,6 +53,8 @@ export interface DrawerComment {
   clientVisible?: boolean;
   /** 1.23.1: it came with a task merged into this one ("from MICO-14"). */
   fromKey?: string | null;
+  /** Comment to task: the tasks made from it that the viewer can open. */
+  tasks?: { id: string; key: string }[];
 }
 
 /**
@@ -244,6 +247,7 @@ function CommentItem({
   fresh = false,
   hasReplies = false,
   bookmarks,
+  onMakeTask,
 }: {
   comment: DrawerComment;
   people: MentionPerson[];
@@ -255,6 +259,8 @@ function CommentItem({
   hasReplies?: boolean;
   /** 1.25.0: the person's bookmarks on this task's comments. */
   bookmarks?: CommentBookmarks;
+  /** Comment to task: open the New task form filled in from this comment (absent: the viewer can't add tasks here). */
+  onMakeTask?: (commentId: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
@@ -391,7 +397,8 @@ function CommentItem({
             </div>
           )}
         </div>
-        {onReply || bookmarks ? (
+        {c.tasks?.length ? <CommentTaskLinks tasks={c.tasks} /> : null}
+        {onReply || bookmarks || onMakeTask ? (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {onReply ? (
               <button type="button" onClick={onReply} aria-label={tx('Reply to {name}', { name: author })} className={`inline-flex items-center gap-1 ${smallButton}`}>
@@ -408,6 +415,13 @@ function CommentItem({
               >
                 <BookmarkIcon filled={bookmarked} size={12} />
                 {bookmarked ? tx('Bookmarked') : tx('Bookmark')}
+              </button>
+            ) : null}
+            {/* Not on a comment still waiting to be sent: the server doesn't have it yet. */}
+            {onMakeTask && !c.waiting ? (
+              <button type="button" onClick={() => onMakeTask(c.id)} aria-label={tx('Make a task from comment by {name}', { name: author })} className={`inline-flex items-center gap-1 ${smallButton}`}>
+                <MakeTaskIcon />
+                {tx('Make a task')}
               </button>
             ) : null}
           </div>
@@ -508,6 +522,7 @@ function ThreadItem({
   fresh,
   newReply,
   bookmarks,
+  onMakeTask,
   onSuggestReply,
 }: {
   thread: CommentThread;
@@ -518,6 +533,7 @@ function ThreadItem({
   fresh: Set<string>;
   newReply: boolean;
   bookmarks?: CommentBookmarks;
+  onMakeTask?: (commentId: string) => void;
   onSuggestReply?: (commentId: string) => Promise<{ text: string | null; note: string | null }>;
 }) {
   const { comment: root, replies, deleted } = thread;
@@ -533,7 +549,7 @@ function ThreadItem({
       {deleted ? (
         <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-3 py-2 text-sm italic text-ink-3">{tx('Comment deleted')}</p>
       ) : (
-        <CommentItem comment={root} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(root)} fresh={fresh.has(root.id)} hasReplies={replies.length > 0} bookmarks={bookmarks} />
+        <CommentItem comment={root} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(root)} fresh={fresh.has(root.id)} hasReplies={replies.length > 0} bookmarks={bookmarks} onMakeTask={onMakeTask} />
       )}
       {newReply ? (
         <span className="ms-11 mt-1 self-start rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">{tx('New reply')}</span>
@@ -544,7 +560,7 @@ function ThreadItem({
             <ul aria-label={repliesLabel} className="flex flex-col gap-2">
               {replies.map((r) => (
                 <li key={r.id}>
-                  <CommentItem comment={r} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(r)} fresh={fresh.has(r.id)} bookmarks={bookmarks} />
+                  <CommentItem comment={r} people={people} onEdit={onEdit} onDelete={onDelete} onReply={startReply(r)} fresh={fresh.has(r.id)} bookmarks={bookmarks} onMakeTask={onMakeTask} />
                 </li>
               ))}
             </ul>
@@ -586,6 +602,7 @@ export function CommentsSection({
   onDelete,
   onReply,
   bookmarks,
+  onMakeTask,
   focusCommentId,
   onSuggestReply,
 }: {
@@ -603,6 +620,8 @@ export function CommentsSection({
   onReply?: ReplyToComment;
   /** 1.25.0: the person's bookmarks on these comments (Bookmark beside Reply). */
   bookmarks?: CommentBookmarks;
+  /** Comment to task: "Make a task" beside Reply and Bookmark (absent: the viewer can't add tasks to this project). */
+  onMakeTask?: (commentId: string) => void;
   /** 1.25.0: opened at a comment (…&comment=<id>): it is shown, brought into view and marked. */
   focusCommentId?: string | null;
   /** Dec 2026 Smart reply (its switch on): a suggested answer to a comment, for the reply box. */
@@ -756,6 +775,7 @@ export function CommentsSection({
             <ThreadItem
               key={t.comment.id}
               bookmarks={bookmarks}
+              onMakeTask={onMakeTask}
               thread={t}
               people={people}
               onEdit={onEdit}

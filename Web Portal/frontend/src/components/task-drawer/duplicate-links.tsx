@@ -12,7 +12,8 @@ import { tParts } from '../i18n/fill';
  * do). The server names only tasks the reader may open, so a hidden one never shows here.
  */
 
-const CHIP = 'inline-block max-w-full rounded-2xl bg-ground px-2 py-0.5 text-xs font-medium leading-6 text-ink-2 touch-wide:py-0';
+/** The small rounded line these references share (the comment-to-task ones too: comment-task-links.tsx). */
+export const CHIP = 'inline-block max-w-full rounded-2xl bg-ground px-2 py-0.5 text-xs font-medium leading-6 text-ink-2 touch-wide:py-0';
 const LINK = `inline-flex min-h-6 items-center rounded px-0.5 align-middle font-semibold text-brand underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${TOUCH_TALL}`;
 
 const CopyIcon = () => (
@@ -22,30 +23,32 @@ const CopyIcon = () => (
   </svg>
 );
 
-/** A link opening a task in the app's task panel; outside the app's pages, a plain address. */
-function TaskLink({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+/** A link opening a task in the app's task panel (`comment`: at that comment); outside the app's pages, a plain address. */
+export function TaskLink({ id, label, comment, children }: { id: string; label: string; comment?: string | null; children: ReactNode }) {
   return useInRouterContext() ? (
-    <RoutedTaskLink id={id} label={label}>
+    <RoutedTaskLink id={id} label={label} comment={comment}>
       {children}
     </RoutedTaskLink>
   ) : (
-    <a href={`?task=${encodeURIComponent(id)}`} aria-label={label} className={LINK}>
+    <a href={`?task=${encodeURIComponent(id)}${comment ? `&comment=${encodeURIComponent(comment)}` : ''}`} aria-label={label} className={LINK}>
       {children}
     </a>
   );
 }
 
-function RoutedTaskLink({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function RoutedTaskLink({ id, label, comment, children }: { id: string; label: string; comment?: string | null; children: ReactNode }) {
   const openTask = useOpenTask();
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
   params.set('task', id);
   params.delete('item');
+  if (comment) params.set('comment', comment);
+  else params.delete('comment');
   const open = (e: MouseEvent) => {
     // A new tab or window (Ctrl/⌘-click, middle click) gets the address; a plain click opens it here.
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    openTask(id);
+    openTask(id, undefined, comment ? { comment } : undefined);
   };
   return (
     <a href={`${pathname}?${params.toString()}`} onClick={open} aria-label={label} className={LINK}>

@@ -21,6 +21,8 @@ export interface ApiComment {
   clientAuthor?: { name: string; organisation: string | null } | null;
   /** Automatic rules (15 Dec 2026): added by this rule — shown as "Automatic rule: <name>". */
   byRule?: string | null;
+  /** Comment to task (25 Dec 2026): the tasks made from it that the reader can open, oldest first (absent: none). */
+  tasks?: { id: string; key: string }[];
 }
 
 /** A reply: the comment it answers, and (a client's comment only) whether the client sees it — and is emailed. */

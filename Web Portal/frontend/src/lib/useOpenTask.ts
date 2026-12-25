@@ -9,13 +9,13 @@ import { useTaskSteps } from './task-steps';
  *
  * `list` (1.22): the tasks it was opened among, in the order shown, so the panel's Previous / Next
  * step through them; without one the panel shows no steps. `at.item` (1.23.3): open it at one of its
- * checklist items.
+ * checklist items; `at.comment`: at one of its comments.
  */
-export function useOpenTask(): (taskId: string, list?: string[], at?: { item?: string }) => void {
+export function useOpenTask(): (taskId: string, list?: string[], at?: { item?: string; comment?: string }) => void {
   const [, setParams] = useSearchParams();
   const { pathname } = useLocation();
   return useCallback(
-    (taskId: string, list?: string[], at?: { item?: string }) => {
+    (taskId: string, list?: string[], at?: { item?: string; comment?: string }) => {
       useTaskSteps.getState().open(list ?? null, pathname);
       setParams((prev) => {
         const next = new URLSearchParams(prev);
@@ -23,6 +23,9 @@ export function useOpenTask(): (taskId: string, list?: string[], at?: { item?: s
         // 1.23.3: at one of its checklist items (the panel opens its parents and marks it).
         if (at?.item) next.set('item', at.item);
         else next.delete('item');
+        // 1.25.0: at one of its comments (brought into view and marked).
+        if (at?.comment) next.set('comment', at.comment);
+        else next.delete('comment');
         return next;
       });
     },
