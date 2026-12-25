@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.55.1] - 2026-12-25
+
 ### Improvements
 - **Room approvals:** “Approve all” now asks “Are you sure?” first and says how many bookings it approves. The texts about room approval now say that managers approve too, not only administrators.
 - **Room door screens:** the button that ends a booking is called “End now” everywhere on the website, also in the room settings and on the page a QR code opens (it was “End early” in some places).
