@@ -77,7 +77,7 @@ export const gettingStartedGuides: StarterLesson[] = [
     steps: [
       {
         title: 'Install on this device',
-        body: '<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s own install window opens, or you see the steps for your browser. On the card, <strong>Remind Me Later</strong> asks again another day and <strong>Dismiss</strong> stops the card on this device.</p>',
+        body: '<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s install window or the steps open. <strong>Remind Me Later</strong> asks again another day; <strong>Dismiss</strong> stops the card.</p>',
       },
       {
         title: 'On an iPhone or iPad',

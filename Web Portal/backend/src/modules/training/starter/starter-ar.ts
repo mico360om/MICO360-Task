@@ -1939,8 +1939,8 @@ export const STARTER_AR: Record<string, string> = {
     "<p>افتح التطبيق المثبّت مرة واحدة مع وجود الإنترنت، ليتمكن من إنشاء نسخته.</p>",
   "Install on this device":
     "ثبّت على هذا الجهاز",
-  "<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s own install window opens, or you see the steps for your browser. On the card, <strong>Remind Me Later</strong> asks again another day and <strong>Dismiss</strong> stops the card on this device.</p>":
-    "<p>افتح قائمة الحساب وانقر <strong>تثبيت التطبيق</strong>. أو انتظر البطاقة الصغيرة <strong>ثبّت MICO360 Tasks</strong> في الزاوية وانقر <strong>ثبّت الآن</strong>. تُفتح نافذة التثبيت الخاصة بمتصفحك، أو تظهر لك خطوات متصفحك. وفي البطاقة، يذكّرك <strong>ذكّرني لاحقًا</strong> في يوم آخر، ويوقف <strong>إخفاء</strong> ظهور البطاقة على هذا الجهاز.</p>",
+  "<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s install window or the steps open. <strong>Remind Me Later</strong> asks again another day; <strong>Dismiss</strong> stops the card.</p>":
+    "<p>افتح قائمة الحساب وانقر <strong>تثبيت التطبيق</strong>. أو انتظر البطاقة الصغيرة <strong>ثبّت MICO360 Tasks</strong> في الزاوية وانقر <strong>ثبّت الآن</strong>. تُفتح نافذة التثبيت في متصفحك أو الخطوات. يذكّرك <strong>ذكّرني لاحقًا</strong> في يوم آخر، ويوقف <strong>إخفاء</strong> ظهور البطاقة.</p>",
   "On an iPhone or iPad":
     "على iPhone أو iPad",
   "<p>In Safari, open the account menu and tap <strong>Install App</strong>. A guide opens: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Tap <strong>Done</strong>. The app asks you to sign in once, because it keeps its own sign-in, apart from Safari.</p>":
