@@ -35,9 +35,9 @@ type TagRelation = { tag: { id: string; name: string; color: string } };
 type AssigneeRelation = { user: { id: string; username: string; firstName: string | null; lastName: string | null; avatarUrl: string | null } };
 // 1.23.1: a merged task's merge columns aren't read here (merged tasks aren't live tasks), nor the
 // Recycle Bin's (deleted tasks aren't live tasks either). Duplicate Task: nor the task a copy was made
-// from (single-task details read it on their own; never list rows). Notification & Scheduling: nor the
+// from, nor the comment a task was made from (single-task details read them on their own; never list rows). Notification & Scheduling: nor the
 // task's own reminder schedule (read by its own route).
-type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' | 'mergedById' | 'mergeId' | 'deletedById' | 'binExpiresAt' | 'deleteBatchId' | 'duplicatedFromId' | 'reminderScheduleId' | 'clientId' | 'superUrgentAt' | 'superUrgentById' | 'readyNoticeAt'> & {
+type EnrichedTask = Omit<Task, 'carryForwardLog' | 'mergedIntoId' | 'mergedAt' | 'mergedById' | 'mergeId' | 'deletedById' | 'binExpiresAt' | 'deleteBatchId' | 'duplicatedFromId' | 'sourceCommentId' | 'reminderScheduleId' | 'clientId' | 'superUrgentAt' | 'superUrgentById' | 'readyNoticeAt'> & {
   /** Absent on list rows — the carry-forward history is only returned for a single task. */
   carryForwardLog?: Prisma.JsonValue;
   /** Its old keys (a single task only). */
@@ -420,6 +420,7 @@ export function createPrismaTaskRepository(prisma: PrismaClient): TaskRepository
             approvedAt: data.approvedAt ?? undefined,
             approvedById: data.approvedById ?? undefined,
             duplicatedFromId: data.duplicatedFromId ?? undefined,
+            sourceCommentId: data.sourceCommentId ?? undefined,
             // Offline app: the id the installed app gave it, and when it was made offline.
             ...(data.clientId ? { clientId: data.clientId } : {}),
             ...(data.createdAt ? { createdAt: data.createdAt } : {}),

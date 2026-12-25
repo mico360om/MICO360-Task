@@ -29,6 +29,8 @@ import { isMonthKey } from './board-month';
 import { inMonth, monthWindow } from './month-list';
 import type { GuestService } from '../guests/guest-service';
 import type { CategoryService } from '../categories/category-service';
+import { noteActivity, type RecordTaskActivity } from '../activity/task-activity';
+import { checkSourceComment, type CommentTaskLinks } from './comment-tasks';
 import { calendarRows, summaryRows } from './task-summary-view';
 
 const priorityEnum = z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT', 'SUPER_URGENT']);
@@ -161,6 +163,12 @@ export const createSchema = z.object({
   needsApproval: z.boolean().optional(),
 });
 
+/**
+ * POST /tasks: the form's fields, and the comment the task is made from ("Make a task" under a comment). Its own schema:
+ * Duplicate reads `createSchema`, and a copy never takes the link.
+ */
+const newTaskSchema = createSchema.extend({ sourceCommentId: idString.optional() });
+
 const updateSchema = z.object({
   title: requiredText.optional(),
   description: longText.nullable().optional(),
@@ -267,6 +275,10 @@ export interface TaskRouteDeps {
   mergedFrom?: (taskId: string) => Promise<{ id: string; key: string; mergeId: string }[]>;
   /** Duplicate Task: the task this one was copied from, and its own copies (live tasks; additive `duplicatedFrom`, `copies`). */
   duplicateLinks?: (taskId: string) => Promise<DuplicateLinks>;
+  /** Comment to task: the comment a task was made from (POST checks it; details name its task as `fromComment`). */
+  commentTasks?: CommentTaskLinks;
+  /** Comment to task: a line in both tasks' history. */
+  recordActivity?: RecordTaskActivity;
   /** Starred items: the caller's own starred tasks they can open now (GET /tasks?starred=true). */
   starredTaskIds?: (viewer: { id: string; roles: string[] }) => Promise<string[]>;
   /** 1.23.3: dated checklist items for the calendar, in the caller's scope (see prisma-checklist-queries). */
@@ -612,6 +624,12 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     return { duplicatedFrom: from, copies: links.copies.filter((_, i) => shown[i]) };
   }
 
+  /** Comment to task: "From a comment on MICO-12" — only for a reader who may open that task. */
+  async function fromCommentFor(req: FastifyRequest, taskId: string) {
+    const from = await deps.commentTasks!.origin(taskId);
+    return { fromComment: from && (await assertTaskView(req, from.id).catch(() => false)) ? from : null };
+  }
+
   app.get('/tasks/:id', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await assertTaskView(req, id))) return deletedOrNotFound(req, reply, id);
@@ -629,20 +647,30 @@ export async function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDe
     const inSeries = Boolean(task.recurrenceRule || task.recurrenceParentId);
     const series = inSeries && deps.seriesSize ? { seriesSize: await deps.seriesSize(task.recurrenceParentId ?? task.id) } : {};
     const duplicates = deps.duplicateLinks ? await duplicateLinksFor(req, task.id) : {};
-    return { data: { ...task, meeting: await meetingLinkOf(req, task.meetingId ?? null), inspectionForm, ...approval, canDelete, canDeleteSeries, ...merged, ...notice, ...series, ...duplicates } };
+    const fromComment = deps.commentTasks ? await fromCommentFor(req, task.id) : {};
+    return { data: { ...task, meeting: await meetingLinkOf(req, task.meetingId ?? null), inspectionForm, ...approval, canDelete, canDeleteSeries, ...merged, ...notice, ...series, ...duplicates, ...fromComment } };
   });
 
   // A new task: the shared pipeline (task-create.ts) — the project scope, then tags, contacts and
   // assignees checked before the task, its tags, assignees and contacts are written in one go.
   // Offline app: a repeat of a create (same X-Client-Id, same person) answers the task the first send made, 200.
   app.post('/tasks', { preHandler: guard.authenticate }, async (req, reply) => {
-    const body = createSchema.parse(req.body);
+    const { sourceCommentId, ...body } = newTaskSchema.parse(req.body);
     const clientId = clientIdOf(req);
     const first = clientId ? await taskService.findByClientId(req.user!.id, clientId) : null;
     if (first) return answerRepeat(req, reply, first);
     const offline = offlineStampOf(req, deps.offlineSecret);
+    // Make a task: the comment is checked before anything is written.
+    const source = sourceCommentId && deps.commentTasks ? await checkSourceComment(deps.commentTasks, (id) => assertTaskView(req, id), sourceCommentId, body.projectId) : null;
     try {
-      const data = await createNewTask(newTaskPipeline(deps), { id: req.user!.id, roles: req.user!.roles ?? [] }, body, { ...(clientId ? { clientId } : {}), ...(offline ? { offline } : {}) });
+      const data = await createNewTask(newTaskPipeline(deps), { id: req.user!.id, roles: req.user!.roles ?? [] }, body, { ...(source ? { sourceCommentId: source.id } : {}), ...(clientId ? { clientId } : {}), ...(offline ? { offline } : {}) });
+      if (source) {
+        // A line in both histories, and the comment's open task panels read its links again. No notices of its own.
+        const userId = req.user!.id;
+        await noteActivity(deps.recordActivity, { taskId: data.id, userId, action: 'FROM_COMMENT', meta: { fromTaskId: source.taskId, fromKey: source.taskKey, commentId: source.id } });
+        await noteActivity(deps.recordActivity, { taskId: source.taskId, userId, action: 'COMMENT_TO_TASK', meta: { madeTaskId: data.id, madeKey: data.key, commentId: source.id } });
+        deps.broadcast?.(data.projectId, 'comment:updated', { taskId: source.taskId, id: source.id });
+      }
       return reply.status(201).send({ data });
     } catch (err) {
       if (err instanceof RepeatedCreateError) return answerRepeat(req, reply, err.existing as TaskRecord);

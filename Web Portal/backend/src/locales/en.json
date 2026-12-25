@@ -1813,6 +1813,8 @@
   "The code {code} is already used by another project (or a deleted one).": "The code {code} is already used by another project (or a deleted one).",
   "The code ran out. Scan the door screen again.": "The code ran out. Scan the door screen again.",
   "The columns changed since this list was opened. Reload and try again.": "The columns changed since this list was opened. Reload and try again.",
+  "The comment is in another project, so the new task can’t be linked to it.": "The comment is in another project, so the new task can’t be linked to it.",
+  "The comment was deleted, or you can’t open it any more.": "The comment was deleted, or you can’t open it any more.",
   "The company Managers option is only for one company’s report.": "The company Managers option is only for one company’s report.",
   "The copy changed while it was read. Try again.": "The copy changed while it was read. Try again.",
   "The database \"{name}\" doesn't exist, and it couldn't be made here. Create an empty database with that name first (on Hostinger: hPanel → Databases → MySQL Databases), then run this again.": "The database \"{name}\" doesn't exist, and it couldn't be made here. Create an empty database with that name first (on Hostinger: hPanel → Databases → MySQL Databases), then run this again.",

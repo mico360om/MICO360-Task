@@ -124,6 +124,7 @@ import {
 import { createAttachmentService } from './modules/tasks/attachment-service';
 import { createTaskDuplicateService } from './modules/tasks/task-duplicate';
 import { createPrismaTaskDuplicateSource } from './modules/tasks/prisma-task-duplicate-source';
+import { createPrismaCommentTaskLinks } from './modules/tasks/prisma-comment-tasks';
 import { createTaskRemindService } from './modules/tasks/task-remind-service';
 import { createPrismaRemindFacts } from './modules/tasks/task-remind-prisma';
 import { createImageShrinker } from './lib/image-shrink';
@@ -4294,6 +4295,7 @@ async function main(): Promise<void> {
     taskDuplicateService,
     taskRemindService,
     duplicateLinks: (taskId) => duplicateSource.links(taskId),
+    commentTasks: createPrismaCommentTaskLinks(prisma), // "Make a task" under a comment
     carryForwardService,
     assigneeService,
     watcherService,

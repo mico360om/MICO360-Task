@@ -7,6 +7,7 @@ import { idString, longText } from './validation';
 import { offlineStampOf } from '../offline/offline-context';
 import { clientIdOf, RepeatedCreateError } from '../offline/client-id';
 import { EditConflictError, nameClashes } from '../offline/clash';
+import { madeTasksFor, type CommentTaskLinks } from './comment-tasks';
 
 const commentBody = longText.refine((s) => s.trim().length > 0, { message: 'A comment cannot be empty.' });
 /** `base` (offline app): the text the person saw — edited since, the edit clashes (409 EDIT_CONFLICT). */
@@ -28,6 +29,8 @@ export interface CommentRouteDeps {
   recordActivity?: RecordTaskActivity;
   /** People's names (a clash says who edited the comment). */
   namesOf?: (userIds: string[]) => Promise<Map<string, string>>;
+  /** Comment to task: the tasks made from these comments (each comment's `tasks`, only those the reader may open). */
+  commentTasks?: Pick<CommentTaskLinks, 'made'>;
 }
 
 export async function registerCommentRoutes(app: FastifyInstance, deps: CommentRouteDeps): Promise<void> {
@@ -45,7 +48,9 @@ export async function registerCommentRoutes(app: FastifyInstance, deps: CommentR
   app.get('/tasks/:id/comments', { preHandler: guard.authenticate }, async (req, reply) => {
     const { id } = req.params as { id: string };
     if (!(await canView(req, id))) return reply.status(403).send(denied);
-    return { data: await commentService.listComments(id) };
+    const comments = await commentService.listComments(id);
+    const made = deps.commentTasks ? await madeTasksFor(await deps.commentTasks.made(id), (taskId) => canView(req, taskId)) : null;
+    return { data: made?.size ? comments.map((c) => (made.has(c.id) ? { ...c, tasks: made.get(c.id) } : c)) : comments };
   });
 
   // The people an @mention in this task's comments would notify (its project's audience).

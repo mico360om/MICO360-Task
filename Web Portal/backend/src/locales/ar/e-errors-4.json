@@ -215,5 +215,7 @@
   "There is no settings file at {path}.": "لا يوجد ملف إعدادات في {path}.",
   "Usage: backup:create [--env-file <settings file>]": "الاستخدام: backup:create [--env-file <settings file>]",
   "\"{target}\" is the database the app uses now. Restore into a new database instead (see docs/BACKUPS.md), or add --force to replace it.": "\"{target}\" هي قاعدة البيانات التي يستخدمها التطبيق حاليًا. استعد إلى قاعدة بيانات جديدة بدلًا من ذلك (راجع docs/BACKUPS.md)، أو أضف --force لاستبدالها.",
-  "Earlier tasks aren’t finished yet.": "لم تنتهِ المهام السابقة بعد."
+  "Earlier tasks aren’t finished yet.": "لم تنتهِ المهام السابقة بعد.",
+  "The comment was deleted, or you can’t open it any more.": "حُذف التعليق، أو لم يعد بإمكانك فتحه.",
+  "The comment is in another project, so the new task can’t be linked to it.": "التعليق في مشروع آخر، لذا لا يمكن ربط المهمة الجديدة به."
 }

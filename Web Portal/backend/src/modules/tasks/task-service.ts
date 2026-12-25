@@ -82,6 +82,8 @@ export interface NewTask {
   needsApproval?: boolean;
   /** Duplicate Task: the task this one is a copy of (task-duplicate.ts). */
   duplicatedFromId?: string | null;
+  /** Comment to task: the comment it is made from (checked by POST /tasks, comment-tasks.ts). */
+  sourceCommentId?: string | null;
   /**
    * SMS alerts: a copy keeps its original's Super Urgent with no extra check (design §3; Duplicate only, never from a
    * request). Not saved.

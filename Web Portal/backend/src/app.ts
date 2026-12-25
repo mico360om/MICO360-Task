@@ -366,6 +366,8 @@ export interface AppDeps extends AuthRouteDeps {
   duplicatesPerMinute?: number;
   /** Duplicate Task: the task a copy was made from, and an original's copies (a task's details; each shown only to whoever may open it). */
   duplicateLinks?: (taskId: string) => Promise<DuplicateLinks>;
+  /** Comment to task: the comment a task was made from, and the tasks made from a task's comments. */
+  commentTasks?: import('./modules/tasks/comment-tasks').CommentTaskLinks;
   carryForwardService?: import('./modules/tasks/carry-forward-service').CarryForwardService;
   assigneeService?: AssigneeService;
   watcherService?: WatcherService;
@@ -1256,6 +1258,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           mergedFrom: deps.taskMergeService ? (id) => deps.taskMergeService!.mergedInto(id) : undefined,
           // Duplicate Task: "Duplicated from MSSP-34" and "Copies: …" (only those the reader may open).
           duplicateLinks: deps.duplicateLinks,
+          // Comment to task: "From a comment on …", and a line in both tasks' history.
+          commentTasks: deps.commentTasks,
+          recordActivity: deps.recordTaskActivity,
           checklistDue: deps.checklistDue,
           starredTaskIds: deps.stars ? (viewer) => deps.stars!.taskIds(viewer) : undefined, // the "Starred" filter
           calendarExtras: deps.calendarExtras,
@@ -1446,6 +1451,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
             : undefined,
           canViewTask,
           recordActivity: deps.recordTaskActivity,
+          commentTasks: deps.commentTasks, // each comment's "Task: MICO-40"
         });
       }
       if (deps.chatService) {

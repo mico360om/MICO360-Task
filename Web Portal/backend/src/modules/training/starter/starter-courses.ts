@@ -40,8 +40,9 @@ import * as rev11 from './starter-rev11';
  * a lesson of its own for administrators.
  * 13 (25 Dec 2026): the install steps name the new install card (words only).
  * 14 (25 Dec 2026): the names on the site: End now at a room's door, See today's birthdays on the Dashboard (words only).
+ * 15 (25 Dec 2026): Make a task from a comment (a sentence in “Write a comment”).
  */
-export const STARTER_REVISION = 14;
+export const STARTER_REVISION = 15;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -287,7 +288,7 @@ const tasks: StarterLesson[] = [
       },
       {
         title: 'Write a comment',
-        body: '<p>Type in the comment box and click <strong>Comment</strong> (or press <strong>Ctrl+Enter</strong>). Type <strong>@</strong> and a name to mention a colleague.</p>',
+        body: '<p>Type in the comment box and click <strong>Comment</strong> (or press <strong>Ctrl+Enter</strong>). Type <strong>@</strong> and a name to mention a colleague.</p><p>When a comment asks for something to be done, click <strong>Make a task</strong> under it: the New task form opens with the comment’s words filled in, ready to check and save.</p>',
         image: 'tasks-comment.webp',
         alt: 'The Comments box with a reply being typed, the Comment button, and a colleague’s earlier comment below it.',
       },

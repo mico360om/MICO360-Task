@@ -516,10 +516,15 @@ paths:
         Create a task. needsApproval left out: the project's "New tasks in this project need approval"
         decides. In a project with that setting, only whoever runs it (or an administrator) can create a
         task without approval — anyone else's needsApproval false is kept on.
+        sourceCommentId (optional): the comment the task is made from ("Make a task" under a comment). It
+        must be a comment the caller can open, not deleted, in the same project — otherwise 400
+        SOURCE_COMMENT and nothing is created. GET /tasks/{id} then answers fromComment { id, key,
+        commentId } and each comment of GET /tasks/{id}/comments its tasks [{ id, key }], only those the
+        reader can open.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/Task' } } }
-      responses: { '201': { description: Created } }
+      responses: { '201': { description: Created }, '400': { description: 'Invalid input, or SOURCE_COMMENT' } }
   /tasks/mine:
     get:
       summary: Tasks assigned to the current user

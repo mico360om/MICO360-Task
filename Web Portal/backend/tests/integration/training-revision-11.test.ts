@@ -162,8 +162,8 @@ afterAll(async () => {
 }, 120_000);
 
 describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)', () => {
-  it('the revision is 14 (revision 11, one more video lesson, then two changes of words), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
-    expect(STARTER_REVISION).toBe(14);
+  it('the revision is 15 (revision 11, one more video lesson, then three changes of words), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
+    expect(STARTER_REVISION).toBe(15);
     const [staff, client] = revision10();
     expect(staff!.modules!.map((m) => m.key)).toEqual(MODULES_10);
     expect([...staff!.lessons, ...client!.lessons].filter((l) => l.kind === 'VIDEO').map((l) => l.title)).toEqual(VIDEOS_10);

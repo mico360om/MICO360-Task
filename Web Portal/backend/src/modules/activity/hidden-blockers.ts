@@ -8,6 +8,8 @@
  * Duplicate Task: the same for its two lines — on a copy, the task it was duplicated from
  * (DUPLICATED_FROM); on the original, the copy made (DUPLICATED). A copy made in a project the reader
  * can't see reads "duplicated this task", without its number.
+ *
+ * Comment to task: the same — the task whose comment it was made from (FROM_COMMENT), the task made (COMMENT_TO_TASK).
  */
 
 /** The lines that name another task: where its id is, and what names it (dropped for a reader who can't open it). */
@@ -16,6 +18,8 @@ const LINKED: Readonly<Record<string, { idField: string; hidden: ReadonlySet<str
   BLOCKER_REMOVED: { idField: 'dependsOnTaskId', hidden: new Set(['dependsOnTaskId', 'key', 'title']) },
   DUPLICATED_FROM: { idField: 'fromTaskId', hidden: new Set(['fromTaskId', 'fromKey']) },
   DUPLICATED: { idField: 'copyTaskId', hidden: new Set(['copyTaskId', 'copyKey']) },
+  FROM_COMMENT: { idField: 'fromTaskId', hidden: new Set(['fromTaskId', 'fromKey', 'commentId']) },
+  COMMENT_TO_TASK: { idField: 'madeTaskId', hidden: new Set(['madeTaskId', 'madeKey']) },
 };
 /** The other tasks are checked this many at a time. */
 const CHECK_AT_ONCE = 10;

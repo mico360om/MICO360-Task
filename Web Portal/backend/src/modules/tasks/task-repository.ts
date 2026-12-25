@@ -152,6 +152,8 @@ export interface CreateTaskData {
   categoryIds?: string[];
   /** Duplicate Task: the task this one is a copy of (single-task details read it; never list payloads). */
   duplicatedFromId?: string | null;
+  /** Comment to task: the comment this one is made from (already checked; single-task details read it). */
+  sourceCommentId?: string | null;
   /** Offline app: the id the installed app gave it (unique per creator: ClientIdTakenError when taken). */
   clientId?: string | null;
   /** Offline app: when it was made offline (absent: now). */

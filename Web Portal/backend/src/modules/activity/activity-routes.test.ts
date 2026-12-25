@@ -197,6 +197,27 @@ describe('Activity routes — Duplicate Task: the other task’s number only for
   });
 });
 
+describe('Activity routes — Comment to task: the other task’s number only for someone who can open it', () => {
+  const rows: ActivityRecord[] = [
+    { id: 'm1', taskId: 't1', projectId: 'p1', userId: 'u2', action: 'COMMENT_TO_TASK', meta: { madeTaskId: 'open-task', madeKey: 'OPS-9', commentId: 'c1' }, createdAt: new Date() },
+    { id: 'm2', taskId: 't1', projectId: 'p1', userId: 'u2', action: 'COMMENT_TO_TASK', meta: { madeTaskId: 'hidden-task', madeKey: 'FIN-40', commentId: 'c1' }, createdAt: new Date() },
+    { id: 'm3', taskId: 't1', projectId: 'p1', userId: 'u2', action: 'FROM_COMMENT', meta: { fromTaskId: 'hidden-task', fromKey: 'FIN-3', commentId: 'c9' }, createdAt: new Date() },
+  ];
+  it('on both timelines', async () => {
+    const app = await buildApp({
+      authService: createAuthService({
+        users: { async findByIdentifier() { return null; }, async findById() { return null; }, async applyFailedAttempt() {}, async resetFailedAttempts() {} },
+        maxAttempts: 5,
+      }),
+      tokenService,
+      activityService: createActivityService({ activities: { ...activities, async listForTask() { return rows; } } }),
+      projectAccess: { ...projectAccess, async canViewTask(_u: string, _r: string[], taskId: string) { return taskId !== 'hidden-task'; } },
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/tasks/t1/activity', headers: await tokenFor('u1', ['EMPLOYEE']) });
+    expect(res.json().data.map((r: { meta: unknown }) => r.meta)).toEqual([{ madeTaskId: 'open-task', madeKey: 'OPS-9', commentId: 'c1' }, { commentId: 'c1' }, {}]);
+  });
+});
+
 describe('Activity routes — the calendar: changes per day, and one day’s changes (1.22)', () => {
   // Site time zone Asia/Muscat (UTC+4). u1 is on p1 only.
   const at = (iso: string) => new Date(iso);

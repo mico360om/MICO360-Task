@@ -16,7 +16,7 @@ export interface TaskActor {
 }
 
 /** The New task form's fields, as POST /tasks reads them (task-routes' createSchema, parsed). */
-export type NewTaskBody = Omit<NewTask, 'clientId' | 'offline' | 'createdById' | 'tagNames' | 'assigneeIds' | 'externalContacts' | 'guestLinks' | 'categoryIds' | 'boardDate' | 'recurrenceParentId' | 'meetingId' | 'duplicatedFromId' | 'id'> & {
+export type NewTaskBody = Omit<NewTask, 'clientId' | 'offline' | 'createdById' | 'tagNames' | 'assigneeIds' | 'externalContacts' | 'guestLinks' | 'categoryIds' | 'boardDate' | 'recurrenceParentId' | 'meetingId' | 'duplicatedFromId' | 'sourceCommentId' | 'id'> & {
   /** Tag names (find-or-create). */
   tags?: string[];
   /** Present (even `[]`) means exactly these; absent defaults to the project owner. */
@@ -62,9 +62,10 @@ export const NO_PROJECT_ACCESS = 'You do not have access to this project.';
  * the project's live boards hear it.
  *
  * `extra.duplicatedFromId`: Duplicate Task — the task it is a copy of (kept with it); `extra.superUrgentKept`: the copy
- * keeps its original's Super Urgent (no extra check).
+ * keeps its original's Super Urgent (no extra check). `extra.sourceCommentId`: Make a task — the comment it is made
+ * from, already checked (comment-tasks.ts).
  */
-export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string; clientId?: string; offline?: OfflineStamp; superUrgentKept?: boolean } = {}): Promise<CreatedTask> {
+export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: NewTaskBody, extra: { duplicatedFromId?: string; sourceCommentId?: string; clientId?: string; offline?: OfflineStamp; superUrgentKept?: boolean } = {}): Promise<CreatedTask> {
   const { tags, assigneeIds, boardDate, externalContacts: contactDrafts, guests: guestPicks, categoryIds, ...fields } = body;
   // Object-level authorization: a non-admin may only create tasks in projects they belong to.
   const allowed = await p.scopeOf(actor);
@@ -97,6 +98,7 @@ export async function createNewTask(p: NewTaskPipeline, actor: TaskActor, body: 
     ...(guestLinks.length ? { guestLinks } : {}),
     ...(categories.length ? { categoryIds: categories } : {}),
     ...(extra.duplicatedFromId ? { duplicatedFromId: extra.duplicatedFromId } : {}),
+    ...(extra.sourceCommentId ? { sourceCommentId: extra.sourceCommentId } : {}),
     // Offline app: the id the installed app gave it (a repeat answers the first task) and when it was made.
     ...(extra.clientId ? { clientId: extra.clientId } : {}),
     ...(extra.offline ? { offline: extra.offline } : {}),

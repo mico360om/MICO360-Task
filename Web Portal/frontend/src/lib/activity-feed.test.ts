@@ -462,6 +462,16 @@ describe('Duplicate Task in a task’s history', () => {
   });
 });
 
+describe('Comment to task in a task’s history', () => {
+  const line = (action: string, meta?: Record<string, unknown>) => buildTimeline([e('a1', action, 'Aisha Khan', 1, meta)])[0]!;
+  it('on the new task and on the one with the comment; a task the reader can’t open isn’t named', () => {
+    expect(line('FROM_COMMENT', { fromKey: 'ACME-1' })).toMatchObject({ kind: 'other', text: 'made this task from a comment on ACME-1' });
+    expect(line('FROM_COMMENT', {}).text).toBe('made this task from a comment on another task');
+    expect(line('COMMENT_TO_TASK', { madeKey: 'ACME-7' })).toMatchObject({ kind: 'other', text: 'made task ACME-7 from a comment' });
+    expect(line('COMMENT_TO_TASK').text).toBe('made a task from a comment');
+  });
+});
+
 describe('task dependencies: started before earlier tasks were finished (18 Dec 2026)', () => {
   const line = (meta: Record<string, unknown>) => buildTimeline([e('a1', 'STARTED_EARLY', 'Sara', 1, meta)])[0]!;
   it('names the earlier tasks', () => {

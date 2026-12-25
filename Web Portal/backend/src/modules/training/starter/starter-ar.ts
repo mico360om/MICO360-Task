@@ -262,8 +262,8 @@ export const STARTER_AR: Record<string, string> = {
     "قوائم التحقق في مهمة: الخطوة الأولى من ثلاث معلَّمة ومشطوبة، و«1/3 مكتملة» وشريط التقدم، وتحتها إضافة بند وإضافة قائمة تحقق.",
   "Write a comment":
     "اكتب تعليقًا",
-  "<p>Type in the comment box and click <strong>Comment</strong> (or press <strong>Ctrl+Enter</strong>). Type <strong>@</strong> and a name to mention a colleague.</p>":
-    "<p>اكتب في مربع التعليق وانقر <strong>تعليق</strong> (أو اضغط <strong>Ctrl+Enter</strong>). اكتب <strong>@</strong> ثم اسمًا للإشارة إلى زميل.</p>",
+  "<p>Type in the comment box and click <strong>Comment</strong> (or press <strong>Ctrl+Enter</strong>). Type <strong>@</strong> and a name to mention a colleague.</p><p>When a comment asks for something to be done, click <strong>Make a task</strong> under it: the New task form opens with the comment’s words filled in, ready to check and save.</p>":
+    "<p>اكتب في مربع التعليق وانقر <strong>تعليق</strong> (أو اضغط <strong>Ctrl+Enter</strong>). اكتب <strong>@</strong> ثم اسمًا للإشارة إلى زميل.</p><p>عندما يُطلب في تعليقٍ عملُ شيء، انقر <strong>إنشاء مهمة</strong> تحته: يُفتح نموذج المهمة الجديدة وفيه كلمات التعليق، جاهزًا للمراجعة والحفظ.</p>",
   "The Comments box with a reply being typed, the Comment button, and a colleague’s earlier comment below it.":
     "مربع التعليقات وفيه رد قيد الكتابة، وزر التعليق، وتعليق سابق لزميل تحته.",
   "Finish the task":
