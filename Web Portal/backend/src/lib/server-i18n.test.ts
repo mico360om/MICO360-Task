@@ -26,6 +26,21 @@ describe('server texts in a language (Arabic version, stage E)', () => {
     expect(translateParts('MICO-12 · Fix the door', 'ar')).toBe('MICO-12 · Fix the door');
   });
 
+  it('wording for t() is never matched against finished text (a task title keeps its words)', () => {
+    for (const title of ['Doors and windows', 'Pump service (paused)', 'Site visit on Monday', 'Order tiles, until Friday', 'Copy']) {
+      expect(translateText(title, 'ar')).toBe(title);
+      expect(describeText(title)).toBeNull();
+    }
+    expect(translator('ar').t('{names} and {last}', { names: 'A', last: 'B' })).toBe('A وB');
+    expect(translator('ar').plural(2, { one: 'left {count} comment', other: 'left {count} comments' })).toBe('ترك تعليقين');
+  });
+
+  it('contact, guest and template errors reach an Arabic reader in Arabic', () => {
+    expect(translateText('A phone number can have at most 40 characters.', 'ar')).toBe('يمكن أن يحتوي رقم الهاتف على 40 حرفًا كحد أقصى.');
+    expect(translateText('This guest is on another company’s list.', 'ar')).toBe('هذا الضيف في قائمة شركة أخرى.');
+    expect(translateText('Pick English or Arabic.', 'ar')).toBe('اختر الإنجليزية أو العربية.');
+  });
+
   it('every catalog file is loaded, and keeps its placeholders and plural forms', () => {
     const dir = path.resolve(__dirname, '../locales/ar');
     // The server texts' files (e-*); the exports' own catalog (f-*) is lib/export-i18n.ts's (1.42.0: both lanes share the folder).
