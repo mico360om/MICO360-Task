@@ -38,8 +38,9 @@ import * as rev11 from './starter-rev11';
  * certificates stay; the Appreciations guide moves from Admin settings into the new Appreciations module.
  * 12 (24 Dec 2026): the Management reports video is two — reading it stays where it was, and building and sending it is
  * a lesson of its own for administrators.
+ * 13 (25 Dec 2026): the install steps name the new install card (words only).
  */
-export const STARTER_REVISION = 12;
+export const STARTER_REVISION = 13;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';

@@ -1939,12 +1939,12 @@ export const STARTER_AR: Record<string, string> = {
     "<p>افتح التطبيق المثبّت مرة واحدة مع وجود الإنترنت، ليتمكن من إنشاء نسخته.</p>",
   "Install on this device":
     "ثبّت على هذا الجهاز",
-  "<p>On the Dashboard, find the card <strong>Install MICO360 Tasks on this device</strong> and click <strong>Install</strong>. Or open the account menu and click <strong>Install App</strong>. Your browser’s own install window opens. Both offers disappear once the app is installed.</p>":
-    "<p>في لوحة المعلومات ابحث عن بطاقة <strong>ثبّت MICO360 Tasks على هذا الجهاز</strong> وانقر <strong>تثبيت</strong>. أو افتح قائمة الحساب وانقر <strong>تثبيت التطبيق</strong>. تُفتح نافذة التثبيت الخاصة بمتصفحك. ويختفي العرضان بعد تثبيت التطبيق.</p>",
+  "<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s own install window opens, or you see the steps for your browser. On the card, <strong>Remind Me Later</strong> asks again another day and <strong>Dismiss</strong> stops the card on this device.</p>":
+    "<p>افتح قائمة الحساب وانقر <strong>تثبيت التطبيق</strong>. أو انتظر البطاقة الصغيرة <strong>ثبّت MICO360 Tasks</strong> في الزاوية وانقر <strong>ثبّت الآن</strong>. تُفتح نافذة التثبيت الخاصة بمتصفحك، أو تظهر لك خطوات متصفحك. وفي البطاقة، يذكّرك <strong>ذكّرني لاحقًا</strong> في يوم آخر، ويوقف <strong>إخفاء</strong> ظهور البطاقة على هذا الجهاز.</p>",
   "On an iPhone or iPad":
     "على iPhone أو iPad",
-  "<p>In Safari, tap <strong>Install</strong>. A guide opens: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Tap <strong>Done</strong>. The app asks you to sign in once, because it keeps its own sign-in, apart from Safari.</p>":
-    "<p>في Safari اضغط <strong>تثبيت</strong>. يُفتح دليل: اضغط <strong>مشاركة</strong> ثم <strong>إضافة إلى الشاشة الرئيسية</strong> ثم <strong>إضافة</strong>. اضغط <strong>تم</strong>. يطلب التطبيق تسجيل الدخول مرة واحدة، لأنه يحتفظ بتسجيل دخول خاص به، منفصل عن Safari.</p>",
+  "<p>In Safari, open the account menu and tap <strong>Install App</strong>. A guide opens: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Tap <strong>Done</strong>. The app asks you to sign in once, because it keeps its own sign-in, apart from Safari.</p>":
+    "<p>في Safari افتح قائمة الحساب واضغط <strong>تثبيت التطبيق</strong>. يُفتح دليل: اضغط <strong>مشاركة</strong> ثم <strong>إضافة إلى الشاشة الرئيسية</strong> ثم <strong>إضافة</strong>. اضغط <strong>تم</strong>. يطلب التطبيق تسجيل الدخول مرة واحدة، لأنه يحتفظ بتسجيل دخول خاص به، منفصل عن Safari.</p>",
   "Read with no internet":
     "اقرأ دون إنترنت",
   "<p>The installed app keeps a copy of your tasks, projects and meetings. With no internet you can still open My Tasks, the board, the calendar and Meetings. A browser tab does not work offline. If you don’t see this, ask your administrator.</p>":

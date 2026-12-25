@@ -77,11 +77,11 @@ export const gettingStartedGuides: StarterLesson[] = [
     steps: [
       {
         title: 'Install on this device',
-        body: '<p>On the Dashboard, find the card <strong>Install MICO360 Tasks on this device</strong> and click <strong>Install</strong>. Or open the account menu and click <strong>Install App</strong>. Your browser’s own install window opens. Both offers disappear once the app is installed.</p>',
+        body: '<p>Open the account menu and click <strong>Install App</strong>. Or wait for the small card <strong>Install MICO360 Tasks</strong> in the corner and click <strong>Install Now</strong>. Your browser’s own install window opens, or you see the steps for your browser. On the card, <strong>Remind Me Later</strong> asks again another day and <strong>Dismiss</strong> stops the card on this device.</p>',
       },
       {
         title: 'On an iPhone or iPad',
-        body: '<p>In Safari, tap <strong>Install</strong>. A guide opens: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Tap <strong>Done</strong>. The app asks you to sign in once, because it keeps its own sign-in, apart from Safari.</p>',
+        body: '<p>In Safari, open the account menu and tap <strong>Install App</strong>. A guide opens: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Tap <strong>Done</strong>. The app asks you to sign in once, because it keeps its own sign-in, apart from Safari.</p>',
       },
       {
         title: 'Read with no internet',
