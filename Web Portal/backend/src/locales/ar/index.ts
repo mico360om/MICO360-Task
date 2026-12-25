@@ -30,6 +30,8 @@ import security from './h-security.json';
 import usage from './h-usage.json';
 import backups from './h-backups.json';
 import ai from './i-ai.json';
+import activity from './g-activity.json';
+import errors5 from './e-errors-5.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -54,6 +56,14 @@ export const AR_FILES: Record<string, Catalog> = {
   'h-usage.json': usage as Catalog,
   'h-backups.json': backups as Catalog,
   'i-ai.json': ai as Catalog,
+  'g-activity.json': activity as Catalog,
+  'e-errors-5.json': errors5 as Catalog,
 };
+
+/**
+ * Pieces of wording that only t()/plural() look up (activity lines, repeat rules, button labels). A finished English
+ * sentence is never matched against them: "{names} and {last}" would fit any text with "and" in it, a task title too.
+ */
+export const AR_WORDING: Catalog = activity as Catalog;
 
 export const AR_CATALOG: Catalog = Object.assign({}, ...Object.values(AR_FILES)) as Catalog;

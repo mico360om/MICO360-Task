@@ -12,7 +12,7 @@
  * `describeText()` keeps the match itself (the key + its values) so a notice stored today is drawn tomorrow in its
  * reader's language — even after they switch languages.
  */
-import { AR_CATALOG } from '../locales/ar';
+import { AR_CATALOG, AR_WORDING } from '../locales/ar';
 import { createTranslator, interpolate, isLang, type Catalog, type Lang, type PluralCategory, type PluralForms, type Translator, type Vars } from './i18n-core';
 
 export type { Lang } from './i18n-core';
@@ -74,12 +74,15 @@ function compile(key: string): Pattern | null {
   return { key, prefix: parts[0]!, suffix: parts[parts.length - 1]!, re: new RegExp(src), names: uniqueNames, weight };
 }
 
+/** Is this key only wording for t()/plural(), never a finished sentence (locales/ar AR_WORDING)? */
+const wordingOnly = (key: string): boolean => Object.prototype.hasOwnProperty.call(AR_WORDING, key);
+
 const patternCache = new Map<Lang, Pattern[]>();
 function patterns(lang: Lang): Pattern[] {
   let list = patternCache.get(lang);
   if (!list) {
     list = Object.keys(CATALOGS[lang])
-      .filter((k) => !/^\w+\|/.test(k))
+      .filter((k) => !/^\w+\|/.test(k) && !wordingOnly(k))
       .map(compile)
       .filter((p): p is Pattern => p !== null)
       .sort((a, b) => b.weight - a.weight);
@@ -98,7 +101,7 @@ export interface DescribedText {
 export function describeText(english: string | null | undefined): DescribedText | null {
   if (!english) return null;
   const catalog = CATALOGS.ar;
-  if (Object.prototype.hasOwnProperty.call(catalog, english)) return { k: english };
+  if (Object.prototype.hasOwnProperty.call(catalog, english) && !wordingOnly(english)) return { k: english };
   for (const p of patterns('ar')) {
     if (!english.startsWith(p.prefix) || !english.endsWith(p.suffix)) continue;
     const m = p.re.exec(english);
