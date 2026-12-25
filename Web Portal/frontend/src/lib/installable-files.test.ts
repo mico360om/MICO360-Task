@@ -26,6 +26,8 @@ interface Manifest {
   background_color: string;
   icons: { src: string; sizes: string; type: string; purpose?: string }[];
   shortcuts: { name: string; url: string; icons?: { src: string }[] }[];
+  related_applications: { platform: string; url: string; id: string }[];
+  prefer_related_applications?: boolean;
 }
 
 describe('the web app manifest (public/manifest.webmanifest)', () => {
@@ -41,6 +43,13 @@ describe('the web app manifest (public/manifest.webmanifest)', () => {
     expect(m.theme_color).toBe('#8B1E1E');
     // The page's own first-paint colour (index.html's loading screen), so opening the app doesn't flash.
     expect(INDEX).toContain(m.background_color);
+  });
+
+  // 25 Dec 2026: the site names itself, so getInstalledRelatedApps can say it is installed (developer.chrome.com:
+  // `url` for Android, the full app id for desktop Chrome and Edge). Never "prefer": Chrome would stop offering it.
+  it('names itself as its own related app, without preferring it', () => {
+    expect(m.related_applications).toEqual([{ platform: 'webapp', url: '/manifest.webmanifest', id: new URL(m.id, 'https://task.mico360.com').href }]);
+    expect(m.prefer_related_applications).toBeUndefined();
   });
 
   it('has 192 and 512 PNG icons and a 512 maskable one, each the size it says', () => {

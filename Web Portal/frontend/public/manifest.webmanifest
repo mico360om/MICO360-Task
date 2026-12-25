@@ -11,6 +11,7 @@
   "theme_color": "#8B1E1E",
   "background_color": "#f4f2f0",
   "categories": ["business", "productivity"],
+  "related_applications": [{ "platform": "webapp", "url": "/manifest.webmanifest", "id": "https://task.mico360.com/" }],
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

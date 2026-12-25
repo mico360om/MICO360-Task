@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { AddToHomeScreenGuide } from './install/AddToHomeScreenGuide';
+import { InstallPromptHost } from './install/InstallPromptHost';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProfileMenu } from './ProfileMenu';
@@ -69,11 +69,15 @@ describe('the account menu’s Install App', () => {
   it('iPhone: the guide opened from the menu closes back to the account button', async () => {
     device({ navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 } }, false);
     show();
-    render(<AddToHomeScreenGuide />);
+    render(
+      <MemoryRouter>
+        <InstallPromptHost />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByRole('menuitem', { name: 'Install App' }));
     expect(screen.queryByRole('menu')).toBeNull();
     const guide = await screen.findByRole('dialog', { name: 'Add MICO360 Tasks to your Home Screen' });
-    fireEvent.click(within(guide).getByRole('button', { name: 'Done' }));
+    fireEvent.click(within(guide).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account menu' })));
   });
 

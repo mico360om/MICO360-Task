@@ -54,9 +54,7 @@ import { dashboardColumns, dashboardSpans, rowsForHeight } from '../lib/dashboar
 import { orFromCopy } from '../lib/offline/offline-copy';
 import { useElementWidth, useWindowHeight } from '../lib/useElementWidth';
 import { OverdueTrainingLink } from '../components/training/OverdueTrainingLink';
-import { InstallAppCard } from '../components/install/InstallAppCard';
 import { useTrainingAccess } from '../components/training/training-queries';
-import { useInstallApp } from '../lib/install-app';
 import { useRememberedHeight } from '../lib/useRememberedHeight';
 import { OfflineReadyBadgeSlot } from '../components/offline/OfflineReadyBadgeSlot';
 import { AppreciationBanner } from '../components/appreciation/AppreciationBanner';
@@ -532,16 +530,9 @@ export function DashboardPage() {
     return () => clearTimeout(t);
   }, [layoutKnown, prioritiesKnown]);
   const widgetsReady = layoutKnown && (approvalsKnown || approvalsWaitOver) && (prioritiesKnown || prioritiesWaitOver);
-  // 15 Dec 2026: the notes above the widgets (Overdue learning, Install the app) are known once the Learning Hub has
-  // answered and the browser has offered the install (or three seconds have passed: a browser that never does).
+  // 15 Dec 2026: the note above the widgets (Overdue learning) is known once the Learning Hub has answered.
   const trainingQ = useTrainingAccess();
-  const installOffer = useInstallApp();
-  const [installWaitOver, setInstallWaitOver] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setInstallWaitOver(true), 3000);
-    return () => clearTimeout(t);
-  }, []);
-  const notesKnown = !trainingQ.isLoading && (installOffer.showCard || installOffer.installed || installWaitOver);
+  const notesKnown = !trainingQ.isLoading;
   const notesRoom = useRememberedHeight(user?.id ? `mico360.h.dashboard-notes.${user.id}` : null, notesKnown, { emptyForgets: true });
   const visible = layout.widgets.filter((w) => !w.hidden && canShow(w.id) && (!firstDay || w.id === 'stats'));
   const firstFigures = visible.findIndex((w) => COMPANY_FIGURES.has(w.id));
@@ -617,9 +608,6 @@ export function DashboardPage() {
 
         {/* Training Center: courses past their due day (red), opening My training. */}
         <OverdueTrainingLink />
-
-        {/* Installable website (13 Nov): "Install MICO360 Tasks on this device", until installed or Not now. */}
-        <InstallAppCard />
       </div>
 
       {editing ? (
