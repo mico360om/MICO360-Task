@@ -24,7 +24,7 @@ const COPY = (over: Partial<BackupOverview['copies'][number]> = {}): BackupOverv
   checking: false,
   ...over,
 });
-const SETTINGS: BackupSettingsValue = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false };
+const SETTINGS: BackupSettingsValue = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false, monthDay: 1, keepHourly: 24, keepMonthly: 0 };
 const RUN = (over: Partial<RestoreRun> = {}): RestoreRun => ({
   id: 'r1',
   copyId: 'c1',
@@ -324,6 +324,64 @@ describe('Admin → Backups', () => {
       expect(form.getByText('Once a week, on Friday at 02:00')).toBeInTheDocument();
     });
 
+    it('every hour: no start time to choose, a number of hourly copies, and the room they need', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      expect(form.queryByRole('spinbutton', { name: 'Hourly copies' })).toBeNull();
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'hourly');
+      expect(form.queryByRole('combobox', { name: /^Start time/ })).toBeNull();
+      expect(form.getByText('Every hour, on the hour')).toBeInTheDocument();
+      const hourly = form.getByRole('spinbutton', { name: 'Hourly copies' });
+      expect(hourly).toHaveValue(24);
+      // 24 + 7 + 4 + 0 + 3 copies of 24 MB.
+      expect(form.getByText(/The server keeps up to 38 copies: about 912 MB of disk space./)).toBeInTheDocument();
+      await userEvent.clear(hourly);
+      await userEvent.type(hourly, '49');
+      expect(hourly).toHaveAttribute('aria-invalid', 'true');
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      expect(requests.some((r) => r.method === 'PUT')).toBe(false);
+      await userEvent.clear(hourly);
+      await userEvent.type(hourly, '12');
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'PUT', url: '/backups/settings', body: { ...SETTINGS, frequency: 'hourly', keepHourly: 12 } }));
+    });
+
+    it('a wrong hourly number left behind does not stop another choice from being saved', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'hourly');
+      await userEvent.clear(form.getByRole('spinbutton', { name: 'Hourly copies' }));
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'daily');
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'PUT', url: '/backups/settings', body: SETTINGS }));
+    });
+
+    it('hourly copies that would not fit the free space: says so, and what to do', async () => {
+      current = overview({ estimate: { copies: 14, bytes: 14 * 24 * MB, freeBytes: 500 * MB } });
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      expect(form.queryByRole('alert')).toBeNull();
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'hourly');
+      expect(form.getByRole('alert').textContent).toContain('That is more than the free space: keep fewer hourly copies, or make backups less often.');
+    });
+
+    it('once a month asks for the day (1 to 28) and the hour; monthly copies can be kept with any choice', async () => {
+      renderIt();
+      const form = within(await screen.findByRole('region', { name: 'Settings' }));
+      const monthly = form.getByRole('spinbutton', { name: 'Monthly copies' });
+      expect(monthly).toHaveValue(0);
+      await userEvent.clear(monthly);
+      await userEvent.type(monthly, '12');
+      expect(form.getByText(/The server keeps up to 26 copies/)).toBeInTheDocument();
+      await userEvent.selectOptions(form.getByRole('combobox', { name: 'How often' }), 'monthly');
+      const day = form.getByRole('combobox', { name: 'Day of the month' });
+      expect(within(day).getAllByRole('option')).toHaveLength(28);
+      await userEvent.selectOptions(day, '28');
+      expect(form.getByText('Once a month, on day 28 at 02:00')).toBeInTheDocument();
+      await userEvent.click(form.getByRole('button', { name: 'Save backup settings' }));
+      await waitFor(() => expect(requests).toContainEqual({ method: 'PUT', url: '/backups/settings', body: { ...SETTINGS, frequency: 'monthly', monthDay: 28, keepMonthly: 12 } }));
+    });
+
     it('a number out of range is marked, and nothing is saved', async () => {
       renderIt();
       const form = within(await screen.findByRole('region', { name: 'Settings' }));
@@ -479,6 +537,21 @@ describe('Admin → Backups', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
       await waitFor(() => expect(requests).toContainEqual({ method: 'DELETE', url: '/backups/google' }));
       expect(await screen.findByRole('button', { name: 'Connect Google Drive' })).toBeInTheDocument();
+    });
+
+    it('connected: the room used there, and a word when the next copy would not fit', async () => {
+      const drive = { configured: true, connected: true, stored: true, email: 'owner@gmail.com', connectedAt: null, problem: null, warning: null };
+      current = overview({ drive: { ...drive, storage: { usedBytes: 3 * 1024 * MB, totalBytes: 15 * 1024 * MB } } });
+      const first = renderIt();
+      expect((await screen.findByText(/^Google Drive space/)).textContent?.trim()).toBe('Google Drive space: 3 GB of 15 GB used.');
+      first.unmount();
+      current = overview({ drive: { ...drive, storage: { usedBytes: 15 * 1024 * MB - 10 * MB, totalBytes: 15 * 1024 * MB } } });
+      const second = renderIt();
+      expect((await screen.findByText(/^Google Drive space/)).textContent).toContain('The next copy may not fit there: free some space, or keep fewer copies.');
+      second.unmount();
+      current = overview({ drive: { ...drive, storage: { usedBytes: 3 * 1024 * MB, totalBytes: null } } });
+      renderIt();
+      expect((await screen.findByText(/^Google Drive space/)).textContent?.trim()).toBe('Google Drive space: 3 GB used.');
     });
 
     it('a connection that stopped working says so and offers Connect again', async () => {

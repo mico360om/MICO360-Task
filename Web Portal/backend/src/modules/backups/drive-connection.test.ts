@@ -209,3 +209,49 @@ describe('sending copies to Drive', () => {
     expect(names).toEqual(['copy-2026-10-29.tar.gz', 'copy-2026-10-30.tar.gz', 'now-12:00.tar.gz']);
   });
 });
+
+describe('the room in Google Drive', () => {
+  it('used and total, remembered for ten minutes; no total for an account without a limit', async () => {
+    const { drive } = setup();
+    expect(await drive.storage!()).toBeNull(); // not connected
+    await drive.complete(await signIn(drive.connectUrl('admin1')));
+    fake.setQuota({ usage: 5_000, limit: 15_000 });
+    expect(await drive.storage!()).toEqual({ usedBytes: 5_000, totalBytes: 15_000 });
+    fake.setQuota({ usage: 6_000, limit: null });
+    clock = new Date(clock.getTime() + 9 * 60 * 1000);
+    expect(await drive.storage!()).toEqual({ usedBytes: 5_000, totalBytes: 15_000 });
+    clock = new Date(clock.getTime() + 2 * 60 * 1000);
+    expect(await drive.storage!()).toEqual({ usedBytes: 6_000, totalBytes: null });
+  });
+
+  it('after a copy was sent it is read again', async () => {
+    const { drive } = setup();
+    await drive.complete(await signIn(drive.connectUrl('admin1')));
+    fake.setQuota({ usage: 1, limit: 100 });
+    await drive.storage!();
+    fake.setQuota({ usage: 50, limit: 100 });
+    await drive.upload(archive(1000));
+    expect(await drive.storage!()).toEqual({ usedBytes: 50, totalBytes: 100 });
+  });
+
+  it('access taken back: nothing to say, and looking changes nothing about the stored connection', async () => {
+    const { drive } = setup();
+    await drive.complete(await signIn(drive.connectUrl('admin1')));
+    const kept = JSON.stringify(stored);
+    fake.revokeAll();
+    expect(await drive.storage!()).toBeNull();
+    expect(JSON.stringify(stored)).toBe(kept);
+  });
+
+  it('copies that did not pass their check never push the last good one out of Drive', async () => {
+    const { drive } = setup();
+    await drive.complete(await signIn(drive.connectUrl('admin1')));
+    const folder = [...fake.files.values()][0]!.id;
+    const put = (day: string) => fake.addFile({ name: `copy-${day}`, parents: [folder], appProperties: { mico360Backup: '1', createdAt: `${day}T22:00:00.000Z`, trigger: 'nightly' } });
+    put('2026-08-01');
+    put('2026-09-01');
+    const damaged = put('2026-10-01');
+    await drive.applyRetention({ timeZone: 'Asia/Muscat', weekStart: 0, nightly: 1, weekly: 0, manual: 1, bad: [damaged.id] });
+    expect([...fake.files.values()].map((f) => f.name).filter((n) => n.startsWith('copy-')).sort()).toEqual(['copy-2026-09-01', 'copy-2026-10-01']);
+  });
+});

@@ -16,6 +16,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### New features
 - **Nine more ready-made report templates:** Construction site, Maintenance, Vehicles and equipment, Warehouse and logistics, Training, Government relations (PRO), Tenders and estimation, Document control, and Company or branch — in English and Arabic, ready to assign. There are now 24, with a search box to find one.
+- **Backups every hour or once a month (Backups page, administrators):** two more choices beside once a day, every 12 or 6 hours and once a week. You choose how many hourly and monthly copies to keep, and the page shows the space they need. The page also shows how full the connected Google Drive is, and the newest good copy is never cleaned up. Until you change something, backups work exactly as before.
 
 ### Improvements
 - **Better ready-made report templates:** the first 15 ask for more of what management needs, such as profit and cash, money owed by age, manpower, expected finish and contract changes, safety risks, and a list of next month's actions with who does them. The added questions can be left empty. Templates you already imported, and reports already written, stay as they are; import a template again to get the new version.

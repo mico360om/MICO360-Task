@@ -1,7 +1,7 @@
 import type { ApiClient } from '../lib/api-client';
 
-/** nightly / weekly: kept by the chosen counts; manual: made with Back up now; safety: made just before a restore. */
-export type BackupKind = 'nightly' | 'weekly' | 'manual' | 'safety';
+/** nightly / weekly / monthly / hourly: kept by the chosen counts; manual: made with Back up now; safety: made just before a restore. */
+export type BackupKind = 'nightly' | 'weekly' | 'monthly' | 'hourly' | 'manual' | 'safety';
 export type BackupTrigger = 'NIGHTLY' | 'MANUAL' | 'SAFETY';
 /** OK: every table and file matches; DAMAGED: it can't be restored; KEY: locked with a different backup key. */
 export type CopyCheckStatus = 'OK' | 'DAMAGED' | 'KEY';
@@ -23,13 +23,13 @@ export interface BackupCopy {
   checking?: boolean;
 }
 
-export type BackupFrequency = 'daily' | '12h' | '6h' | 'weekly';
+export type BackupFrequency = 'hourly' | '6h' | '12h' | 'daily' | 'weekly' | 'monthly';
 
 /** Admin → Backups → Settings. */
 export interface BackupSettingsValue {
   automatic: boolean;
   frequency: BackupFrequency;
-  /** The start hour, 0–23, company time. */
+  /** The start hour, 0–23, company time (every hour: not used). */
   hour: number;
   /** For "once a week": 0 = Sunday … 6 = Saturday. */
   weekDay: number;
@@ -38,6 +38,11 @@ export interface BackupSettingsValue {
   keepManual: number;
   driveCopy: boolean;
   notifySuccess: boolean;
+  /** For "once a month": 1–28. */
+  monthDay: number;
+  /** The newest copies kept on top of the others, only while copies are made every hour. */
+  keepHourly: number;
+  keepMonthly: number;
 }
 
 export type RestoreState = 'checking' | 'safety-backup' | 'paused' | 'restoring' | 'verifying' | 'done' | 'refused' | 'rolling-back' | 'rolled-back' | 'stuck';
@@ -80,7 +85,7 @@ export interface BackupOverview {
   /** What the kept copies take on the server's disk, all together. */
   keptBytes: number;
   /** `stored`: a connection is kept (also one this server can't use, being without the Google settings). */
-  drive: { configured: boolean; connected: boolean; stored: boolean; email: string | null; connectedAt: string | null; problem: string | null; warning: string | null };
+  drive: { configured: boolean; connected: boolean; stored: boolean; email: string | null; connectedAt: string | null; problem: string | null; warning: string | null; /** Used and total space there (total null: no limit; storage null: not known). */ storage?: { usedBytes: number; totalBytes: number | null } | null };
   /** The restore under way (or stuck) and the restores before it, newest first. */
   restore?: { current: RestoreRun | null; history: RestoreRun[] };
 }

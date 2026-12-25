@@ -45,6 +45,8 @@ export interface FakeGoogle {
   readonly stalledAnswers: number;
   /** Drive answers "storage quota exceeded" to new uploads. */
   setFull(full: boolean): void;
+  /** The room "about" tells of (limit null: an account without one). */
+  setQuota(quota: { usage: number; limit: number | null }): void;
   /** The sign-in page answers "access denied" (the person pressed Cancel). */
   setDeny(deny: boolean): void;
   /** Takes back every token (as if the owner removed the app's access in their Google account). */
@@ -107,6 +109,7 @@ export async function startFakeGoogle(opts: { email?: string; clientId?: string;
   const clientSecret = opts.clientSecret ?? 'fake-client-secret';
   const email = opts.email ?? 'owner@gmail.com';
   const files = new Map<string, FakeDriveFile>();
+  let quota: { usage: number; limit: number | null } = { usage: 3 * 1024 ** 3, limit: 15 * 1024 ** 3 };
   const codes = new Map<string, string>(); // code → redirect_uri
   const refreshTokens = new Set<string>();
   const accessTokens = new Map<string, string>(); // access → refresh
@@ -196,7 +199,7 @@ export async function startFakeGoogle(opts: { email?: string; clientId?: string;
         // ── Drive
         if (path === '/drive/v3/about' && req.method === 'GET') {
           if (!authed(req, res)) return;
-          return json(res, 200, { user: { emailAddress: email, displayName: 'The Owner' } });
+          return json(res, 200, { user: { emailAddress: email, displayName: 'The Owner' }, storageQuota: { usage: String(quota.usage), ...(quota.limit === null ? {} : { limit: String(quota.limit) }) } });
         }
         if (path === '/drive/v3/files' && req.method === 'GET') {
           if (!authed(req, res)) return;
@@ -304,6 +307,9 @@ export async function startFakeGoogle(opts: { email?: string; clientId?: string;
     },
     setFull: (v) => {
       full = v;
+    },
+    setQuota: (v) => {
+      quota = v;
     },
     setDeny: (v) => {
       deny = v;

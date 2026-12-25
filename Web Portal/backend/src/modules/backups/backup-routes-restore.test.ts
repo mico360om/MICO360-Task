@@ -136,10 +136,24 @@ describe('backup and recovery routes', () => {
     await app.close();
   });
 
+  it('a page still open from the version before (it doesn’t know the new fields) saves, and what was chosen in them stays', async () => {
+    const app = await makeApp();
+    const headers = await bearer('admin1', ['ADMIN']);
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/v1/backups/settings', payload, headers });
+    await put({ ...defaultBackupSettings(), frequency: 'hourly', monthDay: 20, keepHourly: 6, keepMonthly: 12 });
+    const oldPage = { automatic: true, frequency: 'hourly', hour: 4, weekDay: 0, keepDaily: 9, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false };
+    const res = await put(oldPage);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ ...oldPage, monthDay: 20, keepHourly: 6, keepMonthly: 12 });
+    expect(saved).toEqual({ ...oldPage, monthDay: 20, keepHourly: 6, keepMonthly: 12 });
+    await app.close();
+  });
+
   it.each([
     [{ ...defaultBackupSettings(), keepDaily: 0 }],
     [{ ...defaultBackupSettings(), hour: 24 }],
-    [{ ...defaultBackupSettings(), frequency: 'hourly' }],
+    [{ ...defaultBackupSettings(), frequency: 'every minute' }],
+    [{ ...defaultBackupSettings(), monthDay: 31 }],
     [{ automatic: true }],
     [{ ...defaultBackupSettings(), restoreEveryNight: true }],
   ])('refuses settings that are not valid, and saves nothing (%j)', async (payload) => {

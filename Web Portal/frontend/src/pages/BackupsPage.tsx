@@ -18,7 +18,7 @@ import { plural, t } from '../lib/i18n';
 const POLL_MS = 3000;
 const COARSE = 'touch-wide:!min-h-11';
 const FOLDER = '“MICO360 Tasks backups”';
-const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false } as const;
+const DEFAULTS = { automatic: true, frequency: 'daily', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false, monthDay: 1, keepHourly: 24, keepMonthly: 0 } as const;
 
 type Note = { ok: boolean; text: string };
 
@@ -200,6 +200,19 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
   );
 }
 
+/** Used and total space in the connected Google Drive, and a word when the next copy would not fit. */
+function DriveSpace({ storage, nextCopyBytes }: { storage: { usedBytes: number; totalBytes: number | null }; nextCopyBytes: number }) {
+  const short = storage.totalBytes !== null && storage.totalBytes - storage.usedBytes < nextCopyBytes;
+  return (
+    <p className={`mt-1 text-xs ${short ? 'font-medium text-warning' : 'text-ink-2'}`} data-drive-space>
+      {storage.totalBytes === null
+        ? t('Google Drive space: {used} used.', { used: sizeText(storage.usedBytes) })
+        : t('Google Drive space: {used} of {total} used.', { used: sizeText(storage.usedBytes), total: sizeText(storage.totalBytes) })}{' '}
+      {short ? t('The next copy may not fit there: free some space, or keep fewer copies.') : null}
+    </p>
+  );
+}
+
 /** A restore under way: which step it is at. A stuck one: what to do. */
 function RestoreNow({ run, timeZone }: { run: RestoreRun; timeZone: string }) {
   const when = copyWhen(run.copyCreatedAt, timeZone);
@@ -333,7 +346,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
 
   const running = Boolean(data?.running) || start.isPending || Boolean(waiting);
   const tz = data?.nightly.timeZone ?? 'Asia/Muscat';
-  const settings = data?.settings ?? { ...DEFAULTS, automatic: data?.nightly.enabled ?? true, hour: data?.nightly.hour ?? 2 };
+  const settings = { ...DEFAULTS, automatic: data?.nightly.enabled ?? true, hour: data?.nightly.hour ?? 2, ...data?.settings };
   const restoreNow = data?.restore?.current ?? null;
   const history = data?.restore?.history ?? [];
   const restoreBlocked = restoreNow ? t('A restore is running. Wait for it to finish.') : running ? t('A backup is being made. Wait for it to finish, then restore.') : null;
@@ -476,6 +489,7 @@ export function BackupsPage({ pollMs = POLL_MS, open = (url: string) => window.l
                     {data.drive.connectedAt ? `${t('Since {when}.', { when: copyWhen(data.drive.connectedAt, tz) })} ` : ''}
                     {settings.driveCopy ? t('Copies go into the {folder} folder, and the same numbers of copies are kept there.', { folder: FOLDER }) : t('Sending copies to Google Drive is turned off in the settings above.')}
                   </p>
+                  {data.drive.storage ? <DriveSpace storage={data.drive.storage} nextCopyBytes={data.lastSuccess?.sizeBytes ?? 0} /> : null}
                   {data.drive.problem ? <p role="alert" className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{data.drive.problem}</p> : null}
                   {!data.drive.problem && data.drive.warning ? <p role="alert" className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{data.drive.warning}</p> : null}
                 </div>

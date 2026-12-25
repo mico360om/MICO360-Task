@@ -16,7 +16,7 @@ function overview(over: Partial<BackupOverview> = {}): BackupOverview {
     spaceWarning: null,
     encrypted: false,
     nightly: { enabled: true, hour: 2, timeZone: 'Asia/Muscat' },
-    settings: { automatic: true, frequency: '6h', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false },
+    settings: { automatic: true, frequency: '6h', hour: 2, weekDay: 0, keepDaily: 7, keepWeekly: 4, keepManual: 3, driveCopy: true, notifySuccess: false, monthDay: 1, keepHourly: 24, keepMonthly: 0 },
     running: null,
     lastSuccess: { at: '2026-10-29T22:01:00.000Z', sizeBytes: 24 * 1024 * 1024 },
     warning: null,

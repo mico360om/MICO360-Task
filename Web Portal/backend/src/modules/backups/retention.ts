@@ -3,9 +3,11 @@ import { shiftDayKey, zonedDayKey } from '../../lib/due-date';
 export interface RetentionCopy {
   id: string;
   createdAt: Date;
+  /** It did not pass its check (damaged, or locked with another key): it can't be restored. */
+  bad?: boolean;
 }
 
-export type CopyKind = 'nightly' | 'weekly' | 'manual' | 'safety';
+export type CopyKind = 'nightly' | 'weekly' | 'monthly' | 'hourly' | 'manual' | 'safety';
 
 /** How many "Back up now" copies are kept, besides the nightly and weekly ones. */
 export const MANUAL_KEEP = 3;
@@ -21,6 +23,10 @@ export interface RetentionOptions {
   weekly?: number;
   /** How many "Back up now" copies (3). */
   manual?: number;
+  /** Copies are made every hour: how many of the newest are kept on top of the others (0 or absent: none). */
+  hourly?: number;
+  /** How many monthly copies (0 or absent: none). */
+  monthly?: number;
   /** Safety backups (made before a Restore) are kept this long after they were made, outside the counts (7 days). */
   safetyKeepMs?: number;
   /** The moment the rule is applied (for the safety backups' age). */
@@ -42,6 +48,10 @@ function weekOf(day: string, weekStart: number): string {
  * (a week that still holds a nightly copy waits until it no longer does) are the weekly copies.
  * Everything else is removed. Applied every night, at most two copies go a night and the weekly
  * copies stay a week apart.
+ *
+ * Chosen on Admin → Backups, both only add to what is kept above:
+ * - monthly: the last copy of a company month, for the newest months whose last copy is not a daily or weekly one;
+ * - hourly: the newest copies, whatever day they are from.
  */
 export function planRetention(copies: RetentionCopy[], opts: RetentionOptions): { keep: Map<string, CopyKind>; remove: string[] } {
   const nightly = opts.nightly ?? 7;
@@ -78,14 +88,26 @@ export function planRetention(copies: RetentionCopy[], opts: RetentionOptions): 
       keep.set(c.id, 'weekly');
     } else remove.push(c.id);
   }
-  return { keep, remove };
+
+  const more = new Map<string, CopyKind>();
+  const monthsSeen = new Set<string>();
+  for (const c of perDay) {
+    const month = c.day.slice(0, 7);
+    if (monthsSeen.has(month)) continue; // not the month's last copy
+    monthsSeen.add(month);
+    if (!keep.has(c.id) && more.size < (opts.monthly ?? 0)) more.set(c.id, 'monthly');
+  }
+  for (const c of newestFirst.slice(0, opts.hourly ?? 0)) if (!keep.has(c.id) && !more.has(c.id)) more.set(c.id, 'hourly');
+  if (!more.size) return { keep, remove };
+  return { keep: new Map([...keep, ...more]), remove: remove.filter((id) => !more.has(id)) };
 }
 
 /**
  * The whole rule: nightly copies keep 7 nightly + 4 weekly (planRetention); copies made with "Back up
  * now" are kept on top — the 3 newest — so pressing it (say, after a mistake) never pushes out the
- * night's copy. The three numbers can be changed on Admin → Backups; safety backups (made before a Restore) are
- * kept 7 days whatever the numbers say.
+ * night's copy. The numbers can be changed on Admin → Backups; safety backups (made before a Restore) are
+ * kept 7 days whatever the numbers say. The newest copy that can be restored is never removed: when newer copies did
+ * not pass their check, it is kept beside them.
  */
 export function planBackupRetention(copies: (RetentionCopy & { manual: boolean; safety?: boolean })[], opts: RetentionOptions): { keep: Map<string, CopyKind>; remove: string[] } {
   const plan = planRetention(copies.filter((c) => !c.manual && !c.safety), opts);
@@ -100,6 +122,12 @@ export function planBackupRetention(copies: (RetentionCopy & { manual: boolean; 
   for (const c of copies.filter((x) => x.safety)) {
     if (c.createdAt.getTime() >= oldest) plan.keep.set(c.id, 'safety');
     else plan.remove.push(c.id);
+  }
+  const good = copies.filter((c) => !c.bad && !c.safety);
+  const newestGood = good.reduce<(typeof good)[number] | null>((a, c) => (a && a.createdAt.getTime() >= c.createdAt.getTime() ? a : c), null);
+  if (newestGood && !good.some((c) => c.createdAt.getTime() === newestGood.createdAt.getTime() && plan.keep.has(c.id))) {
+    plan.keep.set(newestGood.id, newestGood.manual ? 'manual' : 'nightly');
+    plan.remove = plan.remove.filter((id) => id !== newestGood.id);
   }
   return plan;
 }

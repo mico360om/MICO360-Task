@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { ConflictError } from '../../lib/http-errors';
 import type { SecretBox } from '../settings/secret-box';
-import type { BackupDrive, DriveState } from './backup-service';
+import type { BackupDrive, DriveState, DriveStorage } from './backup-service';
 import { DriveError, plainDriveError, type GoogleDrive } from './google-drive';
 import type { OneTimeTokens } from './one-time-tokens';
 import { planBackupRetention } from './retention';
@@ -66,6 +66,10 @@ export type DriveConnectionStore = ReturnType<typeof createDriveConnectionStore>
 
 const NOT_SET_UP = 'Google Drive isn’t set up on this server yet.';
 const STATE_TTL_MS = 10 * 60 * 1000;
+/** The room in Drive is asked for at most this often (after a failure: every minute), and a page waits this long for it. */
+const STORAGE_FRESH_MS = 10 * 60 * 1000;
+const STORAGE_RETRY_MS = 60 * 1000;
+const STORAGE_WAIT_MS = 3000;
 
 export interface BackupDriveDeps {
   /** Null when GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set. */
@@ -118,6 +122,9 @@ export function createBackupDrive(deps: BackupDriveDeps): BackupDrive & {
     return folderId;
   }
 
+  /** The room in Drive as last read, for the connection it was read with. */
+  let room: { connection: string; until: number; value: DriveStorage | null; reading: Promise<void> | null } | null = null;
+
   return {
     async state(): Promise<DriveState> {
       const conn = await deps.store.get();
@@ -131,6 +138,38 @@ export function createBackupDrive(deps: BackupDriveDeps): BackupDrive & {
         connectedAt: conn?.connectedAt ?? null,
         problem: conn?.problem ?? null,
       };
+    },
+
+    /**
+     * Used and total space of the connected Drive, for the page: null when it can't be told. It only looks — a failure
+     * is not written down on the connection (an upload does that), and a slow Google never holds the page up.
+     */
+    async storage(): Promise<DriveStorage | null> {
+      const google = deps.google;
+      const conn = await deps.store.get();
+      if (!google || !conn?.refreshToken || conn.problem) return null;
+      if (room?.connection !== conn.refreshToken) room = { connection: conn.refreshToken, until: 0, value: null, reading: null };
+      const mine = room;
+      if (!mine.reading && now().getTime() >= mine.until) {
+        const reading = (async () => {
+          try {
+            mine.value = await google.quota(await google.accessToken(conn.refreshToken));
+            mine.until = now().getTime() + STORAGE_FRESH_MS;
+          } catch (err) {
+            if (err instanceof DriveError && err.kind === 'auth') google.forget(conn.refreshToken);
+            mine.value = null;
+            mine.until = now().getTime() + STORAGE_RETRY_MS;
+          } finally {
+            mine.reading = null;
+          }
+        })();
+        mine.reading = reading;
+        // Only the call that asks waits; the ones meanwhile get the value from before.
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([reading, new Promise<void>((r) => (timer = setTimeout(r, STORAGE_WAIT_MS)))]);
+        clearTimeout(timer);
+      }
+      return mine.value;
     },
 
     connectUrl(userId: string): string {
@@ -182,22 +221,24 @@ export function createBackupDrive(deps: BackupDriveDeps): BackupDrive & {
         ).id;
       });
       if (conn.problem) await deps.store.save({ ...conn, problem: null });
+      if (room) room.until = 0; // there is less room now
       return { fileId: id };
     },
 
-    async applyRetention({ timeZone, weekStart, nightly, weekly, manual }) {
+    async applyRetention({ timeZone, weekStart, nightly, weekly, manual, hourly, monthly, bad }) {
       const conn = await connection();
       await withAccess(conn, async (access) => {
         const folderId = await folderOf(conn, access);
         const ours = (await deps.google!.list(access, folderId)).filter((f) => f.appProperties.mico360Backup === '1');
         const plan = planBackupRetention(
           ours
-            .map((f) => ({ id: f.id, createdAt: new Date(f.appProperties.createdAt ?? f.createdTime), manual: f.appProperties.trigger === 'manual' }))
+            .map((f) => ({ id: f.id, createdAt: new Date(f.appProperties.createdAt ?? f.createdTime), manual: f.appProperties.trigger === 'manual', bad: bad?.includes(f.id) ?? false }))
             .filter((c) => !Number.isNaN(c.createdAt.getTime())),
-          // The counts chosen in Admin → Backups (absent: 7 daily, 4 weekly, 3 by hand).
-          { timeZone, weekStart, nightly, weekly, manual },
+          // The counts chosen in Admin → Backups (absent: 7 daily, 4 weekly, 3 by hand, no hourly or monthly ones).
+          { timeZone, weekStart, nightly, weekly, manual, hourly, monthly },
         );
         for (const id of plan.remove) await deps.google!.remove(access, id);
+        if (plan.remove.length && room) room.until = 0;
       });
     },
 
