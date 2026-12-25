@@ -259,11 +259,14 @@ export function createRestoreJob(deps: RestoreJobDeps) {
   /** Checked and set in one step, so two presses at the same moment can't both start. */
   let busy = false;
 
+  /** The newest 50, and any older one whose set-aside files still wait for the clean-up (dropped, they would stay for good). */
+  const capped = (history: RestoreEntry[]): RestoreEntry[] => history.filter((h, i) => i < HISTORY_KEPT || (KEEPS_ASIDE.includes(h.state) && h.aside.length > 0 && !h.asideRemovedAt));
+
   function save(entry: RestoreEntry): void {
     const state = deps.store.read();
     const final = !IN_FLIGHT.includes(entry.state) && entry.state !== 'stuck';
     const history = state.history.filter((h) => h.id !== entry.id);
-    if (final) deps.store.write({ version: 1, current: null, history: [finished(entry), ...history].slice(0, HISTORY_KEPT) });
+    if (final) deps.store.write({ version: 1, current: null, history: capped([finished(entry), ...history]) });
     else deps.store.write({ version: 1, current: entry, history });
   }
 
@@ -316,6 +319,14 @@ export function createRestoreJob(deps: RestoreJobDeps) {
     }
     finish(entry, 'rolled-back');
     await deps.resume();
+  }
+
+  /**
+   * At start, the end of a restore that leaves whole data (nothing changed, or files put back) could not be written
+   * down — a full disk. The site opens all the same; the record is closed at the next start that can write it.
+   */
+  function notWritten(entry: RestoreEntry, err: unknown): void {
+    deps.logger?.error('the end of an unfinished restore could not be written down (is the disk full?): the site starts, and it is tried again at the next start', { err, id: entry.id });
   }
 
   /** Undoes a chosen-file restore (nothing else is changed, the site stays open); never throws, never stuck. */
@@ -520,11 +531,15 @@ export function createRestoreJob(deps: RestoreJobDeps) {
         // Nothing here knows which data was put in place by hand: the entry stays "stuck" in the history, with a note.
         const state = deps.store.read();
         const closed: RestoreEntry = { ...entry, carry: null, pendingNotice: null, error: `${entry.error ?? ''} It was fixed by hand afterwards.`.trim() };
-        deps.store.write({ version: 1, current: null, history: [closed, ...state.history.filter((h) => h.id !== entry.id)].slice(0, HISTORY_KEPT) });
+        deps.store.write({ version: 1, current: null, history: capped([closed, ...state.history.filter((h) => h.id !== entry.id)]) });
         return 'resolved';
       }
       if (!CHANGED.includes(entry.state)) {
-        finish(entry, 'refused', { error: STOPPED_BEFORE });
+        try {
+          finish(entry, 'refused', { error: STOPPED_BEFORE });
+        } catch (err) {
+          notWritten(entry, err);
+        }
         if (scopeOf(entry) === 'files') await deps.files?.clear(null, entry.id).catch(() => undefined);
         return 'closed';
       }
@@ -533,6 +548,8 @@ export function createRestoreJob(deps: RestoreJobDeps) {
         try {
           await deps.lock.acquire(now()).catch(() => false); // best effort: the stopped server's own lock lapses after its 5 minutes
           await undoFiles(entry, entry.state === 'rolling-back' ? (entry.error ?? STOPPED_DURING) : STOPPED_DURING);
+        } catch (err) {
+          notWritten(entry, err);
         } finally {
           await deps.lock.release().catch(() => undefined);
           busy = false;

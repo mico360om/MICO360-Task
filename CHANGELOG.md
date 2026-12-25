@@ -19,6 +19,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **Backups every hour or once a month (Backups page, administrators):** two more choices beside once a day, every 12 or 6 hours and once a week. You choose how many hourly and monthly copies to keep, and the page shows the space they need. The page also shows how full the connected Google Drive is, and the newest good copy is never cleaned up. Until you change something, backups work exactly as before.
 - **Restore only part of a backup:** Admin → Backups → Restore now also offers "Only the database" (uploaded files stay as they are) and "Only chosen files" (search the files inside a copy, see which are missing or different now, and put back just those while the site stays open). Restoring everything works as before.
 
+### Bug fixes
+- **Backups:** restoring an older copy no longer sets the schedule and the number of copies back to the old ones, and a copy that did not pass its check no longer takes the place of a good one.
+- **Backup text messages:** no more “no backup in the last 26 hours” message to administrators when backups are made weekly or monthly, or are switched off.
+- **Backups page:** a new copy no longer shows as unchecked until you reload the page.
+
 ## [1.54.0] - 2026-12-25
 
 ### New features

@@ -78,6 +78,9 @@ export function readBackupSettings(stored: unknown, automaticDefault = true): Ba
   return out as unknown as BackupSettings;
 }
 
+/** Is at least one automatic copy expected every day (so "no new copy" is worth a warning)? */
+export const expectsDailyCopies = (frequency: BackupFrequency) => frequency !== 'weekly' && frequency !== 'monthly';
+
 export interface BackupSettingsStore {
   read(): Promise<BackupSettings>;
   write(settings: BackupSettings): Promise<BackupSettings>;

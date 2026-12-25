@@ -9,7 +9,7 @@ import { backupFileName, isBackupFileName, plainReason } from './backup-config';
 import { BACKUP_KEY_MIN_LENGTH } from './backup-crypto';
 import { BackupFailedError, RestoreError } from './backup-errors';
 import type { BackupRepository, BackupRunLock, BackupRunRecord, BackupTrigger } from './backup-repository';
-import { defaultBackupSettings, spaceEstimate, type BackupFrequency, type BackupSettings } from './backup-settings';
+import { defaultBackupSettings, expectsDailyCopies, spaceEstimate, type BackupFrequency, type BackupSettings } from './backup-settings';
 import { BackupDamagedError, BackupKeyError } from './backup-crypto';
 import { MAX_NIGHTLY_ATTEMPTS, currentSlot, failuresToTell, nextRunAt, scheduleDue } from './nightly-schedule';
 import { planBackupRetention, type CopyKind } from './retention';
@@ -225,7 +225,6 @@ export function checkFailure(err: unknown): { status: CopyCheckStatus; error: st
 /** Every hour, once a month: "last night's" doesn't fit, and each run has no three tries of its own (failuresToTell). */
 const notNightly = (frequency: BackupFrequency) => frequency === 'hourly' || frequency === 'monthly';
 /** Once a week or a month: that long between copies is what was asked for, so "no new copy for a day and a half" says nothing. */
-const expectsDailyCopies = (frequency: BackupFrequency) => frequency !== 'weekly' && frequency !== 'monthly';
 
 const failedText = (trigger: BackupTrigger, frequency: BackupFrequency) => (trigger === 'NIGHTLY' ? (notNightly(frequency) ? 'The automatic backup failed' : 'Last night’s backup failed') : trigger === 'SAFETY' ? 'The safety backup before a restore failed' : 'The last backup failed');
 

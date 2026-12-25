@@ -301,6 +301,13 @@ The site stays open, the database is not changed, no safety backup is made and n
 or message that was deleted does not come back with its file. If a file could not be put back as it was,
 History says "Failed" and names it; the earlier version is in `.restored-aside/<restore id>/` for 7 days.
 
+### Before going back to an older version (or updating the site)
+
+- Don’t update the site or go back to an older version while a restore is running: wait until the Restore history shows how it ended.
+- Versions before 1.55.0 don’t know the hourly and monthly copies: they read those schedules as daily and, at their next backup, remove the copies beyond their own numbers. Before going back, download the copies you need, or turn automatic backups off.
+
+A restore keeps today’s backup settings (how often, and how many copies are kept), not the ones inside the copy. Only on a new server, where nothing was saved on Admin → Backups yet, the copy’s own settings are used.
+
 ### If the server stops during a restore
 
 The restore writes each step into a small file in the backup folder (`restore-state.json`). When the

@@ -225,6 +225,7 @@ import { createPrismaInspectionScheduleSource } from './modules/inspections/pris
 import { readProjectPicture } from './lib/pdf-image';
 import { PDF_PICTURE_BOX } from './lib/pdf-document';
 import { auditMinutesMovedAway } from './modules/client-view/client-view-events';
+import { BACKUP_SETTINGS_KEY, readBackupSettings } from './modules/backups/backup-settings';
 import { createBackupsFromPrisma } from './modules/backups/backup-wiring';
 import { createMaintenance } from './lib/maintenance';
 import { recoverInterruptedRestore, startPausedSite } from './modules/backups/restore-recovery';
@@ -2689,7 +2690,7 @@ async function main(): Promise<void> {
     logger: logger.job('sms-sweep'),
   });
   // More SMS, kind 5 (owner, 12 Dec 2026): system alerts to administrators. Conditions checked at each sweep: no backup
-  // worked in 26 h (nightly backups on), the SMS phone offline over 30 min (only while another phone can carry it).
+  // worked in 26 h (while Admin → Backups makes at least one a day), the SMS phone offline over 30 min (only while another phone can carry it).
   let phoneOfflineLogged: string | null = null;
   const smsSystem = createSystemSource({
     appUrl: env.APP_URL,
@@ -2697,9 +2698,10 @@ async function main(): Promise<void> {
       (await prisma.user.findMany({ where: { status: 'ACTIVE', deletedAt: null, ...STAFF_ONLY_WHERE, roles: { some: { role: { name: 'ADMIN' } } } }, select: { id: true } })).map((u) => u.id),
     conditions: async (at) => {
       const out = [];
-      if (env.BACKUP_NIGHTLY) {
+      const backupSettings = readBackupSettings(await prismaSettingKeyValue(prisma, BACKUP_SETTINGS_KEY).read(), env.BACKUP_NIGHTLY);
+      if (backupSettings.automatic) {
         const ok = await prisma.backupRun.findFirst({ where: { status: 'OK' }, orderBy: { finishedAt: 'desc' }, select: { finishedAt: true } });
-        const e = noBackupEvent(ok?.finishedAt ?? null, at);
+        const e = noBackupEvent(ok?.finishedAt ?? null, at, backupSettings);
         if (e) out.push(e);
       }
       // Each gateway that may send, offline over 30 min: told through another one that is online (else only logged).

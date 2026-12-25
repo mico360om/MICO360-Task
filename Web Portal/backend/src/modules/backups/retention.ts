@@ -106,11 +106,18 @@ export function planRetention(copies: RetentionCopy[], opts: RetentionOptions): 
  * The whole rule: nightly copies keep 7 nightly + 4 weekly (planRetention); copies made with "Back up
  * now" are kept on top — the 3 newest — so pressing it (say, after a mistake) never pushes out the
  * night's copy. The numbers can be changed on Admin → Backups; safety backups (made before a Restore) are
- * kept 7 days whatever the numbers say. The newest copy that can be restored is never removed: when newer copies did
+ * kept 7 days whatever the numbers say. Copies that did not pass their check don't use up the numbers. The newest copy that can be restored is never removed: when newer copies did
  * not pass their check, it is kept beside them.
  */
 export function planBackupRetention(copies: (RetentionCopy & { manual: boolean; safety?: boolean })[], opts: RetentionOptions): { keep: Map<string, CopyKind>; remove: string[] } {
-  const plan = planRetention(copies.filter((c) => !c.manual && !c.safety), opts);
+  const automatic = copies.filter((c) => !c.manual && !c.safety);
+  const plan = planRetention(automatic, opts);
+  // A copy that did not pass its check never pushes out a good one: what the rule keeps of the good copies alone is
+  // kept as well (the bad ones still go by the rule, as before).
+  if (automatic.some((c) => c.bad)) {
+    for (const [id, kind] of planRetention(automatic.filter((c) => !c.bad), opts).keep) if (!plan.keep.has(id)) plan.keep.set(id, kind);
+    plan.remove = plan.remove.filter((id) => !plan.keep.has(id));
+  }
   const manualKeep = opts.manual ?? MANUAL_KEEP;
   const manual = copies.filter((c) => c.manual && !c.safety).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   manual.forEach((c, i) => {

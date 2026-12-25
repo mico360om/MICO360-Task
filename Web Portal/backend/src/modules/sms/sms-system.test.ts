@@ -3,6 +3,8 @@ import type { KeyValue } from '../backups/drive-connection';
 import { extrasWorld, MIN } from './sms-extras-harness';
 import { SYSTEM_PER_DAY } from './sms-service';
 import { JOB_FAILS_IN_A_ROW, NO_BACKUP_MS, PHONE_OFFLINE_MS, SYSTEM_WORDS, createCrashMarker, createJobStreaks, createSystemSource, noBackupEvent, phoneOfflineEvent } from './sms-system';
+
+const DAILY = { automatic: true, frequency: 'daily' } as const;
 import { fitsOne, systemSmsText } from './sms-text';
 
 // More SMS, kind 5 (owner, 12 Dec 2026): system alerts to administrators — the nightly backup failed or none worked in
@@ -64,7 +66,7 @@ describe('system alerts: through the outbox', () => {
 
   it('conditions checked at each sweep (no backup in 26 h): one SMS per stale period', async () => {
     let last = new Date('2026-12-12T00:00:00Z');
-    const w = systemWorld({ conditions: async () => [noBackupEvent(last, w.at())].filter((e): e is NonNullable<typeof e> => !!e) });
+    const w = systemWorld({ conditions: async () => [noBackupEvent(last, w.at(), DAILY)].filter((e): e is NonNullable<typeof e> => !!e) });
     await w.service.run(); // 13 Dec 06:00: 30 h since
     expect(w.sent).toHaveLength(1);
     w.tick(HOUR);
@@ -80,9 +82,14 @@ describe('system alerts: through the outbox', () => {
 describe('system alerts: the conditions', () => {
   it('no successful backup in 26 h', () => {
     const now = new Date('2026-12-13T06:00:00Z');
-    expect(noBackupEvent(new Date(now.getTime() - NO_BACKUP_MS + MIN), now)).toBeNull();
-    expect(noBackupEvent(new Date(now.getTime() - NO_BACKUP_MS - MIN), now)).toMatchObject({ what: SYSTEM_WORDS.noBackup });
-    expect(noBackupEvent(null, now)).toBeNull();
+    expect(noBackupEvent(new Date(now.getTime() - NO_BACKUP_MS + MIN), now, DAILY)).toBeNull();
+    expect(noBackupEvent(new Date(now.getTime() - NO_BACKUP_MS - MIN), now, DAILY)).toMatchObject({ what: SYSTEM_WORDS.noBackup });
+    expect(noBackupEvent(null, now, DAILY)).toBeNull();
+    // Admin → Backups decides what is late: a day without a copy is as chosen when they are weekly, monthly or off.
+    const old = new Date(now.getTime() - 5 * 24 * HOUR);
+    for (const frequency of ['daily', '12h', '6h', 'hourly'] as const) expect(noBackupEvent(old, now, { automatic: true, frequency }), frequency).not.toBeNull();
+    for (const frequency of ['weekly', 'monthly'] as const) expect(noBackupEvent(old, now, { automatic: true, frequency }), frequency).toBeNull();
+    expect(noBackupEvent(old, now, { automatic: false, frequency: 'daily' })).toBeNull();
   });
 
   it('the SMS phone offline over 30 minutes: only while another phone can carry it; else only logged', () => {

@@ -8,7 +8,9 @@ import type { ArchiveCheck } from './backup-archive';
 import { isBackupFileName } from './backup-config';
 import { RestoreError } from './backup-errors';
 import type { BackupRepository, BackupRunRecord } from './backup-repository';
+import { BACKUP_SETTINGS_KEY } from './backup-settings';
 import { diskFree } from './backup-space';
+import { prismaSettingKeyValue } from './drive-connection';
 import { checkRestorable, restoreBackup, runPrismaCli } from './restore';
 import type { MovedFolder, RestoreJobDeps } from './restore-job';
 
@@ -39,6 +41,8 @@ const ASIDE_FOLDER = '.restored-aside';
 interface Carry {
   copies: (Omit<BackupRunRecord, 'startedAt' | 'finishedAt' | 'checkedAt'> & { startedAt: string; finishedAt: string | null; checkedAt?: string | null })[];
   maxTokenVersion: number;
+  /** Admin → Backups as it is today (absent: never saved here, the copy's own is then used). */
+  settings?: unknown;
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -67,6 +71,7 @@ export type InPlaceRestoreParts = Pick<
 export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestoreParts {
   const { prisma } = opts;
   const now = opts.now ?? (() => new Date());
+  const backupSettings = prismaSettingKeyValue(prisma, BACKUP_SETTINGS_KEY);
   const key = opts.encryptionKey || undefined;
   const migrationsDir = join(opts.appDir, 'prisma', 'migrations');
   const schemaFile = join(opts.appDir, 'prisma', 'schema.prisma');
@@ -105,10 +110,11 @@ export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestor
     },
 
     async snapshot(): Promise<Carry> {
-      const [copies, top] = await Promise.all([opts.repo.ok(), prisma.user.aggregate({ _max: { tokenVersion: true } })]);
+      const [copies, top, settings] = await Promise.all([opts.repo.ok(), prisma.user.aggregate({ _max: { tokenVersion: true } }), backupSettings.read()]);
       return {
         copies: copies.map((c) => ({ ...c, startedAt: c.startedAt.toISOString(), finishedAt: c.finishedAt?.toISOString() ?? null, checkedAt: c.checkedAt?.toISOString() ?? null })),
         maxTokenVersion: top._max.tokenVersion ?? 0,
+        ...(settings === undefined ? {} : { settings }),
       };
     },
 
@@ -178,6 +184,9 @@ export function createInPlaceRestore(opts: InPlaceRestoreOptions): InPlaceRestor
         .filter((c) => c.fileName && isBackupFileName(c.fileName) && existsSync(join(opts.backupDir, c.fileName)))
         .map((c) => ({ ...c, startedAt: new Date(c.startedAt), finishedAt: c.finishedAt ? new Date(c.finishedAt) : null, checkedAt: c.checkedAt ? new Date(c.checkedAt) : null }));
       await opts.repo.relist?.(rows);
+      // How often and how many copies are kept stays as it is today: the older numbers of the copy would make the next
+      // backup remove copies that are meant to be kept.
+      if (carry.settings !== undefined) await backupSettings.write(carry.settings);
       // Locks copied with the data (the backup's own was held while the copy was made) belong to nobody now.
       await prisma.jobLock.updateMany({ data: { lockedUntil: new Date(0) } });
       if (kind !== 'restored') return;

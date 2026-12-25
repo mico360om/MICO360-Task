@@ -726,6 +726,39 @@ describe('only chosen files', () => {
     expect(next.status().history[0]).toMatchObject({ state: 'refused', error: STOPPED_BEFORE });
   });
 
+  it.each([['restoring', 'rolled-back', ['files.undo:2']], ['checking', 'closed', ['files.clear']]] as const)('a full disk at the next start (%s): the site opens all the same, and the record is closed at a later start', async (state, result, done) => {
+    let reached!: () => void;
+    const there = new Promise<void>((r) => (reached = r));
+    const never = () => (reached(), new Promise<never>(() => undefined));
+    await createRestoreJob(deps({ heartbeatMs: 60_000, files: { ...fileParts(), ...(state === 'checking' ? { prepare: never } : { apply: never }) } })).start(files);
+    await there;
+    calls = [];
+    const store = createRestoreStateStore(dir);
+    const full = { ...store, read: () => store.read(), write: () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); } };
+    const next = createRestoreJob(deps({ store: full, files: fileParts() }));
+    expect(await next.recover()).toBe(result); // never thrown: the server would start only the paused site
+    expect(calls).toEqual(done);
+    expect(next.publicStatus()).toEqual({ restoring: false, stuck: false });
+    const later = createRestoreJob(deps({ files: fileParts() }));
+    expect(await later.recover()).toBe(result);
+    expect(later.status().current).toBeNull();
+    expect(later.active()).toBe(false);
+  });
+
+  it('more than 50 restores in a week: one whose files are still set aside is not forgotten, so they are removed in time', async () => {
+    let n = 0;
+    for (let i = 0; i < 53; i += 1) {
+      const job = createRestoreJob(deps({ files: fileParts(), newId: () => `r${(n += 1)}` }));
+      if (i === 1) fileFail.prepare = new RestoreError('Refused.'); // after the first: nothing set aside, may be dropped
+      await job.start(files);
+      await job.idle();
+    }
+    expect(record().history).toHaveLength(51);
+    expect(record().history.at(-1)).toMatchObject({ id: 'r1', state: 'done' });
+    clock = new Date(clock.getTime() + ASIDE_KEEP_MS + 1);
+    expect(await createRestoreJob(deps({ files: fileParts() })).sweepAside()).toBe(1);
+  });
+
   it('the nightly clean-up also removes temporary files a stopped server left behind', async () => {
     fileFail.clear = new Error('the server stopped here');
     const job = await run();

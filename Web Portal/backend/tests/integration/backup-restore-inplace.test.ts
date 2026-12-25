@@ -10,6 +10,7 @@ import { hashPassword } from '../../src/lib/password';
 import { createBackupsFromPrisma } from '../../src/modules/backups/backup-wiring';
 import { createPrismaBackupLock, createPrismaBackupRepository } from '../../src/modules/backups/prisma-backup-repository';
 import { RestoreError } from '../../src/modules/backups/backup-errors';
+import { BACKUP_SETTINGS_KEY, defaultBackupSettings } from '../../src/modules/backups/backup-settings';
 import { runPrismaCli } from '../../src/modules/backups/restore';
 import { createInPlaceRestore, type InPlaceRestoreParts } from '../../src/modules/backups/restore-inplace';
 import { createRestoreJob, createRestoreStateStore, type RestoreEntry, type RestoreNotice } from '../../src/modules/backups/restore-job';
@@ -212,6 +213,9 @@ describe('one-click Restore, on a real database', () => {
       atCopy = { data: await fingerprint(), files: allFiles() };
 
       const extraProject = await changeEverything('one');
+      // Chosen after the copy was made: it must outlive the restore, or the next backup would remove copies.
+      const chosen = { ...defaultBackupSettings(), frequency: 'weekly' as const, keepMonthly: 12, keepDaily: 20 };
+      await backups.settings.write(chosen);
       const changedFiles = allFiles();
       expect(await fingerprint()).not.toEqual(atCopy.data);
       const versionBefore = (await db.user.findUniqueOrThrow({ where: { id: ids.user } })).tokenVersion;
@@ -226,6 +230,8 @@ describe('one-click Restore, on a real database', () => {
       expect(status.current).toBeNull();
       expect(status.history[0]).toMatchObject({ id: started.id, state: 'done', error: null });
       // The data: every table as it was when the copy was made (CHECKSUM TABLE), the rows made after it gone.
+      expect(await backups.settings.read()).toEqual(chosen);
+      await db.systemSetting.delete({ where: { key: BACKUP_SETTINGS_KEY } }); // the only thing beside the copy's own data
       expect(await fingerprint()).toEqual(atCopy.data);
       expect(await db.project.findUnique({ where: { id: extraProject } })).toBeNull();
       expect((await db.task.findUniqueOrThrow({ where: { id: ids.task } })).title).toBe('Pour the slab');

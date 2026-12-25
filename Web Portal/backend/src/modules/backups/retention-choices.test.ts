@@ -189,3 +189,23 @@ describe('the newest good copy is never removed', () => {
     expect(plan.remove).toEqual(['2026-10-28@02:00']);
   });
 });
+
+describe('a copy that did not pass its check never pushes out a good one', () => {
+  const place = { timeZone: TZ, weekStart: 0 as const, now: at('2027-01-20', '10:00') };
+  const days = (from: string, count: number) => Array.from({ length: count }, (_, i) => shiftDayKey(from, i));
+
+  it('the month: 31 October is damaged, so 30 October is kept as well', () => {
+    const copies = days('2026-10-01', 112).map((d) => auto(d, '02:00', d === '2026-10-31'));
+    const plan = planBackupRetention(copies, { ...place, monthly: 6 });
+    expect(plan.keep.get('2026-10-30@02:00')).toBe('monthly');
+    expect(plan.keep.get('2026-10-31@02:00')).toBe('monthly');
+    expect(plan.remove).not.toContain('2026-10-30@02:00');
+  });
+
+  it('the day: the last copy of a day is damaged, so the good one before it is kept once the hourly copies have moved on', () => {
+    const copies = [auto('2027-01-18', '21:00'), auto('2027-01-18', '22:00'), auto('2027-01-18', '23:00', true), auto('2027-01-20', '08:00'), auto('2027-01-20', '09:00')];
+    const plan = planBackupRetention(copies, { ...place, hourly: 2 });
+    expect(plan.keep.get('2027-01-18@22:00')).toBe('nightly');
+    expect(plan.remove).toEqual(['2027-01-18@21:00']);
+  });
+});

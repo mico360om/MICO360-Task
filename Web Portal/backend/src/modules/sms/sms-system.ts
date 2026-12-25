@@ -1,4 +1,5 @@
 import type { Lang } from '../../lib/i18n-core';
+import { expectsDailyCopies, type BackupSettings } from '../backups/backup-settings';
 import type { KeyValue } from '../backups/drive-connection';
 import type { PlannedExtra, SmsExtraSource } from './sms-kinds';
 import { systemSmsText } from './sms-text';
@@ -35,8 +36,12 @@ export interface SystemEvent {
   path?: string;
 }
 
-/** No backup worked in 26 hours (lastOk: the newest successful backup; null: none yet — nothing to compare). */
-export function noBackupEvent(lastOk: Date | null, now: Date): SystemEvent | null {
+/**
+ * No backup worked in 26 hours (lastOk: the newest successful backup; null: none yet — nothing to compare). Only while
+ * Admin → Backups makes at least one copy a day: switched off, weekly or monthly, a day without one is as chosen.
+ */
+export function noBackupEvent(lastOk: Date | null, now: Date, settings: Pick<BackupSettings, 'automatic' | 'frequency'>): SystemEvent | null {
+  if (!settings.automatic || !expectsDailyCopies(settings.frequency)) return null;
   if (!lastOk || now.getTime() - lastOk.getTime() <= NO_BACKUP_MS) return null;
   return { key: `nobackup:${lastOk.getTime()}`, what: SYSTEM_WORDS.noBackup, path: '/admin/backups' };
 }
