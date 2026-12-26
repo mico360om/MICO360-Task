@@ -3055,12 +3055,12 @@ export const STARTER_AR: Record<string, string> = {
     "<p>للتقرير ثلاثة تبويبات. يعرض <strong>السجل</strong> ما حدث ومن قام به ومتى: أُرسل، عُلّق عليه، أُعيد، اعتُمد. ويرسم <strong>الاتجاهات</strong> مخططًا لرقم واحد على مدى 12 شهرًا. اختر الرقم من <strong>إظهار</strong>.</p>",
   "Management reports":
     "تقارير الإدارة",
-  "<p>For people who receive the management report, and for the administrators who build it.</p>":
-    "<p>لمن يتسلّم تقرير الإدارة، ولمسؤولي النظام الذين ينشئونه.</p>",
+  "<p>For people who receive the management report, and for the administrators and Managers who build it.</p>":
+    "<p>لمن يتسلّم تقرير الإدارة، ولمسؤولي النظام والمديرين الذين ينشئونه.</p>",
   "Who sees them":
     "من يراها",
-  "<p>Open <strong>Manage</strong> or <strong>Admin</strong>, then <strong>Reporting</strong>, then <strong>Management reports</strong>. Administrators see every report. Other people see only the approved versions that the report’s list of receivers sends to them. The next steps are for administrators.</p>":
-    "<p>افتح <strong>أدوات الإدارة</strong> أو <strong>الإدارة العامة</strong>، ثم <strong>التقارير والمتابعة</strong>، ثم <strong>تقارير الإدارة</strong>. يرى مسؤولو النظام كل التقارير. ويرى الآخرون فقط النسخ المعتمدة التي تُرسلها إليهم قائمة مستلمي التقرير. الخطوات التالية لمسؤولي النظام.</p>",
+  "<p>Open <strong>Manage</strong> or <strong>Admin</strong>, then <strong>Reporting</strong>, then <strong>Management reports</strong>. Administrators see every report. A Manager also sees every report of their own companies. Other people see only the approved versions that the report’s list of receivers sends to them. The next steps are for administrators and Managers.</p>":
+    "<p>افتح <strong>أدوات الإدارة</strong> أو <strong>الإدارة العامة</strong>، ثم <strong>التقارير والمتابعة</strong>، ثم <strong>تقارير الإدارة</strong>. يرى مسؤولو النظام كل التقارير. ويرى المدير أيضًا كل تقارير شركاته. ويرى الآخرون فقط النسخ المعتمدة التي تُرسلها إليهم قائمة مستلمي التقرير. الخطوات التالية لمسؤولي النظام والمديرين.</p>",
   "Check and build":
     "تحقّق وأنشئ",
   "<p>In <strong>Reporting status</strong>, choose the <strong>Company</strong> and the <strong>Month</strong>. The tiles count the reports that are submitted, pending, overdue and approved. Then click <strong>Build report</strong>. It puts together what is approved now, as a new draft.</p>":
@@ -3445,8 +3445,8 @@ export const STARTER_AR: Record<string, string> = {
     "<p>في <strong>+ مستخدم جديد</strong>، اختر <strong>مدير</strong> من <strong>الدور</strong>. ولشخص موجود من قبل، انقر <strong>تعديل</strong> وضع علامة على <strong>مدير</strong> ضمن <strong>الأدوار والصلاحيات</strong>. يجب أن تكون للمدير شركة واحدة على الأقل.</p>",
   "What a Manager gets":
     "ما يحصل عليه المدير",
-  "<p>A Manager sees and runs every project of their own companies, with Management, Reports and Workload for those companies.</p><p>Users, Companies, System Settings, AI, backups, the logs, Clients and Guest contacts stay with administrators only.</p>":
-    "<p>يرى المدير كل مشاريع شركاته ويديرها، مع الإدارة والتقارير وعبء العمل لتلك الشركات.</p><p>أما المستخدمون والشركات وإعدادات النظام والذكاء الاصطناعي والنسخ الاحتياطية والسجلات والعملاء وجهات اتصال الضيوف فتبقى لمسؤولي النظام فقط.</p>",
+  "<p>A Manager sees and runs every project of their own companies, with Management, Reports and Workload for those companies. A Manager also builds and sends their management reports; an administrator approves them.</p><p>Users, Companies, System Settings, AI, backups, the logs, Clients and Guest contacts stay with administrators only.</p>":
+    "<p>يرى المدير كل مشاريع شركاته ويديرها، مع الإدارة والتقارير وعبء العمل لتلك الشركات. وينشئ المدير أيضًا تقارير الإدارة لشركاته ويرسلها، ويعتمدها أحد مسؤولي النظام.</p><p>أما المستخدمون والشركات وإعدادات النظام والذكاء الاصطناعي والنسخ الاحتياطية والسجلات والعملاء وجهات اتصال الضيوف فتبقى لمسؤولي النظام فقط.</p>",
   "Two smaller switches":
     "مفتاحان أصغر",
   "<p>In <strong>Edit</strong>, the <strong>Training</strong> section has two switches: <strong>Training manager</strong> lets a person create and assign training, and <strong>Appreciation manager</strong> lets them send appreciations in their own companies. Neither gives any other administrator power.</p>":
@@ -4587,8 +4587,8 @@ export const STARTER_AR: Record<string, string> = {
     "<p>انقر <strong>إرسال</strong>. إذا كان حقل مطلوب فارغًا، لا يُرسل التقرير. تذكر الصفحة اسم الحقل، ويعرض الحقل <strong>مطلوب</strong>. املأه وأرسل مرة أخرى. عند الإرسال تصبح الحالة <strong>مُرسَل</strong> ويُبلَّغ المراجعون.</p>",
   "<p>Click <strong>Edit summary</strong> to write the summary yourself, or, if AI is on, <strong>Write AI summary</strong>. <strong>Write again in Arabic</strong> gives it in the other language.</p><p>Click <strong>Add note and decisions</strong> to add a note and the decisions you ask from management.</p>":
     "<p>انقر <strong>تعديل الملخّص</strong> لتكتب الملخّص بنفسك، أو <strong>كتابة ملخص بالذكاء الاصطناعي</strong> إذا كان الذكاء الاصطناعي مفعّلًا. والزر <strong>إعادة الكتابة بالعربية</strong> يكتبه باللغة الأخرى.</p><p>انقر <strong>إضافة ملاحظة وقرارات</strong> لإضافة ملاحظة والقرارات التي تطلبها من الإدارة.</p>",
-  "<p>Click <strong>Approve</strong> and confirm. This version is now locked. Then click <strong>Send to management</strong>, check the list of people who receive it and click <strong>Send</strong>. Only an approved version can be sent. Each person gets an email with a link to sign in.</p>":
-    "<p>انقر <strong>اعتماد</strong> وأكّد. تصبح هذه النسخة مقفلة. ثم انقر <strong>إرسال إلى الإدارة</strong>، وراجع قائمة من يتسلّمونه وانقر <strong>إرسال</strong>. لا تُرسل إلا نسخة معتمدة. يصل إلى كل شخص بريد إلكتروني فيه رابط لتسجيل الدخول.</p>",
+  "<p>An administrator clicks <strong>Approve</strong>; a Manager clicks <strong>Ask for approval</strong>. An approved version is locked, and only an approved version can be sent. Then click <strong>Send to management</strong>, check the list of people and click <strong>Send</strong>. Each person gets an email with a link to sign in.</p>":
+    "<p>ينقر مسؤول النظام <strong>اعتماد</strong>، وينقر المدير <strong>طلب الاعتماد</strong>. النسخة المعتمدة تُقفل، ولا تُرسل إلا نسخة معتمدة. ثم انقر <strong>إرسال إلى الإدارة</strong>، وراجع قائمة من يتسلّمونه وانقر <strong>إرسال</strong>. يصل إلى كل شخص بريد إلكتروني فيه رابط لتسجيل الدخول.</p>",
   "<p>Need to correct a locked report? Click <strong>Build a new version</strong>, then <strong>Build</strong>. <strong>Download PDF</strong> and <strong>Print</strong> are at the top. <strong>Versions</strong> and <strong>Distribution history</strong> show what was sent.</p>":
     "<p>تحتاج إلى تصحيح تقرير مقفل؟ انقر <strong>إنشاء نسخة جديدة</strong>، ثم <strong>إنشاء</strong>. تجد <strong>تنزيل PDF</strong> و<strong>طباعة</strong> في الأعلى. ويعرض <strong>الإصدارات</strong> و<strong>سجل التوزيع</strong> ما أُرسل.</p>",
   "<p>You can look and download, but not change anything. The language button at the top switches between English and Arabic. If you see <strong>How to use this page (video)</strong>, click it for help. On a shared computer, click <strong>Sign out</strong> at the bottom.</p>":

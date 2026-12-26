@@ -46,8 +46,9 @@ import * as rev11 from './starter-rev11';
  * 17 (26 Dec 2026): the 44 videos (starter-videos.ts); this one time an edited course is brought up to date too
  * (ADOPT_REVISION in training-starter.ts, approved by the owner).
  * 18 (26 Dec 2026): the eleven lessons that kept an older pasted link show the new videos too (NEW_VIDEOS_REVISION).
+ * 19 (27 Dec 2026): company Managers build and send management reports (words only).
  */
-export const STARTER_REVISION = 18;
+export const STARTER_REVISION = 19;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';

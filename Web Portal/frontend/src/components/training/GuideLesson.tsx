@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import type { LessonStep, LessonView } from '../../api/training';
 import { useDialog } from '../../hooks/useDialog';
 import { RichNoteView } from '../rich-text/RichNoteView';
@@ -15,6 +15,13 @@ import { t } from '../../lib/i18n';
 const linkedStep = (search: string, steps: readonly LessonStep[]): number => {
   const id = new URLSearchParams(search).get('step');
   return id ? steps.findIndex((s) => s.id === id) : -1;
+};
+
+/** The address without its step: what else it says (a task open over the lesson…). */
+const besideStep = (search: string): string => {
+  const p = new URLSearchParams(search);
+  p.delete('step');
+  return p.toString();
 };
 
 /**
@@ -33,6 +40,7 @@ export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { less
   const steps = lesson.steps;
   const last = Math.max(0, steps.length - 1);
   const { search, key: visit } = useLocation();
+  const [, setSearch] = useSearchParams();
   const linked = linkedStep(search, steps);
   const [index, setIndex] = useState(() => (linked >= 0 ? linked : Math.min(Math.max(0, lesson.progress.stepIndex), last)));
   const heading = useRef<HTMLHeadingElement>(null);
@@ -50,6 +58,17 @@ export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { less
     moved.current = true;
     setIndex(target);
     onMoved?.();
+    // Moved on by hand: the address no longer names a step.
+    if (new URLSearchParams(search).has('step')) {
+      setSearch(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('step');
+          return next;
+        },
+        { replace: true, preventScrollReset: true },
+      );
+    }
     // The place is saved as they go (a failure only means they start a step earlier next time).
     void api.saveProgress(lesson.id, { stepIndex: target }).catch(() => undefined);
   };
@@ -60,11 +79,17 @@ export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { less
   }, [index]);
 
   // Followed a link to a step (from another lesson, or again in this one): there, with its heading focused.
+  const before = useRef<{ linked: number; beside: string } | null>(null);
   useEffect(() => {
+    const was = before.current;
+    const beside = besideStep(search);
+    before.current = { linked, beside };
     if (linked < 0) return;
+    // Only something else in the address changed (a task opened or closed over the lesson): not a step link.
+    if (was && was.linked === linked && was.beside !== beside) return;
     setIndex(linked);
     heading.current?.focus();
-    // The visit decides; moving on by hand never brings the linked step back.
+    // The visit decides: the same link followed again goes there again.
   }, [visit]);
 
   if (steps.length === 0) {

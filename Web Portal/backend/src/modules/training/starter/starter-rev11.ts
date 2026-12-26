@@ -1489,11 +1489,11 @@ export const monthlyGuides: StarterLesson[] = [
     kind: 'GUIDE',
     title: 'Management reports',
     minutes: 5,
-    body: '<p>For people who receive the management report, and for the administrators who build it.</p>',
+    body: '<p>For people who receive the management report, and for the administrators and Managers who build it.</p>',
     steps: [
       {
         title: 'Who sees them',
-        body: '<p>Open <strong>Manage</strong> or <strong>Admin</strong>, then <strong>Reporting</strong>, then <strong>Management reports</strong>. Administrators see every report. Other people see only the approved versions that the report’s list of receivers sends to them. The next steps are for administrators.</p>',
+        body: '<p>Open <strong>Manage</strong> or <strong>Admin</strong>, then <strong>Reporting</strong>, then <strong>Management reports</strong>. Administrators see every report. A Manager also sees every report of their own companies. Other people see only the approved versions that the report’s list of receivers sends to them. The next steps are for administrators and Managers.</p>',
         image: 'management-list.webp',
         alt: 'The Management reports page of someone who receives them: two sent reports with their month, version, who approved them and how many people got them.',
       },
@@ -1517,7 +1517,7 @@ export const monthlyGuides: StarterLesson[] = [
       },
       {
         title: 'Approve and send',
-        body: '<p>Click <strong>Approve</strong> and confirm. This version is now locked. Then click <strong>Send to management</strong>, check the list of people who receive it and click <strong>Send</strong>. Only an approved version can be sent. Each person gets an email with a link to sign in.</p>',
+        body: '<p>An administrator clicks <strong>Approve</strong>; a Manager clicks <strong>Ask for approval</strong>. An approved version is locked, and only an approved version can be sent. Then click <strong>Send to management</strong>, check the list of people and click <strong>Send</strong>. Each person gets an email with a link to sign in.</p>',
         image: 'management-send.webp',
         alt: 'The Send to management window: the report and its version, the three people who receive it, and the Send button.',
       },
@@ -1827,7 +1827,7 @@ export const adminGuides: StarterLesson[] = [
       },
       {
         title: 'What a Manager gets',
-        body: '<p>A Manager sees and runs every project of their own companies, with Management, Reports and Workload for those companies.</p><p>Users, Companies, System Settings, AI, backups, the logs, Clients and Guest contacts stay with administrators only.</p>',
+        body: '<p>A Manager sees and runs every project of their own companies, with Management, Reports and Workload for those companies. A Manager also builds and sends their management reports; an administrator approves them.</p><p>Users, Companies, System Settings, AI, backups, the logs, Clients and Guest contacts stay with administrators only.</p>',
         image: 'admin-manager-sees.webp',
         alt: 'A Manager’s side menu: under Manage are Reporting with Management, Reports and Monthly reports, then Room approvals, Automatic rules and Birthdays; there is no Admin group.',
       },

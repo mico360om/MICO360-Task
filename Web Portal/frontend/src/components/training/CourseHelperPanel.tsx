@@ -5,7 +5,7 @@ import { ASK_MAX, trainingAskApi, type AskLink } from '../../api/training-ask';
 import { t } from '../../lib/i18n';
 import { Button } from '../ui/Button';
 import { failureMessage } from '../task-drawer/save-state';
-import type { HelperState } from './CourseHelper';
+import type { ChangeHelper, HelperState } from './CourseHelper';
 import { TOUCH_MIN } from './training-ui';
 
 /**
@@ -13,7 +13,7 @@ import { TOUCH_MIN } from './training-ui';
  * It sits under the lesson, closed until opened, and never covers it. The last answer stays while the person moves
  * about the course; nothing is kept once the page closes. Leaving the lesson stops a question on its way.
  */
-export default function CourseHelperPanel({ lessonId, state, onState }: { lessonId: string; state: HelperState; onState: (s: HelperState) => void }) {
+export default function CourseHelperPanel({ lessonId, state, onChange }: { lessonId: string; state: HelperState; onChange: ChangeHelper }) {
   const id = useId();
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export default function CourseHelperPanel({ lessonId, state, onState }: { lesson
   useEffect(() => () => asking.current?.abort(), []);
 
   const { open, last } = state;
-  const toggle = () => onState({ ...state, open: !open });
+  const toggle = () => onChange((s) => ({ ...s, open: !s.open }));
 
   const ask = async () => {
     const q = question.trim();
@@ -32,12 +32,13 @@ export default function CourseHelperPanel({ lessonId, state, onState }: { lesson
     asking.current = mine;
     setBusy(true);
     setProblem(null);
-    onState({ ...state, last: null });
+    onChange((s) => ({ ...s, last: null }));
     try {
       const answer = await trainingAskApi(apiClient).ask(lessonId, q, mine.signal);
       if (mine.signal.aborted) return;
-      onState({ ...state, open: true, last: { question: q, answer } });
-      setQuestion('');
+      onChange((s) => ({ ...s, last: { question: q, answer } }));
+      // A next question typed meanwhile stays.
+      setQuestion((now) => (now.trim() === q ? '' : now));
     } catch (err) {
       // Stopped, or the page was left: nothing to say.
       if (!mine.signal.aborted) setProblem(err instanceof TypeError ? t('The helper couldn’t answer this time. Please try again.') : failureMessage(err));

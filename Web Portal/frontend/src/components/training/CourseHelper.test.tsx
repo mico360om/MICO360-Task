@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,11 +29,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const open = (over: Partial<LearnerApi> = {}, lessonId = 'l2') => {
+const open = (over: Partial<LearnerApi> = {}, lessonId = 'l2', query = '') => {
   const api = fakeLearner({ lesson: vi.fn(async (id: string) => lesson({ id, steps: STEPS, title: id === 'l1' ? 'Welcome' : 'Make a task' })), ...over });
-  const r = renderOnSide(<LessonPage />, { api, path: `/training/courses/c1/lessons/${lessonId}`, route: '/training/courses/:courseId/lessons/:lessonId' });
+  const r = renderOnSide(<Shell />, { api, path: `/training/courses/c1/lessons/${lessonId}${query}`, route: '/training/courses/:courseId/lessons/:lessonId' });
   return { api, ...r };
 };
+/** As the site draws it (AppShell): a new page for every address, with a task that can open over it. */
+function Shell() {
+  const { pathname, search } = useLocation();
+  const go = useNavigate();
+  return (
+    <>
+      <button onClick={() => go(`${pathname}${search ? `${search}&` : '?'}task=t1`)}>open a task</button>
+      <div key={pathname}>
+        <LessonPage />
+      </div>
+    </>
+  );
+}
 const toggle = () => screen.findByRole('button', { name: 'Ask about this course' });
 
 describe('Ask about this course', () => {
@@ -67,6 +81,45 @@ describe('Ask about this course', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
     expect(await screen.findByText('Press New task at the top.')).toBeInTheDocument();
     expect(await toggle()).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('the answer is gone once the lessons are left', async () => {
+    const first = open();
+    await userEvent.click(await toggle());
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your question' }), 'What is this?{Enter}');
+    await screen.findByText('Press New task at the top.');
+    first.unmount();
+    await new Promise((ok) => setTimeout(ok, 10));
+    open();
+    expect(await toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Press New task at the top.')).toBeNull();
+  });
+
+  it('what the person does while waiting stays: a next question typed, the panel closed', async () => {
+    let give!: (v: unknown) => void;
+    answer = () => new Promise((ok) => { give = ok; });
+    open();
+    await userEvent.click(await toggle());
+    const box = screen.getByRole('textbox', { name: 'Your question' });
+    await userEvent.type(box, 'Why?{Enter}');
+    await userEvent.type(box, ' And how?');
+    await userEvent.click(await toggle());
+    give(ANSWER);
+    expect(await screen.findByText('Press New task at the top.')).toBeInTheDocument();
+    expect(await toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(box).toHaveValue('Why? And how?');
+  });
+
+  it('a task opened over a linked step never moves the guide back or takes the focus', async () => {
+    open({}, 'l2', '?step=s1');
+    expect(await screen.findByRole('heading', { name: 'Open My Tasks' })).toHaveFocus();
+    const task = screen.getByRole('button', { name: 'open a task' });
+    await userEvent.click(task);
+    expect(task).toHaveFocus();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Next' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Press New task' })).toBeInTheDocument();
+    await userEvent.click(task);
+    expect(screen.getByRole('heading', { name: 'Press New task' })).toBeInTheDocument();
   });
 
   it('the course doesn’t say: said so, with the closest lesson', async () => {
