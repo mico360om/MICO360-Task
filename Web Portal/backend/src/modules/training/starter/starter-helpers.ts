@@ -1,4 +1,5 @@
 import type { StarterLesson, StarterQuestion } from './starter-types';
+import { starterVideoUrl } from './starter-videos';
 
 // Small helpers for the starter content (every starter quiz: pass mark 70, unlimited retakes, shuffled, no time limit,
 // no intro — the quiz's own first line says how many questions and the pass mark).
@@ -24,8 +25,8 @@ export function order(prompt: string, steps: string[], explanation: string): Sta
 export function quiz(title: string, questions: StarterQuestion[], minutes = 3): StarterLesson {
   return { kind: 'QUIZ', title, minutes, quiz: { passMark: 70, maxAttempts: null, shuffle: true, timeLimitMinutes: null, drawCount: null, questions } };
 }
-/** A training video's lesson: hidden until the link is pasted (no words needed around it). */
-export const video = (title: string, minutes: number): StarterLesson => ({ kind: 'VIDEO', title, minutes, videoUrl: null });
+/** A training video's lesson (no words needed around it), with its link from starter-videos.ts; without one it is hidden until a link is pasted. */
+export const video = (title: string, minutes: number): StarterLesson => ({ kind: 'VIDEO', title, minutes, videoUrl: starterVideoUrl(title) });
 
 /**
  * Revision 11: a module's lessons with what was added later — more videos after its first one, more guides before its

@@ -7,6 +7,7 @@ import { LEGACY_STARTER_KEYS, RETIRED_VIDEO_COURSES, STARTER_COURSES, STARTER_RE
 import type { StarterCourse, StarterLesson, StarterModule, StarterQuestion, StarterStep } from './starter/starter-types';
 import { checkTrainingUpload, type TrainingFileStore } from './training-files';
 import { LIMITS } from './training-types';
+import { normaliseVideoLink } from './training-video';
 import { isRetryableTxError } from '../../lib/sentinel-lock';
 import { withoutSaveRetry } from '../../lib/save-retry';
 
@@ -39,6 +40,13 @@ export const LAUNCHED_KEY = 'training.launchedAt';
 export const STARTER_REVISION_KEY = 'training.starterRevision';
 /** The revision that brought the one course (1.23.30): a site on an earlier one is converted (`convert`) first. */
 export const ONE_COURSE_REVISION = 3;
+
+/**
+ * Revision 17 (the owner, 26 Dec 2026: "Yes, update + add videos"): this one time an edited built-in course is brought
+ * up to date too. Words and lessons people changed in it are replaced; pasted video links, everyone's progress and
+ * certificates, and whether a module is switched on, stay. Later revisions leave an edited course alone again.
+ */
+export const ADOPT_REVISION = 17;
 
 /** assets/training/starter next to the server (its working folder) or the source / compiled file; null: none. */
 export function starterAssetsDir(): string | null {
@@ -167,7 +175,16 @@ export function normalizeStarterCourse(course: StarterCourse, warn: Warn): Start
       ...(l.body !== undefined ? { body: rich(l.body, LIMITS.lessonBody, `${where} introduction`) } : {}),
     };
     if (l.kind === 'GUIDE') return { kind: 'GUIDE', ...common, steps: few(l.steps, LIMITS.stepsPerLesson, `${where} steps`).map((s, j) => step(s, `${where} step ${j + 1}`)) };
-    if (l.kind === 'VIDEO') return { kind: 'VIDEO', ...common, videoUrl: null };
+    if (l.kind === 'VIDEO') {
+      let videoUrl = l.videoUrl;
+      try {
+        if (videoUrl) normaliseVideoLink(videoUrl);
+      } catch {
+        warn(`${at(where)} has a link that isn't a YouTube or Vimeo video; it is left out.`);
+        videoUrl = null;
+      }
+      return { kind: 'VIDEO', ...common, videoUrl };
+    }
     const questions = few(l.quiz.questions, LIMITS.questionsPerQuiz, `${where} questions`).map((q, j) => question(q, `${where} question ${j + 1}`));
     const draw = l.quiz.drawCount;
     return {
@@ -231,8 +248,9 @@ export interface StarterRun {
 }
 
 /** R1: nobody has edited it since it was loaded — the only starter courses an update may change. */
-export function untouchedStarter(c: { updatedById: string | null; version: number; status: string; publishedAt: Date | null }, lessons: readonly { updatedAt: Date }[]): boolean {
-  if (c.updatedById !== null || c.version !== 1 || c.status !== 'PUBLISHED' || !c.publishedAt) return false;
+/** `baseVersion`: the version it had when an update last brought it to the built-in content (1 unless ADOPT_REVISION did). */
+export function untouchedStarter(c: { updatedById: string | null; version: number; status: string; publishedAt: Date | null }, lessons: readonly { updatedAt: Date }[], baseVersion = 1): boolean {
+  if (c.updatedById !== null || c.version !== baseVersion || c.status !== 'PUBLISHED' || !c.publishedAt) return false;
   const at = c.publishedAt.getTime();
   return lessons.every((l) => l.updatedAt.getTime() <= at);
 }
@@ -245,6 +263,23 @@ export function sameLesson(row: { kind: string; title: string }, l: Pick<Starter
 /** A lesson row with its quiz, questions and options: what applyStarterLessons matches the content against. */
 export type LessonRowWithQuiz = Prisma.TrainingLessonGetPayload<{ include: { quiz: { include: { questions: { include: { options: true } } } } } }>;
 const WITH_QUIZ = { quiz: { include: { questions: { include: { options: true } } } } } as const;
+
+/** A video lesson's link as its row keeps it; nothing for any other lesson, or a video with no link. */
+function linkOf(l: StarterLesson): { videoProvider?: string; videoId?: string; videoHash?: string | null; videoUrl?: string } {
+  if (l.kind !== 'VIDEO' || !l.videoUrl) return {};
+  const v = normaliseVideoLink(l.videoUrl);
+  return { videoProvider: v.provider, videoId: v.videoId, videoHash: v.hash, videoUrl: l.videoUrl };
+}
+
+const versionsOf = (raw: unknown): Record<string, number> =>
+  raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number')) : {};
+
+/** For the server's log: the lessons an edited course lost, and the videos that stay different from the built-in ones. */
+function adoptionNotes(course: StarterCourse, rows: readonly LessonRowWithQuiz[], removedIds: readonly string[]): string {
+  const removed = rows.filter((r) => removedIds.includes(r.id)).map((r) => r.title);
+  const other = course.lessons.filter((l) => l.kind === 'VIDEO' && l.videoUrl && rows.some((r) => sameLesson(r, l) && r.videoId && r.videoId !== linkOf(l).videoId)).map((l) => l.title);
+  return `; lessons removed: ${removed.join(' | ') || 'none'}; videos kept as they were pasted: ${other.join(' | ') || 'none'}`;
+}
 
 /**
  * Writes a course's lessons (and its modules) to match `course`, in the caller's transaction: used to load a starter
@@ -289,10 +324,10 @@ export async function applyStarterLessons(
     if (row) {
       taken.add(row.id);
       lessonId = row.id;
-      // A video lesson keeps its link (pasted by an administrator; never part of the starter content).
-      await tx.trainingLesson.update({ where: { id: row.id }, data: { ...fields, updatedAt: at } });
+      // A video lesson keeps the link it has (an administrator may have pasted another one); one without gets the content's.
+      await tx.trainingLesson.update({ where: { id: row.id }, data: { ...fields, ...(row.videoId ? {} : linkOf(l)), updatedAt: at } });
     } else {
-      lessonId = (await tx.trainingLesson.create({ data: { courseId, kind: l.kind, changedVersion: 1, ...fields, updatedAt: at }, select: { id: true } })).id;
+      lessonId = (await tx.trainingLesson.create({ data: { courseId, kind: l.kind, changedVersion: 1, ...fields, ...linkOf(l), updatedAt: at }, select: { id: true } })).id;
     }
     if (l.kind === 'GUIDE') {
       if (row) await tx.trainingStep.deleteMany({ where: { lessonId } });
@@ -352,9 +387,12 @@ export async function applyStarterLessons(
   // Lessons the new content no longer has (their progress rows stay and are ignored: R10). Review M3: a video lesson
   // with a pasted link is never removed (a later revision that forgot its title keeps it, at the end, in its module).
   const left = rows.filter((r) => !taken.has(r.id));
-  const gone = left.filter((r) => !(r.kind === 'VIDEO' && r.videoId)).map((r) => r.id);
+  // (Revision 17) … unless it is only another copy of a video the content has in its own lesson.
+  const own = new Set(course.lessons.map((l) => linkOf(l).videoId).filter((x): x is string => !!x));
+  const kept = left.filter((r) => r.kind === 'VIDEO' && r.videoId && !own.has(r.videoId));
+  const gone = left.filter((r) => !kept.includes(r)).map((r) => r.id);
   if (gone.length) await tx.trainingLesson.deleteMany({ where: { id: { in: gone } } });
-  for (const [k, r] of left.filter((x) => x.kind === 'VIDEO' && x.videoId).entries()) {
+  for (const [k, r] of kept.entries()) {
     await tx.trainingLesson.update({ where: { id: r.id }, data: { position: course.lessons.length + k, updatedAt: at } });
   }
 
@@ -537,15 +575,16 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
 
   // ── R1: bringing an earlier revision up to date ─────────────────────────────────────────────────
 
-  async function readRevision(): Promise<{ revision: number; keys: string[] } | null> {
+  async function readRevision(): Promise<{ revision: number; keys: string[]; versions: Record<string, number> } | null> {
     const row = await prisma.systemSetting.findUnique({ where: { key: STARTER_REVISION_KEY } });
-    const v = row?.value as { revision?: unknown; keys?: unknown } | null | undefined;
+    const v = row?.value as { revision?: unknown; keys?: unknown; versions?: unknown } | null | undefined;
     if (!v || typeof v.revision !== 'number') return null;
-    return { revision: v.revision, keys: Array.isArray(v.keys) ? v.keys.filter((k): k is string => typeof k === 'string') : [] };
+    return { revision: v.revision, keys: Array.isArray(v.keys) ? v.keys.filter((k): k is string => typeof k === 'string') : [], versions: versionsOf(v.versions) };
   }
 
-  async function writeRevision(rev: number, keys: readonly string[]): Promise<void> {
-    const value = { revision: rev, keys: [...new Set(keys)] };
+  /** `versions`: starter key → the version an edited course had when it was brought up to date (ADOPT_REVISION). */
+  async function writeRevision(rev: number, keys: readonly string[], versions: Record<string, number> = {}): Promise<void> {
+    const value = { revision: rev, keys: [...new Set(keys)], ...(Object.keys(versions).length ? { versions } : {}) };
     await prisma.systemSetting.upsert({ where: { key: STARTER_REVISION_KEY }, create: { key: STARTER_REVISION_KEY, value }, update: { value } });
   }
 
@@ -565,8 +604,9 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
    * does): a picture the content still names is never removed unless another copy with that name is the one in use.
    * Every row is stamped as published with nothing changed since.
    */
-  async function bringUpToDate(courseId: string, course: StarterCourse, position: number): Promise<void> {
+  async function bringUpToDate(courseId: string, course: StarterCourse, position: number, baseVersion: number, adopt: boolean): Promise<void> {
     const saved: string[] = [];
+    let notes: string | null = null;
     try {
       const existing = await prisma.trainingFile.findMany({ where: { courseId, starter: true }, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
       // The files this content needs: the same bytes under the same name are kept; anything else is copied in.
@@ -610,8 +650,9 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
         async (tx) => {
           // Review M1: checked again inside the write (an edit since the first check leaves the course alone).
           const c = await tx.trainingCourse.findUniqueOrThrow({ where: { id: courseId }, select: { publishedAt: true, updatedById: true, version: true, status: true, lessons: { select: { updatedAt: true } } } });
-          if (!untouchedStarter(c, c.lessons)) throw new EditedMeanwhile();
-          const at = c.publishedAt ?? now();
+          const edited = !untouchedStarter(c, c.lessons, baseVersion);
+          if (edited && !adopt) throw new EditedMeanwhile();
+          const at = edited ? now() : (c.publishedAt ?? now());
           const fileIds = new Map(keepIds);
           let filePosition = ((await tx.trainingFile.findFirst({ where: { courseId }, orderBy: [{ position: 'desc' }], select: { position: true } }))?.position ?? -1) + 1;
           // In one go: a revision can bring hundreds of pictures, and this transaction has a time limit. Found again by
@@ -624,7 +665,8 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
           }
 
           const rows = await tx.trainingLesson.findMany({ where: { courseId }, include: WITH_QUIZ, orderBy: [{ position: 'asc' }, { id: 'asc' }] });
-          await applyStarterLessons(tx, courseId, course, rows, fileIds, at);
+          const { removedLessonIds } = await applyStarterLessons(tx, courseId, course, rows, fileIds, at);
+          if (edited) notes = adoptionNotes(course, rows, removedLessonIds);
 
           // Starter files nothing uses any more (an administrator's own uploads are never touched).
           const used = new Set([
@@ -655,6 +697,8 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
               certificateMonths: course.certificateMonths,
               position,
               updatedAt: at,
+              // Revision 17: an edited course is the built-in one again, published with nothing changed since.
+              ...(edited ? { status: 'PUBLISHED', publishedAt: at, updatedById: null } : {}),
             },
           });
           return stale.map((f) => f.storageKey);
@@ -662,6 +706,7 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
         { maxWait: 10_000, timeout: 60_000 },
       );
       for (const k of removedKeys) await files.remove(k).catch(() => {});
+      if (notes) deps.logger?.info(`Learning Hub: “${course.title}” had been edited and was brought up to date${notes}`);
     } catch (err) {
       await Promise.all(saved.map((k) => files.remove(k).catch(() => {})));
       throw err;
@@ -705,8 +750,10 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
   async function update(): Promise<number> {
     if ((await prisma.systemSetting.count({ where: { key: STARTER_LOADED_KEY } })) === 0) return 0;
     const noted = await readRevision();
-    const prev = noted ?? { revision: 1, keys: [...legacyKeys] };
+    const prev = noted ?? { revision: 1, keys: [...legacyKeys], versions: {} };
     if (prev.revision >= revision) return 0;
+    const adopting = prev.revision < ADOPT_REVISION && revision >= ADOPT_REVISION;
+    const versions = { ...prev.versions };
     let updated = 0;
     let failed = 0;
     /** Starter key → course id, for the courses now on the new content (updated or new). */
@@ -739,7 +786,10 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
       const row = await prisma.trainingCourse.findUnique({ where: { starterKey: course.key }, include: { lessons: { select: { updatedAt: true } } } });
       if (!row) {
         // Deleted by an administrator: never comes back. A key never loaded before: a new starter course.
-        if (prev.keys.includes(course.key)) continue;
+        if (prev.keys.includes(course.key)) {
+          deps.logger?.info(`Learning Hub: the built-in course “${course.title}” was deleted on this site, so it is not brought back`);
+          continue;
+        }
         const out = await loadOne(raw, positionOf(raw, i));
         if (out === 'failed') failed++;
         else if (out === 'loaded') updated++;
@@ -747,9 +797,17 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
         if (made) current.set(course.key, made.id);
         continue;
       }
-      if (!untouchedStarter(row, row.lessons)) continue;
+      const base = versions[course.key] ?? 1;
+      const edited = !untouchedStarter(row, row.lessons, base);
+      // An archived course was put away on purpose: it stays so.
+      const adopt = adopting && edited && row.status !== 'ARCHIVED';
+      if (edited && !adopt) {
+        deps.logger?.info(`Learning Hub: “${course.title}” was edited on this site (or put away), so it keeps its own version`);
+        continue;
+      }
       try {
-        await bringUpToDate(row.id, course, positionOf(raw, i));
+        await bringUpToDate(row.id, course, positionOf(raw, i), base, adopt);
+        if (adopt && row.version !== 1) versions[course.key] = row.version;
         current.set(course.key, row.id);
         updated++;
       } catch (err) {
@@ -771,7 +829,7 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
         warn('Training starter: finishing could not be checked again after the update.', { err: (err as Error)?.message ?? String(err) });
       }
     }
-    if (failed === 0) await writeRevision(revision, [...prev.keys, ...courses.map((c) => c.key)]);
+    if (failed === 0) await writeRevision(revision, [...prev.keys, ...courses.map((c) => c.key)], versions);
     if (updated) deps.logger?.info('Learning Hub: starter courses brought up to date', { updated, revision });
     return updated;
   }

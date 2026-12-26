@@ -78,7 +78,7 @@ function revision10(): StarterCourse[] {
       if (l.module && !MODULES_10.includes(l.module) && !moved) continue;
       if (l.kind === 'VIDEO' && !VIDEOS_10.includes(l.title)) continue;
       if (l.kind === 'GUIDE' && NEW_GUIDES.has(l.title)) continue;
-      const one: StarterLesson = l.kind === 'QUIZ' ? { ...l, quiz: { ...l.quiz, questions: l.quiz.questions.filter((q) => !NEW_PROMPTS.has(q.prompt)) } } : l;
+      const one: StarterLesson = l.kind === 'QUIZ' ? { ...l, quiz: { ...l.quiz, questions: l.quiz.questions.filter((q) => !NEW_PROMPTS.has(q.prompt)) } } : l.kind === 'VIDEO' ? { ...l, videoUrl: null } : l;
       lessons.push(moved ? { ...one, module: 'module:admin' } : one);
     }
     // The course's lessons run module by module.
@@ -120,13 +120,13 @@ const courseRow = (key: string) =>
   prisma.trainingCourse.findUniqueOrThrow({ where: { starterKey: key }, include: { modules: { orderBy: { position: 'asc' } }, lessons: { orderBy: { position: 'asc' } } } });
 const settingKeys = [LAUNCHED_KEY, STARTER_LOADED_KEY, STARTER_REVISION_KEY, RECORD_KEY];
 
-/** Does every lesson of the person's modules that is still open (guides read, quizzes passed). */
+/** Does every lesson of the person's modules that is still open (guides read, videos watched, quizzes passed). */
 async function finishEverything(userId: string, courseId: string) {
   const d = await learner.course(userId, 'staff', courseId);
   const kinds = new Map((await prisma.trainingLesson.findMany({ where: { courseId }, select: { id: true, kind: true } })).map((l) => [l.id, l.kind]));
   for (const l of d.lessons) {
     if (l.done) continue;
-    if (kinds.get(l.id) === 'GUIDE') await learner.complete(userId, 'staff', l.id);
+    if (kinds.get(l.id) !== 'QUIZ') await learner.complete(userId, 'staff', l.id);
     if (kinds.get(l.id) === 'QUIZ') {
       const paper = await learner.startAttempt(userId, 'staff', l.id);
       const options = await prisma.trainingOption.findMany({ where: { questionId: { in: paper.questions.map((q) => q.id) }, correct: true }, orderBy: { position: 'asc' } });
@@ -162,8 +162,8 @@ afterAll(async () => {
 }, 120_000);
 
 describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)', () => {
-  it('the revision is 16 (revision 11, one more video lesson, three changes of words, then the pictures), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
-    expect(STARTER_REVISION).toBe(16);
+  it('the revision is 17 (revision 11, one more video lesson, three changes of words, the pictures, then the videos), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
+    expect(STARTER_REVISION).toBe(17);
     const [staff, client] = revision10();
     expect(staff!.modules!.map((m) => m.key)).toEqual(MODULES_10);
     expect([...staff!.lessons, ...client!.lessons].filter((l) => l.kind === 'VIDEO').map((l) => l.title)).toEqual(VIDEOS_10);
@@ -232,10 +232,10 @@ describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)
     expect(state.get('People')).toBe('NOT_STARTED');
     for (const title of ['Reports', 'For Managers', 'Running projects', 'Monthly reports', 'Room approvals', 'Appreciations', 'Managing the Learning Hub', 'Admin settings', 'Admin: notices and messages', 'Admin: monthly reports and AI', 'Admin: logs, space and backups'])
       expect(state.has(title), title).toBe(false);
-    // The new guides are there to read (the new videos stay hidden until their links are added).
+    // The new guides are there to read, and (revision 17) every video of her modules to watch.
     const titles = now.lessons.map((l) => l.title);
     expect(titles).toEqual(expect.arrayContaining(['Your profile, language and look', 'Checklists and sub-items', 'Timeline and Workload', 'Start from a template', 'Departments and My performance']));
-    expect(titles.some((t) => t.startsWith('Video: '))).toBe(false);
+    expect(titles).toEqual(expect.arrayContaining(['Video: Getting started', 'Video: Tasks', 'Video: Your settings and notices', 'Video: Templates']));
 
     // The company Manager: Reports now, with Running projects and For Managers; never the administrators' modules.
     const forMax = (await learner.course(max, 'staff', after.id)).modules.map((m) => m.title);

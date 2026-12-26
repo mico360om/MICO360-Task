@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyStarterLessons, createTrainingStarter, LAUNCHED_KEY, STARTER_LOADED_KEY, STARTER_REVISION_KEY, starterAssetsDir, type TrainingStarterDeps } from '../../src/modules/training/training-starter';
+import { applyStarterLessons, createTrainingStarter, LAUNCHED_KEY, STARTER_LOADED_KEY, STARTER_REVISION_KEY, starterAssetsDir, untouchedStarter, type TrainingStarterDeps } from '../../src/modules/training/training-starter';
 import { STARTER_COURSES, USER_TRAINING_KEY } from '../../src/modules/training/starter/starter-courses';
 import { trainingContext } from '../../src/modules/training/training-context';
 import { createTrainingFinish } from '../../src/modules/training/training-finish';
@@ -533,6 +533,62 @@ describe('Starter update to a new revision (R1, R4, R3)', () => {
     expect(after.title).toBe('Mod basics (third)');
     expect(after.lessons.map((l) => l.title)).toEqual(['Video: Mod', 'Guide A, again', 'Quiz: Mod']);
     expect(after.lessons[0]).toMatchObject({ id: mod.lessons[0]!.id, videoProvider: 'VIMEO', videoId: '76979871' });
+  });
+
+  /** Revision 2's words with a video on every video lesson, as revision 17 has them. */
+  const rev17 = (): StarterCourse[] =>
+    rev2().map((c, i) => ({ ...c, lessons: c.lessons.map((l) => (l.kind === 'VIDEO' ? { ...l, videoUrl: `https://www.youtube.com/watch?v=video${i}AAAAA`.slice(0, 43) } : l)) }));
+
+  it('revision 17: an edited course is brought up to date this once, with its videos; progress, pasted links and the version stay', async () => {
+    const before = await liveSite();
+    // Mod: published again after an edit (version 3), one lesson renamed, one added, a video pasted in a lesson of its own, unpublished lesson words.
+    await prisma.trainingCourse.update({ where: { id: before.mod.id }, data: { updatedById: people.x, version: 3, publishedAt: new Date(), title: 'My own title' } });
+    await prisma.trainingLesson.create({ data: { courseId: before.mod.id, kind: 'GUIDE', title: 'My own lesson', position: 8 } });
+    await prisma.trainingLesson.create({ data: { courseId: before.mod.id, kind: 'VIDEO', title: 'My own video', position: 9, videoProvider: 'VIMEO', videoId: '76979871', videoUrl: 'https://vimeo.com/76979871' } });
+    await prisma.trainingLesson.create({ data: { courseId: before.mod.id, kind: 'VIDEO', title: 'The same video, added by hand', position: 10, videoProvider: 'YOUTUBE', videoId: 'video1AAAAA', videoUrl: 'https://youtu.be/video1AAAAA' } });
+    // Edited: a different link already pasted in its video lesson.
+    await prisma.trainingLesson.create({ data: { courseId: before.edited.id, kind: 'VIDEO', title: 'Video: Edited', position: 3, videoProvider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', videoUrl: 'https://youtu.be/dQw4w9WgXcQ' } });
+    const progressBefore = await prisma.trainingProgress.count({ where: { userId: { in: Object.values(people) } } });
+    const xBefore = await enrolment(people.x, before.mod.id);
+    const said: string[] = [];
+    const log = { ...logger(), info: (m: string) => void said.push(m) } as ReturnType<typeof logger>;
+
+    expect((await upgrader(rev17(), 17, log).run()).updated).toBe(3);
+
+    const mod = (await courseOf(U.mod))!;
+    expect(mod).toMatchObject({ id: before.mod.id, title: 'Mod basics (new)', status: 'PUBLISHED', version: 3, updatedById: null });
+    expect(mod.lessons.map((l) => [l.title, l.videoId])).toEqual([['Video: Mod', 'video1AAAAA'], ['Guide A', null], ['Quiz: Mod', null], ['My own video', '76979871']]);
+    expect(mod.lessons[1]!.id).toBe(before.a.id);
+    expect(mod.lessons[0]).toMatchObject({ videoProvider: 'YOUTUBE', videoUrl: 'https://www.youtube.com/watch?v=video1AAAAA' });
+    expect(untouchedStarter(mod, mod.lessons, 3)).toBe(true);
+    const edited = (await courseOf(U.edited))!;
+    expect(edited).toMatchObject({ title: 'Edited basics (new words)', version: 2, updatedById: null });
+    expect(edited.lessons.map((l) => [l.title, l.videoId])).toEqual([['Video: Edited', 'dQw4w9WgXcQ'], ['Edited guide', null]]);
+    // Nobody loses anything; a deleted course stays deleted.
+    expect(await prisma.trainingProgress.count({ where: { userId: { in: Object.values(people) } } })).toBe(progressBefore);
+    expect((await enrolment(people.x, before.mod.id)).completedAt!.getTime()).toBe(xBefore.completedAt!.getTime());
+    expect(await courseOf(U.gone)).toBeNull();
+    // The server's log says what was replaced and what was kept.
+    expect(said.some((m) => /Mod basics \(new\).*lessons removed:.*My own lesson.*videos kept as they were pasted: none/.test(m))).toBe(true);
+    expect(said.some((m) => /Edited basics.*videos kept as they were pasted: Video: Edited/.test(m))).toBe(true);
+
+    // The next revision reaches both courses as untouched ones; an edit made since is left alone again.
+    await prisma.trainingCourse.update({ where: { id: edited.id }, data: { updatedById: people.x } });
+    const rev18 = rev17().map((c) => ({ ...c, title: `${c.title} 18` }));
+    await upgrader(rev18, 18).run();
+    expect((await courseOf(U.mod))!.title).toBe('Mod basics (new) 18');
+    expect((await courseOf(U.edited))!.title).toBe('Edited basics (new words)');
+  });
+
+  it('revision 17: an archived course is left as it is; an untouched one just gets its videos', async () => {
+    const before = await liveSite();
+    await prisma.trainingCourse.update({ where: { id: before.edited.id }, data: { status: 'ARCHIVED' } });
+    await upgrader(rev17(), 17).run();
+    expect(await courseOf(U.edited)).toMatchObject({ title: 'Edited basics', status: 'ARCHIVED' });
+    const mod = (await courseOf(U.mod))!;
+    expect(mod).toMatchObject({ version: 1, updatedById: null });
+    expect(mod.lessons[0]!.videoId).toBe('video1AAAAA');
+    expect(mod.lessons[0]!.updatedAt.getTime()).toBeLessThanOrEqual(mod.publishedAt!.getTime());
   });
 
   it('an administrator’s lesson edit (even with nobody named on the course) keeps the course out of the update', async () => {

@@ -33,7 +33,7 @@ export interface StarterQuestion {
  */
 export type StarterLesson =
   | { kind: 'GUIDE'; title: string; was?: string[]; module?: string; minutes: number; body?: string; steps: StarterStep[] }
-  | { kind: 'VIDEO'; title: string; was?: string[]; module?: string; minutes: number; body?: string; /** Hidden from learners until an administrator pastes the YouTube/Vimeo link (R2). */ videoUrl: null }
+  | { kind: 'VIDEO'; title: string; was?: string[]; module?: string; minutes: number; body?: string; /** Its YouTube/Vimeo link; null: hidden from learners until an administrator pastes one (R2). */ videoUrl: string | null }
   | {
       kind: 'QUIZ';
       title: string;

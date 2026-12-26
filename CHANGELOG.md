@@ -14,6 +14,10 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Learning Hub — all 44 training videos are in the courses:** every module of MICO360 Tasks User Training and the clients’ course now opens with its videos. A video link an administrator already added is kept.
+- **Learning Hub — the built-in courses are brought up to date on every site this once,** also where an administrator had edited them, so everyone gets the new pictures, steps and videos. Words or lessons changed by hand in these two courses are replaced; everyone’s progress and certificates stay. After this, an edited course keeps its own version again.
+
 ## [1.56.1] - 2026-12-26
 
 ### Improvements

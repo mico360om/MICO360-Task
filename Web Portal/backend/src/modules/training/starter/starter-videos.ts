@@ -1,0 +1,53 @@
+/**
+ * Revision 17: the training videos on YouTube (the owner's playlist "MICO360 Tasks V2", 26 Dec 2026), by the exact title
+ * of their lesson. A lesson with no link gets its video from here; a link an administrator pasted is never replaced.
+ */
+export const STARTER_VIDEOS: Readonly<Record<string, string>> = {
+  'Video: Getting started': 'RX7jTL0SxbU',
+  'Video: Your Dashboard and My Priorities Today': 'SfgL7lrRg0Y',
+  'Video: Your settings and notices': 'TMU1Mt7Gn_Y',
+  'Video: Install the app and work without internet': 'EuAMNmsBgAA',
+  'Video: Tasks': 'a0eUnNOuhh8',
+  'Video: Tasks: checklists, blockers and reminders': 'k9Q09pnwPmk',
+  'Video: Tasks: tidy up': '5-o1mjcnD7I',
+  'Video: Find things: search, Bookmarks and Starred': '7y8aXgyWklw',
+  'Video: Kanban board': 'QgX7GgcATM4',
+  'Video: Projects': 'JbnZ0umxhw0',
+  'Video: Templates': 'IZUUXzkGGS0',
+  'Video: Inspections': 'A-ZzZncuKMU',
+  'Video: Calendar': 'Qxh5iDIfL_Q',
+  'Video: Timeline and Workload': 'd0PDJs-AsuE',
+  'Video: Meetings start to finish': 'sEacOO-4S6U',
+  'Video: Meeting rooms': 'jLIqpQYAcpE',
+  'Video: Chat': 'H0WghlVKofE',
+  'Video: MICO AI': '9OB-WZSZ3Ug',
+  'Video: AI helpers around the site': '-4ClSyRt_fo',
+  'Video: People: Departments, My performance, Birthdays, Appreciations': 'sPHtwUCs54Y',
+  'Video: Activity and Notifications': 'r2t911t62YM',
+  'Video: Run a project': 'zG_9MLsVsqg',
+  'Video: The Management page': 'c3Ekq1Tcydk',
+  'Video: Reports and KPIs': 'TNdhYcNncSM',
+  'Video: Monthly reports: write and submit': 'SmkFDcn85zQ',
+  'Video: Monthly reports: review and approve': '2lXjALrSSo8',
+  'Video: Management reports': 'hZ5XNo7Jfg8',
+  'Video: Automatic rules': 'GV55xXHnxsQ',
+  'Video: Manager’s desk: room approvals and birthdays': 'SvoEp53UTVw',
+  'Video: Appreciations: send and schedule': '0xdgLT6Z-4w',
+  'Video: Manage the Learning Hub': 'ULWu6qwefOs',
+  'Video: Admin setup': 'BLxBLog4S-s',
+  'Video: Admin: companies, clients and guests': 'lV3Gt4HyCeU',
+  'Video: System Settings tour': 'L2mNHHWcwrg',
+  'Video: Notification & Scheduling centre': '2dD9CQM7Kiw',
+  'Video: Monthly reports setup': 'X7k1i9nehGQ',
+  'Video: AI Management': '46a9-QjmS4g',
+  'Video: SMS, WhatsApp, Weather and the email log': 'xADlnsZvN_k',
+  'Video: Logs and space: Error Log, Audit Logs, System Usage': '1AfGB7ndOyA',
+  'Video: Backups and restore': 'lbgjZHMPoqk',
+  'Video: Meeting rooms for administrators': 'I7Ur9lniE34',
+  'Video: Build and send the management report': 'gSG9oLlug08',
+  'Video: Client portal': '9UC1i0aMVu4',
+  'Video: A project shared by link': 'AWwMRrYYYIQ',
+};
+
+/** The lesson's YouTube link; null: no video yet (the lesson stays hidden from learners). */
+export const starterVideoUrl = (title: string): string | null => (Object.hasOwn(STARTER_VIDEOS, title) ? `https://www.youtube.com/watch?v=${STARTER_VIDEOS[title]}` : null);

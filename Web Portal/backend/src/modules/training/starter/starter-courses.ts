@@ -43,8 +43,10 @@ import * as rev11 from './starter-rev11';
  * 15 (25 Dec 2026): Make a task from a comment (a sentence in “Write a comment”).
  * 16 (26 Dec 2026): the complete course: a picture for every step, the older pictures checked and retaken where the site
  * looks different, every sentence and quiz answer checked against 1.56.0, and a few new steps for what 1.53–1.56 brought.
+ * 17 (26 Dec 2026): the 44 videos (starter-videos.ts); this one time an edited course is brought up to date too
+ * (ADOPT_REVISION in training-starter.ts, approved by the owner).
  */
-export const STARTER_REVISION = 16;
+export const STARTER_REVISION = 17;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -523,7 +525,7 @@ const board: StarterLesson[] = [
 
 const meetings: StarterLesson[] = [
   // One video for Meetings: start to finish (owner, 12 Nov) — no separate minutes video.
-  video('Video: Meetings start to finish', 12),
+  video('Video: Meetings start to finish', 10),
   {
     kind: 'GUIDE',
     title: 'Plan a meeting',
@@ -1825,13 +1827,13 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
     quiz('Quiz: Managing the Learning Hub', rev11.lhManageQuiz),
   ],
   'module:admin': grown(admin.filter((l) => !appreciationsGuide.includes(l)), {
-    videos: [video('Video: Admin: companies, clients and guests', 3), video('Video: System Settings tour', 3)],
+    videos: [video('Video: Admin: companies, clients and guests', 2), video('Video: System Settings tour', 2)],
     guides: rev11.adminGuides,
     questions: rev11.adminQuiz,
   }),
   'module:admin-notices': [
-    video('Video: Notification & Scheduling centre', 3),
-    video('Video: SMS, WhatsApp, Weather and the email log', 3),
+    video('Video: Notification & Scheduling centre', 2),
+    video('Video: SMS, WhatsApp, Weather and the email log', 2),
     ...rev11.adminNotifyGuides,
     ...rev11.adminMessagesGuides,
     quiz('Quiz: Admin: notices and messages', [...rev11.adminNotifyQuiz, ...rev11.adminMessagesQuiz]),

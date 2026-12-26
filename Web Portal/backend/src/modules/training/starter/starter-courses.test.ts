@@ -1,3 +1,4 @@
+import { STARTER_VIDEOS } from './starter-videos';
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -129,7 +130,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(16);
+    expect(STARTER_REVISION).toBe(17);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -205,7 +206,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('each module: its videos first (“Video: …”, no link yet, no words), then its guides, then one quiz; the older guides have 4–8 steps with pictures', () => {
+  it('each module: its videos first (“Video: …”, each with its YouTube link, no words), then its guides, then one quiz; the older guides have 4–8 steps with pictures', () => {
     for (const [key] of MODULES) {
       const lessons = lessonsOf(key);
       const kinds = lessons.map((l) => l.kind);
@@ -216,7 +217,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       expect(kinds.slice(0, videos.length).every((k) => k === 'VIDEO'), key).toBe(true);
       for (const v of videos) {
         if (v.kind !== 'VIDEO') continue;
-        expect(v.videoUrl).toBeNull();
+        expect(v.videoUrl, v.title).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
         expect(v.body ?? '', key).toBe('');
         expect(v.title, key).toMatch(/^Video: /);
         expect(v.minutes, v.title).toBeGreaterThanOrEqual(1);
@@ -270,7 +271,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     ['A11', 'Video: Templates', 2],
     ['A12', 'Video: Inspections', 2],
     ['A13', 'Video: Calendar', 2],
-    ['A15', 'Video: Meetings start to finish', 12],
+    ['A15', 'Video: Meetings start to finish', 10],
     ['A16', 'Video: Meeting rooms', 2],
     ['A17', 'Video: Chat', 2],
     ['A18', 'Video: MICO AI', 2],
@@ -287,10 +288,10 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     ['B9', 'Video: Appreciations: send and schedule', 2],
     ['B10', 'Video: Manage the Learning Hub', 3],
     ['C1', 'Video: Admin setup', 3],
-    ['C2', 'Video: Admin: companies, clients and guests', 3],
-    ['C3', 'Video: System Settings tour', 3],
-    ['C4', 'Video: Notification & Scheduling centre', 3],
-    ['C7', 'Video: SMS, WhatsApp, Weather and the email log', 3],
+    ['C2', 'Video: Admin: companies, clients and guests', 2],
+    ['C3', 'Video: System Settings tour', 2],
+    ['C4', 'Video: Notification & Scheduling centre', 2],
+    ['C7', 'Video: SMS, WhatsApp, Weather and the email log', 2],
     ['C5', 'Video: Monthly reports setup', 3],
     ['C11', 'Video: Build and send the management report', 2],
     ['C6', 'Video: AI Management', 2],
@@ -307,7 +308,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     expect(new Set(VIDEO_PLAN.map(([n]) => n)).size).toBe(44);
     for (const [n, title, minutes] of VIDEO_PLAN) if (!BEFORE_11.includes(title)) expect(videos.find((l) => l.title === title)!.minutes, n).toBe(minutes);
     for (const title of BEFORE_11) expect(videos.map((l) => l.title), title).toContain(title);
-    expect(lessonsOf('module:meetings')[0]!.minutes).toBe(12);
+    expect(lessonsOf('module:meetings')[0]!.minutes).toBe(10);
   });
   const BEFORE_11 = [
     'Video: Getting started',
@@ -694,6 +695,13 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     }
     expect(new Set(NEW_PICTURES.map(([, image]) => image)).size).toBe(NEW_PICTURES.length);
     for (const [, image] of NEW_PICTURES) expect(all().filter((s) => s.image === image), image).toHaveLength(1);
+  });
+
+  it('revision 17: every video lesson of both courses has its own video, and every video in the list has its lesson', () => {
+    const videos = STARTER_COURSES.flatMap((c) => c.lessons).filter((l) => l.kind === 'VIDEO');
+    expect(videos).toHaveLength(44);
+    expect(new Set(videos.map((v) => v.videoUrl)).size).toBe(44);
+    expect(videos.map((v) => v.title).sort()).toEqual(Object.keys(STARTER_VIDEOS).sort());
   });
 
   it('revision 16: every step has a picture, and no picture is used twice', () => {
