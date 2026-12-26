@@ -34,6 +34,7 @@ export const AI_FEATURE_GROUPS: [FeatureGroup, FeatureGroup, FeatureGroup, Featu
       { key: 'aiFeatures.inboxToTasks', label: msg('Inbox to tasks'), hint: msg('Paste an email or chat, or take a photo of handwritten notes; suggested tasks are checked by the person before they are made.'), def: true },
       { key: 'aiFeatures.smartReply', label: msg('Smart reply'), hint: msg('A suggested short answer in a comment’s reply box, in the comment’s language. Never sent by itself.'), def: true },
       { key: 'aiFeatures.catchUp', label: msg('Catch me up'), hint: msg('A button on a task: where it stands and what is next, from the task’s own history.'), def: true },
+      { key: 'aiFeature.courseHelper', label: msg('Ask about this course'), hint: msg('A question box under a Learning Hub lesson, for staff: short answers from that course’s lessons only, with links to them. Never in quizzes, and questions aren’t kept.'), def: true },
     ],
   },
   {

@@ -13,6 +13,8 @@ import { createStarterPdfRemoval } from './training-starter-pdfs';
 import { createOneCourseConversion } from './training-one-course';
 import { USER_TRAINING_KEY } from './starter/starter-courses';
 import type { StarterCourse } from './starter/starter-types';
+import type { CourseHelper } from './training-ask';
+import { registerTrainingAskRoutes } from './training-ask-routes';
 import { registerTrainingRoutes, type TrainingRouteDeps } from './training-routes';
 import { registerPortalTrainingRoutes } from './portal-training-routes';
 import { registerTrainingManageRoutes } from './training-manage-routes';
@@ -66,15 +68,18 @@ export interface TrainingRoutesBundle extends Omit<TrainingRouteDeps, 'learner' 
   learner: TrainingLearner;
   manage: TrainingManage;
   reports: TrainingReports;
+  /** Learning Hub helper (26 Dec 2026): "Ask about this course", staff only. */
+  helper?: CourseHelper;
   /** Who printed a report file (its footer says so). */
   userName?: (id: string) => Promise<string | null>;
 }
 
 export async function registerTraining(api: FastifyInstance, b: TrainingRoutesBundle & { guard: AuthGuard }): Promise<void> {
-  const { learner, manage, reports, userName, guard, ...limits } = b;
+  const { learner, manage, reports, helper, userName, guard, ...limits } = b;
   // Staff (/training/*) and the public certificate check; the Client portal (/portal/training/*).
   await registerTrainingRoutes(api, { learner, guard, ...limits });
   await registerPortalTrainingRoutes(api, { learner, guard, ...limits });
+  if (helper) await registerTrainingAskRoutes(api, { helper, learner, guard });
   // The Training Center (Training managers and administrators; settings: administrators).
   await registerTrainingManageRoutes(api, { manage, guard });
   // Reports (administrators all, Training managers their companies, project managers their team; read-only).

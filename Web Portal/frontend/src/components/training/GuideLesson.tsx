@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { LessonStep, LessonView } from '../../api/training';
 import { useDialog } from '../../hooks/useDialog';
 import { RichNoteView } from '../rich-text/RichNoteView';
@@ -10,6 +11,12 @@ import { useLearner } from './learner';
 import { TOUCH_MIN, TickIcon, useBlobUrl } from './training-ui';
 import { t } from '../../lib/i18n';
 
+/** The place of the step the address names; -1: none, or not in this lesson. */
+const linkedStep = (search: string, steps: readonly LessonStep[]): number => {
+  const id = new URLSearchParams(search).get('step');
+  return id ? steps.findIndex((s) => s.id === id) : -1;
+};
+
 /**
  * A step-by-step guide (12 Nov §4; 1.23.36 look): one step at a time — "Step 2 of 6" with a dot for each step (press
  * one to go there; no second bar on the page), its picture (tap or click to enlarge) and words, then Back and Next
@@ -17,12 +24,17 @@ import { t } from '../../lib/i18n';
  * course"): it finishes the guide and goes on (LessonPlayer's `way`). The place is saved as you go and resumed next
  * time. Under 1024 px Back and Next sit in the lesson's bar at the bottom of the window (on the first step its Back
  * is the lesson before: `back`); from 1024 px at the foot of the step's card.
+ *
+ * A link can name a step (`?step=<its id>`, 26 Dec 2026): the guide opens there. That alone saves nothing and finishes
+ * nothing — the saved place stays until the person moves on themselves; a step that isn't here is ignored.
  */
 export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { lesson: LessonView; done: boolean; way: LessonWay; back?: ReactNode; onStep?: (atEnd: boolean) => void; onMoved?: () => void }) {
   const { api } = useLearner();
   const steps = lesson.steps;
   const last = Math.max(0, steps.length - 1);
-  const [index, setIndex] = useState(() => Math.min(Math.max(0, lesson.progress.stepIndex), last));
+  const { search, key: visit } = useLocation();
+  const linked = linkedStep(search, steps);
+  const [index, setIndex] = useState(() => (linked >= 0 ? linked : Math.min(Math.max(0, lesson.progress.stepIndex), last)));
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   const atEnd = index >= last;
@@ -46,6 +58,14 @@ export function GuideLesson({ lesson, done, way, back, onStep, onMoved }: { less
   useEffect(() => {
     if (moved.current) heading.current?.focus();
   }, [index]);
+
+  // Followed a link to a step (from another lesson, or again in this one): there, with its heading focused.
+  useEffect(() => {
+    if (linked < 0) return;
+    setIndex(linked);
+    heading.current?.focus();
+    // The visit decides; moving on by hand never brings the linked step back.
+  }, [visit]);
 
   if (steps.length === 0) {
     return (

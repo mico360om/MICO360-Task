@@ -92,6 +92,45 @@ describe('the lesson page’s header (1.23.36)', () => {
   });
 });
 
+describe('a link to a step (?step=, 26 Dec 2026)', () => {
+  const at = '/training/courses/c1/lessons/l2';
+  const guide = () => fakeLearner({ lesson: vi.fn(async () => lesson({ steps: STEPS, progress: { done: false, videoSeconds: 0, watchedPct: 0, stepIndex: 0 } })) });
+  function Linked() {
+    const { lessonId = '' } = useParams();
+    const navigate = useNavigate();
+    return (
+      <>
+        <LessonPlayer courseId="c1" lessonId={lessonId} renderTitle={(t) => <h1>{t}</h1>} />
+        <button type="button" onClick={() => navigate(`${at}?step=s3`)}>To step three</button>
+      </>
+    );
+  }
+  const open = (api: ReturnType<typeof fakeLearner>, query: string) => renderOnSide(<Linked />, { api, path: `${at}${query}`, route: '/training/courses/:courseId/lessons/:lessonId' });
+
+  it('opens the guide there with its heading focused, and saves and finishes nothing by itself', async () => {
+    const api = guide();
+    open(api, '?step=s2');
+    const h = await screen.findByRole('heading', { name: 'Press New task' });
+    expect(h).toHaveFocus();
+    expect(api.saveProgress).not.toHaveBeenCalled();
+    expect(api.complete).not.toHaveBeenCalled();
+    // Moving on by hand is saved as ever, and the link doesn't pull them back; the link followed again does.
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Open My Tasks' })).toBeInTheDocument();
+    expect(api.saveProgress).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'To step three' }));
+    expect(await screen.findByRole('heading', { name: 'Save it' })).toHaveFocus();
+    expect(api.saveProgress).toHaveBeenCalledTimes(1);
+    expect(api.complete).not.toHaveBeenCalled();
+  });
+
+  it('a step that isn’t in the lesson is ignored', async () => {
+    const api = guide();
+    open(api, '?step=nope');
+    expect(await screen.findByRole('heading', { name: 'Open My Tasks' })).not.toHaveFocus();
+  });
+});
+
 // 1.34.1 (review 7 Dec 2026, rows 12 and 23): a video lesson starts from what the server has now, and once.
 describe('a video lesson’s saved place (1.34.1)', () => {
   const at = (seconds: number, pct: number, done = false) => lesson({ kind: 'VIDEO', video: YT, progress: { done, videoSeconds: seconds, watchedPct: pct, stepIndex: 0 } });

@@ -148,6 +148,7 @@ import { createUserService } from './modules/users/user-service';
 import { createPrismaUserRepository as createPrismaUserMgmtRepository } from './modules/users/prisma-user-repository';
 import { createNotificationService } from './modules/notifications/notification-service';
 import { createKpisFromPrisma } from './modules/kpis/kpi-wiring';
+import { createCourseHelper } from './modules/training/training-ask';
 import { createTrainingFromPrisma } from './modules/training/training-wiring';
 import { createPrismaLearningStore } from './modules/learning/prisma-learning-store';
 import { createLearningService } from './modules/learning/learning-service';
@@ -4711,6 +4712,7 @@ async function main(): Promise<void> {
     // Training Center: learning (staff + Client portal), the Training Center, reports.
     training: {
       learner: training.learner,
+      helper: createCourseHelper({ learner: training.learner, enabled: () => settingsService.courseHelperOn(), ai: aiFeatureService, logger: logger.job('training') }),
       manage: training.manage,
       reports: training.reports,
       userName: async (id) => (await resolveUserNames([id])).get(id) ?? null,

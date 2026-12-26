@@ -10,6 +10,7 @@ import { LoadError } from '../ui/LoadError';
 import { SettingCardTitle } from '../settings-hub/SettingCardTitle';
 import { AI_DAILY_STATUS_KEY } from '../../api/ai-daily';
 import { AI_FILES_STATUS_KEY } from '../ai-files/ai-files';
+import { HELPER_STATUS_KEY } from '../training/CourseHelper';
 import { MeetingAiSettingsCard } from '../meeting-ai/settings-lazy';
 import { MEETING_AI_ROWS } from '../meeting-ai/meeting-ai-value';
 import { t } from '../../lib/i18n';
@@ -32,6 +33,7 @@ function SwitchGroup({ group, rows, count, settings, loading }: { group: Feature
       void qc.invalidateQueries({ queryKey: SETTINGS_KEY });
       void qc.invalidateQueries({ queryKey: AI_DAILY_STATUS_KEY });
       void qc.invalidateQueries({ queryKey: AI_FILES_STATUS_KEY });
+      void qc.invalidateQueries({ queryKey: HELPER_STATUS_KEY });
       void qc.invalidateQueries({ queryKey: ['ai-projects'] });
       void qc.invalidateQueries({ queryKey: ['room-insights'] });
     },

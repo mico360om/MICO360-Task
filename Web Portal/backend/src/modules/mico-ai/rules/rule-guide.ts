@@ -86,10 +86,10 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
     audience: 'manager',
     owner: 'company',
     text: {
-      en: `A Manager (role on the account, not a project's Manager member) runs every project of their own companies: sees all of them, creates and runs projects, assigns anyone, and sees Management, Reports, Workload and KPIs for those companies, and approves room bookings in their companies' buildings. Users, companies, System Settings, AI, backups, logs, clients and rooms administration stay with administrators ("${COMPANY_MANAGER_WORDS.refused}").`,
-      ar: `المدير (دور على الحساب، وليس عضوًا بصفة مدير في مشروع) يدير كل مشاريع شركاته: يراها كلها، وينشئ المشاريع ويديرها، ويُسند المهام لأي شخص، ويرى صفحات الإدارة والتقارير وأعباء العمل ومؤشرات الأداء لتلك الشركات، ويعتمد حجوزات القاعات في مباني شركاته. أما المستخدمون والشركات وإعدادات النظام والذكاء الاصطناعي والنسخ الاحتياطية والسجلات والعملاء وإدارة القاعات فتبقى للمسؤولين.`,
+      en: `A Manager (role on the account, not a project's Manager member) runs every project of their own companies: sees all of them, creates and runs projects, assigns anyone, and sees Management, Reports, Workload and KPIs for those companies, and approves room bookings in their companies' buildings. A Manager also builds their companies' management reports and sends them once an administrator has approved them. Users, companies, System Settings, AI, backups, logs, clients and rooms administration stay with administrators ("${COMPANY_MANAGER_WORDS.refused}").`,
+      ar: `المدير (دور على الحساب، وليس عضوًا بصفة مدير في مشروع) يدير كل مشاريع شركاته: يراها كلها، وينشئ المشاريع ويديرها، ويُسند المهام لأي شخص، ويرى صفحات الإدارة والتقارير وأعباء العمل ومؤشرات الأداء لتلك الشركات، ويعتمد حجوزات القاعات في مباني شركاته. ويُعدّ أيضًا تقارير الإدارة لشركاته ويرسلها بعد أن يعتمدها مسؤول. أما المستخدمون والشركات وإعدادات النظام والذكاء الاصطناعي والنسخ الاحتياطية والسجلات والعملاء وإدارة القاعات فتبقى للمسؤولين.`,
     },
-    code: ['modules/auth/company-manager.ts'],
+    code: ['modules/auth/company-manager.ts', 'modules/monthly-reports/management-service.ts'],
   },
   {
     id: 'multi-company',
@@ -433,11 +433,24 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
     audience: 'admin',
     owner: 'company',
     text: {
-      en: `First a template (import a ready-made one, or make your own; fields can be a table or a matrix), then an assignment: which projects or departments, who writes, who reviews, the first month, the opening and due days. If the opening day has already come, the report opens as soon as the assignment is saved, with a Fill in button on it. Changing a template makes a new version; reports already written keep theirs. Each company's consolidated management report is built from the approved reports, by default on day ${DEFAULT_SCOPE_SETTINGS.consolidationDay} of the next month. It is approved before it is sent, and automatic sending is off until someone turns it on.`,
-      ar: `أولًا القالب (استورد قالبًا جاهزًا أو أنشئ قالبك؛ ويمكن أن يكون الحقل جدولًا أو مصفوفة)، ثم التعيين: أي مشاريع أو أقسام، ومن يكتب، ومن يراجع، والشهر الأول، ويوما الفتح والتسليم. وإذا كان يوم الفتح قد حلّ، يُفتح التقرير فور حفظ التعيين ويظهر عليه زر «تعبئة». ويُنشئ تعديل القالب إصدارًا جديدًا، وتحتفظ التقارير المكتوبة بإصدارها. ويُبنى تقرير الإدارة الموحد لكل شركة من التقارير المعتمدة، افتراضيًا في اليوم ${DEFAULT_SCOPE_SETTINGS.consolidationDay} من الشهر التالي. ويُعتمد قبل إرساله، والإرسال التلقائي متوقف حتى يشغّله أحد.`,
+      en: `First a template (import a ready-made one, or make your own; fields can be a table or a matrix), then an assignment: which projects or departments, who writes, who reviews, the first month, the opening and due days. If the opening day has already come, the report opens as soon as the assignment is saved, with a Fill in button on it. Changing a template makes a new version; reports already written keep theirs. Each company's consolidated management report is built from the approved reports, by default on day ${DEFAULT_SCOPE_SETTINGS.consolidationDay} of the next month. An administrator approves it before it is sent, and automatic sending is off until someone turns it on.`,
+      ar: `أولًا القالب (استورد قالبًا جاهزًا أو أنشئ قالبك؛ ويمكن أن يكون الحقل جدولًا أو مصفوفة)، ثم التعيين: أي مشاريع أو أقسام، ومن يكتب، ومن يراجع، والشهر الأول، ويوما الفتح والتسليم. وإذا كان يوم الفتح قد حلّ، يُفتح التقرير فور حفظ التعيين ويظهر عليه زر «تعبئة». ويُنشئ تعديل القالب إصدارًا جديدًا، وتحتفظ التقارير المكتوبة بإصدارها. ويُبنى تقرير الإدارة الموحد لكل شركة من التقارير المعتمدة، افتراضيًا في اليوم ${DEFAULT_SCOPE_SETTINGS.consolidationDay} من الشهر التالي. ويعتمده مسؤول قبل إرساله، والإرسال التلقائي متوقف حتى يشغّله أحد.`,
     },
     code: ['modules/monthly-reports/setup-service.ts', 'modules/monthly-reports/management-service.ts', 'modules/monthly-reports/ready-templates.ts'],
     where: { label: { en: 'Admin → Monthly reports setup', ar: 'الإدارة ← إعداد التقارير الشهرية' }, url: '/admin/monthly-reports', level: 'admin' },
+  },
+  {
+    id: 'management-reports',
+    title: { en: 'Management reports: who builds, approves and sends them', ar: 'تقارير الإدارة: من يُعدّها ويعتمدها ويرسلها' },
+    keywords: ['management report', 'management reports', 'build management report', 'send management report', 'approve management report', 'ask for approval', 'consolidated report', 'تقرير الإدارة', 'تقارير الإدارة', 'إعداد تقرير الإدارة', 'إرسال تقرير الإدارة', 'طلب الاعتماد'],
+    audience: 'manager',
+    owner: 'company',
+    text: {
+      en: 'A company Manager can build the management report of each of their own active companies, read its draft, edit the summary and notes, and send it once it is approved. Only an administrator approves: the Manager presses Ask for approval (once for each version), the administrators are told, and the Manager is told when it is approved. Building it again makes a new version, which needs its own approval. The "All companies" report, the templates, and the settings (who receives it, automatic sending) stay with administrators. Once approved, it can be read by the people on its distribution list.',
+      ar: 'يستطيع مدير الشركة إعداد تقرير الإدارة لكل شركة نشطة من شركاته، وقراءة مسودته، وتعديل الملخص والملاحظات، وإرساله بعد اعتماده. ولا يعتمده إلا مسؤول: يضغط المدير «طلب الاعتماد» (مرة واحدة لكل إصدار)، فيصل إشعار إلى المسؤولين، ثم يصل إشعار إلى المدير عند الاعتماد. وإعداد التقرير من جديد يُنشئ إصدارًا جديدًا يحتاج إلى اعتماده. أما تقرير «كل الشركات» والقوالب والإعدادات (من يستلمه والإرسال التلقائي) فتبقى للمسؤولين. وبعد الاعتماد يستطيع قراءته من هم في قائمة توزيعه.',
+    },
+    code: ['modules/monthly-reports/management-service.ts', 'modules/auth/company-manager.ts'],
+    where: { label: { en: 'Management reports', ar: 'تقارير الإدارة' }, url: '/management-reports', level: 'manager' },
   },
   {
     id: 'departments',

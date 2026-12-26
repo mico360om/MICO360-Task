@@ -22,6 +22,7 @@ export const FEATURE_JOBS: Record<string, ModelJob | null> = {
   'inbox to tasks': 'quick',
   'find a room': 'quick',
   'AI search': 'quick',
+  'course helper': 'quick',
   'schedule a meeting': 'quick',
   Translate: 'quick',
   'warm-up': 'quick',

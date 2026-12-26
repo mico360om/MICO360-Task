@@ -14,6 +14,7 @@ import { cleanAnswers, deadlineOf, drawPaper, GRACE_MS, markPaper, paperForBrows
 import { hiddenLesson, loadState, loadStates, pairKey, type PairState, type UnitState } from './training-read';
 import { lessonOutline, type OutlineItem } from './training-state';
 import type { TrainingSync } from './training-sync';
+import type { AskCourse } from './training-ask';
 import {
   DIFFICULTIES,
   type EnrolmentStatus,
@@ -1050,6 +1051,38 @@ export function createTrainingLearner(ctx: TrainingContext, sync: TrainingSync, 
         courseProgressPct: state.state.progressPct,
         watchFallbackSeconds: watchFallbackSeconds(lesson.minutes),
         module,
+      };
+    },
+
+    /**
+     * Learning Hub helper (26 Dec 2026), staff only: the course's lessons this person can open right now — theirs, a
+     * module hidden from them and locked ones left out — with their words. Quizzes are never read. A read: asking
+     * starts nothing and saves nothing.
+     */
+    async readableLessons(userId: string, lessonId: unknown): Promise<AskCourse> {
+      const p = await who(userId, 'staff');
+      const { lesson, course, access: a, state } = await lessonFor(p, lessonId, 'staff', 'read');
+      if (course.audience !== 'STAFF') throw conflict('You can only ask the helper in courses for staff.', 'HELPER_NOT_HERE');
+      if (lesson.kind === 'QUIZ') throw conflict('You can’t ask the helper in a quiz.', 'QUIZ_LESSON');
+      assertOpen(state, course, lesson.id, a);
+      // Locked as the course page shows it (what they may do with the course, not with this one lesson).
+      const enrolled = !!state.enrolment && !state.enrolment.withdrawnAt;
+      const inOrder = course.inOrder && (access(course, p, 'staff') === 'learn' || enrolled);
+      const { items } = lessonOutline({ lessons: state.lessons, inOrder, enrolment: state.enrolment, done: state.done });
+      const ids = state.lessons.filter((l, i) => l.kind !== 'QUIZ' && !items[i]!.locked).map((l) => l.id);
+      // A manager reading a module hidden from them can open this lesson all the same.
+      if (!ids.includes(lesson.id)) ids.push(lesson.id);
+      const rows = await prisma.trainingLesson.findMany({
+        where: { id: { in: ids }, courseId: course.id, kind: { not: 'QUIZ' } },
+        select: { id: true, title: true, body: true, kind: true, steps: { select: { id: true, title: true, body: true }, orderBy: [{ position: 'asc' }, { id: 'asc' }] } },
+      });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      return {
+        courseId: course.id,
+        lessons: ids.flatMap((id) => {
+          const r = byId.get(id);
+          return r ? [{ id: r.id, title: r.title, body: r.body, steps: r.kind === 'GUIDE' ? r.steps : [] }] : [];
+        }),
       };
     },
 

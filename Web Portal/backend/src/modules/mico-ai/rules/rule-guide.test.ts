@@ -67,6 +67,18 @@ describe('the rule guide: every entry is whole', () => {
     expect(en('monthly-reports')).toContain(`${REVIEW_WAIT_WORKING_DAYS} working days`);
   });
 
+  it('management reports: a company Manager builds and sends, an administrator approves (as the code has it)', async () => {
+    const { COMPANY_MANAGER_OPEN } = await import('../../auth/company-manager');
+    for (const key of ['POST /management-reports/build', 'PUT /management-reports/:id/summary', 'PUT /management-reports/:id/notes', 'POST /management-reports/:id/ask-approval', 'POST /management-reports/:id/send']) expect(COMPANY_MANAGER_OPEN[key], key).toBeDefined();
+    expect(Object.keys(COMPANY_MANAGER_OPEN).filter((k) => /\/management-reports\/.*(approve|settings)/.test(k))).toEqual([]);
+    expect(ruleById('management-reports')!.audience).toBe('manager');
+    expect(en('management-reports')).toMatch(/Only an administrator approves/);
+    expect(en('management-reports')).toMatch(/"All companies" report.*stay with administrators/);
+    expect(ar('management-reports')).toContain('ولا يعتمده إلا مسؤول');
+    expect(en('manager-role')).toContain('management reports and sends them once an administrator has approved them');
+    expect(en('monthly-reports-setup')).toContain('An administrator approves it before it is sent');
+  });
+
   it('administrator-only setup stays administrator-only (SMS gateway, AI, company notification rules)', () => {
     expect(ruleById('sms-gateway')!.audience).toBe('admin');
     expect(ruleById('ai-settings')!.audience).toBe('admin');

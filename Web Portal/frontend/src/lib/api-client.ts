@@ -215,6 +215,8 @@ export interface RequestOptions {
   keepalive?: boolean;
   /** 'include': this browser's cookies go with it, and a cookie the answer sets is kept (also across origins). */
   credentials?: RequestCredentials;
+  /** Stops the request (the person left, or pressed Stop): it rejects as an aborted fetch does. */
+  signal?: AbortSignal;
 }
 
 export interface ApiClient {
@@ -437,7 +439,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
     return refreshing.promise;
   }
 
-  type FetchOpts = { body?: unknown; form?: FormData; headers?: Record<string, string>; keepalive?: boolean; credentials?: RequestCredentials };
+  type FetchOpts = { body?: unknown; form?: FormData; headers?: Record<string, string>; keepalive?: boolean; credentials?: RequestCredentials; signal?: AbortSignal };
 
   function doFetch(method: string, path: string, opts: FetchOpts, token: string | null, shared: Record<string, string>): Promise<Response> {
     const headers: Record<string, string> = { ...shared, ...(opts.headers ?? {}) };
@@ -453,6 +455,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
       body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
       ...(opts.keepalive ? { keepalive: true } : {}),
       ...(opts.credentials ? { credentials: opts.credentials } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     };
     // 1.23.23: only a read is ever sent again when its connection drops — a change could happen twice.
     const read = method === 'GET' || method === 'HEAD';
@@ -542,7 +545,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
 
   async function request<T>(method: string, path: string, body?: unknown, reqOpts?: RequestOptions, asUser?: string): Promise<T> {
     if (method !== 'GET') refuseOffline();
-    const res = await authedFetch(method, path, { body, headers: reqOpts?.headers, ...(reqOpts?.keepalive ? { keepalive: true } : {}), ...(reqOpts?.credentials ? { credentials: reqOpts.credentials } : {}) }, asUser);
+    const res = await authedFetch(method, path, { body, headers: reqOpts?.headers, ...(reqOpts?.keepalive ? { keepalive: true } : {}), ...(reqOpts?.credentials ? { credentials: reqOpts.credentials } : {}), ...(reqOpts?.signal ? { signal: reqOpts.signal } : {}) }, asUser);
     const text = await res.text();
     if (!res.ok) throw method === 'GET' ? failure(res.status, text) : refusal(res.status, text);
     return (text ? JSON.parse(text) : {}) as T;
