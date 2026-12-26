@@ -3,7 +3,7 @@ import { ClientIdTakenError, RepeatedCreateError } from '../offline/client-id';
 import { EditConflictError, splitClashes, type Clash, type FieldKind } from '../offline/clash';
 import { isRichEmpty, parseRichHtml, renderRichHtml } from '../../lib/rich-text';
 import { newRowId } from '../../lib/row-id';
-import type { NoteRepository, NoteRecord, MeetingNoteType, NoteBodyFormat, UpdateNoteData } from './note-repository';
+import type { NoteRepository, NoteRecord, MeetingNoteType, NoteBodyFormat, NoteDeciderData, UpdateNoteData } from './note-repository';
 import type { CanEditMeeting } from './meeting-access';
 
 const TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
@@ -41,7 +41,22 @@ export function parseTaskClaim(marker: string): { at: number | null; taskId: str
 /** A note as it goes out: a claim is not a task, so it is never shown as a task link. */
 const outward = (rec: NoteRecord): NoteRecord => (isTaskClaim(rec.taskId) ? { ...rec, taskId: null } : rec);
 
+/** A decider as the apps send one: a portal user, or a guest by their row on the meeting (a name sent along is ignored). */
+export interface DeciderInput {
+  userId?: string | null;
+  attendeeId?: string | null;
+}
+
+/** 27 Dec 2026: the people of a meeting "Decided by" may name — organizer, creator and attendees; guests by their row. */
+export interface MeetingDeciders {
+  userIds: ReadonlySet<string>;
+  /** Every attendee row: a guest's name and email, or the portal user it is. */
+  attendees: ReadonlyMap<string, { userId: string | null; name: string | null; email: string | null }>;
+}
+
 export interface AddNoteInput {
+  /** Who decided it (only on a DECISION): people on the meeting. */
+  decidedBy?: DeciderInput[];
   body: string;
   /** RICH: `body` is formatted (HTML from the editor); it is cleaned before it is kept. */
   format?: NoteBodyFormat;
@@ -71,6 +86,8 @@ const MAX_TRIES = 3;
 const UNKNOWN_BASE = { unknown: true };
 
 export interface UpdateNoteInput {
+  /** The whole "Decided by" list, replacing the one before. Left out (older apps): unchanged. */
+  decidedBy?: DeciderInput[];
   body?: string;
   /** The format of `body`; when left out, the note keeps the format it has. */
   format?: NoteBodyFormat;
@@ -85,6 +102,8 @@ export interface NoteServiceDeps {
   onChanged?: (meetingId: string) => void;
   /** Meeting editors (organizer / creator / project manager / admin) moderate notes. Open when not wired. */
   canEditMeeting?: CanEditMeeting;
+  /** 27 Dec 2026: the meeting's people, for "Decided by". Not wired: nobody can be named. */
+  decidersFor?: (meetingId: string) => Promise<MeetingDeciders>;
   /** The clock (tests). */
   now?: () => Date;
 }
@@ -144,6 +163,14 @@ function prepareBody(raw: string, format: NoteBodyFormat): string {
   return body;
 }
 
+/** What a decider is compared by: the same people in another order are no change, and a name never counts. */
+const deciderKey = (d: DeciderInput): string => (d.userId ? `u:${d.userId}` : `g:${d.attendeeId ?? ''}`);
+const deciderKeys = (list: unknown): unknown =>
+  Array.isArray(list) ? list.map((d) => (d && typeof d === 'object' ? deciderKey(d as DeciderInput) : String(d))).sort() : list === null || list === undefined ? [] : list;
+
+const NOT_A_DECISION = 'Only a decision can say who decided it.';
+const NOT_ON_MEETING = '“Decided by” can only name people on this meeting.';
+
 const trim = (v: string | null | undefined): string | null => {
   const t = (v ?? '').trim();
   return t.length ? t : null;
@@ -157,6 +184,27 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
     const rec = await notes.findById(noteId);
     if (!rec || rec.meetingId !== meetingId) throw new NotFoundError('Note not found.');
     return rec;
+  }
+
+  /**
+   * The people chosen, checked and as they are stored: each on the meeting now — or already named on this note
+   * (someone taken off the meeting since keeps their place, with the name they had). Anyone else is refused.
+   */
+  async function resolveDeciders(meetingId: string, wanted: DeciderInput[], had: NoteDeciderData[]): Promise<NoteDeciderData[]> {
+    if (!wanted.length) return [];
+    const people: MeetingDeciders = deps.decidersFor ? await deps.decidersFor(meetingId) : { userIds: new Set(), attendees: new Map() };
+    const out = new Map<string, NoteDeciderData>();
+    for (const w of wanted) {
+      const row = w.attendeeId && !w.userId ? people.attendees.get(w.attendeeId) : undefined;
+      const userId = w.userId ?? row?.userId ?? null;
+      let found: NoteDeciderData | undefined;
+      if (userId) found = people.userIds.has(userId) ? { userId, attendeeId: null, guestName: null, guestEmail: null } : undefined;
+      else if (row && w.attendeeId) found = { userId: null, attendeeId: w.attendeeId, guestName: trim(row.name) ?? trim(row.email), guestEmail: trim(row.email) };
+      found ??= had.find((h) => deciderKey(h) === deciderKey({ userId, attendeeId: w.attendeeId }));
+      if (!found) throw new ValidationError(NOT_ON_MEETING);
+      out.set(deciderKey(found), found);
+    }
+    return [...out.values()];
   }
 
   return {
@@ -182,6 +230,8 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
         throw new RepeatedCreateError(outward(was));
       };
       if (input.clientId && notes.findByClientId && (await notes.findByClientId(authorId, input.clientId))) await first();
+      if (input.decidedBy?.length && type !== 'DECISION') throw new ValidationError(NOT_A_DECISION);
+      const decidedBy = input.decidedBy?.length ? await resolveDeciders(meetingId, input.decidedBy, []) : [];
       let rec: NoteRecord;
       try {
         rec = await notes.add({
@@ -194,6 +244,7 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
           highlighted: input.highlighted ?? false,
           ...(input.createdAt ? { createdAt: input.createdAt } : {}),
           ...(input.clientId ? { clientId: input.clientId } : {}),
+          ...(decidedBy.length ? { decidedBy } : {}),
         });
       } catch (err) {
         // Another send of the same create saved first.
@@ -222,6 +273,8 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
         const format = patch.format ?? currentFormat;
         const wantedBody = patch.body !== undefined ? prepareBody(patch.body, format) : undefined;
         const wantedAgenda = patch.agendaItemId !== undefined ? trim(patch.agendaItemId) : undefined;
+        if (patch.decidedBy?.length && (patch.type ?? current.type) !== 'DECISION') throw new ValidationError(NOT_A_DECISION);
+        const wantedDeciders = patch.decidedBy ? await resolveDeciders(meetingId, patch.decidedBy, patch.decidedBy.length && notes.decidersOf ? await notes.decidersOf(noteId) : []) : undefined;
 
         // Offline app: which of the changed fields someone else changed since the person's copy.
         const wanted: Record<string, unknown> = {
@@ -229,14 +282,22 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
           ...(patch.type !== undefined ? { type: patch.type } : {}),
           ...(patch.highlighted !== undefined ? { highlighted: patch.highlighted } : {}),
           ...(wantedAgenda !== undefined ? { agendaItemId: wantedAgenda } : {}),
+          ...(wantedDeciders ? { decidedBy: deciderKeys(wantedDeciders) } : {}),
         };
         let apply = wanted;
         let clashes: Clash[] = [];
         const versionMoved = check.baseVersion !== undefined && current.version !== undefined && check.baseVersion !== current.version;
         if (check.base ? check.baseVersion === undefined || versionMoved : versionMoved) {
           // With `base`: the fields it names are checked. With only a moved version: every changed field is.
-          const base = check.base ?? Object.fromEntries(Object.keys(wanted).map((f) => [f, UNKNOWN_BASE]));
-          ({ apply, clashes } = splitClashes({ ...current } as unknown as Record<string, unknown>, base, wanted, { kinds: FIELD_KINDS }));
+          const sent = check.base ?? Object.fromEntries(Object.keys(wanted).map((f) => [f, UNKNOWN_BASE]));
+          const base = 'decidedBy' in sent ? { ...sent, decidedBy: deciderKeys(sent.decidedBy) } : sent;
+          ({ apply, clashes } = splitClashes({ ...current, decidedBy: deciderKeys(current.decidedBy) } as unknown as Record<string, unknown>, base, wanted, { kinds: FIELD_KINDS }));
+          // A "Decided by" clash goes out as people with their names, not as what they were compared by.
+          for (const c of clashes) {
+            if (c.field !== 'decidedBy') continue;
+            c.mine = patch.decidedBy;
+            c.theirs = current.decidedBy ?? [];
+          }
         }
         if (clashes.length) {
           const editor = current.editedById ?? (current.editedAt ? current.authorId : null);
@@ -251,7 +312,8 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
         const body = apply.body as string | undefined;
         const type = apply.type as MeetingNoteType | undefined;
         const agendaItemId = apply.agendaItemId as string | null | undefined;
-        // Only a change to what the note says marks it "edited" — highlighting it doesn't.
+        // Only a change to what the note says marks it "edited" — highlighting it doesn't, nor does filling in who
+        // decided it (often done by someone else, later: the words stay their author's).
         const contentChanged =
           (body !== undefined && (body !== current.body || format !== currentFormat)) ||
           (type !== undefined && type !== current.type) ||
@@ -261,6 +323,7 @@ export function createNoteService(deps: NoteServiceDeps): NoteService {
           ...(type !== undefined ? { type } : {}),
           ...(apply.highlighted !== undefined ? { highlighted: apply.highlighted as boolean } : {}),
           ...(agendaItemId !== undefined ? { agendaItemId } : {}),
+          ...(apply.decidedBy !== undefined && wantedDeciders ? { decidedBy: wantedDeciders } : {}),
           ...(contentChanged ? { editedAt: new Date(), ...(editorId ? { editedById: editorId } : {}) } : {}),
         };
         if (clashes.length && Object.keys(apply).length === 0) throw new EditConflictError(clashes, []);

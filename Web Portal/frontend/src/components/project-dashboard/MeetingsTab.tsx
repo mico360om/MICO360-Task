@@ -70,6 +70,7 @@ function MeetingCard({ m, timeZone }: { m: ProjectMeeting; timeZone: string }) {
  * series, its latest decisions and its action items.
  */
 export function MeetingsTab({
+  projectId,
   data,
   loading,
   failed,
@@ -77,6 +78,7 @@ export function MeetingsTab({
   timeZone,
   onNew,
 }: {
+  projectId: string;
   data: ProjectMeetingsOverview | null;
   loading: boolean;
   failed: boolean;
@@ -197,7 +199,15 @@ export function MeetingsTab({
           )}
         </SectionCard>
 
-        <SectionCard id="pd-decisions" title={t('Decisions')}>
+        <SectionCard
+          id="pd-decisions"
+          title={t('Decisions')}
+          action={
+            <Link to={`/decisions?project=${encodeURIComponent(projectId)}`} className="inline-flex min-h-6 items-center text-xs font-semibold text-brand hover:underline touch-wide:min-h-11">
+              {t('See all decisions')}
+            </Link>
+          }
+        >
           {(data?.decisions ?? []).length === 0 ? (
             <EmptyNote>{t('No decisions recorded yet. Notes marked “Decision” in a meeting appear here.')}</EmptyNote>
           ) : (

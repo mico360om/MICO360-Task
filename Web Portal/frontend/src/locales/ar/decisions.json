@@ -1,0 +1,21 @@
+{
+  "Decided by": "صاحب القرار",
+  "Decided by (optional)": "صاحب القرار (اختياري)",
+  "Decided by {names}": "قرّره: {names}",
+  "Decided or written by": "من قرّره أو كتبه",
+  "Find decisions": "البحث في القرارات",
+  "Loading decisions": "جارٍ تحميل القرارات",
+  "Meeting from": "الاجتماع من",
+  "Meeting to": "الاجتماع إلى",
+  "No decisions match": "لا توجد قرارات مطابقة",
+  "No decisions yet": "لا توجد قرارات بعد",
+  "Notes marked “Decision” in a meeting are listed here.": "تظهر هنا ملاحظات الاجتماعات المصنَّفة «قرار».",
+  "Search decisions": "بحث في القرارات",
+  "Search the words of a decision": "ابحث في كلمات القرار",
+  "See all decisions": "عرض كل القرارات",
+  "This project": "هذا المشروع",
+  "What was decided in the meetings you can open, newest meeting first.": "ما تقرّر في الاجتماعات التي يمكنك فتحها، الأحدث أولًا.",
+  "Written by {name}": "كتبه: {name}",
+  "more decisions": "المزيد من القرارات",
+  "the decisions": "القرارات"
+}

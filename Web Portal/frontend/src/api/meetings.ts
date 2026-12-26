@@ -297,7 +297,16 @@ export interface NoteTask {
   projectId: string;
 }
 
+/** 27 Dec 2026: someone a decision was decided by — a portal user, or a guest by their row on the meeting. */
+export interface NoteDecider {
+  userId: string | null;
+  attendeeId: string | null;
+  name: string;
+}
+
 export interface MeetingNote {
+  /** Who decided it (shown while it is a Decision). Absent from older servers. */
+  decidedBy?: NoteDecider[];
   id: string;
   meetingId: string;
   agendaItemId: string | null;
@@ -343,6 +352,7 @@ export interface MeetingFile {
 }
 
 export interface NewNoteInput {
+  decidedBy?: NoteDecider[];
   body: string;
   /** RICH: `body` is the editor's HTML (the server cleans it). */
   format?: 'PLAIN' | 'RICH';
@@ -352,6 +362,8 @@ export interface NewNoteInput {
 }
 
 export interface NotePatch {
+  /** The whole list; left out when it wasn't changed. */
+  decidedBy?: NoteDecider[];
   body?: string;
   format?: 'PLAIN' | 'RICH';
   type?: MeetingNoteType;

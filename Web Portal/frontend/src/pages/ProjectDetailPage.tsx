@@ -604,6 +604,7 @@ export function ProjectDetailPage() {
 
         {tab === 'meetings' ? (
           <MeetingsTab
+            projectId={id}
             data={allMeetings}
             loading={allMeetingsQ.isLoading}
             failed={allMeetingsQ.isError}

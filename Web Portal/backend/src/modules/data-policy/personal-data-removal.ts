@@ -175,6 +175,7 @@ export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, 
       if (fullName) await tx.trainingCertificate.updateMany({ where: { issuerName: fullName }, data: { issuerName: formerName } });
       await tx.meetingReminderSend.updateMany({ where: { userId, email: { not: null } }, data: { email } });
       await tx.meetingAttendee.updateMany({ where: { externalEmail: u.email }, data: { externalEmail: email, externalName: formerName } });
+      await tx.meetingNoteDecider.updateMany({ where: { guestEmail: u.email }, data: { guestEmail: email, guestName: formerName } });
       await tx.emailLog.updateMany({ where: { toAddress: u.email }, data: { toAddress: email } });
       await tx.clientShare.updateMany({ where: { email: u.email }, data: { email } });
       return pdfs.map((p) => p.pdfKey!);

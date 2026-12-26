@@ -118,6 +118,7 @@ import type { DeviceTokenService } from './modules/device-tokens/device-token-se
 import { registerReportRoutes } from './modules/reports/report-routes';
 import type { ReportService } from './modules/reports/report-service';
 import { registerSearchRoutes } from './modules/search/search-routes';
+import { registerDecisionRoutes } from './modules/decisions/decision-routes';
 import { registerBookmarkRoutes } from './modules/bookmarks/bookmark-routes';
 import { registerStarRoutes } from './modules/stars/star-routes';
 import { registerImportRoutes } from './modules/imports/import-routes';
@@ -499,6 +500,8 @@ export interface AppDeps extends AuthRouteDeps {
   searchEverything?: import('./modules/search/search-routes').SearchEverythingDeps;
   /** 1.23.6 Saved searches (GET/POST /search/saved…). */
   savedSearches?: import('./modules/search/saved-searches').SavedSearches;
+  /** Decisions list (27 Dec 2026): every decision of the meetings a person sees in full (/decisions). */
+  decisions?: import('./modules/decisions/decisions').DecisionStore;
   /** 1.25.0 Bookmarks: a person's own bookmarks on tasks and comments (/bookmarks…). */
   bookmarks?: import('./modules/bookmarks/bookmarks').Bookmarks;
   /** Starred items (21 Dec 2026): a person's own starred projects and tasks (/starred…, GET /tasks?starred=true). */
@@ -1596,6 +1599,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (deps.searchService) {
         // companies: both searches follow the pick; people are colleagues (with a pick, that company's).
         await registerSearchRoutes(api, { searchService: deps.searchService, guard, accessibleProjectIds, taskSearch: deps.taskSearch, pickOf, peopleFor: searchPeople, everything: deps.searchEverything, savedSearches: deps.savedSearches, logger: deps.logger, ...(deps.searchPerMinute ? { perMinute: deps.searchPerMinute } : {}) });
+      }
+      if (deps.decisions && meetingAccessibleProjectIds) {
+        // Decisions list: the Meetings list's scope (the pick, "Show my projects only"), meetings seen in full only.
+        await registerDecisionRoutes(api, { decisions: deps.decisions, guard, pickOf, accessibleProjectIds: meetingAccessibleProjectIds, myProjectsOnly, timeZone: deps.appConfig?.timeZone ?? defaultCompanyTimeZone() });
       }
       if (deps.bookmarks) {
         // 1.25.0: a person's own bookmarks; the list follows the pick, single items are checked by canViewTask.

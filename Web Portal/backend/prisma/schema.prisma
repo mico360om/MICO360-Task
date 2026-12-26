@@ -2498,6 +2498,8 @@ model MeetingNote {
   attachments  MeetingNoteAttachment[]
   comments     MeetingNoteComment[]
   checklist    MeetingNoteChecklistItem[]
+  /// 27 Dec 2026: "Decided by" of a decision (used while the note is a Decision; kept when its type changes).
+  deciders     MeetingNoteDecider[]
   /// Offline app (11 Dec 2026): the id the installed app gave this row when it made it offline; a retried send finds the row again (unique per author).
   clientId     String?                    @db.VarChar(40)
   /// Offline app: optimistic concurrency, as Task.version.
@@ -2512,6 +2514,28 @@ model MeetingNote {
   /// 1.34.1 (review 7 Dec 2026, row 58): the notes converted to a task (merge, Recycle Bin erase).
   @@index([taskId])
   @@map("meeting_notes")
+}
+
+/// 27 Dec 2026 Decisions list: one of the people a decision was decided by — one of the meeting's portal users
+/// (userId), or a guest on it (attendeeId, with the name and email they had: kept when the guest is taken off).
+model MeetingNoteDecider {
+  id         String      @id @default(cuid())
+  noteId     String
+  userId     String?
+  /// Guests only: their meeting_attendees row. No foreign key: the name stays when that row goes.
+  attendeeId String?
+  guestName  String?
+  /// Never sent out; finds the row again when someone's personal data is removed.
+  guestEmail String?
+  position   Int         @default(0)
+  createdAt  DateTime    @default(now())
+  note       MeetingNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@unique([noteId, userId])
+  @@unique([noteId, attendeeId])
+  @@index([userId])
+  @@index([guestEmail])
+  @@map("meeting_note_deciders")
 }
 
 model MeetingNoteAttachment {

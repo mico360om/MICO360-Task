@@ -1,3 +1,4 @@
+import { meetingDeciders } from '../lib/decided-by';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { useShortcut } from '../components/shortcuts/ShortcutProvider';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -299,9 +300,11 @@ export function MeetingDetailPage() {
     />
   );
   const notesCount = Array.isArray(notesQ.data) ? notesQ.data.length : 0;
+  // "Decided by" on a decision: the meeting's organizer, creator, team members and guests.
+  const deciders = meetingDeciders(meeting, Array.isArray(attendeesQ.data) ? attendeesQ.data : [], (userId) => userName(knownPeople, userId));
   const notes = (
     <div key="notes" className="flex flex-col gap-3">
-      <NotesSection meetingId={id} meetingProjectId={meeting.projectId} directory={directory} canEdit={canEdit} pollMs={pollMs} timeZone={timeZone} ended={finished} />
+      <NotesSection meetingId={id} meetingProjectId={meeting.projectId} directory={directory} canEdit={canEdit} pollMs={pollMs} timeZone={timeZone} ended={finished} deciders={deciders} />
       {/* AI for meetings (16 Dec 2026): action items suggested from the notes; nothing is made until Create. */}
       {canEdit && !(project && isProjectArchived(project)) ? <MeetingActionSuggestions meetingId={id} notesCount={notesCount} /> : null}
     </div>

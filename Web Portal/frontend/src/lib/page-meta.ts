@@ -28,6 +28,7 @@ const PAGES: [pattern: RegExp, title: string, indexable?: boolean][] = [
   [/^\/workload$/, 'Workload'],
   [/^\/management$/, 'Management'],
   [/^\/meetings$/, 'Meetings'],
+  [/^\/decisions$/, 'Decisions'],
   [/^\/meetings\/series\/[^/]+$/, 'Meeting series'],
   [/^\/meetings\/[^/]+$/, 'Meeting'],
   [/^\/my-action-items$/, 'My Action Items'],

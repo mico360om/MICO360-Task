@@ -16,6 +16,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### New features
 - **Management reports for company Managers:** a Manager builds the month’s report of their own companies, reads and edits the draft, asks the administrators to approve it with one press, and sends it once it is approved. The Manager gets a notice when it is approved. Approving, the “All companies” report, templates and who receives it stay with the administrators.
+- **Decisions:** a new page in the menu under Meetings lists every decision from the meetings you can open, newest meeting first, with its project, meeting, date and who decided it. Search the words, or filter by project, person and dates. A project’s Meetings tab has “See all decisions”, which opens it for that project.
+- **Meetings — “Decided by”:** a note of type Decision can say who decided it: one or more people of the meeting, guests too. Anyone who can edit the note can fill it in, also on older decisions; until then they say who wrote them.
 
 ### Security
 - **Backups keep the hosting settings and keys too, only in locked copies:** a copy locked with a backup key also holds the settings MICO360 Tasks uses, so a lost server can be set up again. The backup key itself is never inside a copy, a restore never changes the settings, and the website never shows them. Admin → Backups says for each copy whether they are included.

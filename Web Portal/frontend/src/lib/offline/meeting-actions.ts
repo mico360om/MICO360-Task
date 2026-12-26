@@ -1,3 +1,4 @@
+import { sameDeciders } from '../decided-by';
 import type { QueryClient } from '@tanstack/react-query';
 import { ATTENDANCE_LABELS, type ActionItem, type ActionItemPatch, type AttendanceStatus, type MeetingNote, type NewActionItemInput, type NewNoteInput, type NotePatch } from '../../api/meetings';
 import { applyChange, type QueuedChange } from './optimistic';
@@ -45,9 +46,17 @@ export function noteAddAction<T>(meetingId: string, input: NewNoteInput, clientI
 }
 
 /** The note as the person saw it when they started editing it (its version, and what it said). */
-export type NoteSeen = Partial<Pick<MeetingNote, 'body' | 'bodyFormat' | 'type' | 'highlighted' | 'agendaItemId'>> & { version?: number };
+export type NoteSeen = Partial<Pick<MeetingNote, 'body' | 'bodyFormat' | 'type' | 'highlighted' | 'agendaItemId' | 'decidedBy'>> & { version?: number };
 
 const NOTE_FIELDS = ['body', 'type', 'highlighted', 'agendaItemId'] as const;
+
+/** A change that ends as another category names nobody (the server takes "Decided by" on a decision only). */
+function onlyDecisionsDecided(payload: Bag): Bag {
+  if (payload.type === undefined || payload.type === 'DECISION') return payload;
+  const rest = { ...payload };
+  delete rest.decidedBy;
+  return rest;
+}
 
 /** The fields a note change sets (no routing id, no version). */
 function noteFieldsOf(payload: unknown): Bag {
@@ -70,6 +79,10 @@ export function noteEditAction<T>(meetingId: string, noteId: string, patch: Note
     if (mine === undefined || mine === seen[f]) continue;
     fields[f] = mine;
     base[f] = seen[f] ?? null;
+  }
+  if (patch.decidedBy !== undefined && !sameDeciders(patch.decidedBy, seen.decidedBy)) {
+    fields.decidedBy = patch.decidedBy;
+    base.decidedBy = seen.decidedBy ?? [];
   }
   const seenFormat = seen.bodyFormat ?? 'PLAIN';
   if (patch.format !== undefined && patch.format !== seenFormat && fields.body === undefined && patch.body !== undefined) {
@@ -98,10 +111,10 @@ export function noteEditAction<T>(meetingId: string, noteId: string, patch: Note
       merge: (old: OutboxItem) => {
         const before = isRecord(old.payload) ? old.payload : {};
         // Still a new note (its own label).
-        if (old.kind === 'note.add') return { payload: { ...before, ...noteFieldsOf(payload) } };
+        if (old.kind === 'note.add') return { payload: onlyDecisionsDecided({ ...before, ...noteFieldsOf(payload) }) };
         // The first base wins (what the person started from); a field changed only now brings its own.
         const firstVersion = typeof before.baseVersion === 'number' ? { baseVersion: before.baseVersion } : {};
-        const next: Bag = { ...before, ...noteFieldsOf(payload), meetingId, ...firstVersion };
+        const next: Bag = onlyDecisionsDecided({ ...before, ...noteFieldsOf(payload), meetingId, ...firstVersion });
         if (!('baseVersion' in firstVersion)) delete next.baseVersion;
         // What the change now is: the newest words when they say the same kind of thing, else an edit of the note.
         const kindOf = (l: string) => (l.endsWith('key point') ? 'star' : l.endsWith('changed a note') ? 'other' : 'edit');

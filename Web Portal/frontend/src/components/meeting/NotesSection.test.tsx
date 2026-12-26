@@ -56,12 +56,15 @@ afterEach(() => {
   useAuthStore.setState({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
 });
 
+const ANN = { userId: 'ann', attendeeId: null, name: 'Ann Contoso' };
+const GAIL = { userId: null, attendeeId: 'g1', name: 'Gail Fabrikam' };
+
 function renderSection(ended = false, canEdit = true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <NotesSection meetingId="m1" meetingProjectId={null} directory={[]} canEdit={canEdit} pollMs={false} timeZone="Asia/Muscat" ended={ended} />
+        <NotesSection meetingId="m1" meetingProjectId={null} directory={[]} canEdit={canEdit} pollMs={false} timeZone="Asia/Muscat" ended={ended} deciders={[ANN, GAIL]} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -101,6 +104,49 @@ describe('NotesSection — files on meeting notes (12 Dec 2026)', () => {
     await screen.findByText('Their note');
     expect(within(document.getElementById('note-mine')!).getByRole('button', { name: 'Add files' })).toBeInTheDocument();
     expect(within(document.getElementById('note-theirs')!).queryByRole('button', { name: 'Add files' })).toBeNull();
+  });
+});
+
+describe('NotesSection — a decision’s “Decided by” (27 Dec 2026)', () => {
+  const patches = () => calls.filter((c) => c.method === 'PATCH').map((c) => c.body as Record<string, unknown>);
+
+  it('says who decided it, else who wrote it; other notes show neither', async () => {
+    notes = [note({ id: 'a', type: 'DECISION', body: 'Go', decidedBy: [ANN, GAIL] }), note({ id: 'b', type: 'DECISION', body: 'Wait' }), note({ id: 'c', type: 'ISSUE', body: 'Late', decidedBy: [ANN] })];
+    renderSection();
+    expect((await screen.findByText('Go')).closest('li')).toHaveTextContent('Decided by Ann Contoso, Gail Fabrikam');
+    expect(screen.getByText('Wait').closest('li')).toHaveTextContent('Written by');
+    expect(screen.getByText('Late').closest('li')).not.toHaveTextContent(/Decided by|Written by/);
+  });
+
+  it('a new decision can name people of the meeting; other categories have no such box', async () => {
+    renderSection();
+    await screen.findByText('Pour');
+    expect(screen.queryByRole('button', { name: /Decided by/ })).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Decision' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Decided by (optional)' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Gail Fabrikam/ }));
+    await userEvent.type(composer(), 'Use Contoso');
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ type: 'DECISION', decidedBy: [GAIL] }));
+    expect(await screen.findByRole('button', { name: 'Decided by (optional)' })).toBeInTheDocument();
+  });
+
+  it('an edit sends it only when it was changed, and keeps someone who has left the meeting', async () => {
+    const LEFT = { userId: 'zed', attendeeId: null, name: 'Zed Northwind' };
+    notes = [note({ id: 'a', type: 'DECISION', body: 'Go', decidedBy: [LEFT] })];
+    renderSection();
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit note' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0]).not.toHaveProperty('decidedBy');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit note' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Decided by Zed Northwind' }));
+    expect(screen.getByRole('checkbox', { name: /Zed Northwind/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Ann Contoso/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1]).toMatchObject({ decidedBy: [LEFT, ANN] });
   });
 });
 

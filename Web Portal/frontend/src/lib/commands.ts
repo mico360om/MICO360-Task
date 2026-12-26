@@ -61,6 +61,7 @@ export const NAV_COMMANDS: NavCommand[] = [
   { id: 'workload', label: 'Workload', to: '/workload', keywords: ['capacity', 'load', 'busy', 'daily limit', 'rebalance'] },
   { id: 'templates', label: 'Templates', to: '/templates', keywords: ['template', 'standard tasks', 'project template', 'task template'] },
   { id: 'meetings', label: 'Meetings', to: '/meetings', keywords: ['meeting', 'minutes', 'mom'] },
+  { id: 'decisions', label: 'Decisions', to: '/decisions', keywords: ['decision', 'decided by', 'what was decided'] },
   { id: 'rooms', label: 'Rooms', to: '/rooms', keywords: ['room', 'book a room', 'meeting room'], rooms: true },
   { id: 'performance', label: 'My performance', to: '/performance', keywords: ['kpi', 'kpis', 'performance'] },
   { id: 'training', label: 'Learning Hub', to: '/training', keywords: ['learning', 'training', 'courses', 'certificates'] },

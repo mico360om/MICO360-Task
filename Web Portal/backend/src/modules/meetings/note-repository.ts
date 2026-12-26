@@ -3,6 +3,24 @@ export type MeetingNoteType = 'DISCUSSION' | 'DECISION' | 'ACTION' | 'ISSUE' | '
 /** PLAIN text, or RICH: formatted text in the fixed HTML form of lib/rich-text.ts. */
 export type NoteBodyFormat = 'PLAIN' | 'RICH';
 
+/**
+ * 27 Dec 2026: one of the people a decision was decided by — a portal user (`userId`) or a guest of the meeting
+ * (`attendeeId`, their row on it). `name` as it reads now; someone since taken off the meeting keeps theirs.
+ */
+export interface NoteDecider {
+  userId: string | null;
+  attendeeId: string | null;
+  name: string;
+}
+
+/** A decider as it is stored: a guest with the name and email they had on the meeting. */
+export interface NoteDeciderData {
+  userId: string | null;
+  attendeeId: string | null;
+  guestName: string | null;
+  guestEmail: string | null;
+}
+
 export interface NoteRecord {
   id: string;
   meetingId: string;
@@ -27,6 +45,8 @@ export interface NoteRecord {
   updatedAt?: Date;
   /** Offline app: the id the installed app gave a note it made offline. */
   clientId?: string | null;
+  /** 27 Dec 2026: who decided it, in the order chosen. Means something only while `type` is DECISION. Absent in older stand-ins. */
+  decidedBy?: NoteDecider[];
 }
 
 export interface CreateNoteData {
@@ -40,6 +60,7 @@ export interface CreateNoteData {
   createdAt?: Date;
   /** Offline app: the installed app's own id for it (unique per author). */
   clientId?: string;
+  decidedBy?: NoteDeciderData[];
 }
 
 export interface UpdateNoteData {
@@ -52,6 +73,8 @@ export interface UpdateNoteData {
   actionItemId?: string | null;
   editedAt?: Date | null;
   editedById?: string | null;
+  /** The whole list (it replaces the one before). Absent: left as it is. */
+  decidedBy?: NoteDeciderData[];
 }
 
 export interface NoteRepository {
@@ -86,4 +109,6 @@ export interface NoteRepository {
    * false when it isn't (another try linked it, or took the claim over). Absent: a plain update.
    */
   linkClaimedTask?(id: string, marker: string, taskId: string, actionItemId?: string): Promise<boolean>;
+  /** 27 Dec 2026: a note's deciders as stored (guests with the name and email kept). */
+  decidersOf?(id: string): Promise<NoteDeciderData[]>;
 }

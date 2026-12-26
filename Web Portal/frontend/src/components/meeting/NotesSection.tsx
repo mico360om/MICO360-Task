@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { meetingsApi, NOTE_TYPE_LABELS, type MeetingNote, type MeetingNoteType } from '../../api/meetings';
+import { meetingsApi, NOTE_TYPE_LABELS, type MeetingNote, type MeetingNoteType, type NoteDecider } from '../../api/meetings';
 import type { DirectoryUser } from '../../api/users';
 import { apiClient } from '../../api/client';
 import { useAuthStore } from '../../stores/auth-store';
@@ -22,6 +22,9 @@ import { NoteFiles, useMeetingFiles, useNoteFileActions } from './MeetingFiles';
 import { useShortcutHint } from '../shortcuts/ShortcutProvider';
 import { AiTranslate } from '../ai-files/ai-files';
 import { msg, t as tx } from '../../lib/i18n';
+import { sameDeciders } from '../../lib/decided-by';
+import { fill } from '../i18n/fill';
+import { DecidedByField, DecidedByLine } from './DecidedBy';
 
 const NOTE_TYPES: MeetingNoteType[] = ['DISCUSSION', 'DECISION', 'ACTION', 'ISSUE', 'QUESTION', 'INFORMATION'];
 
@@ -72,6 +75,7 @@ export function NotesSection({
   pollMs,
   timeZone,
   ended = false,
+  deciders = [],
 }: {
   meetingId: string;
   meetingProjectId: string | null;
@@ -81,6 +85,8 @@ export function NotesSection({
   timeZone: string;
   /** The meeting is over: with no notes, say none were taken (and what adding them now is for). */
   ended?: boolean;
+  /** The meeting's people — organizer, creator, attendees and guests — for a decision's "Decided by". */
+  deciders?: NoteDecider[];
 }) {
   const qc = useQueryClient();
   const myId = useAuthStore((s) => s.user?.id);
@@ -92,6 +98,7 @@ export function NotesSection({
   const [opened, setOpened] = useState(false);
   const [body, setBody] = useState('');
   const [highlight, setHighlight] = useState(false);
+  const [decidedBy, setDecidedBy] = useState<NoteDecider[]>([]);
   const [filter, setFilter] = useState<MeetingNoteType | 'ALL' | 'KEY'>('ALL');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [taskForNote, setTaskForNote] = useState<MeetingNote | null>(null);
@@ -172,7 +179,7 @@ export function NotesSection({
     // The text stays until the server has it, so a failed save loses nothing.
     adding.current = true;
     const clientId = (composedId.current ??= newClientId());
-    const input = { body, format: 'RICH' as const, type, highlighted: highlight };
+    const input = { body, format: 'RICH' as const, type, highlighted: highlight, ...(type === 'DECISION' && decidedBy.length ? { decidedBy } : {}) };
     let queued = false;
     const ok = await compose
       .run(async () => {
@@ -188,6 +195,7 @@ export function NotesSection({
       composedId.current = null;
       setBody('');
       setHighlight(false);
+      setDecidedBy([]);
       // Kept on this device: it shows already (a read now would only wait for the connection).
       if (!queued) void refresh();
     }
@@ -216,6 +224,7 @@ export function NotesSection({
           placeholder={tx(WRITE_HINT[type], { keys: submitKeys })}
           invalid={compose.state.status === 'error'}
         />
+        {type === 'DECISION' ? <DecidedByField people={deciders} value={decidedBy} onChange={setDecidedBy} /> : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="flex min-h-9 items-center gap-1.5 text-sm text-ink-2">
             <input type="checkbox" checked={highlight} onChange={(e) => setHighlight(e.target.checked)} className="h-4 w-4 accent-[color:rgb(var(--c-brand))]" />
@@ -274,6 +283,7 @@ export function NotesSection({
                 <NoteEditor
                   meetingId={meetingId}
                   note={note}
+                  deciders={deciders}
                   onDone={(saved) => {
                     setEditingId(null);
                     // Kept on this device (offline): it shows already, marked "Waiting to send".
@@ -288,7 +298,13 @@ export function NotesSection({
                   <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs compact:mb-0.5">
                     <span className={`font-semibold uppercase tracking-wide ${TYPE_STYLE[note.type].text}`}>{tx(NOTE_TYPE_LABELS[note.type])}</span>
                     {note.highlighted ? <span className="inline-flex items-center gap-0.5 font-medium text-warning">{Icon.star(true)} {tx('Key point')}</span> : null}
-                    <span className="text-ink-2"><bdi>{userName(directory, note.authorId) ?? tx('Someone')}</bdi></span>
+                    <span className="text-ink-2">
+                      {note.type === 'DECISION' ? (
+                        fill(tx('Written by {name}'), { name: <bdi>{userName(directory, note.authorId) ?? tx('Someone')}</bdi> })
+                      ) : (
+                        <bdi>{userName(directory, note.authorId) ?? tx('Someone')}</bdi>
+                      )}
+                    </span>
                     <span className="text-ink-3">· {formatClockTime(note.createdAt, timeZone)}{note.editedAt ? editedMark(note, directory) : ''}</span>
                     {note.offlinePending ? <WaitingMark /> : null}
                     {note.taskId ? (
@@ -303,6 +319,7 @@ export function NotesSection({
                   ) : (
                     <p dir="auto" className={`whitespace-pre-wrap text-start text-sm text-ink ${DENSE_TEXT}`}>{note.body}</p>
                   )}
+                  {note.type === 'DECISION' && note.decidedBy?.length ? <DecidedByLine people={note.decidedBy} className="mt-1.5 text-xs text-ink-2" /> : null}
                   {!note.offlinePending ? <AiTranslate key={note.body} kind="note" id={note.id} /> : null}
                   <NoteFiles
                     files={filesOf(note.id)}
@@ -369,13 +386,14 @@ function editedMark(note: MeetingNote, directory: DirectoryUser[]): string {
   return ` · ${tx('edited by {name}', { name: userName(directory, note.editedById) ?? tx('someone else') })}`;
 }
 
-function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: MeetingNote; onDone: (saved?: MeetingNote | 'queued') => void }) {
+function NoteEditor({ meetingId, note, deciders, onDone }: { meetingId: string; note: MeetingNote; deciders: NoteDecider[]; onDone: (saved?: MeetingNote | 'queued') => void }) {
   // A plain note opens in the same box (its words as paragraphs) and is saved formatted.
   const [body, setBody] = useState(() => (note.bodyFormat === 'RICH' ? note.body : plainToRichHtml(note.body)));
   const [type, setType] = useState<MeetingNoteType>(note.type);
+  const [decidedBy, setDecidedBy] = useState<NoteDecider[]>(note.decidedBy ?? []);
   // Offline app: the note as it was when editing started (its version, its words) — what a change kept offline
   // is checked against, whatever reaches the copy while the editor is open.
-  const [seen] = useState<NoteSeen>(() => ({ version: note.version, body: note.body, bodyFormat: note.bodyFormat, type: note.type }));
+  const [seen] = useState<NoteSeen>(() => ({ version: note.version, body: note.body, bodyFormat: note.bodyFormat, type: note.type, decidedBy: note.decidedBy ?? [] }));
   const save = useSaveState();
   async function submit(e?: FormEvent) {
     e?.preventDefault();
@@ -384,7 +402,8 @@ function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: Meet
       return;
     }
     let saved: MeetingNote | 'queued' | undefined;
-    const patch = { body, format: 'RICH' as const, type };
+    // Left out unless it was changed here: someone else's change to it in the meantime stays.
+    const patch = { body, format: 'RICH' as const, type, ...(type === 'DECISION' && !sameDeciders(decidedBy, seen.decidedBy) ? { decidedBy } : {}) };
     const ok = await save.run(async () => {
       saved = await runOrQueue(noteEditAction(meetingId, note.id, patch, seen, () => meetingsApi(apiClient).updateNote(meetingId, note.id, patch))).catch((err) => {
         throw new Error(meetingFailure(err, tx('Couldn’t save your changes — they’re still here, so you can try again.')));
@@ -405,6 +424,7 @@ function NoteEditor({ meetingId, note, onDone }: { meetingId: string; note: Meet
     >
       <TypePicker value={type} onChange={setType} name={`note-type-${note.id}`} label={tx('Category')} />
       <RichTextEditor value={body} onChange={setBody} onSubmit={() => void submit()} ariaLabel={tx('Edit note')} autoFocus invalid={save.state.status === 'error'} />
+      {type === 'DECISION' ? <DecidedByField people={deciders} value={decidedBy} onChange={setDecidedBy} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" loading={save.busy}>{tx('Save')}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => onDone()} disabled={save.busy}>{tx('Cancel')}</Button>

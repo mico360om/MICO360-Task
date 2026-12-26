@@ -269,6 +269,8 @@ export const ROOMS_ICON = (
 );
 
 const BOOKMARK_ICON = <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" />;
+/** Decisions list (27 Dec 2026): a list with a tick. Kept out of `I`, as above. */
+const DECISIONS_ICON = <path d="M4 6h16M4 12h7M4 18h7M14 16l2.5 2.5L21 13.5" />;
 /** Starred items (21 Dec 2026): a star. Kept out of `I`, as above. */
 const STARRED_ICON = <path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" />;
 
@@ -322,6 +324,8 @@ const PROJECTS: NavItem[] = [
 ];
 const MEETINGS: NavItem[] = [
   { label: msg('Meetings'), to: '/meetings', icon: I.meetings },
+  // Decisions list (27 Dec 2026).
+  { label: msg('Decisions'), to: '/decisions', icon: DECISIONS_ICON },
   // 1.28: find and book a meeting room.
   { label: msg('Rooms'), to: '/rooms', icon: ROOMS_ICON, rooms: true },
 ];

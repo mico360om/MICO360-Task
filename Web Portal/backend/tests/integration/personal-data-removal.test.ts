@@ -101,6 +101,9 @@ async function seed() {
   await prisma.smsMessage.create({ data: { dedupeKey: 'erase-dev:1', userId: zee.id, kind: 'TEST', phone: OLD.smsPhone, text: 'Super Urgent: Contoso', status: 'SENT', nextAttemptAt: new Date() } });
   await prisma.trainingCertificate.create({ data: { code: `ERASEDEV${Date.now() % 100000}`, userId: zee.id, courseId: 'c', learnerName: FULL_NAME, courseTitle: 'Safety' } as Prisma.TrainingCertificateUncheckedCreateInput });
   await prisma.meetingMinutesSend.create({ data: { meetingId: meeting.id, sentById: admin.id, toAddresses: [{ email: OLD.email, name: FULL_NAME, userId: zee.id }], ccAddresses: [], results: [{ email: OLD.email, ok: true }] } });
+  // Decisions list (27 Dec 2026): named on a decision as a guest of that meeting, by their own email.
+  const decision = await prisma.meetingNote.create({ data: { meetingId: meeting.id, authorId: admin.id, type: 'DECISION', body: 'Survey again' } });
+  await prisma.meetingNoteDecider.create({ data: { noteId: decision.id, attendeeId: 'gone', guestName: FULL_NAME, guestEmail: OLD.email } });
   await prisma.meetingReminderSend.create({ data: { meetingId: meeting.id, userId: zee.id, email: OLD.email, recipientKey: `user:${zee.id}`, channel: 'EMAIL', offsetMinutes: 15, startAt: meeting.startAt } as unknown as Prisma.MeetingReminderSendUncheckedCreateInput });
   return { admin, mate, zee, task, comment, meeting };
 }

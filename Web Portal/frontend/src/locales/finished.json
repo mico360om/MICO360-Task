@@ -831,6 +831,8 @@
     "components/stars/StarsProvider.tsx",
     "components/stars/StarButton.tsx",
     "components/stars/StarredFilter.tsx",
+    "components/meeting/DecidedBy.tsx",
+    "pages/DecisionsPage.tsx",
     "pages/StarredPage.tsx",
     "components/profile-setup/ProfileGuide.tsx",
     "components/profile-setup/ProfileGuideHost.tsx",

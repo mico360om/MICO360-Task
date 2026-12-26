@@ -67,7 +67,7 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
           include: {
             attendees: { orderBy: { createdAt: 'asc' } },
             agendaItems: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] },
-            notes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, include: { checklist: { orderBy: { position: 'asc' } }, comments: { orderBy: { createdAt: 'asc' } } } },
+            notes: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' }, include: { deciders: { orderBy: { position: 'asc' } }, checklist: { orderBy: { position: 'asc' } }, comments: { orderBy: { createdAt: 'asc' } } } },
             actionItems: { orderBy: { createdAt: 'asc' } },
             minutes: true,
           },
@@ -93,8 +93,9 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
           },
         });
 
+        const attendeeOf = new Map<string, string>();
         for (const a of src.attendees) {
-          await tx.meetingAttendee.create({
+          const made = await tx.meetingAttendee.create({
             data: {
               meetingId: meeting.id,
               userId: a.userId,
@@ -107,6 +108,7 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
               // Fresh start: invited (not yet sent), no answer, no attendance.
             },
           });
+          attendeeOf.set(a.id, made.id);
         }
 
         const topicOf = new Map<string, string>();
@@ -166,6 +168,16 @@ export function createMeetingDuplicator(prisma: PrismaClient): MeetingDuplicator
               taskId: keepTask(n.taskId),
               actionItemId: n.actionItemId ? (itemOf.get(n.actionItemId) ?? null) : null,
               createdAt: n.createdAt,
+              // Who decided it, a guest by their row on the copy (someone taken off the meeting since keeps their name).
+              deciders: {
+                create: n.deciders.map((d) => ({
+                  userId: d.userId,
+                  attendeeId: d.attendeeId ? (attendeeOf.get(d.attendeeId) ?? d.attendeeId) : null,
+                  guestName: d.guestName,
+                  guestEmail: d.guestEmail,
+                  position: d.position,
+                })),
+              },
             },
           });
           noteOf.set(n.id, made.id);
