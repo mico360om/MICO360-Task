@@ -76,6 +76,9 @@ const RESTART_SLACK_MS = 2000;
 /** Server-Timing's `up` is exact: a server started this little before the request still counts as after. */
 const UP_SLACK_MS = 1000;
 
+/** The server stuck on other work for this long in a request's time is the site's own trouble, never "on the way". */
+const STUCK_MS = 1000;
+
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
 
 /** A Resource Timing entry split into waiting for a connection, connecting, waiting for the first byte and downloading. */
@@ -205,6 +208,16 @@ export function createRequestWatch(world: RequestWatchWorld) {
       report.connectMs = b.connectMs;
       report.waitMs = b.waitMs;
       report.downloadMs = b.downloadMs;
+    }
+    // 27 Dec 2026 (live Error log: ten "Slow request" rows of one second, 12.7 s each, the server 0.0–0.1 s): sent, and
+    // held up on the way there or back while the server, up and not stuck, was quick. One pause of the connection or of
+    // the hosting's front door holds every request of the page: one Network row, with its times.
+    if (
+      report.kind === 'SLOW' && timing && b && b.waitMs !== undefined && (timing.busyMs ?? 0) + (timing.stallMs ?? 0) < STUCK_MS && !fellBack &&
+      b.waitMs - timing.serverMs >= total * 0.8
+    ) {
+      report.kind = 'NETWORK';
+      report.detail = 'way';
     }
     if (entry && protocol) {
       report.protocol = protocol;

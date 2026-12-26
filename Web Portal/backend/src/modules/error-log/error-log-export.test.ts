@@ -24,6 +24,22 @@ const setup = (exportRows?: number) => {
   return { repo, service };
 };
 
+describe('Error Log export: how long', () => {
+  it('says how long a slow page took, the connection used and a stuck server', async () => {
+    const { repo, service } = setup();
+    await repo.record(occurrence(1, { kind: 'SLOW', detail: 'lcp', stack: null, value: 9_240 }, 'Slow to show the page'));
+    await repo.record(occurrence(2, { kind: 'SLOW', detail: 'cls', stack: null, value: 0.31 }, 'The page jumped around'));
+    await repo.record(occurrence(3, { kind: 'NETWORK', detail: 'way', value: 12_700, stack: 'Server-Timing: app;dur=60\nRequest-Timing: queue;dur=0, connect;dur=0, wait;dur=12700, download;dur=1\nRequest-Protocol: h2; before=h3\nServer-Stuck: stall;dur=1200' }, 'Requests were held up on the way'));
+    const md = buildErrorLogMarkdown(await service.exportRows(ALL), ALL, META);
+    expect(md).toContain('Took 9.2 s');
+    expect(md).toContain('Jump score 0.31');
+    expect(md).toContain('waiting for the first byte 12.7 s');
+    expect(md).toContain('over h2 (the request before it: h3)');
+    expect(md).toContain('waited while the server was busy 1.2 s');
+    expect(md).not.toContain('Server-Timing');
+  });
+});
+
 describe('Error Log export: which errors', () => {
   it('every matching error, past the page’s 100 rows, newest first, fixed ones too', async () => {
     const { repo, service } = setup();

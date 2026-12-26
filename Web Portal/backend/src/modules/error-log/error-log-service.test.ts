@@ -660,6 +660,16 @@ describe('a slow request: where the time went, from the browser (1.23.14)', () =
     expect(d!.events[0]).toMatchObject({ stack: null, timing: { totalMs: 10_550, serverMs: 48.2, dbMs: 12.5, ...parts } });
   });
 
+  it('27 Dec 2026: requests held up on the way are one Network row, whatever the address, with their times and no stack', async () => {
+    const way = (resource: string) => ({ ...slow({ serverMs: 48.2, dbMs: 12.5, ...parts }), kind: 'NETWORK', detail: 'way', resource });
+    service.acceptClientBatch({ body: { reports: [way('GET /api/v1/tasks'), way('GET /api/v1/weather')] }, ip: '1', userAgent: CHROME, userId: 'u1' });
+    await service.settled();
+    const rows = (await service.list({ kind: 'all', range: '30d', q: null, status: 'open', before: null })).groups;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'NETWORK', count: 2, title: 'Requests were held up on the way; the site itself answered quickly', timing: { totalMs: 10_550, serverMs: 48.2, ...parts } });
+    expect((await service.detail(rows[0]!.id))!.events[0]).toMatchObject({ stack: null, timing: { serverMs: 48.2, ...parts } });
+  });
+
   it('1.24.7: an occurrence keeps the protocol it went over and the one before it', async () => {
     service.acceptClientBatch({ body: batch(slow({ ...parts, queueMs: 10_100, protocol: 'h2', priorProtocol: 'h3' })), ip: '1', userAgent: CHROME, userId: 'u1' });
     await service.settled();

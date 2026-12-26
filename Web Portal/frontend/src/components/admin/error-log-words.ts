@@ -57,6 +57,7 @@ const DETAIL_WORDS: Record<string, string> = {
   socket: msg('Live connection'),
   // 15 Dec 2026: a request the browser held back before sending it; a page of an older version missing a file.
   wait: msg('Waiting for the connection'),
+  way: msg('Held up on the way'),
   code: msg('A page still open on an older version'),
   resource: msg('Site file'),
   csp: msg('Seen by the page'),
@@ -202,6 +203,9 @@ export function groupNote(g: Pick<ErrorGroup, 'kind' | 'title'>): string {
     // 15 Dec 2026: held back before it was sent — the person's connection.
     if (/waited for the person’s connection/i.test(g.title)) {
       return tx('The browser held these requests back before sending them while it got a connection to the site ready; the server answered each one quickly once it came. That wait is the person’s network (Wi-Fi or mobile data, a VPN, an antivirus or a company proxy), not the site’s speed.');
+    }
+    if (/held up/i.test(g.title) && /on the way/i.test(g.title)) {
+      return tx('These requests were sent, and the site answered each one quickly, but they were held up on the way there or back: a pause in the person’s connection (Wi-Fi or mobile data, a VPN) or at the hosting’s front door. One pause holds up everything a page asked for, so it is listed once. If several people have it at the same minute, ask the hosting company.');
     }
     if (/live connection/i.test(g.title)) {
       return tx('Live updates couldn’t connect for over a minute while the page was on screen. The pages still work; changes from others show when the person refreshes. Usually the person’s network, a VPN or a firewall.');

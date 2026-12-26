@@ -175,6 +175,14 @@ export function describeReport(r: ReportFacts): { title: string; groupTitle: str
           key: fingerprintOf(['NETWORK', 'wait']),
         };
       }
+      // 27 Dec 2026: sent, and held up on the way (the person's connection or the hosting's front door), the server quick.
+      if (r.detail === 'way') {
+        return {
+          title: `${r.resource ?? 'A request'} was held up ${seconds(value)} on the way; the site itself answered quickly`,
+          groupTitle: 'Requests were held up on the way; the site itself answered quickly',
+          key: fingerprintOf(['NETWORK', 'way']),
+        };
+      }
       const title = r.detail === 'socket' ? 'The live connection couldn’t connect for over a minute' : 'A request didn’t reach the server (blocked on the way?)';
       return { title, groupTitle: title, key: fingerprintOf(['NETWORK', r.detail ?? '']) };
     }

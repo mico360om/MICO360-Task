@@ -90,9 +90,9 @@ function timingText(r: Pick<ClientReport, 'serverMs' | 'dbMs' | 'queueMs' | 'con
   return lines.length ? lines.join('\n') : null;
 }
 /** A request that can say where its time went: a slow one, or one held up by an update restart (1.23.14). */
-const isTimed = (e: { kind: string; detail?: string | null }) => e.kind === 'SLOW' || (e.kind === 'UPDATE' && e.detail === 'slow');
+const isTimed = (e: { kind: string; detail?: string | null }) => e.kind === 'SLOW' || (e.kind === 'UPDATE' && e.detail === 'slow') || (e.kind === 'NETWORK' && e.detail === 'way');
 function slowTiming(e: Pick<ErrorEventRow, 'kind' | 'value' | 'stack'> & { detail?: string | null }): SlowTiming | null {
-  if (e.kind !== 'SLOW' && e.kind !== 'UPDATE') return null;
+  if (e.kind !== 'SLOW' && e.kind !== 'UPDATE' && e.kind !== 'NETWORK') return null;
   const text = e.stack ?? '';
   const m = TIMING.exec(text);
   const p = PARTS.exec(text);
@@ -325,7 +325,7 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     }
     // 1.23.3: a slow request keeps where its time went in its (otherwise empty) stack; 1.23.14: also one held
     // up by an update restart, with the browser's parts.
-    if (isTimed(r)) stack = r.detail === 'api' || r.detail === 'slow' ? timingText(r) : null;
+    if (isTimed(r)) stack = r.detail === 'api' || r.detail === 'slow' || r.detail === 'way' ? timingText(r) : null;
     const event: NewEvent = {
       at: now(),
       kind: r.kind,
@@ -510,7 +510,7 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     ]);
     const shown = rows.slice(0, limit);
     // 1.23.3: a slow row shows where its latest request's time went (1.23.14: and an update's held-up requests).
-    const slowIds = shown.filter((g) => g.kind === 'SLOW' || g.kind === 'UPDATE').map((g) => g.id);
+    const slowIds = shown.filter((g) => g.kind === 'SLOW' || g.kind === 'UPDATE' || g.kind === 'NETWORK').map((g) => g.id);
     const [pages, newest] = await Promise.all([deps.repo.topPages(shown.map((g) => g.id)), slowIds.length ? deps.repo.newest(slowIds) : Promise.resolve(new Map<string, Pick<ErrorEventRow, 'value' | 'stack'>>())]);
     const last = shown[shown.length - 1];
     const n = (k: ErrorKind) => byKind[k] ?? 0;
@@ -536,7 +536,7 @@ export function createErrorLogService(deps: ErrorLogServiceDeps) {
     detail: e.detail,
     message: e.message,
     // 1.23.3: a slow request's stack holds its timing, shown in words (timing), never as a stack.
-    stack: e.kind === 'SLOW' || e.kind === 'UPDATE' ? null : e.stack,
+    stack: e.kind === 'SLOW' || e.kind === 'UPDATE' || isTimed(e) ? null : e.stack,
     timing: slowTiming(e),
     page: e.page,
     job: e.job,

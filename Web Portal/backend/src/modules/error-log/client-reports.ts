@@ -60,7 +60,8 @@ export const MAX_MESSAGE = 500;
 const DETAILS: Record<ClientReport['kind'], readonly string[]> = {
   ERROR: ['error', 'rejection', 'boundary', 'chunk'],
   // 15 Dec 2026: wait — a request the browser held back before sending it (the person's connection).
-  NETWORK: ['api', 'socket', 'wait'],
+  // 27 Dec 2026: way — sent, and held up on the way while the server was quick (with its times).
+  NETWORK: ['api', 'socket', 'wait', 'way'],
   BLOCKED: ['resource', 'csp'],
   SLOW: ['load', 'lcp', 'inp', 'cls', 'api'],
   // 15 Dec 2026: code — a page still open on an older version missing one of its files after the update.
@@ -103,7 +104,7 @@ const PROTOCOL = /^[a-z0-9./-]{1,16}$/i;
  * 1.23.14: and where its time went (all four parts, or none) — also for one held up by an update restart.
  */
 function timingOf(r: Timed): Pick<ClientReport, TimingFields> {
-  const timed = (r.kind === 'SLOW' && r.detail === 'api') || (r.kind === 'UPDATE' && r.detail === 'slow');
+  const timed = (r.kind === 'SLOW' && r.detail === 'api') || (r.kind === 'UPDATE' && r.detail === 'slow') || (r.kind === 'NETWORK' && r.detail === 'way');
   if (!timed) return {};
   const out: Pick<ClientReport, TimingFields> = {};
   if (r.serverMs != null) {

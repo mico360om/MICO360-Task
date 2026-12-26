@@ -48,6 +48,10 @@ function timingWords(w: W, t: ErrorExportItem['events'][number]['timing']): stri
     part('connecting {time}', t.connectMs),
     part('waiting for the first byte {time}', t.waitMs),
     part('downloading {time}', t.downloadMs),
+    // 27 Dec 2026: what tells the connection, the hosting and a stuck server apart.
+    part('server busy with other work {time}', t.busyMs),
+    part('waited while the server was busy {time}', t.stallMs),
+    t.protocol ? (t.priorProtocol ? w.t('over {protocol} (the request before it: {prior})', { protocol: t.protocol, prior: t.priorProtocol }) : w.t('over {protocol}', { protocol: t.protocol })) : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -56,6 +60,13 @@ function timingWords(w: W, t: ErrorExportItem['events'][number]['timing']): stri
 function personWords(w: W, e: ErrorExportItem['events'][number]): string {
   if (e.person) return e.person.name ?? w.t('Someone no longer here');
   return e.kind === 'SERVER' || e.kind === 'UPDATE' ? '' : w.t('Not signed in');
+}
+
+/** A slow page's or click's own measure: how long it took, or how much the page jumped. */
+function measureWords(w: W, e: ErrorExportItem['events'][number]): string {
+  if (e.kind !== 'SLOW' || e.timing || typeof e.value !== 'number') return '';
+  if (e.detail === 'cls') return w.t('Jump score {score}', { score: e.value.toFixed(2) });
+  return w.t('Took {time}', { time: seconds(w, e.value) });
 }
 
 /** One occurrence in a line: when, who, where, with what. */
@@ -68,7 +79,7 @@ function occurrenceWords(w: W, e: ErrorExportItem['events'][number], when: (d: D
     device,
     e.screen ? w.t('Window {size}', { size: e.screen.replace('x', '×') }) : '',
     e.version ? w.t('Version {version}', { version: e.version }) : '',
-    timingWords(w, e.timing),
+    timingWords(w, e.timing) || measureWords(w, e),
   ]
     .filter(Boolean)
     .join(' · ');

@@ -131,7 +131,7 @@ describe('a slow request: timed by the browser’s Resource Timing, with where t
     watch.requestDone(info);
     watch.resources([entry(r.started.startedAt, { connect: 30, wait: 10_400, download: 120 })]);
     expect(reports).toEqual([
-      { kind: 'SLOW', detail: 'api', value: 10_550, resource: 'GET /api/v1/tasks', serverMs: 48.2, dbMs: 12.5, queueMs: 0, connectMs: 30, waitMs: 10_400, downloadMs: 120 },
+      { kind: 'NETWORK', detail: 'way', value: 10_550, resource: 'GET /api/v1/tasks', serverMs: 48.2, dbMs: 12.5, queueMs: 0, connectMs: 30, waitMs: 10_400, downloadMs: 120 },
     ]);
   });
 
@@ -431,7 +431,7 @@ describe('GET /users/me', () => {
     const r = request({ path: '/users/me' });
     watch.requestDone(r.done(10_700, { serverTiming: 'app;dur=12, db;dur=4, up;dur=3600000' }));
     watch.resources([entry(r.started.startedAt, { wait: 10_600 }, { name: `${BASE}/users/me?limit=50` })]);
-    expect(reports).toEqual([{ kind: 'SLOW', detail: 'api', value: 10_600, resource: 'GET /api/v1/users/me', serverMs: 12, dbMs: 4, queueMs: 0, connectMs: 0, waitMs: 10_600, downloadMs: 0 }]);
+    expect(reports).toEqual([{ kind: 'NETWORK', detail: 'way', value: 10_600, resource: 'GET /api/v1/users/me', serverMs: 12, dbMs: 4, queueMs: 0, connectMs: 0, waitMs: 10_600, downloadMs: 0 }]);
   });
 });
 
@@ -585,6 +585,19 @@ describe('the Error log of 15 Dec 2026', () => {
     watch.resources([e]);
     watch.requestDone(r.done(16_800, { serverTiming: 'app;dur=40' }));
     expect(reports).toEqual([{ kind: 'NETWORK', detail: 'wait', value: 16_770, resource: 'GET /api/v1/notifications/unread-count' }]);
+  });
+
+  // 27 Dec 2026: ten rows of one second, 12.7 s each, the server 0.0–0.1 s.
+  it('held up on the way while the server was quick is the Network’s; the server slow, or stuck on other work, stays its own', () => {
+    const at = (serverTiming: string) => {
+      const r = request();
+      watch.resources([entry(r.started.startedAt, { wait: 12_700 })]);
+      watch.requestDone(r.done(12_800, { serverTiming }));
+      return reports.pop();
+    };
+    expect(at('app;dur=60, db;dur=50, up;dur=86400000')).toMatchObject({ kind: 'NETWORK', detail: 'way', value: 12_700, serverMs: 60, waitMs: 12_700 });
+    expect(at('app;dur=9000, db;dur=8000, up;dur=86400000')).toMatchObject({ kind: 'SLOW', detail: 'api' });
+    expect(at('app;dur=60, db;dur=50, busy;dur=0, stall;dur=11000, up;dur=86400000')).toMatchObject({ kind: 'SLOW', detail: 'api', stallMs: 11_000 });
   });
 
   it('a long wait for the server itself is still a slow request', () => {
