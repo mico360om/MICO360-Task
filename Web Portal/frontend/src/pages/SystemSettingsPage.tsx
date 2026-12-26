@@ -268,8 +268,8 @@ export function SystemSettingsPage() {
           <Toggle on={weeklyOn} onChange={() => setMut.mutate({ key: 'weeklySummary.enabled', value: !weeklyOn })} label={t('Weekly management summary')} />
         </div>
         <fieldset className="border-t border-line pt-3">
-          <legend className="mb-2 text-sm font-medium text-ink">{t('The company week starts on')}</legend>
-          <div className="flex flex-wrap gap-2">
+          <legend className="float-start mb-2 w-full text-sm font-medium text-ink">{t('The company week starts on')}</legend>
+          <div className="clear-both flex flex-wrap gap-2">
             {WEEK_STARTS.map((w) => (
               <label
                 key={w.value}

@@ -137,7 +137,7 @@ export function TimelineChart({ range, today, currentWeek, projects, busy, scale
                   // A month that begins near the end keeps its label inside the edge.
                   style={m.left > 85 ? { insetInlineEnd: 0 } : { insetInlineStart: `${m.left}%` }}
                 >
-                  {m.label}
+                  {m.short ? <span title={m.label}>{m.short}</span> : m.label}
                 </span>
               ))}
               {range.weeks.map((w, i) => (

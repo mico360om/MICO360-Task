@@ -9,7 +9,7 @@ import { LoadError } from '../components/ui/LoadError';
 import { PageHeader } from '../components/ui/PageHeader';
 import { msg, plural, t } from '../lib/i18n';
 import { fmtDate, fmtNumber } from '../lib/i18n/format';
-import { formatBytes, formatBytesChange, sharePercent } from '../lib/usage-format';
+import { formatBytes, formatPlanSize, formatBytesChange, sharePercent } from '../lib/usage-format';
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -144,7 +144,7 @@ function HostingSpace({ d }: { d: UsageOverview }) {
     <Section title={t('Hosting space')}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-usage-total>
         <span className="text-3xl font-semibold tabular-nums text-ink">{formatBytes(totals.totalBytes)}</span>
-        <span className="text-sm text-ink-2">{plan.planBytes !== null ? t('used of {plan}', { plan: formatBytes(plan.planBytes) }) : t('used by this site')}</span>
+        <span className="text-sm text-ink-2">{plan.planBytes !== null ? t('used of {plan}', { plan: formatPlanSize(plan.planBytes) }) : t('used by this site')}</span>
         {plan.leftBytes !== null ? (
           <span className={`ms-auto text-sm font-medium tabular-nums ${plan.leftBytes < 0 ? 'text-danger-text' : 'text-ink-2'}`}>
             {plan.leftBytes < 0 ? t('{size} over the plan', { size: formatBytes(-plan.leftBytes) }) : t('{size} left', { size: formatBytes(plan.leftBytes) })}

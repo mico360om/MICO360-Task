@@ -8,7 +8,7 @@ import { msg } from '../i18n';
  */
 
 /** The person's offline database can't be written on this device (task-actions; the Sync panel's words). */
-export const OFFLINE_SAVE_FAILED = 'Can’t save offline on this device';
+export const OFFLINE_SAVE_FAILED = msg('Can’t save offline on this device');
 
 /** The tooltip (and accessible description) on every online-only control while offline. */
 export const NEEDS_INTERNET = msg('Needs internet');

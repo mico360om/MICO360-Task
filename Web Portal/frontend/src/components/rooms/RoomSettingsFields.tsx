@@ -211,7 +211,7 @@ export function BookingRulesFields({ value, onChange }: FieldsProps) {
 }
 
 const DOOR_ACTIONS = [
-  ['doorBookNow', msg('Book now'), msg('Book the free room at the door for 15, 30 or 60 minutes.')],
+  ['doorBookNow', msg('Book now'), msg('Book the free room at the door for 15 minutes to 2 hours.')],
   ['doorCheckIn', msg('Check in'), msg('People check in at the door; the room is freed if nobody does.')],
   ['doorEndEarly', msg('End now'), msg('Free the room when a meeting finishes early.')],
   ['doorExtend', msg('Extend'), msg('Add 15 or 30 minutes when the room is free after.')],

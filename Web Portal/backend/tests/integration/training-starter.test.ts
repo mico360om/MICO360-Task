@@ -580,6 +580,38 @@ describe('Starter update to a new revision (R1, R4, R3)', () => {
     expect((await courseOf(U.edited))!.title).toBe('Edited basics (new words)');
   });
 
+  it('revision 18: older pasted links become the new videos once, in edited courses too; words, stamps and progress stay', async () => {
+    const before = await liveSite();
+    await upgrader(rev17(), 17).run();
+    const old = { videoProvider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', videoUrl: 'https://youtu.be/dQw4w9WgXcQ' };
+    const paste = async (key: string) => {
+      const l = (await courseOf(key))!.lessons.find((x) => x.kind === 'VIDEO')!;
+      await prisma.trainingLesson.update({ where: { id: l.id }, data: { ...old, updatedAt: l.updatedAt } });
+      return l;
+    };
+    const lesson = await paste(U.mod);
+    await paste(U.edited);
+    // Someone edits this course after revision 17: its words are theirs again.
+    await prisma.trainingCourse.update({ where: { id: before.edited.id }, data: { updatedById: people.x, title: 'My words' } });
+    const progressBefore = await prisma.trainingProgress.count({ where: { userId: { in: Object.values(people) } } });
+    const said: string[] = [];
+    const log = { ...logger(), info: (m: string) => void said.push(m) } as ReturnType<typeof logger>;
+    await upgrader(rev17(), 18, log).run();
+
+    const mod = (await courseOf(U.mod))!;
+    expect(mod.lessons[0]).toMatchObject({ id: lesson.id, videoId: 'video1AAAAA', updatedAt: lesson.updatedAt });
+    const edited = (await courseOf(U.edited))!;
+    expect(edited.title).toBe('My words');
+    expect(edited.lessons.find((l) => l.kind === 'VIDEO')!.videoId).toBe('video2AAAAA');
+    expect(await prisma.trainingProgress.count({ where: { userId: { in: Object.values(people) } } })).toBe(progressBefore);
+    expect(said.some((m) => m.includes('Video: Mod (was https://youtu.be/dQw4w9WgXcQ)'))).toBe(true);
+
+    // Only once: a link pasted afterwards is kept by the next revision.
+    await paste(U.mod);
+    await upgrader(rev17(), 19).run();
+    expect((await courseOf(U.mod))!.lessons[0]!.videoId).toBe('dQw4w9WgXcQ');
+  });
+
   it('revision 17: an archived course is left as it is; an untouched one just gets its videos', async () => {
     const before = await liveSite();
     await prisma.trainingCourse.update({ where: { id: before.edited.id }, data: { status: 'ARCHIVED' } });

@@ -120,7 +120,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
           {avatar('h-8 w-8')}
           {incomplete ? <span aria-hidden="true" data-profile-dot className="absolute -end-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-surface bg-warning" /> : null}
         </span>
-        <span dir="auto" className="hidden text-sm font-medium text-ink xl:inline">{user?.username}</span>
+        <span dir="auto" title={ownName(user)} className="hidden max-w-[9rem] truncate text-sm font-medium text-ink xl:block">{ownName(user)}</span>
         <svg className="hidden text-ink-2 xl:block" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
@@ -132,7 +132,7 @@ export function ProfileMenu({ canLead }: ProfileMenuProps = {}) {
           <div className="flex items-center gap-2.5 border-b border-line px-3 py-3">
             {avatar('h-10 w-10')}
             <div className="min-w-0">
-              <p dir="auto" className="truncate text-sm font-semibold text-ink">{user?.username}</p>
+              <p dir="auto" className="truncate text-sm font-semibold text-ink">{ownName(user)}</p>
               <p className="truncate text-xs text-ink-2">{user?.email}</p>
               <span className="mt-0.5 inline-block rounded bg-ground px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2">
                 {t(roleLabel(user?.roles))}

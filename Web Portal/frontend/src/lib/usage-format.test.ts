@@ -27,3 +27,11 @@ describe('sizes in words', () => {
     expect(sharePercent(5, 0)).toBe('');
   });
 });
+
+describe('formatPlanSize', () => {
+  it('shows a plan as it was typed, in GB', async () => {
+    const { formatPlanSize } = await import('./usage-format');
+    expect(formatPlanSize(Math.round(0.9 * 1024 ** 3))).toBe('0.9 GB');
+    expect(formatPlanSize(50 * 1024 ** 3)).toBe('50 GB');
+  });
+});

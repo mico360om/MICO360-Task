@@ -43,7 +43,7 @@ export function SpecialDayRibbon() {
   );
 }
 
-/** "★ Appreciated today" in the top bar (the star alone on a phone), to My appreciations. */
+/** "★ Appreciated today" in the top bar (the star alone below 1536 px, where the bar has no room for the words), to My appreciations. */
 export function SpecialDayChip({ birthday = false }: { birthday?: boolean }) {
   const day = useSpecialDayStore((s) => s.day);
   if (!day) return null;
@@ -59,7 +59,7 @@ export function SpecialDayChip({ birthday = false }: { birthday?: boolean }) {
       <svg viewBox="0 0 24 24" width="14" height="14" fill="#FCD34D" stroke="#B45309" strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
         <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
       </svg>
-      <span className="hidden sm:inline">{t('Appreciated today')}</span>
+      <span className="hidden 2xl:inline">{t('Appreciated today')}</span>
       {/* Birthdays (20 Dec 2026): their birthday too — a small cake beside the star (the appreciation's look wins). */}
       {birthday ? (
         <span data-birthday-cake className="text-sm leading-none" aria-hidden="true">

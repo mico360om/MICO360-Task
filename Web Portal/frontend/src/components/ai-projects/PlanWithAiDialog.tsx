@@ -193,12 +193,12 @@ export default function PlanWithAiDialog({ projectId, projectName, onClose }: { 
                 ) : null}
 
                 <div className="overflow-x-auto rounded-lg border border-line">
-                  <table className="w-full min-w-[40rem] text-sm" data-plan-table>
+                  <table className="w-full min-w-[44rem] text-sm" data-plan-table>
                     <thead className="bg-ground text-start text-xs text-ink-2">
                       <tr>
                         <th scope="col" className="w-10 px-2 py-2"><span className="sr-only">{t('Keep')}</span></th>
                         <th scope="col" className="px-2 py-2 text-start">{t('Item')}</th>
-                        <th scope="col" className="w-28 px-2 py-2 text-start">{t('Type')}</th>
+                        <th scope="col" className="w-36 px-2 py-2 text-start">{t('Type')}</th>
                         <th scope="col" className="w-36 px-2 py-2 text-start">{t('Start')}</th>
                         <th scope="col" className="w-36 px-2 py-2 text-start">{t('Due')}</th>
                         <th scope="col" className="w-28 px-2 py-2 text-start">{t('Priority')}</th>

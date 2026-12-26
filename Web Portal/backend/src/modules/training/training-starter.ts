@@ -48,6 +48,13 @@ export const ONE_COURSE_REVISION = 3;
  */
 export const ADOPT_REVISION = 17;
 
+/**
+ * Revision 18 (26 Dec 2026): this one time every built-in video lesson gets the video of the new playlist, also where an
+ * older link had been pasted (each old link is written in the log). Only the link changes: the words of an edited course,
+ * people's progress and the lesson's own stamps stay. A link pasted after this is kept again.
+ */
+export const NEW_VIDEOS_REVISION = 18;
+
 /** assets/training/starter next to the server (its working folder) or the source / compiled file; null: none. */
 export function starterAssetsDir(): string | null {
   const candidates = [
@@ -604,6 +611,23 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
    * does): a picture the content still names is never removed unless another copy with that name is the one in use.
    * Every row is stamped as published with nothing changed since.
    */
+  /** NEW_VIDEOS_REVISION: the content's video in every lesson that shows another one. */
+  async function switchVideos(list: readonly StarterCourse[]): Promise<void> {
+    for (const course of list) {
+      const row = await prisma.trainingCourse.findUnique({ where: { starterKey: course.key }, include: { lessons: { where: { kind: 'VIDEO' } } } });
+      if (!row) continue;
+      const said: string[] = [];
+      for (const l of course.lessons) {
+        const link = linkOf(l);
+        const r = row.lessons.find((x) => x.title === l.title);
+        if (!link.videoId || !r?.videoId || r.videoId === link.videoId) continue;
+        await prisma.trainingLesson.update({ where: { id: r.id }, data: { ...link, updatedAt: r.updatedAt } });
+        said.push(`${l.title} (was ${r.videoUrl ?? r.videoId})`);
+      }
+      if (said.length) deps.logger?.info(`Learning Hub: “${course.title}” shows the new videos; changed: ${said.join(' | ')}`);
+    }
+  }
+
   async function bringUpToDate(courseId: string, course: StarterCourse, position: number, baseVersion: number, adopt: boolean): Promise<void> {
     const saved: string[] = [];
     let notes: string | null = null;
@@ -752,6 +776,7 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
     const noted = await readRevision();
     const prev = noted ?? { revision: 1, keys: [...legacyKeys], versions: {} };
     if (prev.revision >= revision) return 0;
+    if (prev.revision < NEW_VIDEOS_REVISION && revision >= NEW_VIDEOS_REVISION) await switchVideos(courses);
     const adopting = prev.revision < ADOPT_REVISION && revision >= ADOPT_REVISION;
     const versions = { ...prev.versions };
     let updated = 0;

@@ -341,11 +341,11 @@ export function ClientAccessEditor({ value, onChange, idPrefix, showErrors = fal
       </ul>
     );
 
-  const titleClass = variant === 'section' ? 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2' : 'text-sm font-medium text-ink';
+  const titleClass = variant === 'section' ? 'mb-1 text-[11px] font-bold uppercase tracking-wider text-ink-2' : 'mb-1 text-sm font-medium text-ink';
   return (
     <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${idPrefix}-about`}>
       <legend className={titleClass}>{t('Project access')}</legend>
-      <div className="-mt-1 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <p id={`${idPrefix}-about`} className="min-w-0 flex-1 basis-64 text-xs text-ink-2">
           {t('The projects they may open in the Client portal, and what they may see and do in each: pick a role, or tick the boxes yourself.')}</p>
         {previewControl}

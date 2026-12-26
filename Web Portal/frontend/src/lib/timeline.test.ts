@@ -218,6 +218,9 @@ describe('bar geometry', () => {
       { key: '2026-12', label: 'December', left: expect.closeTo((57 / 91) * 100, 3) },
       { key: '2027-01', label: 'January 2027', left: expect.closeTo((88 / 91) * 100, 3) },
     ]);
+    // Little room before the next month: a short name, so two never run together.
+    expect(monthMarks('2026-12-20', '2027-03-20').map((m) => m.short ?? m.label)).toEqual(['Dec', 'January 2027', 'February', 'March']);
+    expect(monthMarks('2026-08-30', '2027-02-27').map((m) => m.short ?? m.label)).toEqual(['Sep 2026', 'Oct', 'Nov', 'Dec', 'Jan 2027', 'February']);
     // A first month with only a few days shown gives its label to the next one.
     expect(monthMarks('2026-10-26', '2027-01-24')[0]).toEqual({ key: '2026-11', label: 'November 2026', left: expect.closeTo((6 / 91) * 100, 3) });
   });

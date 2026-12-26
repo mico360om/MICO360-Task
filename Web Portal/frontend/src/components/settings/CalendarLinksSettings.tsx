@@ -173,11 +173,11 @@ function AddLinkForm({ used, onDone, onCancel }: { used: string[]; onDone: () =>
         if (ready) add.mutate();
       }}
     >
-      <div>
+      <div className="flex min-w-0 flex-col gap-1">
         <FieldLabel htmlFor={`${id}-name`} required>{t('Name')}</FieldLabel>
         <input id={`${id}-name`} value={name} maxLength={60} placeholder={t('For example: Personal')} onChange={(e) => setName(e.target.value)} className={fieldClass(false)} dir="auto" />
       </div>
-      <div>
+      <div className="flex min-w-0 flex-col gap-1">
         <FieldLabel htmlFor={`${id}-url`} required>{t('Private iCal address')}</FieldLabel>
         <input
           id={`${id}-url`}

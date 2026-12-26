@@ -14,6 +14,22 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Learning Hub — the last 11 lessons show the new videos too:** Getting started, Tasks, Kanban board, Projects, Calendar, Meetings start to finish, Chat, MICO AI, Reports and KPIs, Admin setup and Client portal. Only the video changes: words, progress and certificates stay. A video link pasted after this is kept.
+- **MICO AI:** administrators can ask how Backups work, and its answer about who can delete a task gives both conditions.
+- **Backups — Only chosen files:** people’s photos, project and room pictures and company logos are listed by whose they are, not by a stored code.
+- **Audit Logs:** times inside Changes are in the company’s time zone, details are named (only what changed), and the headings line up with their columns.
+- **System Settings:** each card is as tall as its own text, without big empty spaces.
+- **Lessons use the full width of a wide screen,** and a hosting plan’s size is shown as it was typed (0.9 GB, not 922 MB).
+- **The account menu shows your full name.**
+
+### Bug fixes
+- **New event and Add a calendar:** the boxes are full width, under their labels. New client and Plan with AI: a heading and the Type list have the room they need.
+- **Smaller screens:** the Timeline’s month names no longer run together, “Appreciated today” no longer covers the search box, My Priorities Today no longer cuts project names beside “Blocked by”, and the Activity filters show their full names.
+- **Arabic:** the Sync panel and the Offline ready badge are in Arabic, and the Start button of a due check reads correctly.
+- **Birthdays, Room approvals and Appreciations** say “Manage” instead of “Admin” above the title for people who aren’t administrators, as in their menu.
+- **Manage rooms:** the hint for Book now says 15 minutes to 2 hours, as the door offers.
+
 ## [1.56.2] - 2026-12-26
 
 ### Improvements

@@ -226,9 +226,9 @@ const nextMonth = (key: string) => {
 };
 
 /** The month labels over the weeks: where each month begins, the year on the first and on January. */
-export function monthMarks(from: string, to: string): { key: string; label: string; left: number }[] {
+export function monthMarks(from: string, to: string): { key: string; label: string; left: number; short?: string }[] {
   const total = daysBetween(from, to) + 1;
-  const marks: { key: string; label: string; left: number }[] = [];
+  const marks: { key: string; label: string; left: number; short?: string }[] = [];
   let day = `${from.slice(0, 7)}-01`;
   if (day < from) {
     day = nextMonth(from);
@@ -239,6 +239,13 @@ export function monthMarks(from: string, to: string): { key: string; label: stri
     const withYear = marks.length === 0 || day.slice(5, 7) === '01';
     marks.push({ key: day.slice(0, 7), label: withYear ? `${monthName(day)} ${day.slice(0, 4)}` : monthName(day), left: xOf(day, from, total) });
   }
+  // Little room before the next month: the short name ("Jan 2027"; the shortest rooms "Dec"), so two never run together.
+  marks.forEach((m, i) => {
+    const room = (marks[i + 1]?.left ?? 100) - m.left;
+    if (i === marks.length - 1 || room >= 20) return;
+    const name = fmtDate(`${m.key}-15T12:00:00.000Z`, { month: 'short', timeZone: 'UTC' }).replace('Sept', 'Sep');
+    m.short = m.label.endsWith(m.key.slice(0, 4)) && room >= 14 ? `${name} ${m.key.slice(0, 4)}` : name;
+  });
   return marks;
 }
 

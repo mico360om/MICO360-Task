@@ -14,7 +14,7 @@ import { TaskKey } from '../components/TaskKey';
 import { auditActionWords, auditModuleWords } from '../lib/audit-words';
 import { TOUCH_TALL } from '../lib/touch';
 import { msg, plural, t } from '../lib/i18n';
-import { dateTimeTextL } from '../lib/i18n/day-words-l10n';
+import { dateTimeTextL, dayText } from '../lib/i18n/day-words-l10n';
 
 /** How the Entity column names what an entry is about (go-live). */
 const ENTITY_KIND = { user: msg('Person'), project: msg('Project'), meeting: msg('Meeting') } as const;
@@ -35,20 +35,32 @@ function actionTone(action: string): BadgeTone {
 const SENSITIVE_FIELD = /password|hash|secret|token|api[-_]?key|otp|credential/i;
 const MAX_CHANGE_LINES = 4;
 
-function short(v: unknown): string {
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const MASK = '••••';
+/** Details inside a value: this many of its fields are named. */
+const MAX_DETAILS = 3;
+
+/** A value in a line: a time in the company's time zone, a whole day as a date, details as "field: value". */
+function short(v: unknown, timeZone: string, inside = false): string {
   if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'string') return v.length > 40 ? `${v.slice(0, 39)}…` : v;
+  if (typeof v === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/.test(v)) return dayText(v.slice(0, 10)) || v;
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v)) return dateTimeTextL(v, timeZone) || v;
+    return v.length > 40 ? `${v.slice(0, 39)}…` : v;
+  }
   if (typeof v === 'number' || typeof v === 'boolean') return String(v);
   if (Array.isArray(v)) return v.every((x) => typeof x === 'string' || typeof x === 'number') && v.length <= 4 ? v.join(', ') || '—' : plural(v.length, { one: '{count} item', other: '{count} items' });
-  return '{…}';
+  const fields = Object.entries(v as Record<string, unknown>);
+  if (fields.length === 0) return '—';
+  if (inside) return plural(fields.length, { one: '{count} item', other: '{count} items' });
+  return `${fields.slice(0, MAX_DETAILS).map(([k, x]) => `${k}: ${SENSITIVE_FIELD.test(k) ? MASK : short(x, timeZone, true)}`).join(', ')}${fields.length > MAX_DETAILS ? ', …' : ''}`;
 }
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A short, human summary of what an entry changed: "status: ACTIVE → SUSPENDED". Secrets are masked. */
-export function summarizeChange(oldValue: unknown, newValue: unknown): string[] {
+export function summarizeChange(oldValue: unknown, newValue: unknown, timeZone = 'UTC'): string[] {
   const lines: string[] = [];
-  const show = (key: string, v: unknown) => (SENSITIVE_FIELD.test(key) ? '••••' : short(v));
+  const show = (key: string, v: unknown) => (SENSITIVE_FIELD.test(key) ? MASK : short(v, timeZone));
   if (isRecord(oldValue) || isRecord(newValue)) {
     const before = isRecord(oldValue) ? oldValue : {};
     const after = isRecord(newValue) ? newValue : {};
@@ -57,11 +69,16 @@ export function summarizeChange(oldValue: unknown, newValue: unknown): string[] 
       if (same(before[k], after[k])) continue;
       if (!isRecord(oldValue)) lines.push(`${k}: ${show(k, after[k])}`);
       else if (!isRecord(newValue)) lines.push(t('{field} was {value}', { field: k, value: show(k, before[k]) }));
-      else lines.push(`${k}: ${show(k, before[k])} → ${show(k, after[k])}`);
+      else if (isRecord(before[k]) && isRecord(after[k]) && !SENSITIVE_FIELD.test(k)) {
+        // Details on both sides: only the ones that changed.
+        const was = before[k];
+        const now = after[k];
+        for (const d of new Set([...Object.keys(was), ...Object.keys(now)])) if (!same(was[d], now[d])) lines.push(`${k} › ${d}: ${show(d, was[d])} → ${show(d, now[d])}`);
+      } else lines.push(`${k}: ${show(k, before[k])} → ${show(k, after[k])}`);
     }
   } else if (!same(oldValue, newValue) && (oldValue !== undefined || newValue !== undefined)) {
-    if (oldValue === undefined || oldValue === null) lines.push(short(newValue));
-    else lines.push(`${short(oldValue)} → ${short(newValue)}`);
+    if (oldValue === undefined || oldValue === null) lines.push(short(newValue, timeZone));
+    else lines.push(`${short(oldValue, timeZone)} → ${short(newValue, timeZone)}`);
   }
   if (lines.length > MAX_CHANGE_LINES) {
     const extra = lines.length - (MAX_CHANGE_LINES - 1);
@@ -212,18 +229,18 @@ export function AuditPage() {
           <table className="w-full min-w-[44rem] text-sm">
             <thead>
               <tr className="border-b border-line text-start text-xs uppercase tracking-wide text-ink-2">
-                <th className="p-3">{t('When')}</th>
-                <th className="p-3">{t('Who')}</th>
-                <th className="p-3">{t('Action')}</th>
-                <th className="p-3">{t('Module')}</th>
-                <th className="p-3">{t('Entity')}</th>
-                <th className="p-3">{t('Changes')}</th>
-                <th className="p-3">{t('IP address')}</th>
+                <th className="p-3 text-start">{t('When')}</th>
+                <th className="p-3 text-start">{t('Who')}</th>
+                <th className="p-3 text-start">{t('Action')}</th>
+                <th className="p-3 text-start">{t('Module')}</th>
+                <th className="p-3 text-start">{t('Entity')}</th>
+                <th className="p-3 text-start">{t('Changes')}</th>
+                <th className="p-3 text-start">{t('IP address')}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((a) => {
-                const changes = summarizeChange(a.oldValue, a.newValue);
+                const changes = summarizeChange(a.oldValue, a.newValue, timeZone);
                 return (
                   <tr key={a.id} className="border-b border-line align-top last:border-0">
                     <td className="whitespace-nowrap p-3 text-ink-2">{a.createdAt ? when(a.createdAt) : '—'}</td>

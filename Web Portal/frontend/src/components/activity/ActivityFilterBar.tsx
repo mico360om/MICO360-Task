@@ -110,7 +110,7 @@ export function ActivityFilterBar({
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox q={q} onSearch={(words) => onChange({ q: words })} />
         {wide ? (
-          <div className="grid flex-[3_1_36rem] grid-cols-4 items-center gap-2 lg:flex lg:[&>div]:flex-1">{pickers}</div>
+          <div className="grid basis-full grid-cols-3 items-center gap-2 lg:grid-cols-5 2xl:flex-[3_1_36rem]">{pickers}</div>
         ) : (
           <button
             type="button"

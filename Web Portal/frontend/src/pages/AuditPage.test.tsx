@@ -232,6 +232,20 @@ describe('summarizeChange', () => {
     expect(summarizeChange(null, null)).toEqual([]);
   });
 
+  it('shows times in the company time zone, whole days as dates, and never the raw code', () => {
+    const [line] = summarizeChange({ dueAt: '2026-12-26T18:30:00.000Z' }, { dueAt: '2026-12-26T21:30:00.000Z' }, 'Asia/Muscat');
+    expect(line).toContain('22:30');
+    expect(line).toContain('01:30');
+    expect(line).not.toMatch(/T\d\d:|Z/);
+    expect(summarizeChange(null, { startDate: '2026-12-26T00:00:00.000Z' })[0]).toMatch(/26 Dec/);
+  });
+
+  it('details are named: only what changed, never a secret, never {…}', () => {
+    expect(summarizeChange({ plan: { hour: 2, keep: 7, token: 'a' } }, { plan: { hour: 3, keep: 7, token: 'b' } })).toEqual(['plan › hour: 2 → 3', 'plan › token: •••• → ••••']);
+    expect(summarizeChange(null, { plan: { hour: 2, apiKey: 'x', keep: 7, more: 1 } })).toEqual(['plan: hour: 2, apiKey: ••••, keep: 7, …']);
+    expect(summarizeChange({ password: { a: 1 } }, { password: { a: 2 } })).toEqual(['password: •••• → ••••']);
+  });
+
   it('caps long change lists', () => {
     const before = { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1 };
     const after = { a: 2, b: 2, c: 2, d: 2, e: 2, f: 2 };

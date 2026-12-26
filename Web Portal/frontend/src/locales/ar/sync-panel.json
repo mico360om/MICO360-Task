@@ -1,0 +1,53 @@
+{
+  "{count} changes waiting to send": {
+    "zero": "لا تغييرات بانتظار الإرسال",
+    "one": "تغيير واحد بانتظار الإرسال",
+    "two": "تغييران بانتظار الإرسال",
+    "few": "{count} تغييرات بانتظار الإرسال",
+    "many": "{count} تغييرًا بانتظار الإرسال",
+    "other": "{count} تغيير بانتظار الإرسال"
+  },
+  "{count} need your review": {
+    "zero": "لا شيء يحتاج إلى مراجعتك",
+    "one": "عنصر واحد يحتاج إلى مراجعتك",
+    "two": "عنصران يحتاجان إلى مراجعتك",
+    "few": "{count} عناصر تحتاج إلى مراجعتك",
+    "many": "{count} عنصرًا يحتاج إلى مراجعتك",
+    "other": "{count} عنصر يحتاج إلى مراجعتك"
+  },
+  "{count} waiting to send": {
+    "zero": "لا شيء بانتظار الإرسال",
+    "one": "عنصر واحد بانتظار الإرسال",
+    "two": "عنصران بانتظار الإرسال",
+    "few": "{count} عناصر بانتظار الإرسال",
+    "many": "{count} عنصرًا بانتظار الإرسال",
+    "other": "{count} عنصر بانتظار الإرسال"
+  },
+  "A category": "فئة",
+  "Agenda item": "بند جدول الأعمال",
+  "Book the free room at the door for 15 minutes to 2 hours.": "حجز القاعة المتاحة من الباب لمدة من 15 دقيقة إلى ساعتين.",
+  "Changed by {name}": "غيّره {name}",
+  "Changed by {name} at {time}": "غيّره {name} في {time}",
+  "Choose one for each first.": "اختر واحدًا لكل بند أولًا.",
+  "Couldn’t send": "تعذّر الإرسال",
+  "Couldn’t settle this change. Try again.": "تعذّر حسم هذا التغيير. حاول مرة أخرى.",
+  "Everything is sent.": "أُرسل كل شيء.",
+  "Getting your offline copy…": "جارٍ تنزيل نسختك للعمل دون اتصال…",
+  "Keep both": "الاحتفاظ بالاثنين",
+  "Keep theirs": "الاحتفاظ بتغييرهم",
+  "Last synced {time}": "آخر مزامنة {time}",
+  "Needs your review": "يحتاج إلى مراجعتك",
+  "Not ready for offline — connect to the internet once": "غير جاهز للعمل دون اتصال — اتصل بالإنترنت مرة واحدة",
+  "Not synced yet": "لم تتم المزامنة بعد",
+  "Offline copy is old — connect to sync": "النسخة دون اتصال قديمة — اتصل بالإنترنت للمزامنة",
+  "Offline ready · synced {when}": "جاهز للعمل دون اتصال · آخر مزامنة {when}",
+  "Offline · not synced yet": "غير متصل · لم تتم المزامنة بعد",
+  "Open the Sync panel": "فتح لوحة المزامنة",
+  "Sent recently": "أُرسل مؤخرًا",
+  "Synced": "تمت المزامنة",
+  "Theirs": "تغييرهم",
+  "Ticked": "تم التأشير",
+  "sync button|Done": "تم",
+  "sync chip|Offline": "غير متصل",
+  "yesterday {time}": "أمس {time}"
+}

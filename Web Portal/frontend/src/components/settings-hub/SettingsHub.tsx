@@ -24,15 +24,15 @@ export function SettingsHub<E extends HubEntry>({
   entries,
   matches,
   render,
-  grid = 'md:grid-cols-2 xl:grid-cols-3',
-  wide = 'md:col-span-2 xl:col-span-3',
+  grid = 'md:columns-2 xl:columns-3',
+  wide = '[column-span:all]',
 }: {
   header: Omit<PageHeaderProps, 'actions'>;
   categories: readonly HubCategory[];
   entries: readonly E[];
   matches: (entry: E, query: string) => boolean;
   render: (entry: E) => ReactNode;
-  /** The cards' grid columns, and the span of a wide card. */
+  /** The cards' columns, and the span of a wide card. Columns, not a grid: a short card beside a tall one keeps its own height. */
   grid?: string;
   wide?: string;
 }) {
@@ -107,13 +107,13 @@ export function SettingsHub<E extends HubEntry>({
                 <h2 id={`${id}-heading`} tabIndex={-1} className="mb-3 font-display text-lg font-bold text-ink outline-none">
                   {t(c.label)}
                 </h2>
-                <div className={`grid gap-4 ${grid}`}>
+                <div className={`gap-4 ${grid}`}>
                   {entries
                     .filter((e) => e.category === c.id)
                     .map((e) => {
                       const on = matching.has(e.id);
                       return (
-                        <div key={e.id} data-setting={e.id} hidden={!on} className={on ? `min-w-0 ${e.wide ? wide : ''}` : undefined}>
+                        <div key={e.id} data-setting={e.id} hidden={!on} className={on ? `mb-4 min-w-0 break-inside-avoid ${e.wide ? wide : ''}` : undefined}>
                           {render(e)}
                         </div>
                       );

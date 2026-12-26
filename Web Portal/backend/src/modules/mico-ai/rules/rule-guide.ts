@@ -31,6 +31,7 @@ import { DEFAULT_SCOPE_SETTINGS } from '../../monthly-reports/management-service
 import { BIRTHDAY_HOUR } from '../../birthdays/birthday-sweep';
 import { EVERY_DAYS, FIRST_AFTER_DAYS } from '../../profile-setup/reminder-rules';
 import { REMIND_NOTE_MAX } from '../../tasks/task-remind';
+import { defaultBackupSettings } from '../../backups/backup-settings';
 import { STAR_LIMIT } from '../../stars/stars';
 
 export interface Words {
@@ -57,6 +58,8 @@ export interface RuleEntry {
 const pct = (share: number) => Math.round(share * 100);
 const PAUSE_DAYS = Math.round(MAX_PAUSE_MS / 86_400_000);
 const P = DEFAULT_POLICY;
+const B = defaultBackupSettings(true);
+const BACKUP_FREQUENCY_WORDS = { en: 'every hour, every 6 or 12 hours, every day, every week or every month', ar: 'كل ساعة أو كل 6 أو 12 ساعة أو يوميًا أو أسبوعيًا أو شهريًا' };
 /** My Priorities' groups in order: the reason codes of each group number. */
 const GROUP_ORDER = [...new Set(Object.values(REASON_GROUP))].sort((a, b) => a - b);
 
@@ -107,8 +110,8 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
     audience: 'everyone',
     owner: 'project',
     text: {
-      en: `Only administrators and the people who run the task's project may delete tasks at all, and then only by this rule: "${DELETE_NOT_ALLOWED}" For a repeating task: "${DELETE_SERIES_NOT_ALLOWED}" A deleted task goes to the Recycle Bin.`,
-      ar: 'لا يحذف المهام إلا المسؤولون ومن يديرون مشروع المهمة، وبهذه القاعدة فقط: لا يحذف المهمة إلا من أنشأها، أو الشخص الوحيد المُسندة إليه. وفي المهمة المتكررة: لا يحذف السلسلة كاملة إلا من أنشأ المهمة المتكررة. وتنتقل المهمة المحذوفة إلى سلة المحذوفات.',
+      en: `Two things must both be true. First, the person is an administrator or runs the task's project. Second, they created the task, or it is assigned to them alone: "${DELETE_NOT_ALLOWED}" So an administrator can't delete a task someone else created unless it is assigned to that administrator alone. Always give both conditions. For a repeating task: "${DELETE_SERIES_NOT_ALLOWED}" A deleted task goes to the Recycle Bin.`,
+      ar: 'يجب أن يتحقق شرطان معًا: الأول أن يكون الشخص مسؤولًا أو ممن يديرون مشروع المهمة، والثاني أن يكون هو من أنشأ المهمة أو الشخص الوحيد المُسندة إليه. فلا يستطيع المسؤول حذف مهمة أنشأها غيره إلا إذا كانت مُسندة إليه وحده. اذكر الشرطين دائمًا. وفي المهمة المتكررة: لا يحذف السلسلة كاملة إلا من أنشأ المهمة المتكررة. وتنتقل المهمة المحذوفة إلى سلة المحذوفات.',
     },
     code: ['modules/tasks/task-delete-rule.ts', 'modules/projects/project-authz.ts'],
   },
@@ -512,6 +515,19 @@ export const RULE_GUIDE: readonly RuleEntry[] = [
     },
     code: ['modules/activity/activity-service.ts', 'modules/activity/activity-insights.ts'],
     where: { label: { en: 'Activity', ar: 'النشاط' }, url: '/activity', level: 'everyone' },
+  },
+  {
+    id: 'backups',
+    title: { en: 'Backups and Restore', ar: 'النسخ الاحتياطية والاستعادة' },
+    keywords: ['backup', 'backups', 'restore', 'copy', 'copies', 'google drive', 'نسخة احتياطية', 'النسخ الاحتياطية', 'نسخ احتياطي', 'استعادة'],
+    audience: 'admin',
+    owner: 'company',
+    text: {
+      en: `Only administrators see Backups. A copy holds the database and the uploaded files. Automatic copies can be made ${BACKUP_FREQUENCY_WORDS.en}; if nothing was changed it is every day, keeping ${B.keepDaily} daily, ${B.keepWeekly} weekly and ${B.keepManual} manual copies, and older ones are removed by themselves. Copies stay on the server, and go to Google Drive too once it is connected. Restore can put back everything, only the database, or only chosen files; a full restore first makes a safety copy of today's data. An administrator can also delete a copy by hand.`,
+      ar: `لا يرى صفحة النسخ الاحتياطية إلا المسؤولون. تضم النسخة قاعدة البيانات والملفات المرفوعة. ويمكن إنشاء النسخ التلقائية ${BACKUP_FREQUENCY_WORDS.ar}؛ وإن لم يُغيَّر شيء فهي يومية، مع الاحتفاظ بـ ${B.keepDaily} نسخ يومية و${B.keepWeekly} أسبوعية و${B.keepManual} يدوية، وتُزال الأقدم تلقائيًا. تبقى النسخ على الخادم، وتُنقل أيضًا إلى Google Drive بعد ربطه. ويمكن استعادة كل شيء، أو قاعدة البيانات فقط، أو ملفات مختارة فقط؛ وتبدأ الاستعادة الكاملة بحفظ نسخة أمان من بيانات اليوم. ويستطيع المسؤول أيضًا حذف نسخة يدويًا.`,
+    },
+    code: ['modules/backups/backup-settings.ts', 'modules/backups/restore-job.ts'],
+    where: { label: { en: 'Backups', ar: 'النسخ الاحتياطية' }, url: '/admin/backups', level: 'admin' },
   },
 ];
 

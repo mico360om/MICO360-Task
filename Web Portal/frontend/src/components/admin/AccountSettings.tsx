@@ -43,8 +43,8 @@ export function AccountSettings({ installedApp = true }: { installedApp?: boolea
         {t('New people get in with an emailed invitation link, or a temporary password you give them yourself (never by email) that they change at their first sign-in.')}</p>
       {problem ? <p role="alert" className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{problem}</p> : null}
       <fieldset className="border-t border-line pt-3" aria-describedby="invitation-days-hint">
-        <legend className="mb-2 text-sm font-medium text-ink">{t('Invitation links last')}</legend>
-        <div className="flex flex-wrap gap-2">
+        <legend className="float-start mb-2 w-full text-sm font-medium text-ink">{t('Invitation links last')}</legend>
+        <div className="clear-both flex flex-wrap gap-2">
           {INVITATION_DAY_CHOICES.map((d) => (
             <label
               key={d}

@@ -40,7 +40,7 @@ function arrivalNote(state: unknown): ArrivalNote {
  *  - the header: breadcrumbs, the title, ONE line — the kind's icon · "Module 1 · Getting started — Lesson 1 of 3" ·
  *    minutes (· Done) — and ONE bar of the module's progress, named for screen readers;
  *  - with room for two columns (1280 px with the full side menu; 1024 px with it folded, or in the Client portal — the
- *    lesson keeps about 640 px): the lesson (up to 880 px; a video at its full width) and beside it "In this module",
+ *    lesson keeps about 640 px): the lesson (all the width left; 26 Dec 2026) and beside it "In this module",
  *    which stays in view: the module's lessons with their states, "1 of 3 done", the one main button and All modules;
  *  - in one column: "Lessons in this module · 2 of 3" opens that list as a sheet, and a bar at the bottom of the window
  *    holds Back and the main button (a guide's steps and a quiz's questions put their own Back / Next there);
@@ -282,7 +282,7 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
       <div
         data-lesson-layout
         // The panel 256 px beside the lesson up to 1279 px (a folded menu: the lesson keeps 640 px), 280–300 px from 1280.
-        className={`grid w-full min-w-0 ${wide ? (side.portal ? 'grid-cols-[minmax(0,1fr)_16rem] gap-4 xl:grid-cols-[minmax(0,1fr)_17.5rem] xl:gap-6' : 'grid-cols-[minmax(0,55rem)_16rem] gap-4 xl:grid-cols-[minmax(0,55rem)_18.75rem] xl:gap-6') : 'grid-cols-1 gap-6'}`}
+        className={`grid w-full min-w-0 ${wide ? (side.portal ? 'grid-cols-[minmax(0,1fr)_16rem] gap-4 xl:grid-cols-[minmax(0,1fr)_17.5rem] xl:gap-6' : 'grid-cols-[minmax(0,1fr)_16rem] gap-4 xl:grid-cols-[minmax(0,1fr)_18.75rem] xl:gap-6') : 'grid-cols-1 gap-6'}`}
       >
         <div className="min-w-0 self-start">{body}</div>
         {wide ? (

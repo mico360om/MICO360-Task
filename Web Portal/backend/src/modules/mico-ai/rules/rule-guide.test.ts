@@ -77,6 +77,14 @@ describe('the rule guide: every entry is whole', () => {
 });
 
 describe('the rule guide follows the code (drift)', () => {
+  it('backups: for administrators, every frequency the page offers and the default number of copies', async () => {
+    const { BACKUP_FREQUENCIES, defaultBackupSettings } = await import('../../backups/backup-settings');
+    expect(ruleById('backups')!.audience).toBe('admin');
+    expect([...BACKUP_FREQUENCIES].sort()).toEqual(['12h', '6h', 'daily', 'hourly', 'monthly', 'weekly']);
+    const d = defaultBackupSettings(true);
+    expect(en('backups')).toContain(`${d.keepDaily} daily, ${d.keepWeekly} weekly and ${d.keepManual} manual copies`);
+  });
+
   it('task delete: the refusal words and the rule itself', () => {
     expect(en('task-delete')).toContain(DELETE_NOT_ALLOWED);
     expect(en('task-delete')).toContain(DELETE_SERIES_NOT_ALLOWED);

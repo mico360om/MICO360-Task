@@ -72,7 +72,7 @@ export function SyncPanel({ onClose }: { onClose: () => void }) {
     setProblem(null);
     void Promise.resolve()
       .then(fn)
-      .catch((e: unknown) => setProblem(e instanceof Error && e.message ? e.message : 'That didn’t work. Try again.'))
+      .catch((e: unknown) => setProblem(e instanceof Error && e.message ? e.message : t('That didn’t work. Try again.')))
       .finally(refreshLegacy);
   };
 

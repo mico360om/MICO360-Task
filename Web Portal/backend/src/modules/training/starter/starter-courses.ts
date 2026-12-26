@@ -45,8 +45,9 @@ import * as rev11 from './starter-rev11';
  * looks different, every sentence and quiz answer checked against 1.56.0, and a few new steps for what 1.53–1.56 brought.
  * 17 (26 Dec 2026): the 44 videos (starter-videos.ts); this one time an edited course is brought up to date too
  * (ADOPT_REVISION in training-starter.ts, approved by the owner).
+ * 18 (26 Dec 2026): the eleven lessons that kept an older pasted link show the new videos too (NEW_VIDEOS_REVISION).
  */
-export const STARTER_REVISION = 17;
+export const STARTER_REVISION = 18;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';

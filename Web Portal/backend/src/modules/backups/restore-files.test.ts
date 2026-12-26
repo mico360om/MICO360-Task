@@ -143,6 +143,24 @@ describe('the list of files in a copy', () => {
     });
   });
 
+  it('pictures are listed by whose they are, not by their stored code', async () => {
+    put(uploads, 'k1.webp', 'face');
+    put(uploads, 'k2.png', 'project');
+    put(uploads, 'k3.jpg', 'room');
+    const col = (...names: string[]) => names.map((name) => ({ name, type: 'varchar' }));
+    const outFile = join(work, 'backups', 'pictures.tar.gz.enc');
+    mkdirSync(dirname(outFile), { recursive: true });
+    const sql = fakeSqlRunner([
+      { name: 'users', columns: col('id', 'firstName', 'lastName', 'avatarUrl'), primaryKey: ['id'], rows: [['1', 'Nadia', 'Rahman', '/uploads/k1.webp'], ['2', 'Omar', 'Said', null]] },
+      { name: 'projects', columns: col('id', 'name', 'imageUrl'), primaryKey: ['id'], rows: [['1', 'مشروع فابريكام', '/uploads/k2.png']] },
+      { name: 'room_photos', columns: col('id', 'url'), primaryKey: ['id'], rows: [['1', '/uploads/k3.jpg']] },
+    ]);
+    await writeBackupArchive({ sql, uploadDir: uploads, outFile, workDir: join(work, 'backups', '.work'), appVersion: '1.0.0', trigger: 'manual', encryptionKey: KEY, extraDirs: [{ dir: training, name: 'training-files' }] });
+    const { items } = await listed(make(), {}, outFile);
+    const names = Object.fromEntries(items.map((i) => [i.entry, i.name]));
+    expect(names).toMatchObject({ 'files/k1.webp': 'Nadia Rahman - photo.webp', 'files/k2.png': 'مشروع فابريكام - project picture.png', 'files/k3.jpg': 'Room photo.jpg' });
+  });
+
   it('searches names and paths (Arabic too), and shows only the missing ones', async () => {
     const files = make();
     expect((await listed(files, { q: 'CONTOSO pdf' })).items.map((i) => i.entry)).toEqual(['files/shared/a.pdf']);

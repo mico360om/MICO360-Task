@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
+import { useAuthStore } from '../stores/auth-store';
 import { roomsApi, ROOMS_KEY, type PendingBooking } from '../api/rooms';
 import { problemText } from '../components/company/company-admin';
 import { Badge } from '../components/ui/Badge';
@@ -135,6 +136,7 @@ function ApprovalCard({ booking: b, busy, onApprove, onDecline }: { booking: Pen
  * time is declined by itself. A waiting booking holds the room.
  */
 export function RoomApprovalsPage() {
+  const isAdmin = useAuthStore((s) => s.isAdmin());
   const qc = useQueryClient();
   const api = roomsApi(apiClient);
   const list = useQuery({ queryKey: APPROVALS_KEY, queryFn: () => api.admin.approvals() });
@@ -162,7 +164,7 @@ export function RoomApprovalsPage() {
   return (
     <div className="w-full">
       <PageHeader
-        eyebrow={tx('Admin')}
+        eyebrow={isAdmin ? tx('Admin') : tx('Manage')}
         title={tx('Room approvals')}
         learn="rooms"
         learnFor="admins"

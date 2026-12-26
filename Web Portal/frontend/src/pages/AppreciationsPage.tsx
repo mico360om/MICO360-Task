@@ -2,6 +2,7 @@ import { Fragment, useId, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
+import { useAuthStore } from '../stores/auth-store';
 import {
   appreciationsApi,
   type ApiAppreciationTemplate,
@@ -57,19 +58,21 @@ export function AppreciationsPage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS.find((x) => x.key === params.get('tab'))?.key ?? 'send') as Tab;
   const tabsId = useId();
+  /** The menu group it is in for this person. */
+  const section = useAuthStore((s) => s.isAdmin()) ? t('Admin') : t('Manage');
   if (mine.query.isPending) return <div role="status" aria-label={t('Loading')} className="skeleton h-40 rounded-2xl" />;
   if (mine.query.isError) return <LoadError what={t('appreciations')} onRetry={() => void mine.query.refetch()} />;
   if (!mine.data?.canManage) {
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader eyebrow={t('Admin')} title={t('Appreciations')} />
+        <PageHeader eyebrow={section} title={t('Appreciations')} />
         <EmptyState titleAs="h2" title={t('Not available')} description={t('Only administrators and Appreciation managers can send appreciations.')} />
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow={t('Admin')} title={t('Appreciations')} subtitle={t('Thank your people on a day of your choice.')} />
+      <PageHeader eyebrow={section} title={t('Appreciations')} subtitle={t('Thank your people on a day of your choice.')} />
       <div role="tablist" aria-label={t('Appreciations')} className="flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1 self-start">
         {TABS.map((x) => (
           <button

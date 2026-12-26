@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { isSetClash, type Clash, type OutboxItem, type ResolveChoice } from '../../lib/offline/outbox';
+import { msg, t } from '../../lib/i18n';
 import { useDateSettings } from '../../lib/useDatePrefs';
 import { dateTimeText, dayText } from '../../lib/i18n/day-words-l10n';
 import { buttonClass } from '../ui/Button';
@@ -9,26 +10,26 @@ import { SYNC_WORDS, whenText } from './sync-words';
 
 /** The words for a field someone else changed meanwhile (server modules/offline/clash.ts names them). */
 const FIELD: Record<string, string> = {
-  title: 'Title',
-  description: 'Description',
-  priority: 'Priority',
-  dueDate: 'Due date',
-  startDate: 'Start date',
-  weight: 'Weight',
-  isMilestone: 'Milestone',
-  done: 'Ticked',
-  text: 'Text',
-  status: 'Status',
-  assigneeId: 'Assigned to',
-  type: 'Type',
-  highlighted: 'Highlighted',
-  agendaItemId: 'Agenda item',
-  columnId: 'Status',
+  title: msg('Title'),
+  description: msg('Description'),
+  priority: msg('Priority'),
+  dueDate: msg('Due date'),
+  startDate: msg('Start date'),
+  weight: msg('Weight'),
+  isMilestone: msg('Milestone'),
+  done: msg('Ticked'),
+  text: msg('Text'),
+  status: msg('Status'),
+  assigneeId: msg('Assigned to'),
+  type: msg('Type'),
+  highlighted: msg('Highlighted'),
+  agendaItemId: msg('Agenda item'),
+  columnId: msg('Status'),
 };
 
 function fieldName(item: OutboxItem, field: string): string {
-  if (field === 'body') return item.kind === 'comment.edit' ? 'Comment' : 'Note';
-  if (FIELD[field]) return FIELD[field];
+  if (field === 'body') return item.kind === 'comment.edit' ? t('Comment') : t('Note');
+  if (FIELD[field]) return t(FIELD[field]);
   const words = field.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -66,35 +67,35 @@ function namesFrom(qc: QueryClient): Names {
 
 /** A value as the person reads it: None, Yes/No, a date, words instead of markup or codes. */
 function valueText(field: string, v: unknown, timeZone: string, names: Names): string {
-  if (v === null || v === undefined || v === '') return 'None';
-  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (v === null || v === undefined || v === '') return t('None');
+  if (typeof v === 'boolean') return v ? t('Yes') : t('No');
   if (typeof v === 'number') return String(v);
   if (typeof v === 'string') {
-    if (field === 'assigneeId') return names.person(v) ?? 'Someone';
+    if (field === 'assigneeId') return names.person(v) ?? t('Someone');
     if (/^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(v)) return dayText(v.slice(0, 10)) || v;
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return dateTimeText(v, timeZone) || v;
     if (/^[A-Z][A-Z_]+$/.test(v)) {
       const words = v.replace(/_/g, ' ').toLowerCase();
-      return words.charAt(0).toUpperCase() + words.slice(1);
+      return t(words.charAt(0).toUpperCase() + words.slice(1));
     }
     const text = /<[a-z!/]/i.test(v) ? plainText(v) : v;
-    return text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}…` : text || 'None';
+    return text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}…` : text || t('None');
   }
-  if (Array.isArray(v)) return v.map((x) => valueText(field, x, timeZone, names)).join(', ') || 'None';
-  return 'Changed';
+  if (Array.isArray(v)) return v.map((x) => valueText(field, x, timeZone, names)).join(', ') || t('None');
+  return t('Changed');
 }
 
 /** What a set clash is about: a person (assignees), a category (by its name on the task) or a tag (its name). */
 function setName(item: OutboxItem, id: string, qc: QueryClient, names: Names): string {
-  if (item.kind === 'assignees.merge') return names.person(id) ?? 'Someone';
+  if (item.kind === 'assignees.merge') return names.person(id) ?? t('Someone');
   if (item.kind === 'categories.merge' || item.kind === 'categories.set') {
     const cats = qc.getQueryData<{ categories?: Array<{ id: string; name: string }> }>(['task', item.target.id])?.categories;
-    return (Array.isArray(cats) ? cats.find((c) => c.id === id)?.name : undefined) ?? 'A category';
+    return (Array.isArray(cats) ? cats.find((c) => c.id === id)?.name : undefined) ?? t('A category');
   }
   return id;
 }
 
-const SIDE = { add: 'Added', remove: 'Removed' } as const;
+const SIDE = { add: msg('Added'), remove: msg('Removed') } as const;
 
 /**
  * Offline app (Task 15, owner answers Q3 and Q10): a change held because someone else changed the same thing
@@ -120,7 +121,7 @@ export function ClashReview({ item, onResolve }: { item: OutboxItem; onResolve: 
     try {
       await onResolve(choice);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Couldn’t settle this change. Try again.');
+      setError(e instanceof Error && e.message ? e.message : t('Couldn’t settle this change. Try again.'));
       setBusy(false);
     }
   };
@@ -159,8 +160,8 @@ export function ClashReview({ item, onResolve }: { item: OutboxItem; onResolve: 
         const labelId = `${baseId}-${i}`;
         const set = isSetClash(c);
         const label = set ? setName(item, c.id, qc, names) : fieldName(item, c.field);
-        const mine = set ? SIDE[c.mine] : valueText(c.field, c.mine, timeZone, names);
-        const theirs = set ? SIDE[c.theirs] : valueText(c.field, c.theirs, timeZone, names);
+        const mine = set ? t(SIDE[c.mine]) : valueText(c.field, c.mine, timeZone, names);
+        const theirs = set ? t(SIDE[c.theirs]) : valueText(c.field, c.theirs, timeZone, names);
         const when = whenText(c.changedAt, timeZone);
         const who = c.changedBy?.name || 'someone';
         return (

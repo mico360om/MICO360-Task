@@ -63,10 +63,10 @@ const ACTION_MAIN = `${ACTION_SHAPE} border-brand bg-brand text-white hover:bg-b
 const POPOVER = 'rounded-xl border border-line bg-surface shadow-lift';
 const MENU_ITEM = `flex w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-start text-sm text-ink hover:bg-ground focus-visible:bg-ground disabled:opacity-60 ${TOUCH_TALL}`;
 /** The tick and the ⋯ button: 44 × 44 in a narrow card (a phone, a Small widget) and on any touch screen; 32 × 32 in a wide card. */
-const ROW_SQUARE = `h-11 w-11 [@container(min-width:44rem)]:h-8 [@container(min-width:44rem)]:w-8 ${TOUCH_SQUARE}`;
+const ROW_SQUARE = `h-11 w-11 [@container(min-width:60rem)]:h-8 [@container(min-width:60rem)]:w-8 ${TOUCH_SQUARE}`;
 
 /** An empty column in a wide list (nothing at all in a narrow one). */
-const WIDE_ONLY = 'hidden [@container(min-width:44rem)]:block';
+const WIDE_ONLY = 'hidden [@container(min-width:60rem)]:block';
 
 /**
  * 1.23.5: the list a widget shows — the Dashboard's My Priorities Today (the default), or a project's Next
@@ -772,7 +772,7 @@ function OverdueActions({ rows, today, weekStart, disabled, onAsk }: { rows: Pri
   if (movableOverdue(rows).movable.length === 0) return null;
   const close = () => setPicking(false);
   return (
-    <div className="flex flex-wrap gap-1.5 [@container(min-width:44rem)]:ms-1">
+    <div className="flex flex-wrap gap-1.5 [@container(min-width:60rem)]:ms-1">
       {/* Offline app (Task 15): the Priorities actions are online only (Task 11/12 rulings). */}
       <NeedsInternet>
         <button type="button" className={ACTION} disabled={disabled} onClick={() => onAsk(today)}>
@@ -893,7 +893,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     </button>
   ) : a ? (
     // The room for the key is on a box of the page's own direction: an English title in the Arabic page stays in line.
-    <span className="flex min-w-0 [@container(min-width:44rem)]:ps-[5.5rem]">
+    <span className="flex min-w-0 [@container(min-width:60rem)]:ps-[5.5rem]">
       <bdi dir="auto" title={a.description} className="min-w-0 truncate text-sm font-medium text-ink">
         {a.description}
       </bdi>
@@ -908,7 +908,7 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
         {t.requestedAt ? ` · ${relativeTime(t.requestedAt)}` : ''}
       </span>
     ) : t && t.blockers.length > 0 ? (
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
         {fill(tx('Blocked by {key}'), { key: <TaskKeyButton value={t.blockers[0]!.key} onClick={() => onOpenTask(t.blockers[0]!.id)} /> })}
         {t.blockers.length > 1 ? ` +${t.blockers.length - 1}` : ''}
       </span>
@@ -928,10 +928,10 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
     ) : null;
 
   return (
-    <li className={`flex items-start gap-1 py-0.5 [@container(min-width:44rem)]:items-center ${open ? 'cursor-pointer rounded-lg hover:bg-ground/60' : ''}`} data-priority-row={row.id} data-kind={row.kind} onClick={onRowClick}>
+    <li className={`flex items-start gap-1 py-0.5 [@container(min-width:60rem)]:items-center ${open ? 'cursor-pointer rounded-lg hover:bg-ground/60' : ''}`} data-priority-row={row.id} data-kind={row.kind} onClick={onRowClick}>
       {tickBox}
-      <div className="min-w-0 flex-1 [@container(min-width:44rem)]:flex [@container(min-width:44rem)]:flex-wrap [@container(min-width:44rem)]:items-center [@container(min-width:44rem)]:gap-x-4">
-        <div data-row-line="1" className="flex min-h-11 min-w-0 items-center gap-2 [@container(min-width:44rem)]:min-h-8 [@container(min-width:44rem)]:flex-[1_1_0]">
+      <div className="min-w-0 flex-1 [@container(min-width:60rem)]:flex [@container(min-width:60rem)]:flex-wrap [@container(min-width:60rem)]:items-center [@container(min-width:60rem)]:gap-x-4">
+        <div data-row-line="1" className="flex min-h-11 min-w-0 items-center gap-2 [@container(min-width:60rem)]:min-h-8 [@container(min-width:60rem)]:flex-[1_1_0]">
           {title}
           {priority === 'SUPER_URGENT' || priority === 'URGENT' || priority === 'HIGH' ? (
             <span className="flex-none">
@@ -950,25 +950,25 @@ function PriorityItem({ row, today, weekStart, busy, locked, problem, showProjec
         {/* Wide: the same columns in every row — where it belongs, why it is here, its day, its people. */}
         <div
           data-row-line="2"
-          className={`-mt-1.5 flex min-w-0 items-center gap-x-3 pb-1.5 text-xs text-ink-2 [@container(min-width:44rem)]:mt-0 [@container(min-width:44rem)]:grid [@container(min-width:44rem)]:flex-[1_1_0] [@container(min-width:44rem)]:gap-x-4 [@container(min-width:44rem)]:pb-0 ${
-            showProject ? '[@container(min-width:44rem)]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_6rem_4.25rem]' : '[@container(min-width:44rem)]:grid-cols-[minmax(0,1fr)_6rem_4.25rem]'
+          className={`-mt-1.5 flex min-w-0 items-center gap-x-3 pb-1.5 text-xs text-ink-2 [@container(min-width:60rem)]:mt-0 [@container(min-width:60rem)]:grid [@container(min-width:60rem)]:flex-[1.25_1_0] [@container(min-width:60rem)]:gap-x-4 [@container(min-width:60rem)]:pb-0 ${
+            showProject ? '[@container(min-width:60rem)]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_6rem_4.25rem]' : '[@container(min-width:60rem)]:grid-cols-[minmax(0,1fr)_6rem_4.25rem]'
           }`}
         >
           {t && showProject ? (
-            <span className={`inline-flex min-w-0 items-center gap-1.5 ${note ? '[@container(max-width:43.99rem)]:flex-none' : 'shrink [@container(min-width:44rem)]:col-span-2'}`}>
+            <span className={`inline-flex min-w-0 items-center gap-1.5 ${note ? '[@container(max-width:59.99rem)]:flex-none' : 'shrink [@container(min-width:60rem)]:col-span-2'}`}>
               <ProjectAvatar project={t.project} size="xs" />
               {/* A phone with a note beside it: the project's picture only (its name is still read out). */}
-              <bdi dir="auto" className={`truncate ${note ? '[@container(max-width:43.99rem)]:sr-only' : ''}`} title={t.project.name}>
+              <bdi dir="auto" className={`truncate ${note ? '[@container(max-width:59.99rem)]:sr-only' : ''}`} title={t.project.name}>
                 {t.project.name}
               </bdi>
             </span>
           ) : null}
-          {note ? <span className={`flex min-w-0 shrink ${!t && showProject ? '[@container(min-width:44rem)]:col-span-2' : ''}`}>{note}</span> : !t || !showProject ? <span className={WIDE_ONLY} /> : null}
+          {note ? <span className={`flex min-w-0 shrink ${!t && showProject ? '[@container(min-width:60rem)]:col-span-2' : ''}`}>{note}</span> : !t || !showProject ? <span className={WIDE_ONLY} /> : null}
           {due ? <span className={`flex-none ${due.late ? `font-semibold ${OVERDUE_CLASS.text}` : 'text-ink-2'}`}>{due.text}</span> : <span className={WIDE_ONLY} />}
           {t ? <Faces people={t.assignees} photos={photos} /> : null}
         </div>
         {problem ? (
-          <p role="alert" className="pb-1 text-xs font-medium text-danger [@container(min-width:44rem)]:basis-full">
+          <p role="alert" className="pb-1 text-xs font-medium text-danger [@container(min-width:60rem)]:basis-full">
             {problem}
           </p>
         ) : null}
@@ -1046,10 +1046,10 @@ function Tick({ label, reason, waiting, onTick, onExplain }: { label: string; re
 
 /** Up to three faces, then "+2"; the names for screen readers. */
 function Faces({ people, photos }: { people: { id: string; name: string }[]; photos: ReadonlyMap<string, string | null> }) {
-  if (people.length === 0) return <span className="flex-none text-ink-2 [@container(min-width:44rem)]:w-[4.25rem]">{tx('Unassigned')}</span>;
+  if (people.length === 0) return <span className="flex-none text-ink-2 [@container(min-width:60rem)]:w-[4.25rem]">{tx('Unassigned')}</span>;
   const shown = people.slice(0, 3);
   return (
-    <span className="inline-flex flex-none items-center [@container(min-width:44rem)]:w-[4.25rem]">
+    <span className="inline-flex flex-none items-center [@container(min-width:60rem)]:w-[4.25rem]">
       <span aria-hidden="true" className={`flex -space-x-1.5 ${DENSE_STACK}`}>
         {shown.map((p) => (
           <Avatar key={p.id} name={p.name} src={photos.get(p.id) ?? null} size="sm" dense />

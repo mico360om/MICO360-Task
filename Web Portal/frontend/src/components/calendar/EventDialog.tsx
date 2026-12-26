@@ -171,20 +171,20 @@ function EventForm({ mode, timeZone, onClose, onChanged }: { mode: EventDialogMo
       <Header title={heading} sub={mode.kind === 'new' ? t('Shown on the Calendar of everyone in the project or company.') : undefined} onClose={onClose} />
       <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-col gap-3 overflow-y-auto px-5 py-4">
-          <div>
+          <div className="flex min-w-0 flex-col gap-1">
             <FieldLabel htmlFor={`${id}-title`} required>{t('Title')}</FieldLabel>
             <input id={`${id}-title`} value={title} maxLength={200} onChange={(x) => setTitle(x.target.value)} aria-invalid={titleMissing || undefined} aria-describedby={titleMissing ? `${id}-title-err` : undefined} className={fieldClass(titleMissing)} dir="auto" />
             {titleMissing ? <FieldError id={`${id}-title-err`}>{t('Give the event a title.')}</FieldError> : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
+            <div className="flex min-w-0 flex-col gap-1">
               <FieldLabel htmlFor={`${id}-kind`}>{t('Type')}</FieldLabel>
               <select id={`${id}-kind`} value={kind} onChange={(x) => setKind(x.target.value as EventKind)} className={fieldClass(false)}>
                 {EVENT_KINDS.map((k) => <option key={k} value={k}>{eventKindWord(k)}</option>)}
               </select>
             </div>
             {mode.kind === 'new' ? (
-              <div>
+              <div className="flex min-w-0 flex-col gap-1">
                 <FieldLabel htmlFor={`${id}-scope`} required>{t('For')}</FieldLabel>
                 <select id={`${id}-scope`} value={scopeValue} onChange={(x) => setScope(x.target.value)} aria-invalid={scopeMissing || undefined} aria-describedby={scopeMissing ? `${id}-scope-err` : undefined} className={fieldClass(scopeMissing)} disabled={optionsQ.isLoading}>
                   <option value="">{optionsQ.isLoading ? t('Loading…') : t('Choose…')}</option>
@@ -208,30 +208,30 @@ function EventForm({ mode, timeZone, onClose, onChanged }: { mode: EventDialogMo
             {t('All day')}
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
+            <div className="flex min-w-0 flex-col gap-1">
               <FieldLabel htmlFor={`${id}-sd`}>{allDay ? t('First day') : t('Starts')}</FieldLabel>
               <div className="flex gap-2">
                 <input id={`${id}-sd`} type="date" value={startDay} onChange={(x) => {
                   const v = x.target.value;
                   setStartDay(v);
                   if (v && (!endDay || endDay < v)) setEndDay(v);
-                }} className={fieldClass(false)} />
+                }} className={fieldClass(false, 'min-w-0 flex-1')} />
                 {allDay ? null : <input type="time" aria-label={t('Start time')} value={startTime} onChange={(x) => setStartTime(x.target.value)} className={fieldClass(false, 'w-28 flex-none')} />}
               </div>
             </div>
-            <div>
+            <div className="flex min-w-0 flex-col gap-1">
               <FieldLabel htmlFor={`${id}-ed`}>{allDay ? t('Last day') : t('Ends')}</FieldLabel>
               <div className="flex gap-2">
-                <input id={`${id}-ed`} type="date" value={endDay} min={startDay} onChange={(x) => setEndDay(x.target.value)} className={fieldClass(false)} />
+                <input id={`${id}-ed`} type="date" value={endDay} min={startDay} onChange={(x) => setEndDay(x.target.value)} className={fieldClass(false, 'min-w-0 flex-1')} />
                 {allDay ? null : <input type="time" aria-label={t('End time')} value={endTime} onChange={(x) => setEndTime(x.target.value)} className={fieldClass(false, 'w-28 flex-none')} />}
               </div>
             </div>
           </div>
-          <div>
+          <div className="flex min-w-0 flex-col gap-1">
             <FieldLabel htmlFor={`${id}-loc`}>{t('Place (optional)')}</FieldLabel>
             <input id={`${id}-loc`} value={location} maxLength={200} onChange={(x) => setLocation(x.target.value)} className={fieldClass(false)} dir="auto" />
           </div>
-          <div>
+          <div className="flex min-w-0 flex-col gap-1">
             <FieldLabel htmlFor={`${id}-notes`}>{t('Notes (optional)')}</FieldLabel>
             <textarea id={`${id}-notes`} value={notes} maxLength={2000} rows={3} onChange={(x) => setNotes(x.target.value)} className={fieldClass(false, 'min-h-[5rem]')} dir="auto" />
           </div>

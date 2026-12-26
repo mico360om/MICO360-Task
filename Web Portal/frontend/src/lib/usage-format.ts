@@ -13,6 +13,11 @@ export function formatBytes(bytes: number): string {
   return t('{n} TB', { n: fmtNumber(b / KB ** 4, { maximumFractionDigits: 2 }) }, 'size');
 }
 
+/** A hosting plan's size as it was typed, always in GB: "0.9 GB", "50 GB". */
+export function formatPlanSize(bytes: number): string {
+  return t('{n} GB', { n: fmtNumber(bytes / KB ** 3, { maximumFractionDigits: 2 }) }, 'size');
+}
+
 /** The same with a sign, for growth: "+1.2 GB", "−300 MB", "0 MB". */
 export function formatBytesChange(bytes: number): string {
   if (Math.round(bytes) === 0) return formatBytes(0);

@@ -220,7 +220,7 @@ export function StartDialog({ projectId, tasks, fixedTask, onClose }: { projectI
               <Button type="button" variant="secondary" onClick={onClose} disabled={startM.isPending} className={TOUCH_TALL}>
                 {tx('Cancel')}</Button>
               <Button type="submit" loading={startM.isPending} className={TOUCH_TALL}>
-                {tx('Start')}</Button>
+                {tx('Start', undefined, 'action')}</Button>
             </div>
           </form>
         </div>

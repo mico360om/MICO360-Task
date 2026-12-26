@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, type BigIntStats } from 'node:fs';
 import { copyFile, link, lstat, mkdir, rename, rm, rmdir, stat } from 'node:fs/promises';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ConflictError, NotFoundError } from '../../lib/http-errors';
@@ -176,6 +176,16 @@ const NAME_TABLES: Record<string, { key: string; name: string; root: string }> =
   training_files: { key: 'storageKey', name: 'name', root: 'training-files' },
   monthly_report_files: { key: 'fileKey', name: 'name', root: 'monthly-report-files' },
 };
+
+/** Pictures have no file name of their own: they are listed by whose they are ("Nadia Rahman - photo.webp"). */
+const PICTURE_TABLES: Record<string, { url: string; of: string[]; what: string }> = {
+  users: { url: 'avatarUrl', of: ['firstName', 'lastName'], what: 'photo' },
+  companies: { url: 'logoUrl', of: ['name'], what: 'logo' },
+  projects: { url: 'imageUrl', of: ['name'], what: 'project picture' },
+  rooms: { url: 'floorPlanUrl', of: ['name'], what: 'floor plan' },
+  room_photos: { url: 'url', of: [], what: 'Room photo' },
+};
+const UPLOADS = '/uploads/';
 const ALIASES = 'file_key_aliases';
 
 function nameCollector() {
@@ -199,6 +209,19 @@ function nameCollector() {
           ? (line) => {
               const got = read(line);
               if (got && !names.has(`${t.root}/${got[0]}`)) names.set(`${t.root}/${got[0]}`, got[1]!);
+            }
+          : undefined;
+      }
+      const p = Object.hasOwn(PICTURE_TABLES, table.name) ? PICTURE_TABLES[table.name]! : null;
+      if (p) {
+        const read = cells(table, [p.url, ...p.of]);
+        return read
+          ? (line) => {
+              const got = read(line);
+              if (!got || !got[0]!.startsWith(UPLOADS)) return;
+              const key = got[0]!.slice(UPLOADS.length);
+              const who = got.slice(1).join(' ').trim();
+              if (!names.has(`files/${key}`)) names.set(`files/${key}`, `${who ? `${who} - ${p.what}` : p.what}${extname(key)}`);
             }
           : undefined;
       }
