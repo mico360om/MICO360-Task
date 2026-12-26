@@ -2,7 +2,7 @@ import { AskMicoAi } from '../components/mico-ai/AskMicoAi';
 import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
 import { useEffectiveAdmin } from '../lib/manager-view';
 import { useOpenTask } from '../lib/useOpenTask';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
@@ -61,14 +61,20 @@ import { useNeedsInternet } from '../lib/offline/online-only';
 import { StarButton } from '../components/stars/StarButton';
 import { useStarredFilter } from '../components/stars/StarredFilter';
 import { msg, t } from '../lib/i18n';
+import { loadWithRecovery } from '../lib/update-recovery';
 
-type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'inspections' | 'kpis' | 'reports' | 'team';
+/** The Photos tab, read when it is opened. */
+const ProjectPhotosTab = lazy(loadWithRecovery(() => import('../components/project-photos/ProjectPhotosTab')));
+
+type Tab = 'overview' | 'board' | 'tasks' | 'meetings' | 'photos' | 'inspections' | 'kpis' | 'reports' | 'team';
 const TABS: Array<{ v: Tab; label: string }> = [
   { v: 'overview', label: msg('Overview') },
   // 1.22.3 (owner): the project's Kanban board, inside its page (?tab=board).
   { v: 'board', label: msg('Board') },
   { v: 'tasks', label: msg('Tasks') },
   { v: 'meetings', label: msg('Meetings') },
+  // 27 Dec 2026: the pictures on its tasks and its meetings' notes, by day (?tab=photos).
+  { v: 'photos', label: msg('Photos') },
   { v: 'inspections', label: msg('Inspections') },
   // Project KPIs: its KPIs with targets, lights and trends, and its own monthly KPIs (?tab=kpis).
   { v: 'kpis', label: msg('KPIs') },
@@ -173,6 +179,7 @@ export function ProjectDetailPage() {
       void qc.invalidateQueries({ queryKey: ['kpis', 'project', id] });
     }
     if (any('meetings', 'all')) void qc.invalidateQueries({ queryKey: ['meetings', 'project', id] });
+    if (any('tasks', 'meetings', 'all')) void qc.invalidateQueries({ queryKey: ['project-photos', id] });
     if (any('inspections', 'all')) void qc.invalidateQueries({ queryKey: ['project-inspections', id] });
     if (any('all', 'removed')) {
       void qc.invalidateQueries({ queryKey: ['project', id] });
@@ -611,6 +618,12 @@ export function ProjectDetailPage() {
             timeZone={timeZone}
             onNew={canSchedule ? () => setNewMeeting(true) : undefined}
           />
+        ) : null}
+
+        {tab === 'photos' ? (
+          <Suspense fallback={<div role="status" aria-label={t('Loading the photos')} className="skeleton h-64 rounded-2xl" />}>
+            <ProjectPhotosTab key={id} projectId={id} onOpenTask={setOpenTaskId} />
+          </Suspense>
         ) : null}
 
         {tab === 'kpis' ? <ProjectKpisTab projectId={id} onOpenTask={setOpenTaskId} settingsAllowed={canManage} /> : null}

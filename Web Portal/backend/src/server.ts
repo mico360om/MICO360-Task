@@ -10,6 +10,10 @@ import { createPrismaSnapshotChanges } from './modules/offline/prisma-snapshot-c
 import { createFileLinks, type FileViewer } from './modules/files/file-links';
 import { createFileAccess, createPrismaFileRowsStore } from './modules/files/file-access';
 import { registerUploads } from './modules/files/file-route';
+import { createSmallCopies } from './modules/files/small-copies';
+import { createPrismaProjectPhotosSource } from './modules/project-photos/project-photos-source';
+import { createPhotoPdfRunner } from './modules/project-photos/photo-pdf-run';
+import { PHOTO_BOX } from './modules/project-photos/photo-pdf';
 import { corsOrigin, parseCorsOrigins } from './lib/cors-origins';
 import { registerWebApp, androidAppLink, downloadsDirFor, emailDownloadLinks, roomDisplayApkPaths, roomDisplayAppLink } from './lib/web-app';
 import { createWelcomeService } from './modules/users/welcome-service';
@@ -4437,6 +4441,12 @@ async function main(): Promise<void> {
       render: createProjectPdfRunner({ onError: (err) => logger.error('project PDF: could not be made', { err }) }),
       meetings: createPrismaProjectMeetingsSource(prisma).load,
     },
+    // The Photos tab and its PDF: the ticked pictures at the size they are printed.
+    projectPhotos: {
+      source: createPrismaProjectPhotosSource(prisma),
+      render: createPhotoPdfRunner({ onError: (err) => logger.error('photo PDF: could not be made', { err }) }),
+      fitPhoto: (raw) => imageShrinker.toDocumentPicture(raw, PHOTO_BOX),
+    },
     // The task PDF shows the task's pictures: read back from where attachments are stored, made small.
     readAttachment: async (storageKey: string) => (attachmentStorage.read ? attachmentStorage.read(storageKey) : null),
     pictureThumbnail: imageShrinker.toThumbnail,
@@ -4776,6 +4786,12 @@ async function main(): Promise<void> {
     accountState: (userId, o) => authGuard.accountState(userId, o),
     appUrl: env.APP_URL,
     productName: env.PRODUCT_NAME,
+    // The Photos tab's small pictures (&small=1 on a file's own link).
+    smallCopies: createSmallCopies({
+      read: async (key) => (attachmentStorage.read ? attachmentStorage.read(key) : null),
+      make: (content) => imageShrinker.toThumbnail(content),
+      canMake: () => imageShrinker.status() !== false,
+    }),
   });
 
   // Serve brand assets (logo) so emails can reference a publicly-hosted logo image.

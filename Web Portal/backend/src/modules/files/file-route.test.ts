@@ -52,6 +52,8 @@ let taskFiles: Map<string, string[]>;
 let chatFiles: Map<string, FileChatRow[]>;
 let pictures: Set<string>;
 let storeAsked: string[];
+let smallAsked: string[];
+let smallWorks: boolean;
 // 1.23.39 Upload folders: old names → new keys, people's companies, and the companies behind a file's rows.
 let aliases: Map<string, string>;
 let companiesOfUser: Map<string, string[]>;
@@ -80,7 +82,7 @@ async function makeApp() {
   });
   // A stand-in for the face route (registered first in server.ts): the deeper path is never this route's.
   a.get('/uploads/faces/*', async () => 'a face');
-  await registerUploads(a, { root: dir, links, access, accountState: async (id) => accounts.get(id) ?? null, appUrl: 'https://task.example' });
+  await registerUploads(a, { root: dir, links, access, accountState: async (id) => accounts.get(id) ?? null, appUrl: 'https://task.example', smallCopies: { etag: (k) => `"s-${k}"`, get: async (k) => (smallAsked.push(k), smallWorks ? Buffer.from('small jpeg') : null) } });
   await a.ready();
   return a;
 }
@@ -99,6 +101,8 @@ beforeEach(async () => {
   chatFiles = new Map([['00000004-aaaa-4bbb-8ccc-636861747069.png', [{ conversationId: 'c1', deleted: false }]], ['00000005-aaaa-4bbb-8ccc-646d66696c65.pdf', [{ conversationId: 'd1', deleted: false }]]]);
   pictures = new Set(['/uploads/00000009-aaaa-4bbb-8ccc-70686f746f30.png', '/uploads/0000000a-aaaa-4bbb-8ccc-6c6f676f3030.png']);
   storeAsked = [];
+  smallAsked = [];
+  smallWorks = true;
   aliases = new Map();
   companiesOfUser = new Map([['amal', ['coA']], ['basim', ['coB']]]);
   rowCompanies = new Map();
@@ -321,6 +325,48 @@ describe('on a server that serves the web app too (the live site, the Windows se
     expect((await a.inject({ method: 'GET', url: '/', headers: { host: 'task.example' } })).statusCode).toBe(200);
     await a.close();
     rmSync(web, { recursive: true, force: true });
+  });
+});
+
+// 27 Dec 2026, the Photos tab: a small copy is the same link with &small=1 — never without the same check.
+describe('a small copy of a picture (&small=1)', () => {
+  const PIC = '00000003-aaaa-4bbb-8ccc-7461736b7069.png';
+  const small = (who = amal) => `${links.sign(PIC, who)}&small=1`;
+
+  it('for someone who may open the picture: a JPEG, the same safe headers, and 304 when the browser has it', async () => {
+    const res = await get(small());
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toBe('small jpeg');
+    expect(res.headers['content-type']).toBe('image/jpeg');
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-security-policy']).toMatch(/sandbox/);
+    const again = await get(small(), { 'if-none-match': res.headers.etag as string });
+    expect(again.statusCode).toBe(304);
+    expect(again.body).toBe('');
+    expect(smallAsked).toEqual([PIC]);
+  });
+
+  it('refused as the picture is: no link, someone removed (even with the browser’s own copy), a binned task, a client', async () => {
+    const etag = { 'if-none-match': `"s-${PIC}"` };
+    expect((await get(`/uploads/${PIC}?small=1`)).statusCode).toBe(403);
+    expect((await get(small({ id: 'client1', ver: 0 }), etag)).statusCode).toBe(403);
+    taskViewers.get('t1')!.delete('amal');
+    expect((await get(small(), etag)).statusCode).toBe(403);
+    taskViewers.get('t1')!.add('amal');
+    deadTasks.add('t1');
+    expect((await get(small(), etag)).statusCode).toBe(403);
+    expect(smallAsked).toEqual([]);
+  });
+
+  it('the picture itself when no copy can be made, and for a file that isn’t a picture', async () => {
+    smallWorks = false;
+    const res = await get(small());
+    expect(res.statusCode).toBe(200);
+    expect(res.rawPayload.equals(PNG)).toBe(true);
+    smallAsked = [];
+    expect((await get(`${links.sign('00000002-aaaa-4bbb-8ccc-7461736b6669.pdf', amal)}&small=1`)).rawPayload.equals(PDF)).toBe(true);
+    expect(smallAsked).toEqual([]);
   });
 });
 

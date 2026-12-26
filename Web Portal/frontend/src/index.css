@@ -1026,6 +1026,12 @@ body {
     overflow-x: clip;
   }
 }
+/* A project's Photos tab (27 Dec 2026): while pictures are ticked for the PDF, the bar with the count stays in view. */
+@supports (overflow-x: clip) {
+  main#main-content:has([data-photo-ticks]) {
+    overflow-x: clip;
+  }
+}
 
 /* Sign in as (12 Dec 2026): while an administrator is signed in as someone, the red bar sits fixed at the top
    (components/impersonation/ImpersonationBar.tsx sets --impersonation-bar to its height). The page moves down by

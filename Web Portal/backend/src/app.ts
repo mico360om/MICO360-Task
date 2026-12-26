@@ -230,6 +230,7 @@ import type { SiteAlerts } from './modules/site-alerts/site-alerts-service';
 import { registerDashboardRoutes } from './modules/dashboard/dashboard-routes';
 import { registerHealthRoutes } from './modules/project-health/health-routes';
 import { registerProjectExportRoutes, type ProjectExportRouteDeps } from './modules/project-export/project-export-routes';
+import { registerProjectPhotosRoutes, type ProjectPhotosRouteDeps } from './modules/project-photos/project-photos-routes';
 import { registerAiProjectRoutes, type AiProjectsRouteDeps } from './modules/ai-projects/ai-projects-routes';
 import type { ProjectHealthService } from './modules/project-health/health-service';
 import type { PrioritiesService } from './modules/dashboard/priorities-service';
@@ -486,6 +487,8 @@ export interface AppDeps extends AuthRouteDeps {
   taskExportSource?: TaskExportSource;
   /** The whole project as a PDF (24 Dec 2026): GET /projects/:id/export.pdf. Absent: no such route. */
   projectExport?: Pick<ProjectExportRouteDeps, 'source' | 'tasks' | 'render' | 'meetings' | 'filesPerMinute'>;
+  /** The project page's Photos tab and its PDF (27 Dec 2026). Absent: no such routes. */
+  projectPhotos?: Pick<ProjectPhotosRouteDeps, 'source' | 'render' | 'fitPhoto' | 'filesPerMinute'>;
   /** Reads an attached file's stored bytes by its storage key, so a task's PDF shows its pictures. */
   readAttachment?: (storageKey: string) => Promise<Buffer | null>;
   /** Makes a small picture a PDF can print (a JPEG thumbnail) from a stored one: a task PDF's pictures. */
@@ -1228,6 +1231,24 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           timeZone: deps.appConfig?.timeZone ?? 'Asia/Muscat',
           readAttachment: deps.readAttachment,
           pictureThumbnail: deps.pictureThumbnail,
+          readProjectImage: deps.readProjectImage,
+          printableProjectImage: deps.printableProjectImage,
+          fitProjectImage: deps.fitProjectImage,
+          pdfBrand: brands ? (projectId) => brands.project(projectId) : undefined,
+          audit: deps.auditService,
+        });
+      }
+      if (deps.projectPhotos && canViewProject) {
+        await registerProjectPhotosRoutes(api, {
+          ...deps.projectPhotos,
+          guard,
+          canViewProject,
+          canManageProject: (u, r, p) => projectAuthz.canManageProject(u, r, p),
+          meetingViews: mAccess ? (u, r, ids) => mAccess.viewsOf(u, r, ids) : undefined,
+          fileLinks: deps.fileLinks,
+          userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined,
+          timeZone: deps.appConfig?.timeZone ?? 'Asia/Muscat',
+          readAttachment: deps.readAttachment,
           readProjectImage: deps.readProjectImage,
           printableProjectImage: deps.printableProjectImage,
           fitProjectImage: deps.fitProjectImage,

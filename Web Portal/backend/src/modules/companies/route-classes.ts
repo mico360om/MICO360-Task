@@ -180,6 +180,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/:id/image': 'object',
   'DELETE /projects/:id/image': 'object',
   'GET /projects/:id/export.pdf': 'object', // 24 Dec 2026: the whole project as a PDF (who may see the project)
+  // 27 Dec 2026, the Photos tab: who may see the project (a meeting's pictures: its full view); the PDF: who runs it.
+  'GET /projects/:id/photos': 'object',
+  'POST /projects/:id/photos.pdf': 'object',
   'GET /projects/:id/progress': 'object',
   'GET /projects/:id/columns': 'object',
   'POST /projects/:id/columns': 'object',

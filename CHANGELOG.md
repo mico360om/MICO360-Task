@@ -16,6 +16,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### New features
 - **Management reports for company Managers:** a Manager builds the month’s report of their own companies, reads and edits the draft, asks the administrators to approve it with one press, and sends it once it is approved. The Manager gets a notice when it is approved. Approving, the “All companies” report, templates and who receives it stay with the administrators.
+- **Photos on the project page:** a new Photos tab shows the pictures attached to the project’s tasks and to its meetings’ notes, by day, each with its task or meeting and who added it. Filter by dates, tasks or meetings, and open a picture to look through them one after another. A meeting’s pictures show only to people who can open that meeting.
+- **A PDF of project photos for the client:** whoever runs the project ticks up to 60 pictures and makes a PDF with the project’s name, a title and the pictures by day. Pictures marked “Show to client” start ticked. Task, meeting and people names stay out unless you ask for them. Nothing is sent by itself.
 
 ### Security
 - **Backups keep the hosting settings and keys too, only in locked copies:** a copy locked with a backup key also holds the settings MICO360 Tasks uses, so a lost server can be set up again. The backup key itself is never inside a copy, a restore never changes the settings, and the website never shows them. Admin → Backups says for each copy whether they are included.

@@ -5,6 +5,7 @@ import type { UserState } from '../auth/auth-guard';
 import type { FileLinks } from './file-links';
 import type { FileAccess } from './file-access';
 import { parseUploadKey } from './upload-paths';
+import { hasSmallCopy, type SmallCopies } from './small-copies';
 
 /**
  * 1.23.29 Private file links (design §7.2): GET /uploads/<key> (Fastify adds HEAD) replaces the open folder.
@@ -39,6 +40,8 @@ export interface UploadsDeps {
    * count. Default 120.
    */
   refusalsPerMinute?: number;
+  /** Photos tab (27 Dec 2026): `&small=1` on a private picture's link sends a small copy, after the same check. Absent: the file itself. */
+  smallCopies?: SmallCopies;
   now?: () => number;
 }
 
@@ -184,6 +187,17 @@ export async function registerUploads(app: FastifyInstance, deps: UploadsDeps): 
     if (!account || !(await deps.access.mayOpen({ id: link.u, roles: account.roles }, kind, file))) {
       refusals.count(ip); // a link was tried and refused: it cost the account read (and the access check)
       return refused(reply);
+    }
+    const small = deps.smallCopies;
+    if (small && (req.query as { small?: unknown }).small === '1' && hasSmallCopy(file)) {
+      const etag = small.etag(file);
+      const known = String(req.headers['if-none-match'] ?? '').split(',').some((v) => v.trim().replace(/^W\//, '') === etag);
+      const copy = known ? null : await small.get(file);
+      if (known || copy) {
+        for (const [name, value] of Object.entries(uploadResponseHeaders('small.jpg'))) reply.header(name, value);
+        reply.header('ETag', etag);
+        return known ? reply.code(304).send() : reply.type('image/jpeg').send(copy);
+      }
     }
     return reply.sendFile(file);
   });
