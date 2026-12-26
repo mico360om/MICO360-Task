@@ -37,6 +37,8 @@ export function PhotoViewer({ photos, startId, timeZone, hasMore, onMore, onOpen
 
   const latest = useRef(photos);
   latest.current = photos;
+  const now = useRef(id);
+  now.current = id;
   const gone = !photo;
   useEffect(() => {
     if (gone) onClose();
@@ -58,7 +60,8 @@ export function PhotoViewer({ photos, startId, timeZone, hasMore, onMore, onOpen
       setWaiting(false);
     }
     // The new pictures are in the list once it has been drawn again.
-    setTimeout(() => show(i + 1), 0);
+    // Unless the person went back meanwhile.
+    setTimeout(() => now.current === id && show(i + 1), 0);
   }
   const back = () => i > 0 && show(i - 1);
   const none = atEnd && !hasMore;
@@ -101,10 +104,10 @@ export function PhotoViewer({ photos, startId, timeZone, hasMore, onMore, onOpen
           </div>
           <div className="relative min-h-0 flex-1 px-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-16">
             <div className="grid h-full min-h-0 place-items-center" onClick={(e) => e.target === e.currentTarget && onClose()}>
-              {broken === photo.id ? (
+              {broken === photo.url ? (
                 <p role="status" className="px-4 text-center text-sm text-white/80">{t('This photo couldn’t be shown.')}</p>
               ) : (
-                <img key={photo.id} src={assetUrl(photo.url)} alt={photoAlt(photo)} onError={() => setBroken(photo.id)} className="absolute inset-x-0 bottom-4 top-0 m-auto max-h-[calc(100%-1rem)] max-w-full object-contain sm:max-w-[calc(100%-8rem)]" />
+                <img key={photo.url} src={assetUrl(photo.url)} alt={photoAlt(photo)} onError={() => setBroken(photo.url)} className="absolute inset-x-0 bottom-4 top-0 m-auto max-h-[calc(100%-1rem)] max-w-full object-contain sm:max-w-[calc(100%-8rem)]" />
               )}
             </div>
             <button type="button" aria-label={t('Previous photo')} aria-disabled={i === 0 || undefined} onClick={back} className={`${BUTTON} absolute start-3 top-1/2 -translate-y-1/2 max-sm:bg-black/55`}>

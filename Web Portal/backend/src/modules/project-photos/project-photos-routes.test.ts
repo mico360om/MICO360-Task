@@ -15,7 +15,7 @@ const onMeeting = row({ kind: 'meeting', id: 'b1', storageKey: 'k2.png', created
 
 async function setup(over: Partial<ProjectPhotosRouteDeps> = {}, src: Partial<ProjectPhotosSource> = {}) {
   const app = Fastify();
-  app.setErrorHandler((err, _req, reply) => (err instanceof HttpError ? reply.status(err.status).send({ error: { code: err.code, message: err.message } }) : reply.status(500).send({ error: { code: 'INTERNAL', message: String(err) } })));
+  app.setErrorHandler((err, _req, reply) => (err instanceof HttpError ? reply.status(err.status).send({ error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } }) : reply.status(500).send({ error: { code: 'INTERNAL', message: String(err) } })));
   const guard = {
     authenticate: async (req: FastifyRequest, reply: FastifyReply) => {
       const id = req.headers.authorization;
@@ -42,13 +42,14 @@ async function setup(over: Partial<ProjectPhotosRouteDeps> = {}, src: Partial<Pr
     meetingViews: async (_u, _r, ids) => new Map(ids.map((id) => [id, id === 'm1' ? 'full' : id === 'invited' ? 'invitee' : null])),
     timeZone: 'Asia/Muscat',
     readAttachment: async () => solidPng(4, 4),
+    fitPhoto: async (raw) => raw,
     userName: async () => 'Bilal Boss',
     audit,
     ...over,
   });
   const get = (qs = '', user = 'sara', id = 'p1') => app.inject({ method: 'GET', url: `/projects/${id}/photos${qs}`, headers: user ? { authorization: user } : {} });
   const pdf = (body: unknown, user = 'boss') => app.inject({ method: 'POST', url: '/projects/p1/photos.pdf', headers: user ? { authorization: user } : {}, payload: body as object });
-  return { get, pdf, source, made, audit };
+  return { app, get, pdf, source, made, audit };
 }
 
 describe('GET /projects/:id/photos', () => {
@@ -82,7 +83,7 @@ describe('GET /projects/:id/photos', () => {
     await get('?from=2026-12-01&to=2026-12-20&show=tasks');
     expect(source.page.mock.calls[0]![0 as never]).toMatchObject({ kinds: ['task'], from: new Date('2026-11-30T20:00:00.000Z'), before: new Date('2026-12-20T20:00:00.000Z') });
     expect(source.meetingsWithPhotos).not.toHaveBeenCalled();
-    for (const bad of ['?from=2026-02-31', '?to=x', '?show=chat', '?cursor=nope', '?from=2026-12-01&from=2026-12-02']) expect((await get(bad)).statusCode, bad).toBe(400);
+    for (const bad of ['?from=2026-02-31', '?to=x', '?show=chat', '?to=9999-12-31', '?from=0001-01-01', '?cursor=nope', '?from=2026-12-01&from=2026-12-02']) expect((await get(bad)).statusCode, bad).toBe(400);
   });
 
   it('more: a cursor after the last one shown', async () => {
@@ -106,6 +107,38 @@ describe('GET /projects/:id/photos', () => {
 });
 
 describe('POST /projects/:id/photos.pdf', () => {
+  it('a picture that can’t be made anew is never printed from the stored file (it may say where it was taken)', async () => {
+    const stored = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), Buffer.from('Exif GPS 23.6'), Buffer.alloc(200, 1)]);
+    const { pdf, made } = await setup({ readAttachment: async (key) => (key === 'k1.png' ? stored : solidPng(4, 4)), fitPhoto: async (raw) => (raw === stored ? null : raw) });
+    expect((await pdf({ ids: ['t-a1', 'm-b1'] })).statusCode).toBe(200);
+    expect(made[0]!.data.photos.map((p) => p.picture !== null)).toEqual([false, true]);
+    const none = await setup({ readAttachment: async () => stored, fitPhoto: undefined });
+    expect((await none.pdf({ ids: ['t-a1'] })).statusCode).toBe(422);
+  });
+
+  it('says which of the ticks are gone, the same for deleted and hidden ones', async () => {
+    const { pdf } = await setup();
+    const res = await pdf({ ids: ['t-a1', 't-gone', 'm-b9'] });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.details).toEqual({ ids: ['t-gone', 'm-b9'] });
+  });
+
+  it('stops reading the pictures once the person has gone', async () => {
+    let read = 0;
+    const rows = Array.from({ length: 40 }, (_, i) => row({ id: `a${i}` }));
+    const { app } = await setup({ readAttachment: async () => (read++, await new Promise((ok) => setTimeout(ok, 40)), solidPng(4, 4)) }, { byIds: async () => rows });
+    const at = await app.listen({ port: 0, host: '127.0.0.1' });
+    const stop = new AbortController();
+    const asked = fetch(`${at}/projects/p1/photos.pdf`, { method: 'POST', signal: stop.signal, headers: { authorization: 'boss', 'content-type': 'application/json' }, body: JSON.stringify({ ids: rows.map((r) => `t-${r.id}`) }) }).catch(() => null);
+    await vi.waitFor(() => expect(read).toBeGreaterThan(0));
+    stop.abort();
+    await asked;
+    await new Promise((ok) => setTimeout(ok, 600)); // all forty would take 400 ms
+    expect(read).toBeLessThan(40);
+    await app.close();
+  });
+
+
   it('the ticked pictures, without names or who made it; one audit line', async () => {
     const { pdf, made, audit } = await setup();
     const res = await pdf({ ids: ['t-a1', 'm-b1', 't-a1'], title: '  Slab works  ' });
@@ -142,7 +175,8 @@ describe('POST /projects/:id/photos.pdf', () => {
     const missing = await pdf({ ids: ['t-a1', 'm-nothere'] });
     expect(hidden.statusCode).toBe(409);
     expect(missing.statusCode).toBe(409);
-    expect(hidden.body).toBe(missing.body);
+    expect(hidden.json().error.details).toEqual({ ids: ['m-b1'] });
+    expect(hidden.body.replace('m-b1', 'x')).toBe(missing.body.replace('m-nothere', 'x')); // only their own id differs
     expect(audit.record).not.toHaveBeenCalled();
   });
 

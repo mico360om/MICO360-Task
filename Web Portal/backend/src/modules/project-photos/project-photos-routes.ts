@@ -11,7 +11,7 @@ import { requestLang, words } from '../../lib/export-i18n';
 import { readProjectPicture } from '../../lib/pdf-image';
 import { closedSignal } from '../../lib/pdf-worker';
 import { viewerOfRequest, type FileLinks } from '../files/file-links';
-import { readPdfPicture, type PictureReader } from '../tasks/task-export';
+import type { PictureReader } from '../tasks/task-export';
 import type { RenderPhotoPdf } from './photo-pdf-run';
 import type { PhotoKind, PhotoPlace, PhotoRange, PhotoRow, ProjectPhotosSource } from './project-photos-source';
 
@@ -39,7 +39,11 @@ export interface ProjectPhotosRouteDeps {
   fileLinks?: FileLinks;
   timeZone: string;
   readAttachment?: PictureReader['read'];
-  /** A picture at the size the PDF prints it (image-shrink toDocumentPicture for PHOTO_BOX). */
+  /**
+   * A picture made anew at the size the PDF prints it (image-shrink toDocumentPicture for PHOTO_BOX): that leaves out
+   * what the camera wrote in the file (where it was taken, by which phone). One it can't make anew is not printed:
+   * the file as stored never goes into a PDF for the client.
+   */
   fitPhoto?: PictureReader['thumbnail'];
   readProjectImage?: (imageUrl: string) => Promise<Buffer | null>;
   printableProjectImage?: (raw: Buffer) => Promise<Buffer | null>;
@@ -68,6 +72,8 @@ const kindOf = (letter: string): PhotoKind => (letter === 't' ? 'task' : 'meetin
 const photoId = (p: Pick<PhotoRow, 'kind' | 'id'>) => `${p.kind === 'task' ? 't' : 'm'}-${p.id}`;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
+  // Years a picture can have: the last day a date can hold has no day after it.
+  if (s < '1970-01-02' || s > '2999-12-31') return false;
   const d = new Date(`${s}T00:00:00.000Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
 });
@@ -166,24 +172,29 @@ export async function registerProjectPhotosRoutes(app: FastifyInstance, deps: Pr
     };
   });
 
-  /** The pictures' bytes, a few at a time, until the time or the room is up; null for one that can't be read. */
-  async function pictures(rows: PhotoRow[]): Promise<Array<Buffer | null>> {
+  /** The pictures' bytes, a few at a time, until the time or the room is up, or the person has gone; null for one that can't be read. */
+  async function pictures(rows: PhotoRow[], signal: AbortSignal): Promise<Array<Buffer | null>> {
     const out: Array<Buffer | null> = rows.map(() => null);
-    if (!deps.readAttachment) return out;
-    const reader: PictureReader = { read: deps.readAttachment, thumbnail: deps.fitPhoto };
+    const { readAttachment, fitPhoto } = deps;
+    if (!readAttachment || !fitPhoto) return out;
+    const made = async (key: string) => {
+      const raw = await readAttachment(key);
+      return raw ? fitPhoto(raw) : null;
+    };
     const until = Date.now() + (deps.picturesTimeMs ?? 40_000);
     let room = MAX_PDF_BYTES;
     let next = 0;
     const work = async () => {
-      while (next < rows.length && Date.now() < until && room > 0) {
+      while (!signal.aborted && next < rows.length && Date.now() < until && room > 0) {
         const i = next++;
-        const picture = await readPdfPicture(rows[i]!.storageKey, reader).catch(() => null);
+        const picture = await made(rows[i]!.storageKey).catch(() => null);
         if (!picture || picture.length > room) continue;
         room -= picture.length;
         out[i] = picture;
       }
     };
     await Promise.all(Array.from({ length: PICTURES_AT_ONCE }, work));
+    signal.throwIfAborted();
     return out;
   }
 
@@ -199,6 +210,7 @@ export async function registerProjectPhotosRoutes(app: FastifyInstance, deps: Pr
     });
     allow(userId);
     busy.add(userId);
+    const gone = closedSignal(reply);
     try {
       let name = '';
       let printed = 0;
@@ -206,10 +218,12 @@ export async function registerProjectPhotosRoutes(app: FastifyInstance, deps: Pr
         const [project, meetingIds] = await Promise.all([deps.source.project(id), ids.some((x) => x.kind === 'meeting') ? openMeetings(userId, roles, id) : []]);
         if (!project) throw new NotFoundError('Project not found.');
         const rows = await deps.source.byIds({ projectId: id, meetingIds, kinds: ['task', 'meeting'] }, ids);
-        // The same answer for a deleted picture, another project's and one they may not see.
-        if (rows.length !== ids.length) throw new HttpError('Some of the ticked pictures aren’t here any more. Reload the page and tick them again.', 'PHOTOS_CHANGED', 409);
+        // The same answer for a deleted picture, another project's and one they may not see; which of their own ticks it is.
+        const here = new Set(rows.map(photoId));
+        const missing = ids.map(photoId).filter((x) => !here.has(x));
+        if (missing.length) throw new HttpError('Some of the ticked pictures aren’t here any more. Reload the page and tick them again.', 'PHOTOS_CHANGED', 409, { ids: missing });
         const [read, image, brand, lang, generatedBy] = await Promise.all([
-          pictures(rows),
+          pictures(rows, gone),
           readProjectPicture(project.imageUrl, deps.readProjectImage, deps.printableProjectImage, deps.fitProjectImage),
           deps.pdfBrand ? deps.pdfBrand(id).catch(() => null) : null,
           requestLang(req),
@@ -230,7 +244,7 @@ export async function registerProjectPhotosRoutes(app: FastifyInstance, deps: Pr
           },
           ctx: { generatedAt: new Date(), timeZone: deps.timeZone, generatedBy, companyName: brand?.companyName ?? null, logo: brand?.logo ?? null, lang },
         };
-      }, closedSignal(reply));
+      }, gone);
       await deps.audit?.record({
         userId,
         ip: req.ip ?? null,

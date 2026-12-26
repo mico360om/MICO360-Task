@@ -235,7 +235,7 @@ export interface ApiClient {
   /** GET a binary body (e.g. an Excel or PDF export) as a Blob, with auth attached. */
   getBlob(path: string): Promise<Blob>;
   /** 1.24.3: POST a JSON body and get a binary answer (a page PDF made from what the page shows), with auth attached. */
-  postBlob(path: string, body: unknown): Promise<Blob>;
+  postBlob(path: string, body: unknown, opts?: { signal?: AbortSignal }): Promise<Blob>;
 }
 
 /** The app's client: also one bound to a person (a replayed offline change), sent only as them. */
@@ -652,9 +652,9 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
   }
 
   /** A download asked for with a JSON body (a page PDF): a read like getBlob (its refusals are a read's), the server's file name kept. */
-  async function postBlob(path: string, body: unknown, asUser?: string): Promise<Blob> {
+  async function postBlob(path: string, body: unknown, opts?: { signal?: AbortSignal }, asUser?: string): Promise<Blob> {
     refuseOffline();
-    const res = await authedFetch('POST', path, { body }, asUser);
+    const res = await authedFetch('POST', path, { body, ...(opts?.signal ? { signal: opts.signal } : {}) }, asUser);
     if (!res.ok) throw failure(res.status, await res.text());
     const blob = await res.blob();
     const name = fileNameFromDisposition(res.headers.get('content-disposition'));
@@ -672,7 +672,7 @@ export function createApiClient({ baseUrl, getToken, refreshTokens, onUnauthoriz
       upload: (path, form, opts) => upload(path, form, opts, asUser),
       getText: (path) => getText(path, asUser),
       getBlob: (path) => getBlob(path, asUser),
-      postBlob: (path, body) => postBlob(path, body, asUser),
+      postBlob: (path, body, opts) => postBlob(path, body, opts, asUser),
       raw: (method, path, opts) => raw(method, path, opts, asUser),
     };
   }

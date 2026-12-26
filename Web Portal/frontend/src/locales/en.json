@@ -13070,6 +13070,10 @@
     "one": "{count} template imported. It is published and ready to assign.",
     "other": "{count} templates imported. They are published and ready to assign."
   },
+  "{count} ticked photos aren’t here any more, so they were unticked. You can make the PDF with the others.": {
+    "one": "{count} ticked photo isn’t here any more, so it was unticked. You can make the PDF with the others.",
+    "other": "{count} ticked photos aren’t here any more, so they were unticked. You can make the PDF with the others."
+  },
   "{count} ticked photos aren’t on the page: they are further down, or outside the filters.": {
     "one": "{count} ticked photo isn’t on the page: it is further down, or outside the filters.",
     "other": "{count} ticked photos aren’t on the page: they are further down, or outside the filters."

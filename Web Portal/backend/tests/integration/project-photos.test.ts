@@ -137,7 +137,8 @@ describe('the Photos tab on the database', () => {
     for (const id of [`t-${ids.other}`, `t-${ids.binned}`, `t-${ids.plan}`, `m-${ids.secret}`, `m-${ids.goneNote}`, `t-${ids.walk}`, 't-nothing']) {
       const res = await site.post(w.as.cat, `/projects/${w.projects.PA}/photos.pdf`, { ids: [`t-${ids.old}`, id] });
       expect(res.statusCode, id).toBe(409);
-      answers.push(res.body);
+      expect(res.json().error.details, id).toEqual({ ids: [id] });
+      answers.push(res.body.replace(id, 'x')); // only their own id differs
     }
     expect(new Set(answers).size).toBe(1);
   });

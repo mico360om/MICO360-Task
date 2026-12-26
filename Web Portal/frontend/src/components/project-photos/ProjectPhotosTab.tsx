@@ -27,9 +27,10 @@ const PhotoIcon = (
 
 /** One picture: its small copy (a placeholder when it can't be shown), filling its box. */
 function Picture({ photo }: { photo: ProjectPhoto }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return <span role="img" aria-label={photoAlt(photo)} className="grid h-full w-full place-items-center text-ink-3">{PhotoIcon}</span>;
-  return <img src={smallPhotoUrl(photo)} alt={photoAlt(photo)} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} className="h-full w-full object-cover" />;
+  // By its link: a new one (links run out) is tried again.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (broken === photo.url) return <span role="img" aria-label={photoAlt(photo)} className="grid h-full w-full place-items-center text-ink-3">{PhotoIcon}</span>;
+  return <img src={smallPhotoUrl(photo)} alt={photoAlt(photo)} loading="lazy" decoding="async" draggable={false} onError={() => setBroken(photo.url)} className="h-full w-full object-cover" />;
 }
 
 /**
@@ -44,7 +45,8 @@ export default function ProjectPhotosTab({ projectId, onOpenTask }: { projectId:
   const [viewing, setViewing] = useState<string | null>(null);
   /** The ticked pictures while a PDF is being put together; null: not now. */
   const [ticks, setTicks] = useState<ReadonlySet<string> | null>(null);
-  const [startNote, setStartNote] = useState('');
+  /** What started ticked, said while the filters it was true for are still chosen. */
+  const [startNote, setStartNote] = useState<{ text: string; filter: PhotosFilter } | null>(null);
   const [making, setMaking] = useState(false);
   const startButton = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -86,13 +88,14 @@ export default function ProjectPhotosTab({ projectId, onOpenTask }: { projectId:
   const startPicking = () => {
     const shown = first?.shownToClient;
     setTicks(new Set(shown?.ids ?? []));
-    setStartNote(
-      !shown?.total
+    setStartNote({
+      filter,
+      text: !shown?.total
         ? t('None of these photos is marked “Show to client”, so none starts ticked.')
         : shown.total > shown.ids.length
           ? t('The newest {ticked} of {total} photos marked “Show to client” start ticked.', { ticked: shown.ids.length, total: shown.total })
           : t('Photos marked “Show to client” start ticked.'),
-    );
+    });
   };
   const picking = ticks !== null;
   const wasPicking = useRef(false);
@@ -155,7 +158,7 @@ export default function ProjectPhotosTab({ projectId, onOpenTask }: { projectId:
           <div className="min-w-0 flex-1 basis-56">
             <p aria-live="polite" className="text-sm font-semibold text-ink">{t('{count} of {most} photos ticked', { count: ticks.size, most: MAX_PDF_PHOTOS })}</p>
             <p className="text-xs text-ink-2">
-              {full ? t('A PDF holds {most} photos at most.', { most: MAX_PDF_PHOTOS }) : startNote}
+              {full ? t('A PDF holds {most} photos at most.', { most: MAX_PDF_PHOTOS }) : startNote?.filter === filter ? startNote.text : ''}
               {unseen ? ` ${plural(unseen, { one: '{count} ticked photo isn’t on the page: it is further down, or outside the filters.', other: '{count} ticked photos aren’t on the page: they are further down, or outside the filters.' })}` : ''}
             </p>
           </div>
@@ -244,6 +247,10 @@ export default function ProjectPhotosTab({ projectId, onOpenTask }: { projectId:
           projectId={projectId}
           ids={[...ticks]}
           onClose={() => setMaking(false)}
+          onGone={(gone) => {
+            setTicks((now) => new Set([...(now ?? [])].filter((id) => !gone.includes(id))));
+            void q.refetch();
+          }}
           onMade={() => {
             setMaking(false);
             setTicks(null);

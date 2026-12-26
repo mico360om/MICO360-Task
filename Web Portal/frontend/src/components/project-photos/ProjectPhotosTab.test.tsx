@@ -14,7 +14,7 @@ const walk = photo('m-1', { kind: 'meeting', on: { id: 'meet1', key: null, title
 let pages: Record<string, unknown>;
 let asked: URL[];
 let sent: Array<Record<string, unknown>>;
-let pdfAnswer: () => Response;
+let pdfAnswer: (signal?: AbortSignal | null) => Response | Promise<Response>;
 const saved: string[] = [];
 beforeEach(() => {
   asked = [];
@@ -29,7 +29,7 @@ beforeEach(() => {
       const page = url.searchParams.get('show') === 'meetings' ? { photos: [], nextCursor: null, canMakePdf: true, shownToClient: { total: 0, ids: [] } } : pages[url.searchParams.get('cursor') ?? ''];
       return page ? json({ data: page }) : json({ error: { code: 'INTERNAL', message: 'x' } }, 500);
     }
-    if (url.pathname.endsWith('/photos.pdf')) return sent.push(JSON.parse(String(init?.body))), pdfAnswer();
+    if (url.pathname.endsWith('/photos.pdf')) return sent.push(JSON.parse(String(init?.body))), pdfAnswer(init?.signal);
     return json({ data: null });
   }));
   URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -159,6 +159,46 @@ describe('the PDF for the client', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Some of the ticked pictures aren’t here any more.');
     expect(saved).toEqual([]);
     expect(screen.getByText('2 of 60 photos ticked')).toBeInTheDocument();
+  });
+
+  it('Cancel stops the PDF on its way: no file comes, and the ticks stay', async () => {
+    let signal: AbortSignal | null | undefined;
+    let give!: () => void;
+    const late = pdfAnswer;
+    pdfAnswer = (s) => new Promise((ok) => { signal = s; give = () => ok(late() as Response); });
+    const { user } = open();
+    await user.click(await screen.findByRole('button', { name: 'PDF for the client' }));
+    await user.click(screen.getByRole('button', { name: 'Make the PDF…' }));
+    await user.click(screen.getByRole('button', { name: 'Make the PDF' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(signal!.aborted).toBe(true);
+    give();
+    await new Promise((ok) => setTimeout(ok, 30));
+    expect(saved).toEqual([]);
+    expect(screen.getByText('2 of 60 photos ticked')).toBeInTheDocument();
+  });
+
+  it('a ticked photo that is gone is unticked, and the others can be made', async () => {
+    const fine = pdfAnswer;
+    pdfAnswer = () => json({ error: { code: 'PHOTOS_CHANGED', message: 'x', details: { ids: ['t-9'] } } }, 409);
+    const { user } = open();
+    await user.click(await screen.findByRole('button', { name: 'PDF for the client' }));
+    await user.click(screen.getByRole('button', { name: 'Make the PDF…' }));
+    await user.click(screen.getByRole('button', { name: 'Make the PDF' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 ticked photo isn’t here any more, so it was unticked.');
+    pdfAnswer = fine;
+    await user.click(screen.getByRole('button', { name: 'Make the PDF' }));
+    await waitFor(() => expect(saved).toEqual(['cnt-photos.pdf']));
+    expect(sent.at(-1)!.ids).toEqual(['t-1']);
+  });
+
+  it('what started ticked is said only while the same filters are chosen', async () => {
+    const { user } = open();
+    await user.click(await screen.findByRole('button', { name: 'PDF for the client' }));
+    expect(screen.getByText(/start ticked/)).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: 'Photos of' })).getByRole('button', { name: 'Meetings' }));
+    expect(screen.queryByText(/start ticked/)).toBeNull();
   });
 
   it('sixty at most: the others can’t be ticked', async () => {

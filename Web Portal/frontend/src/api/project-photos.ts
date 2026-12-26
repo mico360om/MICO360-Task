@@ -51,6 +51,6 @@ export function projectPhotosApi(client: ApiClient) {
       const s = qs.toString();
       return client.get<{ data: ProjectPhotosPage }>(`/projects/${encodeURIComponent(projectId)}/photos${s ? `?${s}` : ''}`).then((r) => r.data);
     },
-    pdf: (projectId: string, ask: { ids: string[]; title: string; showNames: boolean }) => client.postBlob(`/projects/${encodeURIComponent(projectId)}/photos.pdf`, ask),
+    pdf: (projectId: string, ask: { ids: string[]; title: string; showNames: boolean }, signal?: AbortSignal) => client.postBlob(`/projects/${encodeURIComponent(projectId)}/photos.pdf`, ask, { signal }),
   };
 }

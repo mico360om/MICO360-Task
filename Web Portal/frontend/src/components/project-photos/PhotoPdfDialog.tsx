@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { apiClient } from '../../api/client';
 import { projectPhotosApi } from '../../api/project-photos';
 import { useDialog } from '../../hooks/useDialog';
@@ -12,26 +12,45 @@ import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 
 /** The PDF's title and whether names are in it; the file is saved on this computer, never sent. */
-export function PhotoPdfDialog({ projectId, ids, onClose, onMade }: { projectId: string; ids: string[]; onClose: () => void; onMade: () => void }) {
+export function PhotoPdfDialog({ projectId, ids, onClose, onMade, onGone }: {
+  projectId: string;
+  ids: string[];
+  onClose: () => void;
+  onMade: () => void;
+  /** These ticked pictures are no longer there. */
+  onGone: (ids: string[]) => void;
+}) {
   const ref = useDialog(onClose);
   const field = useId();
   const [title, setTitle] = useState(() => t('Project photos'));
   const [showNames, setShowNames] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Closing (Cancel, Escape) stops it: no file comes afterwards, and the ticks stay.
+  const making = useRef<AbortController | null>(null);
+  useEffect(() => () => making.current?.abort(), []);
 
   async function make(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     setProblem(null);
+    const mine = new AbortController();
+    making.current = mine;
     try {
-      const blob = await projectPhotosApi(apiClient).pdf(projectId, { ids, title: title.trim(), showNames });
+      const blob = await projectPhotosApi(apiClient).pdf(projectId, { ids, title: title.trim(), showNames }, mine.signal);
+      if (mine.signal.aborted) return;
       downloadBlob(fileNameOf(blob) ?? 'photos.pdf', blob);
       onMade();
     } catch (err) {
-      setProblem(err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : t('Couldn’t make the PDF. Please try again.'));
+      if (mine.signal.aborted) return;
       setBusy(false);
+      const gone = err instanceof ApiError && err.code === 'PHOTOS_CHANGED' ? (err.details as { ids?: string[] } | undefined)?.ids : undefined;
+      if (gone?.length) {
+        onGone(gone);
+        return setProblem(plural(gone.length, { one: '{count} ticked photo isn’t here any more, so it was unticked. You can make the PDF with the others.', other: '{count} ticked photos aren’t here any more, so they were unticked. You can make the PDF with the others.' }));
+      }
+      setProblem(err instanceof ApiError && err.message && !/^Request failed/.test(err.message) ? err.message : t('Couldn’t make the PDF. Please try again.'));
     }
   }
 
@@ -58,7 +77,7 @@ export function PhotoPdfDialog({ projectId, ids, onClose, onMade }: { projectId:
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button variant="secondary" onClick={onClose} type="button">{t('Cancel')}</Button>
               <NeedsInternet>
-                <Button type="submit" loading={busy}>{busy ? t('Preparing…') : t('Make the PDF')}</Button>
+                <Button type="submit" loading={busy} disabled={!ids.length}>{busy ? t('Preparing…') : t('Make the PDF')}</Button>
               </NeedsInternet>
             </div>
           </form>
