@@ -14,6 +14,7 @@ const FEATURE_NAMES: Record<string, string> = {
   'inbox to tasks': msg('Inbox to tasks'),
   'find a room': msg('Find a room'),
   'AI search': msg('Search answers'),
+  'course helper': msg('Ask about this course'),
   'search by meaning': msg('Search by meaning'),
   'schedule a meeting': msg('Find a time'),
   Translate: msg('Translate'),

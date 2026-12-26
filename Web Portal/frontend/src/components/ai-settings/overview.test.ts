@@ -67,14 +67,14 @@ describe('tabOfHash', () => {
 
 describe('featureCounts', () => {
   it('counts the switches as saved, else as they are by default, the three for meetings included', () => {
-    expect(featureCounts([])).toMatchObject({ on: 13, total: 15 });
+    expect(featureCounts([])).toMatchObject({ on: 14, total: 16 });
     const some = featureCounts([
       { key: 'aiFeatures.smartReply', value: false },
       { key: 'rooms.insightsEmail', value: true },
       { key: 'meetings.ai', value: { actionItems: false } },
     ] as never);
-    expect(some.on).toBe(12);
-    expect(some.groups).toMatchObject({ daily: { on: 3, total: 4 }, rooms: { on: 1, total: 1 }, meetings: { on: 2, total: 3 } });
+    expect(some.on).toBe(13);
+    expect(some.groups).toMatchObject({ daily: { on: 4, total: 5 }, rooms: { on: 1, total: 1 }, meetings: { on: 2, total: 3 } });
   });
 });
 

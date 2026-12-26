@@ -167,7 +167,7 @@ export const SETTINGS: readonly SettingEntry[] = [
     // 1.41.0: every AI switch (Daily work, Projects, Meetings, Rooms, Language & files) is in one area on AI Management.
     id: 'ai-features', category: 'ai', title: msg('AI features'), icon: 'ai', kind: 'link', href: '/admin/ai#ai-features', linkLabel: msg('Open AI features'),
     description: msg('Switch each AI feature on or off for everyone: daily work, projects, meetings, rooms, language and files.'),
-    keywords: ['ai', 'morning brief', 'inbox', 'smart reply', 'catch me up', 'team update', 'early warnings', 'workload', 'plan', 'meeting', 'action items', 'prep brief', 'find a time', 'room', 'insights', 'translate', 'translation', 'arabic', 'read files', 'invoice', 'ocr', 'ترجمة'],
+    keywords: ['ai', 'morning brief', 'inbox', 'smart reply', 'catch me up', 'team update', 'early warnings', 'workload', 'plan', 'meeting', 'action items', 'prep brief', 'find a time', 'room', 'insights', 'translate', 'translation', 'arabic', 'read files', 'invoice', 'ocr', 'course helper', 'learning hub', 'ترجمة'],
   },
   // Data & backups
   {

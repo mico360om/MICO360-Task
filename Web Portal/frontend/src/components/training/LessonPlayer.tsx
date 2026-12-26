@@ -55,7 +55,7 @@ function arrivalNote(state: unknown): ArrivalNote {
  * Old links (1.23.30): a lesson under another course's address goes to its own; a removed one (COURSE_MOVED) to its
  * module. "Course completed" (with the certificate) when this visit finished the course, then Next (My learning).
  */
-export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: string; lessonId: string; renderTitle: (title: string) => ReactNode }) {
+export function LessonPlayer({ courseId, lessonId, renderTitle, helper }: { courseId: string; lessonId: string; renderTitle: (title: string) => ReactNode; /** Staff: "Ask about this course", under the lesson. */ helper?: ReactNode }) {
   const side = useLearner();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -271,6 +271,8 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
       ) : null}
 
       <LessonBody key={lesson.id} lesson={lesson} done={isDone} way={way} back={back} covers={outline ? quizCovers(outline) : []} onDone={finished} onGuideStep={setGuideEnd} onActivity={clearNote} />
+
+      {helper}
 
       <div className="border-t border-line pt-3">
         <button type="button" onClick={() => setReporting(true)} className={`text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline ${TOUCH_MIN}`}>

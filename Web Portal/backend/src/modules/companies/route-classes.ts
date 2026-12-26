@@ -698,6 +698,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /training/settings': 'admin',
   // Training reports: administrators everyone, Training managers their companies, project managers their team (read-only).
   // Learning goals and reminders (26 Dec 2026): the person's own; the site's defaults (administrators); the time report.
+  // Learning Hub helper: whether it is on, and a question about the lessons the person can open (nothing is saved).
+  'GET /training/helper/status': 'own',
+  'POST /training/lessons/:id/ask': 'own',
   'GET /training/goal': 'own',
   'PUT /training/goal': 'own',
   'PUT /training/courses/:id/reminders': 'own',

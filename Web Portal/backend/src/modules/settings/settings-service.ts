@@ -114,6 +114,8 @@ export const SETTING_SCHEMAS = {
   // also need a chat model in AI Management).
   'aiFeature.translate': z.boolean(),
   'aiFeature.readFiles': z.boolean(),
+  // Learning Hub helper (26 Dec 2026): "Ask about this course" in a lesson, for staff (on by default; needs a chat model).
+  'aiFeature.courseHelper': z.boolean(),
   // AI for projects (lane B, Dec 2026): System Settings → AI Management → "AI for projects" — each feature on its own
   // switch (the first four on, the weekly notice off, until an administrator changes them; ai-projects-settings.ts).
   'aiProjects.status': z.boolean(),
@@ -262,7 +264,12 @@ export function createSettingsService({ settings }: SettingsServiceDeps) {
     return { translate: on('aiFeature.translate'), readFiles: on('aiFeature.readFiles') };
   }
 
-  return { aiFileFeatures, getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings };
+  /** Learning Hub helper: its switch (on unless an administrator turned it off; a broken value: on). */
+  async function courseHelperOn(): Promise<boolean> {
+    return (await settings.getAll()).find((s) => s.key === 'aiFeature.courseHelper')?.value !== false;
+  }
+
+  return { aiFileFeatures, courseHelperOn, getAll, get, set, getCarryForward, workingHours, dailyLimit, companyWeekStart, weeklySummaryEnabled, companySettings, meetingReminders, collectBrowserErrors, invitationDays, roomsEnabled, offlineSettings };
 }
 
 export type SettingsService = ReturnType<typeof createSettingsService>;

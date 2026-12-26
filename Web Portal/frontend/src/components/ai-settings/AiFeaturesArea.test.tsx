@@ -75,7 +75,7 @@ describe('AI Management → AI features (1.41.0: one area for every AI switch)',
   it('counts what is on in each group, and finds a switch by its name or what it does', async () => {
     renderIt();
     const daily = (await screen.findByRole('heading', { name: 'Daily work' })).closest('section')!;
-    expect(await within(daily).findByText('3 of 4 on')).toBeInTheDocument();
+    expect(await within(daily).findByText('4 of 5 on')).toBeInTheDocument();
     const search = screen.getByRole('searchbox', { name: 'Search AI features' });
     await userEvent.type(search, 'handwritten');
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Inbox to tasks']);

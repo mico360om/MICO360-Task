@@ -6,5 +6,11 @@
   "That quality check doesn’t exist.": "فحص الجودة هذا غير موجود.",
   "That answer doesn’t exist.": "هذه الإجابة غير موجودة.",
   "You can’t open that task, project or meeting any more.": "لم يعد بإمكانك فتح هذه المهمة أو المشروع أو الاجتماع.",
-  "Switch that model on first.": "شغّل هذا النموذج أولًا."
+  "Switch that model on first.": "شغّل هذا النموذج أولًا.",
+  "You can’t ask the helper in a quiz.": "لا يمكنك سؤال المساعد أثناء الاختبار.",
+  "You can only ask the helper in courses for staff.": "يمكنك سؤال المساعد في دورات الموظفين فقط.",
+  "The helper couldn’t answer this time. Please try again.": "تعذّر على المساعد الإجابة هذه المرة. حاول مرة أخرى.",
+  "This AI feature is turned off. An administrator can turn it on in System Settings → AI.": "هذه الميزة من ميزات الذكاء الاصطناعي متوقفة. يمكن للمسؤول تشغيلها من إعدادات النظام ← الذكاء الاصطناعي.",
+  "AI is not set up yet — an administrator needs to add a chat model in AI Management.": "لم يُجهَّز الذكاء الاصطناعي بعد — يحتاج المسؤول إلى إضافة نموذج محادثة في إدارة الذكاء الاصطناعي.",
+  "Write a question first.": "اكتب سؤالًا أولًا."
 }

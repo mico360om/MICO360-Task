@@ -271,8 +271,20 @@ export const SCHEDULE_REQUEST_SCHEMA: AnswerSchema = {
 
 export const MEETING_AI_SCHEMAS: AnswerSchema[] = [ACTION_ITEMS_SCHEMA, PREP_BRIEF_SCHEMA, SCHEDULE_REQUEST_SCHEMA];
 
+/** Learning Hub helper (26 Dec 2026): the answer with where the course says it, and the lessons picked by title. */
+export const COURSE_ANSWER_SCHEMA: AnswerSchema = {
+  name: 'course_answer',
+  schema: object({
+    found: { type: 'boolean', description: 'the lessons given say the answer' },
+    answer: str,
+    sources: { type: 'array', items: str, description: 'marks from the list, like L3.2' },
+    closest: { type: 'string', description: 'the mark of the nearest lesson, or empty' },
+  }),
+};
+export const COURSE_LESSONS_SCHEMA: AnswerSchema = { name: 'course_lessons', schema: object({ lessons: { type: 'array', items: str, description: 'marks from the list, best first' } }) };
+
 /** Every schema a feature sends (the size test reads them all). */
-export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA, STATUS_SCHEMA, PLAN_SCHEMA, ...MEETING_AI_SCHEMAS, ...DAILY_SCHEMAS];
+export const ANSWER_SCHEMAS: AnswerSchema[] = [TASK_SCHEMA, MEETING_SCHEMA, PRIORITY_SCHEMA, AGENDA_SCHEMA, MINUTES_SCHEMA, MICO_AI_ACTION_SCHEMA, ROOM_REQUEST_SCHEMA, ROOM_INSIGHTS_SCHEMA, TRANSLATION_SCHEMA, FILE_FACTS_SCHEMA, STATUS_SCHEMA, PLAN_SCHEMA, COURSE_ANSWER_SCHEMA, COURSE_LESSONS_SCHEMA, ...MEETING_AI_SCHEMAS, ...DAILY_SCHEMAS];
 
 /**
  * Safety net: does an answer fit the schema it was asked for? Read as the features read it (the first

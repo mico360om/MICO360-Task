@@ -624,6 +624,7 @@
     "components/training/CourseFinished.tsx",
     "components/training/CourseView.tsx",
     "components/training/DocumentLesson.tsx",
+    "components/training/CourseHelperPanel.tsx",
     "components/training/GuideLesson.tsx",
     "components/training/LearnLink.tsx",
     "components/training/LearningHubTabs.tsx",
