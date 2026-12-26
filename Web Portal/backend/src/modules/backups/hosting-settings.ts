@@ -1,5 +1,3 @@
-import { ENV_NAMES } from '../../config/env';
-
 /**
  * The hosting settings kept in a LOCKED backup copy (owner, 26 Dec 2026), so a lost server can be set up again: the
  * settings MICO360 Tasks reads (config/env.ts) that are set on this server, and nothing else of the server's
@@ -15,10 +13,13 @@ export const SETTINGS_ENTRY = 'hosting-settings.env';
 /** Left out: the key that locks the copies, and what only tests use. */
 const LEFT_OUT = new Set(['BACKUP_ENCRYPTION_KEY', 'TEST_DATABASE_URL', 'BACKUP_GOOGLE_TEST_BASE_URL', 'WEB_PUSH_TEST_HOSTS']);
 
-/** The settings a copy holds: those set (not blank) in `source`, in the order of config/env.ts. */
-export function hostingSettings(source: Record<string, string | undefined>): Array<[string, string]> {
+/**
+ * The settings a copy holds: those of `names` (config/env.ts ENV_NAMES) set, not blank, in `source`. The names are given,
+ * not imported: config/env.ts loads the current folder's .env, which the restore tool must not do.
+ */
+export function hostingSettings(names: readonly string[], source: Record<string, string | undefined>): Array<[string, string]> {
   const out: Array<[string, string]> = [];
-  for (const name of ENV_NAMES) {
+  for (const name of names) {
     const value = source[name];
     if (!LEFT_OUT.has(name) && typeof value === 'string' && value.trim() !== '') out.push([name, value]);
   }
@@ -28,14 +29,16 @@ export function hostingSettings(source: Record<string, string | undefined>): Arr
 /**
  * One setting as a line a settings file (.env) reads back exactly. Single quotes and backticks keep everything as it is,
  * line breaks included; double quotes would turn \n into a line break, so they are only for a value without a backslash.
- * A value no quote can hold is written in base64, in a comment that says so.
+ * A value no quote can hold (nor one ending in a backslash, which would escape the closing quote, nor one with a carriage
+ * return, which reading drops) is written in base64, in a comment that says so.
  */
 export function settingLine(name: string, value: string): string {
   if (/^[\w./:@,+=-]+$/.test(value)) return `${name}=${value}`;
-  if (!value.includes("'")) return `${name}='${value}'`;
-  if (!value.includes('`')) return `${name}=\`${value}\``;
-  if (!/["\\]/.test(value)) return `${name}="${value}"`;
-  return `# ${name} holds quotes this file can’t: its value in base64 is ${Buffer.from(value, 'utf8').toString('base64')}`;
+  const quotable = !value.endsWith('\\') && !value.includes('\r');
+  if (quotable && !value.includes("'")) return `${name}='${value}'`;
+  if (quotable && !value.includes('`')) return `${name}=\`${value}\``;
+  if (quotable && !/["\\]/.test(value)) return `${name}="${value}"`;
+  return `# ${name} holds characters this file can’t: its value in base64 is ${Buffer.from(value, 'utf8').toString('base64')}`;
 }
 
 export function hostingSettingsFile(settings: Array<[string, string]>, at: Date): Buffer {
