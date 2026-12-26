@@ -1,6 +1,6 @@
 # Managers and management reports + hosting settings in backups
 
-Date: 26 December 2026. Status: waiting for the owner's approval. Nothing is built.
+Date: 26 December 2026. Status: approved by the owner on 26 December 2026 ("Approve both, build them").
 
 ## Part 1: Company Managers build and send management reports
 
