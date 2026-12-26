@@ -17,15 +17,13 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 ### New features
 - **Management reports for company Managers:** a Manager builds the month’s report of their own companies, reads and edits the draft, asks the administrators to approve it with one press, and sends it once it is approved. The Manager gets a notice when it is approved. Approving, the “All companies” report, templates and who receives it stay with the administrators.
 - **Learning Hub — Ask about this course:** a question box under each lesson, for staff. It gives a short answer from that course’s lessons only, in English or Arabic, with links to the lesson and step it comes from. When the course doesn’t say, it says so and shows the closest lesson. It never appears in quizzes or the Client portal, it reads only lessons you can open, and your questions and the answers aren’t kept. Each question counts toward your AI limit. Administrators can switch it off in AI Management → AI features.
+- **Photos on the project page:** a new Photos tab shows the pictures attached to the project’s tasks and to its meetings’ notes, by day, each with its task or meeting and who added it. Filter by dates, tasks or meetings, and open a picture to look through them one after another. A meeting’s pictures show only to people who can open that meeting.
+- **A PDF of project photos for the client:** whoever runs the project ticks up to 60 pictures and makes a PDF with the project’s name, a title and the pictures by day. Pictures marked “Show to client” start ticked. Task, meeting and people names stay out unless you ask for them. Nothing is sent by itself.
 
 ### Improvements
 - **MICO AI knows the new management report rules:** it now explains that company Managers build and send their own companies’ management reports, and that an administrator approves them.
-
-### Improvements
 - Error Log: requests held up on the way to the site (a pause in the person's connection or at the hosting), while the site itself answered quickly, are now one Network row, "Requests were held up on the way", instead of a "Slow request" row for every address.
 - Error Log export: the file now says how long a slow page or click took, the connection used, and whether the server was busy with other work.
-- **Photos on the project page:** a new Photos tab shows the pictures attached to the project’s tasks and to its meetings’ notes, by day, each with its task or meeting and who added it. Filter by dates, tasks or meetings, and open a picture to look through them one after another. A meeting’s pictures show only to people who can open that meeting.
-- **A PDF of project photos for the client:** whoever runs the project ticks up to 60 pictures and makes a PDF with the project’s name, a title and the pictures by day. Pictures marked “Show to client” start ticked. Task, meeting and people names stay out unless you ask for them. Nothing is sent by itself.
 
 ### Security
 - **Backups keep the hosting settings and keys too, only in locked copies:** a copy locked with a backup key also holds the settings MICO360 Tasks uses, so a lost server can be set up again. The backup key itself is never inside a copy, a restore never changes the settings, and the website never shows them. Admin → Backups says for each copy whether they are included.
