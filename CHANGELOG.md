@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.56.3] - 2026-12-26
+
 ### Improvements
 - **Learning Hub — the last 11 lessons show the new videos too:** Getting started, Tasks, Kanban board, Projects, Calendar, Meetings start to finish, Chat, MICO AI, Reports and KPIs, Admin setup and Client portal. Only the video changes: words, progress and certificates stay. A video link pasted after this is kept.
 - **MICO AI:** administrators can ask how Backups work, and its answer about who can delete a task gives both conditions.
