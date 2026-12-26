@@ -372,6 +372,7 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   // that check an archived project themselves (POST /meetings, the task's assignee swap).
   'POST /projects/:id/ai/status': 'the Team update — a read, nothing in the project changes',
   'POST /projects/:id/ai/status.pdf': 'the Team update’s PDF — a read',
+  'POST /projects/:id/photos.pdf': 'the photos’ PDF — a read, as the project’s own PDF',
   'POST /projects/:id/ai/warnings/nudge': 'a notice asking for an update — nothing in the project changes',
   'POST /projects/:id/ai/warnings/meeting': 'made through POST /meetings, which refuses an archived project itself',
   'POST /projects/:id/ai/workload/apply': 'made through the task’s assignee swap, which the archive guard checks',

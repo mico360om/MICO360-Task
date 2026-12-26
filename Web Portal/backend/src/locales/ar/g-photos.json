@@ -1,0 +1,7 @@
+{
+  "Only the people who run this project can make this PDF.": "يمكن لمن يديرون هذا المشروع فقط إنشاء ملف PDF هذا.",
+  "Tick 1 to {max} pictures for the PDF, and keep its title under 120 characters.": "حدد من صورة واحدة إلى {max} صورة لملف PDF، واجعل عنوانه أقل من 120 حرفًا.",
+  "Your last photo PDF is still being made. Please wait for it to finish.": "ما زال ملف PDF الأخير للصور قيد الإنشاء. يُرجى الانتظار حتى يكتمل.",
+  "Some of the ticked pictures aren’t here any more. Reload the page and tick them again.": "بعض الصور المحددة لم تعد موجودة هنا. أعد تحميل الصفحة وحددها مرة أخرى.",
+  "None of the ticked pictures could be read. Please try again.": "تعذّرت قراءة أي من الصور المحددة. يُرجى المحاولة مرة أخرى."
+}
