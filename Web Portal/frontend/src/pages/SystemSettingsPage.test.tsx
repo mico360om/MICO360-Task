@@ -16,6 +16,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url: String(url), method: init?.method ?? 'GET' });
       if (String(url).endsWith('/tasks/carry-forward')) return json({ data: { carried: 3 } });
+      if (String(url).includes('/training/goal/settings')) return json({ data: { on: true, goalMinutes: 10, frequency: 'SMART', remindAt: '10:00' } });
       if (String(url).includes('/training/settings')) return json({ data: { tourOff: [], companies: [{ id: 'co-a', name: 'Alpha Co' }] } });
       return json({ data: [{ key: 'companyName', value: 'Contoso Engineering' }] });
     }),

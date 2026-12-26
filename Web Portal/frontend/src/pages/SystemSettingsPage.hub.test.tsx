@@ -22,6 +22,7 @@ beforeEach(() => {
     vi.fn(async (url: string) => {
       const u = String(url);
       for (const [part, body] of Object.entries(answers)) if (u.includes(part)) return json({ data: body });
+      if (u.includes('/training/goal/settings')) return json({ data: { on: true, goalMinutes: 10, frequency: 'SMART', remindAt: '10:00' } });
       if (u.includes('/training/settings')) return json({ data: { tourOff: [], companies: [{ id: 'co-a', name: 'Alpha Co' }] } });
       return json({ data: [] });
     }),

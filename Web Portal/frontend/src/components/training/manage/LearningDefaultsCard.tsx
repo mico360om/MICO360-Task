@@ -21,7 +21,8 @@ export function LearningDefaultsCard() {
       void qc.invalidateQueries({ queryKey: LEARNING_KEY });
     },
   });
-  const s = q.data;
+  // An answer that can't be read shows the card's own problem; it never takes System Settings down.
+  const s = q.data && FREQUENCY_WORDS[q.data.frequency] ? q.data : undefined;
   const off = save.isPending || !s?.on;
   return (
     <section aria-labelledby={ids.title} className="card card-pad h-full min-w-0">
@@ -34,7 +35,7 @@ export function LearningDefaultsCard() {
           <Notice>{t('Couldn’t save that change. {problem}', { problem: problemText(save.error) })}</Notice>
         </div>
       ) : null}
-      {q.isError ? (
+      {q.isError || (q.data && !s) ? (
         <LoadError what={t('the learning goal')} onRetry={() => void q.refetch()} />
       ) : !s ? (
         <div className="skeleton h-40 rounded-xl" role="status" aria-label={t('Loading the learning goal')} />
