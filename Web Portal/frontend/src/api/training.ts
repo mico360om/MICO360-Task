@@ -954,8 +954,9 @@ export function trainingApi(client: ApiClient) {
     revoke: (id: string, reason: string) => data(client.post<{ data: CertificateRef }>(`/training/manage/certificates/${enc(id)}/revoke`, { reason })),
     report: (q: ReportQuery) => data(client.get<{ data: TrainingReport }>(`/training/reports${qs({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates })}`)),
     quizReport: (lessonId: string) => data(client.get<{ data: QuizReport }>(`/training/reports/quiz/${enc(lessonId)}`)),
-    reportFile: (q: ReportQuery, format: 'xlsx' | 'pdf') =>
-      client.getBlob(`/training/reports/export.${format}${qs({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates })}`),
+    /** `time`: the Learning time section's own dates. */
+    reportFile: (q: ReportQuery, format: 'xlsx' | 'pdf', time?: { from: string; to: string }) =>
+      client.getBlob(`/training/reports/export.${format}${qs({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates, timeFrom: time?.from || undefined, timeTo: time?.to || undefined })}`),
     settings: () => data(client.get<{ data: TrainingSettings }>('/training/settings')),
     saveSettings: (s: { tourOff: string[] }) => data(client.put<{ data: TrainingSettings }>('/training/settings', s)),
   };

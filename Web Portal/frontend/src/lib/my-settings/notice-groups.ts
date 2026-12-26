@@ -17,7 +17,7 @@ export const NOTICE_GROUPS: readonly NoticeGroup[] = [
   { id: 'talk', label: msg('Comments & @mentions'), keys: ['mentions', 'comments'] },
   { id: 'approvals', label: msg('Approvals & escalations'), keys: ['approvals', 'approvalWaiting', 'escalation', 'escalationAdmin', 'monthlyReports'] },
   { id: 'meetings', label: msg('Meetings'), keys: ['meetings'] },
-  { id: 'people', label: msg('Training, appreciation & birthdays'), keys: ['training', 'appreciation', 'birthdayGreeting', 'birthdays', 'profileReminders'] },
+  { id: 'people', label: msg('Training, appreciation & birthdays'), keys: ['training', 'appreciation', 'birthdayGreeting', 'birthdays', 'profileReminders', 'learning'] },
   { id: 'system', label: msg('System'), keys: ['system'] },
 ];
 const OTHER: NoticeGroup = { id: 'other', label: msg('Other'), keys: [] };

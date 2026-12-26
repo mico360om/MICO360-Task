@@ -45,6 +45,8 @@ export const POLICY_KINDS = [
   'monthlyReports',
   // Complete your profile (21 Dec 2026): what is still missing from the person's own profile (bell; push off by default).
   'profileReminders',
+  // Learning goals and reminders (26 Dec 2026): reminders to go on with a course and well-done messages (bell and push).
+  'learning',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 
@@ -77,6 +79,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   birthdays: ['BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK'],
   monthlyReports: ['MONTHLY_REPORT_OPEN', 'MONTHLY_REPORT_DUE', 'MONTHLY_REPORT_OVERDUE', 'MONTHLY_REPORT_SUBMITTED', 'MONTHLY_REPORT_REVIEW_WAITING', 'MONTHLY_REPORT_RETURNED', 'MONTHLY_REPORT_APPROVED', 'MONTHLY_REPORT_REOPENED', 'MANAGEMENT_REPORT_READY', 'MANAGEMENT_REPORT_APPROVAL'],
   profileReminders: ['PROFILE_REMINDER'],
+  learning: ['LEARNING_REMINDER', 'LEARNING_WELL_DONE'],
 };
 
 /**
@@ -93,6 +96,9 @@ export type ReminderKind = (typeof REMINDER_KINDS)[number];
 // Birthdays: the daily list of colleagues' birthdays is never emailed (no daily email to the whole company).
 // Profile reminders: the bell only (owner: no emails and no texts).
 export const NO_EMAIL_CHANNEL: readonly PolicyKind[] = ['meetings', 'birthdays', 'profileReminders'];
+
+/** Kinds nobody can make required: each person's Off always means off (learning reminders, owner 26 Dec 2026). */
+export const NEVER_REQUIRED: readonly PolicyKind[] = ['learning'];
 
 const KIND_OF_TYPE = new Map<string, PolicyKind>(POLICY_KINDS.flatMap((k) => KIND_TYPES[k].map((t) => [t, k] as const)));
 
@@ -189,7 +195,7 @@ export function normalizePolicy(input: unknown): NotificationPolicy {
   const userIds = Array.isArray(esc.userIds) ? [...new Set(esc.userIds.filter((u): u is string => typeof u === 'string' && u.length > 0 && u.length <= 64))].slice(0, 50) : [];
   return {
     remindersOn: Object.fromEntries(REMINDER_KINDS.map((k) => [k, bool(on[k], true)])) as Record<ReminderKind, boolean>,
-    required: Array.isArray(raw.required) ? POLICY_KINDS.filter((k) => (raw.required as unknown[]).includes(k)) : [...d.required],
+    required: Array.isArray(raw.required) ? POLICY_KINDS.filter((k) => (raw.required as unknown[]).includes(k) && !NEVER_REQUIRED.includes(k)) : [...d.required],
     escalation: { step1Days: days(esc.step1Days, d.escalation.step1Days), step2Days: days(esc.step2Days, d.escalation.step2Days), admins: bool(esc.admins, true), userIds },
     approvals: { step1Days: days(apr.step1Days, d.approvals.step1Days), step2Days: days(apr.step2Days, d.approvals.step2Days) },
     inactivity: { assigneeDays, managerDays: Math.max(assigneeDays, days(idle.managerDays, d.inactivity.managerDays)) },

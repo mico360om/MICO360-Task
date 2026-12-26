@@ -192,6 +192,8 @@ import { registerManagementRoutes, type ManagementRouteDeps } from './modules/ma
 import { registerKpiRoutes, type KpiRouteDeps } from './modules/kpis/kpi-routes';
 import { registerPagePdfRoutes } from './modules/page-pdfs/page-pdf-routes';
 import { registerTraining, type TrainingRoutesBundle } from './modules/training/training-wiring';
+import { registerLearningRoutes } from './modules/learning/learning-routes';
+import type { LearningService } from './modules/learning/learning-service';
 import { registerAppreciationRoutes, type AppreciationRouteDeps } from './modules/appreciations/appreciation-routes';
 import { registerBackupRoutes, type BackupRouteDeps } from './modules/backups/backup-routes';
 import { RESTORE_STATUS_PATH, registerMaintenance, type Maintenance, type PublicRestoreStatus } from './lib/maintenance';
@@ -649,6 +651,8 @@ export interface AppDeps extends AuthRouteDeps {
   aiProjects?: Omit<AiProjectsRouteDeps, 'guard' | 'canViewProject' | 'canManageProject' | 'pdfBrand'>;
   /** Training Center (owner, 11 Nov 2026): My training, the Client portal's Help & training, the Training Center, reports. */
   training?: TrainingRoutesBundle;
+  /** Learning goals and reminders (owner, 26 Dec 2026): /training/goal, learning time, its report. */
+  learning?: LearningService;
   /** Employee Appreciation (1.24.0): the person's own appreciations and the Appreciations page (rules in the service). */
   appreciations?: Omit<AppreciationRouteDeps, 'guard'> & { timeZone: string };
   /** System Settings → Backups: the copies, "Back up now", downloads and Google Drive (administrators only). */
@@ -1902,6 +1906,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       // Training Center: staff learning (/training/*), the public certificate check, the portal's Help & training
       // (/portal/training/*), the Training Center (manage) and its reports — every rule checked by the services.
       if (deps.training) await registerTraining(api, { ...deps.training, guard });
+      if (deps.learning) await registerLearningRoutes(api, { service: deps.learning, guard });
       // Employee Appreciation (1.24.0): staff only (the route table refuses a client); who manages is the service's rule.
       if (deps.appreciations) await registerAppreciationRoutes(api, { ...deps.appreciations, guard });
       // 1.23: Settings → Microsoft Teams and Make Teams link (staff only; the meeting's own view and edit rules).

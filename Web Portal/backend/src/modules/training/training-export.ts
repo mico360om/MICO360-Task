@@ -14,6 +14,7 @@ import { isolate } from '../../lib/pdf-text';
 import { zonedDayKey } from '../../lib/due-date';
 import { resolveBrand } from '../email/brand';
 import type { ReportBy, ReportRow, TrainingReport } from './training-types';
+import type { LearningTimeReport } from '../learning/learning-service';
 
 export interface ReportFileMeta {
   generatedBy: string | null;
@@ -24,6 +25,8 @@ export interface ReportFileMeta {
   company?: { companyName: string | null; logo: Buffer | null } | null;
   /** The downloader's language (default English). */
   lang?: Lang;
+  /** Learning time (26 Dec 2026): its own dates, one row per person. */
+  time?: LearningTimeReport | null;
 }
 
 /** The words of the file being built (set at the start of each builder, which run synchronously). */
@@ -63,6 +66,10 @@ const datesLine = (r: Pick<TrainingReport, 'dates'>) => (r.dates === 'finished' 
 const QUIZ_DATES_XLSX = 'Quiz results: by the day they were handed in';
 const QUIZ_DATES_PDF = 'Quiz results count the day each quiz was handed in.';
 const lastSeen = (iso: string | null, timeZone: string) => (iso ? day(zonedDayKey(new Date(iso), timeZone)) : '—');
+
+/** "Learned 1 Dec 2026 – 26 Dec 2026. Time is counted since 26 Dec 2026." */
+const timeLine = (r: LearningTimeReport) => `${t('Learned from {from} to {to}.', { from: day(r.from), to: day(r.to) })}${r.since ? ` ${t('Time is counted since {day}.', { day: day(r.since) })}` : ''}`;
+const wholeMinutes = (seconds: number) => Math.floor(seconds / 60);
 
 /** The report as an Excel workbook: Summary, Overdue, Certificates expiring, Quizzes. */
 export function buildTrainingReportXlsx(r: TrainingReport, meta: ReportFileMeta): Buffer {
@@ -131,6 +138,15 @@ export function buildTrainingReportXlsx(r: TrainingReport, meta: ReportFileMeta)
         rows: r.learners.map((l): XlsxValue[] => [l.name, l.modulesDone, l.modulesRequired, l.lastActivityAt ? { date: wallClock(new Date(l.lastActivityAt), meta.timeZone) } : null, l.certificate?.code ?? '']),
       },
     );
+  }
+  if (meta.time) {
+    sheets.push({
+      name: t('Learning time'),
+      title: t('Learning time'),
+      notes: [t(SCOPE_LABEL[meta.time.scope]), timeLine(meta.time), printed(now, meta.timeZone, meta.generatedBy, false)],
+      columns: [{ header: t('Name') }, { header: t('Minutes'), kind: 'integer' }, { header: t('Days learned'), kind: 'integer' }, { header: t('Days goal met'), kind: 'integer' }, { header: t('Last learned'), kind: 'date' }],
+      rows: meta.time.rows.map((p): XlsxValue[] => [p.name, wholeMinutes(p.seconds), p.daysLearned, p.goalDays, p.lastLearnedDay ? { date: p.lastLearnedDay } : null]),
+    });
   }
   return buildXlsx(sheets, { title: t(TITLE), brand: BRAND, ...(AR() ? { lang: 'ar' as const } : {}) }, now);
 }
@@ -222,6 +238,16 @@ export function buildTrainingReportPdf(r: TrainingReport, meta: ReportFileMeta):
       [{ header: t('Name') }, { header: t('Modules'), align: 'right', nowrap: true }, { header: t('Last activity'), nowrap: true }, { header: t('Certificate'), nowrap: true }],
       r.learners.map((l) => [l.name, t('{done} of {count}', { done: l.modulesDone, count: l.modulesRequired }), lastSeen(l.lastActivityAt, meta.timeZone), l.certificate?.code ?? '—']),
       t('Nobody has this course yet.'),
+    );
+  }
+  if (meta.time) {
+    tableOrNote(
+      doc,
+      t('Learning time'),
+      [{ header: t('Name') }, { header: t('Minutes'), align: 'right', nowrap: true }, { header: t('Days learned'), align: 'right', nowrap: true }, { header: t('Days goal met'), align: 'right', nowrap: true }, { header: t('Last learned'), nowrap: true }],
+      meta.time.rows.map((p) => [p.name, String(wholeMinutes(p.seconds)), String(p.daysLearned), String(p.goalDays), p.lastLearnedDay ? day(p.lastLearnedDay) : '—']),
+      t('No learning time in this period.'),
+      timeLine(meta.time),
     );
   }
   return doc.build();

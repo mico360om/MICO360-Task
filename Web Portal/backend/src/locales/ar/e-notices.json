@@ -557,5 +557,66 @@
   "Please add your birthday 🎂": "يرجى إضافة تاريخ ميلادك 🎂",
   "Your colleagues would like to wish you well on the day. The day and month are enough, and you choose whether they are told.": "يودّ زملاؤك تهنئتك في يومك. يكفي اليوم والشهر، وأنت تختار إن كانوا سيُخبَرون.",
   "Management report waiting for approval: {target} — {month} {year}": "تقرير الإدارة بانتظار الاعتماد: {target} — {month} {year}",
-  "The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.": "حان موعد إرسال تقرير الإدارة الخاص بـ {target} عن {month} {year}، لكنه لم يُعتمد بعد. سيُرسل تلقائيًا بعد أن يعتمده أحد المسؤولين."
+  "The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.": "حان موعد إرسال تقرير الإدارة الخاص بـ {target} عن {month} {year}، لكنه لم يُعتمد بعد. سيُرسل تلقائيًا بعد أن يعتمده أحد المسؤولين.",
+  "Continue learning: {course}": "واصل التعلّم: {course}",
+  "Well done: {course}": "أحسنت: {course}",
+  "You have finished a quarter of the course.": "أنهيت ربع الدورة.",
+  "You are halfway through. Keep going.": "وصلت إلى منتصف الدورة. واصل.",
+  "You are three quarters through. The finish is close.": "أنهيت ثلاثة أرباع الدورة. اقتربت النهاية.",
+  "You are {percent}% through.": "أنهيت {percent}% من الدورة.",
+  "A few minutes a day is enough to finish it.": "بضع دقائق يوميًا تكفي لإنهائها.",
+  "It has been {count} days. You are {percent}% through.": {
+    "zero": "مضى {count} يوم. أنهيت {percent}% من الدورة.",
+    "one": "مضى يوم واحد. أنهيت {percent}% من الدورة.",
+    "two": "مضى يومان. أنهيت {percent}% من الدورة.",
+    "few": "مضت {count} أيام. أنهيت {percent}% من الدورة.",
+    "many": "مضى {count} يومًا. أنهيت {percent}% من الدورة.",
+    "other": "مضى {count} يوم. أنهيت {percent}% من الدورة."
+  },
+  "You learned for {weekMinutes} min last week and are {percent}% through.": "تعلّمت {weekMinutes} دقيقة الأسبوع الماضي وأنهيت {percent}% من الدورة.",
+  "1 changed lesson to review.": "درس معدّل واحد للمراجعة.",
+  "{count} changed lessons to review.": {
+    "zero": "{count} درس معدّل للمراجعة.",
+    "one": "درس معدّل واحد للمراجعة.",
+    "two": "درسان معدّلان للمراجعة.",
+    "few": "{count} دروس معدّلة للمراجعة.",
+    "many": "{count} درسًا معدّلًا للمراجعة.",
+    "other": "{count} درس معدّل للمراجعة."
+  },
+  "You are {percent}% through. Next: {lesson} ({minutes} min).": "أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+  "A few minutes a day is enough to finish it. Next: {lesson} ({minutes} min).": "بضع دقائق يوميًا تكفي لإنهائها. التالي: {lesson} ({minutes} د).",
+  "It has been {count} days. You are {percent}% through. Next: {lesson} ({minutes} min).": {
+    "zero": "مضى {count} يوم. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+    "one": "مضى يوم واحد. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+    "two": "مضى يومان. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+    "few": "مضت {count} أيام. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+    "many": "مضى {count} يومًا. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+    "other": "مضى {count} يوم. أنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د)."
+  },
+  "You learned for {weekMinutes} min last week and are {percent}% through. Next: {lesson} ({minutes} min).": "تعلّمت {weekMinutes} دقيقة الأسبوع الماضي وأنهيت {percent}% من الدورة. التالي: {lesson} ({minutes} د).",
+  "1 changed lesson to review. Next: {lesson} ({minutes} min).": "درس معدّل واحد للمراجعة. التالي: {lesson} ({minutes} د).",
+  "{count} changed lessons to review. Next: {lesson} ({minutes} min).": {
+    "zero": "{count} درس معدّل للمراجعة. التالي: {lesson} ({minutes} د).",
+    "one": "درس معدّل واحد للمراجعة. التالي: {lesson} ({minutes} د).",
+    "two": "درسان معدّلان للمراجعة. التالي: {lesson} ({minutes} د).",
+    "few": "{count} دروس معدّلة للمراجعة. التالي: {lesson} ({minutes} د).",
+    "many": "{count} درسًا معدّلًا للمراجعة. التالي: {lesson} ({minutes} د).",
+    "other": "{count} درس معدّل للمراجعة. التالي: {lesson} ({minutes} د)."
+  },
+  "Well done: {count} working days in a row": {
+    "zero": "أحسنت: {count} يوم عمل متتالٍ",
+    "one": "أحسنت: يوم عمل واحد",
+    "two": "أحسنت: يوما عمل متتاليان",
+    "few": "أحسنت: {count} أيام عمل متتالية",
+    "many": "أحسنت: {count} يوم عمل متتاليًا",
+    "other": "أحسنت: {count} يوم عمل متتالٍ"
+  },
+  "You met your daily learning goal {count} working days in a row.": {
+    "zero": "حقّقت هدف التعلّم اليومي: {count} يوم عمل متتالٍ.",
+    "one": "حقّقت هدف التعلّم اليومي: يوم عمل واحد.",
+    "two": "حقّقت هدف التعلّم اليومي: يوما عمل متتاليان.",
+    "few": "حقّقت هدف التعلّم اليومي: {count} أيام عمل متتالية.",
+    "many": "حقّقت هدف التعلّم اليومي: {count} يوم عمل متتاليًا.",
+    "other": "حقّقت هدف التعلّم اليومي: {count} يوم عمل متتالٍ."
+  }
 }

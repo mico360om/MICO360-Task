@@ -697,6 +697,14 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /training/settings': 'admin',
   'PUT /training/settings': 'admin',
   // Training reports: administrators everyone, Training managers their companies, project managers their team (read-only).
+  // Learning goals and reminders (26 Dec 2026): the person's own; the site's defaults (administrators); the time report.
+  'GET /training/goal': 'own',
+  'PUT /training/goal': 'own',
+  'PUT /training/courses/:id/reminders': 'own',
+  'POST /training/lessons/:id/time': 'own',
+  'GET /training/goal/settings': 'admin',
+  'PUT /training/goal/settings': 'admin',
+  'GET /training/reports/time': 'people',
   'GET /training/reports': 'people',
   'GET /training/reports/quiz/:lessonId': 'people',
   'GET /training/reports/export.xlsx': 'people',

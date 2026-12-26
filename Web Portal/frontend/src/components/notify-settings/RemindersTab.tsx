@@ -49,7 +49,8 @@ function KindsPanel({ companyId, data }: TabProps) {
         <legend className="mb-1 text-sm font-medium text-ink">{t('Required for everyone')}</legend>
         <p className="mb-3 text-xs text-ink-2">{t('People can’t turn off the in-app notice or the phone push of these (email stays their choice; quiet hours and Pause still hold the push).')}</p>
         <div className="grid gap-2 sm:grid-cols-2">
-          {POLICY_KINDS.map((k) => (
+          {/* Learning reminders can't be made required: each person's Off always means off. */}
+          {POLICY_KINDS.filter((k) => k !== 'learning').map((k) => (
             <label key={k} className="flex cursor-pointer items-center gap-2 text-sm text-ink touch-wide:min-h-11">
               <input
                 type="checkbox"

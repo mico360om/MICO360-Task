@@ -4,6 +4,7 @@ import { downloadBlob, fileNameOf } from '../../lib/download';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { Button } from '../ui/Button';
 import { useLearner } from './learner';
+import { documentOpened } from './lesson-time';
 import { DownloadIcon, TOUCH_MIN, sizeText, trainingProblem, useBlobUrl } from './training-ui';
 import { t } from '../../lib/i18n';
 
@@ -51,6 +52,7 @@ export function DocumentLesson({ lesson }: { lesson: LessonView }) {
 
   // A window opened at once (a phone's browser would block one opened after the download), then given the file.
   const openFull = async () => {
+    documentOpened();
     const win = window.open('', '_blank');
     setBusy('open');
     setError(null);

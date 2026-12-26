@@ -12,6 +12,7 @@ import { loadStates } from './training-read';
 import { aggregateReport, quizQuestionStats, type ReportEnrolment, type ReportPerson } from './training-reports';
 import type { Paper, StoredQuestion } from './training-quiz';
 import { buildTrainingReportPdf, buildTrainingReportXlsx, trainingReportFileName } from './training-export';
+import type { LearningTimeReport } from '../learning/learning-service';
 import { REPORT_BY, REPORT_DATES, type QuestionKind, type QuizReport, type ModuleLearnerRow, type ModuleReportRow, type ReportBy, type ReportDates, type TrainingReport } from './training-types';
 
 /**
@@ -121,6 +122,8 @@ function chunks<T>(list: readonly T[], size = 300): T[][] {
 
 export function createTrainingReports(ctx: TrainingContext) {
   const { prisma } = ctx;
+  // Learning time in the files (26 Dec 2026), given by server.ts once the learning module is made.
+  let learningTime: ((viewerId: string, q: { from?: unknown; to?: unknown }) => Promise<LearningTimeReport>) | null = null;
 
   /** The viewer and their scope (403 for anyone without one). */
   async function viewerOf(viewerId: string): Promise<{ viewer: PersonRecord; scope: ReportScope }> {
@@ -357,7 +360,9 @@ export function createTrainingReports(ctx: TrainingContext) {
     const courseTitle = q.courseId ? ((await prisma.trainingCourse.findUnique({ where: { id: q.courseId }, select: { title: true } }))?.title ?? null) : null;
     const now = ctx.clock();
     const company = format === 'pdf' && ctx.pdfBrand ? await ctx.pdfBrand(viewer.primaryCompanyId).catch(() => null) : null;
-    const meta = { generatedBy, timeZone: ctx.timeZone, now, filters: reportFilterLines(q, courseTitle, lang), company, lang };
+    const own = (raw ?? {}) as { timeFrom?: unknown; timeTo?: unknown };
+    const time = learningTime ? await learningTime(viewerId, { from: own.timeFrom, to: own.timeTo }) : null;
+    const meta = { generatedBy, timeZone: ctx.timeZone, now, filters: reportFilterLines(q, courseTitle, lang), company, lang, time };
     const fileName = trainingReportFileName(r, format, ctx.today());
     return format === 'xlsx'
       ? { body: buildTrainingReportXlsx(r, meta), fileName, contentType: XLSX_CONTENT_TYPE }
@@ -370,7 +375,15 @@ export function createTrainingReports(ctx: TrainingContext) {
     return { scope: viewer && viewer.active ? reportScope(viewer) : null };
   }
 
-  return { report, quizReport, exportFile, access };
+  return {
+    report,
+    quizReport,
+    exportFile,
+    access,
+    withLearningTime: (fn: NonNullable<typeof learningTime>) => {
+      learningTime = fn;
+    },
+  };
 }
 
 export type TrainingReports = ReturnType<typeof createTrainingReports>;

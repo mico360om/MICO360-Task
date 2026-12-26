@@ -4821,3 +4821,59 @@ model StorageUsageDay {
 
   @@map("storage_usage_days")
 }
+
+// ── Learning goals and reminders (owner, 26 Dec 2026): additive tables only; staff only ─────────
+/// A person's own choices (null: the site's default) and what the reminders remember about them.
+model LearningPerson {
+  userId          String    @id @db.VarChar(191)
+  goalMinutes     Int?
+  goalOff         Boolean   @default(false)
+  /// 'SMART' | 'DAILY' | 'WEEKLY' | 'OFF'
+  frequency       String?   @db.VarChar(8)
+  /// 'HH:MM', company time
+  remindAt        String?   @db.VarChar(5)
+  wellDone        Boolean   @default(true)
+  /// Course ids whose reminders are stopped.
+  mutedCourses    Json?
+  /// The last time report from any tab or device (two at once count once).
+  lastBeatAt      DateTime?
+  lastReminderDay String?   @db.VarChar(10)
+  unanswered      Int       @default(0)
+  lastNoticeDay   String?   @db.VarChar(10)
+
+  @@map("learning_people")
+}
+
+/// Learning time on one day ('YYYY-MM-DD', site zone) and the goal that day (null: turned off).
+model LearningDay {
+  userId      String @db.VarChar(191)
+  day         String @db.VarChar(10)
+  seconds     Int    @default(0)
+  goalMinutes Int?
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("learning_days")
+}
+
+model LearningCourseDay {
+  userId   String @db.VarChar(191)
+  courseId String @db.VarChar(191)
+  day      String @db.VarChar(10)
+  seconds  Int    @default(0)
+
+  @@id([userId, courseId, day])
+  @@map("learning_course_days")
+}
+
+/// A milestone told once ever. scope: a course id, or 'streak:<first day>'. state: SENT | DROPPED | RECORDED.
+model LearningMilestone {
+  userId    String   @db.VarChar(191)
+  scope     String   @db.VarChar(80)
+  step      Int
+  state     String   @db.VarChar(10)
+  createdAt DateTime @default(now())
+
+  @@id([userId, scope, step])
+  @@map("learning_milestones")
+}

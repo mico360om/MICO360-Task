@@ -26,6 +26,11 @@ export function notificationTarget(n: Pick<ApiNotification, 'entityType' | 'enti
   if (type === 'management') return { kind: 'path', to: '/management' };
   // Training Center: a course (due, overdue, a certificate expiring, an answer), several courses assigned (My
   // training), an overdue escalation (the Training Center's reports) and a question or "outdated" report (its feedback).
+  // Learning reminders (26 Dec 2026): straight to the lesson ('<course>:<lesson>').
+  if (type === 'training-lesson' && n.entityId?.includes(':')) {
+    const [course, lesson] = n.entityId.split(':');
+    return { kind: 'path', to: `/training/courses/${encodeURIComponent(course!)}/lessons/${encodeURIComponent(lesson!)}` };
+  }
   if (type === 'training-course' && n.entityId) return { kind: 'path', to: `/training/courses/${encodeURIComponent(n.entityId)}` };
   if (type === 'training-course' || type === 'training-my') return { kind: 'path', to: '/training' };
   if (type === 'training-overdue') return { kind: 'path', to: '/training/manage?tab=reports' };

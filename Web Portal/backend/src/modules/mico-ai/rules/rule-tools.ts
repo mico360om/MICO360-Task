@@ -89,6 +89,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   birthdays: 'the daily list of colleagues’ birthdays (people close to you; everyone in a company that chose to tell the whole company), and an administrator’s request to add your own',
   monthlyReports: 'a monthly report notice: a report opened, due, overdue, submitted, waiting for your review, returned, approved or reopened, or a management report ready, or (administrators) waiting for approval before it can be sent',
   profileReminders: 'your own profile is missing something (name, designation, mobile number, photo or birthday): in the bell only, first after 3 days, then weekly on a working day until it is complete; nothing is ever blocked because of it',
+  learning: 'a reminder to go on with a course you were given or started, or a well-done message: at most one a day, never on a day off, in quiet hours or during Pause; you choose the goal, how often and the time, and an administrator cannot make it required',
 };
 const OTHER_TYPES: Record<string, string> = {
   CHAT_MESSAGE: 'a direct chat message to you',

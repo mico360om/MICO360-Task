@@ -3,6 +3,7 @@ import Player from '@vimeo/player';
 import type { LessonDone, LessonView } from '../../api/training';
 import { Button } from '../ui/Button';
 import { useLearner } from './learner';
+import { videoMoved } from './lesson-time';
 import { TOUCH_MIN, TickIcon, trainingProblem } from './training-ui';
 import { WatchTracker, YOUTUBE_ORIGIN, YT_ENDED, readYouTubeMessage, vimeoSrc, youtubeListening, youtubeSubscribe, youtubeSrc } from './video-watch';
 import { t as tx } from '../../lib/i18n';
@@ -71,8 +72,12 @@ export function VideoLesson({ lesson, onDone }: { lesson: LessonView; onDone: (d
   saveRef.current = save;
 
   /** A time report from either player. */
+  const lastPlace = useRef<number | null>(null);
   const report = (current: number | undefined, duration?: number) => {
     setHeard(true);
+    // Learning time counts while the video moves on (a paused player reports the same place).
+    if (current !== undefined && lastPlace.current !== null && current !== lastPlace.current) videoMoved();
+    if (current !== undefined) lastPlace.current = current;
     tracker.current.update(current, duration);
     setPct(tracker.current.pct);
     saveRef.current();

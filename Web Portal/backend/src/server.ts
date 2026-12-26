@@ -149,6 +149,10 @@ import { createPrismaUserRepository as createPrismaUserMgmtRepository } from './
 import { createNotificationService } from './modules/notifications/notification-service';
 import { createKpisFromPrisma } from './modules/kpis/kpi-wiring';
 import { createTrainingFromPrisma } from './modules/training/training-wiring';
+import { createPrismaLearningStore } from './modules/learning/prisma-learning-store';
+import { createLearningService } from './modules/learning/learning-service';
+import { createLearningSweep } from './modules/learning/learning-sweep';
+import { unfinishedCourses } from './modules/learning/learning-courses';
 import { createAppreciationService } from './modules/appreciations/appreciation-service';
 import { createTrainingFileStore, trainingFilesDirFor } from './modules/training/training-files';
 import { releaseOf, stampDueChange, type StampDeps } from './modules/kpis/kpi-stamps';
@@ -4045,6 +4049,40 @@ async function main(): Promise<void> {
   const profileSweepMs = birthdayTestEnv('PROFILE_SWEEP_MS');
   jobs.every(profileSweepMs || 15 * 60_000, runProfileReminders, { firstAfterMs: profileSweepMs || 3 * 60_000 });
 
+  // Learning goals and reminders (owner, 26 Dec 2026): staff learning time against a daily goal, and at most one learning
+  // notice a person a day (a reminder or a well-done), never on a day off, in quiet hours or during Pause. Checked every
+  // 15 minutes on one instance; the first run after the update only remembers. LEARNING_CLOCK_OFFSET_MS and
+  // LEARNING_SWEEP_MS are for a TEST server only.
+  const learningStore = createPrismaLearningStore(prisma, companyTz);
+  const learningPerson = async (id: string, now: Date) => {
+    const [{ ctx, rules }, prefs] = await Promise.all([notifyWiring.contextFor(id, now), profilePreferences.get(id)]);
+    return { ctx, prefs, weekStart: rules.weekStart };
+  };
+  const learning = createLearningService({
+    ctx: training.ctx,
+    store: learningStore,
+    person: learningPerson,
+    audit: (e) => auditService.record({ userId: e.userId, ip: e.ip, module: 'training', action: e.action, entityId: e.entityId, oldValue: e.oldValue ?? null, newValue: e.newValue ?? null }).then(() => {}),
+  });
+  training.reports.withLearningTime(learning.timeReport);
+  const learningClockOffset = birthdayTestEnv('LEARNING_CLOCK_OFFSET_MS');
+  const learningSweep = createLearningSweep({
+    store: learningStore,
+    unfinished: () => unfinishedCourses(training.ctx, learningStore.courseSeconds),
+    person: learningPerson,
+    notify: (n) => notificationService.notify(n),
+    zone: companyTz,
+    now: () => new Date(Date.now() + learningClockOffset),
+    stopping: () => jobs.stopping,
+    logger: logger.job('learning-reminders'),
+  });
+  const runLearningReminders = () =>
+    runExclusive(jobLock, 'learning-reminders', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await learningSweep.run();
+    }).catch(sweepFailed('learning-reminders', 'learning reminders'));
+  const learningSweepMs = birthdayTestEnv('LEARNING_SWEEP_MS');
+  jobs.every(learningSweepMs || 15 * 60_000, runLearningReminders, { firstAfterMs: learningSweepMs || 5 * 60_000 });
+
   // Monthly reports (owner, 20 Dec 2026; design §7): the administrators' setup — templates, assignments and each
   // consolidated report's settings. "This month" is the site's (COMPANY_TIMEZONE). MONTHLY_REPORTS_CLOCK_OFFSET_MS
   // is for a TEST server only (ignored in production).
@@ -4363,6 +4401,7 @@ async function main(): Promise<void> {
     birthdays: birthdayService,
     birthdayAdmin,
     profileSetup,
+    learning,
     monthlyReports: { setup: monthlyReportSetup, reports: monthlyReports, management: monthlyManagement },
     // Data policy (12 Dec 2026): "Remove personal data…" — their tasks are indexed again under the new name.
     personalDataRemover: createPersonalDataRemover({

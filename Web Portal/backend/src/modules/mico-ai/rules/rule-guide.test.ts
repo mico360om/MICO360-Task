@@ -155,7 +155,7 @@ describe('the rule guide follows the code (drift)', () => {
   });
 
   it('notifications: the kinds, the required defaults, the escalation days and Pause', () => {
-    expect(POLICY_KINDS).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart', 'birthdayGreeting', 'birthdays', 'monthlyReports', 'profileReminders']);
+    expect(POLICY_KINDS).toEqual(['assigned', 'dueSoon', 'reminders', 'overdue', 'escalation', 'escalationAdmin', 'approvals', 'approvalWaiting', 'inactivity', 'mentions', 'comments', 'status', 'projectAdded', 'meetings', 'training', 'appreciation', 'readyToStart', 'birthdayGreeting', 'birthdays', 'monthlyReports', 'profileReminders', 'learning']);
     expect(en('notifications')).toContain(`${POLICY_KINDS.length} kinds`);
     expect(en('notification-company-rules')).toContain(DEFAULT_POLICY.required.join(', '));
     const e = en('escalation');

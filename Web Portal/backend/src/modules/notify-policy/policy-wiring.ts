@@ -338,6 +338,11 @@ export function createNoticeEmails(deps: {
     if (entityType === 'birthdays') return `${base}/birthdays`;
     // Complete your profile (21 Dec 2026): the Dashboard, with the guide open.
     if (entityType === 'profile-setup') return `${base}/dashboard?complete-profile=1`;
+    // Learning reminders (26 Dec 2026): straight to the lesson ('<course>:<lesson>').
+    if (entityType === 'training-lesson' && entityId?.includes(':')) {
+      const [course, lesson] = entityId.split(':');
+      return `${base}/training/courses/${encodeURIComponent(course!)}/lessons/${encodeURIComponent(lesson!)}`;
+    }
     if (entityType === 'birthday-settings') return `${base}/settings#birthday`;
     // Monthly reports (20 Dec 2026): the report itself; the management report for its readers.
     if (entityType === 'monthly-report' && entityId) return `${base}/monthly-reports/${encodeURIComponent(entityId)}`;

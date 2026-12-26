@@ -15,6 +15,7 @@ import { SMS_HEALTH_WORDS } from '../sms/sms-health';
 import { NOT_DELIVERED_WORDS } from '../sms/sms-not-delivered';
 import { nudgeNotice, weeklyNotice } from '../ai-projects/lang';
 import { READY_TITLE } from '../tasks/ready-to-start';
+import { courseStepWords, reminderWords, streakWords } from '../learning/learning-rules';
 import NOTICES from '../../locales/ar/e-notices.json';
 
 /**
@@ -221,6 +222,18 @@ describe('notice titles and bodies in Arabic (e-notices.json)', () => {
     expectArabic('Open it from My learning in the Learning Hub.');
     expectArabic('Question about Fire safety', ['Fire safety']);
     expectArabic('Problem reported: Fire safety', ['Fire safety']);
+    // Learning reminders and well-done messages (26 Dec 2026): every sentence they are made of.
+    for (const next of [null, { lessonId: 'l', title: 'Kanban board', minutes: 3 }]) {
+      for (const o of [{ frequency: 'SMART' as const, daysAway: null }, { frequency: 'SMART' as const, daysAway: 5 }, { frequency: 'WEEKLY' as const, daysAway: null }]) {
+        for (const c of [{ progressPct: 60 }, { progressPct: 0 }, { status: 'REVIEW' as const, reviewLeft: 1 }, { status: 'REVIEW' as const, reviewLeft: 4 }]) {
+          const w = reminderWords({ courseId: 'c', title: 'Fire safety', status: 'IN_PROGRESS', progressPct: 100, dueDay: null, overdue: false, lastActivityAt: null, reviewLeft: 0, next, ...c }, { ...o, weekMinutes: 12 });
+          expectArabic(w.title, ['Fire safety'], 'Continue learning: {course}');
+          expectArabic(w.body, next ? ['Kanban board', '3'] : []);
+        }
+      }
+    }
+    for (const step of [25, 50, 75]) for (const s of Object.values(courseStepWords('Fire safety', step))) expectArabic(s);
+    for (const n of [5, 10, 20]) for (const s of Object.values(streakWords(n))) expectArabic(s, [String(n)]);
   });
 
   it('SMS phone and meeting room notices', () => {

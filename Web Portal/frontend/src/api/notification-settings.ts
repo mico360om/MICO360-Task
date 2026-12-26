@@ -37,6 +37,7 @@ export const POLICY_KINDS = [
   'monthlyReports',
   // Complete your profile (21 Dec 2026): what is still missing from your own profile (bell; push off by default).
   'profileReminders',
+  'learning',
 ] as const;
 export type PolicyKind = (typeof POLICY_KINDS)[number];
 

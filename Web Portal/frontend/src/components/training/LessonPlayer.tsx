@@ -18,6 +18,7 @@ import { GuideLesson } from './GuideLesson';
 import { BackToLesson, LessonBar, LessonBarProvider, OutlinePanel, OutlineSheet, OutlineSheetButton, WayButton, WayError, type LessonWay } from './LessonNav';
 import { QuizLesson } from './QuizLesson';
 import { VideoLesson } from './VideoLesson';
+import { useLessonTime } from './lesson-time';
 import { coursePath, lessonPath, useLearner } from './learner';
 import { lessonOutline, nextWay, quizCovers, twoColumnQuery, type LessonOutlineModel } from './lesson-nav';
 import { courseChanged, sideKeys, useCourse, useLessonView } from './training-queries';
@@ -61,6 +62,8 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
   const location = useLocation();
   const q = useLessonView(lessonId);
   const course = useCourse(courseId);
+  // Learning time (26 Dec 2026): staff only; true when today's goal is reached on this visit.
+  const goalReached = useLessonTime(q.data?.id === lessonId ? q.data : null, !side.portal);
   // Two columns when the lesson keeps about 640 px beside the panel (15 Nov): 1280 px with the full side menu, 1024 px
   // with it folded (or in the Client portal).
   const menuFolded = useSidebarCollapsed();
