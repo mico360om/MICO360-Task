@@ -44,7 +44,8 @@ export function learningApi(client: ApiClient) {
     view: () => data(client.get<{ data: LearningView }>('/training/goal')),
     save: (p: LearningPrefs) => data(client.put<{ data: LearningView }>('/training/goal', p)),
     mute: (courseId: string, muted: boolean) => data(client.put<{ data: LearningView }>(`/training/courses/${enc(courseId)}/reminders`, { muted })),
-    time: (lessonId: string, seconds: number) => data(client.post<{ data: { seconds: number; met: boolean } }>(`/training/lessons/${enc(lessonId)}/time`, { seconds })),
+    /** keepalive: it is sent even as the page closes. */
+    time: (lessonId: string, seconds: number) => data(client.post<{ data: { seconds: number; met: boolean } }>(`/training/lessons/${enc(lessonId)}/time`, { seconds }, { keepalive: true })),
     settings: () => data(client.get<{ data: LearningSettings }>('/training/goal/settings')),
     saveSettings: (s: Partial<LearningSettings>) => data(client.put<{ data: LearningSettings }>('/training/goal/settings', s)),
     timeReport: (q: { from: string; to: string }) => {

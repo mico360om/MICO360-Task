@@ -563,7 +563,7 @@ describe('Download my data (GET /users/me/export)', () => {
           profile: { id: userId, firstName: 'سارة' },
           projects: [], tasksAssignedToMe: [], tasksICreated: [], comments: [], attachments: [],
           chatMessages: [], meetingNotes: [], actionItems: [], activity: [], accountEvents: [], micoAiChats: [], monthlyReports: [], monthlyReportComments: [], monthlyReportFiles: [], managementReports: [], birthdays: { greetings: [], lastAsked: null, toldAbout: [] },
-          starredProjects: [], starredTasks: [],
+          learning: { choices: null, days: [], milestones: [] }, starredProjects: [], starredTasks: [],
         };
       },
     });

@@ -62,19 +62,24 @@ const STREAK_LOOK_BACK_DAYS = 400;
 
 /**
  * Working days in a row on which that day's goal was met, up to today. Days off never break it (nor add to it); today
- * doesn't break it until it is over. `firstDay` names the run (each run's milestones go once).
+ * doesn't break it until it is over. `firstDay` names the run; `brokenOn` is the last working day the goal was missed: a run's
+ * milestones are those told since then (null: the run is longer than the days read, from `from` on, so they went long ago).
  */
-export function streakOf(days: ReadonlyMap<string, LearningDay>, today: string, cal: WorkCalendar): { length: number; firstDay: string | null } {
+export function streakOf(days: ReadonlyMap<string, LearningDay>, today: string, cal: WorkCalendar, from = '0000-01-01'): { length: number; firstDay: string | null; brokenOn: string | null } {
   let length = 0;
   let firstDay: string | null = null;
-  for (let i = 0, d = today; i < STREAK_LOOK_BACK_DAYS; i++, d = shiftDay(d, -1)) {
+  let brokenOn: string | null = null;
+  for (let i = 0, d = today; i < STREAK_LOOK_BACK_DAYS && d >= from; i++, d = shiftDay(d, -1)) {
     if (!isWorkingDay(d, cal)) continue;
     if (goalMet(days.get(d))) {
       length++;
       firstDay = d;
-    } else if (d !== today) break;
+    } else if (d !== today) {
+      brokenOn = d;
+      break;
+    }
   }
-  return { length, firstDay };
+  return { length, firstDay, brokenOn };
 }
 
 /** Is `today` the first working day of its week (weeks starting on `weekStart`, 0 Sunday … 6 Saturday)? */

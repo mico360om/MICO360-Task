@@ -9,9 +9,8 @@ import { STARTED_SECONDS, type LearningCourse } from './learning-rules';
 
 export interface PersonCourses {
   person: PersonRecord;
-  courses: LearningCourse[];
-  /** The day they got the first of these courses. */
-  sinceDay: string;
+  /** `sinceDay`: the day it last became theirs to do (given, started, to review or to take again). */
+  courses: (LearningCourse & { sinceDay: string })[];
 }
 
 const STATE_CHUNK = 300;
@@ -34,6 +33,8 @@ export async function unfinishedCourses(ctx: TrainingContext, seconds: (userIds:
   if (enrolments.length === 0) return out;
   const states = new Map<string, PairState>();
   for (let i = 0; i < enrolments.length; i += STATE_CHUNK) for (const [k, s] of await loadStates(ctx, enrolments.slice(i, i + STATE_CHUNK), people)) states.set(k, s);
+  const givenAt = new Map<string, Date>();
+  for (const a of await prisma.trainingAssignee.groupBy({ by: ['userId', 'courseId'], where: { withdrawnAt: null, courseId: { in: [...courseOf.keys()] }, ...(only ? { userId: only } : {}) }, _min: { assignedAt: true } })) if (a._min.assignedAt) givenAt.set(`${a.userId}|${a.courseId}`, a._min.assignedAt);
   const learned = await seconds([...new Set(enrolments.map((e) => e.userId))]);
   for (const e of enrolments) {
     const s = states.get(pairKey(e.userId, e.courseId));
@@ -42,7 +43,8 @@ export async function unfinishedCourses(ctx: TrainingContext, seconds: (userIds:
     const c = courseOf.get(e.courseId)!;
     const outline = lessonOutline({ lessons: s.lessons, inOrder: c.inOrder, enrolment: s.enrolment, done: s.done });
     const next = s.lessons.find((l) => l.id === resumeLesson(s, outline));
-    const mine = out.get(e.userId) ?? { person: people.get(e.userId)!, courses: [], sinceDay: '9999-12-31' };
+    const mine = out.get(e.userId) ?? { person: people.get(e.userId)!, courses: [] };
+    const since = [e.createdAt, givenAt.get(`${e.userId}|${e.courseId}`), s.enrolment?.reviewFrom, s.enrolment?.retakeFrom].reduce<Date>((a, b) => (b && b > a ? b : a), e.createdAt);
     mine.courses.push({
       courseId: c.id,
       title: c.title,
@@ -53,9 +55,8 @@ export async function unfinishedCourses(ctx: TrainingContext, seconds: (userIds:
       lastActivityAt: s.enrolment?.lastActivityAt ?? null,
       next: next ? { lessonId: next.id, title: next.title, minutes: next.minutes } : null,
       reviewLeft: outline.items.filter((i) => i.review).length,
+      sinceDay: ctx.dayOf(since),
     });
-    const got = ctx.dayOf(e.createdAt);
-    if (got < mine.sinceDay) mine.sinceDay = got;
     out.set(e.userId, mine);
   }
   return out;

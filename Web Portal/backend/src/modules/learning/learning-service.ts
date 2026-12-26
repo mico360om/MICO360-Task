@@ -64,7 +64,7 @@ const dayKey = z
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
 const reportQuery = z.object({ from: z.preprocess(blank, dayKey.optional()), to: z.preprocess(blank, dayKey.optional()) });
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const STREAK_DAYS = 120;
+const STREAK_DAYS = 400;
 
 export interface LearningServiceDeps {
   ctx: TrainingContext;
@@ -206,6 +206,7 @@ export function createLearningService({ ctx, store, person, audit }: LearningSer
       const before = await store.settings();
       const next = { ...before, ...settingsBody.parse(body ?? {}) };
       await store.saveSettings(next);
+      if (next.on && !before.on) await store.restart();
       await audit?.({ userId, ip, action: 'training.learning.update', entityId: null, oldValue: before, newValue: next });
       return next;
     },

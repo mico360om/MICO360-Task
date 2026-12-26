@@ -32,6 +32,8 @@ export interface UserDataExport {
   monthlyReportFiles: unknown[];
   /** Birthdays: this person's greetings, when they were asked for it, and whose birthdays they were told about. */
   birthdays: { greetings: unknown[]; lastAsked: Date | null; toldAbout: unknown[] };
+  /** Learning goals: this person's goal and reminder choices, their minutes by day, and the messages sent. */
+  learning: { choices: unknown; days: unknown[]; milestones: unknown[] };
   /** Starred items: the projects and tasks this person starred (their own stars only). */
   starredProjects: unknown[];
   starredTasks: unknown[];
@@ -215,6 +217,11 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         take: MAX_ROWS,
       }),
     ]);
+    const [learningChoices, learningDays, learningMilestones] = await Promise.all([
+      prisma.learningPerson.findUnique({ where: { userId }, select: { goalMinutes: true, goalOff: true, frequency: true, remindAt: true, wellDone: true, lastReminderDay: true } }),
+      prisma.learningDay.findMany({ where: { userId }, select: { day: true, seconds: true, goalMinutes: true }, orderBy: { day: 'desc' }, take: MAX_ROWS }),
+      prisma.learningMilestone.findMany({ where: { userId, state: 'SENT' }, select: { scope: true, step: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: MAX_ROWS }),
+    ]);
     const channels = new Map(greetingNotices.map(({ year, ...c }) => [year, c]));
 
     const { roles, ...profile } = user;
@@ -247,6 +254,7 @@ export function createPrismaDataExporter(prisma: PrismaClient): DataExporter {
         lastAsked: ask?.askedAt ?? null,
         toldAbout: told.map(({ user: u, ...n }) => ({ name: `${u.firstName} ${u.lastName}`.trim(), ...n })),
       },
+      learning: { choices: learningChoices, days: learningDays, milestones: learningMilestones },
       starredProjects: starredProjects.map((s) => ({ project: s.project, starredAt: s.createdAt })),
       starredTasks: starredTasks.map((s) => ({ task: s.task, starredAt: s.createdAt })),
       managementReports: managementReports.map((r) => ({

@@ -7,6 +7,8 @@ import { creditSeconds, DEFAULT_SETTINGS, FREQUENCIES, GOAL_CHOICES, type Freque
 export const SETTINGS_KEY = 'training.learning';
 /** The day the feature first ran on this site: days away count from it, minutes exist from it. */
 export const SINCE_KEY = 'training.learningSince';
+/** The day the reminders last started: the first run, or the first one after they were turned on again. */
+export const STARTED_KEY = 'training.learningStarted';
 
 export interface LearningPrefs {
   /** null: the site's default. */
@@ -96,8 +98,20 @@ export function createPrismaLearningStore(prisma: PrismaClient, timeZone: string
       const v = (await prisma.systemSetting.findUnique({ where: { key: SINCE_KEY } }))?.value;
       return typeof v === 'string' ? v : null;
     },
-    async setSince(day: string): Promise<void> {
-      await prisma.systemSetting.createMany({ data: [{ key: SINCE_KEY, value: day }], skipDuplicates: true });
+    async started(): Promise<string | null> {
+      const v = (await prisma.systemSetting.findUnique({ where: { key: STARTED_KEY } }))?.value;
+      return typeof v === 'string' ? v : null;
+    },
+    async start(day: string): Promise<void> {
+      await prisma.systemSetting.createMany({ data: [SINCE_KEY, STARTED_KEY].map((key) => ({ key, value: day })), skipDuplicates: true });
+    },
+    /** Turned on again: the next run only remembers, like the very first one (nobody gets a burst). */
+    async restart(): Promise<void> {
+      await prisma.systemSetting.deleteMany({ where: { key: STARTED_KEY } });
+    },
+    /** The reminder times people chose for themselves. */
+    async remindTimes(): Promise<string[]> {
+      return (await prisma.learningPerson.findMany({ where: { remindAt: { not: null } }, select: { remindAt: true }, distinct: ['remindAt'] })).map((r) => timeOf(r.remindAt)).filter((x): x is string => x !== null);
     },
     async person(userId: string): Promise<PersonRow> {
       const r = await prisma.learningPerson.findUnique({ where: { userId } });

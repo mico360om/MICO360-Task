@@ -9,7 +9,7 @@ import { trainingContext } from '../../src/modules/training/training-context';
 import { createTrainingFileStore } from '../../src/modules/training/training-files';
 import { DEFAULT_POLICY } from '../../src/modules/notify-policy/policy';
 import type { PersonDeliveryPrefs } from '../../src/modules/notify-policy/delivery';
-import { createPrismaLearningStore, SETTINGS_KEY, SINCE_KEY } from '../../src/modules/learning/prisma-learning-store';
+import { createPrismaLearningStore, SETTINGS_KEY, SINCE_KEY, STARTED_KEY } from '../../src/modules/learning/prisma-learning-store';
 import { createLearningService } from '../../src/modules/learning/learning-service';
 import { createLearningSweep } from '../../src/modules/learning/learning-sweep';
 import { unfinishedCourses } from '../../src/modules/learning/learning-courses';
@@ -30,7 +30,13 @@ const ctx = trainingContext({ prisma, files: createTrainingFileStore(join(mkdtem
 const store = createPrismaLearningStore(prisma, TZ);
 const person = async (_id: string, now: Date) => ({ ctx: { now, policy: DEFAULT_POLICY, calendar: CAL, hours: { start: '08:00', end: '17:00' }, companyZone: TZ, personZone: TZ }, prefs: { muted: [], ...prefs } as PersonDeliveryPrefs, weekStart: 0 });
 const service = createLearningService({ ctx, store, person });
-const sweep = createLearningSweep({ store, unfinished: () => unfinishedCourses(ctx, store.courseSeconds), person, notify: async (n) => sent.push(n as Notice), zone: TZ, now: () => clock });
+let looked = 0;
+let works = true;
+const unfinished = () => {
+  looked++;
+  return unfinishedCourses(ctx, store.courseSeconds);
+};
+const sweep = createLearningSweep({ store, unfinished, anyoneWorks: async () => works, person, notify: async (n) => sent.push(n as Notice), zone: TZ, now: () => clock });
 
 let w: CompanyWorld;
 let who: string;
@@ -50,7 +56,7 @@ async function course(lessons = 4, kind = 'GUIDE'): Promise<{ id: string; lesson
 }
 async function give(courseId: string, dueDay: string | null = null, got = at(-10)): Promise<void> {
   const a = await prisma.trainingAssignment.create({ data: { courseId, targetKind: 'USER', targetId: who, dueDay } });
-  await prisma.trainingAssignee.create({ data: { assignmentId: a.id, userId: who, courseId, dueDay } });
+  await prisma.trainingAssignee.create({ data: { assignmentId: a.id, userId: who, courseId, dueDay, assignedAt: got } });
   await prisma.trainingEnrolment.create({ data: { userId: who, courseId, createdAt: got } });
 }
 const finish = async (courseId: string, lessonId: string, doneAt: Date) => {
@@ -60,7 +66,7 @@ const finish = async (courseId: string, lessonId: string, doneAt: Date) => {
 
 async function clear() {
   for (const t of [prisma.learningPerson, prisma.learningDay, prisma.learningCourseDay, prisma.learningMilestone] as unknown as { deleteMany(a: object): Promise<unknown> }[]) await t.deleteMany({ where: { userId: who } });
-  await prisma.systemSetting.deleteMany({ where: { key: { in: [SETTINGS_KEY, SINCE_KEY] } } });
+  await prisma.systemSetting.deleteMany({ where: { key: { in: [SETTINGS_KEY, SINCE_KEY, STARTED_KEY] } } });
   const where = { courseId: { in: courseIds } };
   await prisma.trainingProgress.deleteMany({ where });
   await prisma.trainingEnrolment.deleteMany({ where });
@@ -77,6 +83,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await clear();
   prefs = {};
+  works = true;
   clock = at(0);
   sent.length = 0;
 });
@@ -156,7 +163,7 @@ describe('the reminders', () => {
   it('never in quiet hours, during Pause, when turned off, muted, overdue or due today; and not made up later', async () => {
     const c = await course();
     await give(c.id);
-    await store.setSince(shiftDayKey(T0, -10));
+    await store.start(shiftDayKey(T0, -10));
     prefs = { quietHours: { mode: 'custom', start: '09:00', end: '12:30', daysOff: false } };
     expect(await run(at(0))).toEqual([]);
     expect(await run(at(0, '12:40'))).toEqual([]);
@@ -178,10 +185,51 @@ describe('the reminders', () => {
     await service.savePrefs(who, { frequency: null });
     expect(await run(at(0))).toHaveLength(1);
   });
+  it('days away count from the day a course was given, reviewed or retaken, not from an old opening', async () => {
+    const c = await course();
+    await store.start(shiftDayKey(T0, -30));
+    await give(c.id, null, at(-20));
+    await prisma.trainingAssignee.updateMany({ where: { courseId: c.id }, data: { assignedAt: at(0, '09:00') } });
+    expect(await run(at(0))).toEqual([]);
+    expect(await run(at(2))).toEqual([]);
+    expect(await run(at(3))).toHaveLength(1);
+    const muted = await course();
+    await give(muted.id, null, at(-25));
+    await service.muteCourse(who, muted.id, { muted: true });
+    await prisma.learningPerson.updateMany({ where: { userId: who }, data: { lastNoticeDay: null, lastReminderDay: null, unanswered: 0 } });
+    expect(await run(at(1))).toEqual([]);
+  });
+  it('at night and on a day nobody works it doesn’t read a thing, unless somebody chose that hour', async () => {
+    const c = await course();
+    await give(c.id);
+    await store.start(shiftDayKey(T0, -10));
+    looked = 0;
+    await run(at(0, '03:00'));
+    works = false;
+    await run(at(0));
+    expect(looked).toBe(0);
+    works = true;
+    prefs = { quietHours: { mode: 'off' } as never };
+    await service.savePrefs(who, { remindAt: '23:00' });
+    expect(await run(at(0, '23:10'))).toHaveLength(1);
+  });
+  it('turned off and on again: no burst; days away count from that day', async () => {
+    const c = await course(4);
+    await give(c.id);
+    await store.start(shiftDayKey(T0, -30));
+    clock = at(0);
+    await service.saveSettings(w.people.admin, { on: false }, null);
+    await finish(c.id, c.lessons[0]!, at(-8));
+    await service.saveSettings(w.people.admin, { on: true }, null);
+    expect(await run(at(0))).toEqual([]);
+    expect(await run(at(1))).toEqual([]);
+    expect(await store.since()).toBe(shiftDayKey(T0, -30));
+    expect(await run(at(3))).toHaveLength(1);
+  });
   it('two servers at once send one', async () => {
     const c = await course();
     await give(c.id);
-    await store.setSince(shiftDayKey(T0, -10));
+    await store.start(shiftDayKey(T0, -10));
     clock = at(0);
     await Promise.all([sweep.run(), sweep.run()]);
     expect(mine()).toHaveLength(1);
@@ -192,7 +240,7 @@ describe('well done', () => {
   it('only the highest step, once ever, and never with a reminder the same day', async () => {
     const c = await course(4);
     await give(c.id);
-    await store.setSince(shiftDayKey(T0, -10));
+    await store.start(shiftDayKey(T0, -10));
     await finish(c.id, c.lessons[0]!, at(-1));
     await finish(c.id, c.lessons[1]!, at(-1));
     expect(await run(at(0, '07:00'))).toEqual([]);
@@ -212,11 +260,27 @@ describe('well done', () => {
   it('five working days in a row', async () => {
     const c = await course(50);
     await give(c.id);
-    await store.setSince(shiftDayKey(T0, -10));
+    await store.start(shiftDayKey(T0, -10));
     for (let i = 1; i <= 5; i++) await prisma.learningDay.create({ data: { userId: who, day: shiftDayKey(T0, -i), seconds: 600, goalMinutes: 10 } });
     const got = await run(at(0, '08:10'));
     expect(got.map((n) => n.title)).toEqual(['Well done: 5 working days in a row']);
     expect(await run(at(1, '08:10'))).toEqual([]);
+  });
+});
+
+describe('a very long run', () => {
+  it('doesn’t say "20 days in a row" every day, nor again when its first day becomes a holiday', async () => {
+    const c = await course(50);
+    await give(c.id, null, at(-200));
+    await store.start(shiftDayKey(T0, -200));
+    await store.savePrefs(who, { goalMinutes: null, goalOff: false, frequency: 'OFF', remindAt: null, wellDone: true, mutedCourses: [] });
+    await prisma.learningDay.createMany({ data: Array.from({ length: 160 }, (_, i) => ({ userId: who, day: shiftDayKey(T0, -i), seconds: 700, goalMinutes: 10 })) });
+    expect(await run(at(0, '08:10'))).toEqual([]);
+    await prisma.learningDay.deleteMany({ where: { userId: who, day: { lt: shiftDayKey(T0, -20) } } });
+    expect(await run(at(0, '08:10'))).toHaveLength(1);
+    await prisma.learningMilestone.updateMany({ where: { userId: who, scope: { startsWith: 'streak:' } }, data: { scope: `streak:${shiftDayKey(T0, -19)}` } });
+    await prisma.learningPerson.updateMany({ where: { userId: who }, data: { lastNoticeDay: null } });
+    expect(await run(at(0, '08:40'))).toEqual([]);
   });
 });
 

@@ -82,6 +82,10 @@ async function seed() {
   await prisma.calendarFeed.create({ data: { userId: zee.id, tokenHash: `f${Date.now()}`.padEnd(64, '0'), tokenEnc: 'sealed' } });
   await prisma.bookmark.create({ data: { userId: zee.id, taskId: task.id, target: `task:${task.id}`, note: 'mine' } });
   await prisma.taskStar.create({ data: { userId: zee.id, taskId: task.id } });
+  await prisma.learningPerson.create({ data: { userId: zee.id, goalMinutes: 15 } });
+  await prisma.learningDay.create({ data: { userId: zee.id, day: '2026-12-20', seconds: 600, goalMinutes: 15 } });
+  await prisma.learningCourseDay.create({ data: { userId: zee.id, courseId: 'c1', day: '2026-12-20', seconds: 600 } });
+  await prisma.learningMilestone.create({ data: { userId: zee.id, scope: 'c1', step: 25, state: 'SENT' } });
   await prisma.projectStar.create({ data: { userId: zee.id, projectId: task.projectId } });
   await prisma.roomPin.create({ data: { userId: zee.id, pinHash: 'h' } });
   await prisma.microsoftConnection.create({ data: { userId: zee.id, tenantId: 't', microsoftUserId: 'm', email: OLD.email, displayName: FULL_NAME } });
@@ -157,6 +161,7 @@ describe('Remove personal data (anonymise a former member of staff)', () => {
     expect(await prisma.calendarFeed.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.bookmark.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.taskStar.count({ where: { userId: id } })).toBe(0);
+    for (const t of [prisma.learningPerson, prisma.learningDay, prisma.learningCourseDay, prisma.learningMilestone] as unknown as { count(a: object): Promise<number> }[]) expect(await t.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.projectStar.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.roomPin.count({ where: { userId: id } })).toBe(0);
     expect(await prisma.microsoftConnection.count({ where: { userId: id } })).toBe(0);

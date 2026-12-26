@@ -298,7 +298,10 @@ export function createPolicyWiring(deps: PolicyWiringDeps) {
     return out;
   }
 
-  return { routes, delivery, personPolicy, preview, contextFor, projectCalendars, clearPeople: () => personCache.clear() };
+  /** A company's rules (null: people of no company). */
+  const rulesOf = (companyId: string | null) => service.rules(companyId);
+
+  return { routes, delivery, personPolicy, preview, contextFor, rulesOf, projectCalendars, clearPeople: () => personCache.clear() };
 }
 
 function validZone(z: string | null | undefined): string | null {

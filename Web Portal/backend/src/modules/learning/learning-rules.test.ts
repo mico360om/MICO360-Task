@@ -28,7 +28,9 @@ const day = (key: string, minutes: number, goal: number | null = 10, lessons = 0
 describe('streakOf', () => {
   it('counts working days in a row; the weekend and a holiday never break it', () => {
     const days = new Map([day('2027-01-06', 10), day('2027-01-07', 12), day('2027-01-10', 10), day('2027-01-11', 10), day('2027-01-12', 10), day('2027-01-14', 10)]);
-    expect(streakOf(days, '2027-01-14', CAL)).toEqual({ length: 6, firstDay: '2027-01-06' });
+    expect(streakOf(days, '2027-01-14', CAL)).toEqual({ length: 6, firstDay: '2027-01-06', brokenOn: '2027-01-05' });
+    // Only the days read are judged: a run reaching their edge has no known break.
+    expect(streakOf(days, '2027-01-14', CAL, '2027-01-06').brokenOn).toBeNull();
   });
   it('today not met yet does not break it; a missed day does', () => {
     const days = new Map([day('2027-01-04', 10), day('2027-01-05', 10)]);

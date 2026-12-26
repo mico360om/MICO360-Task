@@ -152,11 +152,11 @@ describe('Manager View — Release B (Notification & Scheduling, Calendar, KPIs,
   // Learning Hub (design call 3; train R18): training is work, not system configuration — every Learning Hub route stays
   // open to an administrator in Manager View (authoring, assigning, reports, their own learning, the Client portal's)
   // except the per-company tour switch (System-setting-like: the admin class).
-  it('every Learning Hub route stays open in Manager View, except its tour settings', () => {
+  it('every Learning Hub route stays open in Manager View, except its administrator settings (the tour; learning goals)', () => {
     // Every Learning Hub row of the route table (the scan reads only literal registrations) and every one scanned.
     const training = [...new Set([...scanned, ...Object.keys(ROUTE_CLASSES)])].filter((k) => / \/(portal\/)?training\//.test(k));
     expect(training.length).toBeGreaterThan(60);
-    for (const k of training) expect(managerViewRule(k), k).toBe(k === 'GET /training/settings' || k === 'PUT /training/settings' ? 'refuse' : 'open');
+    for (const k of training) expect(managerViewRule(k), k).toBe(/^(GET|PUT) \/training\/(goal\/)?settings$/.test(k) ? 'refuse' : 'open');
   });
 
   it('the Notification & Scheduling panel and the KPI targets are settings: refused; a person’s own notifications and KPIs stay theirs', () => {

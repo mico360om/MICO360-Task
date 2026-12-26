@@ -133,6 +133,11 @@ export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, 
       await tx.birthdayAsk.deleteMany({ where: mine });
       // Complete your profile: when the window was shown and the reminders.
       await tx.profileSetup.deleteMany({ where: mine });
+      // Learning goals: their choices, minutes and milestones (progress and certificates stay with the training record).
+      await tx.learningPerson.deleteMany({ where: mine });
+      await tx.learningDay.deleteMany({ where: mine });
+      await tx.learningCourseDay.deleteMany({ where: mine });
+      await tx.learningMilestone.deleteMany({ where: mine });
       // Monthly reports: they stop being a submitter or reviewer and drop off every distribution list. Their past entries
       // stay, shown as "Removed person" (a report left with no active submitter is kept as it is).
       await tx.reportAssignmentPerson.deleteMany({ where: mine });

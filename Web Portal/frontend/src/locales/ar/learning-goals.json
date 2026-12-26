@@ -84,5 +84,6 @@
     "other": "عرض كل الأشخاص ({count})"
   },
   "Your daily learning goal, and how often you are reminded to finish your courses.": "هدف التعلّم اليومي، وعدد مرات تذكيرك بإنهاء دوراتك.",
-  "Minutes learned": "دقائق التعلّم"
+  "Minutes learned": "دقائق التعلّم",
+  "Choose a period of a year or less.": "اختر فترة لا تزيد على سنة."
 }

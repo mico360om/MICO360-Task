@@ -5,13 +5,15 @@ import type { LessonView } from '../../api/training';
 import { useImpersonation } from '../../lib/impersonation';
 
 /**
- * Learning time (owner, 26 Dec 2026): seconds the lesson is on the screen and in use — a video playing, or something
+ * Learning time (owner, 26 Dec 2026): seconds the lesson is on the screen and in use — a video only while it plays; any other lesson when something was
  * done in the last 3 minutes (a document on the page: for its own length, since reading it isn't seen from here). Sent
  * every 30 seconds; the server decides how much counts. A document opened in its own tab counts, up to its length, when
  * the person comes back. Never for a client, nor while signed in as someone else.
  */
 export const SEND_EVERY = 30;
 export const IDLE_SECONDS = 180;
+/** A video lesson: moving the mouse over a paused video isn't learning. */
+export const PLAYING_ONLY = -1;
 const TICK_MS = 5_000;
 /** A tick later than this was a sleeping computer: only this much counts. */
 const LONGEST_TICK = 10;
@@ -85,16 +87,16 @@ export function useLessonTime(lesson: Pick<LessonView, 'id' | 'kind' | 'minutes'
   useEffect(() => {
     if (!on || !id) return;
     const own = Math.max(60, minutes * 60);
-    const clock = new LessonClock(kind === 'DOCUMENT' ? Math.max(IDLE_SECONDS, own) : IDLE_SECONDS, own, Date.now());
+    const clock = new LessonClock(kind === 'VIDEO' ? PLAYING_ONLY : kind === 'DOCUMENT' ? Math.max(IDLE_SECONDS, own) : IDLE_SECONDS, own, Date.now());
     videoAt = 0;
     documentAt = 0;
     let gone = false;
     metBefore.current ??= qc.getQueryData<LearningView>(LEARNING_KEY)?.today.met ?? null;
     const playing = () => Date.now() - videoAt < PLAYING_MS;
-    const send = () => {
+    const send = async (): Promise<void> => {
       const seconds = clock.take();
       if (seconds < 1) return;
-      void learning
+      await learning
         .time(id, seconds)
         .then((r) => {
           if (r.met && metBefore.current === false && !gone) setReached(true);
@@ -105,16 +107,16 @@ export function useLessonTime(lesson: Pick<LessonView, 'id' | 'kind' | 'minutes'
     };
     const timer = window.setInterval(() => {
       clock.tick(Date.now(), document.visibilityState === 'visible', playing());
-      if (clock.waiting >= SEND_EVERY) send();
+      if (clock.waiting >= SEND_EVERY) void send();
     }, TICK_MS);
     const active = () => clock.active(Date.now());
     const visibility = () => {
       if (document.visibilityState === 'hidden') {
         clock.leave(Date.now(), playing(), Date.now() - documentAt < 15_000);
-        send();
+        void send();
       } else {
         clock.back(Date.now());
-        if (clock.waiting >= SEND_EVERY) send();
+        if (clock.waiting >= SEND_EVERY) void send();
       }
     };
     for (const e of EVENTS) window.addEventListener(e, active, { passive: true, capture: true });
@@ -125,8 +127,8 @@ export function useLessonTime(lesson: Pick<LessonView, 'id' | 'kind' | 'minutes'
       for (const e of EVENTS) window.removeEventListener(e, active, { capture: true });
       document.removeEventListener('visibilitychange', visibility);
       if (document.visibilityState === 'visible') clock.tick(Date.now(), true, playing());
-      send();
-      void qc.invalidateQueries({ queryKey: LEARNING_KEY });
+      // Asked again once the last seconds are in, so My learning shows them.
+      void send().finally(() => qc.invalidateQueries({ queryKey: LEARNING_KEY }));
     };
   }, [on, id, kind, minutes, qc]);
   return reached;

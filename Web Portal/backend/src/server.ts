@@ -4069,6 +4069,11 @@ async function main(): Promise<void> {
   const learningSweep = createLearningSweep({
     store: learningStore,
     unfinished: () => unfinishedCourses(training.ctx, learningStore.courseSeconds),
+    anyoneWorks: async (day) => {
+      const companies = await prisma.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true } });
+      for (const id of [null, ...companies.map((c) => c.id)]) if (isWorkingDay(day, (await notifyWiring.rulesOf(id)).calendar)) return true;
+      return false;
+    },
     person: learningPerson,
     notify: (n) => notificationService.notify(n),
     zone: companyTz,

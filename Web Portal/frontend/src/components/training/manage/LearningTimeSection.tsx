@@ -14,6 +14,12 @@ export interface TimePeriod {
   from: string;
   to: string;
 }
+/** Why this period can't be shown (the server's rules), or null. */
+export function timePeriodProblem({ from, to }: TimePeriod, today = new Date().toISOString().slice(0, 10)): string | null {
+  if (from && to && from > to) return t('The period ends before it starts.');
+  if (from && (Date.parse(to || today) - Date.parse(from)) / 86_400_000 > 366) return t('Choose a period of a year or less.');
+  return null;
+}
 
 /**
  * Reports → Learning time (26 Dec 2026): one row per person the reader's reports already cover (staff), with its own
@@ -22,7 +28,8 @@ export interface TimePeriod {
 export function LearningTimeSection({ period, onPeriod }: { period: TimePeriod; onPeriod: (p: TimePeriod) => void }) {
   const ids = { title: useId(), from: useId(), to: useId() };
   const [all, setAll] = useState(false);
-  const wrong = !!period.from && !!period.to && period.from > period.to;
+  const problem = timePeriodProblem(period);
+  const wrong = problem !== null;
   const q = useQuery({ queryKey: [...REPORTS_KEY, 'time', period.from, period.to], queryFn: () => learning.timeReport(period), placeholderData: keepPreviousData, enabled: !wrong });
   const r = q.data;
   const rows = r ? (all ? r.rows : r.rows.slice(0, FOLD)) : [];
@@ -46,7 +53,7 @@ export function LearningTimeSection({ period, onPeriod }: { period: TimePeriod; 
       </div>
       {wrong ? (
         <p role="alert" className="text-sm text-danger">
-          {t('The period ends before it starts.')}
+          {problem}
         </p>
       ) : q.isError ? (
         <LoadError what={t('the learning time')} onRetry={() => void q.refetch()} />

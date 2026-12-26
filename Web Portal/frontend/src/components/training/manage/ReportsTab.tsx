@@ -12,7 +12,7 @@ import { LoadError } from '../../ui/LoadError';
 import { fieldClass } from '../../ui/Field';
 import { ModuleIcon } from '../ModuleIcon';
 import { moduleKeyOf } from '../dashboard-rules';
-import { LearningTimeSection, type TimePeriod } from './LearningTimeSection';
+import { LearningTimeSection, timePeriodProblem, type TimePeriod } from './LearningTimeSection';
 import { ManageDialog } from './ManageDialog';
 import { FilterField, Glyph, Notice, SectionCard, dayWords, instantWords, pct, peopleCount, problemText, wordMap } from './manage-ui';
 import { manageKeys, tc, useManageCourses } from './manage-queries';
@@ -75,7 +75,7 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
   const [dates, setDates] = useState<ReportDates>('got');
   // Learning time has its own dates (when people learned); the files carry the same ones.
   const [time, setTime] = useState<TimePeriod>({ from: '', to: '' });
-  const timeProblem = !!time.from && !!time.to && time.from > time.to;
+  const timeProblem = timePeriodProblem(time) !== null;
   const [allQuizzes, setAllQuizzes] = useState(false);
   const [downloadingCert, setDownloadingCert] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
