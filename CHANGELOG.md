@@ -14,6 +14,14 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Learning Hub — a small daily goal:** staff with an unfinished course see “Today” on My learning: minutes learned of a goal of 10, 15 or 20 minutes, this week’s days, and the working days in a row it was met.
+- **Learning reminders:** after 2 working days without learning, one message with your progress and a link straight to the next lesson; then every 3 working days, and once a week if you stay away. Never more than one a day, and none on days off, in quiet hours, during Pause, or while a course is overdue.
+- **Well-done messages** at a quarter, half and three quarters of a course, and after 5, 10 and 20 working days in a row.
+- **Settings → Notifications → Learning reminders:** choose your own goal, how often and at what time, turn it all off, or stop reminders for one course.
+- **System Settings → Learning:** administrators switch goals and reminders on or off and choose the site’s defaults.
+- **Learning Hub reports — Learning time:** minutes, days learned and days the goal was met for each person, on the page and in the Excel and PDF files, for the same people who can already see those reports. Minutes are counted from this version on.
+
 ## [1.56.3] - 2026-12-26
 
 ### Improvements
