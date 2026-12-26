@@ -18,7 +18,9 @@ const ANSWER = { found: true, answer: 'Press New task at the top.', links: [{ le
 let on: boolean;
 let post: ReturnType<typeof vi.spyOn>;
 let answer: (signal?: AbortSignal) => Promise<unknown>;
-beforeEach(() => {
+beforeEach(async () => {
+  // The page of the test before is gone: its kept answer goes a moment later.
+  await new Promise((ok) => setTimeout(ok, 5));
   on = true;
   answer = async () => ANSWER;
   vi.spyOn(apiClient, 'get').mockImplementation((async (path: string) => {
