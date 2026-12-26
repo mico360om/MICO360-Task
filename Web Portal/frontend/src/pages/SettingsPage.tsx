@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth-store';
 import { DatePreferences } from '../components/DatePreferences';
 import { NotificationSettings } from '../components/settings/NotificationSettings';
 import { DailyEmailSettings } from '../components/settings/DailyEmailSettings';
+import { LearningReminderSettings } from '../components/settings/LearningReminderSettings';
 import { WeeklySummarySettings } from '../components/settings/WeeklySummarySettings';
 import { MyProjectsSettings } from '../components/settings/MyProjectsSettings';
 import { MicrosoftTeamsSettings } from '../components/settings/MicrosoftTeamsSettings';
@@ -52,6 +53,8 @@ export function SettingsPage() {
     notifications: <NotificationSettings admin={admin} runsProjects={management || isCompanyManager(roles)} />,
     // 1.28: this browser's own notices (the installed website).
     push: <WebPushSetting />,
+    // Learning goals and reminders (26 Dec 2026): the person's own.
+    'learning-reminders': <LearningReminderSettings />,
     'daily-email': <DailyEmailSettings />,
     'weekly-summary': <WeeklySummarySettings />,
     // The time zone (the daily email links here: #time-zone).

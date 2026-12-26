@@ -20,6 +20,7 @@ import { BackupSettings } from '../components/admin/BackupSettings';
 import { AccountSettings, InstalledAppSettings } from '../components/admin/AccountSettings';
 import { ErrorLogSettings } from '../components/admin/ErrorLogSettings';
 import { SiteAlertSettings } from '../components/admin/SiteAlertSettings';
+import { LearningDefaultsCard } from '../components/training/manage/LearningDefaultsCard';
 import { TourSettingsCard } from '../components/training/manage/TourSettingsCard';
 import { RoomsSwitchSettings } from '../components/rooms-switch/RoomsSwitchSettings';
 import { SETTINGS, SETTINGS_CATEGORIES, matchesSetting } from '../components/admin/settings-hub/catalog';
@@ -207,6 +208,7 @@ export function SystemSettingsPage() {
     'error-log': <ErrorLogSettings />,
     'site-alerts': <SiteAlertSettings />,
     'learning-hub': <TourSettingsCard />,
+    'learning-goals': <LearningDefaultsCard />,
     'carry-forward': (
       <section className="card card-pad h-full" aria-labelledby="carry-forward-heading">
         <SettingCardTitle id="carry-forward-heading" icon="carry">

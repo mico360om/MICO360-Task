@@ -67,6 +67,9 @@ const LOOKS: Record<string, KindLook> = {
   MICO_AI_FAILED: { id: 'ai-failed', name: msg('MICO AI couldn’t answer'), tone: 'text-danger bg-danger-soft', paths: SPARKLE },
   // Training Center: a course given to you, due soon, overdue (or an escalation about someone's), a certificate
   // expiring, and a question (or its answer).
+  // Learning goals and reminders (26 Dec 2026).
+  LEARNING_REMINDER: { id: 'learning-reminder', name: msg('Learning reminder'), tone: 'text-info bg-info-soft', paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="m11 7 4 3-4 3z" /></> },
+  LEARNING_WELL_DONE: { id: 'learning-well-done', name: msg('Learning: well done'), tone: 'text-success bg-success-soft', paths: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></> },
   TRAINING_ASSIGNED: { id: 'training-assigned', name: msg('Training assigned'), tone: 'text-info bg-info-soft', paths: <><path d="M22 10 12 5 2 10l10 5 10-5z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></> },
   TRAINING_DUE_SOON: { id: 'training-due', name: msg('Training due soon'), tone: DUE_SOON_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4l2 1.5" /></> },
   TRAINING_OVERDUE: { id: 'training-overdue', name: msg('Training overdue'), tone: OVERDUE_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4M12 14h.01" /></> },

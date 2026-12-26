@@ -7,6 +7,9 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { CatalogueFilterBar, CourseGrid, MyLearningSections } from '../../components/training/TrainingLists';
 import { useCatalogue, useMyTraining } from '../../components/training/training-queries';
 import { LearningHubTabs } from '../../components/training/LearningHubTabs';
+import { LearningToday } from '../../components/training/LearningToday';
+import { todayKey } from '../../lib/due-date';
+import { useCompanyTimeZone } from '../../lib/useCompanyTimeZone';
 import { usePageName } from '../../lib/page-meta';
 import { BookIcon } from '../../components/training/training-ui';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -44,6 +47,7 @@ export function MyTrainingPage() {
 
 function MinePanel({ onCatalogue }: { onCatalogue: () => void }) {
   const q = useMyTraining();
+  const timeZone = useCompanyTimeZone();
   if (q.isPending) {
     return (
       <p role="status" className="py-12 text-center text-sm text-ink-2">
@@ -52,7 +56,13 @@ function MinePanel({ onCatalogue }: { onCatalogue: () => void }) {
     );
   }
   if (q.isError) return <LoadError what={t('your courses')} onRetry={() => void q.refetch()} />;
-  return <MyLearningSections data={q.data} onBrowse={onCatalogue} />;
+  return (
+    <div className="flex flex-col gap-6">
+      {/* The daily goal (26 Dec 2026): nothing to finish or no goal, no card. */}
+      <LearningToday today={todayKey(timeZone)} />
+      <MyLearningSections data={q.data} onBrowse={onCatalogue} />
+    </div>
+  );
 }
 
 /**

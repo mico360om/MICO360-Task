@@ -37,6 +37,7 @@ export type MySettingId =
   | 'devices'
   | 'notifications'
   | 'push'
+  | 'learning-reminders'
   | 'daily-email'
   | 'weekly-summary'
   | 'dates'
@@ -96,6 +97,11 @@ export const MY_SETTINGS: readonly MySettingEntry[] = [
     id: 'push', category: 'notifications', title: 'Notices on this device',
     description: 'Phone notices on this browser or installed app, also when the site is closed.',
     keywords: ['push', 'phone', 'browser', 'device', 'installed app', 'notifications', 'alerts'],
+  },
+  {
+    id: 'learning-reminders', category: 'notifications', title: 'Learning reminders',
+    description: 'Your daily learning goal, and how often you are reminded to finish your courses.',
+    keywords: ['learning', 'training', 'course', 'courses', 'goal', 'minutes', 'streak', 'reminder', 'reminders', 'well done', 'learning hub'],
   },
   {
     id: 'daily-email', category: 'emails', title: 'Daily email',

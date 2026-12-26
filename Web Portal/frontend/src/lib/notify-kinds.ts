@@ -25,11 +25,12 @@ export const KIND_WORDS: Record<PolicyKind, { label: string; desc: string }> = {
   birthdays: { label: msg('Colleagues’ birthdays'), desc: msg('One notice a day naming today’s birthdays, people close to you first') },
   monthlyReports: { label: msg('Monthly reports'), desc: msg('A report to write opens, is due or overdue, is submitted for your review, is returned, approved or reopened, and the management report is ready or waits for approval') },
   profileReminders: { label: msg('Profile reminders'), desc: msg('Something is still missing from your own profile: after 3 days, then once a week') },
+  learning: { label: msg('Learning goals and reminders'), desc: msg('Reminders to go on with a course and well-done messages: at most one a day, never on a day off') },
 };
 
 const WEEKDAYS = [msg('Sunday'), msg('Monday'), msg('Tuesday'), msg('Wednesday'), msg('Thursday'), msg('Friday'), msg('Saturday')];
 const SHORT_DAYS = [msg('Sun'), msg('Mon'), msg('Tue'), msg('Wed'), msg('Thu'), msg('Fri'), msg('Sat')];
-const shortDayName = (i: number) => t(SHORT_DAYS[i]!);
+export const shortDayName = (i: number) => t(SHORT_DAYS[i]!);
 const MONTHS = [msg('Jan'), msg('Feb'), msg('Mar'), msg('Apr'), msg('May'), msg('Jun'), msg('Jul'), msg('Aug'), msg('Sep'), msg('Oct'), msg('Nov'), msg('Dec')];
 
 /** "Sun–Thu" (or "Sun, Tue, Thu") for working days. */

@@ -8,7 +8,7 @@ const ids = (a: typeof EMPLOYEE) => mySettingsEntries(a).map((e) => e.id);
 
 describe('who sees which card', () => {
   it('an employee sees only what applies to them', () => {
-    expect(ids(EMPLOYEE)).toEqual(['profile', 'birthday', 'session', 'devices', 'notifications', 'push', 'daily-email', 'dates', 'calendar-feed', 'calendar-links', 'appearance', 'layout', 'weather', 'shortcuts']);
+    expect(ids(EMPLOYEE)).toEqual(['profile', 'birthday', 'session', 'devices', 'notifications', 'push', 'learning-reminders', 'daily-email', 'dates', 'calendar-feed', 'calendar-links', 'appearance', 'layout', 'weather', 'shortcuts']);
     expect(categoriesWith(mySettingsEntries(EMPLOYEE)).map((c) => c.id)).toEqual(['account', 'security', 'notifications', 'emails', 'calendar', 'display']);
   });
   it('a Manager adds two-step sign-in, the weekly summary, Teams and (24 Dec 2026) Projects, as an administrator', () => {

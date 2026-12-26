@@ -222,6 +222,11 @@ export const SETTINGS: readonly SettingEntry[] = [
     description: msg('The first-time tour of the site, on or off for each company.'),
     keywords: ['learning hub', 'tour', 'training', 'first time', 'new accounts'],
   },
+  {
+    id: 'learning-goals', category: 'learning', title: msg('Learning goals and reminders'), icon: 'learn', kind: 'inline',
+    description: msg('Daily learning goal and course reminders: on or off, and what everyone starts with.'),
+    keywords: ['learning', 'goal', 'minutes', 'reminders', 'courses', 'training', 'daily goal', 'streak'],
+  },
 ];
 
 export { normaliseSearch } from '../../settings-hub/search';

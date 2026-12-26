@@ -234,6 +234,12 @@ export function LessonPlayer({ courseId, lessonId, renderTitle }: { courseId: st
         {!wide && outline ? <OutlineSheetButton outline={outline} open={sheet} onOpen={() => setSheet(true)} /> : null}
       </div>
 
+      {goalReached ? (
+        <p role="status" className={`inline-flex items-center gap-2 self-start rounded-lg px-3 py-2 text-sm font-semibold ${STATUS_CLASS.DONE.chip}`}>
+          <TickIcon />
+          {t('Today’s learning goal reached. Well done.')}
+        </p>
+      ) : null}
       {moduleFinished || (note?.moduleDone && !done) ? (
         <p role="status" className="inline-flex items-center gap-2 self-start rounded-lg bg-success-soft px-3 py-1.5 text-sm font-semibold text-success">
           <TickIcon size={14} />

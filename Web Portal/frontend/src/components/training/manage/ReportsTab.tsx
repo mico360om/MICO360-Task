@@ -12,6 +12,7 @@ import { LoadError } from '../../ui/LoadError';
 import { fieldClass } from '../../ui/Field';
 import { ModuleIcon } from '../ModuleIcon';
 import { moduleKeyOf } from '../dashboard-rules';
+import { LearningTimeSection, type TimePeriod } from './LearningTimeSection';
 import { ManageDialog } from './ManageDialog';
 import { FilterField, Glyph, Notice, SectionCard, dayWords, instantWords, pct, peopleCount, problemText, wordMap } from './manage-ui';
 import { manageKeys, tc, useManageCourses } from './manage-queries';
@@ -72,6 +73,9 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [dates, setDates] = useState<ReportDates>('got');
+  // Learning time has its own dates (when people learned); the files carry the same ones.
+  const [time, setTime] = useState<TimePeriod>({ from: '', to: '' });
+  const timeProblem = !!time.from && !!time.to && time.from > time.to;
   const [allQuizzes, setAllQuizzes] = useState(false);
   const [downloadingCert, setDownloadingCert] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
@@ -109,7 +113,7 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
     setExporting(format);
     setExportProblem(null);
     try {
-      const blob = await tc().reportFile(query, format);
+      const blob = await tc().reportFile(query, format, ...(time.from || time.to ? [time] : []));
       downloadBlob(fileNameOf(blob) ?? `training-report-by-${by}.${format}`, blob);
     } catch (err) {
       setExportProblem(t('Couldn’t make the {format} file. {problem}', { format: format === 'xlsx' ? 'Excel' : 'PDF', problem: problemText(err) }));
@@ -144,11 +148,11 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
           <input id={ids.to} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-invalid={periodProblem ? true : undefined} className={fieldClass(!!periodProblem, 'w-full')} />
         </FilterField>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => void exportFile('xlsx')} loading={exporting === 'xlsx'} disabled={!!periodProblem || exporting !== null} className="!min-h-[44px]">
+          <Button variant="secondary" onClick={() => void exportFile('xlsx')} loading={exporting === 'xlsx'} disabled={!!periodProblem || timeProblem || exporting !== null} className="!min-h-[44px]">
             {Glyph.download}
             {t('Excel')}
           </Button>
-          <Button variant="secondary" onClick={() => void exportFile('pdf')} loading={exporting === 'pdf'} disabled={!!periodProblem || exporting !== null} className="!min-h-[44px]">
+          <Button variant="secondary" onClick={() => void exportFile('pdf')} loading={exporting === 'pdf'} disabled={!!periodProblem || timeProblem || exporting !== null} className="!min-h-[44px]">
             {Glyph.download}
             {t('PDF')}
           </Button>
@@ -387,6 +391,8 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
               </Button>
             ) : null}
           </SectionCard>
+
+          <LearningTimeSection period={time} onPeriod={setTime} />
         </>
       )}
       {drill ? <QuizDrillDialog {...drill} onClose={() => setDrill(null)} /> : null}
