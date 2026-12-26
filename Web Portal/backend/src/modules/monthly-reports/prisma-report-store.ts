@@ -198,6 +198,8 @@ const MANAGEMENT_META = {
   rev: true,
   note: true,
   decisions: true,
+  approvalAskedAt: true,
+  approvalAskedById: true,
 } as const;
 const MANAGEMENT = { ...MANAGEMENT_META, content: true, summary: true } as const;
 const SEND = { id: true, reportId: true, sentById: true, auto: true, recipients: true, version: true, sentAt: true } as const;
@@ -613,6 +615,9 @@ export function createPrismaReportStore(prisma: PrismaClient, tx?: Tx): ReportSt
       if (done.count !== 1) return null;
       const m = await db.managementReport.findUnique({ where: { id }, select: MANAGEMENT });
       return m ? managementOf(m) : null;
+    },
+    async askManagementApproval(id, by, at) {
+      return (await db.managementReport.updateMany({ where: { id, approvedAt: null, approvalAskedAt: null }, data: { approvalAskedAt: at, approvalAskedById: by } })).count === 1;
     },
     async summaryCache(hash) {
       const row = await db.monthlySummaryCache.findUnique({ where: { hash }, select: { summary: true } });

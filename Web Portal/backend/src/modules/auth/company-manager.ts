@@ -13,6 +13,7 @@ import { ForbiddenError } from './errors';
  *     "runs the project" rule each have a Manager leg (company-access teamWhere, project-managers
  *     managedProjectsWhere) read from the database, so every place built on those rules follows at once;
  *   - Management, Reports, Workload and other people's KPIs, scoped to their companies' projects and people;
+ *   - their companies' management reports: build, edit and send (an administrator approves them);
  *   - room approvals for rooms in their companies' buildings.
  * Everything else that is administrators' stays administrators' (Users, Companies, System Settings, AI, backups,
  * the Error Log, Audit Logs, Clients, Guest contacts, Appreciations admin, rooms admin, door templates, Learning
@@ -122,6 +123,15 @@ export const COMPANY_MANAGER_OPEN: Readonly<Record<string, string>> = {
   'POST /automation-rules/test': 'Automatic rules: a rule for one of their companies only',
   'POST /automation-rules/reach': 'Automatic rules (17 Dec 2026): a rule for one of their companies only',
   'GET /automation-rules/reach': 'Automatic rules (17 Dec 2026): their companies’ rules only',
+  // Management reports (owner, 26 Dec 2026): a Manager builds and sends their own companies'; an administrator approves.
+  'GET /management-reports/overview': 'Management reports (owner, 26 Dec 2026): one of their companies only',
+  'POST /management-reports/build': 'Management reports: one of their companies only, never All companies',
+  'PUT /management-reports/:id/summary': 'Management reports: a draft of one of their companies only',
+  'PUT /management-reports/:id/notes': 'Management reports: a draft of one of their companies only',
+  'POST /management-reports/:id/summary/regenerate': 'Management reports: a draft of one of their companies only',
+  'POST /management-reports/:id/ask-approval': 'Management reports: asks the administrators to approve their company’s draft',
+  'GET /management-reports/:id/distribution': 'Management reports: who receives their company’s report, before sending',
+  'POST /management-reports/:id/send': 'Management reports: an approved report of one of their companies only',
   // Room AI (16 Dec 2026): Rooms › Insights — room-ai.ts scopeOf keeps a Manager to their companies' buildings.
   'GET /admin/room-insights': 'Room insights: rooms in their companies’ buildings only',
   'POST /admin/room-insights/write': 'Room insights: rooms in their companies’ buildings only',

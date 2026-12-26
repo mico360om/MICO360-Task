@@ -16,6 +16,8 @@ export interface BackupRunRecord {
   sizeBytes: number | null;
   sha256: string | null;
   encrypted: boolean;
+  /** Hosting settings the copy holds (0: left out; null: made before they were kept). */
+  settingsCount?: number | null;
   tableCount: number | null;
   rowCount: number | null;
   fileCount: number | null;

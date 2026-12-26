@@ -7,6 +7,7 @@ import { secretBoxFromEnv } from '../settings/secret-box';
 import type { JobGate } from '../../lib/job-gate';
 import type { Maintenance } from '../../lib/maintenance';
 import { verifyArchive, writeBackupArchive } from './backup-archive';
+import { hostingSettings } from './hosting-settings';
 import { backupDirProblem, isInside, resolveBackupDir } from './backup-config';
 import type { BackupRouteDeps } from './backup-routes';
 import { createBackupService, noticesIn, type BackupServiceDeps } from './backup-service';
@@ -123,7 +124,7 @@ export function createBackupsFromPrisma(prisma: PrismaClient, opts: BackupWiring
     // Check this copy (and every new copy): every table and file read back against its checksum.
     verifyCopy: (path) => verifyArchive(path, env.BACKUP_ENCRYPTION_KEY || undefined),
     writeArchive: (o) =>
-      writeBackupArchive({ ...o, sql, uploadDir, appVersion: opts.appVersion, encryptionKey: env.BACKUP_ENCRYPTION_KEY || undefined, pauseMs: 5, excludeDirs: [backupDir], extraDirs }),
+      writeBackupArchive({ ...o, sql, uploadDir, appVersion: opts.appVersion, encryptionKey: env.BACKUP_ENCRYPTION_KEY || undefined, settings: () => hostingSettings(process.env), pauseMs: 5, excludeDirs: [backupDir], extraDirs }),
     backupDir,
     // In production a folder inside the app is refused (a deployment replaces it); elsewhere it is warned about.
     dirProblem: backupDirProblem(backupDir, { uploadDir, webRoot, assetsDir: resolve(cwd, 'assets'), appDir, production: env.NODE_ENV === 'production' }),

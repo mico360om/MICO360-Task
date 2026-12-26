@@ -32,20 +32,22 @@ const PAGE = 20;
 const STATES: readonly ManagementState[] = ['DRAFT', 'APPROVED', 'SENT', 'LEGACY'];
 
 /**
- * Administrators: one company's month at a glance (who reports, what is handed in, late and approved), and the button
+ * Administrators and, for their own companies, company Managers (26 Dec 2026): one company's month at a glance (who reports, what is handed in, late and approved), and the button
  * that puts it together now — a new draft version each time.
  */
-function StatusPanel() {
+function StatusPanel({ admin, manages }: { admin: boolean; manages: ReadonlyArray<{ id: string; name: string }> }) {
   const api = monthlyReportsApi(apiClient);
   const qc = useQueryClient();
   const navigate = useNavigate();
   const ids = { scope: useId(), month: useId() };
   const { pick } = useMyCompanies();
-  const options = useQuery({ queryKey: MONTHLY_REPORT_KEYS.options, queryFn: () => api.options() });
+  const options = useQuery({ queryKey: MONTHLY_REPORT_KEYS.options, queryFn: () => api.options(), enabled: admin });
   const timeZone = useCompanyTimeZone();
   const [chosen, setChosen] = useState<string | null>(null);
-  // The company picked in the top bar, else every company.
-  const scopeKey = chosen ?? (pick ? `company:${pick}` : ALL_SCOPE);
+  const companies = admin ? (options.data?.companies ?? []) : manages;
+  // The company picked in the top bar, else every company (a Manager: their first; "All companies" is the administrators').
+  const picked = pick && (admin || manages.some((x) => x.id === pick)) ? pick : admin ? null : manages[0]!.id;
+  const scopeKey = chosen ?? (picked ? `company:${picked}` : ALL_SCOPE);
   const [month, setMonth] = useState(() => lastMonth(timeZone));
   const ok = MONTH.test(month);
   const cards = useQuery({ queryKey: MONTHLY_REPORT_KEYS.overview(scopeKey, month), queryFn: () => api.overview(scopeKey, month), enabled: ok, placeholderData: (p) => p });
@@ -57,7 +59,6 @@ function StatusPanel() {
       navigate(`/management-reports/${encodeURIComponent(next.id)}`, { state: { builtNow: true } });
     },
   });
-  const companies = options.data?.companies ?? [];
   const c = cards.data;
   const tiles: Array<{ key: string; label: string; value: number; hint?: string; tone?: string }> = c
     ? [
@@ -74,7 +75,7 @@ function StatusPanel() {
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-64">
           <h2 id="mrs-status" className="font-display text-base font-semibold text-ink">{t('Reporting status')}</h2>
-          <p className="max-w-[75ch] text-sm text-ink-2">{t('Build report puts together what is approved now, as a new draft. It is built by itself too, as set in Monthly reports setup.')}</p>
+          <p className="max-w-[75ch] text-sm text-ink-2">{admin ? t('Build report puts together what is approved now, as a new draft. It is built by itself too, as set in Monthly reports setup.') : t('Build report puts together what is approved now, as a new draft. An administrator approves it, and then you can send it.')}</p>
         </div>
         <form
           className="flex flex-wrap items-end gap-2 max-sm:w-full"
@@ -86,7 +87,7 @@ function StatusPanel() {
           <div className="flex min-w-0 flex-col gap-1 max-sm:w-full">
             <FieldLabel htmlFor={ids.scope}>{t('Company')}</FieldLabel>
             <select id={ids.scope} value={scopeKey} onChange={(e) => { build.reset(); setChosen(e.target.value); }} className={fieldClass(false, 'w-full sm:w-56')}>
-              <option value={ALL_SCOPE}>{t('All companies')}</option>
+              {admin ? <option value={ALL_SCOPE}>{t('All companies')}</option> : null}
               {companies.map((x) => <option key={x.id} value={`company:${x.id}`}>{x.name}</option>)}
             </select>
           </div>
@@ -120,7 +121,7 @@ function StatusPanel() {
               <dd className="text-xs text-ink-2">{t('{a} of {b} expected reports', { a: fmtNumber(c.submitted), b: fmtNumber(c.expected) })}</dd>
             </div>
           </dl>
-          {c.expected === 0 ? <p className="mt-3 text-sm text-ink-2">{t('No monthly reports are expected for this month. Assign a template in Monthly reports setup.')}</p> : null}
+          {c.expected === 0 ? <p className="mt-3 text-sm text-ink-2">{admin ? t('No monthly reports are expected for this month. Assign a template in Monthly reports setup.') : t('No monthly reports are expected for this month. An administrator assigns them.')}</p> : null}
         </>
       ) : null}
     </section>
@@ -148,7 +149,7 @@ const people = (who: string | null) => <bdi>{who ?? t('Removed person')}</bdi>;
 /**
  * Management reports (design "Consolidated monthly management report", "Distribution"; records of 21 Dec 2026): the
  * consolidated monthly reports this person may see — administrators every company's and "All companies"; anyone else
- * only the ones whose distribution list names them. The newest version of each, with who prepared and approved it and
+ * only the ones whose distribution list names them, and a company's Manager their company's. The newest version of each, with who prepared and approved it and
  * where it went. Administrators also see each month's reporting status, and can build a report now.
  */
 export function ManagementReportsPage() {
@@ -176,6 +177,7 @@ export function ManagementReportsPage() {
   const access = useQuery({ queryKey: MONTHLY_REPORT_KEYS.access, queryFn: () => api.access(), staleTime: 60_000 });
   const list = useQuery({ queryKey: MONTHLY_REPORT_KEYS.managementList(month || undefined), queryFn: () => api.managementList(month || undefined) });
   const admin = !!access.data?.admin;
+  const manages = access.data?.manages ?? [];
   const all = useMemo(() => [...(list.data ?? [])].sort(byMonthThenName), [list.data]);
   const scopes = useMemo(() => [...new Map(all.map((r) => [r.scopeKey, r.scopeName])).entries()], [all]);
   const rows = all.filter((r) => (!company || r.scopeKey === company) && (!state || r.state === state));
@@ -185,7 +187,7 @@ export function ManagementReportsPage() {
   return (
     <div className="w-full" data-management-reports-page>
       <PageHeader title={t('Management reports')} eyebrow={t('Reporting')} subtitle={t('Each month’s consolidated report for management.')} />
-      {admin ? <StatusPanel /> : null}
+      {admin || manages.length ? <StatusPanel admin={admin} manages={manages} /> : null}
       <section aria-labelledby="mrs-records">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <h2 id="mrs-records" className="font-display text-base font-semibold text-ink">{t('Reports')}</h2>

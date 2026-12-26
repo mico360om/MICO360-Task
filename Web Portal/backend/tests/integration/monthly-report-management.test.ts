@@ -135,6 +135,18 @@ describe('the consolidated reports on the database', () => {
     expect((await store.managementReport(next!.id))!.id).toBe(next!.id);
   });
 
+  it('the approval of a version is asked for once, never of an approved one (26 Dec 2026)', async () => {
+    const [m, done] = [(await store.createManagement(row({ month: '2027-01', needsApproval: true })))!, (await store.createManagement(row({ month: '2027-01', needsApproval: true })))!];
+    const at = new Date('2027-02-03T04:05:06.000Z');
+    const asks = await Promise.all([store.askManagementApproval(m.id, readerId, at), store.askManagementApproval(m.id, adminId, at)]);
+    expect(asks.filter(Boolean)).toHaveLength(1);
+    const kept = (await store.managementReport(m.id))!;
+    expect(kept).toMatchObject({ approvalAskedAt: at, approvalAskedById: asks[0] ? readerId : adminId, rev: m.rev });
+    await store.approveManagement(done.id, done.rev, adminId, at);
+    expect(await store.askManagementApproval(done.id, readerId, at)).toBe(false);
+    expect((await store.approveManagement(m.id, kept.rev, adminId, at))!.approvalAskedAt).toEqual(at);
+  });
+
   it('heads list the versions of some months without content; reports can be read for several months', async () => {
     const heads = (await store.managementHeads(['2027-03', '1999-01'])).filter((h) => h.scopeKey === testScope);
     expect(heads.map((h) => h.version).sort()).toEqual([1, 2, 3, 4]);

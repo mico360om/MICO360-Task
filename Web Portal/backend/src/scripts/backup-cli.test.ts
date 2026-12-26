@@ -24,6 +24,7 @@ describe('backup:restore arguments', () => {
       check: false,
       keyFile: null,
       envFile: null,
+      settingsInto: null,
       url: null,
     });
   });

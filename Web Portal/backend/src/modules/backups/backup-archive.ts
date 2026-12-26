@@ -8,6 +8,7 @@ import { pipeline as pipelineCb } from 'node:stream';
 import { createGunzip, createGzip } from 'node:zlib';
 import { BackupDamagedError, BackupKeyError, decryptStream, encryptStream, isEncryptedHeader } from './backup-crypto';
 import { RestoreError } from './backup-errors';
+import { SETTINGS_ENTRY, hostingSettingsFile } from './hosting-settings';
 import { dumpRows, fkSafeOrder, listForeignKeys, listTables, type ColumnInfo } from './db-dump';
 import type { SqlRunner } from './sql-runner';
 import { isSafeEntryName, readTar, TAR_END, tarBufferEntry, TarError, tarStreamEntry, type TarEntry } from './tar';
@@ -38,6 +39,8 @@ export interface BackupManifest {
   database: { server: string; tables: ManifestTable[] };
   /** `extra`: the private folders copied beside the uploads (e.g. 'training-files'), each as `<name>/<file>`. */
   files: { count: number; bytes: number; skipped: string[]; extra?: string[] };
+  /** The hosting settings it holds (locked copies made since 26 Dec 2026): how many, and the file's checksum. Never their names or values. */
+  settings?: { count: number; sha256: string };
   /** What is deliberately left out, in words. */
   notIncluded: string[];
 }
@@ -57,7 +60,7 @@ export interface FileIndexEntry {
 export const fileEntryName = (f: Pick<FileIndexEntry, 'path' | 'root'>): string => (f.root ? f.path : `files/${f.path}`);
 
 const EXTRA_NAME = /^[a-z][a-z0-9-]{0,40}$/;
-const RESERVED_NAMES = new Set(['files', 'database', 'manifest.json', 'files-index.json']);
+const RESERVED_NAMES = new Set(['files', 'database', 'manifest.json', 'files-index.json', SETTINGS_ENTRY]);
 
 /** The private folders a copy holds beside the uploads (none in copies made before them). */
 export const extraNamesOf = (m: Pick<BackupManifest, 'files'>): string[] => (Array.isArray(m.files.extra) ? m.files.extra.filter((n) => EXTRA_NAME.test(n) && !RESERVED_NAMES.has(n)) : []);
@@ -77,6 +80,8 @@ export interface ArchiveResult {
   fileBytes: number;
   latestMigration: string | null;
   encrypted: boolean;
+  /** How many hosting settings it holds (0: left out). */
+  settings: number;
 }
 
 export interface WriteArchiveOptions {
@@ -90,6 +95,8 @@ export interface WriteArchiveOptions {
   trigger: 'nightly' | 'manual';
   /** BACKUP_ENCRYPTION_KEY: when set, the copy is encrypted. */
   encryptionKey?: string;
+  /** The hosting settings to keep in the copy. Used only with an encryptionKey: an unlocked copy never holds them. */
+  settings?: () => Array<[string, string]>;
   /** A pause between pages of rows, so the app stays quick while a backup runs. */
   pauseMs?: number;
   /** Folders under uploadDir to leave out. */
@@ -298,6 +305,9 @@ export async function writeBackupArchive(opts: WriteArchiveOptions): Promise<Arc
       const own = await listFiles(x.dir, [opts.workDir, ...(opts.excludeDirs ?? [])], skipped, x.name);
       files.push(...own.map((f) => ({ abs: f.abs, rel: `${x.name}/${f.rel}`, entry: `${x.name}/${f.rel}`, root: x.name })));
     }
+    // Passwords and keys: only ever into a copy that is locked.
+    const settings = opts.encryptionKey && opts.settings ? opts.settings() : [];
+    const settingsFile = settings.length ? hostingSettingsFile(settings, createdAt) : null;
     const manifest: BackupManifest = {
       format: BACKUP_FORMAT,
       formatVersion: BACKUP_FORMAT_VERSION,
@@ -308,7 +318,11 @@ export async function writeBackupArchive(opts: WriteArchiveOptions): Promise<Arc
       latestMigration: db.migrations.at(-1) ?? null,
       database: { server: db.server, tables: db.tables.map(({ file: _file, ...t }) => t) },
       files: { count: 0, bytes: 0, skipped, ...(opts.extraDirs?.length ? { extra: opts.extraDirs.map((x) => x.name) } : {}) },
-      notIncluded: ['The Android app file (downloads folder): it is in every release package.'],
+      ...(settingsFile ? { settings: { count: settings.length, sha256: createHash('sha256').update(settingsFile).digest('hex') } } : {}),
+      notIncluded: [
+        'The Android app file (downloads folder): it is in every release package.',
+        settingsFile ? 'The backup key (BACKUP_ENCRYPTION_KEY): it opens this copy, so it is kept somewhere else.' : 'The hosting settings and keys: they go only into copies locked with a backup key.',
+      ],
     };
 
     // The file count and size are known only once each file is opened; the manifest has the plan.
@@ -319,6 +333,7 @@ export async function writeBackupArchive(opts: WriteArchiveOptions): Promise<Arc
     // full disk) the pipeline ends this generator where it is, and the copy fails at once.
     async function* archive(): AsyncGenerator<Buffer> {
       yield tarBufferEntry('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)), createdAt);
+      if (settingsFile) yield tarBufferEntry(SETTINGS_ENTRY, settingsFile, createdAt);
       for (const t of db.tables) yield* tarStreamEntry(`database/${t.name}.jsonl`, t.bytes, createReadStream(t.file), createdAt);
       for (const f of files) {
         let handle;
@@ -356,6 +371,7 @@ export async function writeBackupArchive(opts: WriteArchiveOptions): Promise<Arc
       fileBytes: index.reduce((n, f) => n + f.size, 0),
       latestMigration: manifest.latestMigration,
       encrypted: Boolean(opts.encryptionKey),
+      settings: settings.length,
     };
   } catch (err) {
     await rm(partial, { force: true }).catch(() => undefined);
@@ -466,6 +482,25 @@ async function readAll(body: Readable): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/**
+ * The hosting settings file of a locked copy, checked against its checksum; null when the copy holds none (it wasn't
+ * locked, or was made before settings were kept). For the restore tool only.
+ */
+export async function readSettingsFile(file: string, key?: string): Promise<{ file: Buffer; count: number } | null> {
+  let listed: BackupManifest['settings'];
+  for await (const entry of openArchiveEntries(file, key)) {
+    if (entry.name === 'manifest.json') {
+      listed = (JSON.parse((await readAll(entry.body)).toString('utf8')) as BackupManifest).settings;
+      if (!listed) return null;
+    } else if (entry.name === SETTINGS_ENTRY) {
+      const body = await readAll(entry.body);
+      if (!listed || createHash('sha256').update(body).digest('hex') !== listed.sha256) throw new RestoreError('The backup file is damaged (the hosting settings do not match their checksum).');
+      return { file: body, count: listed.count };
+    } else entry.body.resume();
+  }
+  throw new RestoreError('The backup file is incomplete (the hosting settings are missing).');
+}
+
 /** Hash an entry as it is read: its sha256, size and number of lines (`peek` sees each piece as well). */
 async function hashEntry(body: Readable, peek?: (chunk: Buffer) => void): Promise<{ sha256: string; bytes: number; lines: number }> {
   const hash = createHash('sha256');
@@ -519,12 +554,15 @@ export async function verifyArchive(file: string, key?: string, peekTable?: (tab
   // Every file entry by its entry name (an upload's `files/<path>`, a private folder's `<root>/<path>`).
   const filesSeen = new Map<string, string>();
   let extra = new Set<string>();
+  let settingsSeen: string | null = null;
   for await (const entry of openArchiveEntries(file, key)) {
     if (entry.name === 'manifest.json') {
       manifest = JSON.parse((await readAll(entry.body)).toString('utf8')) as BackupManifest;
       if (manifest.format !== BACKUP_FORMAT) throw new RestoreError('This is not a MICO360 Tasks backup.');
       if (manifest.formatVersion > BACKUP_FORMAT_VERSION) throw new RestoreError('This copy was made by a newer version of MICO360 Tasks. Update the app first, then restore.');
       extra = new Set(extraNamesOf(manifest));
+    } else if (entry.name === SETTINGS_ENTRY) {
+      settingsSeen = (await hashEntry(entry.body)).sha256;
     } else if (entry.name.startsWith('database/') && entry.name.endsWith('.jsonl')) {
       const name = entry.name.slice('database/'.length, -'.jsonl'.length);
       const listed = peekTable ? manifest?.database.tables.find((t) => t.name === name) : undefined;
@@ -538,6 +576,10 @@ export async function verifyArchive(file: string, key?: string, peekTable?: (tab
   }
   if (!manifest) throw new RestoreError('This is not a MICO360 Tasks backup (it has no list of contents).');
   if (!index) throw new RestoreError('The backup file is incomplete (its list of files is missing).');
+  if (manifest.settings) {
+    if (settingsSeen === null) throw new RestoreError('The backup file is incomplete (the hosting settings are missing).');
+    if (settingsSeen !== manifest.settings.sha256) throw new RestoreError('The backup file is damaged (the hosting settings do not match their checksum).');
+  }
   for (const t of manifest.database.tables) {
     const seen = tablesSeen.get(t.name);
     if (!seen) throw new RestoreError(`The backup file is incomplete (table ${t.name} is missing).`);

@@ -31,7 +31,7 @@ beforeEach(async () => {
   const mem = createMemoryReportStore({
     companies: [{ id: 'co-c', name: 'Contoso', active: true }],
     projects: [{ id: 'p1', code: 'CHQ', name: 'Contoso HQ', live: true, companyIds: ['co-c'], managerIds: [] }],
-    people: ['admin', 'reader', 'member'].map((id) => ({ id, name: `Acme ${id}`, active: true, client: false })),
+    people: ['admin', 'reader', 'member', 'mgr', 'mgrF'].map((id) => ({ id, name: `Acme ${id}`, active: true, client: false })),
     managers: { 'co-c': ['mgr'] },
     admins: ['admin'],
     templates: [{ id: 'tpl', name: 'Monthly', sections: SECTIONS }],
@@ -95,15 +95,17 @@ describe('management report routes', () => {
 
     for (const [who, roles] of [
       ['member', ['EMPLOYEE']],
-      ['mgr', ['MANAGER']],
+      ['mgrF', ['MANAGER']],
     ] as const) {
       const h = await bearer(who, [...roles]);
+      // Another company's Manager passes the role guard, and the report doesn't exist for them.
+      const hidden = who === 'mgrF' ? 404 : 403;
       for (const path of [`/${id}`, `/${id}/versions`]) expect((await app.inject({ method: 'GET', url: url(path), headers: h })).statusCode, `${who} ${path}`).toBe(404);
       expect((await app.inject({ method: 'GET', url: url(''), headers: h })).json().data).toEqual([]);
       // Administrators' writes: refused (the admin class) before anything is read.
       expect((await app.inject({ method: 'POST', url: url('/build'), headers: h, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).statusCode).toBe(403);
-      expect((await app.inject({ method: 'PUT', url: url(`/${id}/summary`), headers: h, payload: { summary: {} } })).statusCode).toBe(403);
-      expect((await app.inject({ method: 'POST', url: url(`/${id}/summary/regenerate`), headers: h, payload: { lang: 'ar' } })).statusCode).toBe(403);
+      expect((await app.inject({ method: 'PUT', url: url(`/${id}/summary`), headers: h, payload: { summary: {} } })).statusCode).toBe(hidden);
+      expect((await app.inject({ method: 'POST', url: url(`/${id}/summary/regenerate`), headers: h, payload: { lang: 'ar' } })).statusCode).toBe(hidden);
     }
     const client = await bearer('cl', ['CLIENT']);
     for (const path of ['', `/${id}`]) expect([403, 404]).toContain((await app.inject({ method: 'GET', url: url(path), headers: client })).statusCode);
@@ -143,14 +145,36 @@ describe('management report routes', () => {
     }
     for (const [who, roles] of [
       ['member', ['EMPLOYEE']],
-      ['mgr', ['MANAGER']],
+      ['mgrF', ['MANAGER']],
     ] as const)
       expect((await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: await bearer(who, [...roles]) })).statusCode, who).toBe(404);
     expect([403, 404]).toContain((await app.inject({ method: 'GET', url: url(`/${id}/pdf`), headers: await bearer('cl', ['CLIENT']) })).statusCode);
     expect((await app.inject({ method: 'GET', url: url('/nope/pdf'), headers: admin })).statusCode).toBe(404);
   });
 
-  it('Send to management: administrators only; nobody on the list is a 409 with words', async () => {
+  it('a company Manager: builds, edits, asks for the approval and sends their company’s; never approves or builds All companies', async () => {
+    const mgr = await bearer('mgr', ['MANAGER']);
+    const admin = await bearer('admin', ['ADMIN']);
+    const post = (path: string, headers: Record<string, string>, payload?: object) => app.inject({ method: 'POST', url: url(path), headers, ...(payload ? { payload } : {}) });
+    expect((await app.inject({ method: 'GET', url: url('/overview?scopeKey=company:co-c&month=2027-03'), headers: mgr })).statusCode).toBe(200);
+    expect((await post('/build', mgr, { scopeKey: 'all', month: '2027-03' })).statusCode).toBe(403);
+    const built = await post('/build', mgr, { scopeKey: 'company:co-c', month: '2027-03' });
+    expect(built.statusCode).toBeLessThan(300);
+    const { id, rev } = built.json().data as { id: string; rev: number };
+    const noted = await app.inject({ method: 'PUT', url: url(`/${id}/notes`), headers: mgr, payload: { note: 'Read page 4.', rev } });
+    expect(noted.statusCode).toBe(200);
+    expect((await post(`/${id}/approve`, mgr, { rev: noted.json().data.rev })).statusCode).toBe(403);
+    expect((await post(`/${id}/ask-approval`, mgr)).statusCode).toBe(200);
+    const again = await post(`/${id}/ask-approval`, mgr);
+    expect([again.statusCode, again.json().error.code]).toEqual([409, 'ALREADY_ASKED']);
+    expect(translateText(again.json().error.message, 'ar')).not.toMatch(/[A-Za-z]/);
+    expect((await post(`/${id}/ask-approval`, await bearer('reader'))).statusCode).toBe(403);
+    await post(`/${id}/approve`, admin, { rev: noted.json().data.rev });
+    expect((await app.inject({ method: 'GET', url: url(`/${id}/distribution`), headers: mgr })).json().data.people).toHaveLength(1);
+    expect((await post(`/${id}/send`, mgr)).json().data).toMatchObject({ recipients: 1 });
+  });
+
+  it('Send to management: nobody who only reads it; nobody on the list is a 409 with words', async () => {
     const admin = await bearer('admin', ['ADMIN']);
     const id = (await app.inject({ method: 'POST', url: url('/build'), headers: admin, payload: { scopeKey: 'company:co-c', month: '2027-03' } })).json().data.id as string;
     expect((await app.inject({ method: 'POST', url: url(`/${id}/send`), headers: await bearer('reader') })).statusCode).toBe(403);

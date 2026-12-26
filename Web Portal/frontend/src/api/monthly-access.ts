@@ -13,6 +13,8 @@ export interface MonthlyAccess {
   distribution: boolean;
   /** An administrator (Manager View off). */
   admin: boolean;
+  /** The active companies whose management report this person runs as their Manager (26 Dec 2026). */
+  manages?: Array<{ id: string; name: string }>;
 }
 
 export const MONTHLY_ACCESS_KEY = ['monthly-reports', 'access'] as const;

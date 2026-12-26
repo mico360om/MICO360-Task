@@ -618,5 +618,9 @@
     "few": "حقّقت هدف التعلّم اليومي: {count} أيام عمل متتالية.",
     "many": "حقّقت هدف التعلّم اليومي: {count} يوم عمل متتاليًا.",
     "other": "حقّقت هدف التعلّم اليومي: {count} يوم عمل متتالٍ."
-  }
+  },
+  "{by} asks you to approve the {target} management report for {month} {year}. It can be sent once it is approved.": "يطلب منك {by} اعتماد تقرير الإدارة الخاص بـ {target} عن {month} {year}. يمكن إرساله بعد اعتماده.",
+  "Management report approved: {target} — {month} {year}": "اعتُمد تقرير الإدارة: {target} — {month} {year}",
+  "The {target} management report for {month} {year} was approved by {by}. You can send it now.": "اعتمد {by} تقرير الإدارة الخاص بـ {target} عن {month} {year}. يمكنك إرساله الآن.",
+  "The {target} management report for {month} {year} was approved. You can send it now.": "اعتُمد تقرير الإدارة الخاص بـ {target} عن {month} {year}. يمكنك إرساله الآن."
 }

@@ -150,8 +150,8 @@ describe('who sees a report', () => {
 
   it('the sidebar access: submitter, reviewer, admin', async () => {
     const s = service();
-    expect(await s.access(sub)).toEqual({ submitter: true, reviewer: false, distribution: false, admin: false });
-    expect(await s.access(rev)).toEqual({ submitter: false, reviewer: true, distribution: false, admin: false });
+    expect(await s.access(sub)).toEqual({ submitter: true, reviewer: false, distribution: false, admin: false, manages: [] });
+    expect(await s.access(rev)).toEqual({ submitter: false, reviewer: true, distribution: false, admin: false, manages: [] });
     expect(await s.access(admin)).toMatchObject({ admin: true });
     expect(await s.access(v('admin', ['ADMIN'], { managerView: true }))).toMatchObject({ admin: false });
     await expect(s.access(client)).rejects.toMatchObject({ status: 404 });

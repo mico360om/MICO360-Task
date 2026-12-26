@@ -24,7 +24,7 @@ import { translator } from '../../lib/server-i18n';
 import { nextMonth, prevMonth } from '../kpis/kpi-defs';
 import { ALL_SCOPE } from './consolidate';
 import type { CcRow, DistributionRow, ManagementRow, NewSendPerson, ReportStore, SendVia, SkipReason, TemplateLang } from './report-store';
-import { MANAGEMENT_REPORT_APPROVAL, MANAGEMENT_REPORT_READY, monthName, reportNotice } from './report-words';
+import { MANAGEMENT_REPORT_APPROVAL, MANAGEMENT_REPORT_APPROVED, MANAGEMENT_REPORT_READY, monthName, reportNotice } from './report-words';
 
 /** The claim (reminder_logs, kept a year) that a scope's month went automatically: once, ever. */
 export const AUTO_SEND_KEY = (scopeKey: string, month: string): string => `np:mr:send:${scopeKey}:${month}`;
@@ -67,7 +67,7 @@ export const PDF_ATTACH_MAX = 10 * 1024 * 1024;
 
 export interface DistributionNotice {
   userId: string;
-  type: typeof MANAGEMENT_REPORT_READY | typeof MANAGEMENT_REPORT_APPROVAL;
+  type: typeof MANAGEMENT_REPORT_READY | typeof MANAGEMENT_REPORT_APPROVAL | typeof MANAGEMENT_REPORT_APPROVED;
   title: string;
   body: string;
   entityType: 'management-report';
@@ -337,15 +337,23 @@ export function createDistribution(deps: DistributionDeps) {
   }
 
   /** Automatic sending is due but no version is approved: one notice to every administrator (their own rules say how). */
-  async function askForApproval(m: Pick<ManagementRow, 'id' | 'scopeKey' | 'month'>, scope: { name: string }): Promise<void> {
-    const words = reportNotice(MANAGEMENT_REPORT_APPROVAL, { target: scopeWords(m.scopeKey, scope.name, 'en'), month: monthName(m.month, 'en') });
+  async function askForApproval(m: Pick<ManagementRow, 'id' | 'scopeKey' | 'month'>, scope: { name: string }, by?: string): Promise<void> {
+    const words = reportNotice(MANAGEMENT_REPORT_APPROVAL, { target: scopeWords(m.scopeKey, scope.name, 'en'), month: monthName(m.month, 'en'), ...(by ? { by } : {}) });
     for (const userId of await store.activeAdminIds())
       await deps.notify?.({ userId, type: MANAGEMENT_REPORT_APPROVAL, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null })?.catch((err) =>
         deps.logger?.error('Monthly reports: an approval notice couldn’t be sent', { err, managementReportId: m.id, userId }),
       );
   }
 
-  return { deliver, askForApproval };
+  /** The company Manager who asked: it is approved, and by whom. */
+  async function tellApproved(m: Pick<ManagementRow, 'id' | 'scopeKey' | 'month'>, scope: { name: string }, userId: string, by?: string): Promise<void> {
+    const words = reportNotice(MANAGEMENT_REPORT_APPROVED, { target: scopeWords(m.scopeKey, scope.name, 'en'), month: monthName(m.month, 'en'), ...(by ? { by } : {}) });
+    await deps.notify?.({ userId, type: MANAGEMENT_REPORT_APPROVED, title: words.title, body: words.body, entityType: 'management-report', entityId: m.id, projectId: null })?.catch((err) =>
+      deps.logger?.error('Monthly reports: an approval couldn’t be told', { err, managementReportId: m.id, userId }),
+    );
+  }
+
+  return { deliver, askForApproval, tellApproved };
 }
 
 export type Distribution = ReturnType<typeof createDistribution>;

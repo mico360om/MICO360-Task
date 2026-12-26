@@ -124,7 +124,7 @@ const goodArchive = async (o: { outFile: string; workDir: string }): Promise<Arc
   if (gate) await gate;
   if (archiveFails) throw archiveFails;
   writeFileSync(o.outFile, 'archive bytes');
-  return { sizeBytes: 13, sha256: 'a'.repeat(64), md5: 'b'.repeat(32), tables: 64, rows: 1000, files: 5, fileBytes: 999, latestMigration: 'm', encrypted: false };
+  return { sizeBytes: 13, sha256: 'a'.repeat(64), md5: 'b'.repeat(32), tables: 64, rows: 1000, files: 5, fileBytes: 999, latestMigration: 'm', encrypted: false, settings: 0 };
 };
 
 /** The once-only email marks (system_settings in the app). */
@@ -262,7 +262,7 @@ describe('Back up now', () => {
           return new Promise<ArchiveResult>(() => undefined); // never ends, and doesn't listen to the signal
         }
         writeFileSync(o.outFile, 'archive bytes');
-        return { sizeBytes: 13, sha256: 'a'.repeat(64), md5: 'b'.repeat(32), tables: 64, rows: 1000, files: 5, fileBytes: 999, latestMigration: 'm', encrypted: false };
+        return { sizeBytes: 13, sha256: 'a'.repeat(64), md5: 'b'.repeat(32), tables: 64, rows: 1000, files: 5, fileBytes: 999, latestMigration: 'm', encrypted: false, settings: 0 };
       },
     });
     await svc.start('admin1');

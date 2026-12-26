@@ -97,10 +97,13 @@ describe('Manager role — the routes (scanned from the source)', () => {
     expect(adminClass.length).toBeGreaterThan(100);
   });
 
-  it('the reviewed list is exactly Reports (spec item 5), Room approvals (spec item 6), Automatic rules (owner, 15 Dec 2026) and Room insights (16 Dec 2026), each with a reason, each a real route', () => {
+  it('the reviewed list is exactly Reports (spec item 5), Room approvals (spec item 6), Automatic rules (owner, 15 Dec 2026), Room insights (16 Dec 2026) and Management reports (owner, 26 Dec 2026), each with a reason, each a real route', () => {
     const keys = Object.keys(COMPANY_MANAGER_OPEN).sort();
     const roomInsights = ['GET /admin/room-insights', 'POST /admin/room-insights/write', 'GET /admin/room-no-shows', 'POST /admin/room-no-shows/release'];
-    expect(keys.every((k) => k.startsWith('GET /reports/') || k.startsWith('GET /admin/room-approvals') || k === 'POST /admin/room-approvals/decide' || / \/automation-rules(\/|$)/.test(k) || roomInsights.includes(k))).toBe(true);
+    expect(keys.every((k) => k.startsWith('GET /reports/') || k.startsWith('GET /admin/room-approvals') || k === 'POST /admin/room-approvals/decide' || / \/automation-rules(\/|$)/.test(k) || roomInsights.includes(k) || k.includes('/management-reports/'))).toBe(true);
+    // Management reports: approving stays administrators'.
+    expect(keys).not.toContain('POST /management-reports/:id/approve');
+    expect(keys.filter((k) => k.includes('/management-reports/'))).toHaveLength(8);
     // The monthly email switch stays administrators'.
     expect(keys).not.toContain('PUT /admin/room-insights/email');
     // Every Automatic rules route (all seven).

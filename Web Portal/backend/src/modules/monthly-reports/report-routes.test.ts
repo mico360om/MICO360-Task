@@ -189,7 +189,7 @@ describe('monthly report routes', () => {
       const upload = await app.inject({ method: 'POST', url: url('/mar/files'), headers: { ...h, ...multipart('f_files').headers }, payload: multipart('f_files').payload });
       expect(upload.statusCode, `${who} upload`).toBe(404);
       expect((await app.inject({ method: 'GET', url: url(''), headers: h })).json().data).toEqual([]);
-      expect((await app.inject({ method: 'GET', url: url('/access'), headers: h })).json().data).toEqual({ submitter: false, reviewer: false, distribution: false, admin: false });
+      expect((await app.inject({ method: 'GET', url: url('/access'), headers: h })).json().data).toEqual({ submitter: false, reviewer: false, distribution: false, admin: false, manages: who === 'mgr' ? [{ id: expect.any(String), name: expect.any(String) }] : [] });
     }
     expect(files.files.size).toBe(1);
   });

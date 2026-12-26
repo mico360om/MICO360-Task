@@ -14,6 +14,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Management reports for company Managers:** a Manager builds the month’s report of their own companies, reads and edits the draft, asks the administrators to approve it with one press, and sends it once it is approved. The Manager gets a notice when it is approved. Approving, the “All companies” report, templates and who receives it stay with the administrators.
+
+### Security
+- **Backups keep the hosting settings and keys too, only in locked copies:** a copy locked with a backup key also holds the settings MICO360 Tasks uses, so a lost server can be set up again. The backup key itself is never inside a copy, a restore never changes the settings, and the website never shows them. Admin → Backups says for each copy whether they are included.
+
 ## [1.57.0] - 2026-12-26
 
 ### New features

@@ -373,7 +373,7 @@ export function createMemoryReportStore(seed: {
       const top = newest();
       if (opts.onlyIfChanged && top && top.inputsHash === data.inputsHash) return null;
       const when = clock();
-      const m: ManagementRow = { ...clone(data), id: id('m'), version: (top?.version ?? 0) + 1, pdfKey: null, createdAt: when, updatedAt: when, approvedAt: null, approvedById: null, rev: 0 };
+      const m: ManagementRow = { ...clone(data), id: id('m'), version: (top?.version ?? 0) + 1, pdfKey: null, createdAt: when, updatedAt: when, approvedAt: null, approvedById: null, approvalAskedAt: null, approvalAskedById: null, rev: 0 };
       management.push(m);
       return clone(m);
     },
@@ -391,6 +391,12 @@ export function createMemoryReportStore(seed: {
       if (!m || m.approvedAt || m.rev !== rev) return null;
       Object.assign(m, { approvedAt: when, approvedById: by, updatedAt: clock() });
       return clone(m);
+    },
+    async askManagementApproval(mid, by, when) {
+      const m = management.find((x) => x.id === mid);
+      if (!m || m.approvedAt || m.approvalAskedAt) return false;
+      Object.assign(m, { approvalAskedAt: when, approvalAskedById: by });
+      return true;
     },
     async summaryCache(hash) {
       return summaryCache.has(hash) ? clone(summaryCache.get(hash)) : null;

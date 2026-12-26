@@ -37,7 +37,7 @@ const AI_POLL_MS = 15_000;
  * condensed, month on month and what is missing; its versions and when it was sent. Since 21 Dec 2026 its content
  * stands in 12 sections (a report built before keeps its old layout). Administrators edit a draft's summary and note,
  * approve it (it is then locked), build a new version, and send an approved one to management after looking at the
- * distribution preview. Everyone who may see it downloads or prints the PDF. The server decides who may do what (`can`).
+ * distribution preview. A company's Manager does the same for their company, except approving: they ask for it. Everyone who may see it downloads or prints the PDF. The server decides who may do what (`can`).
  */
 export function ManagementReportPage() {
   const { id = '' } = useParams();
@@ -94,7 +94,7 @@ function ManagementReportView({ id }: { id: string }) {
   const isChanged = (err: unknown) => err instanceof ApiError && err.code === 'REPORT_CHANGED';
   /** Someone else changed or approved it: show it as it is now (the server's words say what happened). */
   const movedOn = (err: unknown): boolean => {
-    if (!(err instanceof ApiError) || !['REPORT_CHANGED', 'REPORT_LOCKED', 'ALREADY_APPROVED'].includes(err.code ?? '')) return false;
+    if (!(err instanceof ApiError) || !['REPORT_CHANGED', 'REPORT_LOCKED', 'ALREADY_APPROVED', 'ALREADY_ASKED'].includes(err.code ?? '')) return false;
     void qc.invalidateQueries({ queryKey: key });
     return true;
   };
@@ -173,6 +173,21 @@ function ManagementReportView({ id }: { id: string }) {
       setApproveProblem(problemOf(err));
     },
   });
+  const askApproval = useMutation({
+    mutationFn: () => api.askApproval(id),
+    onMutate: () => {
+      setSaved(null);
+      setApproveProblem(null);
+    },
+    onSuccess: (next) => {
+      setSaved(t('The administrators were asked to approve this version.'));
+      put(next);
+    },
+    onError: (err) => {
+      movedOn(err);
+      setApproveProblem(problemOf(err));
+    },
+  });
   const notes = useMutation({
     mutationFn: (x: { note: string; decisions: string; rev: number }) => api.editNotes(id, { note: x.note.trim() || null, decisions: x.decisions.trim() || null, rev: x.rev }),
     onSuccess: (next) => {
@@ -215,7 +230,9 @@ function ManagementReportView({ id }: { id: string }) {
   const c = d.content;
   const older = d.version < d.newestVersion;
   const sections = !!c.sections;
-  const link = d.can.build;
+  const link = d.can.openReports ?? d.can.build;
+  // Whoever runs it without being an administrator: a company's Manager.
+  const managerRuns = d.can.build && d.can.openReports === false;
   const open = (what: 'approve' | 'notes') => {
     setSaved(null);
     setApproveProblem(null);
@@ -272,10 +289,11 @@ function ManagementReportView({ id }: { id: string }) {
         d={d}
         timeZone={timeZone}
         actions={
-          d.can.edit || d.can.approve ? (
+          d.can.edit || d.can.approve || d.can.askApproval ? (
             <>
               {d.can.edit ? <Button variant="secondary" onClick={() => { notes.reset(); open('notes'); }} disabled={!!summaryBusy || editing}>{d.note || d.decisions ? t('Edit note and decisions') : t('Add note and decisions')}</Button> : null}
               {d.can.approve ? <Button onClick={() => { approve.reset(); open('approve'); }} disabled={!!summaryBusy || editing}>{t('Approve')}</Button> : null}
+              {d.can.askApproval ? <Button onClick={() => askApproval.mutate()} loading={askApproval.isPending} disabled={!!summaryBusy || editing}>{t('Ask for approval')}</Button> : null}
               {editing ? <span className="text-xs text-ink-2 max-sm:basis-full" data-finish-first>{t('Save or cancel the summary first.')}</span> : null}
             </>
           ) : null
@@ -343,7 +361,7 @@ function ManagementReportView({ id }: { id: string }) {
           blocked={!!went?.sending}
           plan={preview.data}
           loading={preview.isPending}
-          problem={send.isError ? problemOf(send.error) : preview.isError ? problemOf(preview.error) : preview.data && !preview.data.people.length ? t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.') : null}
+          problem={send.isError ? problemOf(send.error) : preview.isError ? problemOf(preview.error) : preview.data && !preview.data.people.length ? (managerRuns ? t('Nobody is on this report’s distribution list yet. An administrator can add people.') : t('Nobody is on this report’s distribution list yet. Add people in Monthly reports setup, under Settings & distribution.')) : null}
           confirmLabel={t('Send')}
           busy={send.isPending}
           onConfirm={() => preview.data && send.mutate(preview.data.key)}

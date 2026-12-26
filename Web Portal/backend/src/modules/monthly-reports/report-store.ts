@@ -320,9 +320,12 @@ export interface ManagementRow {
   rev: number;
   note: string | null;
   decisions: string | null;
+  /** A company Manager asked the administrators to approve this version (once), and who. */
+  approvalAskedAt: Date | null;
+  approvalAskedById: string | null;
 }
 
-export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt' | 'approvedAt' | 'approvedById' | 'rev'>;
+export type NewManagement = Omit<ManagementRow, 'id' | 'version' | 'pdfKey' | 'createdAt' | 'updatedAt' | 'approvedAt' | 'approvedById' | 'rev' | 'approvalAskedAt' | 'approvalAskedById'>;
 
 /** A consolidated version without its content (what the automatic build compares with). */
 export type ManagementHead = Pick<ManagementRow, 'id' | 'scopeKey' | 'month' | 'version' | 'inputsHash' | 'createdAt' | 'needsApproval' | 'approvedAt'>;
@@ -463,6 +466,8 @@ export interface ReportStore {
   updateManagementSummary(id: string, guard: { sources?: readonly SummarySourceValue[]; lang?: TemplateLang; rev?: number }, change: ManagementChange): Promise<ManagementRow | null>;
   /** Approves it once, while it isn't approved and still is the copy that was read. Null: someone was first, or it changed. */
   approveManagement(id: string, rev: number, by: string, at: Date): Promise<ManagementRow | null>;
+  /** Marks that its approval was asked for: true only for the first ask of a version that isn't approved. */
+  askManagementApproval(id: string, by: string, at: Date): Promise<boolean>;
   /** The AI summary cached for these facts and language (monthly_summary_cache). */
   summaryCache(hash: string): Promise<unknown | null>;
   /** Keeps it (the first one written for a hash stays). */

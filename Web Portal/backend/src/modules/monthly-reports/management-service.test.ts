@@ -87,6 +87,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
   const jobs: NewAiJob[] = [];
   const cancelled: string[] = [];
   const audits: Array<{ action: string; userId: string | null }> = [];
+  const notices: Array<{ userId: string; type: string; body?: string | null; entityId?: string | null }> = [];
   let aiReady = opts.aiReady ?? true;
   let answer = '{}';
   const chats: Array<{ userId: string; prompt: string }> = [];
@@ -96,6 +97,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
     now: () => now,
     langOf: async (id) => (id === 'admin2' ? 'ar' : 'en'),
     audit: async (e) => void audits.push({ action: e.action, userId: e.userId }),
+    notify: async (n) => void notices.push(n),
     ...(opts.withAi === false
       ? {}
       : {
@@ -128,6 +130,7 @@ function world(opts: { reports?: MemoryReportSeed[]; aiReady?: boolean; withAi?:
     jobs,
     cancelled,
     audits,
+    notices,
     chats,
     runJob,
     setNow: (d: string) => (now = at(d)),
@@ -251,9 +254,11 @@ describe('building by an administrator', () => {
     expect(v1.content.missing.map((m) => m.target.name)).toEqual(['Fabrikam Tower']);
   });
 
-  it('refused to anyone but an administrator, and for a scope that isn’t an active company', async () => {
+  it('refused to anyone who doesn’t run that scope, and for a scope that isn’t an active company', async () => {
     const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
-    await expect(w.svc.build(manager('mgrC'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.build(manager('mgrF'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.build(manager('mgrC'), 'all', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.build(staff('member'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
     await expect(w.svc.build({ id: 'admin1', roles: ['ADMIN'], managerView: true }, 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
     await expect(w.svc.build(ADMIN, 'company:co-x', '2027-03')).rejects.toMatchObject({ status: 404 });
     await expect(w.svc.build(ADMIN, 'company:co-c', '2027-13')).rejects.toMatchObject({ status: 400 });
@@ -449,7 +454,7 @@ describe('who sees a consolidated report', () => {
       ['named person on Contoso', staff('user1'), true, false, false],
       ['named person on All companies', staff('user2'), false, false, true],
       ['Fabrikam Manager (MANAGERS on Fabrikam)', manager('mgrF'), false, true, false],
-      ['Contoso Manager not on any list', manager('mgrC'), false, false, false],
+      ['Contoso Manager not on any list (runs their company’s report)', manager('mgrC'), true, false, false],
       ['project member', staff('member'), false, false, false],
       ['client', { id: 'user1', roles: ['CLIENT'] }, false, false, false],
       ['administrator in Manager View', { id: 'admin2', roles: ['ADMIN'], managerView: true }, false, false, false],
@@ -458,7 +463,8 @@ describe('who sees a consolidated report', () => {
       expect([await sees(v, c), await sees(v, f), await sees(v, all)], who).toEqual([sc, sf, sa]);
     }
     expect((await w.svc.list(staff('user1'))).map((r) => r.scopeKey)).toEqual(['company:co-c']);
-    expect((await w.svc.list(manager('mgrC'))).map((r) => r.scopeKey)).toEqual([]);
+    expect((await w.svc.list(manager('mgrC'))).map((r) => r.scopeKey)).toEqual(['company:co-c']);
+    expect(await w.svc.list({ ...manager('mgrC'), pick: 'co-f' })).toEqual([]);
     expect((await w.svc.list(ADMIN)).map((r) => r.scopeKey).sort()).toEqual(['all', 'company:co-c', 'company:co-f']);
     await expect(w.svc.versions(manager('mgrC'), f)).rejects.toMatchObject({ status: 404 });
     // A picked company narrows the list to its own consolidated report ('All companies' waits for no pick).
@@ -481,21 +487,102 @@ describe('who sees a consolidated report', () => {
     expect(list.map((r) => [r.id, r.version, r.versions])).toEqual([[v2.id, 2, 2]]);
     expect((await w.svc.versions(staff('user1'), c)).map((r) => r.version)).toEqual([2, 1]);
     const one = await w.svc.get(staff('user1'), c);
-    expect(one.can).toEqual({ edit: false, approve: false, build: false, send: false });
+    expect(one.can).toEqual({ edit: false, approve: false, askApproval: false, build: false, send: false, openReports: false });
     expect(one.newestVersion).toBe(2);
     expect(JSON.stringify(one.content)).not.toContain('workload');
   });
 
-  it('administrators get the recipient count of the scope’s list (for the Send confirm); nobody else does', async () => {
+  it('whoever runs the report gets the recipient count of its list (for the Send confirm); nobody else does', async () => {
     const { w, c, f, all } = await seen();
     // Contoso: one named person. Fabrikam: every administrator + its Managers (admin1, admin2, mgrF). All companies: one named person.
     expect((await w.svc.get(ADMIN, c)).recipientCount).toBe(1);
     expect((await w.svc.get(ADMIN, f)).recipientCount).toBe(3);
     expect((await w.svc.get(ADMIN, all)).recipientCount).toBe(1);
     expect('recipientCount' in (await w.svc.get(staff('user1'), c))).toBe(false);
-    expect('recipientCount' in (await w.svc.get(manager('mgrF'), f))).toBe(false);
+    expect((await w.svc.get(manager('mgrF'), f)).recipientCount).toBe(3);
     await w.settings('company:co-c', {}, []);
     expect((await w.svc.get(ADMIN, c)).recipientCount).toBe(0);
+  });
+});
+
+describe('a company Manager runs their company’s report (owner, 26 Dec 2026)', () => {
+  const EDIT = { highlights: [{ text: 'A strong month for Contoso HQ.', source: { kind: 'project', id: 'p1' } }] };
+  const M = manager('mgrC');
+  async function drafted() {
+    const w = world({ reports: [rep('hq', 'project:p1', 'APPROVED')] });
+    return { w, m: await w.svc.build(M, 'company:co-c', '2027-03') };
+  }
+
+  it('builds, reads the draft, edits it, and can’t approve or send it yet', async () => {
+    const { w, m } = await drafted();
+    expect(m).toMatchObject({ state: 'DRAFT', builtBy: 'Acme mgrC', can: { edit: true, approve: false, askApproval: true, build: true, send: false, openReports: false } });
+    expect(JSON.stringify(m.content)).not.toContain('workload');
+    expect((await w.svc.overview(M, 'company:co-c', '2027-03')).scopeKey).toBe('company:co-c');
+    const e = await w.svc.editNotes(M, m.id, { note: 'Read page 4.', rev: m.rev });
+    const s = await w.svc.editSummary(M, m.id, EDIT, e.rev);
+    expect(s).toMatchObject({ summarySource: 'edited', note: 'Read page 4.' });
+    expect((await w.svc.versions(M, m.id)).map((v) => v.version)).toEqual([1]);
+    await expect(w.svc.approve(M, m.id, s.rev)).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.send(M, m.id)).rejects.toMatchObject({ code: 'NOT_APPROVED' });
+    expect(w.audits.filter((a) => a.userId === 'mgrC').map((a) => a.action)).toEqual(expect.arrayContaining(['management.notes.edit', 'management.summary.edit']));
+  });
+
+  it('nothing of another company or of All companies', async () => {
+    const { w, m } = await drafted();
+    const F = manager('mgrF');
+    for (const run of [() => w.svc.get(F, m.id), () => w.svc.editNotes(F, m.id, { note: 'x', rev: 0 }), () => w.svc.editSummary(F, m.id, EDIT, 0), () => w.svc.regenerate(F, m.id, 'en'), () => w.svc.askApproval(F, m.id), () => w.svc.preview(F, m.id), () => w.svc.send(F, m.id)])
+      await expect(run()).rejects.toMatchObject({ status: 404 });
+    for (const scope of ['all', 'company:co-f', 'company:nope']) await expect(w.svc.overview(M, scope, '2027-03')).rejects.toMatchObject({ status: 403 });
+    const all = await w.svc.build(ADMIN, 'all', '2027-03');
+    await expect(w.svc.get(M, all.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('someone who only reads the report can’t edit, ask, see its receivers or send it', async () => {
+    const { w, m } = await drafted();
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.approve(ADMIN, m.id, m.rev);
+    const R = staff('user1');
+    expect((await w.svc.get(R, m.id)).can).toMatchObject({ edit: false, askApproval: false, build: false, send: false });
+    for (const run of [() => w.svc.editNotes(R, m.id, { note: 'x', rev: 0 }), () => w.svc.askApproval(R, m.id), () => w.svc.preview(R, m.id), () => w.svc.send(R, m.id)]) await expect(run()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('asks for approval once a version: administrators are told, and who asked shows', async () => {
+    const { w, m } = await drafted();
+    const both = await Promise.allSettled([w.svc.askApproval(M, m.id), w.svc.askApproval(M, m.id)]);
+    expect(both.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((both.find((x) => x.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ status: 409, code: 'ALREADY_ASKED' });
+    const asked = w.notices.filter((n) => n.type === 'MANAGEMENT_REPORT_APPROVAL');
+    expect(asked.map((n) => n.userId).sort()).toEqual(['admin1', 'admin2']);
+    expect(asked[0]!.body).toBe('Acme mgrC asks you to approve the Contoso management report for March 2027. It can be sent once it is approved.');
+    expect(await w.svc.get(M, m.id)).toMatchObject({ approvalAsked: { by: 'Acme mgrC' }, can: { askApproval: false } });
+    expect((await w.svc.get(ADMIN, m.id)).approvalAsked).toMatchObject({ by: 'Acme mgrC' });
+    await expect(w.svc.askApproval(ADMIN, m.id)).rejects.toMatchObject({ status: 409, code: 'CAN_APPROVE' });
+    // A corrected version is asked for again.
+    const v2 = await w.svc.build(M, 'company:co-c', '2027-03');
+    expect(v2).toMatchObject({ approvalAsked: null, can: { askApproval: true } });
+  });
+
+  it('is told once it is approved, and then sends it; an edit meanwhile doesn’t', async () => {
+    const { w, m } = await drafted();
+    await w.settings('company:co-c', {}, [{ kind: 'USER', userId: 'user1' }]);
+    await w.svc.askApproval(M, m.id);
+    await w.svc.approve(ADMIN, m.id, m.rev);
+    expect(w.notices.filter((n) => n.type === 'MANAGEMENT_REPORT_APPROVED')).toEqual([expect.objectContaining({ userId: 'mgrC', entityId: m.id, body: 'The Contoso management report for March 2027 was approved by Acme admin1. You can send it now.' })]);
+    expect(await w.svc.get(M, m.id)).toMatchObject({ can: { edit: false, send: true, askApproval: false }, recipientCount: 1 });
+    await expect(w.svc.askApproval(M, m.id)).rejects.toMatchObject({ code: 'REPORT_LOCKED' });
+    expect((await w.svc.preview(M, m.id)).people).toHaveLength(1);
+    expect(await w.svc.send(M, m.id)).toMatchObject({ recipients: 1 });
+    expect((await w.svc.get(M, m.id)).sends[0]).toMatchObject({ by: 'Acme mgrC' });
+  });
+
+  it('someone who no longer manages the company isn’t told, and an approval nobody asked for tells nobody', async () => {
+    const { w, m } = await drafted();
+    await w.svc.askApproval(M, m.id);
+    w.mem.patchManagement(m.id, { approvalAskedById: 'mgrF' });
+    await w.svc.approve(ADMIN, m.id, m.rev);
+    const v2 = await w.svc.build(ADMIN, 'company:co-c', '2027-03');
+    await w.svc.approve(ADMIN, v2.id, v2.rev);
+    expect(w.notices.filter((n) => n.type === 'MANAGEMENT_REPORT_APPROVED')).toEqual([]);
   });
 });
 
@@ -573,7 +660,7 @@ describe('the cards (overview)', () => {
     // A company's cards count its own reports only (the shared department is on "All companies").
     expect(await w.svc.overview(ADMIN, 'company:co-c', '2027-03')).toMatchObject({ expected: 2, projects: 1, departments: 1, submitted: 2, pending: 0, percent: 100 });
     expect(await w.svc.overview(ADMIN, 'all', '2027-01')).toMatchObject({ expected: 0, percent: null });
-    await expect(w.svc.overview(manager('mgrC'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
+    await expect(w.svc.overview(manager('mgrF'), 'company:co-c', '2027-03')).rejects.toMatchObject({ status: 403 });
     await expect(w.svc.overview(ADMIN, 'company:nope', '2027-03')).rejects.toMatchObject({ status: 404 });
   });
 });

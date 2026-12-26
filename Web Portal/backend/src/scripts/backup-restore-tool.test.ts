@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -59,4 +59,27 @@ describe('backup:restore --check with the backup key', () => {
     expect(wrong.status).toBe(1);
     expect(wrong.stderr).toMatch(/That backup key does not open this copy/);
   }, 180_000);
+});
+
+describe('backup:restore --settings-into', () => {
+  function settingsInto(copy: string, out: string, ...extra: string[]) {
+    return spawnSync(process.execPath, [TSX, join('src', 'scripts', 'backup-restore.ts'), copy, '--settings-into', out, ...extra], { cwd: BACKEND, encoding: 'utf8', env: { ...process.env, BACKUP_ENCRYPTION_KEY: KEY, DATABASE_URL: '' }, timeout: 120_000 });
+  }
+
+  it('writes them to a new file without showing them, never over one that is there; says when a copy has none', async () => {
+    const copy = join(dir, 'set.tar.gz.enc');
+    await writeBackupArchive({ sql, uploadDir: join(dir, 'uploads'), outFile: copy, workDir: join(dir, '.work-set'), appVersion: 't', trigger: 'nightly', encryptionKey: KEY, settings: () => [['JWT_ACCESS_SECRET', 'very-secret-value']] });
+    const out = join(dir, 'server.env');
+    const ok = settingsInto(copy, out);
+    expect(ok.stdout + ok.stderr).toMatch(/1 hosting setting/);
+    expect(ok.stdout + ok.stderr).not.toContain('very-secret-value');
+    expect(readFileSync(out, 'utf8')).toContain('JWT_ACCESS_SECRET=very-secret-value');
+    writeFileSync(out, 'mine');
+    expect(settingsInto(copy, out).stderr).toMatch(/already a file/);
+    expect(readFileSync(out, 'utf8')).toBe('mine');
+    const none = settingsInto(await copyMadeWith(KEY, 'none'), join(dir, 'none.env'));
+    expect([none.status, existsSync(join(dir, 'none.env'))]).toEqual([1, false]);
+    expect(none.stderr).toMatch(/holds no hosting settings/);
+    expect(settingsInto(copy, join(dir, 'x.env'), '--into', 'db').status).not.toBe(0);
+  }, 240_000);
 });

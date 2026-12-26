@@ -150,7 +150,7 @@ export const SENDING_LIMIT_MS = 10 * 60_000;
 /** Bumped when the PDF's layout changes, so every cached PDF is made again. */
 const PDF_LAYOUT = 2;
 
-/** An administrator's note and decisions: plain text. */
+/** The note and decisions of whoever runs the report: plain text. */
 export const NOTE_MAX = 4000;
 
 /** What a version is: a draft, approved, sent (approved and gone at least once), or made before approvals. */
@@ -185,13 +185,21 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { viewer: v, admin: isEffectiveAdmin(v), managerCompanyIds: facts.managerCompanyIds };
   }
 
-  /** The scope's list lets this person read it (the same rule as sending: see namedWithAccess). */
-  async function sees(ctx: Ctx, scopeKey: string, dist: Distribution): Promise<boolean> {
+  /**
+   * Runs this scope's report: administrators every one; a company Manager (owner, 26 Dec 2026) their own active
+   * companies' — build, read drafts, edit and send, never "All companies". Approving stays the administrators'.
+   */
+  const leads = (ctx: Ctx, scopeKey: string): boolean => {
     if (ctx.admin) return true;
     const company = companyOfScope(scopeKey);
+    return !!company && ctx.managerCompanyIds.includes(company);
+  };
+
+  /** The scope's list lets this person read it (the same rule as sending: see namedWithAccess). */
+  async function sees(ctx: Ctx, scopeKey: string, dist: Distribution): Promise<boolean> {
+    if (leads(ctx, scopeKey)) return true;
+    const company = companyOfScope(scopeKey);
     const rows = dist.filter((d) => d.scopeKey === scopeKey);
-    // A company's Managers, when its list says so (never on "All companies").
-    if (company && ctx.managerCompanyIds.includes(company) && rows.some((d) => d.kind === 'MANAGERS')) return true;
     if (!rows.some((d) => d.kind === 'USER' && d.userId === ctx.viewer.id)) return false;
     return (await namedWithAccess(store, company, [ctx.viewer.id])).has(ctx.viewer.id);
   }
@@ -200,7 +208,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const ctx = await context(v);
     const m = await store.managementReport(id);
     if (!m) throw notFound();
-    if (!ctx.admin && !(published(m) && (await sees(ctx, m.scopeKey, await store.allDistribution())))) throw notFound();
+    if (!leads(ctx, m.scopeKey) && !(published(m) && (await sees(ctx, m.scopeKey, await store.allDistribution())))) throw notFound();
     return { ctx, m };
   }
 
@@ -208,6 +216,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
   async function openAsAdmin(v: ReportViewer, id: string) {
     const o = await openRow(v, id);
     if (!o.ctx.admin) throw new ForbiddenError();
+    return o;
+  }
+
+  /** Whoever runs the scope (403); someone who can't see the report gets 404 first. */
+  async function openAsLead(v: ReportViewer, id: string) {
+    const o = await openRow(v, id);
+    if (!leads(o.ctx, o.m.scopeKey)) throw new ForbiddenError();
     return o;
   }
 
@@ -219,14 +234,13 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return !m ? notFound() : m.approvedAt ? locked() : changed();
   }
   async function openToEdit(v: ReportViewer, id: string) {
-    const o = await openAsAdmin(v, id);
+    const o = await openAsLead(v, id);
     if (o.m.approvedAt) throw locked();
     return o;
   }
 
-  function assertAdmin(v: ReportViewer) {
-    if (isClientRoles(v.roles)) throw notFound();
-    if (!isEffectiveAdmin(v)) throw new ForbiddenError();
+  async function assertLeads(v: ReportViewer, scopeKey: string) {
+    if (!leads(await context(v), scopeKey)) throw new ForbiddenError();
   }
 
   async function audit(e: Omit<ManagementAudit, 'module'>) {
@@ -341,9 +355,9 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return row;
   }
 
-  /** An administrator's Build: always a new version, in their language (409 when the scope has no report that month). */
+  /** Build, by whoever runs the scope: always a new version, in their language (409 when the scope has no report that month). */
   async function build(v: ReportViewer, scopeKey: string, month: string, lang?: TemplateLang) {
-    assertAdmin(v);
+    await assertLeads(v, scopeKey);
     if (!MONTH.test(month)) throw new ValidationError('Choose a month.');
     await scopeOf(scopeKey);
     const reports = await reportsIn(scopeKey, month);
@@ -508,16 +522,16 @@ export function createManagementService(deps: ManagementServiceDeps) {
     return { at: sends[0].sentAt.toISOString(), recipients: sends[0].recipients, sending };
   }
 
-  /** Administrators: the distribution preview of a version (before "Send to management"). */
+  /** Whoever runs the scope: the distribution preview of a version (before "Send to management"). */
   async function preview(v: ReportViewer, id: string) {
-    const { m } = await openAsAdmin(v, id);
+    const { m } = await openAsLead(v, id);
     const { plan } = await planOf(m, await scopeOf(m.scopeKey));
     return { scopeKey: m.scopeKey, scopeName: (m.content as ManagementContent).cover.scopeName, month: m.month, version: m.version, approved: !!m.approvedAt, lastSent: await lastSending(m.id), ...plan };
   }
 
-  /** An administrator's "Send to management": this approved version, to everyone on its scope's list (409 when nobody is). */
+  /** "Send to management", by whoever runs the scope: this approved version, to everyone on its scope's list (409 when nobody is). */
   async function send(v: ReportViewer, id: string, previewKey?: string): Promise<SendResult> {
-    const { m } = await openAsAdmin(v, id);
+    const { m } = await openAsLead(v, id);
     if (!m.approvedAt) throw new ConflictError('An administrator must approve this report before it can be sent.', 'NOT_APPROVED');
     const scope = await scopeOf(m.scopeKey);
     const { plan, pdf } = await planOf(m, scope);
@@ -644,18 +658,19 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   /** The versions of a scope's month this person may open, newest first (no content). */
   async function headsFor(ctx: Ctx, scopeKey: string, month: string): Promise<ManagementHead[]> {
-    return (await store.managementHeads([month], [scopeKey])).filter((h) => ctx.admin || published(h)).sort((a, b) => b.version - a.version);
+    return (await store.managementHeads([month], [scopeKey])).filter((h) => leads(ctx, h.scopeKey) || published(h)).sort((a, b) => b.version - a.version);
   }
 
   async function get(v: ReportViewer, id: string) {
     const { ctx, m } = await openRow(v, id);
     const [heads, sends, [meta]] = await Promise.all([headsFor(ctx, m.scopeKey, m.month), store.sends(m.id), metas([{ ...m, cover: (m.content as ManagementContent).cover, aiOrigin: summaryOf(m)?.aiOrigin === true }])]);
-    const by = await names(sends.map((s) => s.sentById));
-    // Who received it, with their addresses: administrators only.
-    const people = ctx.admin ? await store.sendPeople(sends.map((s) => s.id)) : [];
+    const by = await names([...sends.map((s) => s.sentById), m.approvalAskedById]);
+    // Who received it, with their addresses: only for whoever runs the scope (they choose to send it).
+    const lead = leads(ctx, m.scopeKey);
+    const people = lead ? await store.sendPeople(sends.map((s) => s.id)) : [];
     const { earlier: _earlier, ...content } = m.content as ManagementContent;
-    // Administrators: how many people "Send to management" would reach now (the plan it sends by).
-    const recipientCount = ctx.admin ? (await planOf(m, { name: meta!.scopeName, companyId: companyOfScope(m.scopeKey) }, false)).plan.people.length : null;
+    // Whoever runs it: how many people "Send to management" would reach now (the plan it sends by).
+    const recipientCount = lead ? (await planOf(m, { name: meta!.scopeName, companyId: companyOfScope(m.scopeKey) }, false)).plan.people.length : null;
     return {
       ...(recipientCount !== null ? { recipientCount } : {}),
       ...meta!,
@@ -673,9 +688,19 @@ export function createManagementService(deps: ManagementServiceDeps) {
         auto: s.auto,
         recipients: s.recipients,
         version: s.version,
-        ...(ctx.admin ? { people: people.filter((p) => p.sendId === s.id).map((p) => ({ name: p.name, email: p.email, role: p.role, via: p.via, result: p.result, reason: p.reason })) } : {}),
+        ...(lead ? { people: people.filter((p) => p.sendId === s.id).map((p) => ({ name: p.name, email: p.email, role: p.role, via: p.via, result: p.result, reason: p.reason })) } : {}),
       })),
-      can: { edit: ctx.admin && !m.approvedAt, approve: ctx.admin && !m.approvedAt, build: ctx.admin, send: ctx.admin && !!m.approvedAt },
+      /** A company Manager asked for the approval of this version (shown to whoever runs it). */
+      approvalAsked: lead && m.approvalAskedAt ? { at: m.approvalAskedAt.toISOString(), by: m.approvalAskedById ? (by.get(m.approvalAskedById) ?? 'Removed person') : null } : null,
+      can: {
+        edit: lead && !m.approvedAt,
+        approve: ctx.admin && !m.approvedAt,
+        askApproval: lead && !ctx.admin && !m.approvedAt && !m.approvalAskedAt,
+        build: lead,
+        send: lead && !!m.approvedAt,
+        /** The single monthly reports it is made from open for administrators; anyone else only when they write or review them. */
+        openReports: ctx.admin,
+      },
     };
   }
 
@@ -686,7 +711,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     let scopeKeys: string[] | undefined;
     if (!ctx.admin) {
       scopeKeys = [];
-      for (const k of new Set(dist.map((x) => x.scopeKey))) if (await sees(ctx, k, dist)) scopeKeys.push(k);
+      for (const k of new Set([...ctx.managerCompanyIds.map((c) => `company:${c}`), ...dist.map((x) => x.scopeKey)])) if (await sees(ctx, k, dist)) scopeKeys.push(k);
     }
     if (scopeKeys && !scopeKeys.length) return [];
     // A picked company: its own consolidated report only ('All companies' mixes them, so it waits for 'All my companies').
@@ -694,7 +719,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     const wanted = picked ? (scopeKeys ? scopeKeys.filter((k) => picked.includes(k)) : picked) : scopeKeys;
     if (wanted && !wanted.length) return [];
     // First which versions there are, then the newest ones only, with what they say.
-    const heads = (await store.managementHeads(q.month && MONTH.test(q.month) ? [q.month] : null, wanted)).filter((h) => ctx.admin || published(h));
+    const heads = (await store.managementHeads(q.month && MONTH.test(q.month) ? [q.month] : null, wanted)).filter((h) => leads(ctx, h.scopeKey) || published(h));
     const newest = new Map<string, { id: string; version: number; versions: number }>();
     for (const h of heads) {
       const k = `${h.scopeKey}|${h.month}`;
@@ -712,12 +737,12 @@ export function createManagementService(deps: ManagementServiceDeps) {
   }
 
   /**
-   * Administrators: a scope's month at a glance, from the monthly reports themselves. Submitted: handed in (submitted,
+   * Whoever runs the scope: its month at a glance, from the monthly reports themselves. Submitted: handed in (submitted,
    * under review or approved); pending: not handed in, a returned one included; overdue: the pending ones past their due
    * day (a reopened report never is).
    */
   async function overview(v: ReportViewer, scopeKey: string, month: string) {
-    assertAdmin(v);
+    await assertLeads(v, scopeKey);
     if (!MONTH.test(month)) throw new ValidationError('Choose a month.');
     await scopeOf(scopeKey);
     const rows = await reportsIn(scopeKey, month);
@@ -742,7 +767,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
 
   const plainText = (x: string | null | undefined) => (typeof x === 'string' ? x.replace(/\r\n?/g, '\n').trim() || null : null);
 
-  /** The management note and the decisions asked from management: an administrator's words, on a draft. */
+  /** The management note and the decisions asked from management: the words of whoever runs it, on a draft. */
   async function editNotes(v: ReportViewer, id: string, input: { note?: string | null; decisions?: string | null; rev: number }) {
     const { m } = await openToEdit(v, id);
     const change = { note: input.note === undefined ? m.note : plainText(input.note), decisions: input.decisions === undefined ? m.decisions : plainText(input.decisions) };
@@ -766,6 +791,25 @@ export function createManagementService(deps: ManagementServiceDeps) {
     // An AI answer still being written has nowhere to go any more.
     await deps.jobs?.cancel?.(MONTHLY_SUMMARY_JOB, m.id)?.catch(() => undefined);
     await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.approve', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version } });
+    // The Manager who asked may send it now — told only while they still run that company.
+    const asker = done.approvalAskedById;
+    const company = companyOfScope(m.scopeKey);
+    if (asker && asker !== v.id && company && (await store.viewerFacts(asker)).managerCompanyIds.includes(company))
+      await distribution.tellApproved(m, await scopeOf(m.scopeKey), asker, (await names([v.id])).get(v.id));
+    return get(v, id);
+  }
+
+  /** A company Manager asks the administrators to approve this draft: one notice each, once a version. */
+  async function askApproval(v: ReportViewer, id: string) {
+    const { ctx, m } = await openToEdit(v, id);
+    if (ctx.admin) throw new ConflictError('You can approve this report yourself.', 'CAN_APPROVE');
+    const scope = await scopeOf(m.scopeKey);
+    if (!(await store.askManagementApproval(m.id, v.id, now()))) {
+      const x = await store.managementReport(m.id);
+      throw !x ? notFound() : x.approvedAt ? locked() : new ConflictError('The administrators were already asked to approve this version.', 'ALREADY_ASKED');
+    }
+    await distribution.askForApproval(m, scope, (await names([v.id])).get(v.id));
+    await audit({ userId: v.id, ip: v.ip ?? null, action: 'management.approval.ask', entityId: m.id, newValue: { scopeKey: m.scopeKey, month: m.month, version: m.version } });
     return get(v, id);
   }
 
@@ -822,7 +866,7 @@ export function createManagementService(deps: ManagementServiceDeps) {
     },
   };
 
-  return { build, autoRun, list, get, versions, overview, editSummary, editNotes, approve, regenerate, preview, send, pdf, summaryJob };
+  return { build, autoRun, list, get, versions, overview, editSummary, editNotes, approve, askApproval, regenerate, preview, send, pdf, summaryJob };
 }
 
 export type ManagementService = ReturnType<typeof createManagementService>;

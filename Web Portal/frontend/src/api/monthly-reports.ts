@@ -676,8 +676,11 @@ export interface ManagementReportDetail extends ManagementReportMeta {
   content: ManagementContent;
   summary: ManagementSummary | null;
   sends: ManagementSend[];
-  can: { edit: boolean; approve: boolean; build: boolean; send: boolean };
-  /** Administrators only: how many people "Send to management" would reach now. */
+  /** askApproval: a company Manager may ask the administrators to approve this draft. openReports: the single monthly reports open for them. */
+  can: { edit: boolean; approve: boolean; build: boolean; send: boolean; askApproval?: boolean; openReports?: boolean };
+  /** A company Manager asked for this version's approval (whoever runs the report sees it). */
+  approvalAsked?: { at: string; by: string } | null;
+  /** Whoever runs the report: how many people "Send to management" would reach now. */
   recipientCount?: number;
 }
 
@@ -784,6 +787,7 @@ export function monthlyReportsApi(client: ApiClient) {
     editSummary: (id: string, summary: SummaryBody, rev: number) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary`, { summary, rev }).then((r) => r.data),
     editNotes: (id: string, input: { note?: string | null; decisions?: string | null; rev: number }) => client.put<{ data: ManagementReportDetail }>(`${mgmt(id)}/notes`, input).then((r) => r.data),
     approveManagement: (id: string, rev: number) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/approve`, { rev }).then((r) => r.data),
+    askApproval: (id: string) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/ask-approval`, {}).then((r) => r.data),
     sendPreview: (id: string) => client.get<{ data: SendPreview }>(`${mgmt(id)}/distribution`).then((r) => r.data),
     regenerate: (id: string, lang: TemplateLang) => client.post<{ data: ManagementReportDetail }>(`${mgmt(id)}/summary/regenerate`, { lang }).then((r) => r.data),
     pdf: (id: string) => client.getBlob(`${mgmt(id)}/pdf`),

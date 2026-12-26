@@ -212,5 +212,9 @@
   "Restore of chosen files refused": "رُفضت استعادة ملفات مختارة",
   "Restored chosen files": "استعاد ملفات مختارة",
   "Restore of chosen files failed and was undone": "فشلت استعادة ملفات مختارة وأُلغي أثرها",
-  "Restore of chosen files failed": "فشلت استعادة ملفات مختارة"
+  "Restore of chosen files failed": "فشلت استعادة ملفات مختارة",
+  "Settings included": "الإعدادات مضمّنة",
+  "Settings not included": "الإعدادات غير مضمّنة",
+  "New copies also hold the hosting settings and keys, except the backup key itself: keep that one somewhere safe. A restore here never changes the settings; the restore tool writes them to a file.": "تتضمن النسخ الجديدة أيضًا إعدادات الاستضافة ومفاتيحها، ما عدا مفتاح النسخ الاحتياطي نفسه: احفظه في مكان آمن. لا تغيّر الاستعادة هنا الإعدادات أبدًا؛ وأداة الاستعادة تكتبها في ملف.",
+  "The hosting settings and keys are not in the copies, because the copies aren’t locked. Set a backup key and new copies will hold them too.": "إعدادات الاستضافة ومفاتيحها ليست في النسخ لأن النسخ غير مقفلة. عيّن مفتاحًا للنسخ الاحتياطي وستتضمنها النسخ الجديدة أيضًا."
 }

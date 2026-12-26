@@ -153,6 +153,7 @@ function CopyRow({ copy, timeZone, driveConnected, downloading, checking, restor
         <span className="tabular-nums">{sizeText(copy.sizeBytes)}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <CheckState copy={copy} timeZone={timeZone} />
+          <span className="text-ink-2" data-settings={copy.settings ? 'in' : 'out'}>{copy.settings ? t('Settings included') : t('Settings not included')}</span>
           {copy.drive === 'UPLOADED' ? (
             <span className="flex items-center gap-1 font-medium text-success">
               <span aria-hidden="true">✓</span>
@@ -422,6 +423,11 @@ export function BackupsPage({ pollMs = POLL_MS, idleMs = IDLE_MS, open = (url: s
                 note={data.encrypted ? t('Copies are locked with the backup key.') : t('Copies are not locked with a key.')}
               />
             </dl>
+            <p className="mt-3 max-w-[90ch] text-xs text-ink-2" data-settings-note>
+              {data.encrypted
+                ? t('New copies also hold the hosting settings and keys, except the backup key itself: keep that one somewhere safe. A restore here never changes the settings; the restore tool writes them to a file.')
+                : t('The hosting settings and keys are not in the copies, because the copies aren’t locked. Set a backup key and new copies will hold them too.')}
+            </p>
             <div role="status" className="mt-2 text-xs text-ink-2">
               {running ? t('Making a copy… It takes a few minutes; you can leave this page.') : null}
             </div>

@@ -10,8 +10,9 @@ import type { ReportViewer } from './report-service';
 /**
  * Monthly reports (design §4, §7): the consolidated monthly management reports over HTTP. Who sees one is the
  * service's question (administrators all; otherwise only the people its distribution list names — 404 for anyone
- * else); building and the summary are for administrators (the `admin` class, the service asks again). Clients are
- * refused.
+ * else); building, the summary, the notes and sending are for administrators and, for their own companies only, company
+ * Managers (the `admin` class, opened in COMPANY_MANAGER_OPEN; the service asks again). Approving is for administrators.
+ * Clients are refused.
  *
  *   GET  /management-reports                          list    the newest version of each scope and month (?month=)
  *   GET  /management-reports/overview                 admin   a scope's month at a glance (?scopeKey=&month=)
@@ -48,6 +49,8 @@ export async function registerManagementReportRoutes(app: FastifyInstance, deps:
   const { service, guard } = deps;
   const auth = { preHandler: guard.authenticate };
   const admin = { preHandler: guard.requireRoles('ADMIN') };
+  // Administrators, and company Managers for their own companies' report (owner, 26 Dec 2026): the service decides which.
+  const lead = { preHandler: guard.requireRoles('ADMIN', 'MANAGER') };
   const viewer = async (req: FastifyRequest): Promise<ReportViewer> => {
     const roles = req.user!.roles ?? [];
     if (isClientRoles(roles)) throw new NotFoundError('Not found.');
@@ -57,27 +60,28 @@ export async function registerManagementReportRoutes(app: FastifyInstance, deps:
   const rid = (req: FastifyRequest) => idParam.parse(req.params).id;
 
   app.get('/management-reports', auth, async (req) => ({ data: await service.list(await viewer(req), listQuery.parse(req.query ?? {})) }));
-  app.get('/management-reports/overview', admin, async (req) => {
+  app.get('/management-reports/overview', lead, async (req) => {
     const q = overviewQuery.parse(req.query ?? {});
     return { data: await service.overview(await viewer(req), q.scopeKey, q.month) };
   });
   app.get('/management-reports/:id', auth, async (req) => ({ data: await service.get(await viewer(req), rid(req)) }));
   app.get('/management-reports/:id/versions', auth, async (req) => ({ data: await service.versions(await viewer(req), rid(req)) }));
-  app.post('/management-reports/build', admin, async (req, reply) => {
+  app.post('/management-reports/build', lead, async (req, reply) => {
     const body = buildBody.parse(req.body ?? {});
     return reply.status(201).send({ data: await service.build(await viewer(req), body.scopeKey, body.month) });
   });
-  app.put('/management-reports/:id/summary', admin, async (req) => {
+  app.put('/management-reports/:id/summary', lead, async (req) => {
     const body = summaryBody.parse(req.body ?? {});
     return { data: await service.editSummary(await viewer(req), rid(req), body.summary, body.rev) };
   });
-  app.put('/management-reports/:id/notes', admin, async (req) => ({ data: await service.editNotes(await viewer(req), rid(req), notesBody.parse(req.body ?? {})) }));
+  app.put('/management-reports/:id/notes', lead, async (req) => ({ data: await service.editNotes(await viewer(req), rid(req), notesBody.parse(req.body ?? {})) }));
   app.post('/management-reports/:id/approve', admin, async (req) => ({ data: await service.approve(await viewer(req), rid(req), approveBody.parse(req.body ?? {}).rev) }));
-  app.get('/management-reports/:id/distribution', admin, async (req) => ({ data: await service.preview(await viewer(req), rid(req)) }));
-  app.post('/management-reports/:id/summary/regenerate', admin, async (req) => ({ data: await service.regenerate(await viewer(req), rid(req), regenerateBody.parse(req.body ?? {}).lang) }));
+  app.post('/management-reports/:id/ask-approval', lead, async (req) => ({ data: await service.askApproval(await viewer(req), rid(req)) }));
+  app.get('/management-reports/:id/distribution', lead, async (req) => ({ data: await service.preview(await viewer(req), rid(req)) }));
+  app.post('/management-reports/:id/summary/regenerate', lead, async (req) => ({ data: await service.regenerate(await viewer(req), rid(req), regenerateBody.parse(req.body ?? {}).lang) }));
   app.get('/management-reports/:id/pdf', auth, async (req, reply) => {
     const { pdf, fileName } = await service.pdf(await viewer(req), rid(req));
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `attachment; filename="${fileName}"`).header('Cache-Control', 'no-store').send(pdf);
   });
-  app.post('/management-reports/:id/send', admin, async (req) => ({ data: await service.send(await viewer(req), rid(req), sendBody.parse(req.body ?? {}).previewKey) }));
+  app.post('/management-reports/:id/send', lead, async (req) => ({ data: await service.send(await viewer(req), rid(req), sendBody.parse(req.body ?? {}).previewKey) }));
 }

@@ -14,6 +14,8 @@ export interface BackupCopy {
   kind: BackupKind;
   trigger: BackupTrigger;
   encrypted: boolean;
+  /** It holds the hosting settings and keys (only a locked copy made since 26 Dec 2026). */
+  settings?: boolean;
   /** The Google Drive copy: null when Drive wasn't connected for it. */
   drive: 'UPLOADED' | 'FAILED' | 'SKIPPED' | null;
   driveError: string | null;

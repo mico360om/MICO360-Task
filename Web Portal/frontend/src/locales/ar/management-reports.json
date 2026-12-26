@@ -102,5 +102,14 @@
   },
   "{now} against {last}.": "{now} مقارنةً بـ{last}.",
   "{part}: item {n}": "{part}: البند {n}",
-  "Every item needs some words. Write them, or remove the item.": "كل بند يحتاج إلى كلمات. اكتبها، أو أزِل البند."
+  "Every item needs some words. Write them, or remove the item.": "كل بند يحتاج إلى كلمات. اكتبها، أو أزِل البند.",
+  "Build report puts together what is approved now, as a new draft. An administrator approves it, and then you can send it.": "يجمع «إعداد التقرير» ما هو معتمد الآن في مسودة جديدة. يعتمدها أحد المسؤولين، ثم يمكنك إرسالها.",
+  "No monthly reports are expected for this month. An administrator assigns them.": "لا توجد تقارير شهرية متوقعة لهذا الشهر. يعيّنها أحد المسؤولين.",
+  "Waiting for an administrator to approve it. You will get a notice, and then it can be sent.": "بانتظار اعتماد أحد المسؤولين. سيصلك إشعار، ثم يمكن إرساله.",
+  "Check the report, then ask for approval. Once an administrator approves it, it is locked and you can send it.": "راجع التقرير ثم اطلب اعتماده. بعد أن يعتمده أحد المسؤولين يُقفل ويمكنك إرساله.",
+  "{name} asked for approval on {when}.": "طلب {name} الاعتماد في {when}.",
+  "The administrators were asked to approve this version.": "طُلب من المسؤولين اعتماد هذه النسخة.",
+  "Ask for approval": "طلب الاعتماد",
+  "Nobody is on this report’s distribution list yet. An administrator can add people.": "لا أحد في قائمة توزيع هذا التقرير بعد. يمكن لأحد المسؤولين إضافة أشخاص.",
+  "Management report approved": "اعتُمد تقرير الإدارة"
 }

@@ -141,7 +141,7 @@ function PartBlock({ d, part }: { d: ManagementReportDetail; part: SummaryPart }
 /** Sections 2 to 12 (1, the Executive summary, is SummarySection). */
 export function ReportSections({ d }: { d: ManagementReportDetail }) {
   const c = d.content;
-  const link = d.can.build;
+  const link = d.can.openReports ?? d.can.build;
   const missing = c.missing.map((m) => m.target.name).filter(Boolean);
   const of = (key: ReportSectionKey) => c.sections?.[key] ?? [];
   return (

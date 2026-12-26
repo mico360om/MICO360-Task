@@ -94,6 +94,17 @@ describe('ManagementReportsPage', () => {
     expect(calls.find((c) => c.url.endsWith('/management-reports/build'))!.body).toEqual({ scopeKey: 'company:co-f', month: '2027-03' });
   });
 
+  it('a company Manager: only their own companies, never All companies; the first one is chosen', async () => {
+    server({ submitter: false, reviewer: false, distribution: false, admin: false, manages: [{ id: 'co-f', name: 'Fabrikam' }, { id: 'co-n', name: 'Northwind' }] }, []);
+    renderAt();
+    const company = await screen.findByLabelText('Company');
+    expect([...company.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Fabrikam', 'Northwind']);
+    expect(company).toHaveValue('company:co-f');
+    await waitFor(() => expect(calls.some((c) => /overview/.test(c.url) && /co-f/.test(decodeURIComponent(c.url)))).toBe(true));
+    expect(calls.some((c) => c.url.endsWith('/monthly-reports/options'))).toBe(false);
+    expect(screen.getByText(/An administrator approves it, and then you can send it/)).toBeInTheDocument();
+  });
+
   it('administrators: the month’s cards, asked for the chosen company and month; with nothing expected there is nothing to build', async () => {
     server({ submitter: false, reviewer: false, distribution: false, admin: true }, []);
     const view = renderAt();

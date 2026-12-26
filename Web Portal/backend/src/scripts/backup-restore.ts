@@ -2,17 +2,18 @@
 //
 //   npm run backup:restore -- <backup file> --into <new database> --files-into <new folder>
 //   npm run backup:restore -- <backup file> --check            (only check the file, no database)
+//   npm run backup:restore -- <backup file> --settings-into <new file>   (only write the hosting settings of a locked copy)
 //
 // Options: --no-files (leave the uploaded files out) · --force (wipe a database that already holds
 // tables) · --force-files (write into a files folder that already holds files) · --key-file <file>
 // (the BACKUP_ENCRYPTION_KEY of an encrypted copy;
 // BACKUP_ENCRYPTION_KEY in the settings works too) · --env-file <file> (another settings file, e.g.
 // the Windows server's config\server.env) · --url mysql://user:password@host:3306/<database>.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { RestoreError, databaseName, restoreBackup } from '../modules/backups/restore';
-import { findCopyKey, verifyArchive } from '../modules/backups/backup-archive';
+import { findCopyKey, readSettingsFile, verifyArchive } from '../modules/backups/backup-archive';
 import { formatBytes } from '../modules/backups/backup-service';
 import { UsageError, backendRoot, keyCandidates, loadSettings, parseRestoreArgs, restoreTargetUrl } from './backup-cli';
 import { createPrismaClient } from '../lib/prisma-adapter';
@@ -32,6 +33,21 @@ async function main(): Promise<number> {
     say(`Checking ${args.file} …`);
     const c = await verifyArchive(args.file, key);
     say(`✔ The copy is whole: made ${c.manifest.createdAt} by MICO360 Tasks ${c.manifest.appVersion}, ${c.tables} tables, ${c.rows} rows, ${c.files} files (${formatBytes(c.fileBytes)}).`);
+    return 0;
+  }
+
+  if (args.settingsInto) {
+    const kept = await readSettingsFile(args.file, key);
+    if (!kept) throw new RestoreError('This copy holds no hosting settings: only copies locked with a backup key, made by version 1.58.0 or later, do.');
+    try {
+      // A new file, readable by its owner only; one that is already there is never written over.
+      writeFileSync(args.settingsInto, kept.file, { flag: 'wx', mode: 0o600 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw new RestoreError(`There is already a file at ${args.settingsInto}. Give a new file name.`);
+      throw err;
+    }
+    say(`✔ ${kept.count} hosting settings were written to ${args.settingsInto}.`);
+    say('  They are passwords and keys: keep the file private, and delete it when the server is set up. The backup key itself is not in it.');
     return 0;
   }
 

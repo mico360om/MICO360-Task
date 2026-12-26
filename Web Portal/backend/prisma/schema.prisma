@@ -3275,6 +3275,8 @@ model BackupRun {
   sizeBytes     BigInt?
   sha256        String?            @db.Char(64)
   encrypted     Boolean            @default(false)
+  /// How many hosting settings a locked copy holds (26 Dec 2026). 0: left out (not locked); null: made before.
+  settingsCount Int?
   tableCount    Int?
   rowCount      Int?
   fileCount     Int?
@@ -4684,6 +4686,9 @@ model ManagementReport {
   /// An administrator's own words on a draft: the management note, and the decisions they ask management for.
   note          String?                @db.Text
   decisions     String?                @db.Text
+  /// A company Manager asked the administrators to approve this draft (once a version), and who: told when it is approved.
+  approvalAskedAt   DateTime?          @db.DateTime(3)
+  approvalAskedById String?
   company       Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
   builtBy       User?                  @relation("ManagementReportBuilder", fields: [builtById], references: [id], onDelete: SetNull)
   approvedBy    User?                  @relation("ManagementReportApprover", fields: [approvedById], references: [id], onDelete: SetNull)

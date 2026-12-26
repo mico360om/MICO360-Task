@@ -6,7 +6,7 @@ import { MONTHLY_ACCESS_KEY, fetchMonthlyAccess } from '../api/monthly-access';
 export interface MonthlyMenu {
   /** Monthly reports: a writer or reviewer of a report (administrators: every report). */
   reports: boolean;
-  /** Management reports: on a consolidated report's distribution list (administrators: every one). */
+  /** Management reports: on a consolidated report's distribution list, or a company's Manager (administrators: every one). */
   management: boolean;
 }
 
@@ -20,5 +20,5 @@ export function useMonthlyMenu(): MonthlyMenu {
   const q = useQuery({ queryKey: MONTHLY_ACCESS_KEY, queryFn: () => fetchMonthlyAccess(apiClient), staleTime: 5 * 60_000, retry: false });
   const a = q.data;
   if (!a) return NO_MONTHLY_MENU;
-  return { reports: a.admin || a.submitter || a.reviewer, management: a.admin || a.distribution };
+  return { reports: a.admin || a.submitter || a.reviewer, management: a.admin || a.distribution || !!a.manages?.length };
 }

@@ -130,6 +130,18 @@ function renderIt(props: Partial<Parameters<typeof BackupsPage>[0]> = {}) {
 const section = (name: string) => screen.getByRole('region', { name });
 
 describe('Admin → Backups', () => {
+  it('each copy says whether it holds the hosting settings, and the page says why not without a key', async () => {
+    current = overview({ copies: [COPY({ encrypted: true, settings: true }), COPY({ id: 'c2' })] });
+    const view = renderIt();
+    expect(await screen.findByText('Settings included')).toBeInTheDocument();
+    expect(screen.getByText('Settings not included')).toBeInTheDocument();
+    expect(screen.getByText(/except the backup key itself/)).toBeInTheDocument();
+    view.unmount();
+    current = overview({ encrypted: false });
+    renderIt();
+    expect(await screen.findByText(/because the copies aren’t locked/)).toBeInTheDocument();
+  });
+
   it('Status: the last backup, the next automatic one, the copies kept and the newest copy’s check', async () => {
     renderIt();
     expect(screen.getByRole('heading', { level: 1, name: 'Backups' })).toBeInTheDocument();

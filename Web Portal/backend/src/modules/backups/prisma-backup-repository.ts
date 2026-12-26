@@ -14,6 +14,7 @@ function toRecord(r: BackupRun): BackupRunRecord {
     sizeBytes: r.sizeBytes === null ? null : Number(r.sizeBytes),
     sha256: r.sha256,
     encrypted: r.encrypted,
+    settingsCount: r.settingsCount,
     tableCount: r.tableCount,
     rowCount: r.rowCount,
     fileCount: r.fileCount,

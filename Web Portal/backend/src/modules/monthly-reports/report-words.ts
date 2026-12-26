@@ -15,8 +15,10 @@ export const MONTHLY_REPORT_RETURNED = 'MONTHLY_REPORT_RETURNED';
 export const MONTHLY_REPORT_APPROVED = 'MONTHLY_REPORT_APPROVED';
 export const MONTHLY_REPORT_REOPENED = 'MONTHLY_REPORT_REOPENED';
 export const MANAGEMENT_REPORT_READY = 'MANAGEMENT_REPORT_READY';
-/** To administrators: automatic sending is due, but nobody has approved the report. */
+/** To administrators: automatic sending is due but nobody has approved the report, or a company Manager asks for it. */
 export const MANAGEMENT_REPORT_APPROVAL = 'MANAGEMENT_REPORT_APPROVAL';
+/** To the company Manager who asked: their report is approved and can be sent. */
+export const MANAGEMENT_REPORT_APPROVED = 'MANAGEMENT_REPORT_APPROVED';
 
 export const REPORT_NOTICE_TYPES = [
   MONTHLY_REPORT_OPEN,
@@ -29,6 +31,7 @@ export const REPORT_NOTICE_TYPES = [
   MONTHLY_REPORT_REOPENED,
   MANAGEMENT_REPORT_READY,
   MANAGEMENT_REPORT_APPROVAL,
+  MANAGEMENT_REPORT_APPROVED,
 ] as const;
 export type ReportNoticeType = (typeof REPORT_NOTICE_TYPES)[number];
 
@@ -41,7 +44,7 @@ export interface ReportNoticeContext {
   due?: string;
   /** Why a report was returned. */
   reason?: string;
-  /** Who approved, reopened or submitted it. */
+  /** Who approved, reopened or submitted it, or asks for its approval. */
   by?: string;
 }
 
@@ -88,6 +91,8 @@ export function reportNotice(type: ReportNoticeType, ctx: ReportNoticeContext): 
     case MANAGEMENT_REPORT_READY:
       return { title: title('Management report ready'), body: fill('The {target} management report for {month} {year} is ready to read.', v) };
     case MANAGEMENT_REPORT_APPROVAL:
-      return { title: title('Management report waiting for approval'), body: fill('The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.', v) };
+      return { title: title('Management report waiting for approval'), body: pick(ctx.by, '{by} asks you to approve the {target} management report for {month} {year}. It can be sent once it is approved.', 'The {target} management report for {month} {year} is due to be sent, but it isn’t approved yet. It goes out by itself once an administrator approves it.') };
+    case MANAGEMENT_REPORT_APPROVED:
+      return { title: title('Management report approved'), body: pick(ctx.by, 'The {target} management report for {month} {year} was approved by {by}. You can send it now.', 'The {target} management report for {month} {year} was approved. You can send it now.') };
   }
 }

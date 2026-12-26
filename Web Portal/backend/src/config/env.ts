@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { z } from 'zod';
 import '../lib/zod-messages';
 
-const EnvSchema = z.object({
+const EnvShape = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   // Interface to listen on: 0.0.0.0 (all, the default) or 127.0.0.1 (this computer only).
@@ -166,7 +166,12 @@ const EnvSchema = z.object({
   /** Tests and local checks: a stand-in for Microsoft (blank = Microsoft's own; https only in production). */
   MS_LOGIN_BASE_URL: z.string().optional().default(''),
   MS_GRAPH_BASE_URL: z.string().optional().default(''),
-}).transform((env) => ({ ...env, BACKUP_NIGHTLY: env.BACKUP_NIGHTLY ?? env.NODE_ENV === 'production' }));
+});
+
+/** Every setting the app reads, by name (a locked backup copy keeps those that are set: modules/backups/hosting-settings.ts). */
+export const ENV_NAMES: readonly string[] = Object.keys(EnvShape.shape);
+
+const EnvSchema = EnvShape.transform((env) => ({ ...env, BACKUP_NIGHTLY: env.BACKUP_NIGHTLY ?? env.NODE_ENV === 'production' }));
 
 export type Env = z.infer<typeof EnvSchema>;
 

@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto';
 import { createWriteStream, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { entryLines, openArchiveEntries, rowLine, verifyArchive, writeBackupArchive, type WriteArchiveOptions } from './backup-archive';
+import dotenv from 'dotenv';
+import { entryLines, openArchiveEntries, readSettingsFile, rowLine, verifyArchive, writeBackupArchive, type WriteArchiveOptions } from './backup-archive';
 import { fakeSqlRunner, fillingDisk, type FakeTable } from './backup-fakes';
 
 const LS = String.fromCharCode(0x2028);
@@ -25,6 +26,50 @@ const NOTES: FakeTable = {
   primaryKey: ['id'],
   rows: Array.from({ length: 1200 }, (_, i) => [`n${String(i).padStart(5, '0')}`, `note ${i}${i % 7 === 0 ? `${LS}with${PS}breaks` : ''}`]),
 };
+
+describe('the hosting settings in a copy (26 Dec 2026)', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'mico-bk-set-'));
+    mkdirSync(join(dir, 'uploads'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const KEY = 'a long enough backup key';
+  const SETTINGS: Array<[string, string]> = [['DATABASE_URL', 'mysql://u:p%23w@127.0.0.1:3306/db'], ['MAILJET_SECRET_KEY', "it's a # \\n secret"]];
+  const make = (over: Partial<WriteArchiveOptions>) =>
+    writeBackupArchive({ sql: fakeSqlRunner([NOTES]), uploadDir: join(dir, 'uploads'), outFile: join(dir, 'c'), workDir: join(dir, '.w'), appVersion: 't', trigger: 'manual', settings: () => SETTINGS, ...over });
+  const names = async (key?: string) => {
+    const out: string[] = [];
+    for await (const e of openArchiveEntries(join(dir, 'c'), key)) {
+      out.push(e.name);
+      e.body.resume();
+    }
+    return out;
+  };
+
+  it('a locked copy holds them, passes its check, and gives them back exactly; the manifest names none of them', async () => {
+    expect((await make({ encryptionKey: KEY })).settings).toBe(2);
+    const manifest = await verifyArchive(join(dir, 'c'), KEY);
+    expect(manifest).toMatchObject({ rows: 1200 });
+    const kept = await readSettingsFile(join(dir, 'c'), KEY);
+    expect(kept!.count).toBe(2);
+    expect(dotenv.parse(kept!.file)).toEqual(Object.fromEntries(SETTINGS));
+  });
+
+  it('an unlocked copy never holds them (they aren’t even read)', async () => {
+    let asked = false;
+    const res = await make({ settings: () => ((asked = true), SETTINGS) });
+    expect([res.settings, asked]).toEqual([0, false]);
+    expect(await names()).not.toContain('hosting-settings.env');
+    expect(await readSettingsFile(join(dir, 'c'))).toBeNull();
+  });
+
+  it('a locked copy made without them (an earlier version) still checks, and holds none', async () => {
+    expect((await make({ encryptionKey: KEY, settings: undefined })).settings).toBe(0);
+    await verifyArchive(join(dir, 'c'), KEY);
+    expect(await readSettingsFile(join(dir, 'c'), KEY)).toBeNull();
+  });
+});
 
 describe('writing a copy', () => {
   let dir: string;

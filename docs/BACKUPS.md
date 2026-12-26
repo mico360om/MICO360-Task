@@ -17,13 +17,17 @@ restore tool on the server, which restores side by side into a new database.
   settings, the audit log. It is read as one moment, so the copy is consistent even while people work.
 - **Every uploaded file**: attachments, pictures, project logos, chat and meeting files (the `UPLOAD_DIR`
   folder).
+- **The hosting settings and keys, only in a copy locked with a backup key** (since version 1.58.0): the settings
+  MICO360 Tasks reads from hPanel's environment variables or `server.env`. Admin → Backups says for each copy
+  "Settings included" or "Settings not included". See "Getting the hosting settings back" below.
 - A list of contents with checksums, so the restore can prove every table and every file came back exactly.
 
 Not in a copy:
 
 - the Android app file (the downloads folder) — it is in every release package;
-- **the server's settings** (`.env`, the hPanel environment variables, or the Windows server's
-  `config\server.env`). Keep those somewhere safe as well: a restored database on a *new* server needs
+- **the backup key itself** (`BACKUP_ENCRYPTION_KEY`): it opens the copies, so it is never inside one;
+- **the server's settings, when the copy isn't locked** (`.env`, the hPanel environment variables, or the Windows
+  server's `config\server.env`). Keep those somewhere safe as well: a restored database on a *new* server needs
   the same `SECRETS_ENCRYPTION_KEY` (or, without one, the same `JWT_ACCESS_SECRET`) to read the stored AI
   provider keys and the Google Drive connection. Other settings can be made again.
 
@@ -188,6 +192,19 @@ To restore a locked copy, give the key with `--key-file <a file holding the key>
 around it** (copies made while it did were locked with the spaces): give it with `--key-file` (the file
 holding the key exactly as it was set), or in quotes in the settings file —
 `BACKUP_ENCRYPTION_KEY="  the key  "`. Without quotes the spaces are dropped and that copy won't open.
+
+### Getting the hosting settings back
+
+A restore — the Restore button or the tool — **never changes the server's own settings**, and the website never shows
+them. When a server is lost, the restore tool writes the ones kept in a locked copy to a new file:
+
+```bash
+npm run backup:restore -- <copy file> --settings-into <new file> --key-file <file holding the key>
+```
+
+The file has one setting on each line. Copy them into hPanel's environment variables (or `server.env`), add
+`BACKUP_ENCRYPTION_KEY` yourself, check that addresses such as `DATABASE_URL` still suit the new server, then **delete the
+file**: it holds passwords and keys. The tool never writes over a file that is already there.
 
 ## Google Drive (one-time setup)
 

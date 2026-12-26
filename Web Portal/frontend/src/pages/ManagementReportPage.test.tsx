@@ -68,7 +68,7 @@ const META_KEYS = ['builtBy', 'state', 'approvedAt', 'approvedBy', 'distribution
 const meta = (d: ManagementReportDetail): ManagementReportMeta => Object.fromEntries(META_KEYS.map((k) => [k, d[k]])) as unknown as ManagementReportMeta;
 
 let calls: Array<{ method: string; url: string; body: unknown }>;
-function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response; get?: () => ManagementReportDetail; plan?: () => Response; approve?: (body: unknown) => Response; notes?: (body: unknown) => Response } = {}) {
+function server(d: ManagementReportDetail, handlers: { send?: () => Response; summary?: (body: unknown) => Response; regenerate?: (body: unknown) => Response; get?: () => ManagementReportDetail; plan?: () => Response; approve?: (body: unknown) => Response; ask?: () => Response; notes?: (body: unknown) => Response } = {}) {
   calls = [];
   vi.stubGlobal(
     'fetch',
@@ -80,6 +80,7 @@ function server(d: ManagementReportDetail, handlers: { send?: () => Response; su
       if (u.endsWith('/management-reports/m1/versions')) return json({ data: [meta(d)] });
       if (u.endsWith('/management-reports/m1/distribution')) return handlers.plan ? handlers.plan() : json({ data: plan() });
       if (u.endsWith('/management-reports/m1/approve')) return handlers.approve!(body);
+      if (u.endsWith('/management-reports/m1/ask-approval')) return handlers.ask!();
       if (u.endsWith('/management-reports/m1/notes')) return handlers.notes!(body);
       if (u.endsWith('/management-reports/m1/send') && method === 'POST') return handlers.send ? handlers.send() : json({ data: { version: 2, recipients: 3, emailed: 3, failed: 0, sentAt: '2027-04-03T06:00:00.000Z' } });
       if (u.endsWith('/management-reports/m1/summary') && method === 'PUT') return handlers.summary ? handlers.summary(body) : json({ data: d });
@@ -183,6 +184,29 @@ describe('ManagementReportPage', () => {
     for (const name of ['Edit summary', 'Write again in English', 'Approve', 'Add note and decisions']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send to management' })).toBeInTheDocument();
     expect(screen.getAllByText(/Approved by Northwind Admin on/).length).toBeGreaterThan(0);
+  });
+
+  it('a company Manager: edits, asks for the approval once, waits, and can’t approve; the single reports aren’t linked', async () => {
+    const can = { edit: true, approve: false, build: true, send: false, askApproval: true, openReports: false };
+    let now = detail({ can });
+    server(now, { get: () => now, ask: () => json({ data: (now = detail({ can: { ...can, askApproval: false }, approvalAsked: { at: '2027-04-03T06:00:00.000Z', by: 'Acme Manager' } })) }) });
+    renderPage();
+    expect(await screen.findByText(/then ask for approval/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit summary' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Contoso HQ' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask for approval' }));
+    expect(await screen.findByText('The administrators were asked to approve this version.')).toBeInTheDocument();
+    expect(screen.getByText(/Acme Manager asked for approval on/)).toBeInTheDocument();
+    expect(screen.getByText(/Waiting for an administrator to approve it/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask for approval' })).toBeNull();
+  });
+
+  it('an administrator sees who asked for the approval, and approves', async () => {
+    server(detail({ approvalAsked: { at: '2027-04-03T06:00:00.000Z', by: 'Acme Manager' } }));
+    renderPage();
+    expect(await screen.findByText(/Acme Manager asked for approval on/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
   });
 
   it('two administrators at once: the second one is told, and sees the report as it is now', async () => {

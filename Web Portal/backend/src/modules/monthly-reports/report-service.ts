@@ -474,7 +474,9 @@ export function createReportService(deps: ReportServiceDeps) {
     const distribution = rows.some(
       (d) => (d.kind === 'USER' && d.userId === v.id) || (d.kind === 'ADMINS' && ctx.admin) || (d.kind === 'MANAGERS' && d.scopeKey.startsWith('company:') && ctx.managerCompanyIds.includes(d.scopeKey.slice('company:'.length))),
     );
-    return { submitter, reviewer, distribution, admin: ctx.admin };
+    // The companies whose management report this person runs as their Manager (owner, 26 Dec 2026).
+    const manages = ctx.managerCompanyIds.length ? (await store.companies()).filter((c) => c.active && ctx.managerCompanyIds.includes(c.id)).map((c) => ({ id: c.id, name: c.name })) : [];
+    return { submitter, reviewer, distribution, admin: ctx.admin, manages };
   }
 
   // ---------------------------------------------------------------- writing

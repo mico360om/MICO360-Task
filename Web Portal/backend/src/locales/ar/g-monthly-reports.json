@@ -274,5 +274,7 @@
   "mrPdf|{count} more rows are in the report.": "يوجد {count} صفًا آخر في التقرير.",
   "mrPdf|Green": "أخضر",
   "mrPdf|Amber": "كهرماني",
-  "mrPdf|Red": "أحمر"
+  "mrPdf|Red": "أحمر",
+  "The administrators were already asked to approve this version.": "سبق أن طُلب من المسؤولين اعتماد هذه النسخة.",
+  "You can approve this report yourself.": "يمكنك اعتماد هذا التقرير بنفسك."
 }

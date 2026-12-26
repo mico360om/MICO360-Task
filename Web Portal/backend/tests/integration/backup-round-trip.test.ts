@@ -334,7 +334,7 @@ describe('Backup → restore round trip (integration)', () => {
 
   it('an encrypted copy needs its key; with it, it restores over the old target (--force)', async () => {
     const sealed = join(work, 'copy.tar.gz.enc');
-    await writeBackupArchive({ sql: prismaSqlRunner(prisma), uploadDir: uploads, outFile: sealed, workDir: join(work, 'w2'), appVersion: '1.19.0-test', trigger: 'nightly', encryptionKey: KEY });
+    await writeBackupArchive({ sql: prismaSqlRunner(prisma), uploadDir: uploads, outFile: sealed, workDir: join(work, 'w2'), appVersion: '1.19.0-test', trigger: 'nightly', encryptionKey: KEY, settings: () => [['JWT_ACCESS_SECRET', 'a kept setting']] });
     expect(readFileSync(sealed).subarray(0, 8).toString('latin1')).toBe('MBKENC1\n');
     await expect(readManifest(sealed)).rejects.toThrow(/backup key/i);
     await expect(readManifest(sealed, 'the wrong key, also long')).rejects.toThrow(/backup key/i);

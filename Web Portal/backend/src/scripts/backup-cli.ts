@@ -20,19 +20,22 @@ export interface RestoreArgs {
   check: boolean;
   keyFile: string | null;
   envFile: string | null;
+  /** --settings-into: only write the hosting settings kept in a locked copy to this new file. */
+  settingsInto: string | null;
 }
 
-const VALUE_FLAGS = ['--into', '--url', '--files-into', '--key-file', '--env-file'] as const;
+const VALUE_FLAGS = ['--into', '--url', '--files-into', '--key-file', '--env-file', '--settings-into'] as const;
 const SWITCHES = ['--no-files', '--force', '--force-files', '--check'] as const;
 
 export function parseRestoreArgs(argv: string[]): RestoreArgs {
-  const out: RestoreArgs = { file: '', into: null, url: null, filesInto: null, noFiles: false, force: false, forceFiles: false, check: false, keyFile: null, envFile: null };
+  const out: RestoreArgs = { file: '', into: null, url: null, filesInto: null, noFiles: false, force: false, forceFiles: false, check: false, keyFile: null, envFile: null, settingsInto: null };
   const set = (flag: string, value: string) => {
     if (flag === '--into') out.into = value;
     else if (flag === '--url') out.url = value;
     else if (flag === '--files-into') out.filesInto = value;
     else if (flag === '--key-file') out.keyFile = value;
     else if (flag === '--env-file') out.envFile = value;
+    else if (flag === '--settings-into') out.settingsInto = value;
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
@@ -50,7 +53,9 @@ export function parseRestoreArgs(argv: string[]): RestoreArgs {
     else throw new UsageError(`Only one backup file at a time (got "${out.file}" and "${a}").`);
   }
   if (!out.file) throw new UsageError('Which backup file? Give its path first, e.g. backup:restore mico360-tasks-backup-….tar.gz --into <database>.');
-  if (out.check) return out;
+  if (out.check && out.settingsInto) throw new UsageError('Use --check or --settings-into, one at a time.');
+  if (out.settingsInto && (out.into || out.url || out.filesInto)) throw new UsageError('--settings-into only writes the hosting settings to a file: run it on its own, without the restore options.');
+  if (out.check || out.settingsInto) return out;
   if (!out.into && !out.url) throw new UsageError('Say which database to restore into: --into <database name> (a new, empty one).');
   if (!out.filesInto && !out.noFiles) throw new UsageError('Say where the uploaded files go: --files-into <a new, empty folder>, or --no-files to leave them out.');
   return out;
