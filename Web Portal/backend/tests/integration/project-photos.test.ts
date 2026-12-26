@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { AuditService } from '../../src/modules/audit/audit-service';
+import { createImageShrinker } from '../../src/lib/image-shrink';
 import { solidPng } from '../../src/lib/test-images';
 import { createCompanyAccess } from '../../src/modules/companies/company-access';
 import { createMeetingAccess } from '../../src/modules/meetings/meeting-access';
 import { createPrismaMeetingRepository } from '../../src/modules/meetings/prisma-meeting-repository';
-import type { PhotoPdfData } from '../../src/modules/project-photos/photo-pdf';
+import { PHOTO_BOX, type PhotoPdfData } from '../../src/modules/project-photos/photo-pdf';
 import { PHOTOS_PAGE } from '../../src/modules/project-photos/project-photos-routes';
 import { createPrismaProjectPhotosSource } from '../../src/modules/project-photos/project-photos-source';
 import { buildCompanyApp, type CompanyApp } from './company-app';
@@ -57,7 +58,7 @@ beforeAll(async () => {
           return views;
         },
       },
-      projectPhotos: { source: createPrismaProjectPhotosSource(prisma), render: async (load) => (pdfs.push((await load()).data), Buffer.from('%PDF-1.7')), filesPerMinute: 100 },
+      projectPhotos: { source: createPrismaProjectPhotosSource(prisma), render: async (load) => (pdfs.push((await load()).data), Buffer.from('%PDF-1.7')), fitPhoto: (raw) => createImageShrinker().toDocumentPicture(raw, PHOTO_BOX), filesPerMinute: 100 },
       readAttachment: async () => solidPng(4, 4),
       auditService: { record: async (e: Record<string, unknown>) => void audited.push(e) } as unknown as AuditService,
     };
@@ -137,7 +138,7 @@ describe('the Photos tab on the database', () => {
     for (const id of [`t-${ids.other}`, `t-${ids.binned}`, `t-${ids.plan}`, `m-${ids.secret}`, `m-${ids.goneNote}`, `t-${ids.walk}`, 't-nothing']) {
       const res = await site.post(w.as.cat, `/projects/${w.projects.PA}/photos.pdf`, { ids: [`t-${ids.old}`, id] });
       expect(res.statusCode, id).toBe(409);
-      expect(res.json().error.details, id).toEqual({ ids: [id] });
+      expect(JSON.parse(res.body).error.details, id).toEqual({ ids: [id] });
       answers.push(res.body.replace(id, 'x')); // only their own id differs
     }
     expect(new Set(answers).size).toBe(1);

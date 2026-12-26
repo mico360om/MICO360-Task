@@ -39,7 +39,7 @@ import { createPrismaAttendeeRepository } from '../../src/modules/meetings/prism
 import { createAttendeeService } from '../../src/modules/meetings/attendee-service';
 import { createPrismaAgendaRepository } from '../../src/modules/meetings/prisma-agenda-repository';
 import { createAgendaService } from '../../src/modules/meetings/agenda-service';
-import { createPrismaNoteRepository } from '../../src/modules/meetings/prisma-note-repository';
+import { createPrismaMeetingDeciders, createPrismaNoteRepository } from '../../src/modules/meetings/prisma-note-repository';
 import { createNoteService } from '../../src/modules/meetings/note-service';
 import { createActionItemService } from '../../src/modules/meetings/action-item-service';
 import { createPrismaActionItemRepository } from '../../src/modules/meetings/prisma-action-item-repository';
@@ -140,7 +140,7 @@ export async function buildPeopleApp(prisma: PrismaClient, extra: Partial<Parame
   });
   const attendeeService = createAttendeeService({ attendees: attendeeRepository, canEditMeeting });
   const agendaService = createAgendaService({ agenda: agendaRepository, canEditMeeting });
-  const noteService = createNoteService({ notes: createPrismaNoteRepository(prisma), canEditMeeting });
+  const noteService = createNoteService({ notes: createPrismaNoteRepository(prisma), canEditMeeting, decidersFor: createPrismaMeetingDeciders(prisma) });
   const actionItemService = createActionItemService({ actionItems: createPrismaActionItemRepository(prisma), timeZone: tz, canEditMeeting });
   const resolveUserNames = async (ids: string[]) => {
     const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true, username: true } });

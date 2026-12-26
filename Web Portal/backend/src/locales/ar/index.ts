@@ -33,6 +33,7 @@ import ai from './i-ai.json';
 import activity from './g-activity.json';
 import errors5 from './e-errors-5.json';
 import photos from './g-photos.json';
+import decisions from './j-decisions.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -60,6 +61,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'g-activity.json': activity as Catalog,
   'e-errors-5.json': errors5 as Catalog,
   'g-photos.json': photos as Catalog,
+  'j-decisions.json': decisions as Catalog,
 };
 
 /**

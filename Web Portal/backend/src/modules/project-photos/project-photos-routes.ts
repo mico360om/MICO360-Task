@@ -5,7 +5,7 @@ import type { AuditService } from '../audit/audit-service';
 import type { PdfBrand } from '../companies/company-branding';
 import type { MeetingView } from '../meetings/invitee-view';
 import { ForbiddenError, HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
-import { shiftDayKey, zonedDayKey, zonedStartOfDay } from '../../lib/due-date';
+import { isFilterDay, shiftDayKey, zonedDayKey, zonedStartOfDay } from '../../lib/due-date';
 import { fileSlug } from '../../lib/export-format';
 import { requestLang, words } from '../../lib/export-i18n';
 import { readProjectPicture } from '../../lib/pdf-image';
@@ -71,12 +71,7 @@ const CURSOR = /^(\d{1,15})\.([tm])-([A-Za-z0-9_-]{1,64})$/;
 const kindOf = (letter: string): PhotoKind => (letter === 't' ? 'task' : 'meeting');
 const photoId = (p: Pick<PhotoRow, 'kind' | 'id'>) => `${p.kind === 'task' ? 't' : 'm'}-${p.id}`;
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
-  // Years a picture can have: the last day a date can hold has no day after it.
-  if (s < '1970-01-02' || s > '2999-12-31') return false;
-  const d = new Date(`${s}T00:00:00.000Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
-});
+const day = z.string().refine(isFilterDay);
 const listQuery = z.object({
   from: day.optional(),
   to: day.optional(),

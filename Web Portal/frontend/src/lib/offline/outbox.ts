@@ -776,6 +776,11 @@ export function createOutbox(store: OfflineStore, send: Sender, opts: OutboxOpti
       // Mine becomes a new note of the same meeting, added after theirs; theirs stays as it is.
       const keep: Record<string, unknown> = { meetingId, body: p.body };
       for (const k of ['format', 'type', 'agendaItemId', 'highlighted'] as const) if (p[k] !== undefined) keep[k] = p[k];
+      // Only a decision says who decided it, so the note it came from was one.
+      if (Array.isArray(p.decidedBy) && p.decidedBy.length) {
+        keep.decidedBy = p.decidedBy;
+        keep.type ??= 'DECISION';
+      }
       const note: OutboxItem = {
         id: newId(),
         kind: 'note.add',

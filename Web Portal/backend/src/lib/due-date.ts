@@ -50,6 +50,13 @@ export function dueDayKey(due: DateInput, timeZone: string): string | null {
   return utcMidnight ? d.toISOString().slice(0, 10) : zonedDayKey(d, timeZone);
 }
 
+/** A real day a list can be filtered by: not 31 February, nor a year at the end of what a date can hold. */
+export function isFilterDay(key: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key < '1970-01-02' || key > '2999-12-31') return false;
+  const d = new Date(`${key}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(key);
+}
+
 /** Shift a 'YYYY-MM-DD' key by whole days (noon-UTC arithmetic avoids DST edges). */
 export function shiftDayKey(key: string, days: number): string {
   const d = new Date(`${key}T12:00:00.000Z`);

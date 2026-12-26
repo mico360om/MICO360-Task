@@ -326,6 +326,7 @@ import { createAiSearch } from './modules/search/search-ai';
 import { startSearchSweeps } from './modules/search/search-sweeps';
 import { createReaderContext } from './modules/search/search-reader-context';
 import { createSavedSearches } from './modules/search/saved-searches';
+import { createPrismaDecisions } from './modules/decisions/prisma-decisions';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createStars } from './modules/stars/stars';
 import { createImportService } from './modules/imports/import-service';
@@ -357,7 +358,7 @@ import type { AttendeeRecord } from './modules/meetings/attendee-repository';
 import { createMeetingEvents } from './modules/meetings/meeting-events';
 import { createPrismaAgendaRepository } from './modules/meetings/prisma-agenda-repository';
 import { createAgendaService } from './modules/meetings/agenda-service';
-import { createPrismaNoteRepository } from './modules/meetings/prisma-note-repository';
+import { createPrismaMeetingDeciders, createPrismaNoteRepository } from './modules/meetings/prisma-note-repository';
 import { createNoteService } from './modules/meetings/note-service';
 import { createNoteFileService } from './modules/meetings/note-file-service';
 import { createPrismaNoteFileRepository } from './modules/meetings/prisma-note-file-repository';
@@ -1259,6 +1260,7 @@ async function main(): Promise<void> {
   const noteService = createNoteService({
     notes: createPrismaNoteRepository(prisma),
     canEditMeeting,
+    decidersFor: createPrismaMeetingDeciders(prisma),
     onChanged: (meetingId) => broadcastMeetingChange(meetingId, 'meeting:notes'),
   });
   // Files on meetings (12 Dec 2026): a note's files, stored and checked as a task's (same limits, types, shrinking).
@@ -4496,6 +4498,8 @@ async function main(): Promise<void> {
       canViewTask: (userId, roles, taskId) => projectAccess.canViewTask(userId, roles, taskId),
       onChanged: (userId, change) => broadcastToUser(userId, 'stars:changed', change),
     }),
+    // Decisions list (27 Dec 2026).
+    decisions: createPrismaDecisions(prisma),
     // 1.25.0: a person's own bookmarks on tasks and comments.
     bookmarks: createBookmarks({
       prisma,

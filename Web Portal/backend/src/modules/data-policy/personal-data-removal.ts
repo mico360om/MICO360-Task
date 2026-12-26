@@ -174,7 +174,10 @@ export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, 
       await tx.trainingCertificate.updateMany({ where: { userId }, data: { learnerName: formerName } });
       if (fullName) await tx.trainingCertificate.updateMany({ where: { issuerName: fullName }, data: { issuerName: formerName } });
       await tx.meetingReminderSend.updateMany({ where: { userId, email: { not: null } }, data: { email } });
+      // First, while the guest rows still have the address: a decision may name one from before it was filled in.
+      const asGuest = (await tx.meetingAttendee.findMany({ where: { externalEmail: u.email }, select: { id: true } })).map((a) => a.id);
       await tx.meetingAttendee.updateMany({ where: { externalEmail: u.email }, data: { externalEmail: email, externalName: formerName } });
+      await tx.meetingNoteDecider.updateMany({ where: { OR: [{ guestEmail: u.email }, ...(asGuest.length ? [{ attendeeId: { in: asGuest } }] : [])] }, data: { guestEmail: email, guestName: formerName } });
       await tx.emailLog.updateMany({ where: { toAddress: u.email }, data: { toAddress: email } });
       await tx.clientShare.updateMany({ where: { email: u.email }, data: { email } });
       return pdfs.map((p) => p.pdfKey!);

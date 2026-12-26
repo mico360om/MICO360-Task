@@ -78,6 +78,22 @@ describe('meeting notes offline', () => {
     expect(notes()[0]).toMatchObject({ body: '<p>Pour on Monday, 7 am</p>', offlinePending: true, editedById: 'me' });
   });
 
+  it('“Decided by”: sent with its base only when the people changed; gone when the note ends as another category', async () => {
+    const ANN = { userId: 'ann', attendeeId: null, name: 'Ann' };
+    const OMAR = { userId: 'omar', attendeeId: null, name: 'Omar' };
+    const seen = note({ type: 'DECISION', decidedBy: [ANN, OMAR] });
+    await runOrQueue(noteEditAction('m1', 'n1', { highlighted: true, decidedBy: [{ ...OMAR, name: 'Omar B' }, ANN] }, seen, vi.fn()));
+    expect((await outbox.list())[0]!.payload).not.toHaveProperty('decidedBy');
+    await runOrQueue(noteEditAction('m1', 'n1', { type: 'DECISION', decidedBy: [ANN] }, seen, vi.fn()));
+    expect((await outbox.list())[0]).toMatchObject({ payload: { decidedBy: [ANN], highlighted: true }, base: { decidedBy: [ANN, OMAR] } });
+    expect(notes()[0]).toMatchObject({ decidedBy: [ANN] });
+    await runOrQueue(noteEditAction('m1', 'n1', { type: 'ISSUE' }, seen, vi.fn()));
+    const list = await outbox.list();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.payload).toMatchObject({ type: 'ISSUE' });
+    expect(list[0]!.payload).not.toHaveProperty('decidedBy');
+  });
+
   it('saved again offline: one change, the first base and key kept, the words the newest', async () => {
     const seen = note();
     await runOrQueue(noteEditAction('m1', 'n1', { body: '<p>One</p>', format: 'RICH' }, seen, vi.fn()));

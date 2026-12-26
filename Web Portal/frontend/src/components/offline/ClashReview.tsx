@@ -23,6 +23,7 @@ const FIELD: Record<string, string> = {
   assigneeId: msg('Assigned to'),
   type: msg('Type'),
   highlighted: msg('Highlighted'),
+  decidedBy: msg('Decided by'),
   agendaItemId: msg('Agenda item'),
   columnId: msg('Status'),
 };
@@ -81,6 +82,8 @@ function valueText(field: string, v: unknown, timeZone: string, names: Names): s
     const text = /<[a-z!/]/i.test(v) ? plainText(v) : v;
     return text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}…` : text || t('None');
   }
+  // A person of a list ("Decided by") comes with their name.
+  if (typeof v === 'object' && !Array.isArray(v) && typeof (v as { name?: unknown }).name === 'string') return (v as { name: string }).name || t('Someone');
   if (Array.isArray(v)) return v.map((x) => valueText(field, x, timeZone, names)).join(', ') || t('None');
   return t('Changed');
 }

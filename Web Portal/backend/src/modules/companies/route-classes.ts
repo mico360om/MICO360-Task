@@ -1201,4 +1201,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /management-reports/:id/approve': 'admin',
   'POST /management-reports/:id/ask-approval': 'admin',
   'GET /management-reports/:id/distribution': 'admin',
+  // Decisions list (27 Dec 2026): the decisions of the Meetings list's own meetings, less those seen as an invitee.
+  'GET /decisions': 'list',
+  'GET /decisions/people': 'list',
 };

@@ -23,7 +23,9 @@ describe('the lesson page’s frame (sticky panel and bar)', () => {
     expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-appreciation-send\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
     expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-settings-hub\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
     expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-notice-matrix\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
-    expect(css.match(/main#main-content/g)).toHaveLength(4);
+    // The project's Photos tab, only while its bar of ticked photos is up (27 Dec 2026).
+    expect(css).toMatch(/@supports \(overflow-x: clip\) \{\s*main#main-content:has\(\[data-photo-ticks\]\) \{\s*overflow-x: clip;\s*\}\s*\}/);
+    expect(css.match(/main#main-content/g)).toHaveLength(5);
     expect(player).toMatch(/data-lesson-layout/);
   });
 });

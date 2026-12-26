@@ -37,6 +37,8 @@ export const ONLINE_ONLY_ROUTES: readonly string[] = [
   '/profile',
   // Final re-review: chat is not in the saved copy (final review I6), so offline it needs internet.
   '/chat',
+  // The decisions list is searched on the server.
+  '/decisions',
 ];
 
 /** The path is one of the online-only pages (the page itself or a page under it). */

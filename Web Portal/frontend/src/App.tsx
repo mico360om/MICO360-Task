@@ -79,6 +79,7 @@ const SystemSettingsPage = lazyPage(() => import('./pages/SystemSettingsPage'), 
 const NotificationSchedulingPage = lazyPage(() => import('./pages/NotificationSchedulingPage'), 'NotificationSchedulingPage');
 const AiSettingsPage = lazyPage(() => import('./pages/AiSettingsPage'), 'AiSettingsPage');
 const ActivityPage = lazyPage(() => import('./pages/ActivityPage'), 'ActivityPage');
+const DecisionsPage = lazyPage(() => import('./pages/DecisionsPage'), 'DecisionsPage');
 const BookmarksPage = lazyPage(() => import('./pages/BookmarksPage'), 'BookmarksPage');
 const StarredPage = lazyPage(() => import('./pages/StarredPage'), 'StarredPage');
 // Excel/CSV import (3 Dec 2026): tasks (whoever runs the project), users / guests / projects (administrators).
@@ -283,6 +284,7 @@ export function App() {
             <Route path="/performance" element={<PerformancePage />} />
             <Route path="/performance/:userId" element={<PerformancePage />} />
             <Route path="/meetings" element={<MeetingsPage />} />
+            <Route path="/decisions" element={<DecisionsPage />} />
             <Route path="/meetings/series/:id" element={<MeetingSeriesPage />} />
             <Route path="/meetings/:id" element={<MeetingDetailPage />} />
             <Route path="/my-action-items" element={<MyActionItemsPage />} />

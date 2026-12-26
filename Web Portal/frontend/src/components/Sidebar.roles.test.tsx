@@ -34,7 +34,7 @@ function menuOf(props: SidebarProps): Record<string, string[]> {
 const EVERYONE = {
   Workspace: ['Dashboard', 'My Tasks', 'My Action Items', 'Bookmarks', 'Starred'],
   Projects: ['Projects', 'Kanban Board', 'Calendar', 'Timeline', 'Workload', 'Templates'],
-  Meetings: ['Meetings', 'Rooms'],
+  Meetings: ['Meetings', 'Decisions', 'Rooms'],
   People: ['Departments', 'My performance', 'Learning Hub'],
   Communication: ['Chat', 'MICO AI', 'Notifications', 'Activity'],
 };
@@ -88,7 +88,7 @@ describe('the left menu, role by role', () => {
   it('rooms turned off: no rooms page anywhere', () => {
     expect(menuOf({ isAdmin: false, companyManager: true, roomsEnabled: false })).toEqual({
       ...EVERYONE,
-      Meetings: ['Meetings'],
+      Meetings: ['Meetings', 'Decisions'],
       Manage: ['Reporting: Management, Reports', 'Automatic rules', 'Birthdays'],
     });
   });

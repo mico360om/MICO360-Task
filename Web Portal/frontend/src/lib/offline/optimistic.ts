@@ -777,6 +777,7 @@ function applyMeetingChange(qc: QueryClient, change: QueuedChange, ctx: ApplyCon
         body: str(p.body) ?? '',
         bodyFormat: str(p.format) ?? 'PLAIN',
         highlighted: p.highlighted === true,
+        decidedBy: Array.isArray(p.decidedBy) ? p.decidedBy : [],
         taskId: null,
         actionItemId: null,
         decisionId: null,

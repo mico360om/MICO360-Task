@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import sharp from 'sharp';
 import { HttpError } from '../../lib/http-errors';
+import { createImageShrinker } from '../../lib/image-shrink';
 import { solidPng } from '../../lib/test-images';
 import type { AuthGuard } from '../auth/auth-guard';
-import type { PhotoPdfData, PhotoPdfContext } from './photo-pdf';
+import { PHOTO_BOX, type PhotoPdfData, type PhotoPdfContext } from './photo-pdf';
 import { MAX_PDF_PHOTOS, PHOTOS_PAGE, registerProjectPhotosRoutes, type ProjectPhotosRouteDeps } from './project-photos-routes';
 import type { PhotoRow, ProjectPhotosSource } from './project-photos-source';
 
@@ -114,6 +116,16 @@ describe('POST /projects/:id/photos.pdf', () => {
     expect(made[0]!.data.photos.map((p) => p.picture !== null)).toEqual([false, true]);
     const none = await setup({ readAttachment: async () => stored, fitPhoto: undefined });
     expect((await none.pdf({ ids: ['t-a1'] })).statusCode).toBe(422);
+  });
+
+  it('a phone’s photo, whole or damaged: nothing of what the phone wrote in it is printed', async () => {
+    const whole = await sharp({ create: { width: 900, height: 600, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 40 } } } as never).jpeg().withExif({ IFD0: { Make: 'ACMEPHONE' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '23/1 36/1 0/1' } }).toBuffer();
+    expect(whole.includes('ACMEPHONE')).toBe(true);
+    const cut = whole.subarray(0, Math.floor(whole.length * 0.9));
+    const { pdf, made } = await setup({ readAttachment: async (key) => (key === 'k1.png' ? whole : cut), fitPhoto: (raw) => createImageShrinker().toDocumentPicture(raw, PHOTO_BOX) });
+    expect((await pdf({ ids: ['t-a1', 'm-b1'] })).statusCode).toBe(200);
+    expect(made[0]!.data.photos[0]!.picture).not.toBeNull();
+    for (const p of made[0]!.data.photos) expect(p.picture?.includes('ACMEPHONE') ?? false).toBe(false);
   });
 
   it('says which of the ticks are gone, the same for deleted and hidden ones', async () => {

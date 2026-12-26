@@ -41,5 +41,10 @@
   "This task has guests, so it needs at least one person from your team. Add someone else first.": "هذه المهمة فيها ضيوف، لذا تحتاج إلى شخص واحد على الأقل من فريقك. أضف شخصًا آخر أولًا.",
   "This task has {count} guests, the most it can have.": "هذه المهمة فيها {count} ضيفًا، وهو الحد الأقصى.",
   "This guest is on another company’s list.": "هذا الضيف في قائمة شركة أخرى.",
-  "This guest is on tasks (some may be in the Recycle Bin), so they can’t be removed. Retire them instead.": "هذا الضيف مذكور في مهام (قد يكون بعضها في سلة المحذوفات)، لذا لا يمكن إزالته. أوقفه بدلًا من ذلك."
+  "This guest is on tasks (some may be in the Recycle Bin), so they can’t be removed. Retire them instead.": "هذا الضيف مذكور في مهام (قد يكون بعضها في سلة المحذوفات)، لذا لا يمكن إزالته. أوقفه بدلًا من ذلك.",
+  "The backup file is damaged (the hosting settings do not match their checksum).": "ملف النسخة الاحتياطية تالف (إعدادات الاستضافة لا تطابق رمز التحقق الخاص بها).",
+  "The backup file is incomplete (the hosting settings are missing).": "ملف النسخة الاحتياطية غير مكتمل (إعدادات الاستضافة مفقودة).",
+  "Learning goals are for staff.": "أهداف التعلّم مخصصة للموظفين.",
+  "That time is in your quiet hours. Choose another time.": "هذا الوقت ضمن ساعات الهدوء لديك. اختر وقتًا آخر.",
+  "Lesson not found.": "لم يتم العثور على الدرس."
 }

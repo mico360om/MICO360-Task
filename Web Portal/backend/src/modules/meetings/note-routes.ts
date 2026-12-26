@@ -23,7 +23,13 @@ const createTaskFromNoteSchema = z.object({
 
 const formatEnum = z.enum(['PLAIN', 'RICH']);
 
+/** 27 Dec 2026 "Decided by": people on the meeting, as the notes list gives them (the name beside each is only for show). */
+const decidersSchema = z
+  .array(z.object({ userId: z.string().min(1).max(64).nullish(), attendeeId: z.string().min(1).max(64).nullish(), name: z.string().max(400).nullish() }).refine((d) => !!(d.userId || d.attendeeId)))
+  .max(50);
+
 const addSchema = z.object({
+  decidedBy: decidersSchema.optional(),
   body: z.string().min(1),
   format: formatEnum.optional(),
   type: typeEnum.optional(),
@@ -32,6 +38,7 @@ const addSchema = z.object({
 });
 
 const patchSchema = z.object({
+  decidedBy: decidersSchema.optional(),
   body: z.string().min(1).optional(),
   format: formatEnum.optional(),
   type: typeEnum.optional(),
