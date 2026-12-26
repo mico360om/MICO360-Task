@@ -1,6 +1,6 @@
 # Learning goals and reminders — design
 
-26 December 2026. Status: approved by the owner on 26 Dec 2026. Nothing is built.
+26 December 2026. Status: approved by the owner on 26 Dec 2026..
 Planned release: v1.57.0 (website only), after v1.56.3.
 
 ## What it is for
