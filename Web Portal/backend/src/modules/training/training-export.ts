@@ -144,7 +144,7 @@ export function buildTrainingReportXlsx(r: TrainingReport, meta: ReportFileMeta)
       name: t('Learning time'),
       title: t('Learning time'),
       notes: [t(SCOPE_LABEL[meta.time.scope]), timeLine(meta.time), printed(now, meta.timeZone, meta.generatedBy, false)],
-      columns: [{ header: t('Name') }, { header: t('Minutes'), kind: 'integer' }, { header: t('Days learned'), kind: 'integer' }, { header: t('Days goal met'), kind: 'integer' }, { header: t('Last learned'), kind: 'date' }],
+      columns: [{ header: t('Name') }, { header: t('Minutes learned'), kind: 'integer' }, { header: t('Days learned'), kind: 'integer' }, { header: t('Days goal met'), kind: 'integer' }, { header: t('Last learned'), kind: 'date' }],
       rows: meta.time.rows.map((p): XlsxValue[] => [p.name, wholeMinutes(p.seconds), p.daysLearned, p.goalDays, p.lastLearnedDay ? { date: p.lastLearnedDay } : null]),
     });
   }
@@ -244,7 +244,7 @@ export function buildTrainingReportPdf(r: TrainingReport, meta: ReportFileMeta):
     tableOrNote(
       doc,
       t('Learning time'),
-      [{ header: t('Name') }, { header: t('Minutes'), align: 'right', nowrap: true }, { header: t('Days learned'), align: 'right', nowrap: true }, { header: t('Days goal met'), align: 'right', nowrap: true }, { header: t('Last learned'), nowrap: true }],
+      [{ header: t('Name') }, { header: t('Minutes learned'), align: 'right', nowrap: true }, { header: t('Days learned'), align: 'right', nowrap: true }, { header: t('Days goal met'), align: 'right', nowrap: true }, { header: t('Last learned'), nowrap: true }],
       meta.time.rows.map((p) => [p.name, String(wholeMinutes(p.seconds)), String(p.daysLearned), String(p.goalDays), p.lastLearnedDay ? day(p.lastLearnedDay) : '—']),
       t('No learning time in this period.'),
       timeLine(meta.time),

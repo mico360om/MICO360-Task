@@ -83,5 +83,6 @@
     "many": "عرض كل الأشخاص ({count})",
     "other": "عرض كل الأشخاص ({count})"
   },
-  "Your daily learning goal, and how often you are reminded to finish your courses.": "هدف التعلّم اليومي، وعدد مرات تذكيرك بإنهاء دوراتك."
+  "Your daily learning goal, and how often you are reminded to finish your courses.": "هدف التعلّم اليومي، وعدد مرات تذكيرك بإنهاء دوراتك.",
+  "Minutes learned": "دقائق التعلّم"
 }

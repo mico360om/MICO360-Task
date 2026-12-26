@@ -18,9 +18,10 @@ export const FREQUENCY_WORDS: Record<Frequency, { label: string; about: string }
 /** Every half hour (and the saved time, if it is another). */
 export const timeChoices = (now: string): string[] => [...new Set([...Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`), now])].sort();
 
+/** One setting: its words, then its control (under the words when there is no room; a switch, without `htmlFor`, always beside them). */
 export function SettingRow({ label, htmlFor, about, children }: { label: string; htmlFor?: string; about?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+    <div className={`flex items-center justify-between gap-x-4 gap-y-2 py-3 ${htmlFor ? 'flex-wrap' : ''}`}>
       <div className="min-w-0 flex-[1_1_14rem]">
         {htmlFor ? (
           <label htmlFor={htmlFor} className="text-sm font-medium text-ink">
@@ -31,7 +32,7 @@ export function SettingRow({ label, htmlFor, about, children }: { label: string;
         )}
         {about ? <div className="text-xs text-ink-2">{about}</div> : null}
       </div>
-      <div className="w-full flex-none sm:w-56 [&:has([role=switch])]:w-auto">{children}</div>
+      <div className={htmlFor ? 'w-full flex-none sm:w-56' : 'flex-none'}>{children}</div>
     </div>
   );
 }

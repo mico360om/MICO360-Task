@@ -58,10 +58,10 @@ export function LearningTimeSection({ period, onPeriod }: { period: TimePeriod; 
         <>
           <div role="region" tabIndex={0} aria-label={t('Learning time by person')} className="relative -mx-1 table-scroll overflow-x-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <table className="w-full text-start text-sm">
-              <thead className="text-xs text-ink-2">
+              <thead className="text-xs uppercase tracking-wide text-ink-2">
                 <tr className="border-b border-line">
                   <th scope="col" className="min-w-[10rem] py-2 pe-3 text-start font-semibold">{t('Name')}</th>
-                  <th scope="col" className="px-3 py-2 text-end font-semibold">{t('Minutes')}</th>
+                  <th scope="col" className="px-3 py-2 text-end font-semibold">{t('Minutes learned')}</th>
                   <th scope="col" className="px-3 py-2 text-end font-semibold">{t('Days learned')}</th>
                   <th scope="col" className="px-3 py-2 text-end font-semibold">{t('Days goal met')}</th>
                   <th scope="col" className="py-2 ps-3 text-end font-semibold">{t('Last learned')}</th>

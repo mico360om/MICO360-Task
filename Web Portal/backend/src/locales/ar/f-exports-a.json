@@ -470,11 +470,11 @@
   "sms|Accepted": "قُبلت",
   "Task reminder": "تذكير بمهمة",
   "Learning time": "وقت التعلّم",
-  "Minutes": "الدقائق",
   "Days learned": "أيام التعلّم",
   "Days goal met": "أيام تحقيق الهدف",
   "Last learned": "آخر تعلّم",
   "No learning time in this period.": "لا يوجد وقت تعلّم في هذه المدة.",
   "Learned from {from} to {to}.": "التعلّم من {from} إلى {to}.",
-  "Time is counted since {day}.": "يُحتسب الوقت منذ {day}."
+  "Time is counted since {day}.": "يُحتسب الوقت منذ {day}.",
+  "Minutes learned": "دقائق التعلّم"
 }
