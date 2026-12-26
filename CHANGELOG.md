@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.57.0] - 2026-12-26
+
 ### New features
 - **Learning Hub — a small daily goal:** staff with an unfinished course see “Today” on My learning: minutes learned of a goal of 10, 15 or 20 minutes, this week’s days, and the working days in a row it was met.
 - **Learning reminders:** after 2 working days without learning, one message with your progress and a link straight to the next lesson; then every 3 working days, and once a week if you stay away. Never more than one a day, and none on days off, in quiet hours, during Pause, or while a course is overdue.
