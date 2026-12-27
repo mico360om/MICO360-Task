@@ -96,27 +96,37 @@ export interface TextRange {
 /**
  * The shown text folded as the index folds it, with where each folded character came from: a letter
  * and the marks on it fold together, so a match can be mapped back onto the text as shown.
+ *
+ * 1.58.1 (live Error log, 27 Dec 2026): its time grows with the text's length, never faster. The folded
+ * text was read back after every letter, which copied all of it each time: one long file held the server
+ * for most of a second, a search that found a few of them for 3–4 s. Each different letter is folded once.
  */
 function foldWithMap(shown: string): { text: string; from: number[]; to: number[] } {
-  let text = '';
+  const parts: string[] = [];
   const from: number[] = [];
   const to: number[] = [];
-  const clusters = shown.match(/\P{M}\p{M}*|\p{M}+/gsu) ?? [];
+  const foldedAs = new Map<string, string[]>();
+  let afterSpace = true; // nothing yet, or the last folded character is a space: another one is left out
   let at = 0;
-  for (const cluster of clusters) {
+  for (const [cluster] of shown.matchAll(/\P{M}\p{M}*|\p{M}+/gsu)) {
     const end = at + cluster.length;
-    for (const ch of foldText(cluster)) {
-      const c = /\s/.test(ch) ? ' ' : ch;
-      if (c === ' ' && (text === '' || text.endsWith(' '))) continue;
+    let folded = foldedAs.get(cluster);
+    if (!folded) {
+      folded = [...foldText(cluster)].map((ch) => (/\s/.test(ch) ? ' ' : ch));
+      foldedAs.set(cluster, folded);
+    }
+    for (const c of folded) {
+      if (c === ' ' && afterSpace) continue;
       for (let k = 0; k < c.length; k++) {
         from.push(at);
         to.push(end);
       }
-      text += c;
+      parts.push(c);
+      afterSpace = c === ' ';
     }
     at = end;
   }
-  return { text, from, to };
+  return { text: parts.join(''), from, to };
 }
 
 /** Every place each (normalised) term appears in the shown text, sorted, overlapping ones merged. */

@@ -97,6 +97,9 @@ describe('isExtensionSource', () => {
     expect(isExtensionSource('chrome-extension://abc/content.js')).toBe(true);
     expect(isExtensionSource('moz-extension://abc/x.js')).toBe(true);
     expect(isExtensionSource('safari-extension://abc/x.js')).toBe(true);
+    expect(isExtensionSource('https://cdn.aitopia.ai/storages/0/users/x/files/y.png')).toBe(true);
+    expect(isExtensionSource('https://aitopia.ai.example.com/y.png')).toBe(false);
+    expect(isExtensionSource('https://notaitopia.ai/y.png')).toBe(false);
     expect(isExtensionSource('safari-web-extension://abc/x.js')).toBe(true);
     expect(isExtensionSource('https://task.mico360.com/assets/x.js')).toBe(false);
     expect(isExtensionSource(undefined)).toBe(false);

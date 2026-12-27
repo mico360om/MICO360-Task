@@ -14,6 +14,12 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- Error Log: pictures that a browser extension (the Aitopia AI side panel) puts into the page are no longer listed as blocked files. They were never part of the site.
+
+### Bug fixes
+- **Search no longer holds up the site:** a search that found long files could keep the server busy for 3 to 4 seconds, and everyone else waited meanwhile. Marking the found words in long texts now takes a small fraction of that time. The results are the same.
+
 ## [1.58.0] - 2026-12-27
 
 ### New features

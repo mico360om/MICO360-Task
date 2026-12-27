@@ -163,6 +163,9 @@ describe('parseCspReports: what the browser itself sends for the security policy
   it('leaves out extensions, upgrade-insecure-requests noise and nonsense', () => {
     const r = (blocked: string, directive = 'script-src-elem', source?: string) => ({ 'csp-report': { 'document-uri': 'https://t/x', 'blocked-uri': blocked, 'effective-directive': directive, 'source-file': source } });
     expect(parseCspReports(r('chrome-extension://abc/x.js'))).toEqual([]);
+    // 27 Dec 2026: an AI side panel's own pictures, put into the page from its web address.
+    expect(parseCspReports(r('https://cdn.aitopia.ai/storages/0/users/abc/files/def.jpg', 'img-src'))).toEqual([]);
+    expect(parseCspReports(r('https://cdn.example.com/a.jpg', 'img-src'))).toHaveLength(1);
     expect(parseCspReports(r('inline', 'script-src-elem', 'moz-extension://abc/x.js'))).toEqual([]);
     expect(parseCspReports(r('http://task.mico360.com/x.png', 'img-src'))).toEqual([]);
     expect(parseCspReports(r('https://t/a', 'upgrade-insecure-requests'))).toEqual([]);

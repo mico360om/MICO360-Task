@@ -152,3 +152,25 @@ describe('snippetAround — never cuts a character in two', () => {
     }
   });
 });
+
+describe('findRanges on long texts — live Error log, 27 Dec 2026 (searches held the server for 3–4 s)', () => {
+  // A file's text is read up to 200,000 characters; the time grew with the square of the length.
+  const long = (n: number) => 'The contractor shall supply the lighting control panel. '.repeat(Math.ceil(n / 56)).slice(0, n).trim();
+
+  it('marks the words of a very long text without holding the server', () => {
+    const text = `${long(1_000_000)} Zebra`;
+    const started = performance.now();
+    const ranges = findRanges(text, ['zebra']);
+    expect(performance.now() - started).toBeLessThan(3_000); // it took 17 s
+    expect(ranges.map((r) => text.slice(r.start, r.end))).toEqual(['Zebra']);
+  });
+
+  it('still maps letters and their marks, joined letters, emoji and spaces back onto the text as shown', () => {
+    const text = 'Ａ  ﬁne caf\u00e9 cafe\u0301 إِدَارَة 👍 PANEL\u00a0İstanbul \u0301x';
+    const marked = (term: string) => findRanges(text, [term]).map((r) => text.slice(r.start, r.end));
+    expect(marked('a fine')).toEqual(['Ａ  ﬁne']);
+    expect(marked('اداره')).toEqual(['إِدَارَة']);
+    expect(marked('👍 panel')).toEqual(['👍 PANEL']);
+    expect(marked('caf\u00e9')).toEqual(['caf\u00e9', 'cafe\u0301']);
+  });
+});
