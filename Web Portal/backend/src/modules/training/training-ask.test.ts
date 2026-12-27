@@ -68,6 +68,11 @@ describe('Ask about this course', () => {
     expect(start).toHaveBeenCalledWith('ana');
   });
 
+  it('a mark written out in the answer becomes the name of its step or lesson; other words stay', async () => {
+    const { ask } = setup({ answers: [{ found: true, answer: 'In L2.2 Step 2, choose a colleague; see also L3 and L2.1. Floor L2 stays, and L99.9 too.', sources: ['L2.2', 'L3'], closest: '' }] });
+    expect((await ask('task?')).answer).toBe('In “Give it to someone”, choose a colleague; see also “Meetings” and “Open the form”. Floor L2 stays, and L99.9 too.');
+  });
+
   it('drops marks it never gave out, repeats and anything else the model names', async () => {
     const { ask } = setup({ answers: [{ found: true, answer: 'Like so [L2.1, L3].', sources: ['L99', 'L2.9', 'https://evil.example', '[L3]', 'L3', 'l2.1', 7], closest: '' }] });
     const a = await ask('task?');

@@ -176,7 +176,13 @@ export function createCourseHelper(deps: CourseHelperDeps) {
       const all = marks(v).map(link).filter((x): x is AskLink => x !== null);
       return all.filter((x, i) => all.findIndex((y) => y.path === x.path) === i).slice(0, LINKS_MAX);
     };
-    const answer = tidy(o.answer);
+    // A mark a model wrote in its sentences means nothing to the reader: the step's (or lesson's) name instead. A lesson's
+    // mark alone ("L2") could be the course's own words, so only one the model also named as a source.
+    const cited = new Set(marks(o.sources).filter((m) => m.step === null).map((m) => m.lesson));
+    const answer = tidy(o.answer).replace(/\bL(\d{1,4})(?:\.(\d{1,4})(?:,? \(?step \2\b\)?)?)?(?![\w.]*\d)/gi, (said, l: string, s?: string) => {
+      const to = s || cited.has(Number(l) - 1) ? link({ lesson: Number(l) - 1, step: s ? Number(s) - 1 : null }) : null;
+      return to ? `“${to.stepTitle ?? to.lessonTitle}”` : said;
+    });
     const sources = links(o.sources);
     if (o.found && answer && sources.length) return { found: true, answer, links: sources };
 
