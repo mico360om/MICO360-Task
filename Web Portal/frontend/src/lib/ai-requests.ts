@@ -35,6 +35,7 @@ export const AI_REQUESTS: readonly AiRequest[] = [
   { method: 'POST', path: '/rooms/find', what: 'Rooms: Find a room (the AI reads the typed request)' },
   // AI for meetings (16 Dec 2026): the request is read by the AI (up to 20 s) before the times are matched.
   { method: 'POST', path: '/meetings/schedule-suggest', what: 'Meeting form: Find a time' },
+  { method: 'POST', path: '/training/lessons/:lessonId/ask', what: 'Learning Hub: Ask about this course' },
 ];
 
 const partsOf = (path: string) => path.split(/[?#]/)[0]!.replace(/^\/api\/v1(?=\/)/, '').split('/').filter(Boolean);
