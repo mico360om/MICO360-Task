@@ -156,7 +156,7 @@ export default function ProjectPhotosTab({ projectId, onOpenTask }: { projectId:
       {ticks ? (
         <div ref={bar} data-photo-ticks tabIndex={-1} role="region" aria-label={t('Photos for the PDF')} className="card sticky top-[calc(4.5rem+var(--impersonation-bar,0px))] z-20 mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 shadow-lift outline-none">
           <div className="min-w-0 flex-1 basis-56">
-            <p aria-live="polite" className="text-sm font-semibold text-ink">{t('{count} of {most} photos ticked', { count: ticks.size, most: MAX_PDF_PHOTOS })}</p>
+            <p aria-live="polite" className="text-sm font-semibold text-ink">{t('Photos ticked: {count} (up to {most})', { count: ticks.size, most: MAX_PDF_PHOTOS })}</p>
             <p className="text-xs text-ink-2">
               {full ? t('A PDF holds {most} photos at most.', { most: MAX_PDF_PHOTOS }) : startNote?.filter === filter ? startNote.text : ''}
               {unseen ? ` ${plural(unseen, { one: '{count} ticked photo isn’t on the page: it is further down, or outside the filters.', other: '{count} ticked photos aren’t on the page: they are further down, or outside the filters.' })}` : ''}

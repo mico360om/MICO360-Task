@@ -6555,6 +6555,7 @@
   "Photos marked “Show to client” start ticked.": "Photos marked “Show to client” start ticked.",
   "Photos of": "Photos of",
   "Photos of {room}": "Photos of {room}",
+  "Photos ticked: {count} (up to {most})": "Photos ticked: {count} (up to {most})",
   "Pick a building": "Pick a building",
   "Pick a colleague to see it with their name.": "Pick a colleague to see it with their name.",
   "Pick a colour": "Pick a colour",
@@ -12715,7 +12716,6 @@
   "{count} of {max} picked": "{count} of {max} picked",
   "{count} of {max} picked · {left} left this week after these": "{count} of {max} picked · {left} left this week after these",
   "{count} of {max}. Renaming an option changes it on every task that has it.": "{count} of {max}. Renaming an option changes it on every task that has it.",
-  "{count} of {most} photos ticked": "{count} of {most} photos ticked",
   "{count} of {of} active projects had no activity.": {
     "one": "{count} of {of} active projects had no activity.",
     "other": "{count} of {of} active projects had no activity."

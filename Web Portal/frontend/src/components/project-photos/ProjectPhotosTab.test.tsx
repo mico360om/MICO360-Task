@@ -131,7 +131,7 @@ describe('the PDF for the client', () => {
     await user.click(await screen.findByRole('button', { name: 'PDF for the client' }));
     const bar = screen.getByRole('region', { name: 'Photos for the PDF' });
     expect(bar).toHaveFocus();
-    expect(bar).toHaveTextContent('2 of 60 photos ticked');
+    expect(bar).toHaveTextContent('Photos ticked: 2 (up to 60)');
     expect(bar).toHaveTextContent('1 ticked photo isn’t on the page');
     expect(screen.getByRole('checkbox', { name: 'Photo on task CNT-1 Slab t-1' })).toBeChecked();
     const second = screen.getByRole('checkbox', { name: 'Photo on task CNT-1 Slab t-2' });
@@ -158,7 +158,7 @@ describe('the PDF for the client', () => {
     await user.click(screen.getByRole('button', { name: 'Make the PDF' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Some of the ticked pictures aren’t here any more.');
     expect(saved).toEqual([]);
-    expect(screen.getByText('2 of 60 photos ticked')).toBeInTheDocument();
+    expect(screen.getByText('Photos ticked: 2 (up to 60)')).toBeInTheDocument();
   });
 
   it('Cancel stops the PDF on its way: no file comes, and the ticks stay', async () => {
@@ -176,7 +176,7 @@ describe('the PDF for the client', () => {
     give();
     await new Promise((ok) => setTimeout(ok, 30));
     expect(saved).toEqual([]);
-    expect(screen.getByText('2 of 60 photos ticked')).toBeInTheDocument();
+    expect(screen.getByText('Photos ticked: 2 (up to 60)')).toBeInTheDocument();
   });
 
   it('a ticked photo that is gone is unticked, and the others can be made', async () => {

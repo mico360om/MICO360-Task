@@ -24,7 +24,7 @@
   "Untick all": "إلغاء تحديد الكل",
   "more photos": "المزيد من الصور",
   "the photos": "الصور",
-  "{count} of {most} photos ticked": "الصور المحددة: {count} من {most}",
+  "Photos ticked: {count} (up to {most})": "الصور المحددة: {count} (الحد الأقصى {most})",
   "{count} photos, by day. The file is saved on your device; nothing is sent.": {
     "zero": "لا توجد صور. يُحفظ الملف على جهازك، ولا يُرسل شيء.",
     "one": "صورة واحدة، مرتبة حسب اليوم. يُحفظ الملف على جهازك، ولا يُرسل شيء.",
