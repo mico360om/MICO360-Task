@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.58.1] - 2026-12-28
+
 ### Improvements
 - Error Log: pictures that a browser extension (the Aitopia AI side panel) puts into the page are no longer listed as blocked files. They were never part of the site.
 
