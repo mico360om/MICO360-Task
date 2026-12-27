@@ -85,7 +85,14 @@ export function normalizeMessage(message: string): string {
     .slice(0, 300);
 }
 
-/** Code from a browser extension (not the site's): never reported. */
+/**
+ * Web addresses that only a browser extension loads from: its pictures, put into the page from its own site
+ * instead of its -extension:// address (27 Dec 2026: an AI side panel's). Named one by one, so an unknown
+ * address the security policy blocks is still reported.
+ */
+const EXTENSION_SITES = /\bhttps?:\/\/(?:[\w-]+\.)*aitopia\.ai(?=[/:?#]|$)/i;
+
+/** Code or a file from a browser extension (not the site's): never reported. */
 export function isExtensionSource(source: string | null | undefined): boolean {
-  return /\b(?:chrome|moz|safari|safari-web|ms-browser)-extension:\/\//i.test(source ?? '');
+  return /\b(?:chrome|moz|safari|safari-web|ms-browser)-extension:\/\//i.test(source ?? '') || EXTENSION_SITES.test(source ?? '');
 }
