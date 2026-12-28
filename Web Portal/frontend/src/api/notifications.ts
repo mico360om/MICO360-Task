@@ -58,6 +58,8 @@ export interface NotificationPreferences {
   breakThrough?: { meetings?: boolean; mentions?: boolean };
   /** "Pause everything except required" until this instant. */
   pauseUntil?: string;
+  /** Emails about mandatory courses due soon or late (unset: on, unless training emails are turned off). */
+  trainingDueEmails?: boolean;
 }
 
 export interface PersonQuietHours {

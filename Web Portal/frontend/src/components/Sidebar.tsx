@@ -18,6 +18,8 @@ import { useGoToKeys } from './shortcuts/ShortcutProvider';
 import { NO_MONTHLY_MENU, type MonthlyMenu } from '../lib/monthly-reports-access';
 
 interface NavItem {
+  /** A way into a page another menu item stands for (Learning Hub tracking): that item is the one marked as the page. */
+  shortcut?: true;
   label: string;
   to: string;
   icon: ReactNode;
@@ -448,6 +450,8 @@ const ADMIN: NavItem[] = [
       { label: msg('Management reports'), to: '/management-reports', icon: MANAGEMENT_REPORTS_ICON, monthly: 'management' },
       // Monthly reports (20 Dec 2026): templates, assignments, settings and distribution.
       { label: msg('Monthly reports setup'), to: '/admin/monthly-reports', icon: MONTHLY_SETUP_ICON },
+      // 28 Dec 2026: who has done which course, and reminders (the Learning Hub's Reports tab).
+      { label: msg('Learning Hub tracking'), to: '/training/manage?tab=reports', icon: TRAINING_ICON, shortcut: true },
     ],
   },
   {
@@ -1049,7 +1053,7 @@ function TrainingBadge({ count, active }: { count: number; active: boolean }) {
 }
 
 /** A menu item as the rail's fly-out list draws it (a sub-menu's links with it). */
-const flyoutOf = (i: NavItem): FlyoutItem => ({ key: i.to, to: i.to, label: tx(i.label), icon: i.icon, ...(i.children ? { children: i.children.map(flyoutOf) } : {}) });
+const flyoutOf = (i: NavItem): FlyoutItem => ({ key: i.to, to: i.to, label: tx(i.label), icon: i.icon, ...(i.shortcut ? { current: false } : {}), ...(i.children ? { children: i.children.map(flyoutOf) } : {}) });
 
 /**
  * Owner, 13 Nov: a sub-menu in the open menu (Third Party): a button that opens and closes its links below it,
@@ -1082,7 +1086,12 @@ function NavSubGroup({ item, rail, onNavigate }: { item: NavItem; rail: boolean;
       {/* Drawn only while open: a closed sub-menu's links are not on the page (nor in a list of its links). */}
       {open ? (
         <div id={id} className="ms-5 mt-0.5 flex flex-col gap-0.5 border-s border-line ps-1">
-          {(item.children ?? []).map((c) => (
+          {(item.children ?? []).map((c) => c.shortcut ? (
+            <Link key={c.to} to={c.to} className={linkClass(rail, true)({ isActive: false })} onClick={onNavigate} data-rail-label={tx(c.label)}>
+              <NavIcon>{c.icon}</NavIcon>
+              <span className={labelClass(rail)}>{tx(c.label)}</span>
+            </Link>
+          ) : (
             <NavLink
               key={c.to}
               to={c.to}

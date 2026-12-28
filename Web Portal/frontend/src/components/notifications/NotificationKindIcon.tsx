@@ -73,6 +73,8 @@ const LOOKS: Record<string, KindLook> = {
   TRAINING_ASSIGNED: { id: 'training-assigned', name: msg('Training assigned'), tone: 'text-info bg-info-soft', paths: <><path d="M22 10 12 5 2 10l10 5 10-5z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /></> },
   TRAINING_DUE_SOON: { id: 'training-due', name: msg('Training due soon'), tone: DUE_SOON_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4l2 1.5" /></> },
   TRAINING_OVERDUE: { id: 'training-overdue', name: msg('Training overdue'), tone: OVERDUE_CLASS.chip, paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 7v4M12 14h.01" /></> },
+  // Learning Hub tracking (28 Dec 2026): a reminder somebody sent by hand.
+  TRAINING_REMINDER: { id: 'training-reminder', name: msg('Course reminder'), tone: 'text-brand bg-brand/10', paths: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z" /><path d="M12 6a2.5 2.5 0 0 0-2.5 2.5V11L8.5 12.5h7L14.5 11V8.5A2.5 2.5 0 0 0 12 6z" /></> },
   TRAINING_EXPIRING: { id: 'training-expiring', name: msg('Certificate expiring'), tone: DUE_SOON_CLASS.chip, paths: <><circle cx="12" cy="9" r="6" /><path d="M9 14.5 8 22l4-2 4 2-1-7.5" /><path d="M12 6.5V9l1.5 1" /></> },
   TRAINING_QUESTION: { id: 'training-question', name: msg('Training question'), tone: 'text-brand bg-brand/10', paths: <><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></> },
   // Birthdays (20 Dec 2026): a cake — your own greeting, and the daily list (with or without your team).

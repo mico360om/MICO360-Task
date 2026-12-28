@@ -38,12 +38,13 @@ describe('the Notification & Scheduling notices’ icons', () => {
 
 // Training Center: each training notice has its own icon and name.
 describe('the Training notices’ icons', () => {
-  const TYPES = ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'];
-  it('assigned, due soon, overdue, certificate expiring and a question — five different icons', () => {
+  const TYPES = ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_REMINDER', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'];
+  it('assigned, due soon, overdue, certificate expiring and a question, a reminder by hand — six different icons', () => {
     expect(TYPES.map((t) => notificationKindLook(t))).toEqual([
       { id: 'training-assigned', name: 'Training assigned' },
       { id: 'training-due', name: 'Training due soon' },
       { id: 'training-overdue', name: 'Training overdue' },
+      { id: 'training-reminder', name: 'Course reminder' },
       { id: 'training-expiring', name: 'Certificate expiring' },
       { id: 'training-question', name: 'Training question' },
     ]);

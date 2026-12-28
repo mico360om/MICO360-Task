@@ -71,7 +71,7 @@ describe('the left menu, role by role', () => {
         'User Management',
         'Third Party: Clients, Guest contacts',
         'Celebrations: Birthdays, Appreciations',
-        'Reporting: Management, Reports, Monthly reports, Management reports, Monthly reports setup',
+        'Reporting: Management, Reports, Monthly reports, Management reports, Monthly reports setup, Learning Hub tracking',
         'Meeting rooms: Manage rooms, Room approvals',
         'AI Management',
         'System Usage',

@@ -219,3 +219,17 @@ export function FilterField({ label, htmlFor, className = '', children }: { labe
     </div>
   );
 }
+
+// The name columns of the report tables keep at least 10rem: their names wrap anywhere, so without a floor the number
+// columns took the width and a name broke a letter or two a line (68px at 1024). The table scrolls in its region instead.
+export const NAME_COL = 'min-w-[10rem]';
+
+/** A table wider than the screen scrolls sideways: the region is focusable (keyboard users can scroll it). Its name differs from its section's (two regions of one name fail the unique-landmark rule).
+ * `relative`: a hidden, absolutely placed header (sr-only, such as Quiz results' "Details") is clipped by the region too — without it, it widened the page. */
+export function ScrollRegion({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="region" tabIndex={0} aria-label={label} className="relative -mx-1 table-scroll overflow-x-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+      {children}
+    </div>
+  );
+}

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReportsTab } from './ReportsTab';
-import { courseRow, fakeTrainingApi, report, reportRow, type FakeTrainingApi } from './test-api';
+import { TRACK_OPTIONS, courseRow, fakeTrainingApi, report, reportRow, type FakeTrainingApi } from './test-api';
 import { renderManage } from './test-render';
 import { windowWidth } from '../../../test/window-width';
 
@@ -23,12 +23,13 @@ beforeEach(() => {
   downloads.calls = [];
   api.courses.mockResolvedValue({ courses: [courseRow({ id: 'c1', title: 'Tasks basics' }), courseRow({ id: 'c2', title: 'Meetings basics' })] });
   api.report.mockResolvedValue(report());
+  api.trackingOptions.mockResolvedValue({ ...TRACK_OPTIONS, courses: [{ id: 'c1', title: 'Tasks basics' }, { id: 'c2', title: 'Meetings basics' }] });
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Training Center → Reports', () => {
   it('an overdue row keeps a real basis for the person and course, so the badge wraps under instead of squeezing them', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const overdue = await screen.findByRole('region', { name: 'Overdue' });
     const name = within(overdue).getByText('Sam Shared').closest('[data-overdue-name]')!;
     expect(name.className).toContain('flex-[1_1_10rem]');
@@ -42,7 +43,7 @@ describe('Training Center → Reports', () => {
         learners: [{ userId: 'u-sam', name: 'Sam Shared', modulesDone: 2, modulesRequired: 8, lastActivityAt: null, certificate: null }],
       }),
     );
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const named = [
       ['By course', 'Course'],
       ['By module', 'Module'],
@@ -62,7 +63,7 @@ describe('Training Center → Reports', () => {
   });
 
   it('totals, the rows by course, overdue people, certificates expiring and quiz results — for everyone (administrator)', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const region = await screen.findByRole('region', { name: 'Training reports' });
     expect(await within(region).findByText('All people')).toBeInTheDocument();
     const totals = within(region).getByRole('group', { name: 'Totals' });
@@ -94,7 +95,7 @@ describe('Training Center → Reports', () => {
   it('quizzes nobody has handed in are hidden behind “Show all quizzes”; with none handed in, it says so', async () => {
     const fresh = { lessonId: 'l-new', courseTitle: 'Tasks basics', title: 'New quiz', attempts: 0, passRate: null, averageScore: null, people: 0, moduleTitle: 'Tasks', questions: 3 };
     api.report.mockResolvedValue(report({ quizzes: [fresh, report().quizzes[0]!] }));
-    const view = renderManage(<ReportsTab />);
+    const view = renderManage(<ReportsTab startView="summary" />);
     let quizzes = await screen.findByRole('region', { name: 'Quiz results' });
     expect(within(quizzes).queryByText('New quiz')).toBeNull();
     expect(within(quizzes).getByText('Check yourself')).toBeInTheDocument();
@@ -106,7 +107,7 @@ describe('Training Center → Reports', () => {
     expect(within(quizzes).queryByText('New quiz')).toBeNull();
     view.unmount();
     api.report.mockResolvedValue(report({ quizzes: [fresh] }));
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     quizzes = await screen.findByRole('region', { name: 'Quiz results' });
     expect(within(quizzes).queryByText('New quiz')).toBeNull();
     expect(within(quizzes).getByText('No quiz was handed in.')).toBeInTheDocument();
@@ -114,7 +115,7 @@ describe('Training Center → Reports', () => {
   });
 
   it('“Dates by”: Got the course (default) or Finished the course, sent to the server and shown in the note', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By course' });
     const dates = screen.getByRole('combobox', { name: 'Dates by' });
     expect(within(dates).getAllByRole('option').map((o) => o.textContent)).toEqual(['Got the course', 'Finished the course']);
@@ -141,7 +142,7 @@ describe('Training Center → Reports', () => {
         ],
       }),
     );
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const byModule = await screen.findByRole('table', { name: 'By module' });
     expect(within(byModule).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Module', 'People', 'Done', 'In progress', 'Not started']);
     expect(within(byModule).getByText('Getting started').closest('tr')).toHaveTextContent(/5.*3.*1.*1/);
@@ -164,7 +165,7 @@ describe('Training Center → Reports', () => {
         learners: [],
       }),
     );
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const byModule = await screen.findByRole('table', { name: 'By module' });
     const icon = (title: string) => within(byModule).getByRole('rowheader', { name: title }).querySelector('svg[data-module-icon]');
     expect(icon('Getting started')).toHaveAttribute('data-module-icon', 'general');
@@ -182,7 +183,7 @@ describe('Training Center → Reports', () => {
         learners: [{ userId: 'u-sam', name: 'Sam Shared', modulesDone: 2, modulesRequired: 8, lastActivityAt: null, certificate: null }],
       }),
     );
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By module' });
     for (const name of ['By module table', 'By person table', 'Quiz results table']) {
       const region = screen.getByRole('region', { name });
@@ -193,14 +194,14 @@ describe('Training Center → Reports', () => {
   });
 
   it('with no modules in the report, there are no module tables', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By course' });
     expect(screen.queryByRole('table', { name: 'By module' })).toBeNull();
     expect(screen.queryByRole('table', { name: 'By person' })).toBeNull();
   });
 
   it('group by, course and period are sent to the server', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By course' });
     expect(api.report).toHaveBeenLastCalledWith({ by: 'course' });
     api.report.mockResolvedValue(report({ by: 'department', rows: [reportRow({ key: 'd-ops', label: 'Operations' })] }));
@@ -215,7 +216,7 @@ describe('Training Center → Reports', () => {
   });
 
   it('a period that ends before it starts is said, not asked for', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By course' });
     await userEvent.type(screen.getByLabelText('From'), '2026-10-31');
     await userEvent.type(screen.getByLabelText('To'), '2026-10-01');
@@ -225,7 +226,7 @@ describe('Training Center → Reports', () => {
 
   it('Excel and PDF: the same report as a file, under the server’s name', async () => {
     api.reportFile.mockImplementation(async (_q, format) => new File(['x'], `training-report-by-course.${format}`));
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     await screen.findByRole('table', { name: 'By course' });
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Course' }), 'c1');
     await userEvent.click(screen.getByRole('button', { name: 'Excel' }));
@@ -236,7 +237,7 @@ describe('Training Center → Reports', () => {
   });
 
   it('a quiz’s questions: how many got each one right', async () => {
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const quizzes = await screen.findByRole('region', { name: 'Quiz results' });
     await userEvent.click(within(quizzes).getByRole('button', { name: 'Questions in “Check yourself”' }));
     const dialog = await screen.findByRole('dialog', { name: 'Check yourself' });
@@ -249,7 +250,7 @@ describe('Training Center → Reports', () => {
 
   it('on a phone each row is a card (no wide table)', async () => {
     windowWidth(375);
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     const list = await screen.findByRole('list', { name: 'By course' });
     expect(screen.queryByRole('table')).toBeNull();
     const card = within(list).getByRole('listitem');
@@ -258,9 +259,10 @@ describe('Training Center → Reports', () => {
     expect(within(card).getByText('Completion rate').nextElementSibling).toHaveTextContent('40%');
   });
 
-  it('a project manager (read-only): “People in projects you manage”, courses from their own report, never the manage calls', async () => {
+  it('a project manager (read-only): “People in projects you manage”, courses their team has, never the manage calls', async () => {
     api.report.mockResolvedValue(report({ scope: 'TEAM', rows: [reportRow({ key: 'c1', label: 'Tasks basics' }), reportRow({ key: 'c9', label: 'Team course' })] }));
-    renderManage(<ReportsTab readOnly />);
+    api.trackingOptions.mockResolvedValue({ ...TRACK_OPTIONS, courses: [{ id: 'c1', title: 'Tasks basics' }, { id: 'c9', title: 'Team course' }] });
+    renderManage(<ReportsTab startView="summary" readOnly />);
     expect(await screen.findByText('People in projects you manage')).toBeInTheDocument();
     await waitFor(() => expect(within(screen.getByRole('combobox', { name: 'Course' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['All courses', 'Tasks basics', 'Team course']));
     expect(api.courses).not.toHaveBeenCalled();
@@ -268,7 +270,7 @@ describe('Training Center → Reports', () => {
 
   it('a Training manager’s scope: “Your companies”', async () => {
     api.report.mockResolvedValue(report({ scope: 'COMPANIES' }));
-    renderManage(<ReportsTab />);
+    renderManage(<ReportsTab startView="summary" />);
     expect(await screen.findByText('Your companies')).toBeInTheDocument();
   });
 });

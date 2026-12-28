@@ -134,6 +134,7 @@ const KNOWN: Record<string, string> = {
   'training.file.signature': msg('Uploaded certificate signature'),
   'training.lesson.quiz': msg('Changed lesson quiz'),
   'training.lesson.steps': msg('Changed lesson steps'),
+  'training.reminder.send': msg('Sent course reminders'),
   'training.removedstarterpdfs': msg('Removed starter PDFs'),
   // QA 1.28: the 1.28 codes.
   'import.undo': msg('Undid an import'),

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TrainingCenterDefault, { TrainingCenterPage } from './TrainingCenterPage';
-import { access, fakeTrainingApi, report, type FakeTrainingApi } from '../../components/training/manage/test-api';
+import { access, fakeTrainingApi, trackList, type FakeTrainingApi } from '../../components/training/manage/test-api';
 import { renderManage } from '../../components/training/manage/test-render';
 import { useAuthStore } from '../../stores/auth-store';
 import { useManagerViewStore } from '../../stores/manager-view-store';
@@ -115,7 +115,7 @@ describe('Learning Hub → Manage and Reports: who sees what', () => {
 
   it('a project manager (team reports only): Reports alone, read-only, for “People in projects you manage” — no Manage, no course tools', async () => {
     api.access.mockResolvedValue(access({ manager: false, admin: false, teamReports: true }));
-    api.report.mockResolvedValue(report({ scope: 'TEAM' }));
+    api.tracking.mockResolvedValue(trackList(undefined, { scope: 'TEAM', canRemind: false }));
     renderManage(<TrainingCenterPage />, { path: '/training/manage?tab=courses' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Learning Hub' })).toBeInTheDocument();
     expect(await screen.findByText('People in projects you manage')).toBeInTheDocument();

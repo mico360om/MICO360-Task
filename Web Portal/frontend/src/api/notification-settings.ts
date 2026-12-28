@@ -156,6 +156,8 @@ export interface PersonPolicy {
   quiet?: { now: boolean; endsAt: string | null; nextStart: string | null; zone: string };
   /** A pause in force: when it ends, and when the required notices it holds reach the phone. */
   pause?: { until: string; requiredAt: string } | null;
+  /** 28 Dec 2026: automatic emails about mandatory courses due soon or late (null: the site doesn't send them). */
+  trainingDueEmails?: boolean | null;
   kinds: {
     key: PolicyKind;
     types: string[];

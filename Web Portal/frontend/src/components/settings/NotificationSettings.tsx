@@ -677,6 +677,21 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
             ))}
           </div>
 
+          {/* Mandatory courses, by email too (28 Dec 2026; only while the site sends them) */}
+          {typeof policy.trainingDueEmails === 'boolean' ? (
+            <div data-testid="training-due-emails" className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-ink">{tx('Email me about my mandatory courses')}</div>
+                <div className="text-sm text-ink-2">{tx('When one is due soon or late. A reminder somebody sends you by hand always comes by email.')}</div>
+              </div>
+              <Toggle
+                on={save.isPending && save.variables?.trainingDueEmails !== undefined ? save.variables.trainingDueEmails : policy.trainingDueEmails}
+                onChange={() => save.mutate({ trainingDueEmails: !policy.trainingDueEmails })}
+                label={tx('Email me about my mandatory courses')}
+              />
+            </div>
+          ) : null}
+
           {/* One extra "due soon" reminder of their own */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <div className="min-w-0">

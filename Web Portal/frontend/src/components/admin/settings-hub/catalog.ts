@@ -219,8 +219,8 @@ export const SETTINGS: readonly SettingEntry[] = [
   // Learning
   {
     id: 'learning-hub', category: 'learning', title: msg('Learning Hub'), icon: 'learn', kind: 'inline',
-    description: msg('The first-time tour of the site, on or off for each company.'),
-    keywords: ['learning hub', 'tour', 'training', 'first time', 'new accounts'],
+    description: msg('Emails about mandatory courses, and the first-time tour for each company.'),
+    keywords: ['learning hub', 'tour', 'training', 'first time', 'new accounts', 'mandatory courses', 'overdue courses', 'reminder emails', 'course reminders'],
   },
   {
     id: 'learning-goals', category: 'learning', title: msg('Learning goals and reminders'), icon: 'learn', kind: 'inline',

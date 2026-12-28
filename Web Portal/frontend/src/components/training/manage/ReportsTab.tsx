@@ -1,6 +1,6 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { REPORT_BY, type ReportBy, type ReportDates, type ReportQuery, type ReportRow, type TrainingReport } from '../../../api/training';
+import { REPORT_BY, type ReportBy, type ReportDates, type ReportQuery, type ReportRow, type TrackStatus } from '../../../api/training';
 import { downloadBlob, fileNameOf } from '../../../lib/download';
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { useCompanyTimeZone } from '../../../lib/useCompanyTimeZone';
@@ -14,27 +14,41 @@ import { ModuleIcon } from '../ModuleIcon';
 import { moduleKeyOf } from '../dashboard-rules';
 import { LearningTimeSection, timePeriodProblem, type TimePeriod } from './LearningTimeSection';
 import { ManageDialog } from './ManageDialog';
-import { FilterField, Glyph, Notice, SectionCard, dayWords, instantWords, pct, peopleCount, problemText, wordMap } from './manage-ui';
-import { manageKeys, tc, useManageCourses } from './manage-queries';
+import { FilterField, Glyph, NAME_COL, Notice, ScrollRegion, SectionCard, dayWords, instantWords, pct, peopleCount, problemText, wordMap } from './manage-ui';
+import { manageKeys, tc } from './manage-queries';
+import { TrackingView, type TrackView } from './TrackingView';
+import { SCOPE_LABELS, TRACK_FILTER_LABELS } from './tracking-words';
+import { SearchableSelect } from '../../ui/SearchableSelect';
+import { Segmented } from '../../ui/Segmented';
 import { msg, plural, t } from '../../../lib/i18n';
 
 const BY_LABELS = wordMap<ReportBy>({ course: msg('Course'), person: msg('Person'), department: msg('Department'), role: msg('Role'), company: msg('Company'), project: msg('Project') });
 /** The rows' heading: "By course", "By person"… */
 const BY_HEADINGS = wordMap<ReportBy>({ course: msg('By course'), person: msg('By person'), department: msg('By department'), role: msg('By role'), company: msg('By company'), project: msg('By project') });
-const SCOPE_LABELS = wordMap<TrainingReport['scope']>({ ALL: msg('All people'), COMPANIES: msg('Your companies'), TEAM: msg('People in projects you manage') });
 const DATES_LABELS = wordMap<ReportDates>({ got: msg('Got the course'), finished: msg('Finished the course') });
 const DATES_NOTE = wordMap<ReportDates>({
   got: msg('The period is the days people got the course; quiz results count the days they were handed in.'),
   finished: msg('The period is the days people finished the course; quiz results count the days they were handed in.'),
 });
+const PEOPLE_DATES_NOTE = wordMap<ReportDates>({
+  got: msg('The period is the days people got the course.'),
+  finished: msg('The period is the days people finished the course.'),
+});
 const PHONE_QUERY = '(max-width: 47.9375em)';
-// The name columns of the report tables keep at least 10rem: their names wrap anywhere, so without a floor the number
-// columns took the width and a name broke a letter or two a line (68px at 1024). The table scrolls in its region instead.
-const NAME_COL = 'min-w-[10rem]';
+
+/** Who the whole tab is about (Learning Hub tracking, 28 Dec 2026). */
+export interface WhoFilters {
+  companyId: string;
+  departmentId: string;
+  userId: string;
+  status: TrackStatus | '';
+}
+const NOBODY_LEFT_OUT: WhoFilters = { companyId: '', departmentId: '', userId: '', status: '' };
 
 /** The report's question as the API takes it (empty filters left out). */
-export function reportQuery(by: ReportBy, courseId: string, from: string, to: string, dates: ReportDates = 'got'): ReportQuery {
-  return { by, ...(courseId ? { courseId } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(dates !== 'got' ? { dates } : {}) };
+export function reportQuery(by: ReportBy, courseId: string, from: string, to: string, dates: ReportDates = 'got', who: WhoFilters = NOBODY_LEFT_OUT): ReportQuery {
+  const chosen = Object.fromEntries(Object.entries(who).filter(([, v]) => v)) as Partial<ReportQuery>;
+  return { by, ...chosen, ...(courseId ? { courseId } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(dates !== 'got' ? { dates } : {}) };
 }
 
 const COLUMNS: { key: keyof ReportRow; label: string; show: (r: ReportRow) => string }[] = [
@@ -54,25 +68,21 @@ const COLUMNS: { key: keyof ReportRow; label: string; show: (r: ReportRow) => st
  * days people got the course); Excel and PDF. Administrators see everyone, Training managers their companies,
  * a project manager their team (`readOnly`: no Training Center calls).
  */
-/** A table wider than the screen scrolls sideways: the region is focusable (keyboard users can scroll it). Its name differs from its section's (two regions of one name fail the unique-landmark rule).
- * `relative`: a hidden, absolutely placed header (sr-only, such as Quiz results' "Details") is clipped by the region too — without it, it widened the page. */
-function ScrollRegion({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div role="region" tabIndex={0} aria-label={label} className="relative -mx-1 table-scroll overflow-x-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-      {children}
-    </div>
-  );
-}
-
-export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
+export function ReportsTab({ readOnly = false, startView = 'people' }: { readOnly?: boolean; startView?: 'people' | 'summary' }) {
   const timeZone = useCompanyTimeZone();
   const phone = useMediaQuery(PHONE_QUERY);
-  const ids = { by: useId(), course: useId(), from: useId(), to: useId(), dates: useId(), rows: useId(), modules: useId(), learners: useId() };
+  const ids = { by: useId(), course: useId(), from: useId(), to: useId(), dates: useId(), company: useId(), department: useId(), person: useId(), status: useId(), filters: useId(), rows: useId(), modules: useId(), learners: useId() };
   const [by, setBy] = useState<ReportBy>('course');
   const [courseId, setCourseId] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [dates, setDates] = useState<ReportDates>('got');
+  const [view, setView] = useState(startView);
+  const people = view === 'people';
+  const [who, setWho] = useState<WhoFilters>(NOBODY_LEFT_OUT);
+  // The list's own search and order (its files carry them too).
+  const [listView, setListView] = useState<TrackView>({ q: '', sort: 'attention', dir: 'asc' });
+  const [showFilters, setShowFilters] = useState(false);
   // Learning time has its own dates (when people learned); the files carry the same ones.
   const [time, setTime] = useState<TimePeriod>({ from: '', to: '' });
   const timeProblem = timePeriodProblem(time) !== null;
@@ -82,15 +92,20 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
   const [exportProblem, setExportProblem] = useState<string | null>(null);
   const [drill, setDrill] = useState<{ lessonId: string; title: string; courseTitle: string } | null>(null);
   const periodProblem = from && to && from > to ? t('The period ends before it starts.') : null;
-  const query = reportQuery(by, courseId, from, to, dates);
-  const reportQ = useQuery({ queryKey: manageKeys.report(query), queryFn: () => tc().report(query), enabled: !periodProblem, placeholderData: keepPreviousData });
-  // Course choices: a manager's course list; a project manager's own report by course (no Training Center calls).
-  const managerCourses = useManageCourses({}, !readOnly);
-  const teamCourses = useQuery({ queryKey: manageKeys.report({ by: 'course' }), queryFn: () => tc().report({ by: 'course' }), enabled: readOnly });
-  const courseOptions = useMemo(
-    () => (readOnly ? (teamCourses.data?.rows ?? []).map((r) => ({ id: r.key, title: r.label })) : (managerCourses.data?.courses ?? []).map((c) => ({ id: c.id, title: c.title }))),
-    [readOnly, teamCourses.data, managerCourses.data],
-  );
+  const query = reportQuery(by, courseId, from, to, dates, who);
+  const listFilters = Object.fromEntries(Object.entries(query).filter(([k]) => k !== 'by')) as Omit<ReportQuery, 'by'>;
+  const reportQ = useQuery({ queryKey: manageKeys.report(query), queryFn: () => tc().report(query), enabled: !periodProblem && !people, placeholderData: keepPreviousData });
+  // Every filter's choices: only people who have a course, and only what this reader may already see.
+  const optionsQ = useQuery({ queryKey: manageKeys.trackingOptions, queryFn: () => tc().trackingOptions(), staleTime: 60_000 });
+  const o = optionsQ.data;
+  const chosen = [courseId, from, to, ...Object.values(who)].filter(Boolean).length;
+  function clearFilters() {
+    setCourseId('');
+    setFrom('');
+    setTo('');
+    setDates('got');
+    setWho(NOBODY_LEFT_OUT);
+  }
   const r = reportQ.data;
   // Quizzes nobody has handed in stay hidden until "Show all quizzes".
   const quizRows = r ? (allQuizzes ? r.quizzes : r.quizzes.filter((z) => z.attempts > 0)) : [];
@@ -113,8 +128,10 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
     setExporting(format);
     setExportProblem(null);
     try {
-      const blob = await tc().reportFile(query, format, ...(time.from || time.to ? [time] : []));
-      downloadBlob(fileNameOf(blob) ?? `training-report-by-${by}.${format}`, blob);
+      const blob = people
+        ? await tc().trackingFile({ ...listFilters, ...(listView.q.trim() ? { q: listView.q.trim() } : {}), sort: listView.sort, dir: listView.dir }, format)
+        : await tc().reportFile(query, format, ...(time.from || time.to ? [time] : []));
+      downloadBlob(fileNameOf(blob) ?? (people ? `learning-hub-tracking.${format}` : `training-report-by-${by}.${format}`), blob);
     } catch (err) {
       setExportProblem(t('Couldn’t make the {format} file. {problem}', { format: format === 'xlsx' ? 'Excel' : 'PDF', problem: problemText(err) }));
     } finally {
@@ -124,29 +141,8 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
 
   return (
     <section aria-label={t('Training reports')} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <FilterField label={t('Group by')} htmlFor={ids.by} className="min-w-[9rem] flex-1 sm:max-w-[12rem]">
-          <select id={ids.by} value={by} onChange={(e) => setBy(e.target.value as ReportBy)} className={fieldClass(false, 'w-full')}>
-            {REPORT_BY.map((b) => <option key={b} value={b}>{BY_LABELS[b]}</option>)}
-          </select>
-        </FilterField>
-        <FilterField label={t('Course')} htmlFor={ids.course} className="min-w-[12rem] flex-[2_1_12rem] sm:max-w-sm">
-          <select id={ids.course} value={courseId} onChange={(e) => setCourseId(e.target.value)} className={fieldClass(false, 'w-full')}>
-            <option value="">{t('All courses')}</option>
-            {courseOptions.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </select>
-        </FilterField>
-        <FilterField label={t('Dates by')} htmlFor={ids.dates} className="min-w-[11rem] flex-1 sm:max-w-[14rem]">
-          <select id={ids.dates} value={dates} onChange={(e) => setDates(e.target.value as ReportDates)} className={fieldClass(false, 'w-full')}>
-            {(Object.keys(DATES_LABELS) as ReportDates[]).map((d) => <option key={d} value={d}>{DATES_LABELS[d]}</option>)}
-          </select>
-        </FilterField>
-        <FilterField label={t('From')} htmlFor={ids.from} className="min-w-[9rem] flex-1 sm:max-w-[11rem]">
-          <input id={ids.from} type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-invalid={periodProblem ? true : undefined} className={fieldClass(!!periodProblem, 'w-full')} />
-        </FilterField>
-        <FilterField label={t('To')} htmlFor={ids.to} className="min-w-[9rem] flex-1 sm:max-w-[11rem]">
-          <input id={ids.to} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-invalid={periodProblem ? true : undefined} className={fieldClass(!!periodProblem, 'w-full')} />
-        </FilterField>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented label={t('View')} value={view} onPick={setView} options={[{ value: 'people', label: t('People and courses') }, { value: 'summary', label: t('Summary') }]} />
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void exportFile('xlsx')} loading={exporting === 'xlsx'} disabled={!!periodProblem || timeProblem || exporting !== null} className="!min-h-[44px]">
             {Glyph.download}
@@ -158,11 +154,91 @@ export function ReportsTab({ readOnly = false }: { readOnly?: boolean }) {
           </Button>
         </div>
       </div>
-      <p className="-mt-2 text-xs text-ink-2">{DATES_NOTE[dates]}</p>
+      {phone ? (
+        <Button variant="secondary" aria-expanded={showFilters} aria-controls={ids.filters} onClick={() => setShowFilters((v) => !v)} className="!min-h-[44px] w-full">
+          {chosen ? t('Filters ({count} on)', { count: chosen }) : t('Filters')}
+        </Button>
+      ) : null}
+      <div id={ids.filters} hidden={phone && !showFilters} className="card card-pad">
+        <div role="group" aria-label={t('Filters')} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
+          {!people ? (
+            <FilterField label={t('Group by')} htmlFor={ids.by} className="min-w-0">
+              <select id={ids.by} value={by} onChange={(e) => setBy(e.target.value as ReportBy)} className={fieldClass(false, 'w-full')}>
+                {REPORT_BY.map((b) => <option key={b} value={b}>{BY_LABELS[b]}</option>)}
+              </select>
+            </FilterField>
+          ) : null}
+          <FilterField label={t('Company')} htmlFor={ids.company} className="min-w-0">
+            <select id={ids.company} value={who.companyId} onChange={(e) => setWho({ ...who, companyId: e.target.value })} className={fieldClass(false, 'w-full')}>
+              <option value="">{t('All companies')}</option>
+              {(o?.companies ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label={t('Department')} htmlFor={ids.department} className="min-w-0">
+            <select id={ids.department} value={who.departmentId} onChange={(e) => setWho({ ...who, departmentId: e.target.value })} className={fieldClass(false, 'w-full')}>
+              <option value="">{t('All departments')}</option>
+              {(o?.departments ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label={t('Employee')} htmlFor={ids.person} className="min-w-0">
+            <SearchableSelect
+              id={ids.person}
+              ariaLabel={t('Employee')}
+              value={who.userId}
+              onChange={(userId) => setWho({ ...who, userId })}
+              placeholder={t('Everyone')}
+              options={[{ value: '', label: t('Everyone') }, ...(o?.people ?? []).map((p) => ({ value: p.id, label: p.name, ...(p.client ? { hint: t('Client') } : {}) }))]}
+            />
+          </FilterField>
+          <FilterField label={t('Course')} htmlFor={ids.course} className="min-w-0">
+            <select id={ids.course} value={courseId} onChange={(e) => setCourseId(e.target.value)} className={fieldClass(false, 'w-full')}>
+              <option value="">{t('All courses')}</option>
+              {(o?.courses ?? []).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label={t('Status')} htmlFor={ids.status} className="min-w-0">
+            <select id={ids.status} value={who.status} onChange={(e) => setWho({ ...who, status: e.target.value as TrackStatus | '' })} className={fieldClass(false, 'w-full')}>
+              <option value="">{t('Any status')}</option>
+              {(Object.keys(TRACK_FILTER_LABELS) as TrackStatus[]).map((s) => <option key={s} value={s}>{TRACK_FILTER_LABELS[s]}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label={t('Dates by')} htmlFor={ids.dates} className="min-w-0">
+            <select id={ids.dates} value={dates} onChange={(e) => setDates(e.target.value as ReportDates)} className={fieldClass(false, 'w-full')}>
+              {(Object.keys(DATES_LABELS) as ReportDates[]).map((d) => <option key={d} value={d}>{DATES_LABELS[d]}</option>)}
+            </select>
+          </FilterField>
+          <FilterField label={t('From')} htmlFor={ids.from} className="min-w-0">
+            <input id={ids.from} type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} aria-invalid={periodProblem ? true : undefined} className={fieldClass(!!periodProblem, 'w-full')} />
+          </FilterField>
+          <FilterField label={t('To')} htmlFor={ids.to} className="min-w-0">
+            <input id={ids.to} type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} aria-invalid={periodProblem ? true : undefined} className={fieldClass(!!periodProblem, 'w-full')} />
+          </FilterField>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-ink-2">{people ? PEOPLE_DATES_NOTE[dates] : DATES_NOTE[dates]}</p>
+          {chosen ? (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="touch-wide:!min-h-11">
+              {t('Clear filters')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {optionsQ.isError ? <LoadError what={t('the filters')} onRetry={() => void optionsQ.refetch()} /> : null}
       {periodProblem ? <Notice>{periodProblem}</Notice> : null}
       {exportProblem ? <Notice>{exportProblem}</Notice> : null}
 
-      {reportQ.isError ? (
+      {people ? (
+        periodProblem ? null : (
+          <TrackingView
+            filters={listFilters}
+            view={listView}
+            onView={setListView}
+            readOnly={readOnly}
+            onStatus={(status) => setWho({ ...who, status })}
+            onCourse={setCourseId}
+          />
+        )
+      ) : reportQ.isError ? (
         <LoadError what={t('the report')} onRetry={() => void reportQ.refetch()} />
       ) : !r ? (
         <div className="skeleton h-72 rounded-2xl" role="status" aria-label={t('Loading the report')} />

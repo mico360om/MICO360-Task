@@ -43,4 +43,13 @@ describe('System Settings → Learning Hub (the first-time tour)', () => {
     expect(await screen.findByText(/Only administrators can change this\./)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'First-time tour: Alpha Co' })).toHaveAttribute('aria-checked', 'true');
   });
+
+  it('emails about mandatory courses: on or off for everyone (28 Dec 2026)', async () => {
+    renderManage(<TourSettingsCard />);
+    const toggle = await screen.findByRole('switch', { name: 'Emails about mandatory courses' });
+    expect(toggle).toBeChecked();
+    await userEvent.click(toggle);
+    await waitFor(() => expect(api.saveSettings).toHaveBeenCalledWith({ mandatoryEmails: false }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Emails about mandatory courses' })).not.toBeChecked());
+  });
 });
