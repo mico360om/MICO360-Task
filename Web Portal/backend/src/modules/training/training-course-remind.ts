@@ -4,11 +4,12 @@ import { formatDay } from '../../lib/export-format';
 import type { Lang } from '../../lib/export-i18n';
 import { HttpError, NotFoundError, ValidationError } from '../../lib/http-errors';
 import { cleanNote, REMIND_NOTE_MAX } from '../tasks/task-remind';
-import { isManager } from './training-access';
+import { isManager, reportScope } from './training-access';
 import { courseFacts, forbidden, managerOf, type TrainingContext } from './training-context';
 import { canLearn } from './training-access';
 import { finishedUnsettled } from './training-finish';
 import { loadStates, pairKey } from './training-read';
+import { personInReportScope } from './training-report-service';
 import type { TrainingTracking } from './training-tracking';
 import type { RemindPreview, RemindProgress, RemindSkip, TrackRow } from './training-types';
 
@@ -28,8 +29,6 @@ const AT_ONCE = 3;
 const STUCK_MS = 10 * 60_000;
 /** Rows waiting longer than this were left by a restart. */
 const LEFT_MS = 2 * 60_000;
-/** A reminder that couldn't go for this long is given up. */
-const TOO_OLD_MS = 24 * 60 * 60_000;
 
 const bodySchema = z
   .object({
@@ -95,12 +94,18 @@ export function createCourseReminders(ctx: TrainingContext, tracking: TrainingTr
     const batchId = `trb_${randomBytes(12).toString('hex')}`;
     const day = ctx.today();
     const ids = [...new Set(go.map((r) => r.userId))];
-    for (let n = 0; n < ids.length; n += 500) {
+    try {
+      for (let n = 0; n < ids.length; n += 500) {
       const part = new Set(ids.slice(n, n + 500));
       const mine = go.filter((r) => part.has(r.userId));
       // One that failed (or wasn't needed) earlier today may be tried again.
       await prisma.trainingCourseReminder.deleteMany({ where: { day, kind: 'MANUAL', state: { in: ['FAILED', 'SKIPPED'] }, userId: { in: [...part] }, courseId: { in: [...new Set(mine.map((r) => r.courseId))] }, OR: chunkPairs(mine) } });
       await prisma.trainingCourseReminder.createMany({ data: mine.map((r) => ({ userId: r.userId, courseId: r.courseId, day, kind: 'MANUAL', state: 'QUEUED', batchId, sentById: actorId, note })), skipDuplicates: true });
+    }
+    } catch (err) {
+      // The sender is told it failed: nothing already written may go out later.
+      await prisma.trainingCourseReminder.updateMany({ where: { batchId, state: 'QUEUED' }, data: { state: 'FAILED' } }).catch(() => {});
+      throw err;
     }
     const queued = await prisma.trainingCourseReminder.findMany({ where: { batchId }, select: { userId: true, courseId: true } });
     // Someone else pressed Send for the same people a moment before.
@@ -108,7 +113,8 @@ export function createCourseReminders(ctx: TrainingContext, tracking: TrainingTr
     const people = [...new Set(queued.map((r) => r.userId))];
     const nameOf = new Map(go.map((r) => [r.userId, r.name]));
     const titleOf = new Map(go.map((r) => [r.courseId, r.courseTitle]));
-    await ctx.audit?.({ userId: actorId, ip, action: 'training.reminder.send', entityId: batchId, newValue: { people: people.length, courses: [...new Set(queued.map((r) => r.courseId))].map((id) => titleOf.get(id) ?? '').slice(0, 20), names: people.slice(0, 20).map((id) => nameOf.get(id) ?? ''), ...(note ? { note } : {}) } });
+    // A failed log line is no reason to say the reminders failed.
+    await Promise.resolve(ctx.audit?.({ userId: actorId, ip, action: 'training.reminder.send', entityId: batchId, newValue: { people: people.length, courses: [...new Set(queued.map((r) => r.courseId))].map((id) => titleOf.get(id) ?? '').slice(0, 20), names: people.slice(0, 20).map((id) => nameOf.get(id) ?? ''), ...(note ? { note } : {}) } })).catch((err) => ctx.logger?.warn('training: a course reminder’s activity line failed', { batchId, error: err instanceof Error ? err.message : String(err) }));
     run(batchId);
     return progress(actorId, batchId);
   }
@@ -144,6 +150,12 @@ export function createCourseReminders(ctx: TrainingContext, tracking: TrainingTr
       rows[0]?.sentById ? ctx.person(rows[0].sentById) : null,
       prisma.trainingCourse.findMany({ where: { id: { in: rows.map((r) => r.courseId) } }, select: { id: true, title: true, audience: true, moduleKey: true, roleKeys: true, companyIds: true, status: true } }),
     ]);
+    // The sender may have lost the right (or this person) since: a restart can leave a sending waiting.
+    const scope = sender?.active && isManager(sender) ? reportScope(sender) : null;
+    if (!sender || !scope || (person && !personInReportScope(scope, sender, person))) {
+      await prisma.trainingCourseReminder.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { state: 'FAILED' } });
+      return;
+    }
     const courseOf = new Map(courses.map((c) => [c.id, c]));
     const states = person ? await loadStates(ctx, rows.map((r) => ({ userId, courseId: r.courseId })), new Map([[userId, person]])) : new Map();
     const items: (CourseReminderItem & { id: string; courseId: string })[] = [];
@@ -165,7 +177,8 @@ export function createCourseReminders(ctx: TrainingContext, tracking: TrainingTr
     const single = items.length === 1 ? items[0]!.courseId : null;
     const bell = await ctx
       .notify({ userId, type: 'TRAINING_REMINDER', title: notice.title, body: notice.body, entityType: single ? 'training-course' : 'training-my', entityId: single, projectId: null }, { noEmail: true })
-      .then(() => true)
+      // Null: they turned these notices off, so nothing reached them in the app.
+      .then((stored) => stored !== null)
       .catch((err) => {
         ctx.logger?.warn('training: a course reminder’s notice failed', { userId, error: err instanceof Error ? err.message : String(err) });
         return false;
@@ -206,11 +219,11 @@ export function createCourseReminders(ctx: TrainingContext, tracking: TrainingTr
     };
   }
 
-  /** Every few minutes, on one server: what a restart left waiting goes out; what was cut off or is a day old is marked failed. */
+  /** Every few minutes, on one server: what a restart left waiting goes out; what was cut off or is from an earlier day is marked failed. */
   async function resume(): Promise<void> {
     const now = ctx.clock().getTime();
     await prisma.trainingCourseReminder.updateMany({ where: { state: 'SENDING', updatedAt: { lt: new Date(now - STUCK_MS) } }, data: { state: 'FAILED' } });
-    await prisma.trainingCourseReminder.updateMany({ where: { state: 'QUEUED', createdAt: { lt: new Date(now - TOO_OLD_MS) } }, data: { state: 'FAILED' } });
+    await prisma.trainingCourseReminder.updateMany({ where: { state: 'QUEUED', day: { not: ctx.today() }, updatedAt: { lt: new Date(now - LEFT_MS) } }, data: { state: 'FAILED' } });
     const left = await prisma.trainingCourseReminder.findMany({ where: { state: 'QUEUED', batchId: { not: null }, updatedAt: { lt: new Date(now - LEFT_MS) } }, select: { batchId: true }, distinct: ['batchId'] });
     for (const b of left) await deliver(b.batchId!);
   }

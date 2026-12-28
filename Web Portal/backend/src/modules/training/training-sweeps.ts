@@ -82,13 +82,20 @@ export async function deliverReminders(notices: readonly PlannedNotice[], d: { k
   let fresh = 0;
   for (const [key, list] of byKey) {
     if (existing.has(key)) continue;
-    await d.keys.addMany([key]);
+    // 0: another server recorded it since (a long run, or two servers during an update): it sends it.
+    if ((await d.keys.addMany([key])) === 0) continue;
     fresh++;
     for (const n of list) {
       try {
-        await d.notify({ userId: n.userId, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, projectId: null }, ...(n.mandatoryCourse && d.mandatoryEmails ? [{ mandatoryCourse: true }] : []));
+        let outcome: Promise<{ email: string | null }> | null = null;
+        const stored = await d.notify(
+          { userId: n.userId, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, projectId: null },
+          { ...(n.mandatoryCourse && d.mandatoryEmails ? { mandatoryCourse: true } : {}), track: (o) => void (outcome = o) },
+        );
         sent++;
-        await d.onSent?.(n).catch(() => {});
+        // Noted only when something reached them: null is a notice they turned off (its email may still have gone).
+        const reached = stored !== null || ['SENT', 'HELD'].includes((await (outcome as Promise<{ email: string | null }> | null))?.email ?? '');
+        if (reached) await d.onSent?.(n).catch(() => {});
       } catch (err) {
         const meta = { userId: n.userId, key, err: String((err as Error)?.message ?? err) };
         if (d.logger?.error) d.logger.error('training: a reminder could not be sent', meta);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ApiError } from '../../../lib/api-client';
 import { downloadBlob, fileNameOf } from '../../../lib/download';
 import { plural, t } from '../../../lib/i18n';
 import { useCompanyTimeZone } from '../../../lib/useCompanyTimeZone';
@@ -35,7 +36,7 @@ export function TrackPersonDialog({ userId, onClose, onRemind }: { userId: strin
   }
   return (
     <ManageDialog title={d?.person.name ?? t('Courses')} eyebrow={d ? [d.person.companies.join(', '), d.person.department].filter(Boolean).join(' · ') : undefined} size="wide" onClose={onClose}>
-      {q.isError && !d ? (
+      {q.isError && (!d || (q.error instanceof ApiError && q.error.status === 403)) ? (
         <LoadError what={t('this person’s courses')} onRetry={() => void q.refetch()} />
       ) : !d ? (
         <div className="skeleton h-48 rounded-xl" role="status" aria-label={t('Loading the courses')} />
@@ -52,6 +53,7 @@ export function TrackPersonDialog({ userId, onClose, onRemind }: { userId: strin
               ) : null}
             </span>
           </div>
+          {q.isError ? <Notice>{t('Couldn’t update the list. It shows what was loaded before.')}</Notice> : null}
           {problem ? <Notice>{problem}</Notice> : null}
           {d.courses.length === 0 ? <p className="text-sm text-ink-2">{t('No courses.')}</p> : null}
           <ul className="flex flex-col gap-3">

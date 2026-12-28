@@ -154,7 +154,7 @@ export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: De
   const required = ch?.required ?? false;
   const wantPush = ch ? ch.push : bell;
   // Learning Hub tracking: a mandatory course's reminder is emailed unless the person turned that off.
-  const wantEmail = ch ? ch.email || (!!opts.mandatoryCourse && kind === 'training' && dueEmailOn(prefs, ctx.policy)) : false;
+  const wantEmail = ch ? (opts.mandatoryCourse && kind === 'training' ? dueEmailOn(prefs, ctx.policy) : ch.email) : false;
   const none: DeliveryDecision = { kind, bell, push: wantPush ? 'now' : 'off', email: wantEmail ? 'now' : 'off', releaseAt: null };
   if (OWN_REQUEST_TYPES.has(type) || SENT_BY_HAND_TYPES.has(type)) return none;
 

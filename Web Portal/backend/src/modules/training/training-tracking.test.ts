@@ -122,9 +122,29 @@ describe('automatic reminders of mandatory courses go by email', () => {
       const keys = { existing: async () => seen, addMany: async (k: string[]) => k.forEach((x) => seen.add(x)) };
       await deliverReminders(notices, { keys, notify: async (...a) => void calls.push(a), mandatoryEmails: on, onSent: async (n) => void noted.push(n.userId) });
       expect(calls).toHaveLength(1);
-      expect(calls[0]![1]).toEqual(on ? { mandatoryCourse: true } : undefined);
+      expect((calls[0]![1] as { mandatoryCourse?: boolean }).mandatoryCourse).toBe(on ? true : undefined);
       expect(noted).toEqual(['u']);
     }
+  });
+  it('“Last reminded” only when something reached them: the app, or an email sent or waiting', async () => {
+    const notices = planTrainingReminders({ enrolments: [{ ...e, mandatory: true }], certificates: [], today: '2026-12-27', rulesOf: rules });
+    const noted = async (stored: unknown, email: string | null) => {
+      const out: string[] = [];
+      const keys = { existing: async () => new Set<string>(), addMany: async () => 1 };
+      await deliverReminders(notices, { keys, notify: async (_n, o) => (o?.track?.(Promise.resolve({ email })), stored), onSent: async (n) => void out.push(n.userId) });
+      return out.length;
+    };
+    expect(await noted({ id: 'n' }, 'OFF')).toBe(1);
+    expect(await noted(null, 'SENT')).toBe(1);
+    expect(await noted(null, 'HELD')).toBe(1);
+    expect(await noted(null, 'OFF')).toBe(0);
+    expect(await noted(null, 'FAILED')).toBe(0);
+  });
+  it('a key another server recorded a moment before is that server’s to send', async () => {
+    const notices = planTrainingReminders({ enrolments: [{ ...e, mandatory: true }], certificates: [], today: '2026-12-27', rulesOf: rules });
+    let calls = 0;
+    const out = await deliverReminders(notices, { keys: { existing: async () => new Set<string>(), addMany: async () => 0 }, notify: async () => void calls++ });
+    expect([calls, out]).toEqual([0, { sent: 0, fresh: 0 }]);
   });
 });
 

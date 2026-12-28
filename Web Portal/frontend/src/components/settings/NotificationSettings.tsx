@@ -204,6 +204,9 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
   const kinds = policy ? kindsForPerson(policy.kinds, { admin, runsProjects }) : [];
   const shownKinds = kinds.map((k) => ({ ...k, current: { ...k.current, ...(pending[k.key] ?? {}) } }));
   const preset = policy ? matchingPreset(shownKinds) : null;
+  // Training notices off altogether: the mandatory-course emails are too, whatever their own switch says.
+  const training = shownKinds.find((k) => k.key === 'training');
+  const trainingOff = !!training && !training.current.bell && !training.current.email;
   const take = (patch: Partial<Record<PolicyKind, Partial<Channels>>>) =>
     setPending((cur) => {
       const next = { ...cur };
@@ -682,12 +685,16 @@ export function NotificationSettings({ admin = true, runsProjects = true, webPus
             <div data-testid="training-due-emails" className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-ink">{tx('Email me about my mandatory courses')}</div>
-                <div className="text-sm text-ink-2">{tx('When one is due soon or late. A reminder somebody sends you by hand always comes by email.')}</div>
+                <div id="training-due-emails-note" className="text-sm text-ink-2">
+                  {trainingOff ? tx('Training notices are off for you: turn them on above first.') : tx('When one is due soon or late. A reminder somebody sends you by hand always comes by email.')}
+                </div>
               </div>
               <Toggle
                 on={save.isPending && save.variables?.trainingDueEmails !== undefined ? save.variables.trainingDueEmails : policy.trainingDueEmails}
                 onChange={() => save.mutate({ trainingDueEmails: !policy.trainingDueEmails })}
                 label={tx('Email me about my mandatory courses')}
+                disabled={trainingOff}
+                describedBy="training-due-emails-note"
               />
             </div>
           ) : null}

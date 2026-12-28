@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { TRACK_SORT, type RemindTarget, type TrackQuery, type TrackRow, type TrackSort, type TrackStatus } from '../../../api/training';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { ApiError } from '../../../lib/api-client';
 import { OVERDUE_CLASS, STATUS_CLASS } from '../../../lib/colour-classes';
 import { plural, t } from '../../../lib/i18n';
 import { useCompanyTimeZone } from '../../../lib/useCompanyTimeZone';
@@ -11,7 +12,7 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { fieldClass } from '../../ui/Field';
 import { LoadError } from '../../ui/LoadError';
-import { FilterField, NAME_COL, ScrollRegion, SectionCard, dayWords, instantWords, pct } from './manage-ui';
+import { FilterField, NAME_COL, Notice, ScrollRegion, SectionCard, dayWords, instantWords, pct } from './manage-ui';
 import { manageKeys, tc } from './manage-queries';
 import { RemindDialog } from './RemindDialog';
 import { TrackPersonDialog } from './TrackPersonDialog';
@@ -187,7 +188,9 @@ export function TrackingView({ filters, view, onView, onStatus, onCourse, readOn
     </th>
   );
 
-  if (q.isError && !d) return <LoadError what={t('the list')} onRetry={() => void q.refetch()} />;
+  // Access taken away: what was shown goes too.
+  const refused = q.error instanceof ApiError && q.error.status === 403;
+  if (q.isError && (!d || refused)) return <LoadError what={t('the list')} onRetry={() => void q.refetch()} />;
   if (!d) return <div className="skeleton h-72 rounded-2xl" role="status" aria-label={t('Loading the list')} />;
   const tile = (status: TrackStatus, value: number, tone: 'brand' | 'info' | 'done' | 'overdue' | 'soon', hint?: string) => {
     const on = filters.status === status;
@@ -207,6 +210,7 @@ export function TrackingView({ filters, view, onView, onStatus, onCourse, readOn
   const chosen = everyone ? d.total : ticked.size;
   return (
     <>
+      {q.isError ? <Notice>{t('Couldn’t update the list. It shows what was loaded before.')}</Notice> : null}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-ink-2">{t('Showing')}</span>
         <Badge tone="brand">{SCOPE_LABELS[d.scope]}</Badge>

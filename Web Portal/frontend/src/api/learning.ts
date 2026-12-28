@@ -48,7 +48,7 @@ export function learningApi(client: ApiClient) {
     time: (lessonId: string, seconds: number) => data(client.post<{ data: { seconds: number; met: boolean } }>(`/training/lessons/${enc(lessonId)}/time`, { seconds }, { keepalive: true })),
     settings: () => data(client.get<{ data: LearningSettings }>('/training/goal/settings')),
     saveSettings: (s: Partial<LearningSettings>) => data(client.put<{ data: LearningSettings }>('/training/goal/settings', s)),
-    timeReport: (q: { from: string; to: string }) => {
+    timeReport: (q: { from: string; to: string; companyId?: string; departmentId?: string; userId?: string }) => {
       const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v));
       return data(client.get<{ data: LearningTimeReport }>(`/training/reports/time${p.size ? `?${p}` : ''}`));
     },

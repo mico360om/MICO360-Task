@@ -35,7 +35,7 @@ const notices: { userId: string; type: string; title: string; body: string | nul
 const emails: { userId: string; courses: string[]; note: string | null; link: string }[] = [];
 const audits: { action: string; newValue?: unknown }[] = [];
 let mail: 'on' | 'off' | 'fails' = 'on';
-let bell: 'on' | 'fails' = 'on';
+let bell: 'on' | 'fails' | 'muted' = 'on';
 const tokens = createTokenService({ accessSecret: 'track-access', refreshSecret: 'track-refresh', accessTtl: 900, refreshTtl: 1000, refreshStore: { async save() {}, async findValid() { return null; }, async revoke() {}, async revokeAllForUser() {} } });
 const ctx = trainingContext({
   prisma,
@@ -44,6 +44,7 @@ const ctx = trainingContext({
   appUrl: 'http://localhost:5173',
   notify: async (n, opts) => {
     if (bell === 'fails') throw new Error('no bell');
+    if (bell === 'muted') return null;
     notices.push({ userId: n.userId, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, noEmail: opts?.noEmail === true });
   },
   rules: async () => ({ calendar: { workingDays: [0, 1, 2, 3, 4, 5, 6], holidays: [] }, step1Days: 3, step2Days: 5 }),
@@ -276,5 +277,24 @@ describe('reminders', () => {
     const p = await send('admin', { rows: [{ userId: w.people.ben, courseId: safety }] });
     expect(p).toMatchObject({ sent: 0, failed: 1 });
     expect(p.failedNames).toHaveLength(1);
+  });
+  it('training notices turned off: the email alone counts; with no email either, it is not called sent', async () => {
+    const rows = [{ userId: w.people.ana, courseId: safety }];
+    bell = 'muted';
+    expect(await send('admin', { rows })).toMatchObject({ sent: 1, failed: 0, emailFailed: 0 });
+    mail = 'off';
+    expect(await send('admin', { rows: [{ userId: w.people.ben, courseId: safety }] })).toMatchObject({ sent: 0, failed: 1 });
+  });
+  it('left over from an earlier day, or by someone who may no longer send to them: failed, not sent', async () => {
+    const old = new Date(Date.now() - 20 * 60_000);
+    const base = { courseId: safety, kind: 'MANUAL', state: 'QUEUED', createdAt: old, updatedAt: old };
+    await prisma.trainingCourseReminder.createMany({ data: [
+      { ...base, userId: w.people.ana, day: shiftDayKey(today, -1), batchId: `d_${w.tag}`, sentById: w.people.admin },
+      { ...base, userId: w.people.ben, day: today, batchId: `e_${w.tag}`, sentById: w.people.amy },
+      { ...base, userId: w.people.ana, day: today, batchId: `f_${w.tag}`, sentById: w.people.bob },
+    ] });
+    await reminders.resume();
+    expect([...notices, ...emails]).toHaveLength(0);
+    expect((await prisma.trainingCourseReminder.findMany({ where: { batchId: { in: [`d_${w.tag}`, `e_${w.tag}`, `f_${w.tag}`] } } })).map((r) => r.state)).toEqual(['FAILED', 'FAILED', 'FAILED']);
   });
 });

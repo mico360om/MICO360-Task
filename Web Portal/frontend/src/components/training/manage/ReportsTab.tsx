@@ -85,7 +85,8 @@ export function ReportsTab({ readOnly = false, startView = 'people' }: { readOnl
   const [showFilters, setShowFilters] = useState(false);
   // Learning time has its own dates (when people learned); the files carry the same ones.
   const [time, setTime] = useState<TimePeriod>({ from: '', to: '' });
-  const timeProblem = timePeriodProblem(time) !== null;
+  // The list's files don't carry the learning time.
+  const timeProblem = !people && timePeriodProblem(time) !== null;
   const [allQuizzes, setAllQuizzes] = useState(false);
   const [downloadingCert, setDownloadingCert] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
@@ -468,7 +469,7 @@ export function ReportsTab({ readOnly = false, startView = 'people' }: { readOnl
             ) : null}
           </SectionCard>
 
-          <LearningTimeSection period={time} onPeriod={setTime} />
+          <LearningTimeSection period={time} onPeriod={setTime} companyId={who.companyId} departmentId={who.departmentId} userId={who.userId} />
         </>
       )}
       {drill ? <QuizDrillDialog {...drill} onClose={() => setDrill(null)} /> : null}

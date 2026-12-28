@@ -326,6 +326,8 @@ function channelsOf(prefs: ChannelPrefs, kind: PolicyKind, policy: NotificationP
  * this person by email? Yes unless they turned training notices, training emails or this one switch off.
  */
 export function dueEmailOn(prefs: ChannelPrefs & { trainingDueEmails?: boolean }, policy: NotificationPolicy): boolean {
+  // Their own answer to exactly this question comes first, also when training notices in general go by email.
+  if (prefs.trainingDueEmails === false) return false;
   const ch = channelsFor(prefs, 'training', policy);
   if (ch.email) return true;
   if (!ch.bell) return false;

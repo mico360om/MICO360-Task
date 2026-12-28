@@ -58,7 +58,8 @@ export interface SweepAudience {
 export interface ReminderKeyStore {
   /** Which of these keys are already recorded. */
   existing(keys: string[]): Promise<Set<string>>;
-  addMany(keys: string[]): Promise<void>;
+  /** Records them; says how many were new (another server may have recorded one a moment before). */
+  addMany(keys: string[]): Promise<number | void>;
 }
 
 export interface PlannerSweepDeps {
@@ -290,7 +291,9 @@ export function createPrismaReminderKeys(prisma: PrismaClient): ReminderKeyStore
       return out;
     },
     async addMany(keys) {
-      for (const ids of chunk([...new Set(keys)])) if (ids.length) await prisma.reminderLog.createMany({ data: ids.map((dedupeKey) => ({ dedupeKey })), skipDuplicates: true });
+      let added = 0;
+      for (const ids of chunk([...new Set(keys)])) if (ids.length) added += (await prisma.reminderLog.createMany({ data: ids.map((dedupeKey) => ({ dedupeKey })), skipDuplicates: true })).count;
+      return added;
     },
   };
 }

@@ -138,7 +138,7 @@ export interface ReportFilterNames {
 export async function reportFilterNames(ctx: TrainingContext, viewer: PersonRecord, scope: ReportScope, q: ReportQuery): Promise<ReportFilterNames> {
   const [company, department, person] = await Promise.all([
     q.companyId && (scope === 'ALL' || viewer.companyIds.includes(q.companyId)) ? ctx.prisma.company.findUnique({ where: { id: q.companyId }, select: { name: true } }) : null,
-    q.departmentId ? ctx.prisma.department.findUnique({ where: { id: q.departmentId }, select: { name: true } }) : null,
+    q.departmentId && (scope === 'ALL' || [...(await ctx.people()).values()].some((p) => p.departmentId === q.departmentId && personInReportScope(scope, viewer, p))) ? ctx.prisma.department.findUnique({ where: { id: q.departmentId }, select: { name: true } }) : null,
     q.userId ? ctx.person(q.userId) : null,
   ]);
   return { company: company?.name ?? null, department: department?.name ?? null, person: person && personInReportScope(scope, viewer, person) ? person.name : null };

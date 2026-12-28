@@ -25,12 +25,12 @@ export function timePeriodProblem({ from, to }: TimePeriod, today = new Date().t
  * Reports → Learning time (26 Dec 2026): one row per person the reader's reports already cover (staff), with its own
  * dates — when the learning happened. The Excel and PDF files carry the same period.
  */
-export function LearningTimeSection({ period, onPeriod }: { period: TimePeriod; onPeriod: (p: TimePeriod) => void }) {
+export function LearningTimeSection({ period, onPeriod, companyId = '', departmentId = '', userId = '' }: { period: TimePeriod; onPeriod: (p: TimePeriod) => void; companyId?: string; departmentId?: string; userId?: string }) {
   const ids = { title: useId(), from: useId(), to: useId() };
   const [all, setAll] = useState(false);
   const problem = timePeriodProblem(period);
   const wrong = problem !== null;
-  const q = useQuery({ queryKey: [...REPORTS_KEY, 'time', period.from, period.to], queryFn: () => learning.timeReport(period), placeholderData: keepPreviousData, enabled: !wrong });
+  const q = useQuery({ queryKey: [...REPORTS_KEY, 'time', period.from, period.to, companyId, departmentId, userId], queryFn: () => learning.timeReport({ ...period, companyId, departmentId, userId }), placeholderData: keepPreviousData, enabled: !wrong });
   const r = q.data;
   const rows = r ? (all ? r.rows : r.rows.slice(0, FOLD)) : [];
   return (

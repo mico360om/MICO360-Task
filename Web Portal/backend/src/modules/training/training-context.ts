@@ -19,8 +19,8 @@ export interface TrainingDeps {
   tourAuto?: boolean;
   now?: () => Date;
   rng?: Rng;
-  /** A notice through the notification service (Notification & Scheduling delivery); clients get none. */
-  notify(n: { userId: string; type: string; title: string; body: string | null; entityType: string | null; entityId: string | null; projectId: null }, opts?: { mandatoryCourse?: boolean; noEmail?: boolean }): Promise<unknown>;
+  /** A notice through the notification service (Notification & Scheduling delivery); clients get none. Null: nothing for the bell. */
+  notify(n: { userId: string; type: string; title: string; body: string | null; entityType: string | null; entityId: string | null; projectId: null }, opts?: { mandatoryCourse?: boolean; noEmail?: boolean; track?(outcome: Promise<{ email: string | null }>): void }): Promise<unknown>;
   /** A company's working days and escalation numbers (notifyPolicy.rules); null: the site's. */
   rules(companyId: string | null): Promise<{ calendar: WorkCalendar; step1Days: number; step2Days: number }>;
   /** Pictures stored smaller (the sharp shrinker, ≤ 1920 px); absent: as uploaded. */

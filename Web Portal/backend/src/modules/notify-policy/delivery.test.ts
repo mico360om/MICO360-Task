@@ -172,6 +172,12 @@ describe('Learning Hub tracking (28 Dec 2026): emails about mandatory courses', 
     expect(email({ muted: ['TRAINING_OVERDUE'] })).toBe('off');
     expect(email({ trainingDueEmails: false })).toBe('off');
   });
+  it('their own switch off wins over training emails turned on; without the site’s reminder their emails stay as they were', () => {
+    const both = { channels: { training: { email: true } }, trainingDueEmails: false };
+    expect(email(both)).toBe('off');
+    expect(email(both, {})).toBe('now');
+    expect(email({ channels: { training: { email: true } } })).toBe('now');
+  });
   it('their own switch on wins over "email off" for the kind', () => {
     expect(email({ channels: { training: { email: false } }, trainingDueEmails: true })).toBe('now');
   });

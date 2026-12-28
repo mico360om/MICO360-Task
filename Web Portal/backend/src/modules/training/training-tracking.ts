@@ -69,7 +69,10 @@ export function trackTotals(rows: readonly TrackRow[]): TrackTotals {
 }
 
 const STATUS_ORDER: Record<TrackRow['status'], number> = { NOT_STARTED: 0, IN_PROGRESS: 1, COMPLETED: 2 };
-const text = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').localeCompare(b ?? '', undefined, { sensitivity: 'base', numeric: true });
+// One collator: a new one for every comparison held the server up for half a second at 10,000 rows.
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+const text = (a: string | null | undefined, b: string | null | undefined) => collator.compare(a ?? '', b ?? '');
+const dayOrder = (a: string | null, b: string | null) => (a === b ? 0 : (a ?? '9999') < (b ?? '9999') ? -1 : 1);
 
 /** Sorted rows; empty values always last. 'attention': overdue first (latest first), then what is due soonest, finished last. */
 export function sortTrackRows(rows: readonly TrackRow[], sort: TrackQuery['sort'], dir: TrackQuery['dir']): TrackRow[] {
@@ -77,7 +80,7 @@ export function sortTrackRows(rows: readonly TrackRow[], sort: TrackQuery['sort'
   const tie = (a: TrackRow, b: TrackRow) => text(a.name, b.name) || text(a.courseTitle, b.courseTitle) || (pairKey(a.userId, a.courseId) < pairKey(b.userId, b.courseId) ? -1 : 1);
   if (sort === 'attention') {
     const done = (r: TrackRow) => (r.status === 'COMPLETED' ? 1 : 0);
-    return [...rows].sort((a, b) => done(a) - done(b) || b.daysLate - a.daysLate || Number(b.overdue) - Number(a.overdue) || (a.dueDay ?? '9999').localeCompare(b.dueDay ?? '9999') || tie(a, b));
+    return [...rows].sort((a, b) => done(a) - done(b) || b.daysLate - a.daysLate || Number(b.overdue) - Number(a.overdue) || dayOrder(a.dueDay, b.dueDay) || tie(a, b));
   }
   const value = (r: TrackRow): string | number | null => {
     switch (sort) {
