@@ -45,7 +45,7 @@ const USER_SELECT = {
 
 const PROJECT_COMPANIES = { companies: { select: { companyId: true, company: { select: { status: true } } } } } as const;
 
-const chunks = <T,>(list: readonly T[], size = 500): T[][] => {
+export const chunks = <T,>(list: readonly T[], size = 500): T[][] => {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
   return out;

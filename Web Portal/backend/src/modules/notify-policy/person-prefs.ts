@@ -7,7 +7,7 @@ import type { PersonDeliveryPrefs, PersonQuietHours } from './delivery';
  * meeting reminders and @mentions break through, and "Pause everything except required". Older apps
  * never send these, and a save keeps whatever isn't sent.
  */
-export type DeliveryPrefFields = Pick<PersonDeliveryPrefs, 'channels' | 'quietHours' | 'breakThrough' | 'pauseUntil'>;
+export type DeliveryPrefFields = Pick<PersonDeliveryPrefs, 'channels' | 'quietHours' | 'breakThrough' | 'pauseUntil' | 'trainingDueEmails'>;
 
 /** The longest Pause: two weeks. */
 export const MAX_PAUSE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -63,6 +63,7 @@ export function cleanDeliveryPrefs(raw: Record<string, unknown>, now: Date = new
   if (bt && Object.keys(bt).length) out.breakThrough = bt;
   const pause = typeof raw.pauseUntil === 'string' && Date.parse(raw.pauseUntil) > now.getTime() ? cleanPauseUntil(raw.pauseUntil, now) : undefined;
   if (pause) out.pauseUntil = pause;
+  if (typeof raw.trainingDueEmails === 'boolean') out.trainingDueEmails = raw.trainingDueEmails;
   return out;
 }
 

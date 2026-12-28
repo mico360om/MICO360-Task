@@ -51,6 +51,8 @@ const prefsSchema = z.object({
     .optional(),
   breakThrough: z.object({ meetings: z.boolean().optional(), mentions: z.boolean().optional() }).nullable().optional(),
   pauseUntil: z.string().max(40).nullable().optional(),
+  // Learning Hub tracking (28 Dec 2026): emails about my mandatory courses.
+  trainingDueEmails: z.boolean().optional(),
 });
 
 const kindsSchema = z.array(z.enum(KIND_KEYS)).max(KIND_KEYS.length * 2);
@@ -238,6 +240,7 @@ export async function registerNotificationRoutes(app: FastifyInstance, deps: Not
       quietHours: keep(body.quietHours, current.quietHours, cleanQuietHours),
       breakThrough: keep(body.breakThrough, current.breakThrough, cleanBreakThrough),
       pauseUntil,
+      trainingDueEmails: body.trainingDueEmails ?? current.trainingDueEmails,
     };
     return { data: await readable(userId, await notificationService.setPreferences(userId, normalizePreferences(merged))) };
   });

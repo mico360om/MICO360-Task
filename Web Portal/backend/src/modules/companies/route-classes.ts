@@ -715,6 +715,15 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'GET /training/reports/quiz/:lessonId': 'people',
   'GET /training/reports/export.xlsx': 'people',
   'GET /training/reports/export.pdf': 'people',
+  // Learning Hub tracking (28 Dec 2026): the reports' people; reminders by administrators and Training managers.
+  'GET /training/tracking': 'people',
+  'GET /training/tracking/options': 'people',
+  'GET /training/tracking/person/:id': 'people',
+  'GET /training/tracking/export.xlsx': 'people',
+  'GET /training/tracking/export.pdf': 'people',
+  'POST /training/tracking/remind/preview': 'people',
+  'POST /training/tracking/remind': 'people',
+  'GET /training/tracking/remind/:id': 'people',
   // Training Center in the Client portal (client accounts only: CLIENTS-audience published courses).
   'GET /portal/training': 'client',
   'GET /portal/training/summary': 'client',

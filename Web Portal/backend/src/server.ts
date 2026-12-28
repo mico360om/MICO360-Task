@@ -3237,7 +3237,15 @@ async function main(): Promise<void> {
     timeZone: companyTz,
     appUrl: env.APP_URL,
     tourAuto: env.TRAINING_TOUR_AUTO !== 'off',
-    notify: (n) => notificationService.notify(n),
+    notify: (n, opts) => notificationService.notify(n, opts),
+    // Learning Hub tracking (28 Dec 2026): a reminder sent by hand, in the reader's language and company brand.
+    courseReminderEmail: {
+      ready: () => emailService.isConfigured(),
+      send: async (to, p) => {
+        if (!to.email || to.email.endsWith('.invalid')) return 'none';
+        return emailService.sendCourseReminder(to.email, { ...p, link: `${env.APP_URL.replace(/\/$/, '')}${p.link}` }, await documentBrands.email.person(to.userId).catch(() => undefined));
+      },
+    },
     rules: async (companyId) => {
       const r = await notifyPolicy.rules(companyId);
       return { calendar: r.calendar, step1Days: r.policy.escalation.step1Days, step2Days: r.policy.escalation.step2Days };
@@ -3271,6 +3279,12 @@ async function main(): Promise<void> {
       if (r.sent) logger.job('training').info('Learning Hub: reminders sent', { sent: r.sent });
     }).catch(sweepFailed('training-reminders', 'training reminders'));
   jobs.every(60 * 60 * 1000, runTrainingReminders, { firstAfterMs: 4 * 60 * 1000 });
+  // Learning Hub tracking: reminders a restart left waiting go out (usually nothing to do).
+  const runCourseReminders = () =>
+    runExclusive(jobLock, 'training-course-reminders', SWEEP_LEASE_MS, () => new Date(), async () => {
+      await training.courseReminders.resume();
+    }).catch(sweepFailed('training-course-reminders', 'course reminders'));
+  jobs.every(5 * 60 * 1000, runCourseReminders, { firstAfterMs: 45 * 1000 });
   const runTrainingMembership = () =>
     runExclusive(jobLock, 'training-membership', SWEEP_LEASE_MS, () => new Date(), async () => {
       await training.sweeps.membership.run();
@@ -4729,6 +4743,7 @@ async function main(): Promise<void> {
       helper: createCourseHelper({ learner: training.learner, enabled: () => settingsService.courseHelperOn(), ai: aiFeatureService, logger: logger.job('training') }),
       manage: training.manage,
       reports: training.reports,
+      tracking: { list: training.tracking, reminders: training.courseReminders },
       userName: async (id) => (await resolveUserNames([id])).get(id) ?? null,
     },
     // Employee Appreciation (1.24.0).

@@ -20,7 +20,7 @@ export interface TrainingDeps {
   now?: () => Date;
   rng?: Rng;
   /** A notice through the notification service (Notification & Scheduling delivery); clients get none. */
-  notify(n: { userId: string; type: string; title: string; body: string | null; entityType: string | null; entityId: string | null; projectId: null }): Promise<unknown>;
+  notify(n: { userId: string; type: string; title: string; body: string | null; entityType: string | null; entityId: string | null; projectId: null }, opts?: { mandatoryCourse?: boolean; noEmail?: boolean }): Promise<unknown>;
   /** A company's working days and escalation numbers (notifyPolicy.rules); null: the site's. */
   rules(companyId: string | null): Promise<{ calendar: WorkCalendar; step1Days: number; step2Days: number }>;
   /** Pictures stored smaller (the sharp shrinker, ≤ 1920 px); absent: as uploaded. */
@@ -34,6 +34,11 @@ export interface TrainingDeps {
   /** 1.23.35: the same brand for the on-screen certificate: the company's name as the PDF prints it (null: the site's) and its logo's address. */
   screenBrand?(companyId: string | null): Promise<{ companyName: string | null; logoUrl: string | null }>;
   audit?(e: { userId: string; ip: string | null; action: string; entityId: string | null; oldValue?: unknown; newValue?: unknown }): Promise<void>;
+  /** Learning Hub tracking (28 Dec 2026): the email of a reminder sent by hand; `link` is a path of the site. */
+  courseReminderEmail?: {
+    ready(): boolean;
+    send(to: { userId: string; email: string }, p: { senderName: string; courses: { courseTitle: string; dueDay: string | null; overdue: boolean }[]; note: string | null; link: string }): Promise<'sent' | 'queued' | 'suppressed' | 'failed' | 'none'>;
+  };
   logger?: { info(msg: string, meta?: Record<string, unknown>): void; warn(msg: string, meta?: Record<string, unknown>): void; error?(msg: string, meta?: Record<string, unknown>): void };
 }
 

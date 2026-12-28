@@ -6,7 +6,7 @@ import { isQuiet, quietSpecFor, type DeliveryContext, type PersonDeliveryPrefs }
 import { canLearn, reportScope } from '../training/training-access';
 import { courseFacts, forbidden, type TrainingContext } from '../training/training-context';
 import type { PersonRecord } from '../training/prisma-training-store';
-import { personInReportScope } from '../training/training-report-service';
+import { personInReportScope, personMatches } from '../training/training-report-service';
 import { unfinishedCourses } from './learning-courses';
 import { FREQUENCIES, goalMet, learnedOn, streakOf, MAX_REPORT_SECONDS, type Frequency, type LearningDay, type LearningSettings } from './learning-rules';
 import { effective, type LearningStore } from './prisma-learning-store';
@@ -62,7 +62,8 @@ const dayKey = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a day like 2026-11-30.')
   .refine((s) => !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s, 'That day doesn’t exist.');
 const blank = (v: unknown) => (v === '' || v === null ? undefined : v);
-const reportQuery = z.object({ from: z.preprocess(blank, dayKey.optional()), to: z.preprocess(blank, dayKey.optional()) });
+const filterId = z.preprocess(blank, z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional());
+const reportQuery = z.object({ from: z.preprocess(blank, dayKey.optional()), to: z.preprocess(blank, dayKey.optional()), companyId: filterId, departmentId: filterId, userId: filterId });
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const STREAK_DAYS = 400;
 
@@ -132,7 +133,7 @@ export function createLearningService({ ctx, store, person, audit }: LearningSer
     const from = q.from ?? shiftDay(to, -29);
     if (to < from) throw new ValidationError('The period’s first day must be before its last day.', { field: 'from' });
     if (daysBetween(from, to) > 366) throw new ValidationError('Choose a period of a year or less.', { field: 'to' });
-    const people = [...(await ctx.people()).values()].filter((p) => p.active && !p.client && personInReportScope(scope, viewer, p));
+    const people = [...(await ctx.people()).values()].filter((p) => p.active && !p.client && personInReportScope(scope, viewer, p) && personMatches(scope, viewer, p, q));
     const ids = people.map((p) => p.id);
     const [since, days, lessons, enrolled] = await Promise.all([
       store.since(),

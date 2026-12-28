@@ -119,6 +119,7 @@ const EMAIL_WORDS: Record<string, string> = {
   otp: 'your sign-in code',
   welcome: 'your welcome email',
   'task-reminder': 'a reminder someone on the task sent you',
+  'course-reminder': 'a reminder to finish your courses',
   'birthday-greeting': 'your birthday greeting',
 };
 

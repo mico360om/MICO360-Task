@@ -19,7 +19,7 @@ export const NOTIFICATION_KINDS = {
   approvals: ['TASK_APPROVAL', 'TASK_CLIENT_SIGN_OFF', 'TASK_APPROVAL_WAITING'],
   meetings: ['MEETING_REMINDER', 'MEETING_ROOM'],
   // Training Center (R13): assigned, due soon, overdue (and escalations), certificates expiring, questions and answers.
-  training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
+  training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION', 'TRAINING_REMINDER'],
   // Birthdays (20 Dec 2026): the person's own greeting and the daily "Birthdays today" list (with or without their team).
   birthdays: ['BIRTHDAY_GREETING', 'BIRTHDAYS', 'BIRTHDAYS_TEAM', 'BIRTHDAY_ASK'],
   // Monthly management reporting (20 Dec 2026): a report opening, its reminders and review steps, and the management report.

@@ -83,6 +83,8 @@ export interface NotifyOptions {
   noPush?: boolean;
   /** Birthdays (21 Dec 2026): told what becomes of each channel, once known (the phone push goes on after notify returns). */
   track?: (outcome: Promise<NoticeOutcome>) => void;
+  /** Learning Hub tracking (28 Dec 2026): the site's reminder of a mandatory course — by email too, unless the person turned that off. */
+  mandatoryCourse?: boolean;
 }
 
 /** A push or email held by quiet hours or Pause (Notification & Scheduling centre). */
@@ -104,7 +106,7 @@ export interface HeldNotice {
  * now, held for quiet hours, or off), where held ones wait, and the plain notice email.
  */
 export interface NotificationDelivery {
-  decide(userId: string, type: string, opts?: { expiresAt?: Date | null }): Promise<DeliveryDecision>;
+  decide(userId: string, type: string, opts?: { expiresAt?: Date | null; mandatoryCourse?: boolean }): Promise<DeliveryDecision>;
   hold(entry: HeldNotice): Promise<void>;
   email(userId: string, input: CreateNotificationData): Promise<void>;
 }
@@ -198,7 +200,7 @@ export function createNotificationService({ notifications, preferences, push, lo
   async function deliverByPolicy(input: CreateNotificationData, once: boolean, opts?: NotifyOptions): Promise<NotificationRecord | null> {
     let d: DeliveryDecision;
     try {
-      d = await delivery!.decide(input.userId, input.type, { expiresAt: opts?.expiresAt ?? null });
+      d = await delivery!.decide(input.userId, input.type, { expiresAt: opts?.expiresAt ?? null, ...(opts?.mandatoryCourse ? { mandatoryCourse: true } : {}) });
     } catch (err) {
       // The person's rules couldn't be read: their muted types still apply, the rest goes now (never lost).
       logger?.error('notification rules could not be read', { err, userId: input.userId, type: input.type });

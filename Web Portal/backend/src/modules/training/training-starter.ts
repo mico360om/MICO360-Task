@@ -760,6 +760,7 @@ export function createTrainingStarter(deps: TrainingStarterDeps): { run(): Promi
       if ((await prisma.trainingEnrolment.count({ where: { courseId: v.id } })) > 0) continue;
       const own = await prisma.trainingFile.findMany({ where: { courseId: v.id }, select: { storageKey: true } });
       await prisma.$transaction([
+        prisma.trainingCourseReminder.deleteMany({ where: { courseId: v.id } }),
         prisma.trainingFeedback.deleteMany({ where: { courseId: v.id } }),
         prisma.trainingAssignee.deleteMany({ where: { courseId: v.id } }),
         prisma.trainingAssignment.deleteMany({ where: { courseId: v.id } }),

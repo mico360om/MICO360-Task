@@ -11,6 +11,7 @@ import { conflict, courseFacts, forbidden, idOf, managerOf, notFound, scopeOf, t
 import { checkTrainingUpload, type TrainingUpload } from './training-files';
 import { createTrainingDuplicate } from './training-duplicate';
 import { createTrainingFinish } from './training-finish';
+import { MANDATORY_EMAILS_KEY, mandatoryEmailsOn, setMandatoryEmails } from './training-email-setting';
 import { courseLimitedTo, courseNotice, createModuleOps, readNotMerged, type ModuleAfter } from './training-manage-modules';
 import { readSetting, stringList, writeSetting, type PersonRecord } from './prisma-training-store';
 import { reaches, targetMatches, type AssignmentFacts } from './training-targets';
@@ -172,7 +173,7 @@ const publishSchema = z.object({ change: z.enum(['MINOR', 'MAJOR']).optional(), 
 const orderSchema = z.object({ lessonIds: z.array(id).max(LIMITS.lessonsPerCourse) });
 const answerSchema = z.object({ answer: required(LIMITS.feedbackAnswer, 'an answer') });
 const revokeSchema = z.object({ reason: required(LIMITS.revokeReason, 'a reason') });
-const settingsSchema = z.object({ tourOff: z.array(id).max(500) });
+const settingsSchema = z.object({ tourOff: z.array(id).max(500).optional(), mandatoryEmails: z.boolean().optional() }).refine((s) => s.tourOff !== undefined || s.mandatoryEmails !== undefined, 'Nothing to save.');
 const courseListQuery = z.object({
   status: z.enum(COURSE_STATUSES).or(z.literal('')).optional(),
   module: z.enum(TRAINING_MODULES).or(z.literal('')).optional(),
@@ -604,6 +605,7 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
     if (c.publishedAt || c.status !== 'DRAFT' || enrolments > 0) throw conflict('This course has been published or taken. Archive it instead.', 'ARCHIVE_INSTEAD');
     const files = await prisma.trainingFile.findMany({ where: { courseId: c.id }, select: { id: true, storageKey: true } });
     await prisma.$transaction([
+      prisma.trainingCourseReminder.deleteMany({ where: { courseId: c.id } }),
       prisma.trainingFeedback.deleteMany({ where: { courseId: c.id } }),
       prisma.trainingAssignee.deleteMany({ where: { courseId: c.id } }),
       prisma.trainingAssignment.deleteMany({ where: { courseId: c.id } }),
@@ -1665,17 +1667,19 @@ export function createTrainingManage(ctx: TrainingContext, sync: TrainingSync, o
   async function settings(): Promise<TrainingSettings> {
     const saved = await readSetting<{ off?: unknown }>(prisma, TOUR_KEY);
     const companies = await prisma.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] });
-    return { tourOff: stringList(saved?.off), companies };
+    return { tourOff: stringList(saved?.off), mandatoryEmails: await mandatoryEmailsOn(prisma), companies };
   }
 
   async function saveSettings(actorId: string, body: unknown, meta?: Meta): Promise<TrainingSettings> {
     const input = settingsSchema.parse(body ?? {});
-    const unique = [...new Set(input.tourOff)];
-    if (unique.length && (await prisma.company.count({ where: { id: { in: unique } } })) !== unique.length) throw new ValidationError('One of those companies doesn’t exist.', { field: 'tourOff' });
     const before = await settings();
-    await writeSetting(prisma, TOUR_KEY, { off: unique });
+    const unique = [...new Set(input.tourOff ?? [])];
+    if (unique.length && (await prisma.company.count({ where: { id: { in: unique } } })) !== unique.length) throw new ValidationError('One of those companies doesn’t exist.', { field: 'tourOff' });
+    if (input.tourOff) await writeSetting(prisma, TOUR_KEY, { off: unique });
+    if (input.mandatoryEmails !== undefined) await setMandatoryEmails(prisma, input.mandatoryEmails);
     const actor = await ctx.person(actorId);
-    if (actor) await audit(actor, meta, 'training.settings.update', TOUR_KEY, { oldValue: { tourOff: before.tourOff }, newValue: { tourOff: unique } });
+    if (actor && input.tourOff) await audit(actor, meta, 'training.settings.update', TOUR_KEY, { oldValue: { tourOff: before.tourOff }, newValue: { tourOff: unique } });
+    if (actor && input.mandatoryEmails !== undefined) await audit(actor, meta, 'training.settings.update', MANDATORY_EMAILS_KEY, { oldValue: { mandatoryEmails: before.mandatoryEmails }, newValue: { mandatoryEmails: input.mandatoryEmails } });
     return settings();
   }
 

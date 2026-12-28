@@ -10,7 +10,8 @@ import { decideDelivery, pauseRelease, quietSpecFor, quietStatus, type DeliveryC
 import type { HoldRow, HoldStore } from './holds';
 import { planReminders } from './planner';
 import { loadPlannerFacts, type PlannerSweepDeps } from './planner-sweep';
-import { KIND_TYPES, NO_EMAIL_CHANNEL, POLICY_KINDS, REMINDER_KINDS, channelsFor } from './policy';
+import { KIND_TYPES, NO_EMAIL_CHANNEL, POLICY_KINDS, REMINDER_KINDS, channelsFor, dueEmailOn } from './policy';
+import { mandatoryEmailsOn } from '../training/training-email-setting';
 import type { CompanyRules, NotifyPolicyService } from './policy-service';
 import type { NotifyPolicyRouteDeps, WorkingTimeView } from './policy-routes';
 import { asLang, translateText, translator, type Lang } from '../../lib/server-i18n';
@@ -225,6 +226,8 @@ export function createPolicyWiring(deps: PolicyWiringDeps) {
       quiet: { ...quietStatus(now, spec), zone: spec.zone },
       /** A pause in force: when it ends, and when the required notices it holds go (after any quiet hours that follow). */
       pause: release && prefs.pauseUntil ? { until: prefs.pauseUntil, requiredAt: release.toISOString() } : null,
+      /** Learning Hub tracking: emails about this person's mandatory courses (null: turned off for the site). */
+      trainingDueEmails: (await mandatoryEmailsOn(prisma)) ? dueEmailOn(prefs, rules.policy) : null,
       kinds: POLICY_KINDS.map((k) => ({
         key: k,
         types: [...KIND_TYPES[k]],
@@ -346,6 +349,11 @@ export function createNoticeEmails(deps: {
       const [course, lesson] = entityId.split(':');
       return `${base}/training/courses/${encodeURIComponent(course!)}/lessons/${encodeURIComponent(lesson!)}`;
     }
+    // Learning Hub tracking (28 Dec 2026): the course itself; an overdue person's row for those who follow up.
+    if (entityType === 'training-course' && entityId) return `${base}/training/courses/${encodeURIComponent(entityId)}`;
+    if (entityType === 'training-course' || entityType === 'training-my') return `${base}/training`;
+    if (entityType === 'training-overdue') return `${base}/training/manage?tab=reports`;
+    if (entityType === 'training-feedback') return `${base}/training/manage?tab=feedback`;
     if (entityType === 'birthday-settings') return `${base}/settings#birthday`;
     // Monthly reports (20 Dec 2026): the report itself; the management report for its readers.
     if (entityType === 'monthly-report' && entityId) return `${base}/monthly-reports/${encodeURIComponent(entityId)}`;

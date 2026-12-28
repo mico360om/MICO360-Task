@@ -65,6 +65,8 @@ export interface PlannedNotice {
   body: string;
   entityType: 'training-course' | 'training-overdue' | null;
   entityId: string | null;
+  /** The learner's own notice about a mandatory course: emailed too (28 Dec 2026). */
+  mandatoryCourse?: true;
 }
 
 const day = (key: string) => formatDay(key);
@@ -77,7 +79,7 @@ export function planTrainingReminders(i: { enrolments: readonly ReminderEnrolmen
     if (e.client || !e.dueDay || e.status === 'COMPLETED') continue;
     const rules = i.rulesOf(e.companyId);
     const due = e.dueDay;
-    const learner = { userId: e.userId, entityType: 'training-course' as const, entityId: e.courseId };
+    const learner = { userId: e.userId, entityType: 'training-course' as const, entityId: e.courseId, ...(e.mandatory ? { mandatoryCourse: true as const } : {}) };
     if (i.today === due) {
       out.push({ ...learner, key: key('TRAINING_DUE_SOON', e.enrolmentId, `d-${due}`), type: 'TRAINING_DUE_SOON', title: `Training due today: ${e.courseTitle}`, body: `Finish it today (${day(due)}).` });
       continue;

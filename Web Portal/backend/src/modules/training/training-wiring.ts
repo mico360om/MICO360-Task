@@ -6,6 +6,9 @@ import { createTrainingSync } from './training-sync';
 import { createTrainingLearner, type TrainingLearner } from './training-learner';
 import { createTrainingManage, type TrainingManage } from './training-manage';
 import { createTrainingReports, type TrainingReports } from './training-report-service';
+import { createTrainingTracking, type TrainingTracking } from './training-tracking';
+import { createCourseReminders, type CourseReminders } from './training-course-remind';
+import { registerTrainingTrackingRoutes } from './training-tracking-routes';
 import { createTrainingSweeps } from './training-sweeps';
 import { createTrainingStarter } from './training-starter';
 import { createTrainingFinish } from './training-finish';
@@ -34,6 +37,8 @@ export function createTrainingFromPrisma(prisma: PrismaClient, d: Omit<TrainingD
   const learner = createTrainingLearner(ctx, sync);
   const manage = createTrainingManage(ctx, sync);
   const reports = createTrainingReports(ctx);
+  const tracking = createTrainingTracking(ctx);
+  const courseReminders = createCourseReminders(ctx, tracking);
   const sweeps = createTrainingSweeps(ctx, sync);
   const finish = createTrainingFinish(ctx);
   // 1.23.31: the built-in short courses become one course, once (run first in the starter update to revision 3).
@@ -60,7 +65,7 @@ export function createTrainingFromPrisma(prisma: PrismaClient, d: Omit<TrainingD
   });
   // 1.23.25: the old Tasks and Meetings how-to slide PDFs leave sites that have them (once).
   const starterPdfs = createStarterPdfRemoval({ prisma, files: d.files, ...(d.now ? { now: d.now } : {}), ...(d.logger ? { logger: d.logger } : {}) });
-  return { ctx, sync, learner, manage, reports, sweeps, starter, starterPdfs };
+  return { ctx, sync, learner, manage, reports, tracking, courseReminders, sweeps, starter, starterPdfs };
 }
 
 /** What app.ts needs to register the Training Center's routes. */
@@ -68,6 +73,8 @@ export interface TrainingRoutesBundle extends Omit<TrainingRouteDeps, 'learner' 
   learner: TrainingLearner;
   manage: TrainingManage;
   reports: TrainingReports;
+  /** Learning Hub tracking (28 Dec 2026): people and courses, and reminders sent by hand. */
+  tracking?: { list: TrainingTracking; reminders: CourseReminders };
   /** Learning Hub helper (26 Dec 2026): "Ask about this course", staff only. */
   helper?: CourseHelper;
   /** Who printed a report file (its footer says so). */
@@ -75,7 +82,7 @@ export interface TrainingRoutesBundle extends Omit<TrainingRouteDeps, 'learner' 
 }
 
 export async function registerTraining(api: FastifyInstance, b: TrainingRoutesBundle & { guard: AuthGuard }): Promise<void> {
-  const { learner, manage, reports, helper, userName, guard, ...limits } = b;
+  const { learner, manage, reports, tracking, helper, userName, guard, ...limits } = b;
   // Staff (/training/*) and the public certificate check; the Client portal (/portal/training/*).
   await registerTrainingRoutes(api, { learner, guard, ...limits });
   await registerPortalTrainingRoutes(api, { learner, guard, ...limits });
@@ -84,4 +91,5 @@ export async function registerTraining(api: FastifyInstance, b: TrainingRoutesBu
   await registerTrainingManageRoutes(api, { manage, guard });
   // Reports (administrators all, Training managers their companies, project managers their team; read-only).
   await registerTrainingReportRoutes(api, { reports, guard, localeOf: (id) => learner.localeOf(id), ...(userName ? { userName } : {}) });
+  if (tracking) await registerTrainingTrackingRoutes(api, { tracking: tracking.list, reminders: tracking.reminders, guard, localeOf: (id) => learner.localeOf(id), ...(userName ? { userName } : {}) });
 }

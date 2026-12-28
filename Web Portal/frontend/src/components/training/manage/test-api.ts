@@ -17,6 +17,11 @@ import type {
   TrainingApi,
   TrainingReport,
   TrainingSettings,
+  TrackRow,
+  TrackList,
+  TrackOptions,
+  TrackPerson,
+  RemindProgress,
 } from '../../../api/training';
 
 /**
@@ -248,7 +253,21 @@ export const quizReport = (over: Partial<QuizReport> = {}): QuizReport => ({
   ...over,
 });
 
-export const settings = (over: Partial<TrainingSettings> = {}): TrainingSettings => ({ tourOff: [], companies: [{ id: 'co-a', name: 'Alpha Co' }, { id: 'co-b', name: 'Beta Co' }], ...over });
+export const settings = (over: Partial<TrainingSettings> = {}): TrainingSettings => ({ tourOff: [], mandatoryEmails: true, companies: [{ id: 'co-a', name: 'Alpha Co' }, { id: 'co-b', name: 'Beta Co' }], ...over });
+
+export const trackRow = (over: Partial<TrackRow> = {}): TrackRow => ({
+  userId: 'u-sam', name: 'Sam Shared', client: false, active: true, companies: ['Alpha Co'], department: 'Field', courseId: 'c1', courseTitle: 'Tasks basics', assigned: true, mandatory: true,
+  status: 'IN_PROGRESS', again: null, overdue: true, progressPct: 40, lessonsDone: 2, lessonsLeft: 3, dueDay: '2026-11-01', daysLate: 4, lastActivityAt: '2026-11-03T08:00:00Z', lastReminded: null, skip: null, ...over,
+});
+export const trackList = (rows: TrackRow[] = [trackRow()], over: Partial<TrackList> = {}): TrackList => ({
+  scope: 'ALL', canRemind: true, totals: { rows: 10, people: 8, assigned: 9, selfStarted: 1, notStarted: 3, inProgress: 3, completed: 4, overdue: 2, completionRate: 40 }, total: rows.length, page: 1, pageSize: 50, rows, ...over,
+});
+export const TRACK_OPTIONS: TrackOptions = { companies: [{ id: 'co-a', name: 'Alpha Co' }], departments: [{ id: 'd1', name: 'Field' }], people: [{ id: 'u-sam', name: 'Sam Shared', client: false }], courses: [{ id: 'c1', title: 'Tasks basics' }] };
+export const trackPerson = (over: Partial<TrackPerson> = {}): TrackPerson => ({
+  person: { id: 'u-sam', name: 'Sam Shared', client: false, active: true, companies: ['Alpha Co'], department: 'Field' }, canRemind: true,
+  courses: [{ ...trackRow(), units: [{ moduleTitle: 'Tasks', done: 2, left: 1, lessons: [{ id: 'l1', lessonTitle: 'Make a task', done: true }, { id: 'l2', lessonTitle: 'Finish a task', done: false }] }] }], ...over,
+});
+export const remindProgress = (over: Partial<RemindProgress> = {}): RemindProgress => ({ batchId: 'b1', people: 1, done: true, sent: 1, skipped: 0, failed: 0, emailFailed: 0, failedNames: [], ...over });
 
 const never = <T>() => new Promise<T>(() => {});
 
@@ -316,7 +335,14 @@ export function fakeTrainingApi(): FakeTrainingApi {
     quizReport: vi.fn(async () => quizReport()),
     reportFile: vi.fn(async () => new File(['x'], 'training-report.xlsx')),
     settings: vi.fn(async () => settings()),
-    saveSettings: vi.fn(async (s: { tourOff: string[] }) => settings({ tourOff: s.tourOff })),
+    saveSettings: vi.fn(async (s: { tourOff?: string[]; mandatoryEmails?: boolean }) => settings(s)),
+    tracking: vi.fn(async () => trackList()),
+    trackingOptions: vi.fn(async () => TRACK_OPTIONS),
+    trackingPerson: vi.fn(async () => trackPerson()),
+    trackingFile: vi.fn(async () => new File(['x'], 'Learning Hub tracking 2026-11-05.xlsx')),
+    remindPreview: vi.fn(async () => ({ people: 1, courses: 1, emailOn: true, skipped: [] })),
+    remind: vi.fn(async () => remindProgress()),
+    remindProgress: vi.fn(async () => remindProgress()),
   };
   return api as FakeTrainingApi;
 }

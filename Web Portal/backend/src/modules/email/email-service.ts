@@ -19,6 +19,7 @@ import {
   rejectionEmail,
   reminderEmail,
   taskReminderEmail,
+  courseReminderEmail,
   workflowNotificationEmail,
   reportReadyEmail,
   alertEmail,
@@ -398,6 +399,9 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
      * (the address is blocked after a bounce); throws when it can't go at all. Goes whatever the person's own email
      * switches say (owner): the sender chose to remind them.
      */
+    /** Learning Hub tracking: a reminder to finish courses, sent by hand. */
+    sendCourseReminder: async (email: string, params: Parameters<typeof courseReminderEmail>[0], opts?: TemplateOptions): Promise<DeliveryOutcome> =>
+      deliverOutcome('course-reminder', email, courseReminderEmail(params, await forReader(email, opts)), sender(opts)),
     sendTaskReminder: async (email: string, params: Parameters<typeof taskReminderEmail>[0], opts?: TemplateOptions): Promise<DeliveryOutcome> =>
       deliverOutcome('task-reminder', email, taskReminderEmail(params, await forReader(email, opts)), sender(opts)),
     sendWorkflowNotification: async (email: string, params: Parameters<typeof workflowNotificationEmail>[0], opts?: TemplateOptions) =>

@@ -158,3 +158,29 @@ describe('the birthday greeting email (owner, 20 Dec 2026)', () => {
     expect(decideDelivery('TASK_ESCALATION_ADMIN', prefs(), ctx(SUN_2000))).toMatchObject({ email: 'hold' });
   });
 });
+
+describe('Learning Hub tracking (28 Dec 2026): emails about mandatory courses', () => {
+  const email = (p: Partial<PersonDeliveryPrefs>, opts: { mandatoryCourse?: boolean } = { mandatoryCourse: true }, at = SUN_0900) => decideDelivery('TRAINING_OVERDUE', prefs(p), ctx(at), opts).email;
+  it('on by default for a mandatory course; a plain training notice still has none', () => {
+    expect(email({})).toBe('now');
+    expect(email({}, {})).toBe('off');
+    expect(decideDelivery('TASK_ASSIGNED', prefs(), ctx(SUN_0900), { mandatoryCourse: true }).email).toBe(decideDelivery('TASK_ASSIGNED', prefs(), ctx(SUN_0900)).email);
+  });
+  it('off when the person turned training emails, training notices or this switch off', () => {
+    expect(email({ channels: { training: { email: false } } })).toBe('off');
+    expect(email({ channels: { training: { bell: false } } })).toBe('off');
+    expect(email({ muted: ['TRAINING_OVERDUE'] })).toBe('off');
+    expect(email({ trainingDueEmails: false })).toBe('off');
+  });
+  it('their own switch on wins over "email off" for the kind', () => {
+    expect(email({ channels: { training: { email: false } }, trainingDueEmails: true })).toBe('now');
+  });
+  it('quiet hours hold it, as any email', () => {
+    expect(email({}, { mandatoryCourse: true }, SUN_2000)).toBe('hold');
+  });
+  it('a reminder sent by hand goes straight away, in quiet hours and during a pause', () => {
+    const d = decideDelivery('TRAINING_REMINDER', prefs({ pauseUntil: '2026-11-20T05:00:00Z' }), ctx(SUN_2000));
+    expect(d.bell).toBe(true);
+    expect(d.push).toBe('now');
+  });
+});

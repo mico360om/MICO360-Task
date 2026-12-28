@@ -70,7 +70,7 @@ export const KIND_TYPES: Record<PolicyKind, readonly string[]> = {
   status: ['TASK_STATUS', 'TASK_RULE'],
   projectAdded: ['PROJECT_ADDED'],
   meetings: ['MEETING_REMINDER', 'MEETING_ROOM'],
-  training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION'],
+  training: ['TRAINING_ASSIGNED', 'TRAINING_DUE_SOON', 'TRAINING_OVERDUE', 'TRAINING_EXPIRING', 'TRAINING_QUESTION', 'TRAINING_REMINDER'],
   appreciation: ['APPRECIATION'],
   readyToStart: ['TASK_READY'],
   birthdayGreeting: ['BIRTHDAY_GREETING'],
@@ -319,6 +319,17 @@ function channelsOf(prefs: ChannelPrefs, kind: PolicyKind, policy: NotificationP
   const fallback = anyMuted(prefs, kind) || (type !== null && EMAIL_ONLY_WHEN_CHOSEN.has(type)) ? false : def.email;
   const email = NO_EMAIL_CHANNEL.includes(kind) ? false : (choice.email ?? fallback);
   return { bell, push, email, required };
+}
+
+/**
+ * Learning Hub tracking (owner, 28 Dec 2026): do the site's due-soon and overdue reminders of MANDATORY courses reach
+ * this person by email? Yes unless they turned training notices, training emails or this one switch off.
+ */
+export function dueEmailOn(prefs: ChannelPrefs & { trainingDueEmails?: boolean }, policy: NotificationPolicy): boolean {
+  const ch = channelsFor(prefs, 'training', policy);
+  if (ch.email) return true;
+  if (!ch.bell) return false;
+  return prefs.trainingDueEmails ?? (prefs.channels?.training?.email !== false && !anyMuted(prefs, 'training'));
 }
 
 /** The `muted` list older apps read: every type whose bell is off (a required kind never). */

@@ -6,6 +6,7 @@ import { readSetting, type PersonRecord } from './prisma-training-store';
 import { loadStates, pairKey, type PairState } from './training-read';
 import { planTrainingReminders, type PlannedNotice, type ReminderCertificate, type ReminderEnrolment, type ReminderRules } from './training-reminders';
 import type { SyncResult, TrainingSync } from './training-sync';
+import { mandatoryEmailsOn } from './training-email-setting';
 
 /**
  * The Training Center's scheduled work (ruling R13, R7), each run on one instance by server.ts:
@@ -68,7 +69,7 @@ export function newestCertificates<T extends { id: string; userId: string; cours
  * Sends the planned notices whose keys aren't recorded yet: each key is recorded first, then its notices
  * go out; one failing send is logged and never stops the others (and is not retried).
  */
-export async function deliverReminders(notices: readonly PlannedNotice[], d: { keys: ReminderKeyStore; notify: TrainingContext['notify']; logger?: Logger }): Promise<{ sent: number; fresh: number }> {
+export async function deliverReminders(notices: readonly PlannedNotice[], d: { keys: ReminderKeyStore; notify: TrainingContext['notify']; logger?: Logger; mandatoryEmails?: boolean; onSent?(n: PlannedNotice): Promise<void> }): Promise<{ sent: number; fresh: number }> {
   const byKey = new Map<string, PlannedNotice[]>();
   for (const n of notices) {
     const list = byKey.get(n.key) ?? [];
@@ -85,8 +86,9 @@ export async function deliverReminders(notices: readonly PlannedNotice[], d: { k
     fresh++;
     for (const n of list) {
       try {
-        await d.notify({ userId: n.userId, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, projectId: null });
+        await d.notify({ userId: n.userId, type: n.type, title: n.title, body: n.body, entityType: n.entityType, entityId: n.entityId, projectId: null }, ...(n.mandatoryCourse && d.mandatoryEmails ? [{ mandatoryCourse: true }] : []));
         sent++;
+        await d.onSent?.(n).catch(() => {});
       } catch (err) {
         const meta = { userId: n.userId, key, err: String((err as Error)?.message ?? err) };
         if (d.logger?.error) d.logger.error('training: a reminder could not be sent', meta);
@@ -207,7 +209,18 @@ export function createTrainingSweeps(ctx: TrainingContext, sync: TrainingSync, d
       ctx.logger?.info('training: reminders started (first run records only)', { planned: notices.length });
       return { planned: notices.length, sent: 0, recordedOnly: true };
     }
-    const { sent } = await deliverReminders(notices, { keys, notify: ctx.notify, logger: ctx.logger });
+    const { sent } = await deliverReminders(notices, {
+      keys,
+      notify: ctx.notify,
+      logger: ctx.logger,
+      mandatoryEmails: await mandatoryEmailsOn(prisma),
+      // "Last reminded" in the tracking list.
+      onSent: async (n) => {
+        if (n.entityType === 'training-course' && n.entityId && (n.type === 'TRAINING_DUE_SOON' || n.type === 'TRAINING_OVERDUE')) {
+          await prisma.trainingCourseReminder.createMany({ data: [{ userId: n.userId, courseId: n.entityId, day: ctx.today(), kind: 'AUTO', state: 'SENT' }], skipDuplicates: true });
+        }
+      },
+    });
     return { planned: notices.length, sent, recordedOnly: false };
   }
 

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
-import { trainingApi, type ManageCourse, type ManageCourseFilters, type ManageLesson, type CertificateStatus, type FeedbackKind, type FeedbackStatus, type ReportQuery } from '../../../api/training';
+import { trainingApi, type ManageCourse, type ManageCourseFilters, type ManageLesson, type CertificateStatus, type FeedbackKind, type FeedbackStatus, type ReportQuery, type TrackQuery } from '../../../api/training';
 
 /** The Training Center's calls (one place, so a test can stand in for the server). */
 export const tc = () => trainingApi(apiClient);
@@ -22,6 +22,9 @@ export const manageKeys = {
   certificates: (f: { courseId?: string; q?: string; status?: CertificateStatus | '' }) => [...MANAGE_KEY, 'certificates', f] as const,
   settings: ['training', 'settings'] as const,
   report: (q: ReportQuery) => [...REPORTS_KEY, q] as const,
+  tracking: (q: TrackQuery) => [...REPORTS_KEY, 'tracking', q] as const,
+  trackingOptions: [...REPORTS_KEY, 'tracking-options'] as const,
+  trackingPerson: (userId: string) => [...REPORTS_KEY, 'tracking-person', userId] as const,
   quizReport: (lessonId: string) => [...REPORTS_KEY, 'quiz', lessonId] as const,
 };
 

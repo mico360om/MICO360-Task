@@ -4906,3 +4906,29 @@ model LearningMilestone {
   @@id([userId, scope, step])
   @@map("learning_milestones")
 }
+
+// ── Learning Hub tracking (owner, 28 Dec 2026): additive table only ─────────
+/// One course reminder to one person on one day ('YYYY-MM-DD', site zone).
+model TrainingCourseReminder {
+  id        String   @id @default(cuid())
+  userId    String   @db.VarChar(191)
+  courseId  String   @db.VarChar(191)
+  day       String   @db.VarChar(10)
+  /// 'MANUAL' (sent by hand: once a day) | 'AUTO' (the site's due-soon and overdue reminders)
+  kind      String   @db.VarChar(8)
+  /// 'QUEUED' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED' (finished or left before its turn)
+  state     String   @db.VarChar(10)
+  /// The sending it belongs to (MANUAL).
+  batchId   String?  @db.VarChar(40)
+  sentById  String?  @db.VarChar(191)
+  note      String?  @db.VarChar(600)
+  /// What became of the email: 'sent' | 'queued' | 'suppressed' | 'failed' | 'none' (no address, or email off)
+  email     String?  @db.VarChar(12)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, courseId, day, kind])
+  @@index([batchId])
+  @@index([state, updatedAt])
+  @@map("training_course_reminders")
+}

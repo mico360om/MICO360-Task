@@ -138,6 +138,9 @@ export function createPersonalDataRemover({ prisma, onRenamed, removeReportPdf, 
       await tx.learningDay.deleteMany({ where: mine });
       await tx.learningCourseDay.deleteMany({ where: mine });
       await tx.learningMilestone.deleteMany({ where: mine });
+      // Course reminders: those they got go; those they sent stay without their name or words.
+      await tx.trainingCourseReminder.deleteMany({ where: mine });
+      await tx.trainingCourseReminder.updateMany({ where: { sentById: userId }, data: { sentById: null, note: null } });
       // Monthly reports: they stop being a submitter or reviewer and drop off every distribution list. Their past entries
       // stay, shown as "Removed person" (a report left with no active submitter is kept as it is).
       await tx.reportAssignmentPerson.deleteMany({ where: mine });

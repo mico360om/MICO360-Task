@@ -1,5 +1,5 @@
 import { isWorkingDay, minutesOf, shiftDay, zonedClock, zonedDay, zonedInstant, type WorkCalendar, type WorkHours } from '../../lib/working-days';
-import { channelsForType, cleanTime, policyKindOfType, type ChannelChoices, type NotificationPolicy, type PolicyKind } from './policy';
+import { channelsForType, cleanTime, dueEmailOn, policyKindOfType, type ChannelChoices, type NotificationPolicy, type PolicyKind } from './policy';
 
 /**
  * What happens to one notice for one person (Notification & Scheduling centre): the bell (the in-app
@@ -33,6 +33,8 @@ export interface PersonDeliveryPrefs {
   breakThrough?: { meetings?: boolean; mentions?: boolean };
   /** "Pause everything except required" until this instant (ISO). */
   pauseUntil?: string;
+  /** Learning Hub tracking: emails about my mandatory courses (unset: on, unless training emails are off). */
+  trainingDueEmails?: boolean;
 }
 
 export interface DeliveryContext {
@@ -66,7 +68,7 @@ const OWN_REQUEST_TYPES = new Set(['MICO_AI_ANSWER', 'MICO_AI_FAILED', 'AI_DRAFT
  * Send reminder (owner, 20 Dec 2026): a reminder someone on the task sent by hand goes straight away — its bell and
  * phone push too, whatever quiet hours or a Pause say (its email and SMS are sent by the reminder itself).
  */
-const SENT_BY_HAND_TYPES = new Set(['TASK_REMINDER_MANUAL']);
+const SENT_BY_HAND_TYPES = new Set(['TASK_REMINDER_MANUAL', 'TRAINING_REMINDER']);
 /** Birthdays (owner, 20 Dec 2026): the person's own greeting EMAIL goes at the daily run even in quiet hours or on a
  *  day off (a held one would arrive the day after). Its push still follows quiet hours; Pause still holds it. */
 const EMAIL_THROUGH_QUIET_TYPES = new Set(['BIRTHDAY_GREETING']);
@@ -145,13 +147,14 @@ export function pauseRelease(prefs: PersonDeliveryPrefs, ctx: DeliveryContext): 
 }
 
 /** Decide the bell, push and email of one notice (`expiresAt`: a held push after it is pointless, e.g. a meeting's start). */
-export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: DeliveryContext, opts: { expiresAt?: Date | null } = {}): DeliveryDecision {
+export function decideDelivery(type: string, prefs: PersonDeliveryPrefs, ctx: DeliveryContext, opts: { expiresAt?: Date | null; mandatoryCourse?: boolean } = {}): DeliveryDecision {
   const ch = channelsForType(prefs, type, ctx.policy);
   const kind = policyKindOfType(type);
   const bell = ch ? ch.bell : !prefs.muted.includes(type);
   const required = ch?.required ?? false;
   const wantPush = ch ? ch.push : bell;
-  const wantEmail = ch ? ch.email : false;
+  // Learning Hub tracking: a mandatory course's reminder is emailed unless the person turned that off.
+  const wantEmail = ch ? ch.email || (!!opts.mandatoryCourse && kind === 'training' && dueEmailOn(prefs, ctx.policy)) : false;
   const none: DeliveryDecision = { kind, bell, push: wantPush ? 'now' : 'off', email: wantEmail ? 'now' : 'off', releaseAt: null };
   if (OWN_REQUEST_TYPES.has(type) || SENT_BY_HAND_TYPES.has(type)) return none;
 

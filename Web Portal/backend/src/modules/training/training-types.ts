@@ -115,6 +115,110 @@ export type ReportBy = (typeof REPORT_BY)[number];
 export const REPORT_DATES = ['got', 'finished'] as const;
 export type ReportDates = (typeof REPORT_DATES)[number];
 
+/** Learning Hub tracking (28 Dec 2026): what the list's Status filter offers. */
+export const TRACK_STATUS = ['assigned', 'not_started', 'in_progress', 'completed', 'overdue'] as const;
+export type TrackStatus = (typeof TRACK_STATUS)[number];
+export const TRACK_SORT = ['attention', 'name', 'company', 'department', 'course', 'status', 'progress', 'lessonsLeft', 'due', 'lastActivity', 'lastReminded'] as const;
+export type TrackSort = (typeof TRACK_SORT)[number];
+/** Why a person isn't reminded of a course by hand (null: they can be). */
+export const REMIND_SKIPS = ['completed', 'notAssigned', 'client', 'inactive', 'courseOff', 'self', 'today'] as const;
+export type RemindSkip = (typeof REMIND_SKIPS)[number];
+
+/** One person × one course of the tracking list. */
+export interface TrackRow {
+  userId: string;
+  name: string;
+  client: boolean;
+  active: boolean;
+  companies: string[];
+  department: string | null;
+  courseId: string;
+  courseTitle: string;
+  assigned: boolean;
+  mandatory: boolean;
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  /** Done before, now again: reviewing what changed, or a retake after the certificate expired. */
+  again: 'REVIEW' | 'RETAKE' | null;
+  overdue: boolean;
+  progressPct: number;
+  lessonsDone: number;
+  lessonsLeft: number;
+  dueDay: string | null;
+  daysLate: number;
+  lastActivityAt: string | null;
+  lastReminded: { at: string; automatic: boolean } | null;
+  /** null: can be reminded by hand now. */
+  skip: RemindSkip | null;
+}
+
+export interface TrackTotals {
+  rows: number;
+  people: number;
+  assigned: number;
+  selfStarted: number;
+  notStarted: number;
+  inProgress: number;
+  completed: number;
+  overdue: number;
+  /** completed ÷ rows × 100 (rounded); null when there are none. */
+  completionRate: number | null;
+}
+
+export interface TrackList {
+  scope: 'ALL' | 'COMPANIES' | 'TEAM';
+  /** May this reader send reminders (administrators and Training managers)? */
+  canRemind: boolean;
+  /** Everything the filters but Status leave (the tiles). */
+  totals: TrackTotals;
+  /** Rows with every filter, on every page. */
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: TrackRow[];
+}
+
+export interface TrackOptions {
+  companies: { id: string; name: string }[];
+  departments: { id: string; name: string }[];
+  people: { id: string; name: string; client: boolean }[];
+  courses: { id: string; title: string }[];
+}
+
+export interface TrackUnit {
+  /** null: a course without modules. */
+  moduleTitle: string | null;
+  done: number;
+  left: number;
+  /** The lessons by name (left out when the reader may not open the course). */
+  lessons: { id: string; lessonTitle: string; done: boolean }[] | null;
+}
+
+export interface TrackPerson {
+  person: { id: string; name: string; client: boolean; active: boolean; companies: string[]; department: string | null };
+  canRemind: boolean;
+  courses: (TrackRow & { units: TrackUnit[] })[];
+}
+
+export interface RemindPreview {
+  /** People and person × course rows that will be reminded. */
+  people: number;
+  courses: number;
+  emailOn: boolean;
+  skipped: { reason: RemindSkip; count: number }[];
+}
+
+export interface RemindProgress {
+  batchId: string;
+  people: number;
+  done: boolean;
+  sent: number;
+  skipped: number;
+  failed: number;
+  /** Reminded in the app, but the email didn't go. */
+  emailFailed: number;
+  failedNames: string[];
+}
+
 /** Notice types sent through the Notification & Scheduling engine (one "Training" Settings row). */
 export const TRAINING_NOTICE_TYPES = [
   'TRAINING_ASSIGNED',
@@ -122,6 +226,7 @@ export const TRAINING_NOTICE_TYPES = [
   'TRAINING_OVERDUE',
   'TRAINING_EXPIRING',
   'TRAINING_QUESTION',
+  'TRAINING_REMINDER',
 ] as const;
 export type TrainingNoticeType = (typeof TRAINING_NOTICE_TYPES)[number];
 
@@ -731,5 +836,7 @@ export interface QuizReport {
 
 export interface TrainingSettings {
   tourOff: string[];
+  /** The site's emails about mandatory courses that are due or overdue. */
+  mandatoryEmails: boolean;
   companies: { id: string; name: string }[];
 }

@@ -1,3 +1,5 @@
+import { starterText } from '../training/starter/starter-locale';
+import { formatDay } from '../../lib/export-format';
 import { renderEmail, type Block, type EmailIdentity, type Tone } from './email-layout';
 import { resolveBrand, type Brand } from './brand';
 import type { Locale } from './i18n';
@@ -472,6 +474,35 @@ export function taskReminderEmail(
   blocks.push({ kind: 'button', label: tr.t('Open task'), href: params.link });
   blocks.push(linkFallback(params.link, tr));
   return build(tr.t('Reminder from {name}: {title}', v, 'email'), tr.t('{key} {title}', v, 'email'), tr.t('Reminder from {name}', v, 'email'), blocks, opts);
+}
+
+/**
+ * Learning Hub tracking (28 Dec 2026): a reminder to finish courses, sent by an administrator or Training manager.
+ * One email per person, naming every course they were reminded of.
+ */
+export function courseReminderEmail(
+  params: { senderName: string; courses: { courseTitle: string; dueDay: string | null; overdue: boolean }[]; note: string | null; link: string },
+  opts?: TemplateOptions,
+): EmailContent {
+  const tr = wordsOf(opts);
+  const lang = opts?.locale === 'ar' ? 'ar' : 'en';
+  const titled = params.courses.map((c) => ({ ...c, courseTitle: starterText(c.courseTitle, lang) }));
+  const single = titled.length === 1 ? titled[0]! : null;
+  const v = { name: params.senderName, title: single?.courseTitle ?? '', note: params.note ?? '', count: titled.length };
+  const due = (c: { dueDay: string | null; overdue: boolean }) => {
+    if (!c.dueDay) return tr.t('No due date');
+    const day = formatDay(c.dueDay, {}, lang);
+    return c.overdue ? tr.t('Overdue: it was due {day}', { day }, 'email') : tr.t('Due {day}', { day }, 'email');
+  };
+  const blocks: Block[] = [
+    { kind: 'text', text: single ? tr.t('{name} sent you a reminder to finish a course assigned to you.', v, 'email') : tr.t('{name} sent you a reminder to finish the courses assigned to you.', v, 'email') },
+    { kind: 'details', rows: titled.map((c): [string, string] => [c.courseTitle, due(c)]) },
+  ];
+  if (params.note) blocks.push({ kind: 'callout', text: tr.t('Note from {name}: {note}', v, 'email'), tone: 'info' });
+  blocks.push({ kind: 'button', label: single ? tr.t('Open course') : tr.t('Open my courses'), href: params.link });
+  blocks.push(linkFallback(params.link, tr));
+  const subject = single ? tr.t('Reminder: finish “{title}”', v, 'email') : tr.t('Reminder: courses to finish ({count})', v, 'email');
+  return build(subject, single ? due(single) : titled.map((c) => c.courseTitle).join(', '), tr.t('Reminder from {name}', v, 'email'), blocks, opts);
 }
 
 /** Generic workflow-event notification (status change, comment, etc.). */

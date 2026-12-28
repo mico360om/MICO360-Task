@@ -116,6 +116,110 @@ export type ReportBy = (typeof REPORT_BY)[number];
 export const REPORT_DATES = ['got', 'finished'] as const;
 export type ReportDates = (typeof REPORT_DATES)[number];
 
+/** Learning Hub tracking (28 Dec 2026): what the list's Status filter offers. */
+export const TRACK_STATUS = ['assigned', 'not_started', 'in_progress', 'completed', 'overdue'] as const;
+export type TrackStatus = (typeof TRACK_STATUS)[number];
+export const TRACK_SORT = ['attention', 'name', 'company', 'department', 'course', 'status', 'progress', 'lessonsLeft', 'due', 'lastActivity', 'lastReminded'] as const;
+export type TrackSort = (typeof TRACK_SORT)[number];
+/** Why a person isn't reminded of a course by hand (null: they can be). */
+export const REMIND_SKIPS = ['completed', 'notAssigned', 'client', 'inactive', 'courseOff', 'self', 'today'] as const;
+export type RemindSkip = (typeof REMIND_SKIPS)[number];
+
+/** One person × one course of the tracking list. */
+export interface TrackRow {
+  userId: string;
+  name: string;
+  client: boolean;
+  active: boolean;
+  companies: string[];
+  department: string | null;
+  courseId: string;
+  courseTitle: string;
+  assigned: boolean;
+  mandatory: boolean;
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  /** Done before, now again: reviewing what changed, or a retake after the certificate expired. */
+  again: 'REVIEW' | 'RETAKE' | null;
+  overdue: boolean;
+  progressPct: number;
+  lessonsDone: number;
+  lessonsLeft: number;
+  dueDay: string | null;
+  daysLate: number;
+  lastActivityAt: string | null;
+  lastReminded: { at: string; automatic: boolean } | null;
+  /** null: can be reminded by hand now. */
+  skip: RemindSkip | null;
+}
+
+export interface TrackTotals {
+  rows: number;
+  people: number;
+  assigned: number;
+  selfStarted: number;
+  notStarted: number;
+  inProgress: number;
+  completed: number;
+  overdue: number;
+  /** completed ÷ rows × 100 (rounded); null when there are none. */
+  completionRate: number | null;
+}
+
+export interface TrackList {
+  scope: 'ALL' | 'COMPANIES' | 'TEAM';
+  /** May this reader send reminders (administrators and Training managers)? */
+  canRemind: boolean;
+  /** Everything the filters but Status leave (the tiles). */
+  totals: TrackTotals;
+  /** Rows with every filter, on every page. */
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: TrackRow[];
+}
+
+export interface TrackOptions {
+  companies: { id: string; name: string }[];
+  departments: { id: string; name: string }[];
+  people: { id: string; name: string; client: boolean }[];
+  courses: { id: string; title: string }[];
+}
+
+export interface TrackUnit {
+  /** null: a course without modules. */
+  moduleTitle: string | null;
+  done: number;
+  left: number;
+  /** The lessons by name (left out when the reader may not open the course). */
+  lessons: { id: string; lessonTitle: string; done: boolean }[] | null;
+}
+
+export interface TrackPerson {
+  person: { id: string; name: string; client: boolean; active: boolean; companies: string[]; department: string | null };
+  canRemind: boolean;
+  courses: (TrackRow & { units: TrackUnit[] })[];
+}
+
+export interface RemindPreview {
+  /** People and person × course rows that will be reminded. */
+  people: number;
+  courses: number;
+  emailOn: boolean;
+  skipped: { reason: RemindSkip; count: number }[];
+}
+
+export interface RemindProgress {
+  batchId: string;
+  people: number;
+  done: boolean;
+  sent: number;
+  skipped: number;
+  failed: number;
+  /** Reminded in the app, but the email didn't go. */
+  emailFailed: number;
+  failedNames: string[];
+}
+
 /** Notice types sent through the Notification & Scheduling engine (one "Training" Settings row). */
 export const TRAINING_NOTICE_TYPES = [
   'TRAINING_ASSIGNED',
@@ -123,6 +227,7 @@ export const TRAINING_NOTICE_TYPES = [
   'TRAINING_OVERDUE',
   'TRAINING_EXPIRING',
   'TRAINING_QUESTION',
+  'TRAINING_REMINDER',
 ] as const;
 export type TrainingNoticeType = (typeof TRAINING_NOTICE_TYPES)[number];
 
@@ -732,6 +837,8 @@ export interface QuizReport {
 
 export interface TrainingSettings {
   tourOff: string[];
+  /** The site's emails about mandatory courses that are due or overdue. */
+  mandatoryEmails: boolean;
   companies: { id: string; name: string }[];
 }
 // </training-types>
@@ -836,7 +943,16 @@ export interface ReportQuery {
   to?: string;
   /** Dates by: the day people got the course (default) or the day they finished it. */
   dates?: ReportDates;
+  /** Learning Hub tracking (28 Dec 2026): the filters of the whole Reports tab. */
+  companyId?: string;
+  departmentId?: string;
+  userId?: string;
+  status?: TrackStatus;
 }
+/** The tracking list's question (page from 1). */
+export type TrackQuery = Omit<ReportQuery, 'by'> & { q?: string; sort?: TrackSort; dir?: 'asc' | 'desc'; page?: number };
+/** Who to remind: ticked rows, or everyone the list's filters show. */
+export type RemindTarget = { rows: { userId: string; courseId: string }[] } | { filter: TrackQuery };
 
 export interface ManageCertificateRow extends CertificateRef {
   userId: string;
@@ -850,6 +966,8 @@ const qs = (params: Record<string, string | undefined | null>): string => {
   const s = p.toString();
   return s ? `?${s}` : '';
 };
+const reportParams = (q: Partial<ReportQuery>) => ({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates, companyId: q.companyId, departmentId: q.departmentId, userId: q.userId, status: q.status });
+const trackParams = (q: TrackQuery) => ({ ...reportParams(q), q: q.q, sort: q.sort, dir: q.dir, page: q.page && q.page > 1 ? String(q.page) : undefined });
 
 /**
  * Arabic version (Dec 2026): a learner's read in the page's language — the server gives the built-in course's words in
@@ -952,13 +1070,21 @@ export function trainingApi(client: ApiClient) {
     certificates: (f: { courseId?: string; q?: string } = {}) =>
       data(client.get<{ data: { certificates: ManageCertificateRow[] } }>(`/training/manage/certificates${qs({ courseId: f.courseId, q: f.q })}`)),
     revoke: (id: string, reason: string) => data(client.post<{ data: CertificateRef }>(`/training/manage/certificates/${enc(id)}/revoke`, { reason })),
-    report: (q: ReportQuery) => data(client.get<{ data: TrainingReport }>(`/training/reports${qs({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates })}`)),
+    report: (q: ReportQuery) => data(client.get<{ data: TrainingReport }>(`/training/reports${qs(reportParams(q))}`)),
     quizReport: (lessonId: string) => data(client.get<{ data: QuizReport }>(`/training/reports/quiz/${enc(lessonId)}`)),
     /** `time`: the Learning time section's own dates. */
     reportFile: (q: ReportQuery, format: 'xlsx' | 'pdf', time?: { from: string; to: string }) =>
-      client.getBlob(`/training/reports/export.${format}${qs({ by: q.by, courseId: q.courseId, from: q.from, to: q.to, dates: q.dates, timeFrom: time?.from || undefined, timeTo: time?.to || undefined })}`),
+      client.getBlob(`/training/reports/export.${format}${qs({ ...reportParams(q), timeFrom: time?.from || undefined, timeTo: time?.to || undefined })}`),
+    // Learning Hub tracking (28 Dec 2026).
+    tracking: (q: TrackQuery) => data(client.get<{ data: TrackList }>(`/training/tracking${qs(trackParams(q))}`)),
+    trackingOptions: () => data(client.get<{ data: TrackOptions }>('/training/tracking/options')),
+    trackingPerson: (userId: string) => data(client.get<{ data: TrackPerson }>(`/training/tracking/person/${enc(userId)}`)),
+    trackingFile: (q: TrackQuery, format: 'xlsx' | 'pdf') => client.getBlob(`/training/tracking/export.${format}${qs(trackParams({ ...q, page: undefined }))}`),
+    remindPreview: (target: RemindTarget) => data(client.post<{ data: RemindPreview }>('/training/tracking/remind/preview', target)),
+    remind: (target: RemindTarget, note: string) => data(client.post<{ data: RemindProgress }>('/training/tracking/remind', { ...target, note: note || null })),
+    remindProgress: (batchId: string) => data(client.get<{ data: RemindProgress }>(`/training/tracking/remind/${enc(batchId)}`)),
     settings: () => data(client.get<{ data: TrainingSettings }>('/training/settings')),
-    saveSettings: (s: { tourOff: string[] }) => data(client.put<{ data: TrainingSettings }>('/training/settings', s)),
+    saveSettings: (s: { tourOff?: string[]; mandatoryEmails?: boolean }) => data(client.put<{ data: TrainingSettings }>('/training/settings', s)),
   };
 }
 
