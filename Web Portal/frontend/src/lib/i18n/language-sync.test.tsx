@@ -38,7 +38,8 @@ describe('the page follows the account’s language', () => {
   it('an employee whose account says Arabic gets Arabic, remembered here', async () => {
     signIn(['EMPLOYEE']);
     mount('ar');
-    await waitFor(() => expect(currentLang()).toBe('ar'));
+    // The first load brings every Arabic file: longer than waitFor's one second on a busy computer.
+    await waitFor(() => expect(currentLang()).toBe('ar'), { timeout: 10_000 });
     expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
   });

@@ -14,6 +14,16 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Learning Hub tracking:** Learning Hub → Reports now opens on “People and courses”: one row for each person and course, with the status (Not started, In progress, Completed, and Overdue), progress, lessons done and left, due date, last activity and last reminder. Filter by company, department, employee, course, status and dates, search, sort, or press a total at the top to see just those people. It refreshes by itself every 30 seconds. Administrators also find it in the Admin menu. Everyone sees the same people as before.
+- **One person’s courses:** press a name to see all their courses, with the lessons done and left by module.
+- **Course reminders:** administrators and Training managers can remind one person, the ticked people or the whole filtered list. You see who gets it before sending and can add a message. Each person gets one message in their notifications and by email, and not more than one a day about the same course.
+- **Emails about mandatory courses:** the reminders for mandatory courses that are due soon or overdue now also go by email. Administrators can switch this off in the Learning Hub settings, and each person can switch it off for themselves. Optional courses stay in the notifications only.
+- **Excel and PDF of the tracking list:** with the page’s filters, in English or Arabic, for everyone, one person or one course.
+
+### Improvements
+- The Departments report’s PDF in Arabic now has its “All departments” line in Arabic too.
+
 ## [1.58.1] - 2026-12-28
 
 ### Improvements

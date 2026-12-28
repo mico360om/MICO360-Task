@@ -82,7 +82,7 @@ export const KIND_WORDS: Record<PolicyKind, string> = {
   status: 'a task you follow changed status (or an automatic rule told you)',
   projectAdded: 'you were added to a project',
   meetings: 'a meeting reminder or room notice',
-  training: 'a training course notice',
+  training: 'a training course notice: a course assigned to you, due soon or overdue, or a reminder an administrator or Training manager sent you (at most one a day about the same course); mandatory courses that are due soon or overdue also come by email unless you or an administrator turned those emails off',
   appreciation: 'someone appreciated you',
   readyToStart: 'the last earlier task of a task assigned to you was finished, so it is ready to start',
   birthdayGreeting: 'your own birthday greeting, on your birthday',

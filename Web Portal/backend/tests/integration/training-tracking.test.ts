@@ -165,6 +165,8 @@ describe('the list', () => {
     expect((await list('admin', `&departmentId=${deptId}`)).total).toBe(3);
     expect((await list('admin', `&userId=${w.people.amy}`)).rows).toMatchObject([{ assigned: false, skip: 'notAssigned' }]);
     expect((await data<TrackList>('admin', 'GET', `?courseId=${safety}&q=zzz-nobody`)).total).toBe(0);
+    // The box searches the person and the course, together too.
+    expect((await data<TrackList>('admin', 'GET', `?departmentId=${deptId}&q=safety`)).rows.map((r) => r.courseId)).toEqual([safety]);
     expect((await list('admin', `&courseId=${safety}&page=99`)).page).toBe(1);
     expect((await call('admin', 'GET', '?status=wrong')).statusCode).toBe(400);
     expect((await call('admin', 'GET', '?courseId=missing')).statusCode).toBe(404);

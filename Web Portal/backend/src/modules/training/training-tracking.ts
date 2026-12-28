@@ -175,7 +175,8 @@ export function createTrainingTracking(ctx: TrainingContext) {
         status,
         again,
         overdue,
-        progressPct: status === 'COMPLETED' ? 100 : s.state.progressPct,
+        // By lessons, so it agrees with the lessons done and left beside it (the course's own percentage counts whole modules).
+        progressPct: status === 'COMPLETED' ? 100 : s.lessons.length ? Math.min(99, Math.floor((done / s.lessons.length) * 100)) : 0,
         lessonsDone: done,
         lessonsLeft: s.lessons.length - done,
         dueDay,
@@ -190,7 +191,7 @@ export function createTrainingTracking(ctx: TrainingContext) {
 
   const searched = (rows: readonly TrackRow[], q: string | undefined) => {
     const words = (q ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? rows.filter((r) => words.every((w) => r.name.toLocaleLowerCase().includes(w))) : [...rows];
+    return words.length ? rows.filter((r) => words.every((w) => `${r.name} ${r.courseTitle}`.toLocaleLowerCase().includes(w))) : [...rows];
   };
   /** The rows of a query on every page, sorted, and the totals the tiles show (before Status). */
   async function rowsOf(viewerId: string, raw: unknown, lang: Lang) {
