@@ -33,7 +33,7 @@ const ADMIN_KINDS = ['users', 'guests', 'projects'] as const;
 const BODY_LIMIT = 8 * 1024 * 1024;
 
 const id = z.string().trim().min(1).max(191);
-const cell = z.string().max(5000);
+const cell = z.string().max(32_767);
 const rowSchema = z.object({ rowNumber: z.number().int().min(1).max(10_000_000), cells: z.array(cell).max(MAX_IMPORT_COLUMNS) });
 const importBody = z.object({
   fileName: z.string().trim().min(1).max(255),

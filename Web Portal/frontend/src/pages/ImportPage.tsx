@@ -1,5 +1,5 @@
 import { useProjectTaskFields } from '../lib/useProjectTaskFields';
-import { fieldImportOptions, withFieldMatches } from '../lib/import-field-matches';
+import { datesInWords, fieldImportOptions, withFieldMatches } from '../lib/import-field-matches';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -231,12 +231,14 @@ export function ImportPage() {
   const liveFields = useMemo(() => (projectFields?.fields ?? []).filter((f) => !f.archived), [projectFields]);
   const lang = useLanguage(); // the options' words are in the language in force
   const fieldOptions = useMemo(() => fieldImportOptions(liveFields), [liveFields, lang]);
-  const fieldsMatchedFor = useRef<ReadFile | null>(null);
+  const fieldsMatchedFor = useRef<{ file: ReadFile; target: string } | null>(null);
   useEffect(() => {
-    if (!file || fieldsMatchedFor.current === file || !liveFields.length) return;
-    fieldsMatchedFor.current = file;
-    setMatches((m) => withFieldMatches(liveFields, file.headers, m));
-  }, [file, liveFields]);
+    if (!file || !projectFields || (fieldsMatchedFor.current?.file === file && fieldsMatchedFor.current.target === target)) return;
+    fieldsMatchedFor.current = { file, target };
+    // Another project chosen: a column matched to the first one's field goes back to what its name says.
+    const known = new Set(liveFields.map((f) => `field:${f.id}`));
+    setMatches((m) => withFieldMatches(liveFields, file.headers, m.map((x, i) => (x?.startsWith('field:') && !known.has(x) ? (file.matches[i] ?? null) : x)), file.listOnly));
+  }, [file, target, projectFields, liveFields]);
 
   const request = useMemo(
     () =>
@@ -290,7 +292,7 @@ export function ImportPage() {
       const byRow = new Map(file!.rows.map((r) => [r.rowNumber, r]));
       const rows = (outcome?.rows ?? preview!.rows)
         .filter((r) => r.status === 'problem')
-        .map((r) => ({ rowNumber: r.rowNumber, cells: byRow.get(r.rowNumber)?.cells ?? [], problems: r.problems ?? [] }));
+        .map((r) => ({ rowNumber: r.rowNumber, cells: datesInWords(liveFields, matches, byRow.get(r.rowNumber)?.cells ?? []), problems: r.problems ?? [] }));
       return api.problems(kind, file!.headers, rows);
     },
     onSuccess: (blob) => downloadBlob(fileNameOf(blob) ?? `MICO360 ${kind} to fix.xlsx`, blob),

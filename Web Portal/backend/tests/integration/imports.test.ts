@@ -1,3 +1,4 @@
+import { categoryNameKey } from '../../src/modules/tasks/task-categories';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { testPrisma } from './test-prisma';
 import { batch4aWorld } from './batch4a-helpers';
@@ -310,6 +311,28 @@ describe('tasks import', () => {
     await svc.run(manager, send(read, other.p.id));
     const copy = await prisma.task.findFirstOrThrow({ where: { projectId: other.p.id, title: '=1+1' }, include: { checklist: true, fieldValues: true } });
     expect([copy.priority, copy.dueDate!.toISOString().slice(0, 10), copy.checklist.map((c) => c.text), copy.fieldValues[0]!.value, copy.progress]).toEqual(['HIGH', '2026-12-31', ['One', 'Two'], '1250.500', 100]);
+  });
+
+  it('the exported list keeps a Date field, a long description, a category with a comma and a shared name', async () => {
+    const twin = await w.user();
+    await prisma.user.update({ where: { id: twin.id }, data: { firstName: memberUser.firstName, lastName: memberUser.lastName } });
+    const other = await w.project(manager.id, [manager.id, member.id]);
+    await prisma.projectCompany.create({ data: { projectId: other.p.id, companyId: contoso.id } });
+    await prisma.project.update({ where: { id: other.p.id }, data: { mainCompanyId: contoso.id } });
+    for (const projectId of [proj.p.id, other.p.id]) {
+      await prisma.projectTaskField.create({ data: { projectId, name: 'Handover', nameKey: 'handover', type: 'DATE' } });
+      await prisma.projectCategory.create({ data: { projectId, name: 'Concrete, steel', nameKey: categoryNameKey('Concrete, steel'), color: 'blue' } });
+    }
+    const long = 'Long words. '.repeat(900).trim();
+    await svc.run(manager, { ...tasksInput([['Slab', long, '46387', 'Concrete, steel', memberUser.email]], ['Title', 'Description', 'Handover', 'Categories', 'Assignees']), matches: ['title', 'description', null, 'categories', 'assignees'] });
+    const source = createPrismaProjectTasksSource(prisma, TZ, () => clock);
+    const { rows, total } = await source.tasks(proj.p.id, 10);
+    const read = readImportFile(taskListFile((await source.project(proj.p.id))!, rows, { now: clock, timeZone: TZ, selected: false, total }).body, 'list.xlsx');
+    const input: ImportInput = { kind: 'tasks', projectId: other.p.id, fileName: 'imp-list.xlsx', headers: read.headers, matches: suggestMatches('tasks', read.headers), rows: read.rows };
+    expect((await svc.preview(manager, input)).rows.map((r) => r.problems ?? r.status)).toEqual(['ready']);
+    await svc.run(manager, input);
+    const copy = await prisma.task.findFirstOrThrow({ where: { projectId: other.p.id, title: 'Slab' }, include: { fieldValues: true, categories: true, assignees: true } });
+    expect([copy.description, copy.fieldValues.map((v) => v.value), copy.categories.length, copy.assignees.map((x) => x.userId)]).toEqual([long, ['2026-12-31'], 1, [member.id]]);
   });
 
   it('nobody imports into an archived project; an administrator imports anywhere', async () => {

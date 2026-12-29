@@ -9,7 +9,7 @@ import { checkGuest, guestEmailKey, guestPhoneKey, isSameGuest } from '../tasks/
 import { guestColumns, storedNameKey } from '../guests/guest-store';
 import { fieldsOfProject } from '../task-fields/task-field-service';
 import { parseFieldValue } from '../tasks/task-fields';
-import { importFieldColumns } from './import-task-fields';
+import { fieldCell, importFieldColumns } from './import-task-fields';
 import { CODE_PATTERN, CODE_RULE, normalizeCode } from '../projects/project-icons';
 import { WelcomeEmailUnavailableError } from '../users/welcome-service';
 import type { NewTask } from '../tasks/task-service';
@@ -21,7 +21,7 @@ import { IMPORT_KINDS, KIND_WORDS, SAMPLE_TITLES, checkMatches, type ImportKind 
 import { MAX_IMPORT_ROWS, type ImportRow } from './import-read';
 import { parseBirthdayCell } from '../birthdays/birthday-rules';
 import { findDepartment, NOTHING_TO_FILL, planFill, type FillContext, type FillPerson, type FillPlan } from './import-fill';
-import { parseDay, parseHours, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
+import { parseDay, parseHours, parsePriority, splitChecklist, splitKnown, splitList, splitName, textKey, type Priority } from './import-values';
 
 /**
  * Excel/CSV import (3 Dec 2026): tasks into a project, users, a company's guest contacts and projects.
@@ -417,7 +417,7 @@ export function createImportService(deps: ImportServiceDeps) {
       const estimate = parseHours(f.get(row, 'estimatedHours'));
       if (!estimate.ok) problems.push(estimate.problem);
       const categoryIds: string[] = [];
-      for (const token of splitList(f.get(row, 'categories'))) {
+      for (const token of splitKnown(f.get(row, 'categories'), (s) => categories.some((c) => c.nameKey === categoryNameKey(s)))) {
         const hit = categories.find((c) => c.nameKey === categoryNameKey(token));
         if (!hit) problems.push(categories.length ? `“${token}” isn’t one of this project’s categories (${categories.slice(0, 8).map((c) => c.name).join(', ')}${categories.length > 8 ? '…' : ''}).` : `“${token}”: this project has no categories.`);
         else if (!categoryIds.includes(hit.id)) categoryIds.push(hit.id);
@@ -445,7 +445,7 @@ export function createImportService(deps: ImportServiceDeps) {
       if (checklist.some((c) => c.length > VARCHAR)) problems.push(`A checklist item is longer than ${VARCHAR} characters.`);
       const fieldValues: Record<string, string> = {};
       for (const c of fieldCols) {
-        const parsed = parseFieldValue(c.field, (row.cells[c.index] ?? '').trim());
+        const parsed = parseFieldValue(c.field, fieldCell(c.field, (row.cells[c.index] ?? '').trim()));
         if (!parsed.ok) problems.push(parsed.problem);
         else if (parsed.value !== null) fieldValues[c.field.id] = parsed.value;
       }

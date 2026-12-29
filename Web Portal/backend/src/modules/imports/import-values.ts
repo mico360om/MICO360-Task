@@ -86,6 +86,25 @@ export const splitList = (input: string): string[] =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** Names separated by commas or semicolons, where a known name may hold one itself ("Concrete, steel"): the longest known name first. */
+export function splitKnown(input: string, known: (name: string) => boolean): string[] {
+  const parts = input.split(/([,;])/); // name, separator, name…
+  const out: string[] = [];
+  for (let i = 0; i < parts.length; ) {
+    let end = i + 1;
+    for (let j = parts.length; j > i + 1; j -= 2) {
+      if (known(parts.slice(i, j).join('').trim())) {
+        end = j;
+        break;
+      }
+    }
+    const name = parts.slice(i, end).join('').trim();
+    if (name) out.push(name);
+    i = end + 1;
+  }
+  return out;
+}
+
 /** Checklist items: one per line, or separated by semicolons (a comma stays inside an item). */
 export const splitChecklist = (input: string): string[] =>
   input

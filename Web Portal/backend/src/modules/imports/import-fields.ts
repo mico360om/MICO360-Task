@@ -114,10 +114,22 @@ export function suggestMatches(kind: ImportKind, headers: string[]): Array<strin
 /** The columns a project's exported task list adds that an import doesn't use (modules/project-tasks-excel writes them). */
 export const LIST_ONLY_HEADERS = ['Task number', 'Progress', 'Milestone', 'Overdue', 'Created by', 'Created on', 'Completed on', 'Last changed'] as const;
 
-/** Which of the file's columns are those: known and left out, so nobody is asked to match them. */
+/**
+ * Which of the file's columns are those: known and left out, so nobody is asked to match them. Only in a file that is
+ * an exported list (it starts with Task number and has Last changed) — in any other file a "Progress" column is the
+ * person's own. A project field may have the same name: the list's own Task number is the first column of that name,
+ * its other columns are the last ones (after the fields).
+ */
 export function listOnlyColumns(headers: string[]): boolean[] {
-  const known = new Set(LIST_ONLY_HEADERS.flatMap((h) => [headerKey(h), headerKey(exportT('ar').t(h))]));
-  return headers.map((h) => known.has(headerKey(h)));
+  const keys = headers.map(headerKey);
+  const names = LIST_ONLY_HEADERS.map((h) => [headerKey(h), headerKey(exportT('ar').t(h))]);
+  const last = (n: string[]) => Math.max(...n.map((k) => keys.lastIndexOf(k)));
+  const isList = names[0]!.includes(keys.find((k) => k !== '') ?? '') && last(names.at(-1)!) >= 0;
+  const out = headers.map(() => false);
+  if (!isList) return out;
+  out[keys.findIndex((k) => k !== '')] = true;
+  for (const n of names.slice(1)) if (last(n) >= 0) out[last(n)] = true;
+  return out;
 }
 
 /** The person's matches (one field key or null per column) → what is wrong with them, in words ([] = fine). */

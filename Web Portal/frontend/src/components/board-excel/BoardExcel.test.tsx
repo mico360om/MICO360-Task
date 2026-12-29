@@ -101,6 +101,18 @@ describe('Excel on a project’s board', () => {
     expect(await screen.findByText('Import undone: 2 tasks taken off the board.')).toBeInTheDocument();
   });
 
+  it('the columns can be changed from the preview; another project closes the window', async () => {
+    const user = userEvent.setup();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ui = (id: string) => <QueryClientProvider client={qc}><MemoryRouter><BoardExcelMenu key={id} project={{ id, name: id }} selectedIds={[]} readOnly={false} restores={false} /></MemoryRouter></QueryClientProvider>;
+    const view = render(ui('p1'));
+    const dialog = await choose(user);
+    await user.click(await within(dialog).findByRole('button', { name: 'Change columns' }));
+    expect(await within(dialog).findByRole('combobox', { name: 'Title imports as' })).toBeInTheDocument();
+    view.rerender(ui('p2'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('a column nobody knows asks what it is first', async () => {
     file = { ...file, headers: ['Title', 'Colour'], listOnly: [false, false] };
     const user = show();

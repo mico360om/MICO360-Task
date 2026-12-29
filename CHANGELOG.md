@@ -21,7 +21,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 - **Export meetings to Excel:** the Meetings page saves the meetings it shows, with your search, filters and order.
 
 ### Improvements
-- Importing tasks now also reads the start date, estimated hours and categories. When a project asks for a category on every task, rows without one are shown as problems.
+- Importing tasks now also reads the start date, estimated hours and categories, dates in a project’s own date fields, and long descriptions in full. When a project asks for a category on every task, rows without one are shown as problems.
 - What an import says about each row is now in Arabic for people who use the site in Arabic, and dates in the “rows with problems” file are shown as dates.
 
 ## [1.59.0] - 2026-12-29

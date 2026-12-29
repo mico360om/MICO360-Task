@@ -21,6 +21,15 @@ export interface ProjectTasksSource {
 const AT_ONCE = 500;
 const person = { select: { firstName: true, lastName: true, username: true } } as const;
 
+/** A person as the files name them: a name two people on the site share (the import couldn't tell them apart), or one with a comma, is their username. */
+async function nameInFile(prisma: PrismaClient): Promise<(u: { firstName: string; lastName: string; username: string }) => string> {
+  const key = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim().toLowerCase().replace(/\s+/g, ' ');
+  const everyone = await prisma.user.findMany({ where: { deletedAt: null, NOT: { roles: { some: { role: { name: 'CLIENT' } } } } }, select: { firstName: true, lastName: true } });
+  const count = new Map<string, number>();
+  for (const u of everyone) count.set(key(u), (count.get(key(u)) ?? 0) + 1);
+  return (u) => ((count.get(key(u)) ?? 0) > 1 || /[,;]/.test(personName(u)) ? u.username : personName(u));
+}
+
 export function createPrismaProjectTasksSource(prisma: PrismaClient, timeZone: string, now: () => Date = () => new Date()): ProjectTasksSource {
   return {
     async project(projectId) {
@@ -39,18 +48,15 @@ export function createPrismaProjectTasksSource(prisma: PrismaClient, timeZone: s
         projectAudienceIds(prisma, projectId),
       ]);
       const team = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, ...person.select }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] });
-      // A name two people on the site share is no use in the file (the import couldn't tell them apart): their username is.
-      const key = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`.trim().toLowerCase().replace(/\s+/g, ' ');
-      const everyone = await prisma.user.findMany({ where: { deletedAt: null, NOT: { roles: { some: { role: { name: 'CLIENT' } } } } }, select: { firstName: true, lastName: true } });
-      const count = new Map<string, number>();
-      for (const u of everyone) count.set(key(u), (count.get(key(u)) ?? 0) + 1);
-      return { categories: categories.map((c) => c.name), team: team.map((u) => ((count.get(key(u)) ?? 0) > 1 || /[,;]/.test(personName(u)) ? u.username : personName(u))) };
+      const nameOf = await nameInFile(prisma);
+      return { categories: categories.map((c) => c.name), team: team.map(nameOf) };
     },
 
     async tasks(projectId, most, only) {
       const where = { projectId, deletedAt: null, archivedAt: null, ...(only ? { id: { in: only } } : {}) } as const;
       const total = await prisma.task.count({ where });
       const order = await prisma.task.findMany({ where, orderBy: [{ column: { position: 'asc' } }, { position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }], take: most, select: { id: true } });
+      const nameOf = await nameInFile(prisma);
       const rows: TaskListRow[] = [];
       for (let i = 0; i < order.length; i += AT_ONCE) {
         const ids = order.slice(i, i + AT_ONCE).map((t) => t.id);
@@ -80,7 +86,7 @@ export function createPrismaProjectTasksSource(prisma: PrismaClient, timeZone: s
             columnId: t.column.id,
             status: t.column.name,
             priority: t.priority,
-            assignees: t.assignees.map((a) => personName(a.user)),
+            assignees: t.assignees.map((a) => nameOf(a.user)),
             startDate: t.startDate,
             dueDate: t.dueDate,
             estimatedHours: t.estimatedHours,

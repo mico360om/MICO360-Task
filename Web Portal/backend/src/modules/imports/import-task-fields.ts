@@ -1,5 +1,6 @@
 import type { TaskFieldDef } from '../tasks/task-fields';
-import { headerKey } from './import-fields';
+import { headerKey, listOnlyColumns } from './import-fields';
+import { parseDay } from './import-values';
 
 /** The match a column has when the person picked one of the project's task fields for it. */
 export const FIELD_MATCH_PREFIX = 'field:';
@@ -18,11 +19,20 @@ export function importFieldColumns<F extends TaskFieldDef>(fields: F[], headers:
     const field = live.find((f) => f.id === m.slice(FIELD_MATCH_PREFIX.length));
     if (field && !taken(field)) out.push({ index, field });
   });
+  // An exported task list's own Progress, Created by… columns never fill a field that has the same name.
+  const listOnly = listOnlyColumns(headers);
   headers.forEach((h, index) => {
-    if (matches[index] || out.some((c) => c.index === index)) return;
+    if (listOnly[index] || matches[index] || out.some((c) => c.index === index)) return;
     const key = headerKey(h);
     const field = live.find((f) => !taken(f) && (headerKey(f.name) === key || (f.type === 'MONEY' && headerKey(`${f.name} ${f.currency ?? 'OMR'}`) === key)));
     if (field) out.push({ index, field });
   });
   return out.sort((a, b) => a.index - b.index);
+}
+
+/** A cell on its way to a field: Excel keeps a date as a number (46387), which a Date field reads as its day. */
+export function fieldCell(field: Pick<TaskFieldDef, 'type'>, cell: string): string {
+  if (field.type !== 'DATE' || !/^\d{5}(\.\d+)?$/.test(cell)) return cell;
+  const day = parseDay(cell);
+  return day.ok && day.day ? day.day : cell;
 }

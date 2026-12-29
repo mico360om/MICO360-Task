@@ -8,7 +8,7 @@ import { Button } from '../ui/Button';
 import { ModalPortal } from '../ui/ModalPortal';
 import { dialogLayer, dialogPanel } from '../ui/dialog-size';
 import { Counts, FilterChips, MatchStep, Notice, RowsTable, UndoButton, countOf, errorText, num, refreshImported, type Filter } from '../import/import-parts';
-import { fieldImportOptions, withFieldMatches } from '../../lib/import-field-matches';
+import { datesInWords, fieldImportOptions, withFieldMatches } from '../../lib/import-field-matches';
 import { useProjectTaskFields } from '../../lib/useProjectTaskFields';
 import { downloadBlob, fileNameOf } from '../../lib/download';
 import { t, useLanguage } from '../../lib/i18n';
@@ -79,7 +79,7 @@ export function BoardImportDialog({ project, restores, onClose }: { project: { i
   const readMut = useMutation({
     mutationFn: (chosen: File) => api.read('tasks', chosen),
     onSuccess: (f) => {
-      const m = withFieldMatches(liveFields, f.headers, f.matches);
+      const m = withFieldMatches(liveFields, f.headers, f.matches, f.listOnly);
       setFile(f);
       setMatches(m);
       const unknown = f.headers.some((h, i) => h.trim() && !m[i] && !f.listOnly?.[i]);
@@ -100,7 +100,7 @@ export function BoardImportDialog({ project, restores, onClose }: { project: { i
   const problemsMut = useMutation({
     mutationFn: () => {
       const byRow = new Map(file!.rows.map((r) => [r.rowNumber, r.cells]));
-      const rows = (outcome ?? preview)!.rows.filter((r) => r.status === 'problem').map((r) => ({ rowNumber: r.rowNumber, cells: byRow.get(r.rowNumber) ?? [], problems: r.problems ?? [] }));
+      const rows = (outcome ?? preview)!.rows.filter((r) => r.status === 'problem').map((r) => ({ rowNumber: r.rowNumber, cells: datesInWords(liveFields, matches, byRow.get(r.rowNumber) ?? []), problems: r.problems ?? [] }));
       return api.problems('tasks', file!.headers, rows);
     },
     onSuccess: (blob) => downloadBlob(fileNameOf(blob) ?? 'MICO360 tasks to fix.xlsx', blob),
@@ -232,6 +232,7 @@ export function BoardImportDialog({ project, restores, onClose }: { project: { i
           {step === 'preview' && preview ? (
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
               <Button type="button" variant="secondary" onClick={again} disabled={runMut.isPending} className={tall}>{t('Choose another file')}</Button>
+              <Button type="button" variant="secondary" onClick={() => setMatching(true)} disabled={runMut.isPending} className={tall}>{t('Change columns')}</Button>
               {fixButton}
               <Button type="button" onClick={() => runMut.mutate()} loading={runMut.isPending} disabled={preview.counts.ready === 0} className={tall}>{t('Import {items}', { items: countOf(preview.counts.ready, 'tasks') })}</Button>
             </div>

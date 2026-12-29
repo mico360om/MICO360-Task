@@ -13,7 +13,7 @@ export const MAX_IMPORT_COLUMNS = 40;
 /** The largest file accepted. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 /** The longest a cell may be (anything longer is cut; the field checks then refuse what is too long for them). */
-const MAX_CELL = 5000;
+const MAX_CELL = 32_767; // the most an Excel cell holds: a long description isn't cut without a word
 
 export interface ImportRow {
   rowNumber: number;

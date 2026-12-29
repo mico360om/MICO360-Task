@@ -820,7 +820,7 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
   ) : null;
   // Board Excel (30 Dec 2026): one project's tasks in and out of Excel, for everyone on it.
   const excel = projectId && !isAll && project ? (
-    <BoardExcelMenu project={project} selectedIds={[...sel.selected]} readOnly={Boolean(locked)} restores={settingsAdmin || project.canManage === true} />
+    <BoardExcelMenu key={project.id} project={project} selectedIds={[...sel.selected]} readOnly={Boolean(locked)} restores={settingsAdmin || project.canManage === true} />
   ) : null;
   const actions = manage || pdf || excel ? (
     <>
