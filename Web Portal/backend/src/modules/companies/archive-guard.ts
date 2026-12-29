@@ -312,6 +312,7 @@ export const ARCHIVE_ALLOWED: Readonly<Record<string, string>> = {
   'DELETE /messages/:id/reactions/:emoji': 'deleting, as today',
   'POST /templates/projects/from-project/:projectId': 'a read: saving it as a template',
   'POST /projects/:id/imports/tasks/preview': 'a read: the import preview writes nothing (it says the project is archived)',
+  'POST /projects/:id/tasks/export.xlsx': 'a read: the task list as an Excel file',
   'POST /templates/tasks/from-task/:taskId': 'a read: saving a task as a template',
   'POST /templates/projects/:id/projects': 'a new project',
   'POST /ai/summary': 'a read: nothing is saved',

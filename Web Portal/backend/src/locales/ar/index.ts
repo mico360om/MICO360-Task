@@ -35,6 +35,7 @@ import errors5 from './e-errors-5.json';
 import photos from './g-photos.json';
 import decisions from './j-decisions.json';
 import tracking from './j-tracking.json';
+import imports from './k-imports.json';
 
 export const AR_FILES: Record<string, Catalog> = {
   'e-errors-1.json': errors1,
@@ -64,6 +65,7 @@ export const AR_FILES: Record<string, Catalog> = {
   'g-photos.json': photos as Catalog,
   'j-decisions.json': decisions as Catalog,
   'j-tracking.json': tracking as Catalog,
+  'k-imports.json': imports as Catalog,
 };
 
 /**

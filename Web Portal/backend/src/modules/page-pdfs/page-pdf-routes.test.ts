@@ -4,6 +4,8 @@ import { buildApp } from '../../app';
 import { createTokenService } from '../auth/token-service';
 import { createAuthService } from '../auth/auth-service';
 import { createAuthGuard } from '../auth/auth-guard';
+import { readImportFile } from '../imports/import-read';
+import { unzipText } from '../../lib/xlsx-inspect';
 import { readPdfText } from '../../lib/pdf-read-text';
 
 // "Download PDF" on the Workspace pages (1.24.3): each PDF asks the page's own data route as the caller.
@@ -442,5 +444,32 @@ describe('review fixes (1.24.3)', () => {
     const text = textOf((await a.inject({ method: 'POST', url: '/api/v1/calendar.pdf', headers: await as('mgr'), payload: { view: 'agenda', from: '2026-11-01', to: '2026-11-30', days: [{ day: '2026-11-02', items: [{ kind: 'task', id: 't1', status: 'done' }] }] } })).rawPayload);
     expect(text).toContain('Contoso Tower · Overdue');
     expect(text).not.toContain('Done');
+  });
+});
+
+// ── Meetings, as an Excel file (30 Dec 2026) ────────────────────────────────
+describe('POST /meetings/export.xlsx', () => {
+  const meeting = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, title, startAt: '2026-11-20T06:00:00.000Z', endAt: '2026-11-20T07:00:00.000Z', status: 'SCHEDULED', projectId: 'p1', organizerId: 'u1', attendeeCount: 4, minutes: 'FINAL', decisionCount: 2, openActionItemCount: 1, myResponse: 'ACCEPTED', ...over });
+  const pages = { 'GET /meetings': () => [meeting('m1', 'Site walk'), meeting('m2', '=cmd()', { projectId: null, status: 'DRAFT', minutes: 'NONE' }), meeting('m3', 'Left out')], 'GET /projects': () => [{ id: 'p1', code: 'CON', name: 'Contoso Tower' }], 'GET /users/directory': () => [{ id: 'u1', firstName: 'Omar', lastName: 'Said', username: 'omar' }] };
+
+  it('the meetings the page shows, in its order; one the person can’t see is never added', async () => {
+    const { a, asked } = await app(pages);
+    const res = await a.inject({ method: 'POST', url: '/api/v1/meetings/export.xlsx', headers: await as('mgr'), payload: { mine: true, ids: ['m2', 'm1', 'm1', 'hidden'], filters: ['Status: Scheduled'] } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="Meetings \d{4}-\d{2}-\d{2}\.xlsx"$/);
+    expect(asked[0]).toMatchObject({ url: '/api/v1/meetings?mine=true', user: 'mgr' });
+    const { headers, rows } = readImportFile(res.rawPayload, 'm.xlsx');
+    const at = (r: number, name: string) => rows[r]!.cells[headers.indexOf(name)];
+    expect(rows.map((r) => r.cells[0])).toEqual(['=cmd()', 'Site walk']);
+    expect([at(1, 'Project'), at(1, 'Organizer'), at(1, 'Status'), at(1, 'Minutes'), at(1, 'People'), at(1, 'Your answer')]).toEqual(['Contoso Tower', 'Omar Said', 'Scheduled', 'Final minutes', '4', 'Accepted']);
+    const summary = unzipText(res.rawPayload).get('xl/worksheets/sheet2.xml')!;
+    expect(summary).toContain('Status: Scheduled');
+  });
+
+  it('refuses whom the page refuses', async () => {
+    const { a } = await app(pages);
+    expect((await a.inject({ method: 'POST', url: '/api/v1/meetings/export.xlsx', headers: await as('outsider'), payload: { ids: ['m1'] } })).statusCode).toBe(403);
+    expect((await a.inject({ method: 'POST', url: '/api/v1/meetings/export.xlsx', payload: { ids: ['m1'] } })).statusCode).toBe(401);
+    expect((await a.inject({ method: 'POST', url: '/api/v1/meetings/export.xlsx', headers: await as('mgr'), payload: {} })).statusCode).toBe(400);
   });
 });

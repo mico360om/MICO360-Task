@@ -15,11 +15,13 @@ import { WelcomeEmailUnavailableError } from '../users/welcome-service';
 import type { NewTask } from '../tasks/task-service';
 import type { NewUser } from '../users/user-repository';
 import type { NewProjectRequest, ProjectActor } from '../projects/project-service';
-import { IMPORT_KINDS, KIND_WORDS, checkMatches, type ImportKind } from './import-fields';
+import { categoryNameKey, CATEGORY_WORDS, MAX_TASK_CATEGORIES } from '../tasks/task-categories';
+import { SUPER_URGENT_WORDS } from '../tasks/task-service';
+import { IMPORT_KINDS, KIND_WORDS, SAMPLE_TITLES, checkMatches, type ImportKind } from './import-fields';
 import { MAX_IMPORT_ROWS, type ImportRow } from './import-read';
 import { parseBirthdayCell } from '../birthdays/birthday-rules';
 import { findDepartment, NOTHING_TO_FILL, planFill, type FillContext, type FillPerson, type FillPlan } from './import-fill';
-import { parseDay, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
+import { parseDay, parseHours, parsePriority, splitChecklist, splitList, splitName, textKey, type Priority } from './import-values';
 
 /**
  * Excel/CSV import (3 Dec 2026): tasks into a project, users, a company's guest contacts and projects.
@@ -32,7 +34,8 @@ import { parseDay, parsePriority, splitChecklist, splitList, splitName, textKey,
  *   undo     within 24 hours, by the person who imported: tasks go to the Recycle Bin together; users,
  *            projects and guests are removed only while nothing has used them, the rest are listed with why.
  *
- * Who: tasks — administrators and whoever runs the project; users, projects and guests — administrators.
+ * Who: tasks — everyone who can open the project (Board Excel, owner 30 Dec 2026: employees too, and each
+ * undoes only their own import); users, projects and guests — administrators.
  */
 
 export const UNDO_HOURS = 24;
@@ -82,6 +85,8 @@ export interface ImportRowResult {
   problems?: string[];
   /** Something to know about a row that is imported all the same (a person without a designation). */
   warnings?: string[];
+  /** Tasks: the board column a ready row goes to, or an added one is in (ImportPreview.columns). */
+  columnId?: string;
 }
 
 export interface ImportTarget {
@@ -95,6 +100,8 @@ export interface ImportPreview {
   counts: { ready: number; skipped: number; problems: number; fill?: number };
   rows: ImportRowResult[];
   target: ImportTarget | null;
+  /** Tasks: the project's board columns, in order. */
+  columns?: Array<{ id: string; name: string }>;
   /** Users: can welcome emails be sent from this server? */
   welcome?: { available: boolean };
 }
@@ -125,6 +132,7 @@ export interface ImportOutcome {
   /** filled: people already here whose empty details were filled in (not part of the batch: undo never touches them). */
   counts: { added: number; skipped: number; problems: number; filled?: number };
   rows: ImportRowResult[];
+  columns?: Array<{ id: string; name: string }>;
   /** Users: welcome emails being sent (after the answer). */
   welcome?: { sending: number };
 }
@@ -143,6 +151,9 @@ export interface ImportServiceDeps {
   prisma: PrismaClient;
   timeZone: string;
   now?: () => Date;
+  /** Who may import into a project: everyone who can open it. */
+  canViewProject(userId: string, roles: string[], projectId: string): Promise<boolean>;
+  /** Who runs it: only they set Super Urgent, and finish a task that needs approval. */
   canManageProject(userId: string, roles: string[], projectId: string): Promise<boolean>;
   /** Of these people, the ones who may be given the project's tasks (active, on its team). */
   eligibleAssignees(projectId: string, userIds: string[]): Promise<string[]>;
@@ -161,6 +172,11 @@ export interface ImportServiceDeps {
   onError?(err: unknown, what: string): void;
 }
 
+/** Board Excel: what a task row is told (shown on the website in its language). */
+export const SAMPLE_ROW = 'Sample row from the template — skipped';
+export const WAITS_FOR_APPROVAL = 'Finished tasks need approval here: it waits for approval first.';
+export const STARTS_LATER = 'It starts later: the board shows it from its start date.';
+
 /** A row's outcome while being checked; `value` is what a ready row will be created from. */
 /** Designation (owner, 21 Dec 2026): a row without one still imports; the preview says so. */
 export const NO_DESIGNATION = 'No designation: the profile will show it as missing.';
@@ -172,6 +188,8 @@ interface Planned<T> {
   reason?: string;
   problems?: string[];
   warnings?: string[];
+  /** Tasks: the board column it goes to. */
+  columnId?: string;
   value?: T;
   /** Fill-in mode: a person already here and the empty details this row fills (instead of `value`). */
   fill?: { userId: string; fills: FillPlan['fills'] };
@@ -180,6 +198,8 @@ interface Planned<T> {
 interface Plan<T> {
   target: ImportTarget | null;
   rows: Planned<T>[];
+  /** Tasks: the project's board columns, in order. */
+  columns?: Array<{ id: string; name: string }>;
   /** Users: the departments the rows were checked against (the fill-in mode's audit names them). */
   fillCtx?: FillContext;
 }
@@ -342,10 +362,10 @@ export function createImportService(deps: ImportServiceDeps) {
 
   async function taskProject(actor: ImportActor, projectId: string | undefined) {
     if (!projectId) throw new ValidationError('Pick the project the tasks go into.');
-    const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true, name: true, code: true, status: true } });
+    const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, select: { id: true, name: true, code: true, status: true, requireCategory: true, newTasksNeedApproval: true } });
     if (!project) throw new NotFoundError('Project not found.');
-    if (!(await deps.canManageProject(actor.id, actor.roles, project.id))) {
-      throw new ForbiddenError('Only the people who run this project (and administrators) can import tasks into it.');
+    if (!(await deps.canViewProject(actor.id, actor.roles, project.id))) {
+      throw new ForbiddenError('You can import tasks only into projects you belong to.');
     }
     if (project.status === 'ARCHIVED') throw new ValidationError('This project is archived. Unarchive it to import tasks into it.');
     return project;
@@ -359,6 +379,10 @@ export function createImportService(deps: ImportServiceDeps) {
     const existing = new Set((await prisma.task.findMany({ where: { projectId: project.id, deletedAt: null }, select: { title: true } })).map((t) => textKey(t.title)));
     const people = f.has('assignees') ? await peopleIndex() : null;
     const admin = isAdmin(actor.roles);
+    const runs = admin || (await deps.canManageProject(actor.id, actor.roles, project.id));
+    const categories = await prisma.projectCategory.findMany({ where: { projectId: project.id, retiredAt: null }, orderBy: { position: 'asc' }, select: { id: true, name: true, nameKey: true } });
+    const samples = new Set(SAMPLE_TITLES.map(textKey));
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: deps.timeZone }).format(now());
     const notOnTeam = (token: string) => `${token} isn’t on this project’s team.`;
     // Custom task fields: a column matched to one ("field:<id>"), or not matched but named like one ("Cost", "Cost (OMR)").
     const fieldCols = importFieldColumns(await fieldsOfProject(prisma, project.id), input.headers, input.matches);
@@ -386,6 +410,21 @@ export function createImportService(deps: ImportServiceDeps) {
       const priorityCell = f.get(row, 'priority');
       const priority = parsePriority(priorityCell);
       if (!priority) problems.push(`“${priorityCell}” isn’t a priority. Use Low, Normal, High or Urgent.`);
+      if (priority === 'SUPER_URGENT' && !runs) problems.push(SUPER_URGENT_WORDS.set);
+      const start = parseDay(f.get(row, 'startDate'));
+      if (!start.ok) problems.push(start.problem);
+      if (start.ok && due.ok && start.day && due.day && start.day > due.day) problems.push('The start date must be on or before the due date.');
+      const estimate = parseHours(f.get(row, 'estimatedHours'));
+      if (!estimate.ok) problems.push(estimate.problem);
+      const categoryIds: string[] = [];
+      for (const token of splitList(f.get(row, 'categories'))) {
+        const hit = categories.find((c) => c.nameKey === categoryNameKey(token));
+        if (!hit) problems.push(categories.length ? `“${token}” isn’t one of this project’s categories (${categories.slice(0, 8).map((c) => c.name).join(', ')}${categories.length > 8 ? '…' : ''}).` : `“${token}”: this project has no categories.`);
+        else if (!categoryIds.includes(hit.id)) categoryIds.push(hit.id);
+      }
+      if (categoryIds.length > MAX_TASK_CATEGORIES) problems.push(CATEGORY_WORDS.full);
+      // The project's own rule for new tasks, as on the New task form.
+      if (project.requireCategory && categories.length && !f.get(row, 'categories').trim()) problems.push('This project asks for a category on every task.');
       const statusCell = f.get(row, 'status');
       let column = columns[0]!;
       if (statusCell) {
@@ -410,7 +449,7 @@ export function createImportService(deps: ImportServiceDeps) {
         if (!parsed.ok) problems.push(parsed.problem);
         else if (parsed.value !== null) fieldValues[c.field.id] = parsed.value;
       }
-      return { row, title, description, assignees, due: due.ok ? due.day : null, priority: (priority ?? 'NORMAL') as Priority, columnId: column.id, tagNames, checklist, problems, fieldValues };
+      return { row, title, description, assignees, due: due.ok ? due.day : null, priority: (priority ?? 'NORMAL') as Priority, column, tagNames, checklist, problems, fieldValues, start: start.ok ? start.day : null, hours: estimate.ok ? estimate.hours : null, categoryIds };
     });
     const allIds = [...new Set(drafts.flatMap((d) => d.assignees.map((a) => a.id)))];
     const onTeam = new Set(allIds.length ? await deps.eligibleAssignees(project.id, allIds) : []);
@@ -418,22 +457,34 @@ export function createImportService(deps: ImportServiceDeps) {
     const rows: Planned<TaskValue>[] = [];
     const seen = new Map<string, number>();
     for (const d of drafts) {
+      if (samples.has(textKey(d.title))) {
+        rows.push({ rowNumber: d.row.rowNumber, label: d.title, status: 'skipped', reason: SAMPLE_ROW });
+        continue;
+      }
       for (const a of d.assignees) if (!onTeam.has(a.id)) d.problems.push(notOnTeam(a.token));
       const value: TaskValue = {
         title: d.title,
         projectId: project.id,
-        columnId: d.columnId,
+        columnId: d.column.id,
         priority: d.priority,
         ...(d.description ? { description: d.description } : {}),
         ...(d.due ? { dueDate: dayDate(d.due) } : {}),
+        ...(d.start ? { startDate: dayDate(d.start) } : {}),
+        ...(d.hours !== null ? { estimatedHours: d.hours } : {}),
+        ...(d.categoryIds.length ? { categoryIds: d.categoryIds } : {}),
         tagNames: d.tagNames,
         assigneeIds: d.assignees.map((a) => a.id),
         ...(d.checklist.length ? { checklist: d.checklist } : {}),
         ...(Object.keys(d.fieldValues).length ? { fieldValues: d.fieldValues } : {}),
       };
-      settle(rows, d.row, d.title || `Row ${d.row.rowNumber}`, d.title ? textKey(d.title) : null, (k) => existing.has(k), seen, d.problems, value);
+      settle(rows, d.row, d.title || `Row ${d.row.rowNumber}`, d.title ? textKey(d.title) : null, (k) => existing.has(k), seen, d.problems, value, [
+        ...(d.column.category === 'DONE' && project.newTasksNeedApproval && !runs ? [WAITS_FOR_APPROVAL] : []),
+        ...(d.start && d.start > today ? [STARTS_LATER] : []),
+      ]);
+      const planned = rows.at(-1)!;
+      if (planned.status === 'ready') planned.columnId = d.column.id;
     }
-    return { target: { type: 'project', id: project.id, name: project.name }, rows };
+    return { target: { type: 'project', id: project.id, name: project.name }, rows, columns: columns.map((c) => ({ id: c.id, name: c.name })) };
   }
 
   // ---- users ------------------------------------------------------------------------------------------
@@ -716,6 +767,7 @@ export function createImportService(deps: ImportServiceDeps) {
     ...(r.reason ? { reason: r.reason } : {}),
     ...(r.problems ? { problems: r.problems } : {}),
     ...(r.warnings ? { warnings: r.warnings } : {}),
+    ...(r.columnId ? { columnId: r.columnId } : {}),
   });
   const count = (rows: Array<{ status: string }>, status: string) => rows.filter((r) => r.status === status).length;
 
@@ -726,6 +778,7 @@ export function createImportService(deps: ImportServiceDeps) {
       counts: { ready: count(rows, 'ready'), skipped: count(rows, 'skipped'), problems: count(rows, 'problem'), ...(input.fillMissing ? { fill: p.rows.filter((r) => r.status === 'ready' && r.fill).length } : {}) },
       rows,
       target: p.target,
+      ...(p.columns ? { columns: p.columns } : {}),
       ...(input.kind === 'users' ? { welcome: { available: Boolean(deps.welcome?.isConfigured()) } } : {}),
     };
   }
@@ -805,6 +858,12 @@ export function createImportService(deps: ImportServiceDeps) {
       await prisma.importBatch.update({ where: { id: batch.id }, data: counts });
       if (input.kind === 'tasks' && addedIds.length && p.target) deps.onTasksChanged?.(p.target.id, 'task:created', addedIds);
     }
+    // Tasks: the column each one is really in (one that needs approval waits in another).
+    if (input.kind === 'tasks' && addedIds.length) {
+      const at = new Map((await prisma.importBatchItem.findMany({ where: { batchId: batch.id }, select: { entityId: true, rowNumber: true } })).map((i) => [i.entityId, i.rowNumber]));
+      const columnOf = new Map((await prisma.task.findMany({ where: { id: { in: addedIds } }, select: { id: true, columnId: true } })).map((t) => [at.get(t.id), t.columnId]));
+      for (const r of results) if (r.status === 'added') r.columnId = columnOf.get(r.rowNumber);
+    }
     const filledRows = count(results, 'filled');
     const counts = { added: addedIds.length, skipped: count(results, 'skipped'), problems: count(results, 'problem'), ...(input.fillMissing ? { filled: filledRows } : {}) };
     let welcome: ImportOutcome['welcome'];
@@ -832,7 +891,7 @@ export function createImportService(deps: ImportServiceDeps) {
       })
       .catch(fail('audit line'));
     const saved = await prisma.importBatch.findUniqueOrThrow({ where: { id: batch.id } });
-    return { batch: await view(saved, p.target), counts, rows: results, ...(welcome ? { welcome } : {}) };
+    return { batch: await view(saved, p.target), counts, rows: results, ...(p.columns ? { columns: p.columns } : {}), ...(welcome ? { welcome } : {}) };
   }
 
   // ---- list / undo ------------------------------------------------------------------------------------

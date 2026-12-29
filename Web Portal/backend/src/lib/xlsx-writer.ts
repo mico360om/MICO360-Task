@@ -23,6 +23,12 @@ export interface XlsxColumn {
   kind?: XlsxKind;
   /** Wrap long text in this column (it is also capped at the maximum width). */
   wrap?: boolean;
+  /**
+   * Board Excel (30 Dec 2026): a drop-down list for this column's cells — the first `count` rows of a column of another
+   * sheet of the workbook (by the sheet's name as given). `strict`: anything else typed is refused by Excel; else it is
+   * only a help (a cell may hold several, separated by commas). It reaches `choiceRows` rows below the header.
+   */
+  choices?: { sheet: string; column: number; count: number; strict?: boolean };
 }
 
 export interface XlsxSheet {
@@ -33,6 +39,8 @@ export interface XlsxSheet {
   notes?: string[];
   columns: XlsxColumn[];
   rows: XlsxValue[][];
+  /** How many rows under the header the columns' drop-down lists reach (default: the rows written). */
+  choiceRows?: number;
   /** What an empty table says (in the document's language). Default: "No data for the selected filters." */
   empty?: string;
 }
@@ -147,7 +155,7 @@ interface SheetLayout {
   lastCol: string;
 }
 
-function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLayout {
+function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en', choicesAt: (c: NonNullable<XlsxColumn['choices']>) => string | null = () => null): SheetLayout {
   const cols = sheet.columns.length ? sheet.columns : [{ header: '' }];
   const n = cols.length;
   const lastCol = colName(n - 1);
@@ -235,6 +243,13 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
     if (n + extra > 1) merges.push(`A${l.r}:${colName(n - 1 + extra)}${l.r}`);
   }
 
+  const lists = cols.flatMap((c, i) => {
+    const from = c.choices && c.choices.count > 0 ? choicesAt(c.choices) : null;
+    if (!c.choices || !from) return [];
+    const at = `${colName(i)}${headerRow + 1}:${colName(i)}${headerRow + Math.max(1, sheet.choiceRows ?? body.length)}`;
+    return [`<dataValidation type="list" allowBlank="1" showErrorMessage="${c.choices.strict ? 1 : 0}" errorTitle="${xmlText(c.header.slice(0, 32))}" error="${xmlText(exportT(lang).t('Pick one from the list.'))}" sqref="${at}"><formula1>${xmlText(from)}</formula1></dataValidation>`];
+  });
+
   const topLeft = `A${headerRow + 1}`;
   const xml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
@@ -250,6 +265,7 @@ function sheetXml(sheet: XlsxSheet, first: boolean, lang: Lang = 'en'): SheetLay
     `<sheetData>${rowsXml.join('')}</sheetData>` +
     `<autoFilter ref="A${headerRow}:${lastCol}${lastRow}"/>` +
     (merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '') +
+    (lists.length ? `<dataValidations count="${lists.length}">${lists.join('')}</dataValidations>` : '') +
     `<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>` +
     `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>` +
     `<headerFooter><oddFooter>&amp;L&amp;8&amp;A&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>` +
@@ -373,7 +389,15 @@ export function buildXlsx(sheets: XlsxSheet[], opts: XlsxOptions = {}, now: Date
   const list = sheets.length ? sheets : [{ name: exportT(lang).t('Sheet1'), columns: [], rows: [] }];
   const names = sheetNames(list.map((s) => s.name));
   const brand = /^#?([0-9a-f]{6})$/i.exec(opts.brand ?? '#8B1E1E')?.[1]?.toUpperCase() ?? '8B1E1E';
-  const layouts = list.map((s, i) => sheetXml(s, i === 0, lang));
+  // Drop-down lists: the cells of the sheet they come from (under its title, notes and header).
+  const choicesAt = (c: NonNullable<XlsxColumn['choices']>): string | null => {
+    const i = list.findIndex((s) => s.name === c.sheet);
+    if (i < 0) return null;
+    const from = list[i]!;
+    const head = (from.title ? 1 : 0) + (from.notes?.length ?? 0) + (from.title || from.notes?.length ? 1 : 0) + 1;
+    return `${quoteSheet(names[i]!)}!$${colName(c.column)}$${head + 1}:$${colName(c.column)}$${head + c.count}`;
+  };
+  const layouts = list.map((s, i) => sheetXml(s, i === 0, lang, choicesAt));
 
   const definedNames = layouts
     .flatMap((l, i) => [

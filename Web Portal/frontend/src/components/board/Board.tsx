@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { pagePdfApi } from '../../api/page-pdfs';
+import { BoardExcelMenu } from '../board-excel/BoardExcelMenu';
 import { DownloadPdfButton } from '../ui/DownloadPdfButton';
 import { guestCategoryWords } from '../../lib/page-pdf-words';
 import { columnsApi, type ApiColumn } from '../../api/columns';
@@ -817,9 +818,14 @@ export function Board({ projectId, projects, list, linking = false, hiddenProjec
       disabled={loading || !!error}
     />
   ) : null;
-  const actions = manage || pdf ? (
+  // Board Excel (30 Dec 2026): one project's tasks in and out of Excel, for everyone on it.
+  const excel = projectId && !isAll && project ? (
+    <BoardExcelMenu project={project} selectedIds={[...sel.selected]} readOnly={Boolean(locked)} restores={settingsAdmin || project.canManage === true} />
+  ) : null;
+  const actions = manage || pdf || excel ? (
     <>
       {manage}
+      {excel}
       {pdf}
     </>
   ) : null;

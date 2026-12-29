@@ -1,7 +1,7 @@
 import type { ApiClient } from '../lib/api-client';
 
 /**
- * Excel/CSV import (3 Dec 2026): tasks into a project (administrators and whoever runs it), users, a company's
+ * Excel/CSV import (3 Dec 2026): tasks into a project (anyone who belongs to it), users, a company's
  * guest contacts and projects (administrators). Upload → match columns → preview → import; Undo for 24 hours.
  */
 export type ImportKind = 'tasks' | 'users' | 'guests' | 'projects';
@@ -25,6 +25,8 @@ export interface ReadFile {
   rows: ImportRow[];
   matches: Array<string | null>;
   fields: ImportField[];
+  /** Tasks: columns of a project's own exported list that an import leaves out (older servers leave it out). */
+  listOnly?: boolean[];
 }
 
 /** filled (Department Management): a person already here whose empty details were filled in (fill-in mode). */
@@ -38,6 +40,13 @@ export interface RowResult {
   problems?: string[];
   /** Something to know about a row that is imported all the same. */
   warnings?: string[];
+  /** Tasks: the board column it goes to. */
+  columnId?: string;
+}
+
+export interface BoardColumnRef {
+  id: string;
+  name: string;
 }
 
 export interface ImportTarget {
@@ -51,6 +60,8 @@ export interface ImportPreview {
   counts: { ready: number; skipped: number; problems: number; fill?: number };
   rows: RowResult[];
   target: ImportTarget | null;
+  /** Tasks: the project's board columns, in order. */
+  columns?: BoardColumnRef[];
   welcome?: { available: boolean };
 }
 
@@ -78,6 +89,7 @@ export interface ImportOutcome {
   batch: ImportBatch;
   counts: { added: number; skipped: number; problems: number; filled?: number };
   rows: RowResult[];
+  columns?: BoardColumnRef[];
   welcome?: { sending: number };
 }
 
@@ -110,6 +122,9 @@ export function importsApi(client: ApiClient) {
   });
   return {
     template: (kind: ImportKind, format: 'xlsx' | 'csv') => client.getBlob(`/imports/templates/${kind}?format=${format}`),
+    /** Board Excel (30 Dec 2026): the project's own template, and its tasks (all, or the ticked ones). */
+    projectTemplate: (projectId: string) => client.getBlob(`/projects/${encodeURIComponent(projectId)}/imports/tasks/template.xlsx`),
+    exportTasks: (projectId: string, taskIds?: string[]) => client.postBlob(`/projects/${encodeURIComponent(projectId)}/tasks/export.xlsx`, taskIds ? { taskIds } : {}),
     read: (kind: ImportKind, file: File) => {
       const form = new FormData();
       form.append('file', file);

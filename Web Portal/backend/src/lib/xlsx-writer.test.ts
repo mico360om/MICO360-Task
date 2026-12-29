@@ -126,3 +126,21 @@ describe('buildXlsx', () => {
     expect(files.get('xl/workbook.xml')).toContain(`<definedName name="_xlnm.Print_Titles" localSheetId="0">'Projects'!$1:$1</definedName>`);
   });
 });
+
+describe('drop-down lists (30 Dec 2026)', () => {
+  it('a column’s cells offer another sheet’s values, under that sheet’s own title and header', () => {
+    const files = unzip(
+      buildXlsx([
+        { name: 'Tasks', columns: [{ header: 'Status', choices: { sheet: 'My lists', column: 1, count: 3, strict: true } }, { header: 'Team', choices: { sheet: 'My lists', column: 0, count: 0 } }, { header: 'Tags', choices: { sheet: 'My lists', column: 0, count: 2 } }], rows: [['To Do', '', '']], choiceRows: 1000 },
+        { name: 'My lists', title: 'Lists', columns: [{ header: 'A' }, { header: 'B' }], rows: [['a', 'b']] },
+      ]),
+    );
+    const xml = files.get('xl/worksheets/sheet1.xml')!;
+    expect(xml).toContain('<dataValidations count="2">'); // an empty list gets none
+    expect(xml).toMatch(/type="list"[^>]*showErrorMessage="1"[^>]*sqref="A2:A1001"><formula1>'My lists'!\$B\$4:\$B\$6<\/formula1>/);
+    expect(xml).toMatch(/showErrorMessage="0"[^>]*sqref="C2:C1001"/);
+    // Excel refuses a sheet whose parts are out of order.
+    expect(xml.indexOf('<dataValidations')).toBeGreaterThan(xml.indexOf('</sheetData>'));
+    if (xml.includes('<pageMargins')) expect(xml.indexOf('<dataValidations')).toBeLessThan(xml.indexOf('<pageMargins'));
+  });
+});

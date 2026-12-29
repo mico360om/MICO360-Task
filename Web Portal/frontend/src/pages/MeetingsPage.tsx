@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { DownloadPdfButton } from '../components/ui/DownloadPdfButton';
+import { pagePdfApi } from '../api/page-pdfs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { meetingsApi, type Meeting, type MeetingStatus } from '../api/meetings';
 import { projectsApi } from '../api/projects';
@@ -204,14 +206,25 @@ export function MeetingsPage() {
               {t('Drafts ({count})', { count: draftCount })}
             </button>
           ) : null}
-          <Button onClick={() => setShowNew(true)} title={t('New meeting')} shortcut="new" className="ms-auto max-sm:px-3.5">
-            <span className="max-sm:hidden">{t('+ New meeting')}</span>
-            {/* On a phone only "+" shows; the button is still called "+ New meeting". */}
-            <span className="sm:hidden">
-              <span className="text-lg leading-none">+</span>
-              <span className="sr-only"> {t('New meeting')}</span>
-            </span>
-          </Button>
+          {/* 30 Dec 2026: the meetings shown (search, filters, order) as an Excel file. */}
+          <div className="ms-auto flex items-center gap-2">
+            <DownloadPdfButton
+              excel
+              compact
+              icon="file"
+              make={() => pagePdfApi(apiClient).meetingsExcel({ mine: scope === 'mine', ids: groups.flatMap((g) => g.items.map((m) => m.id)), filters: [...(scope === 'mine' ? [t('Organized by me')] : []), ...chips.map((c) => c.label)] })}
+              fallbackName="Meetings.xlsx"
+              disabled={!meetingsQ.isSuccess || visible.length === 0}
+            />
+            <Button onClick={() => setShowNew(true)} title={t('New meeting')} shortcut="new" className="max-sm:px-3.5">
+              <span className="max-sm:hidden">{t('+ New meeting')}</span>
+              {/* On a phone only "+" shows; the button is still called "+ New meeting". */}
+              <span className="sm:hidden">
+                <span className="text-lg leading-none">+</span>
+                <span className="sr-only"> {t('New meeting')}</span>
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
 

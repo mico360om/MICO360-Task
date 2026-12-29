@@ -57,6 +57,8 @@ export function pagePdfApi(client: ApiClient) {
     calendar: (ask: CalendarPdfAsk) => client.postBlob('/calendar.pdf', ask),
     projects: (ask: ProjectsPdfAsk) => client.postBlob('/projects/overview.pdf', ask),
     board: (ask: BoardPdfAsk) => client.postBlob('/board.pdf', ask),
+    /** The Meetings page's list as an Excel file (30 Dec 2026). */
+    meetingsExcel: (ask: { mine?: boolean; ids: string[]; filters: string[] }) => client.postBlob('/meetings/export.xlsx', ask),
     myTasks: (ask: MyTasksPdfAsk) => client.postBlob('/tasks/mine.pdf', ask),
   };
 }

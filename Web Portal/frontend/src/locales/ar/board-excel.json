@@ -1,0 +1,21 @@
+{
+  "Download the template": "تنزيل القالب",
+  "Export all tasks": "تصدير كل المهام",
+  "Export {count} ticked tasks": {
+    "zero": "تصدير المهام المحددة",
+    "one": "تصدير المهمة المحددة",
+    "two": "تصدير المهمتين المحددتين",
+    "few": "تصدير {count} مهام محددة",
+    "many": "تصدير {count} مهمة محددة",
+    "other": "تصدير {count} مهمة محددة"
+  },
+  "No new tasks in this file.": "لا توجد مهام جديدة في هذا الملف.",
+  "Import tasks from Excel": "استيراد المهام من Excel",
+  "Download the template. It has this project’s columns, categories and team, with two sample rows.": "نزّل القالب. يحتوي على أعمدة هذا المشروع وفئاته وفريقه، مع صفّين نموذجيين.",
+  "Fill it in, save it, then choose it here.": "املأه واحفظه، ثم اختره هنا.",
+  "A task with the same title as one already in the project is skipped. Nothing is saved until you choose Import.": "تُتخطى المهمة التي تحمل عنوان مهمة موجودة في المشروع. لا يُحفظ شيء حتى تختار الاستيراد.",
+  "Import undone: {items} taken off the board.": "تم التراجع عن الاستيراد: أُزيل من اللوحة {items}.",
+  "Changed your mind? You can undo this import for 24 hours, here or on the Import page.": "غيّرت رأيك؟ يمكنك التراجع عن هذا الاستيراد خلال 24 ساعة، هنا أو من صفحة الاستيراد.",
+  "The {items} it added are taken off the board. The project’s manager can restore them for 60 days.": "ستُزال من اللوحة {items} أضافها هذا الاستيراد. يمكن لمدير المشروع استعادتها خلال 60 يومًا.",
+  "Couldn’t make the Excel file: {reason}": "تعذّر إنشاء ملف Excel: {reason}"
+}

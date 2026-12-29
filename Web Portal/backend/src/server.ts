@@ -329,6 +329,7 @@ import { createSavedSearches } from './modules/search/saved-searches';
 import { createPrismaDecisions } from './modules/decisions/prisma-decisions';
 import { createBookmarks } from './modules/bookmarks/bookmarks';
 import { createStars } from './modules/stars/stars';
+import { createPrismaProjectTasksSource } from './modules/project-tasks-excel/project-tasks-source';
 import { createImportService } from './modules/imports/import-service';
 import { createRooms, type RoomNotice } from './modules/rooms/rooms';
 import { createRoomPictures } from './modules/rooms/room-pictures';
@@ -4458,6 +4459,8 @@ async function main(): Promise<void> {
       render: createProjectPdfRunner({ onError: (err) => logger.error('project PDF: could not be made', { err }) }),
       meetings: createPrismaProjectMeetingsSource(prisma).load,
     },
+    // Board Excel (30 Dec 2026): a project's import template and its task list.
+    projectTasksExcel: { source: createPrismaProjectTasksSource(prisma, companyTz) },
     // The Photos tab and its PDF: the ticked pictures at the size they are printed.
     projectPhotos: {
       source: createPrismaProjectPhotosSource(prisma),
@@ -4490,6 +4493,7 @@ async function main(): Promise<void> {
     imports: createImportService({
       prisma,
       timeZone: companyTz,
+      canViewProject: (userId, roles, projectId) => projectAccess.canViewProject(userId, roles, projectId),
       canManageProject: (userId, roles, projectId) => projectAuthz.canManageProject(userId, roles, projectId),
       eligibleAssignees: (projectId, userIds) => assigneeService.eligibleAssignees(projectId, userIds),
       createTask: (input) => taskService.createTask(input),

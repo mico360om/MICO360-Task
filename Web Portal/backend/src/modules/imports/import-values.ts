@@ -2,6 +2,8 @@
  * Excel/CSV import (3 Dec 2026): reading one cell's value — dates (day first, as written in Oman, and Excel's
  * own date numbers), priorities, lists, checklists and names. Problems come back in words for the preview.
  */
+import { exportT } from '../../lib/export-i18n';
+
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' | 'SUPER_URGENT';
 
 export type DayResult = { ok: true; day: string | null } | { ok: false; problem: string };
@@ -56,6 +58,19 @@ const PRIORITY_WORDS: Record<string, Priority> = {
   urgent: 'URGENT',
   critical: 'URGENT',
 };
+/** The Arabic words of a list exported by an Arabic account. */
+for (const [word, p] of [['Low', 'LOW'], ['Normal', 'NORMAL'], ['High', 'HIGH'], ['Urgent', 'URGENT'], ['Super Urgent', 'SUPER_URGENT']] as const) PRIORITY_WORDS[exportT('ar').t(word)] = p;
+
+export type HoursResult = { ok: true; hours: number | null } | { ok: false; problem: string };
+
+/** Estimated hours: a number from 0 to 100,000 (“4”, “7.5”, “4 h”); null when empty. */
+export function parseHours(input: string): HoursResult {
+  const raw = input.trim();
+  if (!raw) return { ok: true, hours: null };
+  const m = /^(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)?$/i.exec(raw.replace(/,(?=\d{3}(\D|$))/g, ''));
+  const hours = m ? Number(m[1]) : NaN;
+  return Number.isFinite(hours) && hours <= 100_000 ? { ok: true, hours } : { ok: false, problem: `“${raw}” isn’t a number of hours. Use a number such as 4 or 7.5.` };
+}
 
 /** A priority cell → the priority (empty: Normal), or null when it isn't one. */
 export function parsePriority(input: string): Priority | null {

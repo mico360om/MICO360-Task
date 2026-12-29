@@ -51,3 +51,11 @@ describe('import values (3 Dec 2026)', () => {
     expect(sameText('Pour slab', 'Pour slabs')).toBe(false);
   });
 });
+
+describe('estimated hours (30 Dec 2026)', () => {
+  it('a number of hours, or words about what is wrong', async () => {
+    const { parseHours } = await import('./import-values');
+    expect(['', ' 4 ', '7.5', '0'].map((s) => parseHours(s))).toEqual([{ ok: true, hours: null }, { ok: true, hours: 4 }, { ok: true, hours: 7.5 }, { ok: true, hours: 0 }]);
+    for (const bad of ['some', '-1', '100001', '1e3x', '=1+1']) expect(parseHours(bad).ok, bad).toBe(false);
+  });
+});

@@ -9,10 +9,17 @@ import { createPrismaAssigneeRepository, createPrismaTaskLookup } from '../../sr
 import { createProjectService } from '../../src/modules/projects/project-service';
 import { createPrismaPeopleLookup, createPrismaProjectRepository } from '../../src/modules/projects/prisma-project-repository';
 import { createProjectCompanies } from '../../src/modules/companies/project-companies';
+import { createProjectAccess } from '../../src/modules/projects/project-access';
 import { createProjectAuthz } from '../../src/modules/projects/project-authz';
 import { createPrismaProjectManagerLookup } from '../../src/modules/projects/prisma-member-repository';
 import { createUserService } from '../../src/modules/users/user-service';
 import { createPrismaUserRepository } from '../../src/modules/users/prisma-user-repository';
+import { SAMPLE_TITLES, suggestMatches } from '../../src/modules/imports/import-fields';
+import { readImportFile } from '../../src/modules/imports/import-read';
+import { SAMPLE_ROW, STARTS_LATER } from '../../src/modules/imports/import-service';
+import { SUPER_URGENT_WORDS } from '../../src/modules/tasks/task-service';
+import { projectTemplateFile, taskListFile } from '../../src/modules/project-tasks-excel/project-tasks-files';
+import { createPrismaProjectTasksSource } from '../../src/modules/project-tasks-excel/project-tasks-source';
 import { ConflictError, ForbiddenError, ValidationError } from '../../src/lib/http-errors';
 
 // Requires a running MySQL / MariaDB (TEST_DATABASE_URL) with migrations applied.
@@ -30,6 +37,7 @@ const projectService = createProjectService({
   companies: createProjectCompanies(prisma, { site: async () => ({ timeZone: TZ, weekStart: 0 }) }),
 });
 const authz = createProjectAuthz({ managers: createPrismaProjectManagerLookup(prisma) });
+const access = createProjectAccess({ projects: createPrismaProjectRepository(prisma), managers: createPrismaProjectManagerLookup(prisma) });
 const userService = createUserService({ users: createPrismaUserRepository(prisma) });
 
 let clock = new Date('2026-12-03T08:00:00.000Z');
@@ -43,6 +51,7 @@ const svc = createImportService({
   prisma,
   timeZone: TZ,
   now: () => clock,
+  canViewProject: (userId, roles, projectId) => access.canViewProject(userId, roles, projectId),
   canManageProject: (userId, roles, projectId) => authz.canManageProject(userId, roles, projectId),
   eligibleAssignees: (projectId, ids) => assignees.eligibleAssignees(projectId, ids),
   createTask: (input) => taskService.createTask(input),
@@ -226,9 +235,84 @@ describe('tasks import', () => {
     expect(again.batch).toMatchObject({ added: 0, skipped: 1 });
   });
 
-  it('only administrators and the people who run the project may import into it', async () => {
-    await expect(svc.preview(member, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(svc.run(member, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
+  it('an employee imports only into a project they belong to, and undoes only their own import', async () => {
+    const stranger: ImportActor = { id: outsider.id, roles: ['EMPLOYEE'] };
+    await expect(svc.preview(stranger, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(svc.run(stranger, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toBeInstanceOf(ForbiddenError);
+    const mine = await svc.run(member, tasksInput([['Mine', '', '', '', '', '', '']]));
+    const theirs = await svc.run(manager, tasksInput([['Theirs', '', '', '', '', '', '']]));
+    await expect(svc.undo(member, theirs.batch.id)).rejects.toThrow('not found');
+    expect(await svc.undo(member, mine.batch.id)).toMatchObject({ removed: 1 });
+    expect(await prisma.task.count({ where: { projectId: proj.p.id, deletedAt: null } })).toBe(1);
+    // Super Urgent stays with the people who run the project: said in the preview.
+    const urgent = tasksInput([['Hot', '', '', 'Super Urgent', '', '', '']]);
+    expect((await svc.preview(member, urgent)).rows[0]).toMatchObject({ status: 'problem', problems: [SUPER_URGENT_WORDS.set] });
+    expect((await svc.preview(manager, urgent)).counts.ready).toBe(1);
+    // Taken off the project: no more importing, nor undoing.
+    const later = await svc.run(member, tasksInput([['Later', '', '', '', '', '', '']]));
+    await prisma.projectMember.deleteMany({ where: { projectId: proj.p.id, userId: member.id } });
+    await expect(svc.undo(member, later.batch.id)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it('start date, estimated hours and categories; the column each row goes to; sample rows are never imported', async () => {
+    const civil = await prisma.projectCategory.create({ data: { projectId: proj.p.id, name: 'Civil', nameKey: 'civil', color: 'blue' } });
+    const headers = ['Title', 'Start date', 'Due date', 'Estimated hours', 'Categories', 'Status'];
+    const input: ImportInput = { ...tasksInput([
+      ['Dig', '05/12/2026', '10/12/2026', '7.5', 'civil', 'In progress'],
+      ['Late start', '11/12/2026', '10/12/2026', 'some', 'Marine', ''],
+      [SAMPLE_TITLES[0], '', '', '', '', ''],
+      ['Sample: concrete cube test', '', '', '', '', 'Done'],
+    ], headers), matches: ['title', 'startDate', 'dueDate', 'estimatedHours', 'categories', 'status'] };
+    const p = await svc.preview(member, input);
+    expect(p.counts).toEqual({ ready: 2, skipped: 1, problems: 1 });
+    expect(p.columns!.map((c) => c.name)).toEqual(['To do', 'In progress', 'Done']);
+    expect(p.rows[0]).toMatchObject({ columnId: p.columns![1]!.id, warnings: [STARTS_LATER] });
+    expect(p.rows[1]!.problems).toEqual(['The start date must be on or before the due date.', '“some” isn’t a number of hours. Use a number such as 4 or 7.5.', '“Marine” isn’t one of this project’s categories (Civil).']);
+    expect(p.rows[2]).toMatchObject({ status: 'skipped', reason: SAMPLE_ROW });
+    const res = await svc.run(member, input);
+    expect(res.rows[0]).toMatchObject({ status: 'added', columnId: p.columns![1]!.id });
+    const dig = await prisma.task.findFirstOrThrow({ where: { projectId: proj.p.id, title: 'Dig' }, include: { categories: true } });
+    expect(dig.startDate!.toISOString()).toBe('2026-12-05T00:00:00.000Z');
+    expect(dig.estimatedHours).toBe(7.5);
+    expect(dig.categories.map((c) => c.categoryId)).toEqual([civil.id]);
+    await prisma.project.update({ where: { id: proj.p.id }, data: { requireCategory: true } });
+    expect((await svc.preview(member, tasksInput([['No category', '', '', '', '', '', '']]))).rows[0]!.problems).toEqual(['This project asks for a category on every task.']);
+  });
+
+  it('the project template and the exported list come back through the import', async () => {
+    await prisma.projectTaskField.create({ data: { projectId: proj.p.id, name: 'Cost', nameKey: 'cost', type: 'MONEY', currency: 'OMR' } });
+    const source = createPrismaProjectTasksSource(prisma, TZ, () => clock);
+    const project = (await source.project(proj.p.id))!;
+    const lists = await source.templateLists(proj.p.id);
+    expect(lists.team).toContain(`${memberUser.firstName} ${memberUser.lastName}`);
+    const template = readImportFile(projectTemplateFile({ ...project, ...lists }, { now: clock, timeZone: TZ }).body, 't.xlsx');
+    const send = (f: ReturnType<typeof readImportFile>, projectId = proj.p.id): ImportInput => ({ kind: 'tasks', projectId, fileName: 'imp-x.xlsx', headers: f.headers, matches: suggestMatches('tasks', f.headers), rows: f.rows });
+    expect((await svc.preview(member, send(template))).counts).toEqual({ ready: 0, skipped: 2, problems: 0 });
+
+    await svc.run(manager, { ...tasksInput([['=1+1', 'High', '31/12/2026', '1250.5', 'One\nTwo', 'Done']], ['Title', 'Priority', 'Due date', 'Cost', 'Checklist', 'Status']), matches: ['title', 'priority', 'dueDate', null, 'checklist', 'status'] });
+    await svc.run(manager, tasksInput([['Second', '', '', '', '', '', '']]));
+    const gone = await w.task(proj.p.id, proj.p.code, proj.todo.id, manager.id, { title: 'Archived one' });
+    await prisma.task.update({ where: { id: gone.id }, data: { archivedAt: clock } });
+    const { rows, total } = await source.tasks(proj.p.id, 100);
+    expect([rows.map((r) => r.title), total]).toEqual([['Second', '=1+1'], 2]);
+    expect((await source.tasks(proj.p.id, 100, [gone.id])).rows).toEqual([]);
+    const other = await w.project(manager.id, [manager.id]);
+    await prisma.projectCompany.create({ data: { projectId: other.p.id, companyId: contoso.id } });
+    await prisma.project.update({ where: { id: other.p.id }, data: { mainCompanyId: contoso.id } });
+    for (const lang of ['en', 'ar'] as const) {
+      const read = readImportFile(taskListFile(project, rows, { lang, now: clock, timeZone: TZ, selected: false, total }).body, 'list.xlsx');
+      expect((await svc.preview(member, send(read))).counts).toEqual({ ready: 0, skipped: 2, problems: 0 });
+      const there = await svc.preview(manager, { ...send(read, other.p.id) });
+      expect([lang, there.rows.map((r) => r.problems ?? r.status)]).toEqual([lang, ['ready', 'ready']]);
+    }
+    await prisma.projectTaskField.create({ data: { projectId: other.p.id, name: 'Cost', nameKey: 'cost', type: 'MONEY', currency: 'OMR' } });
+    const read = readImportFile(taskListFile(project, rows, { lang: 'ar', now: clock, timeZone: TZ, selected: false, total }).body, 'list.xlsx');
+    await svc.run(manager, send(read, other.p.id));
+    const copy = await prisma.task.findFirstOrThrow({ where: { projectId: other.p.id, title: '=1+1' }, include: { checklist: true, fieldValues: true } });
+    expect([copy.priority, copy.dueDate!.toISOString().slice(0, 10), copy.checklist.map((c) => c.text), copy.fieldValues[0]!.value, copy.progress]).toEqual(['HIGH', '2026-12-31', ['One', 'Two'], '1250.500', 100]);
+  });
+
+  it('nobody imports into an archived project; an administrator imports anywhere', async () => {
     expect((await svc.preview(admin, tasksInput([['A', '', '', '', '', '', '']]))).counts.ready).toBe(1);
     await prisma.project.update({ where: { id: proj.p.id }, data: { status: 'ARCHIVED' } });
     await expect(svc.preview(admin, tasksInput([['A', '', '', '', '', '', '']]))).rejects.toThrow('This project is archived');

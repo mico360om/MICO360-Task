@@ -48,7 +48,7 @@ import * as rev11 from './starter-rev11';
  * 18 (26 Dec 2026): the eleven lessons that kept an older pasted link show the new videos too (NEW_VIDEOS_REVISION).
  * 19 (27 Dec 2026): company Managers build and send management reports (words only).
  */
-export const STARTER_REVISION = 19;
+export const STARTER_REVISION = 20;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -850,8 +850,14 @@ const projects: StarterLesson[] = [
     kind: 'GUIDE',
     title: 'Import from Excel or CSV',
     minutes: 4,
-    body: '<p>Add many tasks at once from a spreadsheet. The people who run a project import its tasks; administrators can also import projects, users and guest contacts.</p>',
+    body: '<p>Add many tasks at once from a spreadsheet. Everyone on a project can import tasks into it from its board; administrators can also import projects, users and guest contacts.</p>',
     steps: [
+      {
+        title: 'From the project’s board',
+        body: '<p>On the <strong>Kanban Board</strong>, open one project and click <strong>Excel</strong>. <strong>Download the template</strong>, fill it in, then <strong>Import tasks</strong>: you see each task’s column before anything is saved. <strong>Export all tasks</strong> saves the project’s tasks; tick some to export only those.</p>',
+        image: 'projects-import-board.webp',
+        alt: 'The Kanban Board of one project with the Excel menu open: Import tasks, Download the template and Export all tasks.',
+      },
       {
         title: 'Start the import',
         body: '<p>On a project’s page, click <strong>Import tasks</strong>. (Administrators: <strong>Import projects</strong> is on the Projects page, <strong>Import users</strong> in User Management and <strong>Import guests</strong> in Guest contacts.) Choose your file, or start from the <strong>Excel template</strong> or <strong>CSV template</strong>.</p>',

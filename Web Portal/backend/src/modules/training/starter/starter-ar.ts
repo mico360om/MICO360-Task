@@ -530,8 +530,14 @@ export const STARTER_AR: Record<string, string> = {
     "<p>انقر <strong>إنشاء المشروع</strong>. إذا لم تكن مسؤول نظام، تنضم إلى الفريق بصفة مدير، لتواصل إدارته.</p>",
   "Import from Excel or CSV":
     "الاستيراد من Excel أو CSV",
-  "<p>Add many tasks at once from a spreadsheet. The people who run a project import its tasks; administrators can also import projects, users and guest contacts.</p>":
-    "<p>أضف مهامَّ كثيرة دفعة واحدة من جدول بيانات. يستورد القائمون على المشروع مهامه؛ ويمكن لمسؤولي النظام أيضًا استيراد المشاريع والمستخدمين وجهات اتصال الضيوف.</p>",
+  "<p>Add many tasks at once from a spreadsheet. Everyone on a project can import tasks into it from its board; administrators can also import projects, users and guest contacts.</p>":
+    "<p>أضف مهامَّ كثيرة دفعة واحدة من جدول بيانات. يمكن لكل من في المشروع استيراد المهام إليه من لوحته؛ ويمكن لمسؤولي النظام أيضًا استيراد المشاريع والمستخدمين وجهات اتصال الضيوف.</p>",
+  "From the project’s board":
+    "من لوحة المشروع",
+  "<p>On the <strong>Kanban Board</strong>, open one project and click <strong>Excel</strong>. <strong>Download the template</strong>, fill it in, then <strong>Import tasks</strong>: you see each task’s column before anything is saved. <strong>Export all tasks</strong> saves the project’s tasks; tick some to export only those.</p>":
+    "<p>في <strong>لوحة المهام</strong>، افتح مشروعًا واحدًا وانقر <strong>Excel</strong>. اختر <strong>تنزيل القالب</strong> واملأه، ثم <strong>استيراد مهام</strong>: ترى عمود كل مهمة قبل حفظ أي شيء. ويحفظ <strong>تصدير كل المهام</strong> مهام المشروع؛ حدّد بعضها لتصديرها وحدها.</p>",
+  "The Kanban Board of one project with the Excel menu open: Import tasks, Download the template and Export all tasks.":
+    "لوحة المهام لمشروع واحد وقائمة Excel مفتوحة: استيراد مهام، وتنزيل القالب، وتصدير كل المهام.",
   "Start the import":
     "ابدأ الاستيراد",
   "<p>On a project’s page, click <strong>Import tasks</strong>. (Administrators: <strong>Import projects</strong> is on the Projects page, <strong>Import users</strong> in User Management and <strong>Import guests</strong> in Guest contacts.) Choose your file, or start from the <strong>Excel template</strong> or <strong>CSV template</strong>.</p>":

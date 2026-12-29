@@ -3,8 +3,10 @@ import { z } from 'zod';
 import type { AuthGuard } from '../auth/auth-guard';
 import type { PickOf } from '../companies/company-pick';
 import { NotFoundError, ValidationError } from '../../lib/http-errors';
-import { IMPORT_FIELDS, IMPORT_KINDS, suggestMatches, type ImportKind } from './import-fields';
-import { ImportFileError, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, readImportFile } from './import-read';
+import { IMPORT_FIELDS, IMPORT_KINDS, suggestMatches, listOnlyColumns, type ImportKind } from './import-fields';
+import { translateText } from '../../lib/server-i18n';
+import { ImportFileError, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, readImportFile, type ImportRow } from './import-read';
+import { parseDay } from './import-values';
 import { problemRowsFile, templateFile, type ImportDownload } from './import-files';
 import { requestLang } from '../../lib/export-i18n';
 import type { ImportActor, ImportInput, ImportService } from './import-service';
@@ -17,7 +19,7 @@ import type { ImportActor, ImportInput, ImportService } from './import-service';
  *   POST /imports/problems                             the rows with problems → .xlsx to fix
  *   GET  /imports/batches                              the person's own imports (30 days)
  *   POST /imports/batches/:id/undo                     Undo this import (24 hours)
- *   POST /projects/:id/imports/tasks[/preview]  tasks: administrators and whoever runs the project
+ *   POST /projects/:id/imports/tasks[/preview]  tasks: anyone who can open the project
  *   POST /imports/:kind[/preview]                      users, guests, projects: administrators
  */
 export interface ImportRouteDeps {
@@ -54,6 +56,26 @@ function sendFile(reply: FastifyReply, file: ImportDownload) {
     .header('Content-Disposition', `attachment; filename="${file.fileName}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`)
     .header('Cache-Control', 'no-store')
     .send(file.body);
+}
+
+/** Excel keeps a date as a number (46387): shown, and written back in "the rows with problems", as the day it is. */
+function datesInWords(rows: ImportRow[], matches: Array<string | null>): ImportRow[] {
+  const at = matches.flatMap((m, i) => (m === 'startDate' || m === 'dueDate' ? [i] : []));
+  if (!at.length) return rows;
+  return rows.map((r) => ({
+    ...r,
+    cells: r.cells.map((c, i) => {
+      if (!at.includes(i) || !/^\d{5}$/.test(c)) return c;
+      const day = parseDay(c);
+      return day.ok && day.day ? day.day : c;
+    }),
+  }));
+}
+
+interface RowTexts {
+  reason?: string;
+  problems?: string[];
+  warnings?: string[];
 }
 
 export async function registerImportRoutes(app: FastifyInstance, deps: ImportRouteDeps): Promise<void> {
@@ -106,7 +128,8 @@ export async function registerImportRoutes(app: FastifyInstance, deps: ImportRou
     try {
       const read = readImportFile(buf, file.filename);
       const fields = IMPORT_FIELDS[kind].map((f) => ({ key: f.key, label: f.label, required: f.required === true, hint: f.hint }));
-      return { data: { fileName: file.filename, headers: read.headers, rows: read.rows, matches: suggestMatches(kind, read.headers), fields } };
+      const matches = suggestMatches(kind, read.headers);
+      return { data: { fileName: file.filename, headers: read.headers, rows: datesInWords(read.rows, matches), matches, fields, ...(kind === 'tasks' ? { listOnly: listOnlyColumns(read.headers) } : {}) } };
     } catch (err) {
       if (err instanceof ImportFileError) throw new ValidationError(err.message);
       throw err;
@@ -124,14 +147,22 @@ export async function registerImportRoutes(app: FastifyInstance, deps: ImportRou
     return { data: await service.undo(await actorOf(req), batchId) };
   });
 
+  /** Tasks: what each row is told, in the person's language (a team member's import may be read in Arabic). */
+  async function inWords<T extends { rows: RowTexts[] }>(req: FastifyRequest, out: T): Promise<T> {
+    const lang = await requestLang(req);
+    if (lang === 'en') return out;
+    const say = (s: string) => translateText(s, lang);
+    return { ...out, rows: out.rows.map((r) => ({ ...r, ...(r.reason ? { reason: say(r.reason) } : {}), ...(r.problems ? { problems: r.problems.map(say) } : {}), ...(r.warnings ? { warnings: r.warnings.map(say) } : {}) })) };
+  }
+
   app.post('/projects/:id/imports/tasks/preview', { ...signedIn, bodyLimit: BODY_LIMIT }, async (req) => {
     const projectId = id.parse((req.params as { id: string }).id);
-    return { data: await service.preview(await actorOf(req), inputOf('tasks', req, { projectId })) };
+    return { data: await inWords(req, await service.preview(await actorOf(req), inputOf('tasks', req, { projectId }))) };
   });
 
   app.post('/projects/:id/imports/tasks', { ...signedIn, bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const projectId = id.parse((req.params as { id: string }).id);
-    const out = await service.run(await actorOf(req), inputOf('tasks', req, { projectId }));
+    const out = await inWords(req, await service.run(await actorOf(req), inputOf('tasks', req, { projectId })));
     return reply.status(201).send({ data: out });
   });
 

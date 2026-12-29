@@ -8,7 +8,7 @@ describe('import files (3 Dec 2026)', () => {
     const t = templateFile('tasks', 'xlsx');
     expect(t.fileName).toBe('MICO360 tasks import template.xlsx');
     const read = readImportFile(t.body, t.fileName);
-    expect(read.headers).toEqual(['Title', 'Description', 'Assignees', 'Due date', 'Priority', 'Status', 'Tags', 'Checklist']);
+    expect(read.headers).toEqual(['Title', 'Description', 'Assignees', 'Due date', 'Priority', 'Status', 'Tags', 'Checklist', 'Start date', 'Estimated hours', 'Categories']);
     expect(read.rows).toHaveLength(1);
     expect(read.rows[0]!.cells[0]).toBe('Inspect the Northwind site fence');
     expect(read.rows[0]!.cells[3]).toBe('2026-12-31');

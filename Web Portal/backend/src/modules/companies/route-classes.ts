@@ -852,6 +852,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /projects/overview.pdf': 'list',
   'POST /board.pdf': 'list',
   'POST /tasks/mine.pdf': 'list',
+  'POST /meetings/export.xlsx': 'list',
   // 1.25.0 Bookmarks: the person's own list (follows the pick), one task's ids and a new bookmark (the task or
   // comment checked by canViewTask), and their own rows.
   'GET /bookmarks': 'list',
@@ -868,7 +869,7 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'PUT /starred/tasks/:id': 'object',
   'DELETE /starred/tasks/:id': 'object',
   // Excel/CSV import (3 Dec 2026): the templates are static (no data); reading a file, the problem rows file,
-  // the person's own imports and Undo are their own; tasks go into one project (canManageProject); users,
+  // the person's own imports and Undo are their own; tasks go into one project the person sees (canViewProject, never a client); users,
   // guests and projects are administrators'.
   'GET /imports/templates/:kind': 'shared',
   'POST /imports/read': 'own',
@@ -877,6 +878,9 @@ export const ROUTE_CLASSES: Readonly<Record<string, RouteClass>> = {
   'POST /imports/batches/:id/undo': 'own',
   'POST /projects/:id/imports/tasks/preview': 'object',
   'POST /projects/:id/imports/tasks': 'object',
+  // Board Excel (30 Dec 2026): a project's own template and its task list, for whoever can open the project.
+  'GET /projects/:id/imports/tasks/template.xlsx': 'object',
+  'POST /projects/:id/tasks/export.xlsx': 'object',
   'POST /imports/:kind/preview': 'admin',
   'POST /imports/:kind': 'admin',
   // 1.28 Your devices: the person's own sign-ins (Settings → Security), and a person's for administrators

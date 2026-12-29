@@ -80,3 +80,7 @@ Updating existing tasks, comments, attachments and repeating rules in the file, 
 Server and website tests, both databases, a real browser run (template, fill in, preview, import, second open board refreshes, undo, export all and selected), files opened by an independent reader, English and Arabic, phone to wide screens, and accessibility. Then the full test run. Publishing needs your separate yes.
 
 The Learning Hub lesson about importing also gets the new steps.
+
+## Added 30 December: Meetings page
+
+The Meetings page also gets **Export to Excel**. The file holds the meetings the page shows, in its order, with its search, filters, sorting and "My meetings". The server checks again that the person may see each meeting.

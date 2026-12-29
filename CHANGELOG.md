@@ -14,6 +14,16 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### New features
+- **Excel on each project’s board:** open one project on the Kanban Board and press Excel. Download a template made for that project (its own columns, priorities, categories, team and extra fields, with two sample rows), fill it in and import the tasks. Before anything is saved you see which board column each task goes to, which tasks are already there and what is wrong with the others. An import can be undone for 24 hours.
+- **Everyone on a project can import tasks into it,** and undo their own import. Super Urgent and approvals keep their rules, and nobody can delete other tasks this way.
+- **Export a project’s tasks to Excel:** all of them, or only the ticked ones, with the people, priorities, dates, status, categories, checklist and the project’s own fields. The file can be imported into another project.
+- **Export meetings to Excel:** the Meetings page saves the meetings it shows, with your search, filters and order.
+
+### Improvements
+- Importing tasks now also reads the start date, estimated hours and categories. When a project asks for a category on every task, rows without one are shown as problems.
+- What an import says about each row is now in Arabic for people who use the site in Arabic, and dates in the “rows with problems” file are shown as dates.
+
 ## [1.59.0] - 2026-12-29
 
 ### New features

@@ -15,6 +15,8 @@ import { buildCalendarPdf, type CalendarDayAsk, type CalendarRangeWire, type Mee
 import { buildProjectsPdf, type ProjectOverviewWire } from './projects-pdf';
 import { buildBoardPdf, type BoardColumnAsk, type ColumnWire } from './board-pdf';
 import { buildMyTasksPdf, type MyTasksGroupAsk } from './my-tasks-pdf';
+import { buildMeetingsXlsx, type MeetingListWire } from './meetings-xlsx';
+import { XLSX_CONTENT_TYPE } from '../../lib/xlsx-writer';
 import type { ProjectRef, TaskWire } from './task-wire';
 
 export interface PagePdfRouteDeps {
@@ -104,6 +106,7 @@ const boardBody = z
     filters: words,
   })
   .refine((b) => !(b.date && b.month), 'Ask for a day or a month, not both.');
+const meetingsBody = z.object({ mine: z.boolean().optional(), ids: z.array(idText).max(10000), filters: words });
 const myTasksBody = z.object({ groups: z.array(z.object({ label: z.string().max(80), ids: z.array(idText).max(10000) })).max(10), filters: words });
 
 /**
@@ -124,8 +127,8 @@ export async function registerPagePdfRoutes(app: FastifyInstance, deps: PagePdfR
   const now = () => deps.now?.() ?? new Date();
   const prefix = app.prefix;
 
-  const limit = (req: FastifyRequest) => {
-    if (!allow(req.user!.id)) throw new HttpError('Too many PDFs in a minute. Please wait a moment and try again.', 'RATE_LIMITED', 429);
+  const limit = (req: FastifyRequest, message = 'Too many PDFs in a minute. Please wait a moment and try again.') => {
+    if (!allow(req.user!.id)) throw new HttpError(message, 'RATE_LIMITED', 429);
   };
 
   /** The page's own data route, asked as this person (their session and picked company). Its refusal is ours. */
@@ -274,6 +277,34 @@ export async function registerPagePdfRoutes(app: FastifyInstance, deps: PagePdfR
     const pdf = buildMyTasksPdf(tasks, body.groups as MyTasksGroupAsk[], { projects, filters: cleanFilterWords(body.filters), today: today(), timeZone: deps.timeZone }, await meta(req, null));
     return send(reply, 'My Tasks', pdf);
   });
+
+  // ── Meetings, as an Excel file (30 Dec 2026) ─────────────────────────────
+  app.post('/meetings/export.xlsx', big, async (req, reply) => {
+    const body = parse(meetingsBody, req.body, 'Say which meetings to export.');
+    limit(req, 'Too many Excel files in a minute. Please wait a moment and try again.');
+    const list = await read<MeetingListWire[]>(req, `/meetings${qs({ mine: body.mine ? 'true' : undefined })}`);
+    const held = new Map((Array.isArray(list) ? list : []).map((m) => [m.id, m]));
+    const shown = [...new Set(body.ids)].flatMap((id) => held.get(id) ?? []);
+    const [projects, people, { generatedBy, lang }] = await Promise.all([
+      projectsFor(req, shown.flatMap((m) => m.projectId ?? [])),
+      read<PersonWire[]>(req, '/users/directory').catch(() => [] as PersonWire[]),
+      meta(req, null),
+    ]);
+    const names = new Map((Array.isArray(people) ? people : []).map((p) => [p.id, `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.username || '']));
+    const file = buildMeetingsXlsx(shown, { lang, now: now(), timeZone: deps.timeZone, by: generatedBy, filters: cleanFilterWords(body.filters), projectName: (id) => projects.get(id)?.name ?? null, personName: (id) => names.get(id) ?? null });
+    return reply
+      .header('Content-Type', XLSX_CONTENT_TYPE)
+      .header('Content-Disposition', `attachment; filename="${pagePdfFileName('Meetings', today()).replace(/\.pdf$/, '.xlsx')}"`)
+      .header('Cache-Control', 'no-store')
+      .send(file);
+  });
+}
+
+interface PersonWire {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+  username?: string;
 }
 
 /** The one project a Projects PDF shows (its brand), only when the overview holds it for this person; else none. */

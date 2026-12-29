@@ -10,10 +10,11 @@ import AR_A from '../locales/ar/f-exports-a.json';
 import AR_B from '../locales/ar/f-exports-b.json';
 import AR_PROJECT from '../locales/ar/f-exports-project.json';
 import AR_PHOTOS from '../locales/ar/f-exports-photos.json';
+import AR_EXCEL from '../locales/ar/f-exports-excel.json';
 import AR_TRACKING from '../locales/ar/j-tracking.json';
 
 /** The Arabic words, from the lane's catalog files (one per group of exports). */
-const AR_EXPORTS = { ...AR_TRACKING, ...AR_PHOTOS, ...AR_PROJECT, ...AR_B, ...AR_A, ...AR_MAIN } as Record<string, string | { other: string }>;
+const AR_EXPORTS = { ...AR_EXCEL, ...AR_TRACKING, ...AR_PHOTOS, ...AR_PROJECT, ...AR_B, ...AR_A, ...AR_MAIN } as Record<string, string | { other: string }>;
 
 export type { Lang };
 

@@ -231,6 +231,7 @@ import type { SiteAlerts } from './modules/site-alerts/site-alerts-service';
 import { registerDashboardRoutes } from './modules/dashboard/dashboard-routes';
 import { registerHealthRoutes } from './modules/project-health/health-routes';
 import { registerProjectExportRoutes, type ProjectExportRouteDeps } from './modules/project-export/project-export-routes';
+import { registerProjectTasksExcelRoutes, type ProjectTasksExcelRouteDeps } from './modules/project-tasks-excel/project-tasks-routes';
 import { registerProjectPhotosRoutes, type ProjectPhotosRouteDeps } from './modules/project-photos/project-photos-routes';
 import { registerAiProjectRoutes, type AiProjectsRouteDeps } from './modules/ai-projects/ai-projects-routes';
 import type { ProjectHealthService } from './modules/project-health/health-service';
@@ -487,6 +488,8 @@ export interface AppDeps extends AuthRouteDeps {
   /** Reads a task with everything its Excel / PDF export shows. */
   taskExportSource?: TaskExportSource;
   /** The whole project as a PDF (24 Dec 2026): GET /projects/:id/export.pdf. Absent: no such route. */
+  /** Board Excel (30 Dec 2026): a project's import template and its task list as .xlsx. */
+  projectTasksExcel?: Pick<ProjectTasksExcelRouteDeps, 'source' | 'filesPerMinute'>;
   projectExport?: Pick<ProjectExportRouteDeps, 'source' | 'tasks' | 'render' | 'meetings' | 'filesPerMinute'>;
   /** The project page's Photos tab and its PDF (27 Dec 2026). Absent: no such routes. */
   projectPhotos?: Pick<ProjectPhotosRouteDeps, 'source' | 'render' | 'fitPhoto' | 'filesPerMinute'>;
@@ -1240,6 +1243,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           pdfBrand: brands ? (projectId) => brands.project(projectId) : undefined,
           audit: deps.auditService,
         });
+      }
+      if (deps.projectTasksExcel && canViewProject) {
+        await registerProjectTasksExcelRoutes(api, { ...deps.projectTasksExcel, guard, canViewProject, userName: deps.reportNames ? (id) => deps.reportNames!.user(id) : undefined, timeZone: deps.appConfig?.timeZone ?? 'Asia/Muscat', audit: deps.auditService });
       }
       if (deps.projectPhotos && canViewProject) {
         await registerProjectPhotosRoutes(api, {

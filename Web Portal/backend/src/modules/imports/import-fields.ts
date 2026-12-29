@@ -3,6 +3,8 @@
  * names a column may have, a hint for the template and one example (demo names only: Contoso, Fabrikam,
  * Northwind). A file's headers are matched to fields by name; the person can change the matches.
  */
+import { exportT } from '../../lib/export-i18n';
+
 export const IMPORT_KINDS = ['tasks', 'users', 'guests', 'projects'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
 
@@ -34,6 +36,10 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: 'status', label: 'Status', aliases: ['column', 'stage', 'state', 'status column'], hint: 'One of the project’s columns, such as To Do or In Progress. Empty: the first column.', example: 'To Do' },
     { key: 'tags', label: 'Tags', aliases: ['tag', 'labels', 'label'], hint: 'Separated by commas.', example: 'Safety, Fabrikam' },
     { key: 'checklist', label: 'Checklist', aliases: ['checklist items', 'sub tasks', 'subtasks', 'steps'], hint: 'One item per line, or items separated by semicolons.', example: 'Walk the fence; Photograph damage; Order repairs' },
+    // Board Excel (30 Dec 2026).
+    { key: 'startDate', label: 'Start date', aliases: ['start', 'starts', 'begin'], hint: 'On or before the due date. Empty: the day it is imported.', example: '' },
+    { key: 'estimatedHours', label: 'Estimated hours', aliases: ['estimate', 'estimated time', 'hours'], hint: 'A number of hours, such as 4 or 7.5.', example: '4' },
+    { key: 'categories', label: 'Categories', aliases: ['category'], hint: 'The project’s own categories, separated by commas.', example: '' },
   ],
   users: [
     { key: 'firstName', label: 'First name', aliases: ['first', 'given name', 'forename'], hint: 'Required (or one Full name column).', example: 'Amal' },
@@ -67,6 +73,12 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
   ],
 };
 
+/**
+ * Board Excel: the project template's sample rows, by their exact titles — left in the file, they are skipped, never
+ * imported (a real task called “Sample …” still is).
+ */
+export const SAMPLE_TITLES = ['SAMPLE (delete this row): Inspect the Northwind site fence', 'SAMPLE (delete this row): Order paint for the Contoso office'] as const;
+
 /** A header as compared: lower case, letters and digits only. */
 export const headerKey = (s: string): string => s.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
@@ -79,7 +91,8 @@ export function suggestMatches(kind: ImportKind, headers: string[]): Array<strin
     if (!key) return null;
     for (const f of fields) {
       if (taken.has(f.key)) continue;
-      const names = byLabel ? [f.label, f.key] : f.aliases;
+      // A project's tasks exported by an Arabic account have Arabic column names (tasks only).
+      const names = byLabel ? [f.label, f.key, ...(kind === 'tasks' ? [exportT('ar').t(f.label)] : [])] : f.aliases;
       if (names.some((n) => headerKey(n) === key)) return f.key;
     }
     return null;
@@ -96,6 +109,15 @@ export function suggestMatches(kind: ImportKind, headers: string[]): Array<strin
     if (alias) taken.add(alias);
     return alias;
   });
+}
+
+/** The columns a project's exported task list adds that an import doesn't use (modules/project-tasks-excel writes them). */
+export const LIST_ONLY_HEADERS = ['Task number', 'Progress', 'Milestone', 'Overdue', 'Created by', 'Created on', 'Completed on', 'Last changed'] as const;
+
+/** Which of the file's columns are those: known and left out, so nobody is asked to match them. */
+export function listOnlyColumns(headers: string[]): boolean[] {
+  const known = new Set(LIST_ONLY_HEADERS.flatMap((h) => [headerKey(h), headerKey(exportT('ar').t(h))]));
+  return headers.map((h) => known.has(headerKey(h)));
 }
 
 /** The person's matches (one field key or null per column) → what is wrong with them, in words ([] = fine). */
