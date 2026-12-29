@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-29
+
 ### New features
 - **Learning Hub tracking:** Learning Hub → Reports now opens on “People and courses”: one row for each person and course, with the status (Not started, In progress, Completed, and Overdue), progress, lessons done and left, due date, last activity and last reminder. Filter by company, department, employee, course, status and dates, search, sort, or press a total at the top to see just those people. It refreshes by itself every 30 seconds. Administrators also find it in the Admin menu. Everyone sees the same people as before.
 - **One person’s courses:** press a name to see all their courses, with the lessons done and left by module.
