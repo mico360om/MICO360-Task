@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-30
+
 ### New features
 - **Excel on each project’s board:** open one project on the Kanban Board and press Excel. Download a template made for that project (its own columns, priorities, categories, team and extra fields, with two sample rows), fill it in and import the tasks. Before anything is saved you see which board column each task goes to, which tasks are already there and what is wrong with the others. An import can be undone for 24 hours.
 - **Everyone on a project can import tasks into it,** and undo their own import. Super Urgent and approvals keep their rules, and nobody can delete other tasks this way.
