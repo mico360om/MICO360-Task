@@ -95,6 +95,16 @@ export async function readMyProjectsOnly(db: Pick<PrismaClient, 'user'>, userId:
   return (await db.user.findUnique({ where: { id: userId }, select: { myProjectsOnly: true } }))?.myProjectsOnly === true;
 }
 
+/**
+ * The same, for work done without a signed-in viewer (the Good morning email; owner, 30 Dec 2026): what "Show my
+ * projects only" leaves of other people's work — their own projects while it is on, else everything ({}). As on the
+ * website it counts only for administrators and company Managers. Their OWN tasks and meetings never ask this.
+ */
+export async function ownProjectsOnlyWhere(db: Pick<PrismaClient, 'user'>, userId: string): Promise<Prisma.ProjectWhereInput> {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { myProjectsOnly: true, roles: { select: { role: { select: { name: true } } } } } });
+  return u?.myProjectsOnly && leadsCompaniesRoles(u.roles.map((r) => r.role.name)) ? ownTeamWhere(userId) : {};
+}
+
 /** People who share an active company with the viewer (the viewer included; callers leave them out). */
 export function colleagueWhere(viewerId: string): Prisma.UserWhereInput {
   return { companies: { some: { company: { status: 'ACTIVE', members: { some: { userId: viewerId } } } } } };

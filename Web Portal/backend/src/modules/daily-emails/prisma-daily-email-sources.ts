@@ -6,7 +6,7 @@ import { COUNTED_TASK as COUNTED_IN_FIGURES, NOT_ARCHIVED } from '../tasks/task-
 import { isWaitingTask } from '../tasks/scheduled-start';
 import type { DailyRecipient } from './daily-email-service';
 import { liveProjectWhere } from '../companies/project-archive';
-import { hasActiveCompany, sharedCompanyWhere } from '../companies/company-access';
+import { hasActiveCompany, ownProjectsOnlyWhere, sharedCompanyWhere } from '../companies/company-access';
 import { managedProjectsWhere } from '../projects/project-managers';
 import { STAFF_ONLY_WHERE } from '../clients/client-kind';
 import { healthReads } from '../project-health/prisma-health-source';
@@ -143,7 +143,8 @@ const MEETINGS_A_DAY = 60;
 /**
  * Who gets the daily email, and what is in it: the person's own tasks, their day's meetings and, for
  * people who run a project, its overdue and waiting tasks. Always within their companies, and never
- * archived projects. ("Show my projects only" doesn't apply to emails: lane S's ruling.)
+ * archived projects. "Show my projects only" (owner, 30 Dec 2026) narrows the parts about other people's
+ * work — Your projects, Overdue and waiting in your projects — never the person's own tasks and meetings.
  */
 export function createPrismaDailyEmailSources(prisma: PrismaClient) {
   // 1.23: client accounts never get the morning emails.
@@ -253,7 +254,7 @@ export function createPrismaDailyEmailSources(prisma: PrismaClient) {
           where: {
             ...OPEN_TASK,
             assignees: { none: { userId } },
-            project: liveProjectWhere({ deletedAt: null, status: { not: 'COMPLETED' }, AND: [managedProjectsWhere(userId), await companyScope(userId)] }),
+            project: liveProjectWhere({ deletedAt: null, status: { not: 'COMPLETED' }, AND: [managedProjectsWhere(userId), await companyScope(userId), await ownProjectsOnlyWhere(prisma, userId)] }),
             OR: [{ approvalRequestedAt: { not: null } }, { dueDate: { lt: new Date(now.getTime() + 864e5) } }],
           },
           select: { ...taskSelect, assignees: { select: { user: { select: nameSelect } } } },
@@ -297,7 +298,7 @@ export function createPrismaDailyEmailSources(prisma: PrismaClient) {
        */
       async projectFigures(userId: string, o: { now: Date; timeZone: string; companyTimeZone?: string }): Promise<DailyProjectFigures[]> {
         const projects = await prisma.project.findMany({
-          where: liveProjectWhere({ deletedAt: null, status: { not: 'COMPLETED' }, AND: [managedProjectsWhere(userId), await companyScope(userId)] }),
+          where: liveProjectWhere({ deletedAt: null, status: { not: 'COMPLETED' }, AND: [managedProjectsWhere(userId), await companyScope(userId), await ownProjectsOnlyWhere(prisma, userId)] }),
           select: { ...projectSelect, completionMode: true },
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
           take: PROJECTS_AT_MOST,
