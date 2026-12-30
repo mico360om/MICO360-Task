@@ -16,6 +16,7 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Bug fixes
 - **Good morning email:** with "Show my projects only" on, "Your projects", "Overdue and waiting in your projects" and the number of tasks waiting for your approval now cover only the projects you own, manage or are on the team of. Tasks assigned to you and meetings you are invited to still show, whatever the project.
+- **Dashboard, tasks to approve:** for Managers with "Show my projects only" on, My Priorities Today now lists only the approvals of their own projects, as My Tasks does.
 
 ## [1.60.0] - 2026-12-30
 

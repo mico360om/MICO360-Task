@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { dueDayKey, shiftDayKey, todayKey } from '../../lib/due-date';
+import { leadsCompaniesRoles } from '../auth/company-manager';
 import { LIVE_PROJECT_WHERE } from '../companies/company-access';
 import { managedVisibleWhere } from '../projects/project-managers';
 import type { ApprovalSource } from '../tasks/task-approval-routes';
@@ -267,7 +268,8 @@ export function createApprovalPrioritySource(deps: {
     async collect({ viewer, pick, timeZone }) {
       const rows = await deps.approvals.list(viewer);
       if (rows.length === 0) return [];
-      const picked = pick || isAdmin(viewer.roles) ? await deps.listProjectIds(viewer, pick) : null;
+      // As My Tasks' To approve list: an administrator's and a company Manager's follow "Show my projects only".
+      const picked = pick || leadsCompaniesRoles(viewer.roles) ? await deps.listProjectIds(viewer, pick) : null;
       const inPick = picked ? new Set(picked) : null;
       const kept = inPick ? rows.filter((r) => inPick.has(r.projectId)) : rows;
       if (kept.length === 0) return [];

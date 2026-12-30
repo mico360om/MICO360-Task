@@ -272,6 +272,32 @@ describe('approvals waiting for the person', () => {
       await prisma.task.update({ where: { id: waiting }, data: { deletedAt: new Date() } });
     }
   });
+
+  it('a company Manager: every project of their companies; with “Show my projects only” on, only the ones they’re on — as My Tasks lists them (owner, 30 Dec 2026)', async () => {
+    const { cat } = w.people;
+    const role = await prisma.role.upsert({ where: { name: 'MANAGER' }, update: {}, create: { name: 'MANAGER' } });
+    await prisma.userRole.create({ data: { userId: cat, roleId: role.id } });
+    const manager: Viewer = { id: cat, roles: ['MANAGER'] };
+    // cat is on PB's team, not on PAB's (a project of cat's companies).
+    const theirs = await task('WAITPBM', w.projects.PB, { assignees: [w.people.ben], waiting: true });
+    const other = await task('WAITPABM', w.projects.PAB, { assignees: [w.people.ana], waiting: true });
+    try {
+      const all = await list(manager);
+      expect([has(all, theirs), has(all, other)]).toEqual([true, true]);
+      await prisma.user.update({ where: { id: cat }, data: { myProjectsOnly: true } });
+      const mine = await list(manager);
+      expect([has(mine, theirs), has(mine, other)]).toEqual([true, false]);
+      // The shared world has one more waiting task (T.waitingLate), in a project cat is on.
+      const waiting = mine.items.filter((i) => i.kind === 'approval').map((i) => i.task!.id);
+      expect(waiting.sort()).toEqual([theirs, T.waitingLate].sort());
+      const page = (await app.get(manager, '/tasks/approvals')) as { tasks: { id: string }[] };
+      expect(page.tasks.map((t) => t.id).sort()).toEqual(waiting);
+    } finally {
+      await prisma.user.update({ where: { id: cat }, data: { myProjectsOnly: false } });
+      await prisma.userRole.deleteMany({ where: { userId: cat, roleId: role.id } });
+      await prisma.task.updateMany({ where: { id: { in: [theirs, other] } }, data: { deletedAt: new Date() } });
+    }
+  });
 });
 
 describe('meeting action items', () => {
