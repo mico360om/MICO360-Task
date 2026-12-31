@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.61.0] - 2026-12-31
+
 ### New features
 - **Project chat on the Kanban Board and the project page:** press Chat to talk with the project’s team without leaving the page. It is the same conversation as on the Chat page, with the full history, names, times, files and new messages as they arrive. You can keep moving cards and opening tasks behind it, minimise it, move it to the other side of the screen, or open it on the Chat page. On a phone it fills the screen.
 - The Chat button shows how many messages you have not read in that project, and the window follows when you change project on the board.
