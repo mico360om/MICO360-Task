@@ -5,6 +5,7 @@ import { chatApi, olderPageCursor, type ApiChatAttachment, type ApiMessage, type
 import { CHAT_INBOX_KEY, chatInboxQuery, refreshInboxSoon } from '../lib/chat-inbox-query';
 import { withConversationRead } from '../lib/chat-badge';
 import { projectsApi } from '../api/projects';
+import type { ProjectLook } from '../components/ProjectAvatar';
 import { usersApi } from '../api/users';
 import { ApiError, SessionChangedError } from '../lib/api-client';
 import { useAuthStore } from '../stores/auth-store';
@@ -42,6 +43,7 @@ import { MessageItem, type MessageActions } from '../components/chat/MessageItem
 import { MessageList } from '../components/chat/MessageList';
 import { SearchResults } from '../components/chat/SearchResults';
 import { ConnectionBanner, ConversationHeader, ImageViewer, MembersPanel, type MemberRow } from '../components/chat/parts';
+import { WindowHeader } from '../components/project-chat/WindowHeader';
 import { CloseIcon, HashIcon, MessageIcon, SearchIcon, UsersIcon } from '../components/chat/icons';
 import { fill } from '../components/i18n/fill';
 import { Icon } from '../components/meeting/kit';
@@ -125,9 +127,22 @@ export interface ChatPageProps {
   openConversationId?: string | null;
   /** Called once what was asked for has been opened, so the request is not repeated. */
   onOpened?: () => void;
+  /** 31 Dec 2026: shown in the project chat window (components/project-chat) — this project's channel only. */
+  inWindow?: ChatWindow;
 }
 
-export function ChatPage({ startDirectWith, openConversationId, onOpened }: ChatPageProps = {}) {
+export interface ChatWindow {
+  project: ProjectLook & { id: string };
+  /** Minimised: still here, but nobody is looking (nothing is marked read). */
+  away: boolean;
+  /** Absent on a phone, where the window is the whole screen. */
+  onMinimize?: () => void;
+  /** To the window's other bottom corner (absent on a phone). */
+  onMove?: () => void;
+  onClose: () => void;
+}
+
+export function ChatPage({ startDirectWith, openConversationId, onOpened, inWindow }: ChatPageProps = {}) {
   const lang = useLanguage();
   const me = useAuthStore((s) => s.user);
   const myId = me?.id ?? '';
@@ -136,7 +151,10 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   const online = usePresence();
   const isOnline = useCallback((userId?: string | null): boolean => !!userId && online.has(userId), [online]);
   const frameRef = useRef<HTMLDivElement>(null);
-  const frameOffset = useFrameOffset(frameRef);
+  const frameOffset = useFrameOffset(frameRef, !inWindow);
+  const away = inWindow?.away ?? false;
+  const awayRef = useRef(away);
+  awayRef.current = away;
 
   const projectsQ = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi(apiClient).list() });
   const inboxQ = useQuery(chatInboxQuery);
@@ -174,7 +192,9 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     (userId: string): string | null => (userId === myId ? me?.avatarUrl ?? null : people.get(userId)?.avatarUrl ?? authors[userId]?.avatarUrl ?? null),
     [people, authors, myId, me?.avatarUrl],
   );
-  const projectOf = useCallback((projectId?: string) => projects.find((p) => p.id === projectId), [projects]);
+  // In the window the page says which project it is (one opened by link may be missing from the list).
+  const windowProject = inWindow?.project;
+  const projectOf = useCallback((projectId?: string): (ProjectLook & { id: string }) | undefined => projects.find((p) => p.id === projectId) ?? (windowProject?.id === projectId ? windowProject : undefined), [projects, windowProject]);
 
   // ── What is open ──
   const [active, setActive] = useState<ActiveConversation | null>(null);
@@ -216,8 +236,8 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
 
   // The sound notifier stays quiet for the conversation open in front of you.
   useEffect(() => {
-    setViewingConversation(active?.id ?? null);
-  }, [active?.id]);
+    setViewingConversation(away ? null : active?.id ?? null);
+  }, [active?.id, away]);
   useEffect(() => () => setViewingConversation(null), []);
 
   useEffect(() => {
@@ -345,7 +365,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     void qc.invalidateQueries({ queryKey: ['chat'] });
     void qc.invalidateQueries({ queryKey: ['directory'] });
   };
-  const connection = useChatRealtime(projects.map((p) => p.id), onRealtime, refetchAfterReconnect);
+  const connection = useChatRealtime(windowProject ? [windowProject.id] : projects.map((p) => p.id), onRealtime, refetchAfterReconnect);
 
   // Presence changed: lastActiveAt moved server-side; refresh the directory for "last active" labels.
   useEffect(() => {
@@ -370,10 +390,10 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   }, []);
   const activeUnread = activeSummary?.unread ?? 0;
   useEffect(() => {
-    if (!active || !pageVisible || activeUnread === 0) return;
+    if (!active || !pageVisible || away || activeUnread === 0) return;
     const t = setTimeout(() => markRead(active.id), 800);
     return () => clearTimeout(t);
-  }, [active?.id, activeUnread, pageVisible, lastId]);
+  }, [active?.id, activeUnread, pageVisible, away, lastId]);
 
   // ── Opening conversations ──
   // 1.34.1 (review 7 Dec 2026, row 24): each opening (or going back to the list) is counted. A channel or
@@ -403,7 +423,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   }
 
   async function openChannel(projectId: string): Promise<string | null> {
-    const title = projects.find((p) => p.id === projectId)?.name ?? t('this channel');
+    const title = projectOf(projectId)?.name ?? t('this channel');
     setOpenError(null);
     setOpeningKey(`p-${projectId}`);
     const mine = (openCount.current += 1);
@@ -413,7 +433,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
       noteAuthors(writers);
       if (!latest()) return null;
       switchTo({ id: conversation.id, kind: 'PROJECT', projectId });
-      markRead(conversation.id);
+      if (!awayRef.current) markRead(conversation.id);
       return conversation.id;
     } catch (err) {
       if (!latest()) return null;
@@ -476,6 +496,15 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
     await openSummary(summary);
     setJump({ conversationId: m.conversationId, id: m.id });
   }
+
+  // The project chat window: its project's channel, and the next one when the board changes project.
+  const windowProjectId = windowProject?.id;
+  useEffect(() => {
+    if (!windowProjectId) return;
+    if (activeRef.current) backToList();
+    void openChannel(windowProjectId);
+    // Once per project: openChannel reads the current state itself.
+  }, [windowProjectId]);
 
   // Asked from outside (a person picked in the search): open once the names are loaded.
   const directoryReady = dirQ.isSuccess;
@@ -908,7 +937,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   // ── What the page shows ──
   const sections = useMemo(() => inboxSections({ inbox, projects, myId, nameOf: fullName, query }), [inbox, projects, myId, fullName, query, lang]);
   const activeKey = active ? (active.kind === 'PROJECT' ? `p-${active.projectId}` : `d-${active.id}`) : null;
-  const activeTitle = !active ? '' : active.kind === 'PROJECT' ? projects.find((p) => p.id === active.projectId)?.name ?? t('Project channel') : active.partnerId ? fullName(active.partnerId) : t('Direct message');
+  const activeTitle = !active ? '' : active.kind === 'PROJECT' ? projectOf(active.projectId)?.name ?? t('Project channel') : active.partnerId ? fullName(active.partnerId) : t('Direct message');
   const titleOf = useCallback((conversationId: string) => {
     const s = inbox.find((x) => x.conversation.id === conversationId);
     if (!s) return t('Conversation');
@@ -1005,16 +1034,16 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
   const waiting = pending.filter((p) => p.state === 'queued').length;
 
   return (
-    <div className="max-sm:-my-4 max-sm:mx-[-2.6316%]">
+    <div className={inWindow ? 'h-full' : 'max-sm:-my-4 max-sm:mx-[-2.6316%]'}>
       {/* On a phone an open conversation gets the whole screen: the list (with the page's heading)
           steps aside, and a hidden stand-in keeps the main heading for screen readers. */}
-      {showThread ? <h1 className="sr-only lg:hidden">{t('Chat')}</h1> : null}
+      {showThread && !inWindow ? <h1 className="sr-only lg:hidden">{t('Chat')}</h1> : null}
       <div
-        className="chat-frame grid overflow-hidden border-line bg-surface [--chat-top:56px] sm:rounded-2xl sm:border sm:shadow-soft sm:[--chat-top:88px] lg:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)] lg:[--chat-top:96px]"
+        className={inWindow ? 'grid h-full overflow-hidden bg-surface' : 'chat-frame grid overflow-hidden border-line bg-surface [--chat-top:56px] sm:rounded-2xl sm:border sm:shadow-soft sm:[--chat-top:88px] lg:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)] lg:[--chat-top:96px]'}
         ref={frameRef}
         style={frameOffset !== null ? ({ '--chat-top': `${frameOffset}px` } as React.CSSProperties) : undefined}
       >
-        <ChatSidebar
+        {inWindow ? null : <ChatSidebar
           hidden={showThread}
           sections={sections}
           activeKey={activeKey}
@@ -1044,20 +1073,29 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
           loadingInbox={inboxQ.isLoading}
           projectsError={projectsQ.isError ? () => void projectsQ.refetch() : null}
           inboxError={inboxQ.isError ? () => void inboxQ.refetch() : null}
-        />
+        />}
 
-        <section aria-label={active ? activeTitle : t('Conversation')} className={`relative min-h-0 min-w-0 flex-col bg-ground/40 ${showThread ? 'flex' : 'hidden lg:flex'}`}>
+        <section aria-label={active ? activeTitle : t('Conversation')} className={`relative min-h-0 min-w-0 flex-col bg-ground/40 ${showThread || inWindow ? 'flex' : 'hidden lg:flex'}`}>
+          {inWindow && !active ? (
+            <WindowHeader project={inWindow.project} onMinimize={inWindow.onMinimize} onClose={inWindow.onClose} openHref="/chat" />
+          ) : null}
           {!active ? (
             openError ? (
-              <div className="grid h-full place-items-center p-8 text-center">
+              <div className="grid min-h-0 flex-1 place-items-center p-8 text-center">
                 <div className="max-w-sm">
                   <p className="font-semibold text-ink">{t('This conversation couldn’t be opened')}</p>
                   <p role="alert" dir="auto" className="mt-2 text-sm text-danger">{openError}</p>
-                  <button type="button" onClick={backToList} className="mt-4 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-ground lg:hidden">
-                    {t('Back to conversations')}
-                  </button>
+                  {inWindow ? (
+                    <Button variant="secondary" onClick={() => void openChannel(inWindow.project.id)} className={`mt-4 ${TOUCH_TALL}`}>{t('Try again')}</Button>
+                  ) : (
+                    <button type="button" onClick={backToList} className="mt-4 rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-ground lg:hidden">
+                      {t('Back to conversations')}
+                    </button>
+                  )}
                 </div>
               </div>
+            ) : inWindow ? (
+              <p role="status" className="grid min-h-0 flex-1 place-items-center p-8 text-sm text-ink-2">{t('Opening the chat…')}</p>
             ) : (
               <div className="grid h-full place-items-center">
                 {/* Nothing yet at all: say so (there is nothing to pick) and offer the first step. */}
@@ -1110,7 +1148,22 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
             )
           ) : (
             <>
-              <ConversationHeader
+              {inWindow ? (
+                <WindowHeader
+                  project={projectOf(active.projectId) ?? inWindow.project}
+                  // Shorter than the Chat page's words: the window is narrow.
+                  subtitle={memberRows.length ? plural(memberRows.length, { one: '{count} person · {online} online', other: '{count} people · {online} online' }, { online: memberRows.filter((m) => m.online).length }) : undefined}
+                  prefs={activePrefs}
+                  openHref={`/chat?conversation=${encodeURIComponent(active.id)}`}
+                  onMinimize={inWindow.onMinimize}
+                  onMove={inWindow.onMove}
+                  onClose={inWindow.onClose}
+                  onSearch={() => { setSearchOpen(true); setConvQuery(''); }}
+                  onMembers={() => setMembersOpen(true)}
+                  onToggleMute={() => changeActivePrefs({ muted: !activePrefs.muted })}
+                  onToggleFavorite={() => changeActivePrefs({ favorite: !activePrefs.favorite })}
+                />
+              ) : <ConversationHeader
                 title={activeTitle}
                 kind={active.kind}
                 avatarUrl={active.partnerId ? avatarOf(active.partnerId) : null}
@@ -1127,7 +1180,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                 onToggleMute={() => changeActivePrefs({ muted: !activePrefs.muted })}
                 onToggleFavorite={() => changeActivePrefs({ favorite: !activePrefs.favorite })}
                 readOnly={activeReadOnly}
-              />
+              />}
               <ConnectionBanner status={connection} waiting={waiting} />
               {searchOpen ? (
                 <div className="relative z-20 flex-none border-b border-line bg-surface px-3 py-2 sm:px-4">
@@ -1205,6 +1258,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                     onFiles={sendFiles}
                     restore={restore?.conversationId === active.id ? restore : null}
                     readOnly={activeReadOnly}
+                    focusOnOpen={!!inWindow && !away}
                   />
                 </div>
                 {membersOpen ? (
@@ -1213,7 +1267,8 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
                     loading={active.kind === 'PROJECT' && membersQ.isLoading}
                     error={membersQ.isError}
                     onRetry={() => void membersQ.refetch()}
-                    onMessage={(id) => { setMembersOpen(false); void openDirect(id); }}
+                    overlay={!!inWindow}
+                    onMessage={inWindow ? undefined : (id) => { setMembersOpen(false); void openDirect(id); }}
                     onClose={() => setMembersOpen(false)}
                   />
                 ) : null}
@@ -1240,7 +1295,7 @@ export function ChatPage({ startDirectWith, openConversationId, onOpened }: Chat
 
       {toast ? (
         // Above the message box, so a notice never covers what you are typing.
-        <div className="pointer-events-none fixed inset-x-0 bottom-28 z-50 flex justify-center px-4">
+        <div className={`pointer-events-none inset-x-0 bottom-28 z-50 flex justify-center px-4 ${inWindow ? 'absolute' : 'fixed'}`}>
           <div
             role={toast.tone === 'error' ? 'alert' : 'status'}
             className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink shadow-lift ${toast.tone === 'error' ? 'border-danger/30' : 'border-line'}`}

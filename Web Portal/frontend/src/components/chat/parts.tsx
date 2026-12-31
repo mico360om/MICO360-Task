@@ -101,17 +101,20 @@ export interface MemberRow {
   me: boolean;
 }
 
-export function MembersPanel({ members, loading, error, onRetry, onMessage, onClose }: {
+export function MembersPanel({ members, loading, error, onRetry, onMessage, onClose, overlay = false }: {
   members: MemberRow[];
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  onMessage: (userId: string) => void;
+  /** Absent: no Message button (the project chat window holds one conversation). */
+  onMessage?: (userId: string) => void;
   onClose: () => void;
+  /** Always over the messages (a narrow window), never beside them. */
+  overlay?: boolean;
 }) {
   const online = members.filter((m) => m.online).length;
   return (
-    <aside aria-label={t('Members')} className="absolute inset-y-0 end-0 z-20 flex w-72 max-w-full flex-col border-s border-line bg-surface shadow-lift xl:static xl:z-auto xl:shadow-none">
+    <aside aria-label={t('Members')} className={`absolute inset-y-0 end-0 z-20 flex w-72 max-w-full flex-col border-s border-line bg-surface shadow-lift ${overlay ? '' : 'xl:static xl:z-auto xl:shadow-none'}`}>
       <div className="flex flex-none items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div>
           <h3 className="text-sm font-bold text-ink">{t('Members')}</h3>
@@ -135,7 +138,7 @@ export function MembersPanel({ members, loading, error, onRetry, onMessage, onCl
                   <p dir="auto" title={m.name} className="truncate text-sm font-medium text-ink">{m.me ? t('{name} (you)', { name: m.name }) : m.name}</p>
                   <p className={`truncate text-[11px] ${m.online ? 'text-success' : 'text-ink-2'}`}>{m.presence}</p>
                 </div>
-                {m.me ? null : (
+                {m.me || !onMessage ? null : (
                   <button type="button" onClick={() => onMessage(m.id)} aria-label={t('Message {name}', { name: m.name })} title={t('Message {name}', { name: m.name })} className="grid h-8 w-8 flex-none place-items-center rounded-lg text-ink-2 hover:bg-surface hover:text-brand">
                     <MessageIcon size={16} />
                   </button>

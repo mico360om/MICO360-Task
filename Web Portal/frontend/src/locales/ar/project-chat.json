@@ -1,0 +1,21 @@
+{
+  "Chat with everyone on this project": "تحدث مع كل فريق هذا المشروع",
+  "Chat: {name}": "المحادثة: {name}",
+  "Close chat": "إغلاق المحادثة",
+  "Minimise chat": "تصغير المحادثة",
+  "More chat options": "خيارات المحادثة الأخرى",
+  "Move to the other side": "نقل إلى الجهة الأخرى",
+  "Open in Chat": "فتح في صفحة المحادثات",
+  "Open the chat again": "إعادة فتح المحادثة",
+  "Opening the chat…": "جارٍ فتح المحادثة…",
+  "Project chat": "محادثة المشروع",
+  "Project chat, {count} unread messages": {
+    "zero": "محادثة المشروع، لا رسائل غير مقروءة",
+    "one": "محادثة المشروع، رسالة واحدة غير مقروءة",
+    "two": "محادثة المشروع، رسالتان غير مقروءتين",
+    "few": "محادثة المشروع، {count} رسائل غير مقروءة",
+    "many": "محادثة المشروع، {count} رسالة غير مقروءة",
+    "other": "محادثة المشروع، {count} رسالة غير مقروءة"
+  },
+  "Turn notifications on": "تشغيل الإشعارات"
+}

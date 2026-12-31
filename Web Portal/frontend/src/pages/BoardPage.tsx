@@ -12,6 +12,7 @@ import { buttonClass } from '../components/ui/Button';
 import { TOUCH_TALL } from '../lib/touch';
 import { SearchableSelect } from '../components/ui/SearchableSelect';
 import { useAuthStore } from '../stores/auth-store';
+import { ProjectChatButton } from '../components/project-chat/ProjectChat';
 import { projectOption } from '../components/project-option';
 import { useProjectsWith } from '../lib/useProjectsWith';
 import { projectReadOnly } from '../lib/project-archive';
@@ -150,6 +151,7 @@ export function BoardPage() {
                 ) : null}
                 {isAll ? <DepartmentFilter value={dept.value} onChange={dept.change} departments={dept.departments} /> : null}
                 {isAll ? <ProjectFilter projects={shownProjects} hidden={hiddenProjects} onChange={chooseHidden} /> : null}
+                {project ? <ProjectChatButton project={project} /> : null}
                 {boardActions}
               </>
             ) : undefined

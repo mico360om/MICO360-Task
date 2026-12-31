@@ -36,13 +36,15 @@ export interface ComposerProps {
   restore: { text: string; n: number } | null;
   /** companies: the conversation can't be written in — this note (the server's words) shows instead of the box. */
   readOnly?: { message: string } | null;
+  /** The project chat window: the cursor starts in the box (not on a phone or tablet, where the keyboard would cover the messages). */
+  focusOnOpen?: boolean;
 }
 
 /**
  * The message box. It grows with what you type, keeps an unsent draft for each conversation (also
  * across visits), and sends with Enter on a computer — Shift+Enter starts a new line.
  */
-export function Composer({ conversationId, placeholder, people, replyTo, onCancelReply, onSend, onFiles, restore, readOnly }: ComposerProps) {
+export function Composer({ conversationId, placeholder, people, replyTo, onCancelReply, onSend, onFiles, restore, readOnly, focusOnOpen }: ComposerProps) {
   // The draft is the signed-in person's own (batch 2): never another person's on the same browser.
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const [draft, setDraftState] = useState(() => loadDraft(userId, conversationId));
@@ -76,6 +78,10 @@ export function Composer({ conversationId, placeholder, people, replyTo, onCance
     box?.focus();
     box?.setSelectionRange(at, at);
   }, [draft]);
+
+  useEffect(() => {
+    if (focusOnOpen && !touchFirst()) boxRef.current?.focus({ preventScroll: true });
+  }, [focusOnOpen]);
 
   // Answering someone: the cursor goes to the box.
   useEffect(() => {
