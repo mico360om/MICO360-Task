@@ -71,6 +71,8 @@ const NOT_ON_THE_SCALE = new Set([
   // 1.23.8: the phone's menu and a tablet's unfolded menu, sliding in from the left (a side panel).
   'components/MenuDrawer.tsx',
   'components/chat/parts.tsx',
+  // Owner, 31 Dec 2026: the project chat, a floating window in the bottom corner that leaves the page usable (full screen on a phone).
+  'components/project-chat/ProjectChat.tsx',
   // 27 Dec 2026: a project's photo at its full size (a picture viewer, like the chat's).
   'components/project-photos/PhotoViewer.tsx',
   'components/management/ItemsSheet.tsx',
