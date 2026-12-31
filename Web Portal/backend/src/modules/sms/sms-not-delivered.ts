@@ -1,5 +1,6 @@
 import type { Lang } from '../../lib/i18n-core';
 import { translator } from '../../lib/server-i18n';
+import type { UrgentTaskDetails } from '../email/email-templates';
 import type { SmsRow } from './sms-store';
 
 /**
@@ -7,7 +8,8 @@ import type { SmsRow } from './sms-store';
  * within 10 minutes of the gateway taking it. Once per message (the sweep marks the row first):
  *   - a bell to the task's managers: the project's managers and whoever made the task Super Urgent — never the person
  *     the SMS was for, nor anyone inactive;
- *   - an email to the person with the same words as the SMS and the task's link. Ruling: sent even when the person
+ *   - an email to the person with the task's details (owner, 31 Dec 2026) and its link — only while they may open the
+ *     task; otherwise, or when the details can't be read, the same words as the SMS. Ruling: sent even when the person
  *     turned email notices off (it stands in for a Super Urgent SMS), but only to an active person with an address,
  *     and only when email is set up (otherwise skipped and logged).
  */
@@ -26,7 +28,13 @@ export interface SmsNotDeliveredDeps {
   projectManagerIds(projectId: string): Promise<string[]>;
   person(userId: string): Promise<{ name: string; email: string | null; active: boolean } | null>;
   notify(n: { userId: string; title: string; taskId: string }): Promise<void>;
-  email: { isConfigured(): boolean; send(to: string, params: { heading: string; message: string; actionLabel?: string; actionLink?: string }): Promise<void> };
+  /** The task's details for this person; null when they may no longer open it. */
+  details?(taskId: string, userId: string): Promise<UrgentTaskDetails | null>;
+  email: {
+    isConfigured(): boolean;
+    sendDetails?(to: string, params: { heading: string; task: UrgentTaskDetails; link: string }): Promise<void>;
+    send(to: string, params: { heading: string; message: string; actionLabel?: string; actionLink?: string }): Promise<void>;
+  };
   logger?: { info?(msg: string, meta?: Record<string, unknown>): void; warn?(msg: string, meta?: Record<string, unknown>): void };
   /**
    * Arabic version (Dec 2026): the person's language — the email's heading and button are in it (its message is the
@@ -59,8 +67,17 @@ export function createSmsNotDeliveredAlerts(deps: SmsNotDeliveredDeps) {
         deps.logger?.info?.('sms not delivered: email is not set up, no email sent', { id: row.id });
       } else {
         try {
+          const link = `${deps.appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(row.taskId)}`;
+          const details = await deps.details?.(row.taskId, row.userId).catch((err): null => {
+            deps.logger?.warn?.('sms not delivered: the task details could not be read', { id: row.id, err: String(err) });
+            return null;
+          });
+          if (details && deps.email.sendDetails) {
+            await deps.email.sendDetails(person.email, { heading: NOT_DELIVERED_WORDS.emailHeading, task: details, link });
+            return { told, emailed: true };
+          }
           const tr = translator(deps.langOf ? await deps.langOf(row.userId).catch((): Lang => 'en') : 'en');
-          await deps.email.send(person.email, { heading: tr.t(NOT_DELIVERED_WORDS.emailHeading), message: row.text, actionLabel: tr.t(NOT_DELIVERED_WORDS.openTask), actionLink: `${deps.appUrl.replace(/\/+$/, '')}/tasks/${encodeURIComponent(row.taskId)}` });
+          await deps.email.send(person.email, { heading: tr.t(NOT_DELIVERED_WORDS.emailHeading), message: row.text, actionLabel: tr.t(NOT_DELIVERED_WORDS.openTask), actionLink: link });
           emailed = true;
         } catch (err) {
           deps.logger?.warn?.('sms not delivered: the email failed', { id: row.id, err: String(err) });

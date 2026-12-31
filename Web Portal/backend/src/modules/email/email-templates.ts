@@ -1,6 +1,7 @@
 import { starterText } from '../training/starter/starter-locale';
-import { formatDay } from '../../lib/export-format';
-import { renderEmail, type Block, type EmailIdentity, type Tone } from './email-layout';
+import { formatDay, priorityLabel } from '../../lib/export-format';
+import { exportT } from '../../lib/export-i18n';
+import { escapeHtml, renderEmail, type Block, type EmailIdentity, type Tone } from './email-layout';
 import { resolveBrand, type Brand } from './brand';
 import type { Locale } from './i18n';
 import { translateParts, translateText, translator } from '../../lib/server-i18n';
@@ -474,6 +475,79 @@ export function taskReminderEmail(
   blocks.push({ kind: 'button', label: tr.t('Open task'), href: params.link });
   blocks.push(linkFallback(params.link, tr));
   return build(tr.t('Reminder from {name}: {title}', v, 'email'), tr.t('{key} {title}', v, 'email'), tr.t('Reminder from {name}', v, 'email'), blocks, opts);
+}
+
+/** The task in the "SMS didn't reach you" email; days as 'YYYY-MM-DD', the people's words as written. */
+export interface UrgentTaskDetails {
+  key: string;
+  title: string;
+  projectName: string | null;
+  /** The board column's own name. */
+  status: string | null;
+  priority: string;
+  startDay: string | null;
+  dueDay: string | null;
+  /** Days until it is due (below 0: late); null without a due day, or when the task is done. */
+  daysLeft: number | null;
+  progress: number;
+  assignees: string[];
+  projectManager: string | null;
+  createdBy: string | null;
+  checklist: { done: number; total: number };
+  attachments: number;
+  description: string | null;
+}
+
+/** More of a description than this stays in the task. */
+const DESCRIPTION_MAX = 1000;
+
+/**
+ * Owner (31 Dec 2026, "add the complete details on email"): a Super Urgent SMS that didn't reach the person, by email —
+ * the whole task instead of the SMS's one line: what is late or due, its people, dates, status and description.
+ */
+export function smsNotDeliveredEmail(params: { heading: string; task: UrgentTaskDetails; link: string }, opts?: TemplateOptions): EmailContent {
+  const tr = wordsOf(opts);
+  // The task's own words (Priority, Status…) are in the exports' catalog.
+  const words = exportT(tr.lang);
+  const x = params.task;
+  const v = { key: x.key, title: x.title };
+  const day = (d: string) => formatDay(d, { weekday: true }, tr.lang);
+  const late = x.daysLeft !== null && x.daysLeft < 0;
+  const rows: Array<[string, string]> = [
+    [tr.t('Task'), x.title],
+    [tr.t('Reference'), x.key],
+  ];
+  if (x.projectName) rows.push([tr.t('Project'), x.projectName]);
+  rows.push([words.t('Priority'), priorityLabel(x.priority, tr.lang)]);
+  if (x.status) rows.push([words.t('Status'), x.status]);
+  if (x.startDay) rows.push([words.t('Start date'), day(x.startDay)]);
+  rows.push([tr.t('Due'), x.dueDay ? day(x.dueDay) : words.t('No due date')]);
+  rows.push([words.t('Progress'), `${x.progress}%`]);
+  if (x.checklist.total > 0) rows.push([words.t('Checklist'), tr.t('{done} of {total} done', { done: x.checklist.done, total: x.checklist.total }, 'email')]);
+  if (x.assignees.length) rows.push([words.t('Assigned to'), x.assignees.join(tr.lang === 'en' ? ', ' : '، ')]);
+  if (x.projectManager) rows.push([tr.t('Project manager'), x.projectManager]);
+  if (x.createdBy) rows.push([words.t('Created by'), x.createdBy]);
+  if (x.attachments > 0) rows.push([words.t('Attachments'), String(x.attachments)]);
+  const blocks: Block[] = [{ kind: 'text', text: tr.t('We sent you an SMS about this Super Urgent task, but it didn’t reach your phone. Here are the details:') }];
+  if (x.daysLeft !== null && x.daysLeft <= 1) {
+    const text = late
+      ? tr.plural(-x.daysLeft!, { one: 'This task is {count} day overdue.', other: 'This task is {count} days overdue.' }, undefined, 'email')
+      : x.daysLeft === 0 ? tr.t('This task is due today.') : tr.t('This task is due tomorrow.');
+    blocks.push({ kind: 'callout', text, tone: late || x.daysLeft === 0 ? 'danger' : 'warning' });
+  }
+  blocks.push({ kind: 'details', rows });
+  const description = x.description?.trim();
+  if (description) {
+    const all = [...description];
+    const text = all.length > DESCRIPTION_MAX ? `${all.slice(0, DESCRIPTION_MAX).join('').trimEnd()}…` : description;
+    blocks.push({ kind: 'heading', text: words.t('Description') });
+    // Its own markup only to keep the line breaks.
+    const side = tr.lang === 'en' ? '' : ';text-align:right';
+    blocks.push({ kind: 'markup', html: `<p dir="auto" class="email-text" style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${resolveBrand(opts?.brand).colors.ink}${side}">${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>`, text });
+  }
+  blocks.push({ kind: 'button', label: tr.t('Open the task'), href: params.link });
+  blocks.push(linkFallback(params.link, tr));
+  return build(tr.t('SMS not delivered: {key} {title}', v, 'email'), tr.t('{key} {title}', v, 'email'), tr.t(params.heading), blocks, opts);
 }
 
 /**

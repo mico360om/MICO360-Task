@@ -19,6 +19,7 @@ import {
   rejectionEmail,
   reminderEmail,
   taskReminderEmail,
+  smsNotDeliveredEmail,
   courseReminderEmail,
   workflowNotificationEmail,
   reportReadyEmail,
@@ -414,6 +415,9 @@ export function createEmailService({ transport, isSuppressed, log, logger, now =
       deliver('alert', email, alertEmail(params, await forReader(email, opts)), sender(opts)),
     sendNotification: async (email: string, params: Parameters<typeof genericNotificationEmail>[0], opts?: TemplateOptions) =>
       deliver('notification', email, genericNotificationEmail(params, await forReader(email, opts)), sender(opts)),
+    /** A Super Urgent SMS that didn't reach the person: the whole task by email (31 Dec 2026). */
+    sendSmsNotDelivered: async (email: string, params: Parameters<typeof smsNotDeliveredEmail>[0], opts?: TemplateOptions) =>
+      deliver('sms-not-delivered', email, smsNotDeliveredEmail(params, await forReader(email, opts)), sender(opts)),
     /** Birthdays (21 Dec 2026): the person's greeting, with their company's card when it is on; says what became of it. */
     sendBirthdayGreeting: async (email: string, params: Parameters<typeof birthdayGreetingEmail>[0], opts?: TemplateOptions): Promise<DeliveryOutcome> =>
       deliverOutcome('birthday-greeting', email, birthdayGreetingEmail(params, opts), sender(opts)),

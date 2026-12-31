@@ -259,6 +259,7 @@ import { createPrismaSmsStore } from './modules/sms/prisma-sms-store';
 import { createPrismaSmsFacts } from './modules/sms/prisma-sms-facts';
 import { createSmsHealth, SMS_HEALTH_KEY } from './modules/sms/sms-health';
 import { createSmsNotDeliveredAlerts } from './modules/sms/sms-not-delivered';
+import { createUrgentTaskDetails } from './modules/sms/prisma-urgent-task-details';
 import type { SmsRouteDeps } from './modules/sms/sms-routes';
 import { createWhatsAppConfig, WHATSAPP_CONFIG_KEY } from './modules/whatsapp/whatsapp-config';
 import { createWhatsAppClient } from './modules/whatsapp/whatsapp-client';
@@ -2695,10 +2696,12 @@ async function main(): Promise<void> {
       const u = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, select: { firstName: true, lastName: true, username: true, email: true, status: true } });
       return u ? { name: `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.username, email: u.email || null, active: u.status === 'ACTIVE' } : null;
     },
+    details: createUrgentTaskDetails({ prisma, timeZone: companyTz, canView: (u, r, t) => projectAccess.canViewTask(u, r, t) }),
     notify: async (n) => void (await notificationService.notify({ userId: n.userId, type: 'SMS_NOT_DELIVERED', title: n.title, entityType: 'task', entityId: n.taskId })),
     email: {
       isConfigured: () => emailService.isConfigured(),
       send: async (to, params) => emailService.sendNotification(to, params),
+      sendDetails: async (to, params) => emailService.sendSmsNotDelivered(to, params),
     },
     logger: logger.job('sms-sweep'),
   });

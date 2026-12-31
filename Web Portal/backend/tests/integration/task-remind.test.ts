@@ -7,6 +7,7 @@ import { DEFAULT_SMS_REMINDERS } from '../../src/modules/sms/sms-config';
 import type { GatewayClient } from '../../src/modules/sms/gateway-client';
 import type { NotificationPolicy } from '../../src/modules/notify-policy/policy';
 import { createPrismaRemindFacts } from '../../src/modules/tasks/task-remind-prisma';
+import { createUrgentTaskDetails } from '../../src/modules/sms/prisma-urgent-task-details';
 import { REMINDER_SENT } from '../../src/modules/tasks/task-remind';
 
 // Send reminder (20 Dec 2026): its database reads and its SMS rows on a real database (TEST_DATABASE_URL, migrations
@@ -60,6 +61,22 @@ async function world() {
   });
   return { sara, omar, hana, watcher, p, t };
 }
+
+describe('a Super Urgent SMS that didn’t arrive: the task for its email (31 Dec 2026)', () => {
+  const read = (canView = true) => createUrgentTaskDetails({ prisma, timeZone: TZ, canView: async () => canView, now: () => new Date('2026-12-24T08:00:00Z') });
+  it('reads the whole task; nothing for someone who may not open it, nor for a deleted task', async () => {
+    const w = await world();
+    await prisma.project.update({ where: { id: w.p.id }, data: { managerId: w.omar.id } });
+    await prisma.task.update({ where: { id: w.t.id }, data: { priority: 'SUPER_URGENT', progress: 25, description: 'Two trucks.', startDate: new Date('2026-12-20T00:00:00Z'), checklist: { create: [{ text: 'a', done: true }, { text: 'b' }, { text: 'gone', deletedAt: new Date() }] } } });
+    expect(await read()(w.t.id, w.omar.id)).toEqual({
+      key: 'RMDDB-1', title: 'Pour the slab', projectName: 'Contoso Tower', status: 'To do', priority: 'SUPER_URGENT', startDay: '2026-12-20', dueDay: '2026-12-22', daysLeft: -2, progress: 25,
+      assignees: ['omar Acme', 'hana Acme'], projectManager: 'omar Acme', createdBy: 'sara Acme', checklist: { done: 1, total: 2 }, attachments: 0, description: 'Two trucks.',
+    });
+    expect(await read(false)(w.t.id, w.omar.id)).toBeNull();
+    await prisma.task.update({ where: { id: w.t.id }, data: { deletedAt: new Date() } });
+    expect(await read()(w.t.id, w.omar.id)).toBeNull();
+  });
+});
 
 describe('Send reminder (database)', () => {
   it('reads the task with its people in the order they were added, its watchers, and whether it may be changed', async () => {

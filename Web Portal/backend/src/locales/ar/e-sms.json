@@ -49,5 +49,19 @@
   "Open the task": "فتح المهمة",
   "SMS to {name} about {key} wasn’t delivered ({reason}).": "لم تُسلَّم رسالة SMS إلى {name} بخصوص {key} ({reason}).",
   "The meeting moved to another time.": "تم نقل الاجتماع إلى وقت آخر.",
-  "The task was merged into another.": "تم دمج المهمة في مهمة أخرى."
+  "The task was merged into another.": "تم دمج المهمة في مهمة أخرى.",
+  "email|{done} of {total} done": "أُنجز {done} من {total}",
+  "Project manager": "مدير المشروع",
+  "We sent you an SMS about this Super Urgent task, but it didn’t reach your phone. Here are the details:": "أرسلنا إليك رسالة SMS عن هذه المهمة العاجلة جدًا لكنها لم تصل إلى هاتفك. إليك التفاصيل:",
+  "email|This task is {count} days overdue.": {
+    "zero": "هذه المهمة متأخرة {count} يوم.",
+    "one": "هذه المهمة متأخرة يومًا واحدًا.",
+    "two": "هذه المهمة متأخرة يومين.",
+    "few": "هذه المهمة متأخرة {count} أيام.",
+    "many": "هذه المهمة متأخرة {count} يومًا.",
+    "other": "هذه المهمة متأخرة {count} يوم."
+  },
+  "This task is due today.": "هذه المهمة مستحقة اليوم.",
+  "This task is due tomorrow.": "هذه المهمة مستحقة غدًا.",
+  "email|SMS not delivered: {key} {title}": "لم تصل رسالة SMS: ‏{key} {title}"
 }
