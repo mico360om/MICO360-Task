@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.61.1] - 2026-12-31
+
 ### Improvements
 - **“A Super Urgent SMS didn’t reach you” email:** it now shows the whole task: project, priority, status, dates and how late it is, progress, checklist, the people on it, attachments and description. The task’s number and title are in the subject. Someone who can no longer open the task doesn’t get these details.
 
