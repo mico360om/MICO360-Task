@@ -162,8 +162,8 @@ afterAll(async () => {
 }, 120_000);
 
 describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)', () => {
-  it('the revision is 21 (revision 11, one more video lesson, changes of words, the pictures, the videos, the board import, then the five new guides and four video lessons), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
-    expect(STARTER_REVISION).toBe(21);
+  it('the revision is 22 (revision 11, one more video lesson, changes of words, the pictures, the videos, the board import, then the five new guides and four video lessons, and their videos), and the revision-10 shape used here has the twelve modules and thirteen videos', () => {
+    expect(STARTER_REVISION).toBe(22);
     const [staff, client] = revision10();
     expect(staff!.modules!.map((m) => m.key)).toEqual(MODULES_10);
     expect([...staff!.lessons, ...client!.lessons].filter((l) => l.kind === 'VIDEO').map((l) => l.title)).toEqual(VIDEOS_10);
@@ -256,5 +256,40 @@ describe('the built-in courses, revision 10 → 11 (the Learning Hub video plan)
 
     // A second start changes nothing.
     expect((await starter(shipped(), 11).run()).updated).toBeUndefined();
+  });
+
+  it('revision 22: the four video lessons without a link get their video; a link pasted before stays; the finish and the certificate stay', { timeout: 300_000 }, async () => {
+    const four: Record<string, string> = {
+      'Video: Project chat beside your work': 'Vhpjt0VQXJI',
+      'Video: Tasks from Excel and from comments': '4AwAWON6LNI',
+      'Video: Project photos and decisions': 'zsmyeBWs114',
+      'Video: Learning goals and Ask about this course': '5YWFCLMnzrY',
+    };
+    // As revision 21 left them: no link. One has a link someone pasted.
+    const course = await courseRow(K.staff);
+    const pasted = 'Video: Project photos and decisions';
+    for (const l of course.lessons.filter((x) => x.title in four)) {
+      const link = l.title === pasted ? { videoProvider: 'YOUTUBE', videoId: 'aaaaaaaaaaa', videoHash: null, videoUrl: 'https://youtu.be/aaaaaaaaaaa' } : { videoProvider: null, videoId: null, videoHash: null, videoUrl: null };
+      await prisma.trainingLesson.update({ where: { id: l.id }, data: { ...link, updatedAt: l.updatedAt } });
+    }
+    await prisma.systemSetting.update({ where: { key: STARTER_REVISION_KEY }, data: { value: { revision: 21, keys: Object.values(K) } } });
+    const people = { courseId: course.id };
+    const before = { done: await prisma.trainingProgress.findMany({ where: people, orderBy: { id: 'asc' } }), finished: await prisma.trainingEnrolment.findMany({ where: people, orderBy: { id: 'asc' }, select: { id: true, completedAt: true } }), certificates: await prisma.trainingCertificate.findMany({ where: people, orderBy: { id: 'asc' } }) };
+    expect(before.certificates.length).toBeGreaterThan(0);
+    const eve = before.certificates[0]!.userId;
+    expect((await learner.course(eve, 'staff', course.id)).lessons.map((l) => l.title)).not.toContain('Video: Project chat beside your work');
+
+    expect((await starter(shipped(), 22).run()).updated).toBe(2);
+    expect(warnings).toEqual([]);
+    const after = await courseRow(K.staff);
+    for (const [title, id] of Object.entries(four)) {
+      const l = after.lessons.find((x) => x.title === title)!;
+      expect(l.id, title).toBe(course.lessons.find((x) => x.title === title)!.id);
+      expect(l.videoId, title).toBe(title === pasted ? 'aaaaaaaaaaa' : id);
+    }
+    expect((await learner.course(eve, 'staff', course.id)).lessons.map((l) => l.title)).toContain('Video: Project chat beside your work');
+    expect(await prisma.trainingProgress.findMany({ where: people, orderBy: { id: 'asc' } })).toEqual(before.done);
+    expect(await prisma.trainingEnrolment.findMany({ where: people, orderBy: { id: 'asc' }, select: { id: true, completedAt: true } })).toEqual(before.finished);
+    expect(await prisma.trainingCertificate.findMany({ where: people, orderBy: { id: 'asc' } })).toEqual(before.certificates);
   });
 });

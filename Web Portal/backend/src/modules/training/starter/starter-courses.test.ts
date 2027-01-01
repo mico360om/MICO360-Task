@@ -133,7 +133,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(21);
+    expect(STARTER_REVISION).toBe(22);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -220,8 +220,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       expect(kinds.slice(0, videos.length).every((k) => k === 'VIDEO'), key).toBe(true);
       for (const v of videos) {
         if (v.kind !== 'VIDEO') continue;
-        if (NEW_IN_21.includes(v.title)) expect(v.videoUrl, v.title).toBeNull();
-        else expect(v.videoUrl, v.title).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+        expect(v.videoUrl, v.title).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
         expect(v.body ?? '', key).toBe('');
         expect(v.title, key).toMatch(/^Video: /);
         expect(v.minutes, v.title).toBeGreaterThanOrEqual(1);
@@ -258,7 +257,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     }
   });
 
-  /** Revision 21's videos: no link yet, so learners don't see them until an administrator pastes one. */
+  /** The video lessons revision 21 added to the plan's 44 (their videos came with revision 22). */
   const NEW_IN_21 = ['Video: Learning goals and Ask about this course', 'Video: Tasks from Excel and from comments', 'Video: Project photos and decisions', 'Video: Project chat beside your work'];
 
   /** The approved plan of 44 videos (23 Dec 2026; B6 split into B6 and C11 the same evening): its number → the lesson that holds the link, in the course's order. */
@@ -704,10 +703,10 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     for (const [, image] of NEW_PICTURES) expect(all().filter((s) => s.image === image), image).toHaveLength(1);
   });
 
-  it('revision 17: every video lesson of both courses has its own video (revision 21’s four wait for their link), and every video in the list has its lesson', () => {
+  it('revision 17: every video lesson of both courses has its own video (revision 22: also the four that came with revision 21), and every video in the list has its lesson', () => {
     const videos = STARTER_COURSES.flatMap((c) => c.lessons).flatMap((l) => (l.kind === 'VIDEO' && l.videoUrl ? [l] : []));
-    expect(videos).toHaveLength(44);
-    expect(new Set(videos.map((v) => v.videoUrl)).size).toBe(44);
+    expect(videos).toHaveLength(48);
+    expect(new Set(videos.map((v) => v.videoUrl)).size).toBe(48);
     expect(videos.map((v) => v.title).sort()).toEqual(Object.keys(STARTER_VIDEOS).sort());
   });
 

@@ -47,6 +47,11 @@ export const STARTER_VIDEOS: Readonly<Record<string, string>> = {
   'Video: Build and send the management report': 'gSG9oLlug08',
   'Video: Client portal': '9UC1i0aMVu4',
   'Video: A project shared by link': 'AWwMRrYYYIQ',
+  // Revision 22 (1 Jan 2027): the four video lessons that came with revision 21.
+  'Video: Project chat beside your work': 'Vhpjt0VQXJI',
+  'Video: Tasks from Excel and from comments': '4AwAWON6LNI',
+  'Video: Project photos and decisions': 'zsmyeBWs114',
+  'Video: Learning goals and Ask about this course': '5YWFCLMnzrY',
 };
 
 /** The lesson's YouTube link; null: no video yet (the lesson stays hidden from learners). */

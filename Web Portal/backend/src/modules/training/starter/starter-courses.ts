@@ -51,8 +51,9 @@ import * as rev21 from './starter-rev21';
  * 20 (30 Dec 2026): the board's Excel menu in “Import from Excel or CSV”.
  * 21 (1 Jan 2027): five short guides (the learning goal, project photos, the Decisions list, the project chat window,
  * course tracking) with a question each, and four video lessons (starter-rev21.ts), hidden until their link is pasted.
+ * 22 (1 Jan 2027): the videos of those four lessons (starter-videos.ts).
  */
-export const STARTER_REVISION = 21;
+export const STARTER_REVISION = 22;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';

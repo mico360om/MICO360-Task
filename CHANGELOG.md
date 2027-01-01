@@ -14,6 +14,9 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+### Improvements
+- **Learning Hub:** four new videos to watch: project chat beside your work, tasks from Excel and from comments, project photos and decisions, and learning goals and Ask about this course.
+
 ## [1.61.2] - 2027-01-01
 
 ### Improvements
