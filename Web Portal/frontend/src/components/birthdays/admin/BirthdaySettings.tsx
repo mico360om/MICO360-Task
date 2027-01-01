@@ -26,7 +26,7 @@ type Notice = (text: string | null, problem?: boolean) => void;
 function Section({ title, hint, children, className = '', name }: { title: string; hint?: ReactNode; children: ReactNode; className?: string; name: string }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={`card card-pad min-w-0 ${className}`} data-birthday-section={name}>
+    <section aria-labelledby={id} className={`card card-pad min-w-0 scroll-mt-20 ${className}`} data-birthday-section={name}>
       <h3 id={id} className="text-sm font-semibold text-ink">
         {title}
       </h3>
@@ -344,6 +344,13 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
       await saved.onSuccess();
     },
   });
+  const box = useRef<HTMLDivElement>(null);
+  /** The preview is under a long list on a narrow window: brought into view when its top isn't on the screen. */
+  const showPreview = () => {
+    const el = box.current?.querySelector('[data-birthday-section="preview"]');
+    const top = el?.getBoundingClientRect().top ?? 0;
+    if (el && (top < 0 || top > window.innerHeight * 0.6)) el.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
   const edit = (w: SavedWording | null) => write(w ?? EMPTY, w?.id ?? 'new');
   /** Opens the form with these words (a built-in greeting's: a copy, saved as the company's own). */
   const write = (w: Wording, as: string) => {
@@ -357,7 +364,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
   const previewed: Wording | null = editing ? (whole ? settled : null) : picked ? { titleEn: picked.titleEn, bodyEn: picked.bodyEn, titleAr: picked.titleAr, bodyAr: picked.bodyAr } : null;
   // Beside "Who is told": the greeting with its preview under it; on a very wide window the preview has its own column.
   return (
-    <div className="flex min-w-0 flex-col gap-4 2xl:contents">
+    <div ref={box} className="flex min-w-0 flex-col gap-4 2xl:contents">
       <Section
         name="greeting"
         title={t('Birthday greeting')}
@@ -376,7 +383,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
                       {w.titleEn ? <Badge>{t('English')}</Badge> : null}
                       {w.titleAr ? <Badge>{t('Arabic')}</Badge> : null}
                       <span className="ms-auto flex flex-wrap gap-1">
-                        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={on} aria-label={t('Preview “{title}”', { title: f.title })} onClick={() => { setEditing(null); setLooking(w.id); }}>
+                        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={on} aria-label={t('Preview “{title}”', { title: f.title })} onClick={() => { setEditing(null); setLooking(w.id); showPreview(); }}>
                           {t('Preview')}
                         </Button>
                         <Button size="sm" variant="ghost" className={TOUCH} aria-label={t('Edit “{title}”', { title: f.title })} onClick={() => edit(w)}>
@@ -400,7 +407,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
                       <p dir="auto" className="break-words text-sm font-medium text-ink">{f.title}</p>
                       <p dir="auto" className="mt-0.5 break-words text-sm text-ink-2">{f.body}</p>
                       <div className="mt-2 flex flex-wrap justify-end gap-1">
-                        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={on} aria-label={t('Preview “{title}”', { title: f.title })} onClick={() => setBuiltIn(i)}>
+                        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={on} aria-label={t('Preview “{title}”', { title: f.title })} onClick={() => { setBuiltIn(i); showPreview(); }}>
                           {t('Preview')}
                         </Button>
                         <Button size="sm" variant="ghost" className={TOUCH} aria-label={t('Use “{title}” as a start', { title: f.title })} onClick={() => write(w, 'new')}>

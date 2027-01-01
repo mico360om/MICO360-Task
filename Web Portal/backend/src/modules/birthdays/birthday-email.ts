@@ -26,12 +26,12 @@ export function greetingPicture(title: string): { picture: string; heading: stri
   return m && heading ? { picture: m[1]!, heading } : { picture: '🎂', heading: title.trim() };
 }
 
-const CONFETTI = ['#F2B84B', '#3E8E7E', '#E58F7B', '#F7D98B', '#6FA8C9', '#F2B84B', '#3E8E7E', '#E58F7B', '#6FA8C9'];
+const CONFETTI = ['#F2B84B', '#3E8E7E', '#E58F7B', '#F7D98B', '#6FA8C9', '#F2B84B', '#E58F7B'];
 /** A line of confetti: small dots and dashes in soft colours. */
 const confetti = (from: number) =>
   `<div aria-hidden="true" style="line-height:10px;font-size:8px;white-space:nowrap">${CONFETTI.map((_, i) => {
     const colour = CONFETTI[(i + from) % CONFETTI.length]!;
-    return `<span style="display:inline-block;width:${(i + from) % 3 === 1 ? 16 : 7}px;height:7px;border-radius:7px;background:${colour};margin:0 6px">&#8203;</span>`;
+    return `<span style="display:inline-block;width:${(i + from) % 3 === 1 ? 16 : 7}px;height:7px;border-radius:7px;background:${colour};margin:0 4px">&#8203;</span>`;
   }).join('')}</div>`;
 
 const picture = (emoji: string, background: string) =>
