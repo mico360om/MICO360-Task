@@ -16,6 +16,11 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ### Improvements
 - **Learning Hub:** four new videos to watch: project chat beside your work, tasks from Excel and from comments, project photos and decisions, and learning goals and Ask about this course.
+- **Birthday greetings:** four more built-in greetings (eight now), in English and Arabic. The greeting email has a new look with a large picture, and the birthday card is redesigned in the company’s colours.
+- **Birthdays → Settings:** every built-in greeting shows its full message, can be previewed, and can be used as a start for your own.
+
+### Security
+- Updated three helper packages (glob, minimatch and nonrecursive-glob-match) to fix 14 moderate and low security notices.
 
 ## [1.61.2] - 2027-01-01
 

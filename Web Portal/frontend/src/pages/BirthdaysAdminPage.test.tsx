@@ -113,6 +113,21 @@ describe('Birthdays (administrators)', () => {
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
   });
 
+  it('the built-in greetings: each shown whole, any of them previewed, and one used as a start for your own', async () => {
+    api.settings.mockResolvedValue({ ...settings, builtIn: [...settings.builtIn, { titleEn: 'Your day, {name}!', bodyEn: 'Enjoy it.', titleAr: 'يومك', bodyAr: 'استمتع' }] });
+    api.addWording.mockResolvedValue({ id: 'w1' });
+    const user = show('/admin/birthdays?tab=settings');
+    expect(await screen.findByText('Enjoy it.')).toBeInTheDocument();
+    await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith('c1', { builtIn: 0 }));
+    await user.click(screen.getByRole('button', { name: 'Preview “Your day, {name}!”' }));
+    await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith('c1', { builtIn: 1 }));
+    expect(screen.getByRole('button', { name: 'Preview “Your day, {name}!”' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Use “Your day, {name}!” as a start' }));
+    expect(api.addWording).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save greeting' }));
+    await waitFor(() => expect(api.addWording).toHaveBeenCalledWith('c1', { titleEn: 'Your day, {name}!', bodyEn: 'Enjoy it.', titleAr: 'يومك', bodyAr: 'استمتع' }));
+  });
+
   it('the history: each greeting with its channels, and every person told with theirs', async () => {
     const ch = { bell: 'SENT', push: 'FAILED', email: 'OFF' } as const;
     api.history.mockResolvedValue({ year: 2026, years: [2026], zone: 'Asia/Muscat', rows: [{ id: 'a', name: 'Amal Acme', avatarUrl: null, day: '2026-12-20', sentAt: '2026-12-20T04:00:00.000Z', toldCount: 2, recipients: 2, greeting: ch, ...place }] });

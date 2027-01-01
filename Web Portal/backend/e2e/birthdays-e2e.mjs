@@ -297,7 +297,7 @@ await block('A. Settings: the greeting in both languages, the card, a department
   await who.waitFor({ timeout: 20000 });
   check('“Close circle only” is chosen (the value from before)', await who.getByRole('radio', { name: /Close circle only/ }).isChecked());
   check('an example says who would be told', /Example: .+ (close colleague|told)/.test(await page.locator('[data-birthday-example]').innerText()), await page.locator('[data-birthday-example]').innerText());
-  check('the built-in greetings show until one is written', (await page.locator('[data-birthday-wordings="built-in"] li').count()) === 4);
+  check('the built-in greetings show until one is written', (await page.locator('[data-birthday-wordings="built-in"] li').count()) === 8);
   // Contoso Yard: the whole company.
   await who.getByText('A different choice for a department').click();
   await who.getByRole('button', { name: /Who is told for Contoso Yard/ }).or(who.getByRole('combobox', { name: /Who is told for Contoso Yard/ })).first().click();

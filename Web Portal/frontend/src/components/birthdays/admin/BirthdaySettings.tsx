@@ -196,11 +196,11 @@ function NoticeLook({ where, g, lang, off }: { where: string; g: GreetingPreview
   );
 }
 
-function PreviewPanel({ c, wording }: { c: CompanyBirthdaySettings; wording: Wording | null }) {
+function PreviewPanel({ c, wording, builtIn }: { c: CompanyBirthdaySettings; wording: Wording | null; builtIn: number }) {
   const [lang, setLang] = useState<'en' | 'ar'>(currentLang);
   const q = useQuery({
-    queryKey: [...BIRTHDAY_KEYS.settings, 'preview', c.id, c.card, c.phone, c.email, wording],
-    queryFn: () => birthdaysApi(apiClient).preview(c.id, wording ? { wording } : { builtIn: 0 }),
+    queryKey: [...BIRTHDAY_KEYS.settings, 'preview', c.id, c.card, c.phone, c.email, wording ?? builtIn],
+    queryFn: () => birthdaysApi(apiClient).preview(c.id, wording ? { wording } : { builtIn }),
     retry: false,
     placeholderData: (old) => old,
   });
@@ -235,7 +235,7 @@ function PreviewPanel({ c, wording }: { c: CompanyBirthdaySettings; wording: Wor
               {p.emailOn ? null : <Badge>{t('Switched off')}</Badge>}
               {p.card ? <Badge tone="brand">{t('With the card')}</Badge> : null}
             </p>
-            <iframe title={lang === 'ar' ? t('The greeting email in Arabic') : t('The greeting email in English')} sandbox={EMAIL_PREVIEW_SANDBOX} srcDoc={emailPreviewDoc(g.email)} className={`block h-[28rem] w-full rounded-xl border border-line bg-white ${p.emailOn ? '' : 'opacity-60'}`} />
+            <iframe title={lang === 'ar' ? t('The greeting email in Arabic') : t('The greeting email in English')} sandbox={EMAIL_PREVIEW_SANDBOX} srcDoc={emailPreviewDoc(g.email)} className={`block h-[36rem] w-full rounded-xl border border-line bg-white ${p.emailOn ? '' : 'opacity-60'}`} />
           </div>
         </div>
       ) : (
@@ -323,6 +323,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [draft, setDraft] = useState<Wording>(EMPTY);
   const [looking, setLooking] = useState<string | null>(null);
+  const [builtIn, setBuiltIn] = useState(0);
   const [removing, setRemoving] = useState<SavedWording | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const settled = useDebouncedValue(draft, 500);
@@ -343,10 +344,12 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
       await saved.onSuccess();
     },
   });
-  const edit = (w: SavedWording | null) => {
+  const edit = (w: SavedWording | null) => write(w ?? EMPTY, w?.id ?? 'new');
+  /** Opens the form with these words (a built-in greeting's: a copy, saved as the company's own). */
+  const write = (w: Wording, as: string) => {
     setProblem(null);
-    setDraft(w ? { titleEn: w.titleEn, bodyEn: w.bodyEn, titleAr: w.titleAr, bodyAr: w.bodyAr } : EMPTY);
-    setEditing(w ? w.id : 'new');
+    setDraft({ titleEn: w.titleEn, bodyEn: w.bodyEn, titleAr: w.titleAr, bodyAr: w.bodyAr });
+    setEditing(as);
   };
   // While typing: a whole language at least, else the server would only say what is still missing.
   const whole = !!((settled.titleEn.trim() && settled.bodyEn.trim() && !settled.titleAr.trim() === !settled.bodyAr.trim()) || (settled.titleAr.trim() && settled.bodyAr.trim() && !settled.titleEn.trim() === !settled.bodyEn.trim()));
@@ -358,7 +361,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
       <Section
         name="greeting"
         title={t('Birthday greeting')}
-        hint={c.wordings.length > 1 ? t('These greetings take turns, one for each person.') : c.wordings.length ? t('Everyone gets this greeting. Add more and they take turns.') : t('The built-in greetings below take turns. Write your own to replace them.')}
+        hint={c.wordings.length > 1 ? t('These greetings take turns, one for each person.') : c.wordings.length ? t('Everyone gets this greeting. Add more and they take turns.') : t('These built-in greetings take turns, one for each person. Once you save your own, only yours are used.')}
       >
         <ul className="flex flex-col gap-2" data-birthday-wordings={c.wordings.length ? 'own' : 'built-in'}>
           {c.wordings.length
@@ -389,12 +392,24 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
               })
             : editing
               ? null
-              : s.builtIn.map((w) => (
-                  <li key={w.titleEn} className="rounded-xl border border-dashed border-line p-3">
-                    <p lang="en" dir="ltr" className="break-words text-start text-sm font-medium text-ink">{w.titleEn}</p>
-                    <p lang="ar" dir="rtl" className="break-words text-sm text-ink-2">{w.titleAr}</p>
-                  </li>
-                ))}
+              : s.builtIn.map((w, i) => {
+                  const f = firstOf(w);
+                  const on = i === builtIn;
+                  return (
+                    <li key={w.titleEn} className={`rounded-xl border p-3 ${on ? 'border-brand/50 bg-brand/[0.04]' : 'border-line'}`}>
+                      <p dir="auto" className="break-words text-sm font-medium text-ink">{f.title}</p>
+                      <p dir="auto" className="mt-0.5 break-words text-sm text-ink-2">{f.body}</p>
+                      <div className="mt-2 flex flex-wrap justify-end gap-1">
+                        <Button size="sm" variant="ghost" className={TOUCH} aria-pressed={on} aria-label={t('Preview “{title}”', { title: f.title })} onClick={() => setBuiltIn(i)}>
+                          {t('Preview')}
+                        </Button>
+                        <Button size="sm" variant="ghost" className={TOUCH} aria-label={t('Use “{title}” as a start', { title: f.title })} onClick={() => write(w, 'new')}>
+                          {t('Use as a start')}
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
         </ul>
         {editing ? (
           <form
@@ -428,7 +443,7 @@ function Greeting({ s, c, onNotice }: { s: BirthdaySettings; c: CompanyBirthdayS
           </Button>
         )}
       </Section>
-      <PreviewPanel c={c} wording={previewed} />
+      <PreviewPanel c={c} wording={previewed} builtIn={builtIn} />
       {removing ? (
         <ConfirmDialog
           title={t('Remove this greeting?')}

@@ -25,6 +25,10 @@ export const GREETINGS: readonly (readonly [string, string])[] = [
   ['Happy birthday, {name}! 🎉', 'May your new year be full of good health, success and happy moments. Warm wishes from everyone at {company}.'],
   ['Many happy returns, {name}! 🎂', 'Thank you for all you bring to the team. Have a wonderful day, from all of us at {company}.'],
   ['Wishing you a very happy birthday, {name}! 🎈', 'Enjoy your special day. Here’s to a bright and rewarding year ahead, from all of us at {company}.'],
+  ['Happy birthday, {name}! 🌟', 'Today we celebrate you. Thank you for your energy, your kindness and all the good work you do. Best wishes from your {company} family.'],
+  ['It’s your day, {name}! 🎁', 'Take a moment to enjoy it. We wish you good health, happiness and many proud moments in the year ahead, from everyone at {company}.'],
+  ['A very happy birthday to you, {name}! 🎊', 'You make a real difference here, and today is a good day to say so. Enjoy every minute, with warm wishes from all of us at {company}.'],
+  ['Happy birthday, {name}! 💐', 'May the year ahead bring you health, peace of mind and success in everything you do. With appreciation, from your colleagues at {company}.'],
 ];
 
 /** The daily list's title for one person ({name}) and for several ({count}). */

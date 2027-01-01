@@ -26,8 +26,9 @@ describe('birthday notices', () => {
       expect(ar.title).toContain('Amal');
       expect(ar.body).toContain('Contoso');
     }
-    // Four different wordings take turns.
-    expect(new Set([0, 1, 2, 3].map((v) => greetingNotice('Amal', 'Contoso', v).title)).size).toBe(4);
+    // Eight different wordings take turns, in both languages.
+    expect(GREETINGS).toHaveLength(8);
+    for (const key of ['titleEn', 'bodyEn', 'titleAr', 'bodyAr'] as const) expect(new Set(builtInWordings().map((w) => w[key])).size, key).toBe(8);
   });
 
   it('the daily list: one person by name, several by count — Arabic keeps names and counts', () => {

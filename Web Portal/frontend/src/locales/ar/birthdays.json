@@ -1,6 +1,9 @@
 {
   "And happy birthday, {name}!": "وعيد ميلاد سعيد يا {name}!",
   "Happy birthday, {name}!": "عيد ميلاد سعيد يا {name}!",
+  "These built-in greetings take turns, one for each person. Once you save your own, only yours are used.": "تتناوب هذه التهاني الجاهزة، واحدة لكل شخص. بعد حفظ تهنئتك الخاصة تُستخدم تهانيك وحدها.",
+  "Use as a start": "استخدامها كبداية",
+  "Use “{title}” as a start": "استخدام «{title}» كبداية",
   "Wishing you a wonderful year ahead, from all of us.": "نتمنى لك عامًا رائعًا، مع أطيب تمنياتنا جميعًا.",
   "Birthdays today": "أعياد الميلاد اليوم",
   "See today’s birthdays": "عرض أعياد ميلاد اليوم",
@@ -208,7 +211,6 @@
   "Show the next 90 days": "عرض الأيام الـ 90 القادمة",
   "Someone who left": "شخص غادر",
   "Take off the list": "إزالة من القائمة",
-  "The built-in greetings below take turns. Write your own to replace them.": "تتناوب التهاني الجاهزة أدناه. اكتب تهنئتك الخاصة لتحل محلها.",
   "The department of the person celebrating decides. A shared department’s choice counts in every company.": "القرار لقسم صاحب عيد الميلاد. ويسري اختيار القسم المشترك في كل الشركات.",
   "The greeting also goes to the person’s email.": "تصل التهنئة أيضًا إلى بريد الشخص.",
   "The greeting email in Arabic": "رسالة التهنئة بالعربية",

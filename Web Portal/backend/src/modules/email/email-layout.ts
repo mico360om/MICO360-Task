@@ -7,7 +7,7 @@ export type Tone = 'info' | 'success' | 'warning' | 'danger';
 export type Block =
   | { kind: 'text'; text: string }
   | { kind: 'code'; code: string; note?: string }
-  | { kind: 'button'; label: string; href: string }
+  | { kind: 'button'; label: string; href: string; center?: boolean }
   | { kind: 'details'; rows: Array<[string, string]> }
   | { kind: 'callout'; text: string; tone?: Tone }
   | { kind: 'list'; items: string[] }
@@ -68,6 +68,8 @@ export interface EmailModel {
   /** Hidden inbox-preview text (shown next to the subject in most clients). */
   preheader: string;
   heading: string;
+  /** A block draws the heading itself (the birthday greeting): the layout's own line is left out of the HTML. */
+  ownHeading?: boolean;
   blocks: Block[];
   brand?: Partial<Brand>;
   locale?: Locale;
@@ -197,7 +199,7 @@ function renderBlockHtml(block: Block, brand: Brand, locale: Locale): string {
         </div>${block.note ? `<p class="email-muted" style="margin:8px 0 0;font-size:12px;color:${c.ink2};text-align:center">${escapeHtml(block.note)}</p>` : ''}
       </div>`;
     case 'button':
-      return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 20px" class="email-button"><tr><td align="center" bgcolor="${c.brand}" style="border-radius:12px;background:${c.brand};background:linear-gradient(135deg,${c.brand2} 0%,${c.brand} 100%)">
+      return `<table role="presentation"${block.center ? ' align="center"' : ''} cellpadding="0" cellspacing="0" style="margin:8px ${block.center ? 'auto' : '0'} 20px" class="email-button"><tr><td align="center" bgcolor="${c.brand}" style="border-radius:12px;background:${c.brand};background:linear-gradient(135deg,${c.brand2} 0%,${c.brand} 100%)">
         <a href="${safeHref(block.href)}" target="_blank" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:700;color:${c.onBrand};text-decoration:none;border-radius:12px">${escapeHtml(block.label)}</a>
       </td></tr></table>`;
     case 'details':
@@ -395,7 +397,7 @@ export function renderEmail(model: EmailModel): { html: string; text: string } {
       </td></tr>
       <!-- Body -->
       <tr><td class="email-card email-pad"${rtlCell} style="background:${c.surface};padding:28px 32px${ta}">
-        <h1 class="email-heading" style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:800;color:${c.ink}${ta}">${escapeHtml(model.heading)}</h1>
+        ${model.ownHeading ? '' : `<h1 class="email-heading" style="margin:0 0 16px;font-size:24px;line-height:1.25;font-weight:800;color:${c.ink}${ta}">${escapeHtml(model.heading)}</h1>`}
         ${blocksHtml}
       </td></tr>
       <!-- Footer -->
