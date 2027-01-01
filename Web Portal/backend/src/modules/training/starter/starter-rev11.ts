@@ -1751,9 +1751,9 @@ export const lhManageGuides: StarterLesson[] = [
       },
       {
         title: 'Read the training reports',
-        body: '<p>Open the <strong>Reports</strong> tab and choose a <strong>Group by</strong>. A badge shows whose results you see: <strong>All people</strong> for an administrator, <strong>Your companies</strong> for a Training manager, <strong>People in projects you manage</strong> for someone who runs a project.</p>',
+        body: '<p>Open the <strong>Reports</strong> tab, click <strong>Summary</strong> and choose a <strong>Group by</strong>. A badge shows whose results you see: <strong>All people</strong> for an administrator, <strong>Your companies</strong> for a Training manager, <strong>People in projects you manage</strong> for someone who runs a project.</p>',
         image: 'courses-reports.webp',
-        alt: 'The training reports grouped by person: the badge Your companies, four totals, and a table of who started and completed their courses.',
+        alt: 'The Summary of the training reports, grouped by course: the badge Your companies, four totals, and a table of how many people started and completed each course.',
       },
     ],
   },

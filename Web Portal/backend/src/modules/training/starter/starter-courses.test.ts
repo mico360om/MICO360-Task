@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { LEGACY_STARTER_KEYS, RETIRED_VIDEO_COURSES, SHORT_COURSE_MODULES, STARTER_COURSES, STARTER_REVISION, USER_TRAINING_KEY } from './starter-courses';
 import type { StarterCourse, StarterLesson, StarterQuestion, StarterStep } from './starter-types';
 import * as rev11 from './starter-rev11';
+import * as rev21 from './starter-rev21';
 import { normalizeStarterCourse, pictureMimeOf } from '../training-starter';
 import { checkTrainingUpload } from '../training-files';
 import { LIMITS, MODULE_LABELS } from '../training-types';
@@ -86,9 +87,11 @@ const OLDER_MODULES = [
   'module:rooms-admin',
 ];
 /** Revision 11's guides (words only, no pictures yet) and quiz questions, wherever starter-courses.ts put them. */
-const REV11_GUIDES = new Set(Object.values(rev11).flat().flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? [x.title] : [])));
-const REV11_STEPS = new Set<StarterStep>(Object.values(rev11).flat().flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? x.steps : [])));
-const REV11_QUESTIONS = new Set<StarterQuestion>(Object.values(rev11).flat().flatMap((x) => ('prompt' in x ? [x] : [])));
+/** Revision 11's guides and questions, and the ones revision 21 added (the same rules hold for both). */
+const LATER = [...Object.values(rev11), ...Object.values(rev21)].flat();
+const REV11_GUIDES = new Set(LATER.flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? [x.title] : [])));
+const REV11_STEPS = new Set<StarterStep>(LATER.flatMap((x) => ('kind' in x && x.kind === 'GUIDE' ? x.steps : [])));
+const REV11_QUESTIONS = new Set<StarterQuestion>(LATER.flatMap((x) => ('prompt' in x ? [x] : [])));
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
 
@@ -130,7 +133,7 @@ const courseText = (c: StarterCourse) => plain(c.lessons, [c.title, c.summary, .
 
 describe('starter content (revision 3–7): the two built-in courses', () => {
   it('revision 3: the combined staff course first (position -1), then the client guide; stable unique keys', () => {
-    expect(STARTER_REVISION).toBe(20);
+    expect(STARTER_REVISION).toBe(21);
     expect(USER_TRAINING_KEY).toBe('starter:user-training');
     expect(STARTER_COURSES.map((c) => c.key)).toEqual(KEYS);
     expect(training().position).toBe(-1);
@@ -217,7 +220,8 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       expect(kinds.slice(0, videos.length).every((k) => k === 'VIDEO'), key).toBe(true);
       for (const v of videos) {
         if (v.kind !== 'VIDEO') continue;
-        expect(v.videoUrl, v.title).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+        if (NEW_IN_21.includes(v.title)) expect(v.videoUrl, v.title).toBeNull();
+        else expect(v.videoUrl, v.title).toMatch(/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
         expect(v.body ?? '', key).toBe('');
         expect(v.title, key).toMatch(/^Video: /);
         expect(v.minutes, v.title).toBeGreaterThanOrEqual(1);
@@ -253,6 +257,9 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
       expect(st.filter((s) => s.image).length * 2, key).toBeGreaterThanOrEqual(st.length - 2);
     }
   });
+
+  /** Revision 21's videos: no link yet, so learners don't see them until an administrator pastes one. */
+  const NEW_IN_21 = ['Video: Learning goals and Ask about this course', 'Video: Tasks from Excel and from comments', 'Video: Project photos and decisions', 'Video: Project chat beside your work'];
 
   /** The approved plan of 44 videos (23 Dec 2026; B6 split into B6 and C11 the same evening): its number → the lesson that holds the link, in the course's order. */
   const VIDEO_PLAN: [string, string, number][] = [
@@ -303,7 +310,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
   ];
 
   it('revisions 11 and 12: one video lesson for each of the plan’s 44 videos; the thirteen from before keep their titles; Meetings start to finish is the long one', () => {
-    const videos = STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO'));
+    const videos = STARTER_COURSES.flatMap((c) => c.lessons.filter((l) => l.kind === 'VIDEO' && !NEW_IN_21.includes(l.title)));
     expect(videos.map((l) => l.title)).toEqual(VIDEO_PLAN.map(([, title]) => title));
     expect(new Set(VIDEO_PLAN.map(([n]) => n)).size).toBe(44);
     for (const [n, title, minutes] of VIDEO_PLAN) if (!BEFORE_11.includes(title)) expect(videos.find((l) => l.title === title)!.minutes, n).toBe(minutes);
@@ -336,7 +343,7 @@ describe('starter content (revision 3–7): the two built-in courses', () => {
     for (const title of REV11_GUIDES) expect(inCourses, title).toContain(title);
     const asked = new Set(STARTER_COURSES.flatMap((c) => questions(c)));
     for (const q of REV11_QUESTIONS) expect(asked.has(q), q.prompt).toBe(true);
-    expect(REV11_GUIDES.size).toBe(39);
+    expect(REV11_GUIDES.size).toBe(44);
     expect(STARTER_COURSES.every((c) => c.lessons.length <= LIMITS.lessonsPerCourse)).toBe(true);
   });
 
@@ -459,7 +466,7 @@ describe('starter content revision 3: what the modules say', () => {
 });
 
 describe('starter content revision 3: quizzes', () => {
-  it('each module: one quiz of 3–5 single-choice questions (at most one put-in-order) plus revision 11’s (1–3 more; 4–6 in a new module), pass mark 70, unlimited tries, shuffled, no time limit, no draw, no intro', () => {
+  it('each module: one quiz of 3–5 single-choice questions (at most one put-in-order) plus revision 11’s (1–4 more; 4–6 in a new module), pass mark 70, unlimited tries, shuffled, no time limit, no draw, no intro', () => {
     for (const [key] of MODULES) {
       const quizzes = lessonsOf(key).filter((l) => l.kind === 'QUIZ');
       expect(quizzes, key).toHaveLength(1);
@@ -473,7 +480,7 @@ describe('starter content revision 3: quizzes', () => {
       if (OLDER_MODULES.includes(key)) {
         expect(before, key).toBeGreaterThanOrEqual(3);
         expect(before, key).toBeLessThanOrEqual(5);
-        expect(added.length, key).toBeLessThanOrEqual(3);
+        expect(added.length, key).toBeLessThanOrEqual(4); // one more since revision 21
         // The older questions first, in their order; the new ones after them.
         expect(l.quiz.questions.slice(before), key).toEqual(added);
         // Every older module that gained a guide gained a question or more.
@@ -609,8 +616,8 @@ describe('starter content (revision 3, 4, 5): files', () => {
     for (const f of referenced) expect(filesInFolder, f).toContain(f);
   });
 
-  it('the folder holds the 354 pictures (89 until revision 15; revision 16 gave every step one), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
-    expect(filesInFolder).toHaveLength(354);
+  it('the folder holds the 373 pictures (89 until revision 15; revision 16 gave every step one; 19 came with revision 21), every one used, and nothing else (no PDFs, videos, audio or slides)', () => {
+    expect(filesInFolder).toHaveLength(373);
     for (const f of filesInFolder) {
       expect(referenced.has(f), `${f} is not used by any starter course`).toBe(true);
       expect(extname(f), f).toBe('.webp');
@@ -697,8 +704,8 @@ describe('starter content revision 5: pictures for the steps that had none', () 
     for (const [, image] of NEW_PICTURES) expect(all().filter((s) => s.image === image), image).toHaveLength(1);
   });
 
-  it('revision 17: every video lesson of both courses has its own video, and every video in the list has its lesson', () => {
-    const videos = STARTER_COURSES.flatMap((c) => c.lessons).filter((l) => l.kind === 'VIDEO');
+  it('revision 17: every video lesson of both courses has its own video (revision 21’s four wait for their link), and every video in the list has its lesson', () => {
+    const videos = STARTER_COURSES.flatMap((c) => c.lessons).flatMap((l) => (l.kind === 'VIDEO' && l.videoUrl ? [l] : []));
     expect(videos).toHaveLength(44);
     expect(new Set(videos.map((v) => v.videoUrl)).size).toBe(44);
     expect(videos.map((v) => v.title).sort()).toEqual(Object.keys(STARTER_VIDEOS).sort());

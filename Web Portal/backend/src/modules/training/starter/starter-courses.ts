@@ -1,6 +1,7 @@
 import type { StarterCourse, StarterLesson, StarterModule } from './starter-types';
 import { grown, multiple, order, quiz, right, single, trueFalse, video, wrong } from './starter-helpers';
 import * as rev11 from './starter-rev11';
+import * as rev21 from './starter-rev21';
 
 /**
  * The starter courses (owner answer 3, ruling R17; simplified 12 Nov; one course 13 Nov). Since 1.23.30 (revision 3)
@@ -47,8 +48,11 @@ import * as rev11 from './starter-rev11';
  * (ADOPT_REVISION in training-starter.ts, approved by the owner).
  * 18 (26 Dec 2026): the eleven lessons that kept an older pasted link show the new videos too (NEW_VIDEOS_REVISION).
  * 19 (27 Dec 2026): company Managers build and send management reports (words only).
+ * 20 (30 Dec 2026): the board's Excel menu in “Import from Excel or CSV”.
+ * 21 (1 Jan 2027): five short guides (the learning goal, project photos, the Decisions list, the project chat window,
+ * course tracking) with a question each, and four video lessons (starter-rev21.ts), hidden until their link is pasted.
  */
-export const STARTER_REVISION = 20;
+export const STARTER_REVISION = 21;
 
 /** 1.23.30: the one staff course, "MICO360 Tasks User Training" (its starter key). */
 export const USER_TRAINING_KEY = 'starter:user-training';
@@ -1763,24 +1767,26 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
       video('Video: Your settings and notices', 2),
       video('Video: Install the app and work without internet', 2),
       video('Video: Activity and Notifications', 2),
+      video('Video: Learning goals and Ask about this course', 2),
     ],
-    guides: rev11.gettingStartedGuides,
-    questions: rev11.gettingStartedQuiz,
+    guides: [...rev11.gettingStartedGuides, ...rev21.learningGoalGuides],
+    questions: [...rev11.gettingStartedQuiz, ...rev21.learningGoalQuiz],
   }),
   'module:tasks': grown(tasks, {
     videos: [
       video('Video: Tasks: checklists, blockers and reminders', 2),
       video('Video: Tasks: tidy up', 2),
       video('Video: Find things: search, Bookmarks and Starred', 2),
+      video('Video: Tasks from Excel and from comments', 2),
     ],
     guides: [...rev11.tasksGuides, ...rev11.tasksFindGuides],
     questions: [...rev11.tasksQuiz, ...rev11.tasksFindQuiz],
   }),
   'module:board': board,
   'module:projects': grown(projects, {
-    videos: [video('Video: Timeline and Workload', 2)],
-    guides: rev11.projectsGuides,
-    questions: rev11.projectsQuiz,
+    videos: [video('Video: Timeline and Workload', 2), video('Video: Project photos and decisions', 2)],
+    guides: [...rev11.projectsGuides, ...rev21.projectPhotosGuides],
+    questions: [...rev11.projectsQuiz, ...rev21.projectPhotosQuiz],
   }),
   'module:templates-inspections': [
     video('Video: Templates', 2),
@@ -1789,9 +1795,13 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
     quiz('Quiz: Templates and inspections', rev11.templatesQuiz),
   ],
   'module:calendar': grown(calendar, { guides: rev11.calendarGuides, questions: rev11.calendarQuiz }),
-  'module:meetings': meetings,
+  'module:meetings': grown(meetings, { guides: rev21.decisionsGuides, questions: rev21.decisionsQuiz }),
   'module:rooms': rooms,
-  'module:chat': chat,
+  'module:chat': grown(chat, {
+    videos: [video('Video: Project chat beside your work', 2)],
+    guides: rev21.projectChatGuides,
+    questions: rev21.projectChatQuiz,
+  }),
   'module:mico-ai': grown(micoAi, {
     videos: [video('Video: AI helpers around the site', 2)],
     guides: rev11.micoAiGuides,
@@ -1832,7 +1842,8 @@ const LESSONS_OF: Readonly<Record<string, StarterLesson[]>> = {
   'module:learning-hub': [
     video('Video: Manage the Learning Hub', 3),
     ...rev11.lhManageGuides,
-    quiz('Quiz: Managing the Learning Hub', rev11.lhManageQuiz),
+    ...rev21.trackingGuides,
+    quiz('Quiz: Managing the Learning Hub', [...rev11.lhManageQuiz, ...rev21.trackingQuiz]),
   ],
   'module:admin': grown(admin.filter((l) => !appreciationsGuide.includes(l)), {
     videos: [video('Video: Admin: companies, clients and guests', 2), video('Video: System Settings tour', 2)],
