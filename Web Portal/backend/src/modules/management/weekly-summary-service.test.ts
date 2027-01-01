@@ -1,8 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWeeklySummaryService, type WeeklyRecipient } from './weekly-summary-service';
 import type { WeeklySummaryRecord, WeeklySummaryRepository } from './weekly-summary-repository';
 import type { WeeklyDigest } from './management-service';
 import type { EmailContent } from '../email/email-templates';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const TZ = 'Asia/Muscat';
 const SUN_THU = [0, 1, 2, 3, 4];

@@ -1,10 +1,18 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiError } from '../../lib/api-client';
 import { windowWidth } from '../../test/window-width';
 import { CourseView } from './CourseView';
 import { certificate, detail, fakeLearner, mine, moduleDetail, renderOnSide } from './training-fixtures';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const page = (api: ReturnType<typeof fakeLearner>, path = '/training/courses/c1', portal = false) =>
   renderOnSide(<CourseView courseId="c1" renderHeader={(t) => <h1>{t}</h1>} />, { api, path, route: portal ? '/portal/training/courses/:id' : '/training/courses/:id', portal });

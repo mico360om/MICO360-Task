@@ -1,9 +1,17 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TaskDrawerContainer } from './TaskDrawerContainer';
 import { useAuthStore } from '../stores/auth-store';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });

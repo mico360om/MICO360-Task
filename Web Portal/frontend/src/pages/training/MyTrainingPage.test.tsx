@@ -1,10 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { card, detail, mine, moduleCard, moduleDetail, myTraining } from '../../components/training/training-fixtures';
 import { MyTrainingPage } from './MyTrainingPage';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** The staff training API, replaced (hoisted: the side and the queries take it when they load). */
 const staff = vi.hoisted(() => ({

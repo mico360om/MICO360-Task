@@ -1,10 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiError } from '../../lib/api-client';
 import { CourseGrid, MyLearningSections } from './TrainingLists';
 import { windowWidth } from '../../test/window-width';
 import { adminModuleDetail, card, certificate, detail, fakeLearner, mine, moduleCard, moduleDetail, myTraining, renderOnSide } from './training-fixtures';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const notStarted = mine({ enrolled: false, assigned: false, mandatory: false, status: 'NOT_STARTED', progressPct: 0, dueDay: null, lessonsDone: 0, nextLessonId: 'l1' });
 const cardOf = (title: string) => screen.getByRole('link', { name: title }).closest('article')!;

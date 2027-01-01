@@ -1,9 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CertificatesTab } from './CertificatesTab';
 import { certificateRow, courseRow, fakeTrainingApi, type FakeTrainingApi } from './test-api';
 import { renderManage } from './test-render';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 let api: FakeTrainingApi;
 const fake = vi.hoisted(() => ({ api: null as FakeTrainingApi | null }));

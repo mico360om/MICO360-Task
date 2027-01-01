@@ -1,8 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDailyEmailService, NOT_A_WORKING_DAY, type DailyRecipient } from './daily-email-service';
 import type { DailyEmailRecord, DailyEmailRepository } from './daily-email-repository';
 import type { DailyMeeting, DailyProjectFigures, DailyTask, DailyWeek } from './daily-email-content';
 import type { EmailContent } from '../email/email-templates';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** The delivery records in memory, with the same once-only rules as the database. */
 function memoryRepo(clock: () => Date = () => new Date()) {

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within, fireEvent, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,6 +6,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { ProposalCard, type ProposalActions } from './ProposalCard';
 import type { ConfirmBody, CreateTaskChange, MeetingChange, MicoAiProposal, MinutesChange, ProposalChange, UpdateTaskChange } from '../../api/mico-ai';
 import { useAuthStore } from '../../stores/auth-store';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const base = { needs: [], problem: null, locked: false, warning: null, result: null, undo: null };

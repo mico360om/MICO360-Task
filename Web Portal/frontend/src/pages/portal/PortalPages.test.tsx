@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -16,6 +16,14 @@ import { PortalApiProvider } from '../../components/portal/portal-context';
 import { PortalPreviewRoutes } from './PortalPreviewRoutes';
 import { act } from '@testing-library/react';
 import { currentLang, setLanguage } from '../../lib/i18n';
+
+// The samples are dated 2026 and the screens leave out the year only for this year: keep “today” in 2026 (Date only, the timers stay real).
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-31T08:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** The portal's API, replaced: each test says what the server answers. */
 const api = vi.hoisted(() => ({
