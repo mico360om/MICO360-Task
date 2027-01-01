@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.61.2] - 2027-01-01
+
 ### Improvements
 - **Learning Hub, five new step-by-step guides:** your learning goal and Ask about this course, project photos, the Decisions list, project chat beside your work, and (for Training managers and administrators) tracking courses and sending reminders. Each has pictures and a quiz question, in English and Arabic.
 - **Four new video lessons** have their place in the course. Learners see each one as soon as its link is added.
