@@ -14,6 +14,8 @@ version (see [docs/RELEASES.md](docs/RELEASES.md)). Security entries are shown t
 
 ## [Unreleased]
 
+## [1.61.3] - 2027-01-02
+
 ### Improvements
 - **Learning Hub:** four new videos to watch: project chat beside your work, tasks from Excel and from comments, project photos and decisions, and learning goals and Ask about this course.
 - **Birthday greetings:** four more built-in greetings (eight now), in English and Arabic. The greeting email has a new look with a large picture, and the birthday card is redesigned in the company’s colours.
